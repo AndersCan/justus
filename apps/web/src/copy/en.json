@@ -1281,10 +1281,10 @@
     "screen": ""
   },
   "album.more_options": {
-    "text": "More options",
+    "text": "Album options",
     "status": "approved",
-    "where": "Album › People › screen reader label",
-    "who": "Album members, whenever they open an album's people",
+    "where": "Album › menu button › screen reader label",
+    "who": "Everyone, on every album",
     "screen": ""
   },
   "album.they": {
@@ -1644,8 +1644,22 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "album.members": {
+  "album.people_title": {
     "text": "People",
+    "status": "approved",
+    "where": "Album › People › title",
+    "who": "Album members, whenever they open an album's people",
+    "screen": "album"
+  },
+  "album.back_to_album": {
+    "text": "← {album}",
+    "status": "approved",
+    "where": "Album › People › link",
+    "who": "Album members, whenever they open an album's people",
+    "screen": "album"
+  },
+  "album.members": {
+    "text": "In this album",
     "status": "approved",
     "where": "Album › People › heading",
     "who": "Album members, whenever they open an album's people",
@@ -1791,13 +1805,6 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "album.sharing": {
-    "text": "← Sharing",
-    "status": "approved",
-    "where": "Album › People › link",
-    "who": "Album members, whenever they open an album's people",
-    "screen": "album"
-  },
   "album.this_album_isn_t_showing": {
     "text": "This album isn't showing right now.",
     "status": "approved",
@@ -1824,13 +1831,6 @@
     "status": "approved",
     "where": "Album › People › row label",
     "who": "Admins only, on an album's people page, when reports are waiting",
-    "screen": "album"
-  },
-  "album.see_photos_in_this_album": {
-    "text": "See the album",
-    "status": "approved",
-    "where": "Album › People › link",
-    "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.can_add_photos_now": {
@@ -3021,13 +3021,6 @@
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
-  "gallery.with": {
-    "text": "With",
-    "status": "approved",
-    "where": "Photos › album › top",
-    "who": "Everyone in an album with other people, in front of their names",
     "screen": ""
   },
   "gallery.adding": {

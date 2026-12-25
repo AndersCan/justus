@@ -3,6 +3,7 @@
  * Once it runs again she lets him with one tap and his photo reaches her. She stops him adding,
  * he asks again, her card returns. Run: pnpm test:e2e-p2p -g "ask to add"
  */
+import { openAlbum } from "../album-pages.ts";
 import { openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import {
@@ -48,10 +49,7 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
       timeout: 60_000,
     });
     await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
-    await a
-      .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-      .first()
-      .click();
+    await openAlbum(a);
     // 60 s: the album syncs to Ben after Ada accepts.
     await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
@@ -60,11 +58,8 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
       exact: true,
     });
     const askedLine = b.locator("[data-asked-to-add]");
-    // 60 s: Ben's Viewer line names Ada once her phone has told his.
-    await expect(
-      b.getByText(words("gallery.you_re_a_viewer_you", { who: "Ada" }), { exact: true }),
-    ).toBeVisible({ timeout: 60_000 });
-    await expect(ask).toBeVisible();
+    // 60 s: the button names Ada once her phone has told his.
+    await expect(ask).toBeVisible({ timeout: 60_000 });
     await expect(b.locator("input[type=file]"), "a Viewer has no add row").toHaveCount(0);
 
     const adaConnected = b.getByText(words("gallery.connected_now", { connected: 1 }));
@@ -124,10 +119,7 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
     // 60 s: Ben's new role crosses the hub to his phone.
     await expect(ask).toBeVisible({ timeout: 60_000 });
     await expect(askedLine).toHaveCount(0);
-    await a
-      .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-      .first()
-      .click();
+    await openAlbum(a);
     await expect(byBen.or(bySam)).toBeVisible();
     await expect(a.locator("[data-add-ask]"), "the answered ask stays gone").toHaveCount(0);
     await ask.click();

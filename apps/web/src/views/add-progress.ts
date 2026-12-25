@@ -120,11 +120,6 @@ function readingLine() {
   return html`<p class="my-2 text-sm text-muted" role="status">${t("video_add.reading")}</p>`;
 }
 
-/** Only the wait while a pick is read, for a page that shows no rows. */
-export function pickReadingLine(folderId: string) {
-  return withReading((reading) => (reading.includes(folderId) ? readingLine() : nothing));
-}
-
 /** Draws with the albums whose pick is being read. A phone reads one pick at a time, so the add buttons wait for it. */
 export function withReading(draw: (reading: readonly string[]) => unknown): unknown {
   const addVideo = currentAddVideo();

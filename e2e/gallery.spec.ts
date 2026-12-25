@@ -311,7 +311,7 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
 
   await first.click();
   const close = page.getByRole("button", { name: copyText("add_friend_sheet.close") });
-  const more = page.getByRole("button", { name: copyText("album.more_options") });
+  const more = page.getByRole("button", { name: copyText("lightbox.more_options") });
   await expect(close).toBeVisible({ timeout: 5_000 });
   await expect(more).toBeVisible();
 
@@ -447,7 +447,7 @@ test.describe("photo alone", () => {
     await page.mouse.click(160, 250);
     await expect(viewer).toHaveAttribute("data-controls", "shown");
 
-    await page.getByRole("button", { name: copyText("album.more_options") }).click();
+    await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
     await expect(page.getByRole("menuitem", { name: copyText("album.delete_2") })).toBeVisible();
     await page.mouse.click(160, 250);
     await expect(page.getByRole("menuitem", { name: copyText("album.delete_2") })).toBeHidden();
@@ -472,7 +472,7 @@ test.describe("photo pinch zoom", () => {
     await tile.click();
     const viewer = page.getByRole("dialog");
     const photoImage = viewer.getByRole("img").first();
-    const moreButton = page.getByRole("button", { name: copyText("album.more_options") });
+    const moreButton = page.getByRole("button", { name: copyText("lightbox.more_options") });
     await expect(moreButton).toBeVisible({ timeout: 20_000 });
     const src = await photoImage.getAttribute("src");
     const box = await photoImage.boundingBox();
@@ -558,7 +558,7 @@ test.describe("dark", () => {
     await page.goto("/");
     await expect(page.locator("figure").first()).toBeAttached({ timeout: 20_000 });
     await page.locator("figure").first().click();
-    await page.getByRole("button", { name: copyText("album.more_options") }).click();
+    await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
     await page.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
     const dialog = page.locator("dialog[open]");
     await expect(dialog).toBeVisible({ timeout: 5_000 });

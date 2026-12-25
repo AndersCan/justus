@@ -1,3 +1,4 @@
+import { openAlbum } from "./album-pages.ts";
 import { expect, type Locator, test } from "@playwright/test";
 import { copyText } from "./copy.ts";
 
@@ -22,13 +23,10 @@ test("at 320 px the heading names the album in full, the add button fits, and th
   await page.getByRole("button", { name: copyText("albums.create_album") }).click();
   await expect(page).toHaveURL(/\/sharing\/[^/]+$/);
   const heading = page.getByRole("heading", { level: 1 });
-  // The longest role: the album page of someone who may add.
-  await heading.evaluate((name, role) => {
-    const badge = name.nextElementSibling ?? name.parentElement?.querySelector("span");
-    if (badge) badge.textContent = role;
-  }, copyText("member.role_collaborator"));
+  await expect(heading).toHaveText(copyText("album.people_title"));
   expect(await isCut(heading)).toBe(false);
-  await page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await openAlbum(page);
+  expect(await isCut(page.getByRole("heading", { name: NAME }))).toBe(false);
   const add = page.locator("[data-add-photos]");
   await expect(add).toContainText(copyText("gallery.add_photos_or_videos"));
   expect(await isCut(add)).toBe(false);

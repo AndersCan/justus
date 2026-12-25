@@ -396,8 +396,7 @@ describe("albumHeader for a removed album", () => {
   test("still shows who is connected while in the album", () => {
     const { host, text } = render_(base);
     expect(text).toContain("1 connected now");
-    expect(text).toContain("With Anna");
-    expect(host.querySelector("[data-presence-dots]")).not.toBeNull();
+    expect(host.querySelector("[data-people-link]")?.getAttribute("href")).toBe("/sharing/f1");
   });
 });
 
@@ -421,7 +420,7 @@ describe("albumAddRow for a reader whose role is not known yet", () => {
     expect(host.querySelector("button")).toBeNull();
   });
 
-  test("shows the Viewer sentence once this phone is listed as a Viewer", () => {
+  test("shows the ask once this phone is listed as a Viewer", () => {
     const status = {
       folder: { id: "f1" },
       members: [
@@ -429,9 +428,7 @@ describe("albumAddRow for a reader whose role is not known yet", () => {
         { name: "Maya", admin: true },
       ],
     };
-    expect(row(status).text).toBe(
-      "You can see everything here but not add to it. Ask Maya to let you add photos and videos",
-    );
+    expect(row(status).text).toBe("Ask Maya to let you add photos and videos");
   });
 });
 
@@ -582,11 +579,9 @@ describe("albumHeader join request line", () => {
     const link = host.querySelector("[data-request-line] a");
     expect({
       href: link?.getAttribute("href"),
-      cls: link?.className,
-      text: link?.textContent?.trim(),
+      text: link?.querySelector("[data-copy-id]")?.textContent?.trim(),
     }).toEqual({
       href: "/sharing/f1",
-      cls: "ui-link",
       text: "Ben wants to join",
     });
     expect(host.querySelector(".ui-tab-badge")).toBeNull();

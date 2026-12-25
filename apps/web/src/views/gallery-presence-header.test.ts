@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
-import { albumHeader, presenceStrip } from "./gallery";
+import { albumHeader } from "./gallery";
 import { CONNECTING_FOR_MS, REACH_HINT_AFTER_MS } from "../utils/reach-hint";
 import { reachActor } from "../machines/reach-hint-machine";
 
@@ -47,14 +47,6 @@ describe("album header presence while connecting", () => {
     render(albumHeader(page as never, album as never), host);
     vi.useRealTimers();
     expect(host.textContent?.replace(/\s+/g, " ")).toContain("Nobody connected right now");
-  });
-
-  test("the connecting dot is the neutral dot, not the amber one", () => {
-    const host = document.createElement("div");
-    render(presenceStrip(status as never, "Ada", { now: Date.now() }), host);
-    const dot = host.querySelector("span.inline-flex > span")!;
-    expect(dot.className).toContain("bg-surface");
-    expect(dot.className).not.toContain("bg-warn");
   });
 
   const textFor = (name: string) => {
@@ -111,7 +103,7 @@ describe("album header still-to-drop line", () => {
   };
   const base = { folders: [album], requests: [], photos: [] };
 
-  test("renders under the presence strip", () => {
+  test("renders under the header", () => {
     expect(textOf({ ...base, status: withLine })).toContain(line);
   });
 

@@ -1,3 +1,4 @@
+import { openAlbum, pickFromAlbumMenu } from "./album-pages.ts";
 import { expect, test } from "@playwright/test";
 import { pickPhotos, pngOf, runColour } from "./add-photos.js";
 import { copyText } from "./copy.js";
@@ -5,7 +6,7 @@ import { closeInviteSheet, openInviteSheet } from "./invite-sheet.ts";
 
 /**
  * Photos is where you look; Sharing is where you manage. An album created in
- * Sharing opens on its People page, See the album opens it in Photos, the All tab keeps showing every photo, and the
+ * Sharing opens on its People page, the way back opens it in Photos, the All tab keeps showing every photo, and the
  * Albums tab narrows the grid to one album. Ends on the seed album so later
  * specs add photos there.
  */
@@ -46,14 +47,11 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   await page.getByRole("button", { name: copyText("albums.create_album") }).click();
 
   await expect(page).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Trip 2026", level: 1 })).toBeVisible({
-    timeout: 20_000,
-  });
-  await expect(page.getByRole("heading", { name: "Trip 2026", level: 1 })).toBeFocused();
-  await expect(
-    page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }),
-  ).toBeVisible();
+  const title = page.getByRole("heading", { name: copyText("album.people_title"), level: 1 });
+  await expect(title).toBeVisible({ timeout: 20_000 });
+  await expect(title).toBeFocused();
   expect(await page.evaluate(() => (window as any).__sawFallback)).toBe(false);
+  await openAlbum(page);
   await expect(
     page.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
   ).toBeVisible();
@@ -79,7 +77,7 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
     /^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/,
   );
   await closeInviteSheet(page);
-  await page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await openAlbum(page);
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   // A new album gets the same sample photos as the seed album, plus the one added above.
   const inTrip = total + 1;
@@ -188,18 +186,14 @@ test("reloading an album or its People page shows it again", async ({ page }) =>
 
   await page.getByRole("link", { name: /People/ }).click();
   await expect(page).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: albumName, level: 1 })).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(page.getByRole("link", { name: albumName })).toBeVisible({ timeout: 20_000 });
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: albumName, level: 1 })).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(page.getByRole("link", { name: albumName })).toBeVisible({ timeout: 20_000 });
   expect(missing).toEqual([]);
 });
 
-test("Archive from the album page lands on Sharing with the album under Archived and Undo", async ({
+test("Archive from the album page lands on Albums with the album under Archived and Undo", async ({
   page,
 }) => {
   await page.goto("/albums");
@@ -211,14 +205,9 @@ test("Archive from the album page lands on Sharing with the album under Archived
     timeout: 20_000,
   });
 
-  await page.getByRole("link", { name: copyText("gallery.invite_members") }).click();
-  await page.getByRole("button", { name: copyText("album.more_options") }).click();
-  await page.getByRole("menuitem", { name: copyText("album.archive") }).click();
+  await pickFromAlbumMenu(page, { item: copyText("album.archive") });
 
-  await expect(page).toHaveURL(/\/sharing$/, { timeout: 20_000 });
-  await expect(
-    page.getByRole("heading", { name: copyText("app.sharing"), exact: true }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/albums$/, { timeout: 20_000 });
   await expect(page.getByText(/Archived \(\d+\)/)).toBeVisible();
   await page.getByText(/Archived \(\d+\)/).click();
   await expect(
@@ -227,12 +216,10 @@ test("Archive from the album page lands on Sharing with the album under Archived
   await expect(page.getByRole("button", { name: copyText("albums.undo") })).toBeVisible();
 
   await page.getByRole("button", { name: copyText("albums.undo") }).click();
-  await expect(
-    page.getByRole("link", { name: copyText("albums.invite_members_of", { name: "Summer trip" }) }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Summer trip/ })).toBeVisible();
 });
 
-test("Back and the Sharing tab after Archive show a live Sharing page, and the Undo toast stays behind", async ({
+test("Back and the Sharing tab after Archive show live pages, and the Undo toast stays behind", async ({
   page,
 }) => {
   await page.goto("/albums");
@@ -244,14 +231,12 @@ test("Back and the Sharing tab after Archive show a live Sharing page, and the U
     timeout: 20_000,
   });
 
-  await page.getByRole("link", { name: copyText("gallery.invite_members") }).click();
-  await page.getByRole("button", { name: copyText("album.more_options") }).click();
-  await page.getByRole("menuitem", { name: copyText("album.archive") }).click();
-  await expect(page).toHaveURL(/\/sharing$/, { timeout: 20_000 });
+  await pickFromAlbumMenu(page, { item: copyText("album.archive") });
+  await expect(page).toHaveURL(/\/albums$/, { timeout: 20_000 });
   await expect(page.getByRole("button", { name: copyText("albums.undo") })).toBeVisible();
 
   await page.goBack();
-  await expect(page.getByRole("button", { name: copyText("albums.undo") })).toHaveCount(0);
+  await expect(page, "Back does not reopen the archived album").toHaveURL(/\/albums$/);
   await page
     .getByRole("navigation", { name: copyText("app.main") })
     .first()

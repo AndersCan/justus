@@ -1,6 +1,7 @@
 /**
  * Three phones: Ada's photo reaches Ben, not Cy, who asks to join, reaches Ada's phone, and is refused. Every peer address must be a test phone; no page reaches beyond its own. Run `pnpm test:e2e-p2p -g "no server"`. A new network dependency fails here: change `addresses.ts` only with the owner's yes and the privacy page.
  */
+import { openAlbum } from "../album-pages.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -141,10 +142,7 @@ test("runs with no server: Ada's photo stays on Ben's phone and every phone and 
     a.getByText(words("album.wants_to_join", { folderName: ALBUM })).first(),
   ).toBeVisible({ timeout: 60_000 });
   await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
-  await a
-    .getByRole("link", { name: words("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   const benPhoto = b.getByRole("button", { name: words("gallery.view", { name: FILE }) });
   // 60 s: the album and its photo sync to Ben's phone after Ada accepts.
   await expect(benPhoto).toBeVisible({ timeout: 60_000 });

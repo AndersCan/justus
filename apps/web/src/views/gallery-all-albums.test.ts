@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
-import { allAlbumsLink } from "./gallery";
+import { allAlbumsLink } from "./back-links";
 import { open } from "../machines/router-machine";
 
 vi.mock("../gateway", () => ({

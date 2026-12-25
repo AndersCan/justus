@@ -16,6 +16,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/delete-photo.spec.ts -g "while Ada's phone is off"
  */
+import { openAlbum } from "../album-pages.ts";
 import { copyText } from "../copy.js";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
@@ -207,10 +208,7 @@ async function expectBenLine(a: Page, text: string | RegExp) {
         el.offsetHeight < 1.5 * parseFloat(getComputedStyle(el).lineHeight),
     ),
   ).toBe(true);
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   if (original) await a.setViewportSize(original);
 }
 
@@ -231,10 +229,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
     .click();
   // Accepting happens on the members page; the photos are one tap away.
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }),
@@ -455,10 +450,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
     timeout: 60_000,
   });
   await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
-  await a
-    .getByRole("link", { name: words("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   // 60 s: the album and its photo sync to Ben's phone after Ada accepts.
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(viewB(KEEP)).toBeVisible({ timeout: 60_000 });
@@ -699,10 +691,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
         .getByRole("img", { name: words("people.connected"), exact: true }),
       `${who}'s phone: ${other}'s presence dot`,
     ).toBeVisible({ timeout: 60_000 });
-    await page
-      .getByRole("link", { name: words("album.see_photos_in_this_album") })
-      .first()
-      .click();
+    await openAlbum(page);
   }
 });
 
@@ -735,10 +724,7 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
     timeout: 60_000,
   });
   await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
-  await a
-    .getByRole("link", { name: words("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   // 60 s: the album and its photo sync to Ben's phone after Ada accepts.
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(viewB(KEEP)).toBeVisible({ timeout: 60_000 });

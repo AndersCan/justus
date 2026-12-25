@@ -54,6 +54,6 @@ test("Create makes the album with the typed name and asks only the ticked people
   await albumFromAlbumActor.settled();
   expect(hoisted.createFolder).toHaveBeenCalledWith("Hytta 2027");
   expect(hoisted.offerAlbum.mock.calls).toEqual([["new", "ben", "reader"]]);
-  expect(location.pathname).toBe("/sharing/new");
+  expect(location.pathname).toBe("/albums/new");
   expect(host.querySelector("dialog")).toBeNull();
 });

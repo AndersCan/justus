@@ -6,6 +6,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/same-name.spec.ts
  */
+import { openAlbum } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import {
@@ -92,10 +93,7 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
       a.locator("li[data-member-key]").filter({ hasText: "Ben" }),
       "Ada's Members: Ben is named",
     ).toHaveCount(1, { timeout: 60_000 });
-    await a
-      .getByRole("link", { name: words("album.see_photos_in_this_album") })
-      .first()
-      .click();
+    await openAlbum(a);
     await a
       .getByRole("button", { name: words("gallery.view", { name: FILE }) })
       .click({ timeout: 60_000 });
@@ -156,10 +154,7 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
     ).toContainText("Ada's", { timeout: 60_000 });
     await closeDetails(c);
 
-    await a
-      .getByRole("link", { name: words("album.see_photos_in_this_album") })
-      .first()
-      .click();
+    await openAlbum(a);
     await expect(a, "Ada opens the album").toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
     // 60 s: the album reloads from the phone's storage.
     await a

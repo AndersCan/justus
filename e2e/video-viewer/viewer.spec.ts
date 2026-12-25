@@ -435,7 +435,7 @@ test("Back closes a photo's sheet, then the photo; a photo closed by hand leaves
   const photo = page.locator("[data-photo-tile]").last();
   await photo.click();
   await expect(viewer).toHaveCount(1);
-  await page.getByRole("button", { name: copyText("album.more_options") }).click();
+  await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
   await page.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
   await expect(page.getByRole("dialog", { name: /^Delete/ })).toBeVisible();
 
@@ -549,7 +549,7 @@ test.describe("on a phone screen", () => {
   }) => {
     await tileOf(page).click();
     const video = page.locator("video");
-    const details = page.getByRole("button", { name: copyText("album.more_options") });
+    const details = page.getByRole("button", { name: copyText("lightbox.more_options") });
     const upright = await video.boundingBox();
     expect(upright?.width).toBe(390);
     await expect(details).toBeVisible();
@@ -586,7 +586,7 @@ test("Delete in the viewer stops the video and takes it out of the album", async
   const count = await tiles.count();
   const video = await playIt(page);
 
-  await page.getByRole("button", { name: copyText("album.more_options") }).click();
+  await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
   await page.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
   const title = copyText("lightbox.delete", { name: NAME });
   await expect(page.getByRole("dialog", { name: title })).toBeVisible();

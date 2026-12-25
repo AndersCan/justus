@@ -155,7 +155,7 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   await expect(offered, "the take back travels to Ben").toHaveCount(0, { timeout: 60_000 });
 });
 
-test("Ada sends the link from People, and the album page says who is in Summer on both phones", async ({
+test("Ada sends the link from People, and the album page shows who is in Summer on both phones", async ({
   instancePages,
 }) => {
   test.setTimeout(150_000);
@@ -180,7 +180,6 @@ test("Ada sends the link from People, and the album page says who is in Summer o
   const albumUrl = a.url();
   const onlyYou = a.getByText(words("gallery.only_you_so_far_invite"), { exact: true });
   await expect(onlyYou, "before the send").toBeVisible();
-  await expect(a.locator("[data-who-is-in]"), "alone").toHaveCount(0);
   await a.getByRole("link", { name: words("gallery.invite_members"), exact: true }).click();
   await openInviteSheet(a);
   await a.getByRole("button", { name: words("invite.send_invite_link"), exact: true }).click();
@@ -202,18 +201,10 @@ test("Ada sends the link from People, and the album page says who is in Summer o
 
   await expect(b, "Ben lands in Summer").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await a.goto(albumUrl);
-  await expect(a.locator("[data-who-is-in]"), "Ada's page").toHaveText(
-    copyText("albums.invite_with_one", { a: "Ben" }),
-    {
-      timeout: 20_000,
-    },
-  );
-  await expect(b.locator("[data-who-is-in]"), "Ben's page").toHaveText(
-    copyText("albums.invite_with_one", { a: "Ada" }),
-    {
-      timeout: 20_000,
-    },
-  );
+  const facesOnAda = a.locator("[data-people-link] .ui-avatar-sm");
+  const facesOnBen = b.locator("[data-people-link] .ui-avatar-sm");
+  await expect(facesOnAda, "Ada's page").toHaveText(["AD", "BE"], { timeout: 20_000 });
+  await expect(facesOnBen, "Ben's page").toHaveText(["BE", "AD"], { timeout: 20_000 });
   await expect(onlyYou, copyText("album.name_is_in", { name: "Ben" })).toHaveCount(0);
   await expect(
     b.getByText(words("gallery.only_you_so_far_invite"), { exact: true }),

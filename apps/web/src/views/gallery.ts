@@ -16,7 +16,6 @@ import {
 } from "../machines/gallery-machine";
 import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
 import { photoTile as pictureTile } from "#design/components/photo-tile.ts";
-import { presenceDotClass } from "#design/components/presence-dot.ts";
 import { syncActor } from "../machines/sync-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
@@ -29,7 +28,7 @@ import { prefs, prefsActor } from "../machines/prefs-machine";
 import { formatFullDate } from "../utils/time";
 import { videoLength } from "../utils/video-words";
 import { unreachableMember } from "../utils/reach-hint";
-import { backTo, currentPage, open, ownLink } from "../machines/router-machine";
+import { currentPage, open } from "../machines/router-machine";
 import { countItems, itemsText } from "../utils/items-text";
 import { photoWait, type PhotoWait } from "../utils/photo-wait";
 import { dotMembers, showsAdderDots, tileAdder, type TileAdder } from "../utils/adder-dot";
@@ -48,8 +47,6 @@ import {
 } from "../utils/photo-scope";
 import { gridMotion } from "./grid-motion";
 import { holdAnchor, photoAnchor } from "./photo-anchor";
-import { presenceDots } from "./presence-dots";
-import { clashFriend, shownName } from "../utils/people";
 import { errorBanner } from "./error-banner";
 import { startAlbum } from "./start-album";
 import { addProgress, isAddingVideos, withReading } from "./add-progress";
@@ -77,8 +74,13 @@ import {
   whoLeftNotice,
 } from "./notices";
 import { adminName, knownAdminName, waitingForAdmin } from "./invite";
-import { pendingAsks } from "./albums";
+import { goneAlbumNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
+import { albumFromAlbumSheetView } from "./album-from-album-sheet";
+import { albumMenu } from "./album-menu";
+import { peopleLink } from "./album-people-link";
+import { avatarBadge } from "./avatar";
+import { allAlbumsLink } from "./back-links";
 import { openLightbox } from "./lightbox";
 import { refreshButton } from "./pull-to-refresh";
 import { tabs } from "./tabs";
@@ -111,21 +113,6 @@ async function newAlbum() {
   open(`/albums/${id}`);
   // Only the phone's picker opens by itself; in a browser a file input needs a tap, so nothing opens.
   if (inNativeShell()) void startAdd(id).catch(() => undefined);
-}
-
-/** "All albums" steps back when the album was opened from the grid, so Back does not reopen it. */
-/** The way out of an album, at the top where the tabs are on the other pages. */
-export function allAlbumsLink() {
-  return html`<a
-    class="ui-focus -mb-4 inline-flex min-h-11 items-center text-sm text-muted hover:text-fg"
-    href="/albums"
-    @click=${(e: MouseEvent) => {
-      if (!ownLink(e)) return;
-      e.preventDefault();
-      backTo("/albums");
-    }}
-    >${t("gallery.all_albums")}</a
-  >`;
 }
 
 /** Drag-and-drop and paste (browser/desktop): same batch path as the picker,
@@ -592,8 +579,6 @@ function sortedPhotos(photos: Photo[], view: ScopePhotosView) {
   </div>`;
 }
 
-const NAMED_AT_MOST = 4;
-
 /** "Only you so far". For the Admin it opens People, where inviting is. */
 function onlyYouText(status: SyncStatus) {
   const { folder } = status;
@@ -606,69 +591,31 @@ function onlyYouText(status: SyncStatus) {
   >`;
 }
 
-export function presenceStrip(
-  status: SyncStatus,
-  connectingTo: string | undefined,
-  clock: PresenceClock,
-) {
-  const alone = status.members.length <= 1;
-  // Members first, self at index 0 (always "connected" to itself).
-  const connected = status.members
-    .slice(1)
-    .filter((m) => presenceOf(m, clock) === "connected").length;
-  // `peers` counts any swarm connection (not only members), so presence is
-  // read from the member list.
-  const online = connected > 0;
-  const connecting = !online && !alone && connectingTo !== undefined;
-  const dotLabel = online
-    ? copy("gallery.connected_now", { connected })
-    : alone
-      ? onlyYouText(status)
-      : connecting
-        ? connectingTo
-          ? copy("gallery.connecting_to", { name: connectingTo })
-          : copy("gallery.connecting")
-        : copy("gallery.nobody_connected_right_now");
-  const dotPulse = online || alone || connecting ? "" : "animate-pulse motion-reduce:animate-none";
-  const dotClass = connecting
-    ? presenceDotClass("neutral", "md")
-    : `h-2 w-2 rounded-full ${online ? "bg-ok" : "bg-warn"}`;
-  return html`
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
-      <span class="inline-flex items-center gap-1.5">
-        <span class="${dotClass} ${dotPulse}"></span>
-        ${dotLabel}
-      </span>
-    </div>
-  `;
+interface PresenceLineOptions {
+  /** Whose phone this one is still trying to reach. */
+  connectingTo: string | undefined;
+  clock: PresenceClock;
 }
 
-/** "With Ben, Cy": the other people in the album, each beside their colour. Named as Members names them. */
-export function whoIsIn(status: SyncStatus, friends: Readonly<Record<string, string>>) {
+/** Who this phone reaches now, for a screen reader; People shows it. Someone alone in the album reads that. */
+export function presenceLine(status: SyncStatus, options: PresenceLineOptions) {
+  const { connectingTo, clock } = options;
+  if (status.members.length <= 1) {
+    return html`<p class="text-sm text-muted">${onlyYouText(status)}</p>`;
+  }
+  // Members first, self at index 0 (always "connected" to itself).
   const others = status.members.slice(1);
-  if (others.length === 0) return undefined;
-  const named = others.length > NAMED_AT_MOST ? others.slice(0, NAMED_AT_MOST - 1) : others;
-  const more = others.length - named.length;
-  const shown = named.map((m, index) => {
-    const name = shownName(m, friends);
-    const friend = m.identity !== undefined && friends[m.identity] !== undefined;
-    const clash = friend ? undefined : clashFriend(name, friends);
-    const label = clash === undefined ? name : copy("album.not_your_friend", { clash });
-    const separator = index < named.length - 1 || more > 0 ? ", " : "";
-    return {
-      key: m.key,
-      color: m.color,
-      name: `${label}${separator}`,
-    };
-  });
-  const moreText = more > 0 ? t("invite.more", { count: more }) : nothing;
-  return html`<p
-    class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted"
-    data-who-is-in
-  >
-    ${t("gallery.with")} ${presenceDots(shown, status.folder.id)}
-    ${moreText}
-  </p>`;
+  const connected = others.filter((member) => presenceOf(member, clock) === "connected").length;
+  return html`<p class="sr-only">${presenceText(connected, { connectingTo })}</p>`;
+}
+
+function presenceText(connected: number, options: Pick<PresenceLineOptions, "connectingTo">) {
+  const { connectingTo } = options;
+  if (connected > 0) return copy("gallery.connected_now", { connected });
+  if (connectingTo === undefined) return copy("gallery.nobody_connected_right_now");
+  return connectingTo === ""
+    ? copy("gallery.connecting")
+    : copy("gallery.connecting_to", { name: connectingTo });
 }
 
 interface EmptyStateOptions {
@@ -808,8 +755,8 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
   }
   if (plan.kind === "viewer") {
     // A video still going in when the right to add was lost says here how it ended.
-    return html`<p class="text-sm text-muted">${viewerLine()}</p>
-      ${askToAdd(page, album)} ${addProgress({ batch: page.batch, albums: [album] })}`;
+    const ask = askToAdd(page, album) ?? html`<p class="text-sm text-muted">${viewerLine()}</p>`;
+    return html`${ask} ${addProgress({ batch: page.batch, albums: [album] })}`;
   }
   if (plan.kind === "pending") {
     return html`<p class="text-sm text-muted">
@@ -930,15 +877,22 @@ function photoTabs(active: PhotoTab) {
 interface PageHeaderOptions {
   /** The tabs, or in an album the way back. Without it the title shows. */
   line: TemplateResult | undefined;
+  /** What can be done with the album on screen; nothing elsewhere. */
+  menu: TemplateResult | typeof nothing;
 }
 
 /** One line with Refresh. What leads it stands in for the title, which only a screen reader still gets. */
 function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
   const { line } = options;
   const title = line ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
-  return html`<div class="relative flex items-center justify-between gap-3">
+  // The album's own title follows close under its way back.
+  const space = options.menu === nothing ? "" : "-mb-3";
+  return html`<div class="relative flex items-center justify-between gap-3 ${space}">
     <h1 class=${title}>${t("gallery.photos")}</h1>
-    ${line} ${refreshButton({ disabled: page.fatal })}
+    ${line}
+    <div class="flex shrink-0 items-center">
+      ${refreshButton({ disabled: page.fatal })} ${options.menu}
+    </div>
   </div>`;
 }
 
@@ -954,14 +908,24 @@ export function requestLineText(oldest: RequestRow, waiting: number): TemplateRe
   return t("gallery.name_wants_to_join", { name: oldest.name });
 }
 
-/** Who is waiting to join this album, in words. */
-function requestLine(albumId: string, text: TemplateResult) {
-  return html`<p
-    class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg"
-    data-request-line
-  >
-    <a class="ui-link" href="/sharing/${encodeURIComponent(albumId)}">${text}</a>
-  </p>`;
+interface RequestLineOptions {
+  text: TemplateResult;
+  /** The face of the one who waits; nothing when several do. */
+  badge: TemplateResult | typeof nothing;
+}
+
+/** Who is waiting to join this album: a row that opens People, where they are answered. */
+function requestLine(albumId: string, options: RequestLineOptions) {
+  return html`<div data-request-line>
+    <a
+      class="ui-card ui-focus flex min-h-13 items-center gap-3 px-4 py-3 text-sm font-medium text-fg"
+      href="/sharing/${encodeURIComponent(albumId)}"
+    >
+      ${options.badge}
+      <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">${options.text}</span>
+      <span class="text-muted" aria-hidden="true">›</span>
+    </a>
+  </div>`;
 }
 
 /** One muted line under who is connected: previews on their way to this phone, and photos a member's phone lacks. */
@@ -1052,6 +1016,19 @@ function addAsksBlock(status: SyncStatus) {
   });
 }
 
+interface OldestRequestOptions {
+  oldest: JoinRequest;
+  waiting: number;
+}
+
+function oldestRequestLine(albumId: string, options: OldestRequestOptions) {
+  const { oldest, waiting } = options;
+  const row = requestRowOf(oldest, friendsActor.snapshot().context.friends);
+  const isNamed = waiting === 1 && row.clash === undefined;
+  const badge = isNamed ? avatarBadge(row.name, "", "ui-avatar-sm") : nothing;
+  return requestLine(albumId, { text: requestLineText(row, waiting), badge });
+}
+
 export function albumHeader(page: PhotosPage, album: FolderSummary) {
   const status = page.status?.folder.id === album.id ? page.status : undefined;
   const here = album.role === "creator" ? page.requests.filter((r) => r.folderId === album.id) : [];
@@ -1064,38 +1041,30 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
     album.notice?.kind === "removed"
       ? null
       : oldest !== undefined
-        ? requestLine(
-            album.id,
-            requestLineText(requestRowOf(oldest, friendsActor.snapshot().context.friends), waiting),
-          )
+        ? oldestRequestLine(album.id, { oldest, waiting })
         : status
           ? html`${watch(presenceClockActor, (pc) =>
               watch(reachActor, (r) =>
-                presenceStrip(
-                  status,
-                  connectionGivenUp(r) ? undefined : (unreachableMember(status) ?? undefined),
-                  pc.context,
-                ),
+                presenceLine(status, {
+                  connectingTo: connectionGivenUp(r)
+                    ? undefined
+                    : (unreachableMember(status) ?? undefined),
+                  clock: pc.context,
+                }),
               ),
-            )}
-            ${watch(friendsActor, (f) => whoIsIn(status, f.context.friends))}`
+            )}`
           : null;
   return html`
     <div class="space-y-2" data-motion-key="section:album">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center justify-between gap-3">
         <h2
-          class="min-w-0 truncate text-xl font-semibold tracking-tight text-fg outline-none"
+          class="line-clamp-2 min-w-0 text-2xl font-semibold [overflow-wrap:anywhere] tracking-tight text-fg outline-none"
           tabindex="-1"
           ${arrivalFocus(album.id)}
         >
           ${album.name}
         </h2>
-        <a
-          class="ui-btn-ghost inline-flex shrink-0 items-center gap-1.5"
-          href="/sharing/${album.id}"
-        >
-          ${t("gallery.invite_members")}
-        </a>
+        ${peopleLink(album, { status })}
       </div>
       ${watch(joinActor, (j) =>
         joinedNow(j)?.folderId === album.id &&
@@ -1255,7 +1224,10 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
           sortShownAbove: hasAddRow(page, scope),
         });
   const line = scope.kind === "album" ? allAlbumsLink() : tabsOnceUseful(page, scope.kind);
-  const header = pageHeader(page, { line });
+  const status = page.status ?? undefined;
+  const isReading = album !== null && status?.folder.id === album.id;
+  const menu = isReading ? albumMenu(status) : nothing;
+  const header = pageHeader(page, { line, menu });
   return html`
     <div
       class="space-y-5"
@@ -1280,6 +1252,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
       }
       ${loadErrorBanner(page)}
       ${photos === null ? null : html`<div data-motion-key="section:photos">${photos}</div>`}
+      ${scope.kind === "album" ? albumFromAlbumSheetView() : null}
     </div>
   `;
 }
@@ -1349,11 +1322,16 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
   </li>`;
 }
 
-export function albumGridBody(
-  page: PhotosPage,
-  seenNow: SeenContext,
-  archivedView: { archived: FolderSummary[]; settled: boolean } = { archived: [], settled: true },
-) {
+interface AlbumGridOptions {
+  seenNow: SeenContext;
+  archived: FolderSummary[];
+  /** The archived list is read: no more albums will turn up. */
+  settled: boolean;
+  /** What happened to albums that are gone. */
+  notices: TemplateResult | typeof nothing;
+}
+
+export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
   const scope: PhotoScope = { kind: "all" };
   const cards = albumCards(page.folders, page.photos);
   const drop = dropHandlers(scope);
@@ -1365,8 +1343,8 @@ export function albumGridBody(
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${dropOverlay(page, scope)} ${pageHeader(page, { line: tabsOnceUseful(page, "album") })}
-      ${waitingForAdmin()} ${pendingAsks()}
+      ${dropOverlay(page, scope)} ${pageHeader(page, { line: tabsOnceUseful(page, "album"), menu: nothing })}
+      ${waitingForAdmin()} ${pendingAsks()} ${options.notices}
       ${whoJoinedNotices(page.folders, !page.foldersSettled)}
       ${page.foldersError === null ? null : loadErrorBanner(page)}
       ${
@@ -1385,7 +1363,7 @@ export function albumGridBody(
                     card.folder.role === "creator"
                       ? page.requests.filter((r) => r.folderId === card.folder.id).length
                       : 0,
-                    newCount(seenNow, page.photos, [card.folder.id]),
+                    newCount(options.seenNow, page.photos, [card.folder.id]),
                   ),
               )}
               <li>
@@ -1399,7 +1377,7 @@ export function albumGridBody(
               </li>
             </ul>`
       }
-      ${archivedSection(archivedView.archived, archivedView.settled)}
+      ${archivedSection(options.archived, options.settled)}
     </div>
   `;
 }
@@ -1408,7 +1386,12 @@ export function albumGridBody(
 export function albumGridView() {
   return pageView((page) =>
     watch(seenActor, (s) =>
-      watch(foldersActor, (f) => albumGridBody(page, s.context, foldersViewModel(f))),
+      watch(foldersActor, (f) => {
+        const lists = foldersViewModel(f);
+        const { archived, settled } = lists;
+        const notices = goneAlbumNotices(lists);
+        return albumGridBody(page, { seenNow: s.context, archived, settled, notices });
+      }),
     ),
   );
 }

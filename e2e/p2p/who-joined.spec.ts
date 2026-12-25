@@ -1,6 +1,7 @@
 /**
  * Three real bare instances: Ben's phone is off while Ada lets Cy into the album; when it is back, Ben's album page says Cy joined in place of his own "You're now in" line until he taps Dismiss, and has Cy's photos. Kept in its own file so join-flow's first-run test finds the third phone untouched.
  */
+import { openAlbum } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
@@ -39,10 +40,7 @@ async function letIn(a: Page, options: LetInOptions) {
     timeout: 60_000,
   });
   await a.getByRole("button", { name: button, exact: true }).click();
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   // 60 s: the album syncs to the joiner after Ada accepts.
   await expect(joiner).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 }

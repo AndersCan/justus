@@ -4,6 +4,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/leave-holders.spec.ts
  */
+import { openAlbum } from "../album-pages.ts";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
@@ -33,10 +34,7 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
     .click();
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   // 60 s: the album and its photo sync to Ben's phone after Ada accepts.
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
@@ -72,10 +70,8 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
     words("album.leave_come_back", { adminName: "Ada" });
 
   async function openSheet() {
-    await b.goto("/sharing");
-    await b
-      .getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) })
-      .click();
+    await b.goto("/albums");
+    await b.getByRole("link", { name: new RegExp(`^${ALBUM}`) }).click();
     const more = b.getByRole("button", { name: copyText("album.more_options") });
     await expect(more).toBeEnabled({ timeout: 30_000 });
     await more.click();
@@ -107,7 +103,7 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
   ]);
 
   await b.getByRole("button", { name: copyText("album.leave_2"), exact: true }).click();
-  await expect(b).toHaveURL(/\/sharing$/, { timeout: 30_000 });
+  await expect(b).toHaveURL(/\/albums$/, { timeout: 30_000 });
   await expect(
     b.getByRole("status").filter({ hasText: words("notices.you_left", { albumName: ALBUM }) }),
   ).toBeVisible();

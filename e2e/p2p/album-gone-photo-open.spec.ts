@@ -3,6 +3,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/album-gone-photo-open.spec.ts
  */
+import { openAlbum, pickFromAlbumMenu } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
@@ -46,7 +47,7 @@ async function slowHistory(page: Page) {
   });
 }
 
-test("Ada deletes the album while Ben has its photo open: he lands on Your albums, and Back leads to Albums", async ({
+test("Ada deletes the album while Ben has its photo open: he lands on Albums, and Back stays there", async ({
   instancePages,
 }) => {
   test.setTimeout(240_000);
@@ -55,8 +56,8 @@ test("Ada deletes the album while Ben has its photo open: he lands on Your album
   await slowHistory(b);
   await benOpensPhoto({ a, b, album: "Gone Lake", file: "gone-lake.png", colour: 94 });
 
-  await a.getByRole("button", { name: words("album.more_options") }).click();
-  await a.getByRole("menuitem", { name: words("album.delete_album") }).click();
+  await openAlbum(a);
+  await pickFromAlbumMenu(a, { item: words("album.delete_album") });
   await a.getByRole("button", { name: words("album.delete_album"), exact: true }).click();
 
   // 60 s: Ben's phone hears of the delete.
@@ -65,7 +66,7 @@ test("Ada deletes the album while Ben has its photo open: he lands on Your album
   });
   // The late step has landed after this: a page it undoes would show the album again.
   await b.waitForTimeout(3000);
-  await expect(b, "deleted · Ben: Your albums").toHaveURL(/\/sharing$/);
+  await expect(b, "deleted · Ben: Albums").toHaveURL(/\/albums$/);
   await b.goBack();
   await expect(b, "Back · Ben: Albums").toHaveURL(/\/albums$/);
 });

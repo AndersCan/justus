@@ -193,9 +193,11 @@ test.describe("pull to refresh", () => {
 
     await page.goto("/");
     await page.locator("figure").first().click();
-    await expect(page.getByRole("button", { name: copyText("album.more_options") })).toBeVisible({
-      timeout: 20_000,
-    });
+    await expect(page.getByRole("button", { name: copyText("lightbox.more_options") })).toBeVisible(
+      {
+        timeout: 20_000,
+      },
+    );
     await finger.drag({ down: FAR });
     await expect(pulledPage).not.toHaveAttribute("data-pull");
     await finger.letGo();

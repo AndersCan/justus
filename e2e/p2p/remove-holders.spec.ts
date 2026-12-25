@@ -1,6 +1,7 @@
 /**
  * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes. After the removal Ada and Cy each add a photo, which both see and Ben never does.
  */
+import { openAlbum } from "../album-pages.ts";
 import { askToRemove } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
@@ -103,10 +104,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
     .click();
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   await expect(c, "join · Cy: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   await b.setInputFiles("input[type=file]", {
@@ -185,10 +183,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   ).toBeVisible({
     timeout: 60_000,
   });
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   await expect(
     a.getByRole("button", { name: copyText("gallery.view", { name: ADA_1 }) }),
     "after remove · Ada: her photo",

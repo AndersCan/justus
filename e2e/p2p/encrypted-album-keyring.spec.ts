@@ -1,4 +1,5 @@
 /** An encrypted album: B joins and reads the photo, A's keyring holds only ciphertext, and removing B drops her keyring entry, and she gets nothing new. */
+import { openAlbum } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { askToRemove } from "../person-sheet.js";
 import { copyText } from "../copy.js";
@@ -156,10 +157,7 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
   await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   await a.setInputFiles("input[type=file]", {
     name: LATER,
     mimeType: "image/png",

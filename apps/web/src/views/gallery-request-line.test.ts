@@ -69,8 +69,8 @@ describe("albumHeader join request line: who it names", () => {
     const host = document.createElement("div");
     const page = { status: alone, folders: [album], requests: [], photos: [] };
     render(albumHeader(page as never, album as never), host);
-    const people = [...host.querySelectorAll('a[href="/sharing/f1"]')].find(
-      (a) => a.textContent?.trim() === "People",
+    const people = [...host.querySelectorAll('a[href="/sharing/f1"]')].find((a) =>
+      a.textContent?.includes("People"),
     );
     expect(people).toBeDefined();
   });

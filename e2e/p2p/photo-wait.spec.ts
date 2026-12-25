@@ -5,6 +5,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/photo-wait.spec.ts
  */
+import { openAlbum } from "../album-pages.ts";
 import {
   openDetails,
   askToJoin,
@@ -40,10 +41,7 @@ test("Ada's waiting line appears while Ben's phone is paused and goes without a 
     timeout: 60_000,
   });
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: "wait-first.png" }) }),

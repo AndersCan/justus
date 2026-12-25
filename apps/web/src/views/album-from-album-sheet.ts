@@ -54,7 +54,7 @@ export function sayWhoWasAsked(album: string, answers: FriendAnswer[]) {
 onOutput(albumFromAlbumActor, (output) => {
   if (output.type === albumOpened.type) {
     const { albumId } = output.payload as { albumId: string };
-    open(`/sharing/${albumId}`);
+    open(`/albums/${albumId}`);
   }
   if (output.type === peopleAsked.type) {
     const { name, answers } = output.payload as { name: string; answers: FriendAnswer[] };

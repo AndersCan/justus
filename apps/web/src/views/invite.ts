@@ -467,8 +467,6 @@ function invitedList(
 
 const inviteModal = modalDialog(inviteButton);
 
-type MainButton = "ui-btn-primary" | "ui-btn-ghost";
-
 interface InviteSectionOptions {
   myName: string;
   admin: string;
@@ -478,11 +476,9 @@ interface InviteSectionOptions {
   friends: Record<string, string>;
   busy: boolean;
   takeBackError?: ReturnType<typeof peopleViewModel>["takeBackError"];
-  /** The page's one primary button, unless someone waits for an answer there. */
-  mainButton: MainButton;
 }
 
-/** The album page's way in for new people: one button that opens the invite sheet, and who is invited but not in yet. */
+/** Who is invited but not in yet, and the invite sheet. */
 export function inviteSection(folder: FolderSummary, options: InviteSectionOptions) {
   const { myName, admin, shown, qrShown, memberIdentities, friends, busy, takeBackError } = options;
   if (folder.role !== "creator" || !folder.invite) return askAdminCard(folder, { admin });
@@ -493,7 +489,7 @@ export function inviteSection(folder: FolderSummary, options: InviteSectionOptio
   const invited = invitedList(folder, memberIdentities, friends, busy, takeBackError ?? null);
   const hasInvited = waiting !== null || invited !== nothing;
   const card = hasInvited
-    ? html`<section class="ui-card mt-4 p-5">${waitingText} ${invited}</section>`
+    ? html`<section class="ui-card p-5">${waitingText} ${invited}</section>`
     : nothing;
   const sheet = shown
     ? html`<dialog
@@ -506,15 +502,7 @@ export function inviteSection(folder: FolderSummary, options: InviteSectionOptio
         </div>
       </dialog>`
     : nothing;
-  return html`<button
-      class="${options.mainButton} w-full sm:w-auto"
-      data-invite-open
-      aria-haspopup="dialog"
-      @click=${people.openInvite}
-    >
-      ${t("invite.invite_people")}
-    </button>
-    ${card} ${sheet}`;
+  return html`${card} ${sheet}`;
 }
 
 interface AskAdminOptions {
