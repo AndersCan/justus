@@ -1302,7 +1302,7 @@ describe("an album that vanishes under an open page", () => {
     expect(albumVanished(before, [], null)).toBe(false);
   });
 
-  test("closes its open photo and gives its place in history to Your albums, so Back does not lead to it", async () => {
+  test("closes its open photo and gives its place in history to Albums, so Back does not lead to it", async () => {
     const { open } = await import("../machines/router-machine");
     mock.setActive.mockResolvedValue([null, { folder: album("b"), members: [] }]);
     await load(["a", "b"]);
@@ -1322,7 +1322,7 @@ describe("an album that vanishes under an open page", () => {
     lightboxActor.send(lightboxEvents.opened.create({ photo, within: undefined }));
     await load(["a"]);
     expect(lightboxActor.snapshot().context.photo).toBeUndefined();
-    await vi.waitFor(() => expect(location.pathname).toBe("/sharing"));
+    await vi.waitFor(() => expect(location.pathname).toBe("/albums"));
     expect(history.length).toBe(entries);
   });
 });

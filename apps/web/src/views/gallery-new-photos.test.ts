@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { nothing, render } from "lit-html";
+import { html, render } from "lit-html";
 
 vi.mock("./looked-at", () => ({ lookedAt: vi.fn(), flushLooked: vi.fn() }));
 vi.mock("../gateway", () => ({
@@ -62,7 +62,7 @@ const line = async (list: unknown[]) => {
 };
 
 function gridOptions() {
-  return { seenNow: seenActor.snapshot().context, archived: [], settled: true, notices: nothing };
+  return { seenNow: seenActor.snapshot().context, archived: [], settled: true, notices: html`` };
 }
 
 describe("the album's new photos line", () => {
