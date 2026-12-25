@@ -23,6 +23,8 @@ export type PictureStore = {
   set(change: PictureChange): Either<CoreError, boolean>;
   /** Deletes every other person's picture; the own picture is always kept. Tells whether anything changed. */
   keepOnly(identities: readonly string[]): Either<CoreError, boolean>;
+  /** The people with a stored picture, never the own one. Empty when the folder is missing or unreadable. */
+  identities(): readonly string[];
 };
 
 /** True for a public key written as 64 lowercase hex characters: the only names that reach a file. */
@@ -107,6 +109,18 @@ export function createPictureStore(options: PictureStoreOptions): PictureStore {
         changed = true;
       }
       return ok(changed);
+    },
+    identities() {
+      try {
+        if (!files.existsSync(dir)) return [];
+        const found: string[] = [];
+        for (const name of files.readdirSync(dir)) {
+          if (typeof name === "string" && PICTURE_NAME.test(name)) found.push(name.slice(0, -".jpg".length));
+        }
+        return found;
+      } catch {
+        return [];
+      }
     },
   };
 }

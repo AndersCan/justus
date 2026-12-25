@@ -9,7 +9,7 @@ export type SharingStore = {
   setOwn(bytes: Uint8Array | undefined): Either<CoreError, boolean>;
   of(identity: string): Uint8Array | undefined;
   set(change: { identity: string; bytes: Uint8Array | undefined }): Either<CoreError, boolean>;
-  identities(): readonly string[] | undefined;
+  identities(): readonly string[];
 };
 
 /** One picture message on a connection. `undefined` is the empty message: no picture. */
@@ -76,22 +76,19 @@ export function createPictureSharing(options: PictureSharingOptions) {
   function received(event: ReceivedOptions): void {
     const link = links.get(event.conn);
     if (!link) return;
-    const relation = relationOf(link.identity);
-    switch (relation) {
-      case "close":
+    const handle: Record<Relation, () => void> = {
+      close: () => {
         if (changed(store.set({ identity: link.identity, bytes: event.picture }))) {
           onChanged(link.identity);
         }
-        return;
-      case "unknown":
+      },
+      unknown: () => {
         if (event.picture) held.set(link.identity, event.picture);
         else held.delete(link.identity);
-        return;
-      case "stranger":
-        return;
-      default:
-        return relation satisfies never;
-    }
+      },
+      stranger: () => {},
+    };
+    handle[relationOf(link.identity)]();
   }
 
   function closed(conn: object): void {

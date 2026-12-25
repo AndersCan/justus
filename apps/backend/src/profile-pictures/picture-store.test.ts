@@ -119,6 +119,30 @@ describe("picture store", () => {
     expect(files.readFileSync(path.join(dir, "notes.txt"), "utf8")).toBe("keep");
   });
 
+  test("identities lists the people with a picture, never the own one", () => {
+    const store = open();
+    expect(store.identities()).toEqual([]);
+    store.setOwn(JPEG_1);
+    store.set({ identity: ADA, bytes: JPEG_2 });
+    store.set({ identity: BEN, bytes: JPEG_2 });
+    files.writeFileSync(path.join(dir, "notes.txt"), "keep");
+    expect([...store.identities()].sort()).toEqual([ADA, BEN].sort());
+    store.set({ identity: BEN, bytes: undefined });
+    expect(store.identities()).toEqual([ADA]);
+  });
+
+  test("identities is empty when the folder is unreadable", () => {
+    const store = open();
+    store.set({ identity: ADA, bytes: JPEG_1 });
+    const broken = {
+      ...files,
+      readdirSync: () => {
+        throw new Error("EIO");
+      },
+    };
+    expect(createPictureStore({ dir, files: broken, paths: path }).identities()).toEqual([]);
+  });
+
   test("an unreadable file reads as no picture", () => {
     const store = open();
     store.set({ identity: ADA, bytes: JPEG_1 });
