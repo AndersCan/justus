@@ -1,3 +1,4 @@
+import BareHost
 import WebKit
 
 /// Keeps the page logged in. WebKit holds the session cookie only in its network process, and
