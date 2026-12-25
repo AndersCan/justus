@@ -625,12 +625,12 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
           : null
       }
     </div>`;
-  const controls = memberControls(vm, p);
-  // Someone who asked to add photos is answered in the row. Everything else is in the person's sheet, or in the row when there is no sheet.
-  const rowControls = tappable
-    ? html`${p.ask === "asking" ? html`${controls.adding} ${controls.notNow}` : nothing}`
-    : html`${controls.adding} ${controls.notNow} ${controls.remove}`;
-  const hasRowControls = controls !== NO_CONTROLS && (!tappable || p.ask === "asking");
+  const { adding, notNow, remove } = memberControls(vm, p);
+  // Someone who asked to add photos is answered in the row. The rest is in the person's sheet, or in the row of someone without one.
+  const isAsking = p.ask === "asking";
+  const answer = isAsking ? html`${adding} ${notNow}` : nothing;
+  const rowControls = tappable ? answer : html`${adding} ${notNow} ${remove}`;
+  const hasRowControls = adding !== nothing && (isAsking || !tappable);
   const rowControlsLine = hasRowControls
     ? html`<div class="mt-2 flex flex-wrap gap-2 pl-12">${rowControls}</div>`
     : nothing;
@@ -670,10 +670,11 @@ const MEMBER_BUTTON =
   "ui-btn-ghost min-w-0 flex-1 basis-40 justify-start text-left [overflow-wrap:anywhere]";
 
 /** What the Admin can do with one person in the album. Each closes the person's sheet first, so its answer or error shows on the page. */
-function memberControls(vm: PeopleVm, person: Member): MemberControls {
-  const { folder } = vm;
+function memberControls(page: PeopleVm, person: Member): MemberControls {
+  const { folder } = page;
   const isHandedTo = person.key.toLowerCase() === folder?.handingOver?.key.toLowerCase();
-  if (!vm.isAdmin || !folder || person.you || person.admin || isHandedTo) return NO_CONTROLS;
+  const isOther = !person.you && !person.admin && !isHandedTo;
+  if (!page.isAdmin || !folder || !isOther) return NO_CONTROLS;
   const { key, name } = person;
   const folderId = folder.id;
   function letAdd() {
@@ -698,7 +699,7 @@ function memberControls(vm: PeopleVm, person: Member): MemberControls {
     const inAlbum = settled ? photosInScope(photos, { kind: "album", id: folderId }) : undefined;
     const ok = await confirmAction({
       title: copy("album.remove", { name }),
-      detail: removeDetail({ person, photos: inAlbum, people: vm.people }),
+      detail: removeDetail({ person, photos: inAlbum, people: page.people }),
       confirmLabel: copy("album.remove_2"),
       tone: "danger",
     });
@@ -707,18 +708,18 @@ function memberControls(vm: PeopleVm, person: Member): MemberControls {
     people.remove(folderId, key);
   }
   const adding = person.viewer
-    ? html`<button class=${MEMBER_BUTTON} ?disabled=${vm.busy} @click=${letAdd}>
+    ? html`<button class=${MEMBER_BUTTON} ?disabled=${page.busy} @click=${letAdd}>
         ${t("album.let_add_photos", { name })}
       </button>`
-    : html`<button class=${MEMBER_BUTTON} ?disabled=${vm.busy} @click=${stopAdding}>
+    : html`<button class=${MEMBER_BUTTON} ?disabled=${page.busy} @click=${stopAdding}>
         ${t("album.make_a_viewer", { name })}
       </button>`;
   return {
     adding,
-    notNow: notNowButton(vm, person),
+    notNow: notNowButton(page, person),
     remove: html`<button
       class="${MEMBER_BUTTON} text-danger-fg"
-      ?disabled=${vm.busy}
+      ?disabled=${page.busy}
       @click=${remove}
     >
       ${t("album.remove_name", { name })}
@@ -726,9 +727,9 @@ function memberControls(vm: PeopleVm, person: Member): MemberControls {
   };
 }
 
-function notNowButton(vm: PeopleVm, person: Member) {
+function notNowButton(page: PeopleVm, person: Member) {
   const { key, name, ask, askedAt } = person;
-  const { folder } = vm;
+  const { folder } = page;
   if (ask !== "asking" || askedAt === undefined || !folder) return nothing;
   const folderId = folder.id;
   const asked = { memberKey: key, askedAt, name };
@@ -738,7 +739,7 @@ function notNowButton(vm: PeopleVm, person: Member) {
   return html`<button
     class=${MEMBER_BUTTON}
     data-row-not-now=${key}
-    ?disabled=${vm.busy}
+    ?disabled=${page.busy}
     @click=${putAway}
   >
     ${t("gallery.ask_not_now")}

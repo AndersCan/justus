@@ -97,6 +97,34 @@ const memberRows = (host: HTMLElement) => [
 ];
 
 const controls = (row: Element) => [...row.querySelectorAll("button")].map((b) => flat(b).trim());
+afterEach(() => friends.close());
+
+interface PersonOptions {
+  name: string;
+}
+/** Taps a person's row and gives their sheet. */
+function openPersonSheet(host: ParentNode, options: PersonOptions): Promise<HTMLDialogElement> {
+  const { name } = options;
+  const rows = [...host.querySelectorAll("ul.divide-y > li")];
+  const personRow = rows.find((row) => row.textContent?.includes(name));
+  // Opening a sheet reads the album list again; these tests are about the sheet, not the list.
+  const refresh = vi.spyOn(folders, "refresh").mockImplementation(() => {});
+  personRow?.querySelector("button")?.click();
+  refresh.mockRestore();
+  return vi.waitFor(() => {
+    const sheet = host.querySelector("dialog");
+    if (!sheet) throw new Error(`no sheet for ${name}`);
+    return sheet;
+  });
+}
+interface PersonTap extends PersonOptions {
+  button: RegExp;
+}
+/** Taps one of the Admin's buttons in a person's sheet. */
+async function tapInPersonSheet(host: ParentNode, options: PersonTap) {
+  const sheet = await openPersonSheet(host, options);
+  buttonNamed(sheet, options.button)?.click();
+}
 /** What the buttons the eye goes to first say. */
 function coloured(host: ParentNode) {
   const buttons = [...host.querySelectorAll(".ui-btn-primary")];
@@ -127,14 +155,37 @@ describe("Stop adding photos and videos", () => {
     return host;
   };
 
-  test("a Collaborator row shows Stop Nils adding photos and videos before Remove Nils", () => {
-    const row = memberRows(open()).find((r) => r.textContent?.includes("Nils"));
-    expect(controls(row!).slice(-2)).toEqual(["Stop Nils adding photos and videos", "Remove Nils"]);
+  test("a Collaborator's sheet starts with Stop Nils adding photos and videos, then Remove Nils; the row has neither", async () => {
+    const host = open();
+    const sheet = await openPersonSheet(host, { name: "Nils" });
+    expect(controls(sheet).slice(0, 2)).toEqual([
+      "Stop Nils adding photos and videos",
+      "Remove Nils",
+    ]);
+    const row = memberRows(host).find((line) => line.textContent?.includes("Nils"));
+    expect(row?.querySelectorAll("button")).toHaveLength(1);
+  });
+
+  test("a person the phone cannot open a sheet for keeps both in the row", () => {
+    const [me] = viewerStatus.members;
+    const old = { key: "k9", name: "Oda", admin: false, connected: false, color: 3 };
+    const oldStatus = { ...viewerStatus, members: [me, old] } as unknown as SyncStatus;
+    syncActor.send(statusSeen.create({ status: oldStatus }));
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    expect(controls(memberRows(host)[1])).toEqual([
+      "Stop Oda adding photos and videos",
+      "Remove Oda",
+    ]);
   });
 
   test("confirm copy names the person", async () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(false);
-    buttonNamed(open(), /^Stop Nils adding photos and videos$/)?.click();
+    await tapInPersonSheet(open(), {
+      name: "Nils",
+      button: /^Stop Nils adding photos and videos$/,
+    });
     await vi.waitFor(() =>
       expect(confirmAction).toHaveBeenCalledWith({
         title: "Stop Nils adding photos and videos?",
@@ -148,11 +199,12 @@ describe("Stop adding photos and videos", () => {
   test("confirming calls makeViewer; cancelling does not", async () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(false);
     const host = open();
-    const button = () => buttonNamed(host, /^Stop Nils adding photos and videos$/);
-    button()?.click();
+    const stop = { name: "Nils", button: /^Stop Nils adding photos and videos$/ };
+    await tapInPersonSheet(host, stop);
     await vi.waitFor(() => expect(confirmAction).toHaveBeenCalled());
     expect(gateway.makeViewer).not.toHaveBeenCalled();
-    button()?.click();
+    expect(host.querySelector("dialog")).toBeNull();
+    await tapInPersonSheet(host, stop);
     await vi.waitFor(() => expect(gateway.makeViewer).toHaveBeenCalledWith("f1", "k1"));
   });
 
@@ -164,7 +216,7 @@ describe("Stop adding photos and videos", () => {
     }
   });
 
-  test("an Admin sees no action line on their own row or another Admin's row", () => {
+  test("an Admin can do nothing with another Admin but what anyone can", async () => {
     syncActor.send(
       statusSeen.create({
         status: {
@@ -185,8 +237,8 @@ describe("Stop adding photos and videos", () => {
       const row = rows.find((r) => r.querySelector("p")?.textContent?.trim().startsWith(name));
       expect(row!.childElementCount).toBe(1);
     }
-    const nils = rows.find((r) => r.textContent?.includes("Nils"));
-    expect(nils!.childElementCount).toBe(2);
+    const sheet = await openPersonSheet(host, { name: "Ada" });
+    expect(buttonNamed(sheet, /^(Remove|Stop|Let) /)).toBeUndefined();
   });
 
   test("no member-row button has an aria-label", () => {
@@ -196,8 +248,8 @@ describe("Stop adding photos and videos", () => {
     );
   });
 
-  test("Remove is a red ghost button; the role button is a plain ghost button", () => {
-    const host = open();
+  test("Remove is a red ghost button; the role button is a plain ghost button", async () => {
+    const host = await openPersonSheet(open(), { name: "Nils" });
     const remove = buttonNamed(host, /^Remove Nils$/)!;
     const role = buttonNamed(host, /^Stop Nils adding photos and videos$/)!;
     for (const b of [remove, role]) {
@@ -280,49 +332,18 @@ describe("album people", () => {
     after.forEach((row, i) => expect(row).toBe(before[i]));
   });
 
-  describe("Add to friends hint", () => {
-    const hint = "Add to friends ›";
-    const rows = (members: unknown[]) => {
-      syncActor.send(statusSeen.create({ status: { ...status, members } as never }));
-      people.open();
-      const host = document.createElement("div");
-      render(albumView("f1"), host);
-      return memberRows(host);
-    };
-    const me = { key: "k0", name: "Me", admin: true, connected: true, identity: "id-me" };
-
-    test("shows on a tappable non-friend row, and nowhere else", () => {
-      const r = rows([
-        me,
-        { key: "k1", name: "Qux", admin: false, connected: true, identity: "id-q" },
-        { key: "k2", name: "Nox", admin: false, connected: true },
-      ]);
-      expect(flat(r[0])).not.toContain(hint);
-      expect(flat(r[1])).toContain(hint);
-      expect(r[1].querySelector("button")?.textContent).toContain(hint);
-      expect(flat(r[2])).not.toContain(hint);
-    });
-
-    test("hidden once the person is a friend", async () => {
-      friends.open({ identity: "id-q", ownName: "Qux" });
-      friends.add();
-      friends.type("Qux");
-      friends.save();
-      await friendsActor.settled();
-      const r = rows([
-        me,
-        { key: "k1", name: "Qux", admin: false, connected: true, identity: "id-q" },
-      ]);
-      expect(flat(r[1])).not.toContain(hint);
-    });
-
-    test("same for a Viewer row", () => {
-      const r = rows([
-        me,
-        { key: "k1", name: "Vi", admin: false, viewer: true, connected: true, identity: "id-v" },
-      ]);
-      expect(flat(r[1])).toContain(hint);
-    });
+  test("a row that opens a sheet ends in an arrow, and only that row", () => {
+    const members = [
+      { key: "k0", name: "Me", admin: true, connected: true, identity: "id-me" },
+      { key: "k1", name: "Qux", admin: false, connected: true, identity: "id-q" },
+      { key: "k2", name: "Nox", admin: false, connected: true },
+    ];
+    syncActor.send(statusSeen.create({ status: { ...status, members } as never }));
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    const hasArrow = memberRows(host).map((row) => flat(row).trim().includes("›"));
+    expect(hasArrow).toEqual([false, true, false]);
   });
 
   test("a member with a saved friend's name, not saved themselves, is marked", async () => {
@@ -1622,7 +1643,7 @@ describe("album join requests", () => {
 });
 
 describe("album viewer rows", () => {
-  test("a Viewer row says Viewer with a presence dot and Remove last", () => {
+  test("a Viewer row says Viewer with a presence dot, and the sheet has Let and Remove", async () => {
     const viewerStatus = {
       ...status,
       members: [
@@ -1639,7 +1660,11 @@ describe("album viewer rows", () => {
     expect(row.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
       copy("people.connected"),
     );
-    expect(controls(row).slice(-2)).toEqual(["Let Kimmy add photos and videos", "Remove Kimmy"]);
+    const sheet = await openPersonSheet(host, { name: "Kimmy" });
+    expect(controls(sheet).slice(0, 2)).toEqual([
+      "Let Kimmy add photos and videos",
+      "Remove Kimmy",
+    ]);
   });
 
   /** A status with the Admin and one Viewer, Kimmy, who has the given ask fields. */
@@ -1670,14 +1695,10 @@ describe("album viewer rows", () => {
     expect(flat(row.querySelector("[data-row-ask]")!).trim()).toBe(
       "Kimmy asked to add photos and videos",
     );
-    expect(controls(row).slice(-3)).toEqual([
-      "Let Kimmy add photos and videos",
-      "Not now",
-      "Remove Kimmy",
-    ]);
+    expect(controls(row).slice(1)).toEqual(["Let Kimmy add photos and videos", "Not now"]);
   });
 
-  test("a Viewer whose ask the Admin put away reads that, with Let and no Not now", () => {
+  test("a Viewer whose ask the Admin put away reads that, with Let in the sheet and no Not now", async () => {
     const putAway = kimmyViewer({ askPutAway: true });
     syncActor.send(statusSeen.create({ status: putAway }));
     people.open();
@@ -1687,8 +1708,12 @@ describe("album viewer rows", () => {
     expect(flat(row.querySelector("[data-row-ask]")!).trim()).toBe(
       "Kimmy asked to add photos and videos. You said not now.",
     );
-    expect(controls(row)).not.toContain("Not now");
-    expect(controls(row).slice(-2)).toEqual(["Let Kimmy add photos and videos", "Remove Kimmy"]);
+    expect(row.querySelectorAll("button")).toHaveLength(1);
+    const sheet = await openPersonSheet(host, { name: "Kimmy" });
+    expect(controls(sheet).slice(0, 2)).toEqual([
+      "Let Kimmy add photos and videos",
+      "Remove Kimmy",
+    ]);
   });
 
   test("a Viewer with no ask has no ask line and no Not now", () => {
@@ -1770,7 +1795,7 @@ describe("album viewer rows", () => {
     syncActor.send(statusSeen.create({ status }));
     people.open();
     render(albumView("f1"), host);
-    buttonNamed(memberRows(host)[1], /^Remove /)?.click();
+    await tapInPersonSheet(host, { name: "Kimmy", button: /^Remove / });
     await vi.waitFor(() =>
       expect(confirmAction).toHaveBeenLastCalledWith({
         title: "Remove Kimmy?",
@@ -1794,7 +1819,8 @@ describe("album viewer rows", () => {
     people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
-    const button = buttonNamed(host, /^Let .+ add photos and videos$/);
+    const sheet = await openPersonSheet(host, { name: "Kimmy" });
+    const button = buttonNamed(sheet, /^Let .+ add photos and videos$/);
     expect(button && flat(button).trim()).toBe("Let Kimmy add photos and videos");
     button?.click();
     await vi.waitFor(() => expect(gateway.makeMember).toHaveBeenCalledWith("f1", "k1"));
@@ -1818,8 +1844,7 @@ describe("album viewer rows", () => {
     syncActor.send(statusSeen.create({ status }));
     people.open();
     render(albumView("f1"), host);
-    const remove = buttonNamed(memberRows(host)[1], /^Remove /);
-    remove?.click();
+    await tapInPersonSheet(host, { name: "Kimmy", button: /^Remove / });
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip."));
   });
 
@@ -1831,7 +1856,7 @@ describe("album viewer rows", () => {
     syncActor.send(statusSeen.create({ status }));
     people.open();
     render(albumView("f1"), host);
-    buttonNamed(memberRows(host)[2], /^Remove /)?.click();
+    await tapInPersonSheet(host, { name: "Zed", button: /^Remove / });
     await vi.waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
         "Zed is no longer in Trip. They'll see that the next time they connect.",
@@ -1852,7 +1877,7 @@ describe("album viewer rows", () => {
     syncActor.send(statusSeen.create({ status }));
     people.open();
     render(albumView("f1"), host);
-    buttonNamed(memberRows(host)[1], /^Remove /)?.click();
+    await tapInPersonSheet(host, { name: "Kimmy", button: /^Remove / });
     await vi.waitFor(() => expect(gateway.removeMember).toHaveBeenCalled());
     const away = {
       ...status,
@@ -1883,7 +1908,7 @@ describe("album viewer rows", () => {
     await inviteLinkActor.settled();
     const before = inviteLinkViewOf(inviteLinkActor.snapshot());
     expect(before.state).toBe("linkMade");
-    buttonNamed(memberRows(host)[1], /^Remove /)?.click();
+    await tapInPersonSheet(host, { name: "Kimmy", button: /^Remove / });
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip."));
     expect(inviteLinkViewOf(inviteLinkActor.snapshot())).toEqual(before);
   });
@@ -1896,7 +1921,7 @@ describe("album viewer rows", () => {
     syncActor.send(statusSeen.create({ status }));
     people.open();
     render(albumView("f1"), host);
-    buttonNamed(memberRows(host)[1], /^Remove /)?.click();
+    await tapInPersonSheet(host, { name: "Kimmy", button: /^Remove / });
     await vi.waitFor(() => expect(gateway.removeMember).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
     expect(toast).not.toHaveBeenCalled();
@@ -1917,12 +1942,14 @@ describe("album viewer rows", () => {
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const letButton = () => buttonNamed(host, /^Let .+ add photos and videos$/);
-    const removeButton = () => buttonNamed(host, /^Remove /);
+    const removeButton = () => buttonNamed(host, /^Remove Kimmy$/);
+    await openPersonSheet(host, { name: "Kimmy" });
     expect(letButton()?.disabled).toBe(false);
     expect(removeButton()?.disabled).toBe(false);
     letButton()?.click();
     await vi.waitFor(() => expect(gateway.makeMember).toHaveBeenCalled());
     render(albumView("f1"), host);
+    await openPersonSheet(host, { name: "Kimmy" });
     expect(letButton()?.disabled).toBe(true);
     expect(removeButton()?.disabled).toBe(true);
   });
