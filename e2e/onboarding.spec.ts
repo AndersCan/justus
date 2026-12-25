@@ -110,6 +110,17 @@ test("an invite link opened before the welcome asks once the name is saved", asy
   await expect(question).toBeVisible({ timeout: 20_000 });
   // The names typed into the link are never shown.
   await expect(page.getByText(/Garden|Tom/)).toHaveCount(0);
+
+  // Not now leaves a way back to the invite, above Create album.
+  await question.getByRole("button", { name: copyText("invite.not_now") }).click();
+  await expect(question).toHaveCount(0);
+  const again = page.locator("[data-opened-invite]").getByRole("button");
+  await expect(again).toBeVisible();
+  const againBox = await again.boundingBox();
+  const createBox = await page.locator("[data-create-album]").boundingBox();
+  expect(againBox?.y ?? Infinity).toBeLessThan(createBox?.y ?? 0);
+  await again.click();
+  await expect(question).toBeVisible({ timeout: 20_000 });
 });
 
 /** Photos shared before the welcome is done wait: no sheet covers the intro or the name. */

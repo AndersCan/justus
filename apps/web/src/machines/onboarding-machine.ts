@@ -1,5 +1,6 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
 import type { LockStatus } from "@justus/core";
+import type { JoinInvite } from "../utils/invite-link";
 import { gateway } from "../gateway";
 import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
 import { INTRO_CARD_COUNT } from "../views/intro-cards";
@@ -47,6 +48,7 @@ export function onboardingViewModel(s: Snapshot<OnboardingContext>, userName: st
     userName,
     // Never prefill from the stored name: it is a generated default, not the person's choice.
     draftName: s.context.draftName ?? "",
+    invite: s.context.invite,
   };
 }
 
@@ -71,8 +73,8 @@ const next = event("NEXT")();
 const back = event("BACK")();
 /** The person skips the intro cards. */
 const skip = event("SKIP")();
-/** The person came from an invite link, so the card about deciding who joins is not for them. */
-const inviteHeld = event("INVITE_HELD")();
+/** The person came from an invite link, so the card about deciding who joins is not for them. The link is kept for the last step. */
+const inviteHeld = event("INVITE_HELD")<{ invite: JoinInvite }>();
 /** The person types in the name field. */
 const editName = event("EDIT_NAME")<{ name: string }>();
 /** The person confirms the name they typed. */
@@ -108,6 +110,8 @@ type OnboardingContext = {
   error: string | null;
   lock: LockStatus | undefined;
   lockPending: boolean;
+  /** The invite link opened during the first run, so the last step can open it again after Not now. */
+  invite: JoinInvite | undefined;
 };
 
 const initialContext: OnboardingContext = {
@@ -118,6 +122,7 @@ const initialContext: OnboardingContext = {
   error: null,
   lock: undefined,
   lockPending: false,
+  invite: undefined,
 };
 
 /** Where the person's name is saved; the real gateway unless a test or the inspector supplies one. */
@@ -185,6 +190,13 @@ export const onboardingMachine = machine("onboarding", {
               opts.context.set({ ...opts.context.get(), lockPending: false });
               return {};
             },
+          })
+          /** An invite link that arrives while the name is saved or App lock is offered is kept too. */
+          .on(inviteHeld, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), invite: e.payload.invite });
+              return {};
+            },
           });
         m.state(showingIntroCards)
           /** Next card; after the last card the name step opens. */
@@ -214,9 +226,10 @@ export const onboardingMachine = machine("onboarding", {
           /** An invited person has one card: before the first card is left, the decide-who-joins card is dropped. */
           .on(inviteHeld, {
             to: [showingIntroCards],
-            handler: (_e, opts) => {
+            handler: (e, opts) => {
               const current = opts.context.get();
-              if (current.card === 0) opts.context.set({ ...current, cardCount: 1 });
+              const cardCount = current.card === 0 ? 1 : current.cardCount;
+              opts.context.set({ ...current, cardCount, invite: e.payload.invite });
               return { state: showingIntroCards };
             },
           });
@@ -229,9 +242,10 @@ export const onboardingMachine = machine("onboarding", {
           /** An invite that arrives after Skip, before the first card was left, drops the second card. */
           .on(inviteHeld, {
             to: [askingForName],
-            handler: (_e, opts) => {
+            handler: (e, opts) => {
               const current = opts.context.get();
-              if (current.card === 0) opts.context.set({ ...current, cardCount: 1 });
+              const cardCount = current.card === 0 ? 1 : current.cardCount;
+              opts.context.set({ ...current, cardCount, invite: e.payload.invite });
               return { state: askingForName };
             },
           })
@@ -399,7 +413,7 @@ export const onboarding = {
   next: () => onboardingActor.send(next.create()),
   back: () => onboardingActor.send(back.create()),
   skip: () => onboardingActor.send(skip.create()),
-  inviteHeld: () => onboardingActor.send(inviteHeld.create()),
+  inviteHeld: (invite: JoinInvite) => onboardingActor.send(inviteHeld.create({ invite })),
   editName: (name: string) => onboardingActor.send(editName.create({ name })),
   saveProfile: () => onboardingActor.send(saveProfile.create()),
   lockStatusRead: (status: LockStatus) => onboardingActor.send(lockStatusRead.create({ status })),
