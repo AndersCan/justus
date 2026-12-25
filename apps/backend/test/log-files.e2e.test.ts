@@ -132,9 +132,10 @@ test("a start goes on when an old file cannot be deleted", () => {
       (time) => `justus-log-${time}.jsonl`,
     ),
   );
-  expect(fs.readFileSync(path.join(dir, "justus-log-111.jsonl"), "utf8")).toBe(
-    line(111, "line 111") + line(112, "new", { ts: Date.UTC(2026, 11, 24, 20, 15, 3) }),
-  );
+  const kept = line(111, "line 111");
+  const added = line(112, "new", { ts: Date.UTC(2026, 11, 24, 20, 15, 3) });
+  // The line break between them is for a last write that was cut off.
+  expect(fs.readFileSync(path.join(dir, "justus-log-111.jsonl"), "utf8")).toBe(`${kept}\n${added}`);
 });
 
 test("clear says so when a file cannot be deleted, and removes the others", () => {
