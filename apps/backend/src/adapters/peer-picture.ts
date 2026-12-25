@@ -43,7 +43,7 @@ export interface PictureOptions {
  * Only the latest picture is kept until the channel opens. A peer without this protocol never opens it, which is harmless.
  */
 export function openPicture(options: PictureOptions): PictureChannel {
-  const { conn, onPicture, onIgnored = () => {} } = options;
+  const { conn } = options;
   let open = false;
   let closed = false;
   /** Set once `send` has been called; holds the latest picture (or `undefined` for none). */
@@ -67,9 +67,9 @@ export function openPicture(options: PictureOptions): PictureChannel {
   message = channel.addMessage({
     encoding: c.buffer,
     onmessage: (bytes?: Uint8Array) => {
-      if (!bytes || bytes.length === 0) return onPicture(undefined);
-      if (isPictureBytes(bytes)) return onPicture(bytes);
-      onIgnored(bytes);
+      if (!bytes || bytes.length === 0) return options.onPicture(undefined);
+      if (isPictureBytes(bytes)) return options.onPicture(bytes);
+      options.onIgnored?.(bytes);
     },
   });
   channel.open();

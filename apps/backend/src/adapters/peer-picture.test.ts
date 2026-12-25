@@ -1,6 +1,6 @@
 import c from "compact-encoding";
+import Hypercore from "hypercore";
 import Protomux from "protomux";
-import { Duplex } from "node:stream";
 import { describe, expect, it } from "vite-plus/test";
 import {
   MAX_PICTURE_BYTES,
@@ -10,19 +10,14 @@ import {
 } from "./peer-picture.ts";
 import { openVersion, VERSION_PROTOCOL } from "./peer-version.ts";
 
-function pair(): [Duplex, Duplex] {
-  function make(peer: () => Duplex): Duplex {
-    return new Duplex({
-      write(chunk, _enc, cb) {
-        peer().push(chunk);
-        cb();
-      },
-      read() {},
-    });
-  }
-  const a: Duplex = make(() => b);
-  const b: Duplex = make(() => a);
-  return [a, b];
+/** The two ends of one real Noise connection, open (as the serve-gate tests make them). */
+async function pair(): Promise<[any, any]> {
+  const [a, b] = [true, false].map((first) => Hypercore.createProtocolStream(first) as any);
+  a.pipe(b).pipe(a);
+  const ends = [a.noiseStream, b.noiseStream] as [any, any];
+  for (const end of ends) end.on("error", () => {});
+  await Promise.all(ends.map((end) => end.opened));
+  return ends;
 }
 
 function tick(): Promise<void> {
@@ -48,7 +43,7 @@ function same(actual: Uint8Array | undefined, expected: Uint8Array): boolean {
 
 describe("openPicture", () => {
   it("round-trips a JPEG in both directions", async () => {
-    const [a, b] = pair();
+    const [a, b] = await pair();
     const onA: (Uint8Array | undefined)[] = [];
     const onB: (Uint8Array | undefined)[] = [];
     const aPicture = openPicture({ conn: a, onPicture: (p) => onA.push(p) });
@@ -70,7 +65,7 @@ describe("openPicture", () => {
   });
 
   it("undefined is no picture: sent as an empty message, received as undefined", async () => {
-    const [a, b] = pair();
+    const [a, b] = await pair();
     const received: (Uint8Array | undefined)[] = [];
     const aPicture = openPicture({ conn: a, onPicture: () => {} });
     openPicture({ conn: b, onPicture: (p) => received.push(p) });
@@ -85,8 +80,8 @@ describe("openPicture", () => {
     expect(received[1]).toBeUndefined();
   });
 
-  it("refuses an oversized or non-JPEG picture when sending, without throwing", () => {
-    const [a] = pair();
+  it("refuses an oversized or non-JPEG picture when sending, without throwing", async () => {
+    const [a] = await pair();
     const aPicture = openPicture({ conn: a, onPicture: () => {} });
 
     const oversized = aPicture.send(jpeg(MAX_PICTURE_BYTES + 1));
@@ -101,7 +96,7 @@ describe("openPicture", () => {
   });
 
   it("sends nothing for a refused picture and keeps the previous one", async () => {
-    const [a, b] = pair();
+    const [a, b] = await pair();
     const received: (Uint8Array | undefined)[] = [];
     const aPicture = openPicture({ conn: a, onPicture: () => {} });
     openPicture({ conn: b, onPicture: (p) => received.push(p) });
@@ -115,7 +110,7 @@ describe("openPicture", () => {
   });
 
   it("ignores raw bad bytes from a peer: over the cap or not a JPEG go to onIgnored", async () => {
-    const [a, b] = pair();
+    const [a, b] = await pair();
     const received: (Uint8Array | undefined)[] = [];
     const ignored: Uint8Array[] = [];
     openPicture({
@@ -142,7 +137,7 @@ describe("openPicture", () => {
   });
 
   it("before open, delivers only the latest picture", async () => {
-    const [a, b] = pair();
+    const [a, b] = await pair();
     const received: (Uint8Array | undefined)[] = [];
     const aPicture = openPicture({ conn: a, onPicture: () => {} });
     aPicture.send(jpeg(10, { fill: 0x01 }));
@@ -158,7 +153,7 @@ describe("openPicture", () => {
   });
 
   it("send after close does nothing", async () => {
-    const [a, b] = pair();
+    const [a, b] = await pair();
     const received: (Uint8Array | undefined)[] = [];
     const aPicture = openPicture({ conn: a, onPicture: () => {} });
     openPicture({ conn: b, onPicture: (p) => received.push(p) });
@@ -174,7 +169,7 @@ describe("openPicture", () => {
   });
 
   it("a peer without this channel leaves other channels on the connection working", async () => {
-    const [a, b] = pair();
+    const [a, b] = await pair();
     const versionsA: number[] = [];
     const versionsB: number[] = [];
 
