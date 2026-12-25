@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.3.0
+
+<sub>2026-12-25</sub>
+
+- _(minor)_
+  [user]: Friends and people in your albums can now see your profile picture. Pick it again: the old one isn't used.
+  Your profile picture now shows to your friends and the people in your albums, and you can move and zoom it to fit. Pick it again after this update. The old one isn't used.
+
+  Pictures go straight between two proven phones on an optional `justus/picture` channel. Nothing is written to an album drive, so the peer protocol stays 7 and a phone on 1.1.0 keeps syncing.
+
+- _(minor)_ Tap a person in an album to see the name they joined with, if they use another one now.
+- _(patch)_
+  Justus no longer closes by itself after a long scroll past photos that had not arrived yet.
+
+  A photo load that the page left while the photo was still being fetched kept its file open for good. Once the process may open no more files, the next photo's read error reached a response without an error listener and ended the process.
+
+- _(patch)_
+  When Justus closes by itself, Live logs in Settings now shows where in the app it went wrong. Nothing leaves your phone.
+
+  An error nothing catches writes one line to the log file before the process ends: its kind, name, code and places in the code, never its message.
+
+- _(patch)_
+  [user]: One Add button picks photos and videos together.
+  One button now picks photos and videos together, and one list shows how far they are.
+
+  `media.pickMedia` replaces `media.pickMany` and the picker of `media.pickVideos`. Videos shared from another app are taken out of the inbox with `media.takeSharedVideos`. One pick holds 50 photos and videos together; the limit of 10 videos is gone.
+
+- _(patch)_
+  When Justus closed by itself, Live logs in Settings keeps showing where it went wrong, also after a long time of normal use.
+
+  The last error that ended the app is kept apart from the 1000 newest lines, and a lookup names each peer once.
+
+- _(patch)_
+  Justus no longer runs out of memory when it opens after long use.
+
+  At start the old log files are read one at a time, and only the newest 1000 lines stay in memory.
+
+- _(patch)_
+  [user]: Fixed faults that could make Justus close by itself.
+  Justus no longer closes by itself when a connection to another phone ends at the wrong moment.
+
+  Bare reports a rejection as uncaught although it has a handler when a connection closes in the same turn (#1629). A rejection is now logged and the app goes on; an uncaught exception still ends it.
+
+- _(patch)_
+  Download in Live logs now opens the share sheet on a phone and gives every log line Justus kept, not only the newest. Clear removes all of them. Nothing leaves your phone until you send it.
+
+  The worklet writes one text file from all log files, and the phone's share sheet takes it from there.
+
+- _(patch)_
+  Retry connects again when Justus could not load your photos.
+
+  After a refused login the transport stopped for good and Retry only sent the request again. Retry and Refresh now start the connection first, and a page that started without one loads again once it is back. The backend logs why it refused a login.
+
+- _(patch)_ When somebody in your album changes their name, you now see the new name.
+
 ## 0.2.0
 
 <sub>2026-12-24</sub>
