@@ -1088,6 +1088,10 @@ describe("album join requests", () => {
   });
 
   test("a load already running when the No is sent does not lose the kept line", async () => {
+    // The line names the minute, and the clock may move on to the next one before the check.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    vi.setSystemTime(new Date(2026, 11, 2, 9, 40));
     const host = await show([ask("nils", true)]);
     button(host, "Decline")!.click();
     await vi.waitFor(() => expect(lineText(host)).toEqual(["Declined nils"]));
