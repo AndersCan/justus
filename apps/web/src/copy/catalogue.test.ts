@@ -44,6 +44,7 @@ const NOT_COPY = [
   /^input, textarea/,
   /^wa-dropdown/,
   /^h-full/,
+  /^\S+ w-full$/,
   /^animate-/,
   /^transition duration-/,
   /^hidden group/,
