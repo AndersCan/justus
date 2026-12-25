@@ -311,7 +311,7 @@ describe("pending asks", () => {
 });
 
 describe("joining on Sharing", () => {
-  test("lists every ask below the link box, and no heading without one", async () => {
+  test("lists every ask above the link box, and no heading without one", async () => {
     const host = document.createElement("div");
     render(sharingView(), host);
     await load(["a"]);
@@ -321,7 +321,7 @@ describe("joining on Sharing", () => {
     expect(asked()?.querySelectorAll("li")).toHaveLength(2);
     expect(asked()?.textContent).toContain("Waiting for Anna to accept");
     const input = host.querySelector("input[aria-label='Invite link']")!;
-    expect(input.compareDocumentPosition(asked()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(asked()?.compareDocumentPosition(input)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   const submit = (host: HTMLElement, text: string) => {

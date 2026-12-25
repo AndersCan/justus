@@ -106,16 +106,15 @@ function sharingSections(options: WaitingSection) {
   const isLoading = view.state === "albumsNotLoaded" || view.state === "loadingAlbums";
   const settle = isLoading ? "loading" : "sharing";
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
-    ${albumsError(view)} ${waitingSection(options)}
+    ${albumsError(view)} ${waitingSection(options)} ${askedSection(view.asks)}
     <section data-motion-key="section:join">
       <h2 class="ui-label mb-2">${t("sharing.join_an_album")}</h2>
       <div class="ui-card p-4">${joinBox()}</div>
     </section>
-    ${askedSection(view.asks)}
   </div>`;
 }
 
-/** Sharing: who waits for your answer, joining with an invite link, and the albums you asked to join. */
+/** Sharing: who waits for your answer, the albums you asked to join, and joining with an invite link. */
 export function sharingView() {
   return html`
     <div class="max-w-2xl space-y-6">
