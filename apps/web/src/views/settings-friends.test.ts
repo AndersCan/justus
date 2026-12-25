@@ -61,6 +61,11 @@ async function mount(
   return { host, port, removeMember };
 }
 
+/** The name on a friend's button, without the initials of their badge. */
+function nameOn(button: Element): string {
+  return button.lastElementChild?.textContent?.trim() ?? "";
+}
+
 describe("Settings › Friends", () => {
   beforeEach(() => hoisted.confirmAction.mockReset());
 
@@ -266,8 +271,8 @@ describe("Settings › Friends open the sheet", () => {
     document.body.append(host);
     render(html`${friendsSection()}${friendSheetView()}`, host);
     const sam = () =>
-      [...host.querySelectorAll<HTMLButtonElement>("[data-friend-open]")].find(
-        (b) => b.textContent!.trim() === "Sam" || b.textContent!.trim() === "Abe",
+      [...host.querySelectorAll<HTMLButtonElement>("[data-friend-open]")].find((b) =>
+        ["Sam", "Abe"].includes(nameOn(b)),
       )!;
     sam().click();
     await vi.waitFor(() => expect(host.querySelector("[data-friend-primary]")).not.toBeNull());
@@ -279,11 +284,9 @@ describe("Settings › Friends open the sheet", () => {
     input.dispatchEvent(new Event("input"));
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     await vi.waitFor(() =>
-      expect(
-        [...host.querySelectorAll("[data-friend-open]")].map((b) => b.textContent!.trim()),
-      ).toEqual(["Abe", "Ben"]),
+      expect([...host.querySelectorAll("[data-friend-open]")].map(nameOn)).toEqual(["Abe", "Ben"]),
     );
-    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("Abe"));
+    await vi.waitFor(() => expect(nameOn(document.activeElement!)).toBe("Abe"));
   });
 
   test("name buttons are disabled while removing", async () => {

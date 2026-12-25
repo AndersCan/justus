@@ -23,6 +23,7 @@ const NOT_COPY = [
   /^invoke timeout$/,
   /^friends: could not load$/,
   /^blocks: could not load$/,
+  /^pictures: could not (load|save)$/,
   /^flags: could not load$/,
   /^flags: could not dismiss$/,
   /^flags: report acted on but not dismissed$/,

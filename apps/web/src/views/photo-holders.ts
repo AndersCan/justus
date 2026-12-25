@@ -10,6 +10,7 @@ import { takenTime } from "../utils/photo-scope";
 import { formatDay, formatFullDate } from "../utils/time";
 import { isHeldHere, videoSize } from "../utils/video-words";
 import { memberBadge } from "./avatar";
+import { personBadge } from "./person-badge";
 import { modalDialog } from "./modal-dialog";
 
 import { copy, t } from "../copy/copy";
@@ -179,7 +180,7 @@ function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
   const words = sheetWords(photo);
   const resolve = (m: HolderMember) => {
     const name = shownName(m, who.friends);
-    return { name, badge: memberBadge(name, m.color) };
+    return { name, badge: personBadge({ name, color: m.color, memberKey: m.key }) };
   };
   const others = rows.others.map((m) => resolve(m));
   const quiet = rows.quiet.map((m) => ({ ...resolve(m), lastSeenAt: m.lastSeenAt }));
@@ -188,7 +189,7 @@ function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
   const previews = rows.previews.map((m) => resolve(m));
   const youName = copy("photo_holders.you");
   const yourColor = photo.holders?.kind === "inAlbum" ? photo.holders.yourColor : undefined;
-  const youBadge = memberBadge(who.yourName || youName, yourColor);
+  const youBadge = personBadge({ name: who.yourName || youName, color: yourColor, isYou: true });
   const sources = [
     ...others.map((r) => r.name),
     ...(rows.youArriving ? [] : [copy("photo_holders.you_in_a_sentence")]),

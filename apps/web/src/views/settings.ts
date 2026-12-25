@@ -8,7 +8,9 @@ import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { pathFor } from "../machines/router-machine";
 import { pictures, picturesActor } from "../machines/pictures-machine";
 import { avatarBadge } from "./avatar";
-import { openAvatarCropSheet } from "./avatar-crop-sheet";
+import { personBadge } from "./person-badge";
+import { cropAndSave, pickProfilePicture } from "./profile-picture-picker";
+import { inNativeShell } from "./photo-picker";
 import { errorBanner } from "./error-banner";
 import { logsPanel } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
@@ -27,11 +29,11 @@ import { copy, t } from "../copy/copy";
 type SyncViewModel = ReturnType<typeof syncViewModel>;
 type FoldersViewModel = ReturnType<typeof foldersViewModel>;
 
-function pickPicture(e: Event) {
+function pickPictureFile(e: Event) {
   const input = e.target as HTMLInputElement;
   const photo = input.files?.[0];
   input.value = "";
-  if (photo) void openAvatarCropSheet({ photo, onSave: pictures.setOwn });
+  if (photo) void cropAndSave(photo);
 }
 
 async function removePicture() {
@@ -44,15 +46,16 @@ function pictureRow(name: string) {
     ({ context: { own: picture } }) => html`<div class="mb-4 flex items-center gap-4">
       ${avatarBadge(name || "?", picture, "ui-avatar-lg")}
       <div class="flex flex-wrap gap-2">
-        <label class="ui-btn-ghost cursor-pointer">
-          ${picture ? copy("settings.change_picture") : copy("settings.add_picture")}
-          <input
-            class="sr-only"
-            type="file"
-            accept="image/*"
-            @change=${pickPicture}
-          />
-        </label>
+        ${
+          inNativeShell()
+            ? html`<button class="ui-btn-ghost" type="button" @click=${pickProfilePicture}>
+                ${picture ? copy("settings.change_picture") : copy("settings.add_picture")}
+              </button>`
+            : html`<label class="ui-btn-ghost cursor-pointer">
+                ${picture ? copy("settings.change_picture") : copy("settings.add_picture")}
+                <input class="sr-only" type="file" accept="image/*" @change=${pickPictureFile} />
+              </label>`
+        }
         ${
           picture
             ? html`<button class="ui-btn-ghost" type="button" @click=${removePicture}>
@@ -230,7 +233,7 @@ export function friendsSection(
                 (f) => f.identity,
                 (f) => html`<li class="flex items-center justify-between gap-3 py-2">
                   <button
-                    class="ui-btn-ghost min-w-0 flex-1 justify-start text-left [overflow-wrap:anywhere]"
+                    class="ui-btn-ghost min-w-0 flex-1 justify-start gap-3 text-left [overflow-wrap:anywhere]"
                     type="button"
                     data-friend-open
                     ?disabled=${removing}
@@ -239,7 +242,8 @@ export function friendsSection(
                       open({ identity: f.identity, ownName: f.name });
                     }}
                   >
-                    ${f.name}
+                    ${personBadge({ name: f.name, identity: f.identity })}
+                    <span class="min-w-0">${f.name}</span>
                   </button>
                   <button
                     class="ui-btn-ghost"

@@ -42,7 +42,7 @@ import { leaverHolders, memberKeeps } from "../utils/holders";
 import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
 import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../utils/time";
-import { memberBadge } from "./avatar";
+import { personBadge } from "./person-badge";
 import { roleLabel } from "./albums";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
@@ -604,7 +604,7 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
     class: "shrink-0",
   });
   const tappable = p.tappable && !p.you && identity !== undefined;
-  const body = html`${memberBadge(p.name, p.color)}
+  const body = html`${personBadge({ name: p.name, color: p.color, memberKey: p.key, identity, isYou: p.you })}
     <div class="min-w-0 flex-1">
       <p class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-fg">
         <span class="truncate">${p.name}${p.you ? copy("album.you") : ""}</span>
