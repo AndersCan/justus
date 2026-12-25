@@ -46,11 +46,9 @@ afterEach(() => {
 });
 
 describe("where the sort sits", () => {
-  test("in an album she can add to: on the line of the add button, once", () => {
+  test.each(["f1", "f2"])("not on the page of an album, %s: it is in the menu", (id) => {
     useAlbums([holiday, lent]);
-    const sorts = sortsIn(pageFor({ kind: "album", id: "f1" }));
-    expect(sorts).toHaveLength(1);
-    expect(sorts[0]?.parentElement?.querySelector("[data-add-photos]")).not.toBeNull();
+    expect(sortsIn(pageFor({ kind: "album", id }))).toHaveLength(0);
   });
 
   test("nothing added by me yet: no sort", () => {
@@ -58,14 +56,19 @@ describe("where the sort sits", () => {
     expect(sortsIn(pageFor({ kind: "mine" }))).toHaveLength(0);
   });
 
-  test.each([{ kind: "all" }, { kind: "album", id: "f2" }] as const)(
-    "on a page without an add button: before the first month, once: %o",
-    (scope) => {
-      useAlbums([holiday, lent]);
-      const host = pageFor(scope);
-      expect(host.querySelector("[data-add-photos]")).toBeNull();
-      expect(sortsIn(host.querySelector("[data-album-photos]")!)).toHaveLength(1);
-      expect(sortsIn(host)).toHaveLength(1);
-    },
-  );
+  test("on All: before the first month, once", () => {
+    useAlbums([holiday, lent]);
+    const host = pageFor({ kind: "all" });
+    expect(sortsIn(host.querySelector("[data-album-photos]")!)).toHaveLength(1);
+    expect(sortsIn(host)).toHaveLength(1);
+  });
+});
+
+describe("the top of an album", () => {
+  test("Add is on the line of the way back, only where photos can be added", () => {
+    useAlbums([holiday, lent]);
+    const add = pageFor({ kind: "album", id: "f1" }).querySelector("[data-add-photos]");
+    expect(add?.parentElement?.parentElement?.querySelector("[data-back-link]")).not.toBeNull();
+    expect(pageFor({ kind: "album", id: "f2" }).querySelector("[data-add-photos]")).toBeNull();
+  });
 });

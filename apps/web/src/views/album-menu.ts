@@ -1,5 +1,6 @@
 import type { Photo } from "@justus/core";
 import { html, nothing } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
 import { copy } from "../copy/copy";
 import { blocksActor } from "../machines/blocks-machine";
@@ -8,13 +9,14 @@ import type { PhotosToCopy } from "../machines/copy-photos/copy-photos-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
 import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
+import { prefs } from "../machines/prefs-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { albumFromAlbum } from "../machines/sharing/album-from-album";
 import type { syncViewModel } from "../machines/sync-machine";
 import { leaverHolders } from "../utils/holders";
 import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { buildPeople, nameList, type Person } from "../utils/people";
-import { photosInScope } from "../utils/photo-scope";
+import { photosInScope, type PhotoSort } from "../utils/photo-scope";
 import { peopleToAsk } from "./album-from-album-sheet";
 import { confirmAction } from "./confirm";
 import { ownPhotosToCopy } from "./copy-photos-sheet";
@@ -115,29 +117,51 @@ interface MenuItem {
   value: string;
   label: string;
   hint?: string;
+  /** What a screen reader says, where the label needs the heading above it. */
+  spoken?: string;
   danger: boolean;
+  /** Set on a choice that stays: whether it is the one in use. */
+  isChosen?: boolean;
+  /** Words over the first of a group. */
+  heading?: string;
+  /** The first after a group, below a line. */
+  isApart?: boolean;
 }
 
 interface MenuEntryOptions {
   busy: boolean;
 }
 
-/** One line of the album menu. Leaving or deleting stands apart, below a line. */
+/** One line of the album menu. Leaving or deleting stands apart, below a line, and so does what follows the sort. */
 function menuEntry(item: MenuItem, options: MenuEntryOptions) {
   const variant = item.danger ? "danger" : "default";
-  const line = item.danger
-    ? html`<div class="mt-2 border-t border-line" role="separator"></div>`
-    : nothing;
-  const hint =
-    item.hint === undefined
-      ? nothing
-      : html`<span class="block max-w-64 text-xs text-muted">${item.hint}</span>`;
-  return html`${line}<wa-dropdown-item
+  const type = item.isChosen === undefined ? "normal" : "checkbox";
+  // A tap on the one in use would take its tick away.
+  const isTicked = live(item.isChosen === true);
+  return html`${lineAbove(item)}${headingAbove(item)}<wa-dropdown-item
+    aria-label=${item.spoken ?? nothing}
+    type=${type}
     value=${item.value}
     variant=${variant}
     ?disabled=${options.busy}
-    >${item.label}${hint}</wa-dropdown-item
+    .checked=${isTicked}
+    >${item.label}${hintBelow(item)}</wa-dropdown-item
   >`;
+}
+
+function lineAbove(item: MenuItem) {
+  if (!item.danger && item.isApart !== true) return nothing;
+  return html`<div class="mt-2 border-t border-line" role="separator"></div>`;
+}
+
+function headingAbove(item: MenuItem) {
+  if (item.heading === undefined) return nothing;
+  return html`<div class="px-3 pb-1 pt-2 text-xs text-muted" aria-hidden="true">${item.heading}</div>`;
+}
+
+function hintBelow(item: MenuItem) {
+  if (item.hint === undefined) return nothing;
+  return html`<span class="block max-w-64 text-xs text-muted">${item.hint}</span>`;
 }
 
 /** The ••• menu entries by role: everyone archives; the Admin deletes, others leave. */
@@ -179,8 +203,38 @@ function ownPhotosIn(folderId: string): PhotosToCopy {
   return ownPhotosToCopy(photos, { folderId });
 }
 
+const SORT_ADDED = "sortAdded";
+const SORT_TAKEN = "sortTaken";
+
+function sortItems(sort: PhotoSort): MenuItem[] {
+  const heading = copy("gallery.sort_by");
+  const added = copy("gallery.date_added");
+  const taken = copy("gallery.date_taken");
+  return [
+    {
+      value: SORT_ADDED,
+      label: added,
+      spoken: `${heading} ${added}`,
+      danger: false,
+      isChosen: sort === "added",
+      heading,
+    },
+    {
+      value: SORT_TAKEN,
+      label: taken,
+      spoken: `${heading} ${taken}`,
+      danger: false,
+      isChosen: sort === "taken",
+    },
+  ];
+}
+
 async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
   const { id, name, role } = status.folder;
+  if (value === SORT_ADDED || value === SORT_TAKEN) {
+    prefs.setSort(value === SORT_ADDED ? "added" : "taken");
+    return;
+  }
   if (value === "copyPhotos") {
     copyPhotos.start(ownPhotosIn(id));
     return;
@@ -253,10 +307,12 @@ interface AlbumMenuOptions {
   busy: boolean;
   /** The photos and videos this phone added to the album: only those can be copied. */
   own: PhotosToCopy;
+  /** The order of the photos; undefined while there are none to sort. */
+  sort: PhotoSort | undefined;
 }
 
 function menuButton(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, own } = options;
+  const { people, blocked, busy, own, sort } = options;
   const canCopy = own.ids.length > 0 && !status.folder.pending;
   const copyItem = {
     value: "copyPhotos",
@@ -274,7 +330,11 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     status.folder.name,
     peopleToAsk(people, { blocked }).length,
   );
-  const items = canCopy ? [copyItem, ...others] : others;
+  const [first, ...rest]: MenuItem[] = canCopy ? [copyItem, ...others] : others;
+  const items =
+    sort === undefined
+      ? [first, ...rest]
+      : [...sortItems(sort), { ...first, isApart: true }, ...rest];
   return html`<wa-dropdown
     placement="bottom-end"
     @wa-select=${(e: CustomEvent<{ item: { value: string } }>) =>
@@ -302,19 +362,26 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   </wa-dropdown>`;
 }
 
-/** The album's ••• menu: what this phone can do with the whole album. */
-export function albumMenu(status: Status) {
+interface AlbumMenuView {
+  sort: PhotoSort;
+}
+
+/** The album's ••• menu: how its photos are sorted, and what this phone can do with the whole album. */
+export function albumMenu(status: Status, options: AlbumMenuView) {
   const { id } = status.folder;
   return html`${watch(foldersActor, (fs) =>
     watch(blocksActor, (bs) =>
       watch(galleryActor, (g) =>
         watch(friendsActor, (f) =>
           watch(presenceClockActor, (pc) => {
+            const { photos } = galleryViewModel(g, null);
+            const hasPhotos = photosInScope(photos, { kind: "album", id }).length > 0;
             return menuButton(status, {
+              sort: hasPhotos ? options.sort : undefined,
               people: buildPeople(status, [], f.context.friends, pc.context).people,
               blocked: bs.context.blocked,
               busy: !menuReady(foldersViewModel(fs)),
-              own: ownPhotosToCopy(galleryViewModel(g, null).photos, { folderId: id }),
+              own: ownPhotosToCopy(photos, { folderId: id }),
             });
           }),
         ),
