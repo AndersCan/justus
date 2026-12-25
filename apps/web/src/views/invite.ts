@@ -627,16 +627,24 @@ function linkTimePicker({ validFor }: InviteLinkView) {
 }
 
 interface QrPartOptions {
+  folder: FolderSummary;
+  myName: string;
+  blocked: boolean;
   qrShown: boolean;
 }
 
-function qrPart(link: string | undefined, { qrShown }: QrPartOptions) {
-  if (link === undefined) return nothing;
-  if (qrShown) {
+/** The QR code once a link exists. Before that, the button makes one the same way Send does, then the code shows. */
+function qrPart(link: string | undefined, options: QrPartOptions) {
+  const { folder, myName, blocked, qrShown } = options;
+  if (qrShown && link !== undefined) {
     return html`<div class="mt-2">${qrCode(link)}</div>
       <p class="text-center text-xs text-muted">${t("invite.they_scan_this_with_their")}</p>`;
   }
-  return html`<button class="ui-btn-ghost w-full" @click=${people.showQr}>
+  function showQr() {
+    people.showQr();
+    if (link === undefined) void madeLink(folder, myName);
+  }
+  return html`<button class="ui-btn-ghost w-full" ?disabled=${blocked} @click=${showQr}>
     ${t("invite.with_them_now_show_a")}
   </button>`;
 }
@@ -687,7 +695,7 @@ function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions)
       </button>`;
   const chatLine = blocked
     ? nothing
-    : html`<p class="mt-2 text-sm text-muted">${t("invite.send_it_in_any_chat")}</p>`;
+    : html`<p class="text-sm text-muted">${t("invite.send_it_in_any_chat")}</p>`;
   const link = shownLink(folder, { view, myName });
   return html`
     <h3 class="text-base font-semibold text-fg">${t("invite.invite_people")}</h3>
@@ -697,9 +705,9 @@ function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions)
     </p>
     ${pickerFirst}
     <div class="mt-4 flex flex-col gap-2">
-      ${inviteButtons(folder, { myName, blocked })} ${qrPart(link, { qrShown })}
+      ${inviteButtons(folder, { myName, blocked })} ${chatLine} ${qrPart(link, { folder, myName, blocked, qrShown })}
     </div>
-    ${chatLine} ${linkList(folder, { links, myName, view, now })} ${newLink} ${allOff}
+    ${linkList(folder, { links, myName, view, now })} ${newLink} ${allOff}
     <p class="mt-2 text-xs text-muted">${t("invite.both_of_you_need_justus")}</p>
     <div class="mt-4 flex justify-end">
       <button
