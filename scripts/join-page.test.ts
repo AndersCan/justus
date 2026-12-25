@@ -43,6 +43,103 @@ describe("readInvitePage, each field", () => {
   });
 });
 
+interface PackOptions {
+  end?: number;
+  version?: number;
+  /** Keeps only this many bytes, for a link cut short. */
+  cut?: number;
+}
+
+/** A packed link, built here because nothing sends this form yet. */
+function packLink(names: string | Uint8Array = "", options: PackOptions = {}): string {
+  const endBytes = Buffer.alloc(4);
+  endBytes.writeUInt32BE(options.end ?? 0);
+  const nameBytes = typeof names === "string" ? Buffer.from(names) : names;
+  const bytes = Buffer.concat([
+    Buffer.from([options.version ?? 1]),
+    Buffer.alloc(32, 0xaa),
+    Buffer.alloc(32, 0xbb),
+    endBytes,
+    nameBytes,
+  ]);
+  const packed = bytes.subarray(0, options.cut ?? bytes.length).toString("base64url");
+  return `${ORIGIN}join/#${packed}`;
+}
+
+function hashOf(link: string): string {
+  return link.slice(link.indexOf("#"));
+}
+
+describe("readInvitePage, packed links", () => {
+  it("reads the fixed link", () => {
+    expect(
+      readInvitePage(
+        "#Aaqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqu7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7txP7MAR2FyZGVuAFRvbQ",
+      ),
+    ).toEqual({
+      state: "showingInvitePage",
+      target: `justus://join?i=${A}&o=${B}&e=1900000000&n=Garden&a=Tom`,
+      album: "Garden",
+      owner: "Tom",
+    });
+  });
+  it("sets no e in the target when the end is 0", () => {
+    expect(readInvitePage(hashOf(packLink("Garden\0Tom"))).target).toBe(
+      `justus://join?i=${A}&o=${B}&n=Garden&a=Tom`,
+    );
+  });
+  it("takes a full stop after the link", () => {
+    expect(readInvitePage(`${hashOf(packLink("Garden\0Tom"))}.`).album).toBe("Garden");
+  });
+  it("shows the page without a key when cut inside the owner key", () => {
+    expect(readInvitePage(hashOf(packLink("Garden\0Tom", { cut: 60 })))).toEqual({
+      state: "showingPageWithoutKey",
+    });
+  });
+  it("still reads the invite when cut inside the names", () => {
+    expect(readInvitePage(hashOf(packLink("Garden\0Tom", { cut: 72 })))).toMatchObject({
+      state: "showingInvitePage",
+      target: expect.stringContaining(`i=${A}&o=${B}`),
+    });
+  });
+  it("shows the page without a key for version 2 and random words, without a throw", () => {
+    expect(readInvitePage(hashOf(packLink("Garden\0Tom", { version: 2 })))).toEqual({
+      state: "showingPageWithoutKey",
+    });
+    expect(() => readInvitePage("#hello-world")).not.toThrow();
+    expect(readInvitePage("#hello-world")).toEqual({ state: "showingPageWithoutKey" });
+  });
+  it("still reads an invite whose names are not valid UTF-8", () => {
+    expect(
+      readInvitePage(hashOf(packLink(Uint8Array.from([0xff, 0xfe, 0x00, 0x41])))),
+    ).toMatchObject({
+      state: "showingInvitePage",
+      target: expect.stringContaining(`i=${A}&o=${B}`),
+    });
+  });
+  it("names the album when both names are empty or missing", () => {
+    expect(readInvitePage(hashOf(packLink("\0"))).album).toBe("this album");
+    expect(readInvitePage(hashOf(packLink(""))).album).toBe("this album");
+  });
+  it("gives the app the same invite as the packed link", () => {
+    const link = packLink("Garden\0Tom", { end: 1_900_000_000 });
+    const { target } = readInvitePage(hashOf(link)) as { target: string };
+    expect(parseInviteLink(target)).toEqual(parseInviteLink(link));
+  });
+  it("reads a built link and a packed link of the same invite alike", () => {
+    const invite = {
+      code: A,
+      owner: B,
+      expiresAt: 1_900_000_000_000,
+      album: "Garden",
+      ownerName: "Tom",
+    };
+    expect(parseInviteLink(buildInviteLink(invite))).toEqual(
+      parseInviteLink(packLink("Garden\0Tom", { end: 1_900_000_000 })),
+    );
+  });
+});
+
 describe("page and app read the same link", () => {
   const invites: (JoinInvite & LinkHints)[] = [
     { code: A, owner: B, album: "Garden", ownerName: "Tom" },
