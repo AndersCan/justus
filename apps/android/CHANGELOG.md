@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.2.2
+
+<sub>2026-12-25</sub>
+
+- _(patch)_
+  [user]: The Add button is at the top of an album. Sort by is in its menu.
+  [user]: Smoother: tabs slide, and photos follow your finger.
+  [user]: Swipe a panel down to close it.
+  [user]: Inviting to a new album shows the QR code right away.
+  [user]: Photos added while Justus was closed always get their New label.
+  [user]: You can cancel a request to join while the album is still loading.
+  [user]: An album is one page now, with the people a tap away.
+  [user]: People in your albums can see your profile picture.
+- _(patch)_ Pages now slide left or right when you tap a tab at the bottom.
+- _(patch)_ When you open an album, its cover now glides to its place among the photos, and the bottom menu stays in view.
+- _(patch)_ In "Invite people", the button for inviting saved friends now says "Invite from friends list".
+
+  The buttons for adding a friend to an album no longer show a gap where the name goes before you tick someone.
+
+- _(patch)_ Swiping between photos in full screen is smoother: the photo keeps your finger's speed when you let go, and the next photo is there while you swipe.
+- _(patch)_ An album shows its photos higher up the screen. Add is now at the top, and Sort by is in the album's menu.
+- _(patch)_ Swipe a sheet down to close it.
+- _(patch)_ When you open Justus from an invite link for the first time, the intro is one card shorter.
+- _(patch)_ The intro now says that photos only arrive when you both have Justus open.
+- _(patch)_ The invite sheet of a new album offers the QR code straight away.
+- _(patch)_ The app and the join page read a packed invite link as well as the usual one. Nothing sends it yet.
+- _(patch)_ Photos that arrive while the app is closed now say New, also when you closed it right after joining the album.
+
 ## 1.2.1
 
 <sub>2026-12-25</sub>

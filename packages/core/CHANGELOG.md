@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+<sub>2026-12-25</sub>
+
+- _(patch)_ A request the Admin accepted now says whether its album is on the way or cannot be opened on this phone.
+
 ## 0.2.0
 
 <sub>2026-12-25</sub>
