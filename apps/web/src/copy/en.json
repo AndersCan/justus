@@ -2660,7 +2660,7 @@
     "screen": ""
   },
   "friend_sheet.same_words_on_name": {
-    "text": "Ask {name} to tap your name and read out “Your words”. Not the same? Then it isn't {name}.",
+    "text": "Ask {name} to tap your name and read out “Your words”. Not the same as above? Then it isn't {name}.",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
@@ -2674,7 +2674,21 @@
     "screen": ""
   },
   "friend_sheet.same_words_on_their_phone": {
-    "text": "Ask them to tap your name and read out “Your words”. Not the same? Then it isn't who you think.",
+    "text": "Ask them to tap your name and read out “Your words”. Not the same as above? Then it isn't who you think.",
+    "status": "approved",
+    "where": "Friends › sheet › text",
+    "who": "People checking a friend is really them",
+    "screen": ""
+  },
+  "friend_sheet.words_of": {
+    "text": "{name}'s words",
+    "status": "approved",
+    "where": "Friends › sheet › text",
+    "who": "People checking a friend is really them",
+    "screen": ""
+  },
+  "friend_sheet.their_words": {
+    "text": "Their words",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",

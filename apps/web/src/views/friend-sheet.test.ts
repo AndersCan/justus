@@ -216,6 +216,12 @@ describe("friend sheet matching words", () => {
   const WORDS = "early steel produce clap ocean lamp";
   const wordsOf = (host: HTMLElement) =>
     host.querySelector("[data-friend-words]")?.textContent?.trim();
+  /** The label right above each set of words: the other person's, then yours. */
+  function labels(host: HTMLElement) {
+    return ["[data-friend-words]", "[data-own-words]"].map((words) =>
+      host.querySelector(words)?.previousElementSibling?.textContent?.trim(),
+    );
+  }
 
   test("a saved friend shows Check it's Ben B, the words and the sentence", async () => {
     hoisted.words.mockResolvedValue([
@@ -225,11 +231,12 @@ describe("friend sheet matching words", () => {
     const { host } = await open(BEN);
     await vi.waitFor(() => expect(wordsOf(host)).toBe(WORDS));
     expect(host.textContent).toContain("Check it's Ben B");
+    expect(labels(host)).toEqual(["Ben B's words", "Your words"]);
     expect(host.querySelector("[data-own-words]")?.textContent).toBe(
       "maple river stone goat unit zoo",
     );
     expect(host.textContent).toContain(
-      "Ask Ben B to tap your name and read out “Your words”. Not the same? Then it isn't Ben B.",
+      "Ask Ben B to tap your name and read out “Your words”. Not the same as above? Then it isn't Ben B.",
     );
   });
 
@@ -242,8 +249,9 @@ describe("friend sheet matching words", () => {
       const { host } = await open(CAL, ownName);
       await vi.waitFor(() => expect(wordsOf(host)).toBe(WORDS));
       expect(host.textContent).toContain("Check who this is");
+      expect(labels(host)).toEqual(["Their words", "Your words"]);
       expect(host.textContent).toContain(
-        "Ask them to tap your name and read out “Your words”. Not the same? Then it isn't who you think.",
+        "Ask them to tap your name and read out “Your words”. Not the same as above? Then it isn't who you think.",
       );
       expect(host.textContent).not.toContain("Check it's");
     }
