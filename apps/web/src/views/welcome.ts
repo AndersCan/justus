@@ -239,8 +239,8 @@ function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
         <span data-avatar ?hidden=${isUnnamed}>${avatar(vm.draftName)}</span>
         <input
           class="ui-input flex-1"
-          placeholder=${copy("welcome.your_name")}
-          aria-label=${copy("welcome.your_name")}
+          placeholder=${copy("settings.your_name")}
+          aria-label=${copy("settings.your_name")}
           maxlength="40"
           required
           autocomplete="name"
@@ -274,7 +274,7 @@ function lockStep(vm: ReturnType<typeof onboardingViewModel>) {
           ?disabled=${vm.turningOnLock}
           @click=${() => onboarding.skipAppLock()}
         >
-          ${t("welcome.not_now")}
+          ${t("invite.not_now")}
         </button>
         <button
           class="ui-btn-primary"
@@ -323,8 +323,8 @@ export function chooseStep() {
             <input
               class="ui-input"
               data-album-name
-              placeholder=${copy("welcome.album_name")}
-              aria-label=${copy("welcome.album_name")}
+              placeholder=${copy("start_album.album_name")}
+              aria-label=${copy("start_album.album_name")}
               maxlength="60"
               required
               @input=${albumNameTyped}

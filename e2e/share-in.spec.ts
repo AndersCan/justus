@@ -125,7 +125,7 @@ test("Not now removes the shared photos from the inbox and adds nothing", async 
       name: copyText("share_to_album.add_photos_to", { count: 2 }),
     });
     await expect(sheet).toBeVisible();
-    await sheet.getByRole("button", { name: copyText("gallery.ask_not_now") }).click();
+    await sheet.getByRole("button", { name: copyText("invite.not_now") }).click();
     await expect(sheet).toBeHidden();
     await expect.poll(() => existsSync(shared.batchDir), { timeout: 10_000 }).toBe(false);
   } finally {
@@ -151,7 +151,7 @@ test.describe("a phone start, which passes through the welcome", () => {
         name: copyText("share_to_album.add_photos_to", { count: 2 }),
       });
       await expect(sheet).toBeVisible();
-      await sheet.getByRole("button", { name: copyText("gallery.ask_not_now") }).click();
+      await sheet.getByRole("button", { name: copyText("invite.not_now") }).click();
       await expect.poll(() => existsSync(shared.batchDir), { timeout: 10_000 }).toBe(false);
     } finally {
       shared.cleanup();

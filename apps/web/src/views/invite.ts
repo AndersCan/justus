@@ -754,7 +754,7 @@ export function joinSheet() {
 
 /** Who to name when waiting on the Admin: their name once known, else the role. */
 export function adminName(status: AdminStatus | null | undefined): string {
-  return knownAdminName(status) || copy("invite.the_admin");
+  return knownAdminName(status) || copy("notices.the_admin");
 }
 
 type AdminStatus = { members: { admin: boolean; name: string }[] };

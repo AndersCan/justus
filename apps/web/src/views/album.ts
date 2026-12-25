@@ -490,7 +490,7 @@ function notNowButton(page: PeopleVm, person: Member) {
     ?disabled=${page.busy}
     @click=${putAway}
   >
-    ${t("gallery.ask_not_now")}
+    ${t("invite.not_now")}
   </button>`;
 }
 
