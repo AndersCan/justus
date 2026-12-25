@@ -36,9 +36,21 @@ export type AskSummary = {
   /** The end time of the link this ask was made with, when it named one. */
   linkEnd?: number;
   whoMustUpdate?: "you";
+  /** Set once the Admin accepted, while the album is not on this phone yet. */
+  accepted?: "gettingAlbum" | "cannotOpen";
   /** True when this ask was made again after a No through the same link. */
   declinedEarlier?: boolean;
 };
+
+/** What stands between a request and its album: the Admin's answer, an update on this phone, the album on its way, or a join that failed. */
+export type RequestStep = "adminToAccept" | "youToUpdate" | "gettingAlbum" | "cannotOpen";
+
+export function requestStep(
+  ask: { whoMustUpdate?: "you"; accepted?: "gettingAlbum" | "cannotOpen" } | undefined,
+): RequestStep {
+  if (ask?.accepted !== undefined) return ask.accepted;
+  return ask?.whoMustUpdate === "you" ? "youToUpdate" : "adminToAccept";
+}
 
 /** Sends the request; resolves `[error, result]` like the gateway. */
 export type JoinPort = {
@@ -101,6 +113,17 @@ const sendingRequest = state("sendingRequest")<JoinScreen>();
 const waitingForAdminToAccept = state("waitingForAdminToAccept")<JoinScreen>();
 /** This phone's Justus is older than the Admin's: "Update Justus to join <album>". The request stays and goes out once both match. */
 const waitingForYouToUpdate = state("waitingForYouToUpdate")<JoinScreen>();
+/** "<owner> accepted." The album is on its way to this phone; it opens by itself once it is here. */
+const gettingAcceptedAlbum = state("gettingAcceptedAlbum")<JoinScreen>();
+/** "Couldn't join <album>." The Admin accepted, but this phone cannot open the album and a retry does not help: they need a new link. */
+const acceptedButCannotOpen = state("acceptedButCannotOpen")<JoinScreen>();
+/** The screens of a request that is still on this phone and not turned down. */
+const pendingStates = [
+  waitingForAdminToAccept,
+  waitingForYouToUpdate,
+  gettingAcceptedAlbum,
+  acceptedButCannotOpen,
+] as const;
 /** "<owner> didn't accept." OK takes the request off this phone; the link can be asked through again. */
 const declinedByAdmin = state("declinedByAdmin")<JoinScreen>();
 /** "<owner> didn't accept this time either." Only Close: the request comes off this phone. */
@@ -129,6 +152,14 @@ const joinedAlbum = state("joinedAlbum")<{ folderId: string }>();
 /** A link to an album this phone is already in: the app opens it. */
 const alreadyInAlbum = state("alreadyInAlbum")<{ folderId: string }>();
 
+/** The screen of a request that is still on this phone and not turned down. */
+function pendingScreen(step: RequestStep, invite: JoinScreen) {
+  if (step === "youToUpdate") return waitingForYouToUpdate.create(invite);
+  if (step === "gettingAlbum") return gettingAcceptedAlbum.create(invite);
+  if (step === "cannotOpen") return acceptedButCannotOpen.create(invite);
+  return waitingForAdminToAccept.create(invite);
+}
+
 /** What the next screen is chosen from. */
 type ScreenChoice =
   /** A link opened, or held through the welcome. */
@@ -139,6 +170,8 @@ type ScreenChoice =
   | { kind: "linkProblem"; error: string }
   /** A tapped request row. */
   | { kind: "request"; ask: AskSummary }
+  /** A request that went out or moved on. */
+  | { kind: "pending"; step: RequestStep; invite: JoinScreen }
   | { kind: "accepted"; folderId: string }
   | { kind: "declined"; invite: JoinScreen }
   | { kind: "linkOff"; invite: JoinScreen; why?: LinkOffWhy };
@@ -181,10 +214,12 @@ export const dismissExpired = event("dismissExpired")();
 export const cancelRequest = event("cancelRequest")();
 /** The joiner closes a stopped-link screen; a dead request leaves Waiting to join. */
 export const closeStoppedLink = event("closeStoppedLink")();
-/** This phone compared Justus versions with the Admin of a waiting request. */
-export const whoMustUpdateChanged = event("whoMustUpdateChanged")<{
+/** This phone's request changed: the phones compared Justus versions, the Admin's phone sent the names, or the Admin accepted and the album is on its way or cannot be opened. */
+export const requestChanged = event("requestChanged")<{
   code: string;
-  who: "you" | "nobody";
+  step: RequestStep;
+  /** Only once the Admin's phone sent them. */
+  names?: { album: string; ownerName: string };
 }>();
 /** The owner's answer, as the push carries it. */
 export type RequestAnswer =
@@ -193,9 +228,6 @@ export type RequestAnswer =
   | { code: string; answer: "linkOff"; why?: LinkOffWhy };
 /** The owner's answer reached this phone. */
 export const requestAnswered = event("requestAnswered")<RequestAnswer>();
-
-/** The Admin's phone sent the names for a waiting ask. */
-export const namesHeard = event("namesHeard")<{ code: string; album: string; ownerName: string }>();
 
 /** The owner's phone answered whether the link is turned off; any failure reads as not off. */
 const linkChecked = event("linkChecked")<{ turnedOff: boolean }>();
@@ -307,11 +339,6 @@ export const joinRequestMachine = machine("joinRequest", {
     }
     const classify = typeof known === "function" ? known : () => known;
 
-    /** The waiting screen that fits who must update. */
-    function waitingFor(who: "you" | "nobody" | undefined) {
-      return who === "you" ? waitingForYouToUpdate : waitingForAdminToAccept;
-    }
-
     /** The screen a usable link opens, from what this phone knows about it. */
     function screenFor(link: JoinInvite, context: JoinContextHandle) {
       const invite = screenOf(link, context);
@@ -323,7 +350,7 @@ export const joinRequestMachine = machine("joinRequest", {
         };
       }
       if (found.kind === "waiting") {
-        return { state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(invite) };
+        return { state: pendingScreen(requestStep(asked(invite.code, context)), invite) };
       }
       if (found.kind === "stopped") return { state: stoppedScreen(found.why, invite) };
       if (hasEnded(invite, clock.now())) return { state: linkExpired.create(invite) };
@@ -341,7 +368,7 @@ export const joinRequestMachine = machine("joinRequest", {
         };
       }
       if (found.kind === "waiting") {
-        return { state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(invite) };
+        return { state: pendingScreen(requestStep(asked(invite.code, context)), invite) };
       }
       if (found.kind === "stopped") {
         setError(context, stoppedLine(found.why, invite.ownerName));
@@ -374,8 +401,7 @@ export const joinRequestMachine = machine("joinRequest", {
         dismissExpired,
         closeStoppedLink,
         requestAnswered,
-        whoMustUpdateChanged,
-        namesHeard,
+        requestChanged,
       ],
       internal: [requestSent, requestFailed, linkChecked, screenChosen],
       outputs: [openAlbum, dismissDeclinedAsk, cancelAsk],
@@ -396,6 +422,8 @@ export const joinRequestMachine = machine("joinRequest", {
         sendingPastedRequest,
         waitingForAdminToAccept,
         waitingForYouToUpdate,
+        gettingAcceptedAlbum,
+        acceptedButCannotOpen,
         declinedByAdmin,
         declinedTwiceByAdmin,
         linkExpired,
@@ -430,6 +458,8 @@ export const joinRequestMachine = machine("joinRequest", {
           decidingToAsk,
           waitingForAdminToAccept,
           waitingForYouToUpdate,
+          gettingAcceptedAlbum,
+          acceptedButCannotOpen,
           declinedByAdmin,
           declinedTwiceByAdmin,
           linkExpired,
@@ -461,6 +491,8 @@ export const joinRequestMachine = machine("joinRequest", {
           decidingToAsk,
           waitingForAdminToAccept,
           waitingForYouToUpdate,
+          gettingAcceptedAlbum,
+          acceptedButCannotOpen,
           declinedByAdmin,
           declinedTwiceByAdmin,
           linkExpired,
@@ -692,15 +724,15 @@ export const joinRequestMachine = machine("joinRequest", {
         m.state(sendingPastedRequest)
           /** The request is on its way: "Waiting for <Admin>". */
           .on(requestSent, {
-            to: [waitingForAdminToAccept, waitingForYouToUpdate],
+            to: [choosingWhichScreenToShow],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
               remember(context, askOf(invite, clock.now()));
-              return {
-                state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
-                  withHeard(invite, context),
-                ),
-              };
+              return choose({
+                kind: "pending",
+                step: requestStep(asked(invite.code, context)),
+                invite: withHeard(invite, context),
+              });
             },
           })
           /** The send failed: the box keeps the link and says so under it. */
@@ -755,15 +787,15 @@ export const joinRequestMachine = machine("joinRequest", {
           })
           /** The request is on its way: "Waiting for <Admin>". */
           .on(requestSent, {
-            to: [waitingForAdminToAccept, waitingForYouToUpdate],
+            to: [choosingWhichScreenToShow],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
               remember(context, askOf(invite, clock.now()));
-              return {
-                state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
-                  withHeard(invite, context),
-                ),
-              };
+              return choose({
+                kind: "pending",
+                step: requestStep(asked(invite.code, context)),
+                invite: withHeard(invite, context),
+              });
             },
           })
           /** The send failed: back to the question, with the error shown. */
@@ -783,15 +815,15 @@ export const joinRequestMachine = machine("joinRequest", {
           })
           /** The declined request is on its way again. */
           .on(requestSent, {
-            to: [waitingForAdminToAccept, waitingForYouToUpdate],
+            to: [choosingWhichScreenToShow],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
               remember(context, { ...askOf(invite, clock.now()), declinedEarlier: true });
-              return {
-                state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
-                  withHeard(invite, context),
-                ),
-              };
+              return choose({
+                kind: "pending",
+                step: requestStep(asked(invite.code, context)),
+                invite: withHeard(invite, context),
+              });
             },
           })
           /** The send failed: back to the declined screen, with the error shown. */
@@ -810,7 +842,7 @@ export const joinRequestMachine = machine("joinRequest", {
             fn: sendFn,
           });
 
-        for (const from of [waitingForAdminToAccept, waitingForYouToUpdate]) {
+        for (const from of pendingStates) {
           m.state(from)
             /** The joiner closes the screen; the request stays pending. */
             .on(closeWaiting, {
@@ -843,32 +875,15 @@ export const joinRequestMachine = machine("joinRequest", {
                   : choose({ kind: "linkOff", invite, why: answer.why });
               },
             })
-            /** The Admin's phone sent the names for this request. Another request's names change nothing. */
-            .on(namesHeard, {
-              to: [from],
-              handler: (e, { actor, context }) => {
-                const invite = actor.snapshot().payload as JoinScreen;
-                // LIMITATION(#810): mantaq#721 sends no change for a payload-only self-transition; setting the context does.
-                setError(context, "");
-                return e.payload.code === invite.code
-                  ? {
-                      state: from.create({
-                        ...invite,
-                        album: e.payload.album,
-                        ownerName: e.payload.ownerName,
-                      }),
-                    }
-                  : { state: from.create(invite) };
-              },
-            })
-            /** The phones compared versions: the screen says who must update. Another request's mark changes nothing. */
-            .on(whoMustUpdateChanged, {
-              to: [waitingForAdminToAccept, waitingForYouToUpdate],
+            /** This request changed: the screen follows its step and shows the names. Another request's change does nothing. */
+            .on(requestChanged, {
+              to: [choosingWhichScreenToShow],
               handler: (e, { actor }) => {
                 const invite = actor.snapshot().payload as JoinScreen;
-                return e.payload.code === invite.code
-                  ? { state: waitingFor(e.payload.who).create(invite) }
-                  : { state: from.create(invite) };
+                const { code, step, names } = e.payload;
+                return code === invite.code
+                  ? choose({ kind: "pending", step, invite: { ...invite, ...names } })
+                  : {};
               },
             });
         }
@@ -945,6 +960,8 @@ export const joinRequestMachine = machine("joinRequest", {
             checkingPastedLink,
             waitingForAdminToAccept,
             waitingForYouToUpdate,
+            gettingAcceptedAlbum,
+            acceptedButCannotOpen,
             declinedByAdmin,
             declinedTwiceByAdmin,
             linkExpired,
@@ -969,8 +986,12 @@ export const joinRequestMachine = machine("joinRequest", {
                 }
                 return choice.ask.status === "declined"
                   ? { state: declinedScreen(choice.ask, invite) }
-                  : { state: waitingFor(choice.ask.whoMustUpdate).create(invite) };
+                  : { state: pendingScreen(requestStep(choice.ask), invite) };
               }
+              case "pending":
+                // LIMITATION(#810): mantaq#721 sends no change when only the payload differs; setting the context does.
+                setError(context, "");
+                return { state: pendingScreen(choice.step, choice.invite) };
               case "accepted":
                 return {
                   state: joinedAlbum.create({ folderId: choice.folderId }),

@@ -3,7 +3,7 @@ import { onOutput } from "@mantaq/sugar";
 import { createDriver } from "@mantaq/inspect/drive";
 import { expectNoDesignErrors, inspect, missedReach } from "@mantaq/inspect";
 import { recordRuns } from "@mantaq/inspect/record";
-import type { VizRun } from "@mantaq/viz";
+import type { VizJson, VizRun } from "@mantaq/viz";
 import { describe, expect, test } from "vite-plus/test";
 import { buildInviteLink as writeInviteLink } from "../../utils/invite-link";
 import type { JoinInvite, LinkHints } from "../../utils/invite-link";
@@ -1587,6 +1587,18 @@ describe("stopped links", () => {
 });
 
 describe("joiner design", () => {
+  const changes: VizJson[] = [
+    { code: INVITE.code, step: "youToUpdate" },
+    { code: INVITE.code, step: "adminToAccept" },
+    { code: INVITE.code, step: "gettingAlbum" },
+    { code: INVITE.code, step: "cannotOpen" },
+    { code: "c".repeat(64), step: "youToUpdate" },
+    {
+      code: INVITE.code,
+      step: "adminToAccept",
+      names: { album: "Spain 2026", ownerName: "Ada" },
+    },
+  ];
   const answers: Record<string, string>[] = [
     { code: INVITE.code, answer: "accepted", folderId: "f1" },
     { code: INVITE.code, answer: "declined" },
@@ -1683,16 +1695,10 @@ describe("joiner design", () => {
         { ask: { ...ask("linkOff") } },
         { ask: { ...ask("linkOff"), why: "turnedOff" } },
         { ask: { ...ask("waiting"), whoMustUpdate: "you" } },
+        { ask: { ...ask("waiting"), accepted: "gettingAlbum" } },
+        { ask: { ...ask("waiting"), accepted: "cannotOpen" } },
       ],
-      whoMustUpdateChanged: [
-        { code: INVITE.code, who: "you" },
-        { code: INVITE.code, who: "nobody" },
-        { code: "c".repeat(64), who: "you" },
-      ],
-      namesHeard: [
-        { code: INVITE.code, album: "Spain 2026", ownerName: "Ada" },
-        { code: "c".repeat(64), album: "Garden", ownerName: "Tom" },
-      ],
+      requestChanged: changes,
       requestAnswered: answers,
       linkChecked: [{ turnedOff: false }, { turnedOff: true }],
       requestFailed: [{ message: SEND_FAILED }],
@@ -1842,7 +1848,7 @@ test("Maya asks on an older Justus, and is told to update first", async () => {
   const actor = await drive(async (send) => {
     await send("openLink", { text: LINK });
     await send("askToJoin");
-    await send("whoMustUpdateChanged", { code: INVITE.code, who: "you" });
+    await send("requestChanged", { code: INVITE.code, step: "youToUpdate" });
   });
   expect(actor.state.name).toBe("waitingForYouToUpdate");
   expect(actor.snapshot().payload).toEqual(UNNAMED);
@@ -1852,8 +1858,8 @@ test("Maya updates and her request goes back to waiting for Nils", async () => {
   const actor = await drive(async (send) => {
     await send("openLink", { text: LINK });
     await send("askToJoin");
-    await send("whoMustUpdateChanged", { code: INVITE.code, who: "you" });
-    await send("whoMustUpdateChanged", { code: INVITE.code, who: "nobody" });
+    await send("requestChanged", { code: INVITE.code, step: "youToUpdate" });
+    await send("requestChanged", { code: INVITE.code, step: "adminToAccept" });
   });
   expect(actor.state.name).toBe("waitingForAdminToAccept");
 });
@@ -1862,7 +1868,7 @@ test("Maya, told to update, cancels her request", async () => {
   const actor = await drive(async (send) => {
     await send("openLink", { text: LINK });
     await send("askToJoin");
-    await send("whoMustUpdateChanged", { code: INVITE.code, who: "you" });
+    await send("requestChanged", { code: INVITE.code, step: "youToUpdate" });
     await send("cancelRequest");
   });
   expect(actor.state.name).toBe("noInviteOpen");
@@ -1872,18 +1878,48 @@ test("Nils accepts after both phones match", async () => {
   const actor = await drive(async (send) => {
     await send("openLink", { text: LINK });
     await send("askToJoin");
-    await send("whoMustUpdateChanged", { code: INVITE.code, who: "you" });
-    await send("whoMustUpdateChanged", { code: INVITE.code, who: "nobody" });
+    await send("requestChanged", { code: INVITE.code, step: "youToUpdate" });
+    await send("requestChanged", { code: INVITE.code, step: "adminToAccept" });
     await send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
   });
   expect(actor.state.name).toBe("joinedAlbum");
 });
 
+test("Maya is told Nils accepted while the album is on its way, then it opens", async () => {
+  const joiner = await waitingSetup();
+  await joiner.send("requestChanged", { code: INVITE.code, step: "gettingAlbum" });
+  expect(joiner.actor.state.name).toBe("gettingAcceptedAlbum");
+  await joiner.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
+  expect(joiner.actor.state.name).toBe("joinedAlbum");
+});
+
+test("Maya is told when Nils accepted but her phone cannot open the album, and cancels", async () => {
+  const joiner = await waitingSetup();
+  await joiner.send("requestChanged", { code: INVITE.code, step: "gettingAlbum" });
+  await joiner.send("requestChanged", { code: INVITE.code, step: "cannotOpen" });
+  expect(joiner.actor.state.name).toBe("acceptedButCannotOpen");
+  await joiner.send("cancelRequest");
+  expect(joiner.actor.state.name).toBe("noInviteOpen");
+});
+
+test.each([
+  ["gettingAlbum", "gettingAcceptedAlbum"],
+  ["cannotOpen", "acceptedButCannotOpen"],
+] as const)(
+  "tapping the row of a request that is %s opens its screen",
+  async (accepted, screen) => {
+    const actor = await drive(async (send) => {
+      await send("reopenRequest", { ask: { ...ROW("waiting"), accepted } });
+    });
+    expect(actor.state.name).toBe(screen);
+  },
+);
+
 test("a mark for another request leaves Maya's sheet alone", async () => {
   const actor = await drive(async (send) => {
     await send("openLink", { text: LINK });
     await send("askToJoin");
-    await send("whoMustUpdateChanged", { code: OTHER_CODE, who: "you" });
+    await send("requestChanged", { code: OTHER_CODE, step: "youToUpdate" });
   });
   expect(actor.state.name).toBe("waitingForAdminToAccept");
 });
@@ -1917,25 +1953,25 @@ describe("the mark that lands around the send", () => {
 
   test("closing the update screen keeps the request", async () => {
     const s = await waitingSetup();
-    await s.send("whoMustUpdateChanged", { code: INVITE.code, who: "you" });
+    await s.send("requestChanged", { code: INVITE.code, step: "youToUpdate" });
     await s.send("closeWaiting");
     expect(s.actor.state.name).toBe("noInviteOpen");
   });
 
   test("a decline on the update screen is final", async () => {
     const s = await waitingSetup();
-    await s.send("whoMustUpdateChanged", { code: INVITE.code, who: "you" });
+    await s.send("requestChanged", { code: INVITE.code, step: "youToUpdate" });
     await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
     expect(s.actor.state.name).toBe("declinedByAdmin");
   });
 });
 
 describe("the update screen stays put", () => {
-  const onUpdateScreen = async () => {
+  async function onUpdateScreen() {
     const s = await waitingSetup();
-    await s.send("whoMustUpdateChanged", { code: INVITE.code, who: "you" });
+    await s.send("requestChanged", { code: INVITE.code, step: "youToUpdate" });
     return s;
-  };
+  }
 
   test("another request's answer changes nothing", async () => {
     const s = await onUpdateScreen();
@@ -1951,7 +1987,7 @@ describe("the update screen stays put", () => {
 
   test("another request's mark changes nothing", async () => {
     const s = await onUpdateScreen();
-    await s.send("whoMustUpdateChanged", { code: "other", who: "nobody" });
+    await s.send("requestChanged", { code: "other", step: "adminToAccept" });
     expect(s.actor.state.name).toBe("waitingForYouToUpdate");
   });
 
@@ -2060,7 +2096,11 @@ describe("names come only from the Admin's phone", () => {
 
   test("the link's album name stays on the screen when the Admin's phone sends its names", async () => {
     const s = await waitingSetup();
-    await s.send("namesHeard", { code: INVITE.code, album: "Spain 2026", ownerName: "Ada" });
+    await s.send("requestChanged", {
+      code: INVITE.code,
+      step: "adminToAccept",
+      names: { album: "Spain 2026", ownerName: "Ada" },
+    });
     expect(payload(s)).toEqual(NAMED);
   });
 
@@ -2092,10 +2132,13 @@ describe("names come only from the Admin's phone", () => {
     "names heard for the open request replace the names in %s",
     async (name) => {
       const s = await waitingSetup();
-      if (name === "waitingForYouToUpdate") {
-        await s.send("whoMustUpdateChanged", { code: INVITE.code, who: "you" });
-      }
-      await s.send("namesHeard", { code: INVITE.code, album: "Spain 2026", ownerName: "Ada" });
+      const step = name === "waitingForYouToUpdate" ? "youToUpdate" : "adminToAccept";
+      await s.send("requestChanged", { code: INVITE.code, step });
+      await s.send("requestChanged", {
+        code: INVITE.code,
+        step,
+        names: { album: "Spain 2026", ownerName: "Ada" },
+      });
       expect(s.actor.state.name).toBe(name);
       expect(payload(s)).toEqual(NAMED);
     },
@@ -2106,13 +2149,21 @@ describe("names come only from the Admin's phone", () => {
     const seen: unknown[] = [];
     s.actor.on("change", { fn: (snap) => seen.push(snap.payload) });
     seen.length = 0;
-    await s.send("namesHeard", { code: INVITE.code, album: "Spain 2026", ownerName: "Ada" });
+    await s.send("requestChanged", {
+      code: INVITE.code,
+      step: "adminToAccept",
+      names: { album: "Spain 2026", ownerName: "Ada" },
+    });
     expect(seen).toEqual([NAMED]);
   });
 
   test("names heard for another request change nothing", async () => {
     const s = await waitingSetup();
-    await s.send("namesHeard", { code: "c".repeat(64), album: "Garden", ownerName: "Tom" });
+    await s.send("requestChanged", {
+      code: "c".repeat(64),
+      step: "adminToAccept",
+      names: { album: "Garden", ownerName: "Tom" },
+    });
     expect(payload(s)).toEqual(UNNAMED);
   });
 

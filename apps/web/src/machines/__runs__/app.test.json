@@ -115,11 +115,23 @@
         },
         {
           "kind": "event",
-          "event": "whoMustUpdateChanged",
+          "event": "requestChanged",
           "payload": {
             "code": "c1",
-            "who": "you"
+            "step": "youToUpdate",
+            "names": {
+              "album": "Spain",
+              "ownerName": "Ann"
+            }
           },
+          "actor": {
+            "region": "join"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {},
           "actor": {
             "region": "join"
           }
@@ -341,11 +353,19 @@
         },
         {
           "kind": "event",
-          "event": "whoMustUpdateChanged",
+          "event": "requestChanged",
           "payload": {
             "code": "c1",
-            "who": "nobody"
+            "step": "adminToAccept"
           },
+          "actor": {
+            "region": "join"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {},
           "actor": {
             "region": "join"
           }

@@ -8,7 +8,8 @@ import { folders, foldersActor } from "../folders-machine";
 import { lightboxActor } from "../lightbox-machine";
 import {
   requestAnswered,
-  whoMustUpdateChanged,
+  requestStep,
+  requestChanged,
   welcomeStarted,
   welcomeEnded,
   pasteFoundNothing,
@@ -22,7 +23,6 @@ import {
   closeStoppedLink,
   closeWaiting,
   joinRequestMachine,
-  namesHeard,
   type JoinScreen,
   dismissDecline,
   dismissExpired,
@@ -30,6 +30,7 @@ import {
   openLink,
   reopenRequest,
   type RequestAnswer,
+  type RequestStep,
 } from "./join-request-machine";
 
 export const JOIN_STATES = [
@@ -48,6 +49,8 @@ export const JOIN_STATES = [
   "sendingPastedRequest",
   "waitingForAdminToAccept",
   "waitingForYouToUpdate",
+  "gettingAcceptedAlbum",
+  "acceptedButCannotOpen",
   "declinedByAdmin",
   "declinedTwiceByAdmin",
   "linkExpired",
@@ -144,49 +147,57 @@ lightboxActor.on("change", {
   },
 });
 
+/** The step each pending screen shows. */
+const STEP_ON_SCREEN: Readonly<Record<string, RequestStep | undefined>> = {
+  waitingForAdminToAccept: "adminToAccept",
+  waitingForYouToUpdate: "youToUpdate",
+  gettingAcceptedAlbum: "gettingAlbum",
+  acceptedButCannotOpen: "cannotOpen",
+};
+
+interface AsksSource {
+  snapshot(): {
+    context: {
+      asks: readonly {
+        code: string;
+        albumName: string;
+        ownerName: string;
+        whoMustUpdate?: "you";
+        accepted?: "gettingAlbum" | "cannotOpen";
+      }[];
+    };
+  };
+  on(event: "change", options: { fn: () => void }): () => void;
+}
+
+interface JoinTarget {
+  snapshot(): Snapshot<unknown>;
+  send(e: ReturnType<typeof requestChanged.create>): unknown;
+}
+
 /**
- * Tells the join screen when the open waiting request's Admin is on another Justus.
+ * Tells the join screen when the open request moves on: an update is needed, the Admin accepted, or the album cannot be opened.
  * Sends only when the screen would change.
  */
-export function wireAsksToJoin(
-  foldersSource: {
-    snapshot(): {
-      context: {
-        asks: readonly {
-          code: string;
-          albumName: string;
-          ownerName: string;
-          whoMustUpdate?: "you";
-        }[];
-      };
-    };
-    on(event: "change", options: { fn: () => void }): () => void;
-  },
-  target: {
-    snapshot(): Snapshot<unknown>;
-    send(
-      e: ReturnType<typeof whoMustUpdateChanged.create> | ReturnType<typeof namesHeard.create>,
-    ): unknown;
-  },
-): () => void {
+export function wireAsksToJoin(foldersSource: AsksSource, target: JoinTarget): () => void {
   return foldersSource.on("change", {
     fn: () => {
       const snap = target.snapshot();
       const name = snap.path[0];
-      if (name !== "waitingForAdminToAccept" && name !== "waitingForYouToUpdate") return;
+      const shownStep = STEP_ON_SCREEN[name];
+      if (shownStep === undefined) return;
       const shown = snap.payload as JoinScreen;
       const { code } = shown;
       const ask = foldersSource.snapshot().context.asks.find((a) => a.code === code);
-      if (
-        ask !== undefined &&
-        ask.albumName !== "" &&
-        (ask.albumName !== shown.album || ask.ownerName !== shown.ownerName)
-      ) {
-        target.send(namesHeard.create({ code, album: ask.albumName, ownerName: ask.ownerName }));
-      }
-      const who = ask?.whoMustUpdate ?? "nobody";
-      if ((who === "you") === (name === "waitingForYouToUpdate")) return;
-      target.send(whoMustUpdateChanged.create({ code, who }));
+      const step = requestStep(ask);
+      const names =
+        ask === undefined || ask.albumName === ""
+          ? undefined
+          : { album: ask.albumName, ownerName: ask.ownerName };
+      const named =
+        names !== undefined && (names.album !== shown.album || names.ownerName !== shown.ownerName);
+      if (step === shownStep && !named) return;
+      target.send(requestChanged.create({ code, step, ...(names === undefined ? {} : { names }) }));
     },
   });
 }

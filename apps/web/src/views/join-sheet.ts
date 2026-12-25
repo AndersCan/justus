@@ -253,6 +253,40 @@ export function renderJoinSheet(
       WAITING_LINE_ID,
     );
   }
+  if (state === "gettingAcceptedAlbum" || state === "acceptedButCannotOpen") {
+    const failed = state === "acceptedButCannotOpen";
+    const failedTitle =
+      invite.album === ""
+        ? copy("invite.couldn_t_join_unnamed")
+        : copy("invite.couldn_t_join", { album: invite.album });
+    const title = failed ? failedTitle : copy("invite.accepted", { owner: Owner });
+    const line = failed
+      ? t("invite.ask_for_a_fresh_start", { owner })
+      : t("invite.keep_open_until_album_is_here");
+    return sheet(
+      title,
+      html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
+        <p id=${WAITING_LINE_ID} class="mt-3 text-sm text-fg">${line}</p>
+        <div class="mt-4 flex justify-end gap-2">
+          <button
+            class=${failed ? "ui-btn-primary" : "ui-btn-ghost"}
+            ?autofocus=${failed}
+            @click=${() => actions.cancelRequest()}
+          >
+            ${t("invite.cancel_request")}
+          </button>
+          <button
+            class=${failed ? "ui-btn-ghost" : "ui-btn-primary"}
+            data-dismiss
+            ?autofocus=${!failed}
+            @click=${() => actions.closeWaiting()}
+          >
+            ${t("invite.close")}
+          </button>
+        </div>`,
+      WAITING_LINE_ID,
+    );
+  }
   if (state === "declinedTwiceByAdmin") {
     const twiceTitle = copy("invite.didn_t_accept_your_request_twice", { owner: Owner });
     return sheet(

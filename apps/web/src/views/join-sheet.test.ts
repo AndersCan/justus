@@ -43,6 +43,8 @@ const labels: [JoinView["state"], string][] = [
   ["sendingRequest", copy("invite.ask_to_join", { album: invite.album })],
   ["waitingForAdminToAccept", copy("invite.waiting_for_to_let_you_in", { owner })],
   ["waitingForYouToUpdate", copy("invite.update_justus_to_join", { album: invite.album })],
+  ["gettingAcceptedAlbum", copy("invite.accepted", { owner })],
+  ["acceptedButCannotOpen", copy("invite.couldn_t_join", { album: invite.album })],
   ["declinedByAdmin", copy("invite.didn_t_accept_your_request", { owner })],
   ["sendingRequestAgain", copy("invite.didn_t_accept_your_request", { owner })],
   ["declinedTwiceByAdmin", copy("invite.didn_t_accept_your_request_twice", { owner })],
@@ -337,6 +339,8 @@ describe("renderJoinSheet picks the start or mid form for every owner line", () 
     ["sendingRequestAgain", `${C} didn't accept.`, ""],
     ["waitingForAdminToAccept", `Keep Justus open until ${P} answers.`, ""],
     ["waitingForYouToUpdate", `goes to ${P} after you update Justus`, ""],
+    ["gettingAcceptedAlbum", `${C} accepted.`, "until the album is here."],
+    ["acceptedButCannotOpen", "Couldn't join", `Ask ${P} to remove you from the album`],
     ["linkExpired", `Ask ${P} for a new one.`, ""],
   ] as const)("%s reads %j and %j", (state, first, second) => {
     const text = textOf(state);
@@ -460,4 +464,24 @@ describe("renderJoinSheet update button", () => {
     expect(div.querySelectorAll("a")).toHaveLength(0);
     expect(div.querySelector("[data-dismiss]")?.className).toBe("ui-btn-primary");
   });
+});
+
+describe("after the Admin accepted", () => {
+  test.each([
+    ["gettingAcceptedAlbum", copy("invite.close")],
+    ["acceptedButCannotOpen", copy("invite.cancel_request")],
+  ] as const)(
+    "%s keeps Cancel request and Close with %s as the main one, and drops the six words",
+    (state, main) => {
+      const div = document.createElement("div");
+      render(
+        renderJoinSheet({ state, invite, error: "" }, actions, { checkCode: "six words" }),
+        div,
+      );
+      const buttons = [...div.querySelectorAll("button")].map((b) => b.textContent?.trim());
+      expect(buttons).toEqual([copy("invite.cancel_request"), copy("invite.close")]);
+      expect(div.querySelector(".ui-btn-primary")?.textContent?.trim()).toBe(main);
+      expect(div.textContent).not.toContain("six words");
+    },
+  );
 });

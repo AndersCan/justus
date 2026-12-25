@@ -164,7 +164,7 @@ test("the whole-app walk names who sent each of its messages, in order", async (
   }
   expect(seen).toEqual([
     ["onboarding", "NAME_SEEN", "folders"],
-    ["folders", "whoMustUpdateChanged", "join"],
+    ["folders", "requestChanged", "join"],
     ["folders", "STATUS_SEEN", "sync"],
     ["sync", "NAME_SEEN", "folders"],
     ["sync", "UNREACHABLE", "reach"],
@@ -173,7 +173,7 @@ test("the whole-app walk names who sent each of its messages, in order", async (
     ["gallery", "MEMBERS_CHANGED", "presenceClock"],
     ["people", "REFRESH", "requests"],
     ["gallery", "PHOTOS_STARTED", "addVideo"],
-    ["folders", "whoMustUpdateChanged", "join"],
+    ["folders", "requestChanged", "join"],
     ["folders", "ADD_RIGHT_LOST", "addVideo"],
   ]);
   expect(dropped).toEqual([]);
