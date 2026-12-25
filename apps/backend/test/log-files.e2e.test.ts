@@ -94,6 +94,41 @@ test("two saves at once give one whole file, and the next start removes it", asy
   expect(fs.readdirSync(path.join(dir, SAVED_LOGS_DIR))).toEqual([]);
 });
 
+test("a start deletes the oldest files, but not the one with the last error that ended the app", async () => {
+  const ended = "[justus] the app ended: uncaughtException Error";
+  for (let time = 100; time < 116; time++) put(time, line(time, `line ${time}`));
+  put(101, line(101, `${ended} EFIRST`));
+  put(103, line(102, "just before") + line(103, `${ended} ESECOND`));
+  const collector = start();
+  collector.append({ source: "backend", message: "new" });
+
+  const newest = [106, 107, 108, 109, 110, 111, 112, 113, 114, 115];
+  expect(fs.readdirSync(dir).sort()).toEqual(
+    [103, ...newest].map((time) => `justus-log-${time}.jsonl`),
+  );
+  const kept = ["just before", `${ended} ESECOND`, ...newest.map((time) => `line ${time}`), "new"];
+  expect(messages(saved(await collector.save()))).toEqual(kept);
+  expect(
+    start()
+      .view()
+      .map((entry) => entry.message),
+  ).toEqual(kept);
+});
+
+test("a start goes on when an old file cannot be deleted", () => {
+  fs.mkdirSync(path.join(dir, "justus-log-100.jsonl"));
+  for (let time = 101; time < 112; time++) put(time, line(time, `line ${time}`));
+  start().append({ source: "backend", message: "new" });
+  expect(fs.readdirSync(dir).sort()).toEqual(
+    [100, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111].map(
+      (time) => `justus-log-${time}.jsonl`,
+    ),
+  );
+  expect(fs.readFileSync(path.join(dir, "justus-log-111.jsonl"), "utf8")).toBe(
+    line(111, "line 111") + line(112, "new", { ts: Date.UTC(2026, 11, 24, 20, 15, 3) }),
+  );
+});
+
 test("clear says so when a file cannot be deleted, and removes the others", () => {
   putThreeFiles();
   fs.mkdirSync(path.join(dir, "justus-log-2000.jsonl"));

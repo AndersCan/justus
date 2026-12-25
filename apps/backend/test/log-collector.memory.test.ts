@@ -1,4 +1,4 @@
-/** Log files are never deleted, so a start must do with little memory however many there are. */
+/** Versions up to 1.2.2 never deleted a log file, so the first start after an update must do with little memory however many there are. */
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
