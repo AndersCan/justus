@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1
+
+<sub>2026-12-25</sub>
+
+- _(patch)_ A failed open of an own drive lets go of its index core, so a later open of the same drive does not wait forever.
+- _(patch)_ A request the Admin accepted now says whether its album is on the way or cannot be opened on this phone.
+- _(patch)_ A request that was accepted but could not join its album can be cancelled.
+- _(patch)_ A request can be cancelled while its album is still opening; the album is then not added.
+
 ## 0.3.0
 
 <sub>2026-12-25</sub>

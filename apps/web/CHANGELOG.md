@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+<sub>2026-12-25</sub>
+
+- _(patch)_ Updated dependency `@justus/core` v0.2.1
+
 ## 0.3.0
 
 <sub>2026-12-25</sub>
