@@ -96,6 +96,7 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
           code: args.code,
           owner: args.owner,
           linkEnd: args.linkEnd,
+          linkProtocol: args.linkProtocol,
         }),
       createFolder: async (args) => deps.store.createFolder(args.name),
       setActive: async (args) => deps.store.setActive(args.folderId),

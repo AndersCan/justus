@@ -255,6 +255,7 @@ import {
   sealedAskBytes,
   parseSealedAsk,
   validLinkEnd,
+  validLinkProtocol,
   isLinkOffWhy,
   type AlbumKey,
   type EarlierEntry,
@@ -524,6 +525,8 @@ type AskRecord = Omit<AskSummary, "status" | "albumName" | "ownerName"> & {
   replacedKey?: string;
   /** End time of the link this ask was made through, sealed to the Admin with the ask. */
   linkEnd?: number;
+  /** The peer protocol the link of this ask named: above this phone's, Justus here must be updated before the ask can arrive. */
+  linkProtocol?: number;
   /** The Admin whose box key the filed ask was sealed to; absent means `owner`. */
   sealedFor?: string;
 };
@@ -844,6 +847,8 @@ export interface PhotoStore {
     code: string;
     owner: string;
     linkEnd?: number;
+    /** The peer protocol of the phone that made the link, when the link names one. */
+    linkProtocol?: number;
   }): Promise<EitherResult<{ ask: AskSummary }>>;
   createFolder(name: string): Promise<EitherResult<{ folder: FolderSummary }>>;
   setActive(folderId: string): Promise<EitherResult<SyncStatus>>;
@@ -1934,6 +1939,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       )
         continue;
       const linkEnd = validLinkEnd(a.linkEnd);
+      const linkProtocol = validLinkProtocol(a.linkProtocol);
       // Asks saved before peer protocol 5 kept the link's flat albumName/ownerName; dropped,
       // the Admin's phone sends the real ones on the next connection.
       const names =
@@ -1964,6 +1970,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           : {}),
         ...(isNoteText(a.note) ? { note: a.note } : {}),
         ...(linkEnd === undefined ? {} : { linkEnd }),
+        ...(linkProtocol === undefined ? {} : { linkProtocol }),
         ...(typeof a.sealedFor === "string" && isHexKey(a.sealedFor)
           ? { sealedFor: a.sealedFor }
           : {}),
@@ -8333,6 +8340,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deps.onChanged({ cause: "ask", code });
   }
 
+  /** Known before the two phones ever meet: a phone's protocol never goes down. */
+  function isLinkNewer(ask: AskRecord): boolean {
+    const own = deps.peerProtocol ?? PEER_PROTOCOL;
+    return ask.status === "waiting" && (ask.linkProtocol ?? own) > own;
+  }
+
   function askSummary(a: AskRecord): AskSummary {
     const status = a.status === "declined" || a.status === "linkOff" ? a.status : "waiting";
     const accepted = unopenableAsks.has(a.code) ? "cannotOpen" : "gettingAlbum";
@@ -8349,7 +8362,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ...(a.closed ? { closed: true } : {}),
       ...(a.declinedEarlier ? { declinedEarlier: true } : {}),
       checkCode: checkCode(ownDrive.key, crypto),
-      ...(status === "waiting" && versionGaps.has(a.owner)
+      ...(status === "waiting" && (versionGaps.has(a.owner) || isLinkNewer(a))
         ? { whoMustUpdate: "you" as const }
         : {}),
     };
@@ -8396,11 +8409,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     owner: string,
     names: { album: string; owner: string } | undefined,
     replaces?: string,
-    linkEnd?: number,
+    link: { linkEnd?: number; linkProtocol?: number } = {},
   ): Promise<EitherResult<{ ask: AskSummary }>> {
     try {
       await serveAskTopic(code);
-      const end = validLinkEnd(linkEnd);
+      const end = validLinkEnd(link.linkEnd);
+      const linkProtocol = validLinkProtocol(link.linkProtocol);
       const before = state.asks.find((a) => a.code === code);
       // `askIsFiled` tells two asks through the same code apart by their time.
       const now = Math.max(Date.now(), (before?.askedAt ?? 0) + 1);
@@ -8413,6 +8427,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(names ? { names } : {}),
         ...(replaces ? { replaces, replacedKey: runtimes.get(replaces)?.record.shareKey } : {}),
         ...(end === undefined ? {} : { linkEnd: end }),
+        ...(linkProtocol === undefined ? {} : { linkProtocol }),
       };
       const asksBefore = state.asks;
       state.asks = [...asksBefore.filter((a) => a.code !== code), filed];
@@ -11820,7 +11835,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const { code, owner } = check;
       const pending = askInflight.get(code);
       if (pending) return (await pending) as EitherResult<{ ask: AskSummary }>;
-      const filing = fileAsk(code, owner, undefined, undefined, args.linkEnd);
+      const filing = fileAsk(code, owner, undefined, undefined, args);
       askInflight.set(code, filing);
       try {
         return await filing;

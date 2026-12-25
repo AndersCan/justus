@@ -13,6 +13,8 @@ export type JoinInvite = {
   owner: string;
   /** When the link stops working, in ms since the epoch. Absent: never. */
   expiresAt?: number;
+  /** The peer protocol of the phone that made the link: one above this phone's means Justus here is too old to join. Absent on links from before 1.2.3. */
+  protocol?: number;
   /** The album name the link carried, trimmed. Absent when the link has none. */
   linkAlbum?: string;
 };
@@ -27,6 +29,9 @@ export type ParsedInvite =
 
 const HEX64 = /^[0-9a-f]{64}$/i;
 const SECONDS = /^\d{1,12}$/;
+const PROTOCOL = /^[1-9]\d{0,2}$/;
+/** What this phone writes in its links: PEER_PROTOCOL in apps/backend/src/versions.ts, pinned by scripts/join-page.test.ts. */
+export const OWN_PROTOCOL = 7;
 /** The page people open from a chat. The invite sits after the "#", which browsers never send. */
 export const INVITE_PAGE = "https://anderscan.github.io/justus/join/";
 const PAGE_LINK = /https:\/\/anderscan\.github\.io\/justus\/join\/?#([^\s]*)/i;
@@ -60,6 +65,7 @@ export function buildInviteLink(invite: JoinInvite & LinkHints): string {
     i: invite.code.toLowerCase(),
     o: invite.owner.toLowerCase(),
     ...(invite.expiresAt === undefined ? {} : { e: String(Math.floor(invite.expiresAt / 1000)) }),
+    ...(invite.protocol === undefined ? {} : { v: String(invite.protocol) }),
     n: invite.album,
     a: invite.ownerName,
   });
@@ -129,6 +135,8 @@ export function parseInviteLink(text: string): ParsedInvite {
   }
   const end = params.get("e");
   if (end !== null && (!SECONDS.test(end) || Number(end) <= 0)) return { kind: "garbled" };
+  // Only a hint about who must update: a number that cannot be read never spoils the link.
+  const protocol = PROTOCOL.exec(params.get("v") ?? "")?.[0];
   const linkAlbum = cleanPeerText(params.get("n") ?? "", MAX_LINK_NAME);
   return {
     kind: "invite",
@@ -136,6 +144,7 @@ export function parseInviteLink(text: string): ParsedInvite {
       code: code.toLowerCase(),
       owner: owner.toLowerCase(),
       ...(end === null ? {} : { expiresAt: Number(end) * 1000 }),
+      ...(protocol === undefined ? {} : { protocol: Number(protocol) }),
       ...(linkAlbum === "" ? {} : { linkAlbum }),
     },
   };

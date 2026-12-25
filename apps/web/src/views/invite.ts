@@ -10,7 +10,7 @@ import { friendlyError } from "../utils/friendly-error";
 import { isStoreApp } from "../utils/is-store-app";
 import { foldersActor } from "../machines/folders-machine";
 import { syncActor } from "../machines/sync-machine";
-import { buildInviteLink, ownerShown } from "../utils/invite-link";
+import { buildInviteLink, OWN_PROTOCOL, ownerShown } from "../utils/invite-link";
 import { qrPath } from "../utils/qr";
 import { linkEndText } from "../utils/time";
 import { linkName } from "../utils/link-name";
@@ -79,6 +79,7 @@ export function inviteLinkFor(
     album: folder.name,
     ownerName: myName,
     expiresAt,
+    protocol: OWN_PROTOCOL,
   });
 }
 

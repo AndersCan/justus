@@ -179,6 +179,27 @@ describe("buildInviteLink", () => {
   });
 });
 
+describe("the peer protocol in a link", () => {
+  const invite = { code: A, owner: B, album: "Garden", ownerName: "Tom" };
+
+  test("goes into the link and comes back out", () => {
+    expect(parseInviteLink(buildInviteLink({ ...invite, protocol: 8 }))).toEqual({
+      kind: "invite",
+      invite: { code: A, owner: B, linkAlbum: "Garden", protocol: 8 },
+    });
+  });
+
+  test.each(["", "0", "-1", "7.5", "abc", "1000"])(
+    "v=%s is left out, and the link still works",
+    (v) => {
+      expect(parseInviteLink(`justus://join?i=${A}&o=${B}&v=${v}`)).toEqual({
+        kind: "invite",
+        invite: { code: A, owner: B },
+      });
+    },
+  );
+});
+
 describe("inviteLinkFromAddress", () => {
   const code = "a".repeat(64);
   const owner = "b".repeat(64);

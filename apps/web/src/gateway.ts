@@ -117,8 +117,8 @@ export const gateway = {
   status: () => invoke(photoEvents.photos.status()),
   folders: () => invoke(photoEvents.photos.folders()),
   /** Asks the album's Admin to let this phone in, from a link's code, owner and name hints. */
-  ask: (code: string, owner: string, linkEnd?: number) =>
-    invoke(photoEvents.photos.ask(code, owner, linkEnd)),
+  ask: (code: string, owner: string, link?: { linkEnd?: number; linkProtocol?: number }) =>
+    invoke(photoEvents.photos.ask(code, owner, link)),
   /** Whether the link's owner turned it off, read from the owner's phone within a few seconds. */
   linkTurnedOff: (code: string, owner: string) =>
     invoke(photoEvents.photos.linkTurnedOff(code, owner)),
