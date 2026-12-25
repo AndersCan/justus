@@ -69,7 +69,7 @@ test("one button picks photos and videos on a phone, and one list shows them goi
   const album = await openAlbum(page);
   const before = await page.locator("figure img").count();
   const add = page.locator("[data-add-photos]");
-  await expect(add).toHaveText(copyText("gallery.add_photos_or_videos"));
+  await expect(add).toContainText(copyText("gallery.add_photos_or_videos"));
 
   await add.click();
   await expect(page.getByText(copyText("video_add.reading"))).toBeVisible();

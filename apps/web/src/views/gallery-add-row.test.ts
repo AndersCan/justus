@@ -29,8 +29,12 @@ const rowFor = (album: typeof holiday, batch: object | null) => {
   return host;
 };
 
-const addButtonText = () =>
-  rowFor(holiday, null).querySelector("[data-add-photos]")?.textContent?.trim();
+function spokenIn(host: ParentNode) {
+  return host.querySelector("[data-add-photos] .sr-only")?.textContent?.trim();
+}
+function addButtonText() {
+  return spokenIn(rowFor(holiday, null));
+}
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -39,13 +43,15 @@ afterEach(() => {
 });
 
 describe("add row progress", () => {
-  test("idle: the button without the album's name, no progress", () => {
+  test("idle: the button shows Add and says what it adds, no progress", () => {
     const host = rowFor(holiday, null);
-    expect(host.querySelector("[data-add-photos]")?.textContent?.trim()).toBe("Add photos");
+    const shown = host.querySelector("[data-add-photos] span[aria-hidden]");
+    expect(shown?.textContent?.trim()).toBe("Add");
+    expect(spokenIn(host)).toBe("Add photos");
     expect(host.querySelector('[role="progressbar"]')).toBeNull();
   });
 
-  test("where videos can be added the button names both, in a browser and on a phone", () => {
+  test("where videos can be added the button says both, in a browser and on a phone", () => {
     const never = () => new Promise<never>(() => {});
     const port = { check: never, shrink: never, save: never, cleanUp: never };
     useAddVideo({ actor: addVideoMachine.create({ port }) } as unknown as AddVideo);

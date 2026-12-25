@@ -3324,10 +3324,17 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": "start-album"
   },
+  "gallery.add": {
+    "text": "Add",
+    "status": "approved",
+    "where": "Photos, an album and its people page › button",
+    "who": "Admins and Collaborators",
+    "screen": ""
+  },
   "gallery.add_photos_or_videos": {
     "text": "Add photos or videos",
     "status": "approved",
-    "where": "Photos, an album and its people page › button",
+    "where": "Photos, an album and its people page › button › screen reader",
     "who": "Admins and Collaborators, on the Photos tab",
     "screen": ""
   },
