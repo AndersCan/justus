@@ -27,7 +27,8 @@ test.describe("on a phone", () => {
     await tab(page, "app.settings").click();
     await expect(page).toHaveURL(/\/settings$/);
     await tab(page, "app.sharing").click();
-    await expect(page).toHaveURL(/\/sharing$/);
+    // The address changes a frame before the page does.
+    await expect(tab(page, "app.sharing")).toHaveAttribute("aria-current", "page");
     await page.goBack();
     await expect(page).toHaveURL(/\/settings$/);
     await expect.poll(slides).toEqual(["left", "right", "left"]);
