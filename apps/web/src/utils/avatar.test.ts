@@ -8,6 +8,14 @@ describe("avatar", () => {
     expect(initialsOf("a b c")).toBe("AB");
   });
 
+  it.each([
+    ["ßa", "SS"],
+    ["ß Ann", "SA"],
+    ["ﬁsh", "FI"],
+  ])("keeps to two when a letter becomes two in capitals: %s", (name, initials) => {
+    expect(initialsOf(name)).toBe(initials);
+  });
+
   it("falls back to ? for an empty name", () => {
     expect(initialsOf("   ")).toBe("?");
   });
