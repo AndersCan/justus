@@ -12,6 +12,7 @@ import {
 } from "../machines/folders-machine";
 import { SYNC_STATES, syncActor, syncViewModel } from "../machines/sync-machine";
 import { JOIN_STATES, join, joinActor, joinViewOf } from "../machines/sharing/join-request";
+import { SEND_FAILED } from "../machines/sharing/join-request-machine";
 import { requests } from "../machines/requests-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { invitePeopleLine } from "../utils/people";
@@ -46,7 +47,11 @@ async function pasteKey(input: HTMLInputElement) {
       return;
     }
     input.value = text;
-    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste" }));
+    // Paste is hidden now: the next step gets the focus.
+    if (hasInviteLink(text)) {
+      input.form?.querySelector<HTMLElement>("[data-join-continue]")?.focus();
+    }
   } catch {
     toast(copy("albums.couldn_t_read_the_clipboard"));
   }
@@ -283,19 +288,25 @@ export function mainAction(
   return naming ? "createAlbum" : "paste";
 }
 
-/** Gives the main action's button the filled style inside `scope` and quiets the rest. With nothing in the link box there is nothing to ask with, so only Paste shows. The start screen's scope holds Create; on the Join tab the form alone is the scope. */
+/** Gives the main action's button the filled style inside `scope` and quiets the rest. Only the join button that helps shows: Ask to join while an invite is in the box, Paste while the box is empty, holds other text or its link was refused. The start screen's scope holds Create; on the Join tab the form alone is the scope. */
 export function applyPrimaryButtons(scope: ParentNode) {
   const link = scope.querySelector<HTMLInputElement>("[data-join-input]");
   const name = scope.querySelector<HTMLInputElement>("[data-album-name]");
-  const action = mainAction(hasInviteLink(link?.value ?? ""), (name?.value.trim() ?? "") !== "");
+  const isRefused = link?.dataset.refused === "true";
+  const invite = !isRefused && hasInviteLink(link?.value ?? "");
+  const action = mainAction(invite, (name?.value.trim() ?? "") !== "");
   const style = (el: Element | null, primary: boolean) => {
     el?.classList.toggle("ui-btn-primary", primary);
     el?.classList.toggle("ui-btn-ghost", !primary);
   };
-  style(scope.querySelector("[data-paste]"), action === "paste");
+  const paste = scope.querySelector("[data-paste]");
+  style(paste, action === "paste");
+  paste?.classList.toggle("hidden", invite);
+  const pasteStep = link?.closest("[data-join-box]")?.querySelector("[data-paste-step]");
+  pasteStep?.classList.toggle("hidden", invite);
   const ask = scope.querySelector("[data-join-continue]");
   style(ask, action === "askToJoin");
-  ask?.classList.toggle("hidden", (link?.value.trim() ?? "") === "");
+  ask?.classList.toggle("hidden", !invite);
   const create = scope.querySelector("[data-create-album]");
   if (action === "createAlbum") {
     create?.setAttribute("variant", "brand");
@@ -322,7 +333,7 @@ function joinForm(settled: boolean, busy: boolean) {
         @submit=${(e: SubmitEvent) => {
           e.preventDefault();
           const input = (e.target as HTMLFormElement).querySelector("input") as HTMLInputElement;
-          join.askWithPastedLink(input.value);
+          askWithBox(input);
         }}
       >
         <div class="min-w-0 flex-1">
@@ -337,6 +348,7 @@ function joinForm(settled: boolean, busy: boolean) {
             autocorrect="off"
             ?readonly=${pasting}
             @input=${linkTyped}
+            @keydown=${linkKeyPressed}
           />
           ${problem}
         </div>
@@ -377,12 +389,34 @@ function joinForm(settled: boolean, busy: boolean) {
   });
 }
 
-/** Typing or pasting in the link box moves the filled button, then tells the machine the box changed. */
-function linkTyped(event: Event) {
-  const input = event.currentTarget as HTMLInputElement;
+function applyBoxButtons(input: HTMLInputElement) {
   const scope = input.closest("[data-invite-scope]") ?? input.form;
   if (scope) applyPrimaryButtons(scope);
+}
+
+/** Marks the paste box whose text was just refused: asking with it can only fail again. A box holding text nobody asked with is left alone. */
+function markRefusedLinks(root: ParentNode) {
+  for (const input of root.querySelectorAll<HTMLInputElement>("[data-join-input]")) {
+    if (input.value !== input.dataset.asked) continue;
+    input.dataset.refused = "true";
+    applyBoxButtons(input);
+  }
+}
+
+function askWithBox(input: HTMLInputElement) {
+  input.dataset.asked = input.value;
+  join.askWithPastedLink(input.value);
+}
+
+/** Typing or pasting in the link box moves the filled button, then tells the machine the box changed. Pasted text that is no invite link says so at once; typed text only on Enter, as it may not be done. */
+function linkTyped(event: Event) {
+  const input = event.currentTarget as HTMLInputElement;
+  delete input.dataset.refused;
+  applyBoxButtons(input);
   join.linkEdited();
+  const isPasted = event instanceof InputEvent && event.inputType === "insertFromPaste";
+  const isOtherText = input.value.trim() !== "" && !hasInviteLink(input.value);
+  if (isPasted && isOtherText) askWithBox(input);
 }
 
 /** Steps for copying the link from the chat, shown under the paste box when nothing is copied yet. Help, not an error. */
@@ -395,6 +429,15 @@ function copySteps() {
       <li>${t("albums.come_back_here_and_tap")}</li>
     </ol>
   </div>`;
+}
+
+/** Enter on text that is no invite link says so. The browser sends nothing by itself then: a form whose only submit button is hidden does not submit. */
+function linkKeyPressed(event: KeyboardEvent) {
+  const input = event.currentTarget as HTMLInputElement;
+  const isOtherText = input.value.trim() !== "" && !hasInviteLink(input.value);
+  if (event.key !== "Enter" || !isOtherText) return;
+  event.preventDefault();
+  askWithBox(input);
 }
 
 /** Empties every paste box once the request is on its way. */
@@ -414,6 +457,8 @@ onStateChange(joinActor, JOIN_STATES, (next) => {
   ) {
     clearPasteBoxes(document);
   }
+  const { error } = joinViewOf(joinActor.snapshot());
+  if (next === "showingLinkProblem" && error !== SEND_FAILED) markRefusedLinks(document);
 });
 
 /** Requests still waiting for an answer, shown on the start screen and on Photos. */
@@ -450,7 +495,12 @@ export function joinPanel() {
 export function joinBox() {
   return watch(syncActor, (s) => {
     const syncVm = syncViewModel(s);
-    return html`<p class="mb-3 text-sm text-fg">${t("albums.your_friend_sends_the_invite")}</p>
-      ${joinForm(syncVm.settled, syncVm.busy)}`;
+    return html`<div data-join-box>
+      <p class="mb-3 text-sm text-fg">
+        <span data-paste-step>${t("albums.your_friend_sends_the_invite")}</span>
+        ${t("albums.your_friend_sees_your_name")}
+      </p>
+      ${joinForm(syncVm.settled, syncVm.busy)}
+    </div>`;
   });
 }
