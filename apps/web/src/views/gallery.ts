@@ -1204,6 +1204,12 @@ function loadErrorBanner(page: PhotosPage) {
   );
 }
 
+/** The photo on the album's card, so Back can bring it from its place here to there. */
+function coverKey(album: FolderSummary, photos: Photo[]): string {
+  const cover = albumCards([album], photos)[0]?.cover;
+  return cover ? photoKey(cover) : "";
+}
+
 function photosBody(page: PhotosPage, scope: PhotoScope) {
   const { state } = page;
   const album =
@@ -1232,7 +1238,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
     <div
       class="space-y-5"
       ${photoAnchor(photoSettle(scope, page))}
-      data-vt=${scope.kind === "album" && album ? "album" : nothing}
+      data-album-page=${album === null ? nothing : coverKey(album, page.photos)}
       @dragenter=${drop.enter}
       @dragover=${drop.over}
       @dragleave=${drop.leave}
@@ -1282,6 +1288,7 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
           cover
             ? html`<img
                 class="h-full w-full object-cover transition duration-200 group-hover:brightness-90"
+                data-album-cover=${photoKey(cover)}
                 src="${cover.thumbUrl ?? cover.url}"
                 alt=""
                 referrerpolicy="no-referrer"

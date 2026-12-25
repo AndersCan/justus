@@ -11,7 +11,7 @@ async function recordSlides(page: Page) {
     w.__slides = [];
     const real = document.startViewTransition.bind(document);
     document.startViewTransition = ((cb: () => void) => {
-      w.__slides.push(document.documentElement.getAttribute("data-vt-tab"));
+      w.__slides.push(document.documentElement.getAttribute("data-vt-page"));
       return real(cb);
     }) as never;
   });
@@ -32,7 +32,7 @@ test.describe("phone", () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/settings$/);
     await expect.poll(slides).toEqual(["left", "right", "left"]);
-    await expect(page.locator("html[data-vt-tab]")).toHaveCount(0);
+    await expect(page.locator("html[data-vt-page]")).toHaveCount(0);
   });
 
   test("a second tab tapped during the slide opens", async ({ page }) => {

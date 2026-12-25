@@ -12,7 +12,7 @@ const welcome: AppPage = { route: "welcome", params: {} };
 
 type Doc = { startViewTransition?: unknown };
 const root = document.documentElement;
-const direction = () => root.getAttribute("data-vt-tab");
+const direction = () => root.getAttribute("data-vt-page");
 const settle = () => new Promise((done) => setTimeout(done));
 
 let ends: (() => void)[] = [];

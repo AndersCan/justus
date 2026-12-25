@@ -1,23 +1,73 @@
-[data-vt="album"] {
-  view-transition-name: album;
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
 }
 
-::view-transition-group(album) {
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes corners-off {
+  from {
+    border-radius: 1rem;
+  }
+}
+
+@keyframes corners-on {
+  to {
+    border-radius: 1rem;
+  }
+}
+
+[data-vt="cover"] {
+  view-transition-name: cover;
+}
+
+/* The old page is gone before the new one shows, so their text never overlaps. */
+html[data-vt-page^="album"]::view-transition {
+  background: rgb(var(--canvas));
+}
+
+html[data-vt-page^="album"]::view-transition-old(root) {
+  animation: page-out calc(var(--duration-normal) * 0.3) linear both;
+}
+
+html[data-vt-page^="album"]::view-transition-new(root) {
+  animation: page-in calc(var(--duration-normal) * 0.7) linear calc(var(--duration-normal) * 0.3)
+    both;
+}
+
+::view-transition-group(cover) {
   animation-duration: var(--duration-normal);
   animation-timing-function: var(--easing-standard);
+}
+
+::view-transition-image-pair(cover) {
+  animation: corners-off var(--duration-normal) var(--easing-standard) both;
   overflow: clip;
-  border-radius: 1rem;
 }
 
-::view-transition-old(album),
-::view-transition-new(album) {
+html[data-vt-page="album-close"]::view-transition-image-pair(cover) {
+  animation-name: corners-on;
+}
+
+/* One picture all the way: the new page's copy may not be drawn yet. */
+::view-transition-old(cover) {
   height: 100%;
+  animation: none;
+  mix-blend-mode: normal;
   object-fit: cover;
-  border-radius: 1rem;
 }
 
-html[data-vt-photo] [data-vt="album"] {
-  view-transition-name: none;
+::view-transition-new(cover) {
+  display: none;
+}
+
+::view-transition-old(cover):only-child {
+  animation: page-out calc(var(--duration-normal) * 0.3) linear both;
 }
 
 [data-photo-tile][data-vt="photo"],

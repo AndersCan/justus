@@ -30,6 +30,7 @@ import { albumGridView, emptyState, galleryView } from "./views/gallery";
 import { lightboxView } from "./views/lightbox";
 import { albumView } from "./views/album";
 import "./views/album-transition.css";
+import "./views/page-transition.css";
 import "./views/tab-slide.css";
 import "./views/lightbox.css";
 import "./views/ask-toast";
@@ -248,6 +249,7 @@ function mainContent() {
 
 const sideRail = (page: AppPage | undefined) => html`<aside
   class="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface px-3 py-5 md:flex"
+  data-side-rail
 >
   <span class="px-3 pb-5">${wordmark("h-8 w-auto")}</span>
   <nav class="flex flex-col gap-1" aria-label=${copy("app.main")}>${navLinks(page, "rail")}</nav>
