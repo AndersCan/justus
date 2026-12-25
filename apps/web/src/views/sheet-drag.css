@@ -1,0 +1,29 @@
+/* A sheet follows the finger that pulls it down (`--sheet-drag`), then glides back or off the bottom. It has
+ * `translate` to itself: the sheet comes in with `transform`. Reduce motion sets the time to none. */
+.ui-sheet-dialog > .ui-sheet {
+  translate: 0 var(--sheet-drag, 0);
+  transition: translate calc(var(--duration-normal) * 1.3)
+    var(--glide-easing, var(--easing-standard));
+}
+
+/* The page behind comes back into the light as the sheet goes. */
+.ui-sheet-dialog::backdrop {
+  opacity: calc(1 - var(--sheet-away, 0));
+  transition: opacity 325ms;
+}
+
+.ui-sheet-dialog[data-dragged] > .ui-sheet,
+.ui-sheet-dialog[data-dragged]::backdrop {
+  transition: none;
+}
+
+/* A sheet pulled below the screen would count as something to scroll to. */
+.ui-sheet-dialog:is([data-dragged], [data-leaving]) {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-sheet-dialog::backdrop {
+    transition: none;
+  }
+}
