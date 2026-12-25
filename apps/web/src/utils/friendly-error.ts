@@ -13,6 +13,10 @@ const RULES: [RegExp, string][] = [
   [/Readers cannot add photos/i, copy("error.you_can_t_add_photos")],
   [/^Only the (creator|Admin)|not the Admin/i, copy("error.only_the_admin_who_started")],
   [/^Member already enrolled/i, copy("error.they_can_already_add_photos")],
+  [
+    /^Nobody known has this phone code|^The friend's phone turned the invite down/i,
+    copy("error.couldn_t_add_this_phone"),
+  ],
   [/^You cannot enroll yourself/i, copy("error.that_is_this_phone_s")],
   [/^No such member|no member to remove/i, copy("error.that_person_isn_t_in")],
   [

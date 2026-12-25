@@ -48,6 +48,7 @@ import { peoplePageButton } from "./people-page-button";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { type AlbumPart, friendSheetView, rememberFocus, SHEET_ROW } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
+import { addByCodeProblem, addByCodeSection } from "./add-by-code.ts";
 import { toast } from "./toast";
 import { gridMotion } from "./grid-motion";
 
@@ -794,48 +795,6 @@ function membersSection(vm: PeopleVm, id: string) {
   </section>`;
 }
 
-/** Enrolling by raw drive key: a troubleshooting path, so it lives under
- * Advanced; everyday approval goes through the requests above. */
-function enrollSection(status: Status, settled: boolean, busy: boolean) {
-  if (status.folder.role !== "creator") return null;
-  return html`
-    <section class="mt-5">
-      <h3 class="text-sm font-semibold text-fg">${t("album.add_a_member_by_drive")}</h3>
-      <p class="mb-3 mt-1 text-sm">${t("album.paste_a_device_s_drive")}</p>
-      <form
-        class="flex flex-col gap-2 sm:flex-row"
-        @submit=${(e: SubmitEvent) => {
-          e.preventDefault();
-          const form = e.target as HTMLFormElement;
-          const key = (form.querySelector("[data-k]") as HTMLInputElement | null)?.value.trim();
-          const name = (form.querySelector("[data-n]") as HTMLInputElement | null)?.value.trim();
-          if (key && name) sync.enroll(key, name);
-        }}
-      >
-        <input
-          class="ui-input flex-1"
-          placeholder=${copy("album.device_drive_key_hex")}
-          aria-label=${copy("album.device_drive_key")}
-          data-k
-          spellcheck="false"
-          autocapitalize="none"
-          autocomplete="off"
-          autocorrect="off"
-        />
-        <input
-          class="ui-input w-full sm:w-40"
-          placeholder=${copy("album.device_name")}
-          aria-label=${copy("album.device_name_2")}
-          data-n
-        />
-        <button class="ui-btn-ghost" type="submit" ?disabled=${busy || !settled}>
-          ${t("album.enroll")}
-        </button>
-      </form>
-    </section>
-  `;
-}
-
 // A hypercore key is a read capability: whoever holds it can download and
 // read that drive. The discovery key is a hash of it, only good for finding
 // peers on the network.
@@ -891,7 +850,7 @@ function secretValue(name: string, value: string) {
   </dd>`;
 }
 
-function advancedSection(status: Status, settled: boolean, busy: boolean) {
+function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Status) {
   const driveKey = status.folder.driveKey || status.driveKey;
   return html`<details class="text-xs text-muted" data-motion-key="section:advanced">
     <summary class="ui-label cursor-pointer select-none">${t("album.advanced")}</summary>
@@ -927,7 +886,7 @@ function advancedSection(status: Status, settled: boolean, busy: boolean) {
         true,
       )}
     </dl>
-    ${enrollSection(status, settled, busy)}
+    ${addByCodeSection(syncVm, status)}
   </details>`;
 }
 
@@ -938,7 +897,7 @@ function albumBody(
   friends: Record<string, string>,
   reqVm: ReturnType<typeof requestsViewModel>,
 ) {
-  const { status, state, busy, settled, error, fatal } = syncVm;
+  const { status, state, settled, error, fatal } = syncVm;
   const showingThisAlbum = status?.folder.id === id;
   const needsReports = vm.isAdmin && showingThisAlbum && reportsLoadedFor !== id;
   if (needsReports) {
@@ -959,6 +918,7 @@ function albumBody(
       }
     </div>`;
   }
+  const pageError = addByCodeProblem(syncVm) ? null : error;
   const removed = status.folder.notice?.kind === "removed";
   const inviteLinks = status.folder.invite?.links ?? [];
   const isWaiting = !removed && status.folder.pending;
@@ -980,7 +940,7 @@ function albumBody(
       action: peoplePageButton(status.folder, { isAlone }),
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
       problem: html`${errorBanner(
-        error,
+        pageError,
         state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
         fatal ? () => window.location.reload() : undefined,
       )}`,
@@ -998,7 +958,7 @@ function albumBody(
         })}
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,
-      advanced: html`${advancedSection(status, settled, busy)}`,
+      advanced: html`${advancedSection(syncVm, status)}`,
       sheets: html`${friendSheetView({ albumPart })} ${addFriendSheetView()}
       ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}
       ${watch(flagsActor, reportsSheetSlot)}`,

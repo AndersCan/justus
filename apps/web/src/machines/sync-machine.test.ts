@@ -85,6 +85,24 @@ describe("sync factory", () => {
     expect(stateOf(actor)).toBe("showingAlbum");
   });
 
+  test.each([
+    { who: "a Viewer who may add now", viewer: true, isInvited: false },
+    { who: "somebody not in the album", viewer: undefined, isInvited: true },
+  ])("adding $who by code tells the app how it went", async ({ viewer, isInvited }) => {
+    const before = { ...statusOf(), members: viewer ? [{ key: "ben", viewer }] : [] };
+    const after = { ...statusOf(), members: viewer ? [{ key: "ben" }] : [] };
+    const { actor } = build({
+      status: vi.fn().mockResolvedValue([null, before]),
+      enroll: vi.fn().mockResolvedValue([null, after]),
+    });
+    const told: unknown[] = [];
+    actor.on("output", { fn: (event) => void told.push(event.payload) });
+    send(actor, "REFRESH");
+    await vi.waitFor(() => expect(stateOf(actor)).toBe("showingAlbum"));
+    send(actor, "ENROLL", { key: "k2", name: "" });
+    await vi.waitFor(() => expect(told).toEqual([{ isInvited }]));
+  });
+
   test("a failed enroll lands in couldNotAddMember with the message", async () => {
     const { actor } = build({ enroll: vi.fn().mockResolvedValue([new Error("denied"), null]) });
     send(actor, "REFRESH");

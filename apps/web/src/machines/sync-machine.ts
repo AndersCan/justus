@@ -70,6 +70,8 @@ const statusFailed = event("ALBUM_CHECK_FAILED")<{ message: string }>();
 const enroll = event("ENROLL")<{ key: string; name: string }>();
 /** The album is now set up for sharing. */
 const enrolled = event("ENROLLED")<{ status: SyncStatus }>();
+/** Tells the app that adding a phone by its code worked: its person was invited, or was in the album already and may add photos now. */
+export const phoneAdded = event("phoneAdded")<{ isInvited: boolean }>();
 /** Setting up the album for sharing did not work. */
 const enrollFailed = event("ENROLL_FAILED")<{ message: string }>();
 /** The person taps Try again after an error. */
@@ -82,6 +84,12 @@ type SyncContext = {
   error: string | null;
   pendingEnroll: { key: string; name: string } | null;
 };
+/** Adding a phone by its code made nobody of the album a Collaborator, so its person was invited. */
+function wasInvited(before: SyncStatus | null, after: SyncStatus): boolean {
+  const viewers = new Set((before?.members ?? []).filter((m) => m.viewer).map((m) => m.key));
+  return !(after.members ?? []).some((m) => viewers.has(m.key) && !m.viewer);
+}
+
 type SyncPort = Pick<typeof gateway, "status" | "enroll">;
 
 /** Album status and enroll run through `gateway` so tests and the flow inspector can drive it. */
@@ -91,7 +99,7 @@ export const syncMachine = machine("sync", {
     return Actor({
       inputs: [refresh, enroll, retry, statusSeen],
       internal: [status, statusFailed, enrolled, enrollFailed],
-      outputs: [],
+      outputs: [phoneAdded],
       states: [
         albumNotChecked,
         checkingAlbum,
@@ -249,17 +257,18 @@ export const syncMachine = machine("sync", {
               );
             },
           })
-          /** The album is set up and its status is shown. */
+          /** The album is set up, its status is shown and the person is told how it went. */
           .on(enrolled, {
             to: [showingAlbum],
             handler: (e, opts) => {
+              const isInvited = wasInvited(opts.context.get().status, e.payload.status);
               opts.context.set({
                 ...opts.context.get(),
                 error: null,
                 status: e.payload.status,
                 pendingEnroll: null,
               });
-              return { state: showingAlbum };
+              return { state: showingAlbum, emit: [phoneAdded.create({ isInvited })] };
             },
           })
           /** Setting up failed: the person sees an error and can try again. */
