@@ -1,8 +1,9 @@
 /** Somebody has to be able to come (back) in after a Remove: their own, or one of somebody else. */
+import { join } from "node:path";
 import { expect, it, vi } from "vite-plus/test";
 import { DRIVE_PATH_REMOVED } from "../src/albums/removed-people.ts";
 import { DRIVE_PATH_MEMBERS, DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
-import { joinAsMember } from "./fakes/fake-store-deps.ts";
+import { type FakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
 import {
   acceptAsk,
@@ -15,6 +16,7 @@ import {
   expectRemoved,
   fileOn,
   fromOldVersion,
+  type Phone,
   phone,
   photosOn,
   type Reach,
@@ -250,4 +252,82 @@ it("somebody in the album who opens a newer link keeps no request for it, and ca
   await acceptAsk(ada, { albumId: id });
   await expectInAlbum(dora);
   await Promise.all([ada.store.close(), dora.store.close()]);
+}, 40_000);
+
+/** Edits the asks in one phone's saved file, while the phone is off. Returns the code of the first. */
+function editSavedAsks(deps: FakeStoreDeps, change: Record<string, unknown>): string {
+  const file = join(deps.storageDir, "justus.json");
+  const saved = JSON.parse(String(deps.fs.readFileSync(file, "utf8")));
+  for (const ask of saved.asks) Object.assign(ask, change);
+  deps.fs.writeFileSync(file, JSON.stringify(saved));
+  return String(saved.asks[0]?.code);
+}
+
+/** The statuses of the asks in one phone's saved file: the store itself shows an accepted ask as waiting. */
+function savedAskStatuses(asker: Phone): string[] {
+  const { deps } = asker;
+  const file = join(deps.storageDir, "justus.json");
+  const saved: { asks?: { status: string }[] } = JSON.parse(
+    String(deps.fs.readFileSync(file, "utf8")),
+  );
+  return (saved.asks ?? []).map((ask) => ask.status);
+}
+
+/** What an accept names: here an album whose keys nobody serves. */
+const UNREADABLE = { shareKey: "ab".repeat(32), keyring: "cd".repeat(32) };
+
+/** Eve's ask is accepted, but the album's key cannot be read: the join fails when her phone starts. */
+async function acceptedAskThatFailedToJoin(change: Record<string, unknown>) {
+  const { ada, eve, id } = await eveAccepted();
+  const code = editSavedAsks(eve.deps, { status: "accepted", ...change });
+  const eveAgain = await turnOn(eve, { devices: true });
+  return { ada, id, code, eveAgain };
+}
+
+it("an accepted ask whose join failed can be cancelled, and it stays gone after the app reopens", async () => {
+  const { code, eveAgain } = await acceptedAskThatFailedToJoin(UNREADABLE);
+  expect(savedAskStatuses(eveAgain)).toEqual(["accepted"]);
+  // Refused while the join is still trying.
+  await expect
+    .poll(async () => (await eveAgain.store.cancelAsk(code))[1], { timeout: 15_000 })
+    .toEqual({ ok: true });
+  expect((await eveAgain.store.folders()).asks).toEqual([]);
+
+  await turnOff(eveAgain);
+  const eveLast = await turnOn(eveAgain, { devices: true });
+  expect(savedAskStatuses(eveLast)).toEqual([]);
+  await eveLast.store.close();
+}, 40_000);
+
+it("after a cancelled accept that failed to join, an ask through another link opens the album", async () => {
+  const { ada, id, code, eveAgain } = await acceptedAskThatFailedToJoin(UNREADABLE);
+  // Refused while the join is still trying.
+  await expect
+    .poll(async () => (await eveAgain.store.cancelAsk(code))[1], { timeout: 15_000 })
+    .toEqual({ ok: true });
+  const adaAgain = await turnOn(ada, { devices: true });
+  // Only a link that was turned off is followed by one with another code.
+  expect((await adaAgain.store.turnOffInvite(id))[0]).toBeNull();
+  await askThroughNewLink(eveAgain, { admin: adaAgain, albumId: id });
+  // Ada let her in before: she is not asked a second time.
+  await expectInAlbum(eveAgain);
+  await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
+}, 40_000);
+
+it("an accepted ask that follows an album move is not cancelled, and stays after the app reopens", async () => {
+  const { eve } = await eveAccepted();
+  const code = editSavedAsks(eve.deps, {
+    status: "accepted",
+    ...UNREADABLE,
+    replaces: "not-a-local-album",
+  });
+  const eveAgain = await turnOn(eve, { devices: true });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const [refused] = await eveAgain.store.cancelAsk(code);
+  expect(refused?.message).toBe(`No open request for ${code}`);
+
+  await turnOff(eveAgain);
+  const eveLast = await turnOn(eveAgain, { devices: true });
+  expect(savedAskStatuses(eveLast)).toEqual(["accepted"]);
+  await eveLast.store.close();
 }, 40_000);
