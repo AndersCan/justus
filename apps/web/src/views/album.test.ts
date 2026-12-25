@@ -97,7 +97,7 @@ const memberRows = (host: HTMLElement) => [
 const controls = (row: Element) => [...row.querySelectorAll("button")].map((b) => flat(b).trim());
 /** What the buttons the eye goes to first say. */
 function coloured(host: ParentNode) {
-  const buttons = [...host.querySelectorAll(".ui-btn-primary, .ui-btn-action")];
+  const buttons = [...host.querySelectorAll(".ui-btn-primary")];
   return buttons.map((button) => flat(button).trim());
 }
 /** What a screen reader says: its own text when the button has one, else the visible text. */

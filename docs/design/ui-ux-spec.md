@@ -160,8 +160,9 @@ photos) carries the color; chrome stays quiet.
 
 - **Brand:** indigo `#4B3FD6` (dark mode `#8B7CF6`) is the accent; coral
   `#FF8A5B` appears only as the dot in the just·us wordmark (`views/wordmark.ts`,
-  sources in `assets/brand/`), one per screen. Coral is never text. The main
-  create button uses `--action` (deep coral `#BD4A22`, white text).
+  sources in `assets/brand/`), one per screen. Coral is never text. Every
+  main button uses `--action` (deep coral `#BD4A22`, white text), at most one in
+  view. Indigo marks what is selected, focus and links.
   App icons for iOS and desktop: `node scripts/render-app-icons.mjs`; Android
   and Play art: `apps/android/scripts/render-store-art.mjs`.
 - **Tokens** are CSS variables in `apps/web/src/design/justus/design.css`,
@@ -172,8 +173,8 @@ photos) carries the color; chrome stays quiet.
   are under 4.5:1 on white). Views use these names only, never literal colors.
 - **Trust colors** (`trust-green/amber/red`) are reserved for connection state.
   Their only consumer is the connection indicator.
-- **Components** are Uno shortcuts: `ui-card`, `ui-btn-action`, `ui-btn-primary`,
-  `ui-btn-ghost`, `ui-input`, `ui-label`.
+- **Components** are Uno shortcuts: `ui-card`, `ui-btn-primary`, `ui-btn-ghost`,
+  `ui-input`, `ui-label`.
 - **Shell:** left rail at `md+` with the wordmark, bottom tab bar below it.
   No top bar on mobile; a canvas-colored strip covers the status-bar inset. Primary routes: Photos, Albums
   (the shared albums list), Sharing, Settings; Help is a row in Settings.
