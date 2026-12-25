@@ -10,11 +10,27 @@ import {
 } from "./peer-picture.ts";
 import { openVersion, VERSION_PROTOCOL } from "./peer-version.ts";
 
+interface NoiseEnd {
+  opened: Promise<unknown>;
+  on(event: "error", listener: () => void): unknown;
+  destroy(): void;
+}
+
+interface ProtocolStream {
+  pipe<T>(to: T): T;
+  noiseStream: NoiseEnd;
+}
+
 /** The two ends of one real Noise connection, open (as the serve-gate tests make them). */
-async function pair(): Promise<[any, any]> {
-  const [a, b] = [true, false].map((first) => Hypercore.createProtocolStream(first) as any);
+async function pair(): Promise<[NoiseEnd, NoiseEnd]> {
+  // hypercore ships no types, so its stream is typed here by the shape the test uses.
+  const streams: [ProtocolStream, ProtocolStream] = [
+    Hypercore.createProtocolStream(true),
+    Hypercore.createProtocolStream(false),
+  ];
+  const [a, b] = streams;
   a.pipe(b).pipe(a);
-  const ends = [a.noiseStream, b.noiseStream] as [any, any];
+  const ends: [NoiseEnd, NoiseEnd] = [a.noiseStream, b.noiseStream];
   for (const end of ends) end.on("error", () => {});
   await Promise.all(ends.map((end) => end.opened));
   return ends;

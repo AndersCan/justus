@@ -69,29 +69,6 @@ describe("picture store", () => {
     expect(store.setOwn(undefined)).toEqual(ok(false));
   });
 
-  test("keepOnly deletes everyone else's pictures and keeps the own one", () => {
-    const store = open();
-    store.setOwn(JPEG_1);
-    store.set({ identity: ADA, bytes: JPEG_2 });
-    store.set({ identity: BEN, bytes: JPEG_2 });
-    expect(store.keepOnly([ADA])).toEqual(ok(true));
-    expect(open().own()).toEqual(JPEG_1);
-    expect(open().of(ADA)).toEqual(JPEG_2);
-    expect(open().of(BEN)).toBeUndefined();
-  });
-
-  test("keepOnly tells false when nothing was removed", () => {
-    const store = open();
-    store.set({ identity: ADA, bytes: JPEG_1 });
-    expect(store.keepOnly([ADA, BEN])).toEqual(ok(false));
-    expect(open().keepOnly([])).toEqual(ok(true));
-    expect(open().keepOnly([])).toEqual(ok(false));
-  });
-
-  test("keepOnly on a folder that does not exist yet changes nothing", () => {
-    expect(open().keepOnly([ADA])).toEqual(ok(false));
-  });
-
   test("an identity that is not 64 lowercase hex characters is refused", () => {
     const store = open();
     const bad = [
@@ -108,15 +85,6 @@ describe("picture store", () => {
       expect(store.of(identity)).toBeUndefined();
     }
     expect(files.readdirSync(dir)).toEqual([]);
-  });
-
-  test("keepOnly ignores malformed identities and never deletes unrelated files", () => {
-    const store = open();
-    store.set({ identity: CAT, bytes: JPEG_1 });
-    files.writeFileSync(path.join(dir, "notes.txt"), "keep");
-    expect(store.keepOnly(["../x", ADA])).toEqual(ok(true));
-    expect(open().of(CAT)).toBeUndefined();
-    expect(files.readFileSync(path.join(dir, "notes.txt"), "utf8")).toBe("keep");
   });
 
   test("identities lists the people with a picture, never the own one", () => {

@@ -29,7 +29,6 @@ describe("device prefs across launches", () => {
     first.prefs.setTheme("dark");
     first.prefs.setSort("taken");
     first.prefs.setDensity("compact");
-    first.prefs.setPicture("data:image/jpeg;base64,AA");
     (await import("../views/welcome")).markWelcomeSeen();
 
     const second = await launch(phone);
@@ -38,18 +37,16 @@ describe("device prefs across launches", () => {
       theme: "dark",
       sort: "taken",
       density: "compact",
-      picture: "data:image/jpeg;base64,AA",
     });
     expect((await import("../views/welcome")).hasSeenWelcome()).toBe(true);
   });
 
-  test("a theme set back to system and a removed picture stay that way", async () => {
-    const phone: DevicePrefValues = { theme: "dark", "profile-picture": "data:image/png;base64,A" };
+  test("a theme set back to system stays that way", async () => {
+    const phone: DevicePrefValues = { theme: "dark" };
     const first = await launch(phone);
     first.prefs.setTheme("system");
-    first.prefs.setPicture("");
-    const { theme, picture } = (await launch(phone)).prefsActor.snapshot().context;
-    expect({ theme, picture }).toEqual({ theme: "system", picture: "" });
+    const { theme } = (await launch(phone)).prefsActor.snapshot().context;
+    expect(theme).toBe("system");
   });
 });
 

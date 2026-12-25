@@ -10,6 +10,8 @@ const IDENTITY = /^[0-9a-f]{64}$/;
 
 export const PICTURE_BAD_IDENTITY = "justus.pictures/bad-identity";
 
+export const PICTURE_NOT_SAVED = "justus.pictures/not-saved";
+
 export type PictureChange = { identity: string; bytes: Uint8Array | undefined };
 
 export type PictureStore = {
@@ -21,8 +23,8 @@ export type PictureStore = {
   of(identity: string): Uint8Array | undefined;
   /** Sets, or with undefined bytes deletes, the picture of `identity`. Tells whether anything changed. */
   set(change: PictureChange): Either<CoreError, boolean>;
-  /** Deletes every other person's picture; the own picture is always kept. Tells whether anything changed. */
-  keepOnly(identities: readonly string[]): Either<CoreError, boolean>;
+  /** The file of one person's picture, or of the own one without an identity. */
+  fileOf(identity?: string): string;
   /** The people with a stored picture, never the own one. Empty when the folder is missing or unreadable. */
   identities(): readonly string[];
 };
@@ -79,12 +81,25 @@ export function createPictureStore(options: PictureStoreOptions): PictureStore {
     return true;
   }
 
+  /** A full disk or a refused write is an answer, not a crash: pictures arrive from other phones. */
+  function tryChange(name: string, bytes: Uint8Array | undefined): Either<CoreError, boolean> {
+    try {
+      return ok(change(name, bytes));
+    } catch {
+      console.error("[justus] a profile picture could not be saved");
+      return err(PICTURE_NOT_SAVED, "The picture could not be saved");
+    }
+  }
+
   return {
+    fileOf(identity) {
+      return fileOf(identity === undefined ? OWN_NAME : `${identity}.jpg`);
+    },
     own() {
       return readBytes(fileOf(OWN_NAME));
     },
     setOwn(bytes) {
-      return ok(change(OWN_NAME, bytes));
+      return tryChange(OWN_NAME, bytes);
     },
     of(identity) {
       if (!isPictureIdentity(identity)) return undefined;
@@ -94,21 +109,7 @@ export function createPictureStore(options: PictureStoreOptions): PictureStore {
       if (!isPictureIdentity(identity)) {
         return err(PICTURE_BAD_IDENTITY, "identity is not 64 lowercase hex characters");
       }
-      return ok(change(`${identity}.jpg`, bytes));
-    },
-    keepOnly(identities) {
-      if (!files.existsSync(dir)) return ok(false);
-      const keep = new Set<string>();
-      for (const identity of identities) {
-        if (isPictureIdentity(identity)) keep.add(`${identity}.jpg`);
-      }
-      let changed = false;
-      for (const name of files.readdirSync(dir) as string[]) {
-        if (!PICTURE_NAME.test(name) || keep.has(name)) continue;
-        files.unlinkSync(fileOf(name));
-        changed = true;
-      }
-      return ok(changed);
+      return tryChange(`${identity}.jpg`, bytes);
     },
     identities() {
       try {

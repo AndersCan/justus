@@ -2,17 +2,15 @@ import { Actor, event, state, machine } from "@mantaq/core";
 import { readDensity, writeDensity, type Density } from "../utils/gallery-density";
 import { readPhotoSort, writePhotoSort } from "../utils/photo-sort";
 import type { PhotoSort } from "../utils/photo-scope";
-import { readProfilePicture, writeProfilePicture } from "../utils/profile-picture";
 import { readTheme, writeTheme, type Theme } from "../utils/theme";
 import { readTermsAccepted, writeTermsAccepted } from "../utils/terms-accepted";
 
-/** This device's own choices: timeline, grid density, theme and profile picture. */
+/** This device's own choices: timeline, grid density and theme. */
 
 type PrefsContext = {
   sort: PhotoSort;
   density: Density;
   theme: Theme;
-  picture: string;
   /** Set once the person agrees to the terms; unset means the terms view shows. */
   termsAccepted?: 1;
 };
@@ -23,8 +21,6 @@ const sortChosen = event("SORT_CHOSEN")<{ sort: PhotoSort }>();
 const densityChosen = event("DENSITY_CHOSEN")<{ density: Density }>();
 /** The theme was changed. */
 const themeChosen = event("THEME_CHOSEN")<{ theme: Theme }>();
-/** The profile picture was set; an empty string means it was removed. */
-const pictureSet = event("PICTURE_SET")<{ dataUrl: string }>();
 /** The person agreed to the terms. */
 const termsAgreed = event("TERMS_AGREED")();
 
@@ -34,7 +30,7 @@ const holdingPreferences = state("holdingPreferences")();
 export const prefsMachine = machine("prefs", {
   create: () => {
     return Actor({
-      inputs: [sortChosen, densityChosen, themeChosen, pictureSet, termsAgreed],
+      inputs: [sortChosen, densityChosen, themeChosen, termsAgreed],
       internal: [],
       outputs: [],
       states: [holdingPreferences],
@@ -43,7 +39,6 @@ export const prefsMachine = machine("prefs", {
         sort: readPhotoSort(),
         density: readDensity(),
         theme: readTheme(),
-        picture: readProfilePicture(),
         termsAccepted: readTermsAccepted(),
       } as PrefsContext,
       setup: (m) => {
@@ -66,13 +61,6 @@ export const prefsMachine = machine("prefs", {
           .on(themeChosen, {
             handler: (e, opts) => {
               opts.context.set({ ...opts.context.get(), theme: e.payload.theme });
-              return {};
-            },
-          })
-          /** The picture is replaced, or removed when empty. */
-          .on(pictureSet, {
-            handler: (e, opts) => {
-              opts.context.set({ ...opts.context.get(), picture: e.payload.dataUrl });
               return {};
             },
           })
@@ -112,12 +100,6 @@ export const prefs = {
   acceptTerms(): boolean {
     if (!writeTermsAccepted()) return false;
     prefsActor.send(termsAgreed.create());
-    return true;
-  },
-  /** Returns false when storage refused the picture; nothing changes then. */
-  setPicture(dataUrl: string): boolean {
-    if (!writeProfilePicture(dataUrl)) return false;
-    prefsActor.send(pictureSet.create({ dataUrl }));
     return true;
   },
 };

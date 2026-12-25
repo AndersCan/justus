@@ -130,31 +130,48 @@ it("hands each picture on once its sender is proven, even when the two proofs fi
   expect(stayedProven - leftProven).toBeGreaterThan(400);
 }, 60_000);
 
-for (const [name, verifyIdentity] of [
-  ["is refused", () => Promise.resolve([new Error("refused")])],
-  ["never comes back", () => new Promise<never>(() => {})],
-] as const) {
-  it(`a peer whose proof ${name} never has its picture handed on, and gets none back`, async () => {
-    const { bootstrap } = await testnet();
-    const left = await phone(bootstrap, { picture: jpeg(1) });
-    // Stayed cannot settle left's proof, so left is never proven on stayed's side.
-    const stayed = await phone(bootstrap, {
-      identity: (drives) => ({
-        signAsIdentity: (message) => drives.signAsIdentity(message),
-        verifyIdentity: verifyIdentity as Identity["verifyIdentity"],
-        holdAsks: (conn) => drives.holdAsks(conn),
-      }),
-    });
-    await connectPhones(left, stayed);
-    await vi.waitFor(() => expect(left.provenAt.size).toBe(1), { timeout: 15_000, interval: 50 });
+it("a peer whose proof is refused never has its picture handed on, and gets none back", async () => {
+  const { bootstrap } = await testnet();
+  const left = await phone(bootstrap, { picture: jpeg(1) });
+  // Stayed refuses left's proof with a plain false, so left is never proven on stayed's side.
+  const stayed = await phone(bootstrap, {
+    identity: (drives) => ({
+      signAsIdentity: (message) => drives.signAsIdentity(message),
+      verifyIdentity: () => false,
+      holdAsks: (conn) => drives.holdAsks(conn),
+    }),
+  });
+  await connectPhones(left, stayed);
+  await vi.waitFor(() => expect(left.provenAt.size).toBe(1), { timeout: 15_000, interval: 50 });
 
-    expect(stayed.net.sendPicture(connOf(stayed), jpeg(2))).toBe(false);
-    await sleep(1_000);
+  expect(stayed.net.sendPicture(connOf(stayed), jpeg(2))).toBe(false);
+  await sleep(1_000);
 
-    expect(pictures(stayed)).toEqual([]);
-    expect(pictures(left)).toEqual([]);
-  }, 60_000);
-}
+  expect(pictures(stayed)).toEqual([]);
+  expect(pictures(left)).toEqual([]);
+}, 60_000);
+
+it("a peer whose proof never comes back never has its picture handed on, and gets none back", async () => {
+  const { bootstrap } = await testnet();
+  // Left never signs, so stayed never receives a proof from it and never proves it.
+  const left = await phone(bootstrap, {
+    picture: jpeg(1),
+    identity: (drives) => ({
+      signAsIdentity: () => new Promise<never>(() => {}),
+      verifyIdentity: (proof) => drives.verifyIdentity(proof),
+      holdAsks: (conn) => drives.holdAsks(conn),
+    }),
+  });
+  const stayed = await phone(bootstrap);
+  await connectPhones(left, stayed);
+  await vi.waitFor(() => expect(left.provenAt.size).toBe(1), { timeout: 15_000, interval: 50 });
+
+  expect(stayed.net.sendPicture(connOf(stayed), jpeg(2))).toBe(false);
+  await sleep(1_000);
+
+  expect(pictures(stayed)).toEqual([]);
+  expect(pictures(left)).toEqual([]);
+}, 60_000);
 
 it("sendPicture on a closed connection returns false", async () => {
   const { bootstrap } = await testnet();
@@ -192,7 +209,7 @@ it("a drive still replicates over a connection whose peer has no picture channel
   await album.put("/file", Buffer.from("hello"));
 
   const [error, drive] = await left.drives.open(album.key, { timeoutMs: 5_000 });
-  expect(error).toBeUndefined();
+  expect(error).toBeNull();
   if (!drive) throw new Error("drive not opened");
   await vi.waitFor(
     async () => {

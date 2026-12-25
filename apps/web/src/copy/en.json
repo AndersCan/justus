@@ -4878,15 +4878,15 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
-  "settings.couldn_t_save_the_picture": {
-    "text": "Couldn't save the picture. Try again.",
-    "status": "approved",
+  "settings.couldn_t_remove_the_picture": {
+    "text": "Couldn't remove the picture. Try again.",
+    "status": "draft",
     "where": "Settings › toast",
     "who": "Everyone who opens Settings",
     "screen": ""
   },
-  "settings.that_file_isn_t_a": {
-    "text": "That file isn't a picture we can read",
+  "settings.couldn_t_save_the_picture": {
+    "text": "Couldn't save the picture. Try again.",
     "status": "approved",
     "where": "Settings › toast",
     "who": "Everyone who opens Settings",
@@ -4921,8 +4921,8 @@
     "screen": "settings"
   },
   "settings.your_name_is_shown_to": {
-    "text": "Your name shows on the photos and videos you add and when you ask to join. Your picture stays on this phone.",
-    "status": "approved",
+    "text": "Your name and picture show to your friends and the people in your albums. Your name also shows when you ask to join.",
+    "status": "draft",
     "where": "Settings › text",
     "who": "Everyone who opens Settings",
     "screen": "settings"

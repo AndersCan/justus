@@ -34,6 +34,7 @@
   "internals": [
     "apps/web/src/machines/router-machine.ts",
     "apps/web/src/machines/prefs-machine.ts",
+    "apps/web/src/machines/pictures-machine.ts",
     "apps/web/src/machines/logs-machine.ts",
     "apps/web/src/machines/lightbox-machine.ts",
     "apps/web/src/machines/app-lock-machine.ts"

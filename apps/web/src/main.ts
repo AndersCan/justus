@@ -38,6 +38,7 @@ import { helpView } from "./views/help";
 import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
 import { welcomeView, hasSeenWelcome, readLockForOnboarding } from "./views/welcome";
 import { navAllowedByTerms, termsView } from "./views/terms";
+import { pictures } from "./machines/pictures-machine";
 import { prefsActor } from "./machines/prefs-machine";
 import { joinSheet, listenForHostInvites } from "./views/invite";
 import { listenForSharedPhotos } from "./views/shared-in";
@@ -116,6 +117,7 @@ gallery.load();
 sync.refresh();
 folders.refresh();
 requests.refresh();
+void pictures.load();
 
 // Small shared animations for confirm sheets, toasts and new log lines (respects reduced
 // motion). Injected once; lit-html only plays them on element insert.

@@ -9,6 +9,7 @@ import { lightboxMachine } from "./lightbox-machine";
 import { logsMachine } from "./logs-machine";
 import { onboardingMachine, wireOnboardingToFolders } from "./onboarding-machine";
 import { peopleMachine, wirePeopleToRequests } from "./people-machine";
+import { picturesMachine } from "./pictures-machine";
 import { prefsMachine } from "./prefs-machine";
 import { presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
 import { reachMachine, wireReachToSync } from "./reach-hint-machine";
@@ -66,6 +67,7 @@ export const justusMachine = machine("justus", {
       logs: logsMachine.create(),
       onboarding,
       people,
+      pictures: picturesMachine.create(),
       prefs: prefsMachine.create(),
       presenceClock,
       reach,

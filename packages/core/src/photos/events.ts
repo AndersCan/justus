@@ -1,6 +1,6 @@
 import type { VideoProfileName } from "../video/profiles";
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
-import type {
+import type { ProfilePictures,
   AskSummary,
   DeclinedAsk,
   DeletedAlbum,
@@ -187,12 +187,12 @@ export const photoSpecs = {
     result: {} as { name: string },
   },
   /** Profile pictures of friends and of people in a shared album, plus this phone's own.
-   * A JPEG data URL each. Kept outside any album, so never shared as a photo. */
+   * A loopback URL each: a message to the page holds 65,535 bytes. Kept outside any album. */
   pictures: {
     pluginId: "justus.photos",
     name: "photos.pictures",
     args: {} as Record<string, never>,
-    result: {} as { own?: string; people: { identity: string; keys: string[]; picture: string }[] },
+    result: {} as ProfilePictures,
   },
   /** Sets this phone's profile picture, a JPEG data URL. Leave `picture` out to remove it.
    * Goes to friends and to people in a shared album; not kept in an album. */
@@ -200,9 +200,9 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.setPicture",
     args: {} as { picture?: string },
-    result: {} as { picture?: string },
+    result: {} as Record<string, never>,
   },
-  /** Reads a photo the phone just picked (staged at `path`) as a JPEG data URL, for cropping.
+  /** A loopback URL for a photo the phone just picked (staged at `path`), for cropping.
    * Not kept in an album. */
   readStaged: {
     pluginId: "justus.photos",

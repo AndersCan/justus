@@ -31,7 +31,12 @@ const base = { identity: SELF_KEY, isBlocked: false, isFriend: false };
 describe("relationOf", () => {
   test("a blocked person is a stranger, even when a friend or in an album", () => {
     expect(
-      relationOf({ ...base, isBlocked: true, isFriend: true, albums: [album({ standing: "inAlbum" })] }),
+      relationOf({
+        ...base,
+        isBlocked: true,
+        isFriend: true,
+        albums: [album({ standing: "inAlbum" })],
+      }),
     ).toBe("stranger");
   });
 
@@ -55,10 +60,20 @@ describe("relationOf", () => {
 
   test("the album's Admin is close, also with lists unread", () => {
     expect(
-      relationOf({ identity: ADMIN_KEY, isBlocked: false, isFriend: false, albums: [album({ areListsRead: false })] }),
+      relationOf({
+        identity: ADMIN_KEY,
+        isBlocked: false,
+        isFriend: false,
+        albums: [album({ areListsRead: false })],
+      }),
     ).toBe("close");
     expect(
-      relationOf({ identity: ADMIN_KEY, isBlocked: false, isFriend: false, albums: [album({ standing: "unknown" })] }),
+      relationOf({
+        identity: ADMIN_KEY,
+        isBlocked: false,
+        isFriend: false,
+        albums: [album({ standing: "unknown" })],
+      }),
     ).toBe("close");
   });
 
@@ -84,7 +99,10 @@ describe("relationOf", () => {
   test("an album whose lists are not read yet makes them unknown", () => {
     expect(relationOf({ ...base, albums: [album({ areListsRead: false })] })).toBe("unknown");
     expect(
-      relationOf({ ...base, albums: [album({ standing: "asked" }), album({ areListsRead: false })] }),
+      relationOf({
+        ...base,
+        albums: [album({ standing: "asked" }), album({ areListsRead: false })],
+      }),
     ).toBe("unknown");
   });
 

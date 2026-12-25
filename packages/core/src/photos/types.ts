@@ -406,3 +406,10 @@ export type PhotoChanged = {
   /** For cause "dropped": who dropped the photo. */
   dropped?: DroppedPhoto;
 };
+
+/** This phone's profile picture, and those of friends and people in its albums, as loopback URLs. */
+export type ProfilePictures = {
+  own?: string;
+  /** `keys`: the person's member keys, one per album. */
+  people: { identity: string; keys: string[]; picture: string }[];
+};

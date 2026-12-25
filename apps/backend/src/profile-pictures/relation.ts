@@ -20,7 +20,8 @@ export interface RelationOptions {
 function isCloseIn(identity: string, album: AlbumServing): boolean {
   const name = album.standings[identity]?.name ?? "unknown";
   if (isOut(name)) return false;
-  return identity === album.admin || isGivenAlbum(name);
+  // Old lists may not know yet that somebody was removed, so only the Admin counts before they are read.
+  return identity === album.admin || (album.areListsRead && isGivenAlbum(name));
 }
 
 /**

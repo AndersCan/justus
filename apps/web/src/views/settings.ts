@@ -6,9 +6,9 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { pathFor } from "../machines/router-machine";
-import { prefsActor } from "../machines/prefs-machine";
-import { clearProfilePicture, setProfilePictureFromFile } from "../utils/profile-picture";
+import { pictures, picturesActor } from "../machines/pictures-machine";
 import { avatarBadge } from "./avatar";
+import { openAvatarCropSheet } from "./avatar-crop-sheet";
 import { errorBanner } from "./error-banner";
 import { logsPanel } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
@@ -27,22 +27,21 @@ import { copy, t } from "../copy/copy";
 type SyncViewModel = ReturnType<typeof syncViewModel>;
 type FoldersViewModel = ReturnType<typeof foldersViewModel>;
 
-async function pickPicture(e: Event) {
+function pickPicture(e: Event) {
   const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const photo = input.files?.[0];
   input.value = "";
-  if (!file) return;
-  try {
-    if (!(await setProfilePictureFromFile(file))) toast(copy("settings.couldn_t_save_the_picture"));
-  } catch {
-    toast(copy("settings.that_file_isn_t_a"));
-  }
+  if (photo) void openAvatarCropSheet({ photo, onSave: pictures.setOwn });
+}
+
+async function removePicture() {
+  if (!(await pictures.setOwn())) toast(copy("settings.couldn_t_remove_the_picture"));
 }
 
 function pictureRow(name: string) {
   return watch(
-    prefsActor,
-    ({ context: { picture } }) => html`<div class="mb-4 flex items-center gap-4">
+    picturesActor,
+    ({ context: { own: picture } }) => html`<div class="mb-4 flex items-center gap-4">
       ${avatarBadge(name || "?", picture, "ui-avatar-lg")}
       <div class="flex flex-wrap gap-2">
         <label class="ui-btn-ghost cursor-pointer">
@@ -56,7 +55,7 @@ function pictureRow(name: string) {
         </label>
         ${
           picture
-            ? html`<button class="ui-btn-ghost" type="button" @click=${clearProfilePicture}>
+            ? html`<button class="ui-btn-ghost" type="button" @click=${removePicture}>
                 ${t("settings.remove")}
               </button>`
             : null

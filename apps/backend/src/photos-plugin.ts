@@ -100,6 +100,9 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       createFolder: async (args) => deps.store.createFolder(args.name),
       setActive: async (args) => deps.store.setActive(args.folderId),
       setName: async (args) => deps.store.setName(args.name),
+      pictures: () => deps.store.pictures().then(ok, errResult),
+      setPicture: (args) => deps.store.setPicture(args.picture),
+      readStaged: (args) => deps.store.readStaged(args.path),
       requests: async () => {
         try {
           return [null, await deps.store.requests()];

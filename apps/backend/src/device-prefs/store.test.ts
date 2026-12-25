@@ -41,8 +41,8 @@ describe("device prefs store", () => {
   });
 
   test("an emptied choice is kept as empty, so an older copy in the page never comes back", () => {
-    open().write({ key: "profile-picture", value: "" });
-    expect(open().read()).toEqual([null, { "profile-picture": "" }]);
+    open().write({ key: "photo-sort", value: "" });
+    expect(open().read()).toEqual([null, { "photo-sort": "" }]);
   });
 
   test("a file that is not JSON reads as empty and is replaced on write", () => {
@@ -72,7 +72,7 @@ describe("device prefs store", () => {
     const store = open();
     store.write({ key: "terms-accepted", value: "1" });
     const tooLong = "x".repeat(DEVICE_PREF_MAX_LENGTH + 1);
-    expect(store.write({ key: "profile-picture", value: tooLong })[0]?.code).toBe(PREFS_BAD_VALUE);
+    expect(store.write({ key: "photo-sort", value: tooLong })[0]?.code).toBe(PREFS_BAD_VALUE);
     expect(open().read()).toEqual([null, { "terms-accepted": "1" }]);
   });
 

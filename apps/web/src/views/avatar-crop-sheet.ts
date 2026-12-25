@@ -18,7 +18,8 @@ import {
 import { modalDialog } from "./modal-dialog";
 
 const OUTPUT_EDGE = 256;
-const OUTPUT_MAX_BYTES = 48 * 1024;
+/** As a data URL it must fit in one message to the backend, which holds 65,535 bytes. */
+const OUTPUT_MAX_BYTES = 32 * 1024;
 /** Tried in order until the JPEG fits. */
 const OUTPUT_QUALITIES = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35, 0.25, 0.15];
 /** CSS px, used until the photo area is laid out. */
@@ -30,8 +31,8 @@ const WHEEL_ZOOM_RATE = 0.002;
 
 export interface AvatarCropInput {
   photo: Blob;
-  /** Gets the 256 px square JPEG as a data URL. The sheet closes when it resolves; a rejection keeps it open with a message. */
-  onSave: (picture: string) => void | Promise<void>;
+  /** Gets the 256 px square JPEG as a data URL and says whether it was saved. The sheet stays open with a message when not. */
+  onSave: (picture: string) => Promise<boolean>;
 }
 
 /** The browser calls the sheet makes. Tests replace them. */
@@ -315,10 +316,10 @@ async function save(s: Session): Promise<void> {
   const cut = cutOf({ crop: s.crop, photo: s.photo, frame: frameSize(s) });
   const saved = await settle(async () => {
     const jpeg = await encodeWithinLimit(bitmap, cut);
-    await s.input.onSave(await blobToDataUrl(jpeg));
+    return s.input.onSave(await blobToDataUrl(jpeg));
   });
   s.saving = false;
-  if (saved.ok) {
+  if (saved.ok && saved.value) {
     close(s);
     return;
   }

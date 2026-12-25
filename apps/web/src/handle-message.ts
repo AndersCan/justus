@@ -6,6 +6,7 @@ import { folders } from "./machines/folders-machine";
 import { gallery } from "./machines/gallery-machine";
 import { requests } from "./machines/requests-machine";
 import { friendOffer } from "./machines/sharing/friend-offer";
+import { pictures } from "./machines/pictures-machine";
 import { join } from "./machines/sharing/join-request";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
 import { sync } from "./machines/sync-machine";
@@ -88,6 +89,11 @@ export function handleMessage(msg: WireMessage) {
       sync.refresh();
       return;
     }
+    // Only a profile picture changed.
+    if (changeCause(h) === "pictures") {
+      void pictures.load();
+      return;
+    }
     // Who holds a photo changed: the open photo's line and the album page's still-to-drop line need it.
     // A report was added or dismissed: the Admin's Reports list reads again, and the rest of the push refreshes as usual.
     if (changeCause(h) === "flags") {
@@ -116,6 +122,7 @@ export function handleMessage(msg: WireMessage) {
     sync.refresh();
     folders.refresh();
     requests.refresh();
+    void pictures.load();
     const roleChange = roleChangeOf(h.args);
     if (roleChange) roleToast.changed(roleChange);
     const answer = askAnswer(h.args);
