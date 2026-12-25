@@ -41,6 +41,8 @@ describe("friendlyError", () => {
       ["No album is active", /^Couldn't open that album/],
       ["Album name is required", /^Enter a name/],
       ["Member already enrolled", /already add photos/],
+      ["Nobody known has this phone code", /^Couldn't add this phone\. Send them the invite link/],
+      ["The friend's phone turned the invite down", /^Couldn't add this phone/],
       ["No such member", /isn't in this album/],
       ["Requester key must be a 64-char hex key", /doesn't look right/],
       ["Failed to fetch", /^Couldn't reach Justus/],

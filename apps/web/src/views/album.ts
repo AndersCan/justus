@@ -783,23 +783,27 @@ function membersSection(vm: PeopleVm, id: string) {
   </section>`;
 }
 
+function addByCode(event: SubmitEvent) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!(form instanceof HTMLFormElement)) return;
+  const code = form.querySelector<HTMLInputElement>("[data-k]")?.value.trim();
+  // No name to type: each person's own phone says it.
+  if (code) sync.enroll(code, "");
+}
+
 /** Enrolling by raw drive key: a troubleshooting path, so it lives under
  * Advanced; everyday approval goes through the requests above. */
 function enrollSection(status: Status, settled: boolean, busy: boolean) {
   if (status.folder.role !== "creator") return null;
+  const label = busy ? t("album.adding_phone") : t("album.enroll");
   return html`
     <section class="mt-5">
       <h3 class="text-sm font-semibold text-fg">${t("album.add_a_member_by_drive")}</h3>
       <p class="mb-3 mt-1 text-sm">${t("album.paste_a_device_s_drive")}</p>
       <form
         class="flex flex-col gap-2 sm:flex-row"
-        @submit=${(e: SubmitEvent) => {
-          e.preventDefault();
-          const form = e.target as HTMLFormElement;
-          const key = (form.querySelector("[data-k]") as HTMLInputElement | null)?.value.trim();
-          const name = (form.querySelector("[data-n]") as HTMLInputElement | null)?.value.trim();
-          if (key && name) sync.enroll(key, name);
-        }}
+        @submit=${addByCode}
       >
         <input
           class="ui-input flex-1"
@@ -811,14 +815,8 @@ function enrollSection(status: Status, settled: boolean, busy: boolean) {
           autocomplete="off"
           autocorrect="off"
         />
-        <input
-          class="ui-input w-full sm:w-40"
-          placeholder=${copy("album.device_name")}
-          aria-label=${copy("album.device_name_2")}
-          data-n
-        />
         <button class="ui-btn-ghost" type="submit" ?disabled=${busy || !settled}>
-          ${t("album.enroll")}
+          ${label}
         </button>
       </form>
     </section>

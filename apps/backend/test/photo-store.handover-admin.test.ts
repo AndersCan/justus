@@ -148,7 +148,7 @@ describe("an old Admin once /admin.json is written (more)", () => {
     const refused = PhotoError.HANDOVER_REFUSED;
     expect((await s.ada.store.makeMember(s.folderId, s.cyKey))[0]?.code).toBe(refused);
     expect((await s.ada.store.respond(s.folderId, "ab".repeat(32), true))[0]?.code).toBe(refused);
-    expect((await s.ada.store.enroll("ef".repeat(32), "Zed"))[0]?.code).toBe(refused);
+    expect((await s.ada.store.enroll("ef".repeat(32)))[0]?.code).toBe(refused);
     const before = new Set(s.ada.net.joined);
     expect((await s.ada.store.turnOffInvite(s.folderId))[0]?.code).toBe(refused);
     expect([...s.ada.net.joined].filter((t) => !before.has(t))).toEqual([]);

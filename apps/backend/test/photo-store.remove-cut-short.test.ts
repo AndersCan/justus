@@ -1,7 +1,7 @@
 /** A Remove cut short after any of its writes is finished at the next start, and an ask through the old link stays silent. */
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
-import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
+import { createPhotoStore, PhotoError, type PhotoStore } from "../src/photo-store.ts";
 import {
   addFakeNode,
   albumKeyFor,
@@ -146,7 +146,7 @@ for (const step of STEPS) {
   }, 40_000);
 }
 
-it("someone enrolled again while their Remove is unfinished stays in the album", async () => {
+it("the code of someone whose Remove is unfinished lets nobody in, and the Remove is finished", async () => {
   const { plain, ada, ben, benId, benKey, id, shareKey, disk } = await trip();
   // The list is written, the removed note is not.
   disk.allowed = 2;
@@ -154,34 +154,29 @@ it("someone enrolled again while their Remove is unfinished stays in the album",
   disk.allowed = Infinity;
   await ada.setActive(id);
 
-  expect((await ada.enroll(benKey, "Ben"))[0]).toBeNull();
+  expect((await ada.enroll(benKey))[0]).not.toBeNull();
   await ada.close();
   const deps = restarted(plain);
   const again = createPhotoStore(deps);
   await again.ready();
-  await new Promise((resolve) => setTimeout(resolve, 1_000));
 
-  const { moveOwed, removals, unknownRemovals, notes } = savedAlbum(deps);
-  expect(notes[benId]?.state).toBe("in");
-  expect(notes[benId].state).toBe("in");
+  await expect.poll(() => savedAlbum(deps).notes[benId]?.state, { timeout: 10_000 }).toBe("out");
   const members = await readAlbumFile(deps, { shareKey, path: "/members.json" });
-  expect(Object.keys(members.members)).toContain(benKey);
+  expect(Object.keys(members.members)).not.toContain(benKey);
   await Promise.all([again.close(), ben.close()]);
 }, 30_000);
 
-it("enroll lets a removed person in again, with a newer note", async () => {
+it("a removed person's code does not let them in again: that takes an invite link", async () => {
   const { plain, ada, ben, benId, benKey, id, shareKey } = await trip();
   expect((await ada.removeMember(id, benKey))[0]).toBeNull();
   const out = savedAlbum(plain).notes[benId];
   expect(out.state).toBe("out");
   await ada.setActive(id);
 
-  expect((await ada.enroll(benKey, "Ben"))[0]).toBeNull();
+  expect((await ada.enroll(benKey))[0]?.code).toBe(PhotoError.PHONE_CODE_UNKNOWN);
 
-  const album = savedAlbum(plain);
-  expect(album.notes[benId]).toMatchObject({ state: "in", counter: out.counter + 1 });
-  expect(album.removals).toBeUndefined();
-  const removed = await readAlbumFile(plain, { shareKey, path: "/removed-people.json" });
-  expect(removed.people).toEqual([]);
+  expect(savedAlbum(plain).notes[benId]).toEqual(out);
+  const members = await readAlbumFile(plain, { shareKey, path: "/members.json" });
+  expect(Object.keys(members.members)).not.toContain(benKey);
   await Promise.all([ada.close(), ben.close()]);
 }, 30_000);
