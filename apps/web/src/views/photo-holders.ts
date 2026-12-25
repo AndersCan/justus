@@ -41,6 +41,12 @@ function whoHasIt(photo: Photo, now: number): string {
 
 function holdersText(photo: Photo, now: number) {
   const text = whoHasIt(photo, now);
+  const listsOthers = photo.holders !== undefined && !isOnlyYours(photo.holders);
+  const saysOnlyHere = text === copy("holders.only_on_your_phone");
+  const hideLine = listsOthers && saysOnlyHere;
+  if (hideLine) {
+    return nothing;
+  }
   const line = html`<p class="justus-holders-text mb-3 mt-1 text-sm text-fg">${text}</p>`;
   return keyed(text, line);
 }

@@ -74,6 +74,12 @@ describe("the line in the sheet", () => {
     expect(line({ ...photo(undefined), video })).toContain("Can't tell who has this video yet");
     expect(draw(detailsSheet(photo(undefined), nobody)).querySelectorAll("li")).toHaveLength(0);
   });
+  it("leaves out 'only on your phone' while a small copy is listed", () => {
+    expect(line(photo(h({ previews: [m("Ben")] })))).toBeUndefined();
+  });
+  it("keeps 'only on your phone' when you are alone", () => {
+    expect(line(photo(h({})))).toBe("Only on your phone");
+  });
   it("is a new element when the text changes, so its fade plays again", () => {
     const el = document.createElement("div");
     render(detailsSheet(photo(h({})), nobody, 0), el);
