@@ -667,7 +667,13 @@ export function whoIsIn(status: SyncStatus, friends: Readonly<Record<string, str
   </p>`;
 }
 
-function emptyState(title: string, body: string | typeof nothing, actions: unknown) {
+interface EmptyStateOptions {
+  body: string | typeof nothing;
+  actions: unknown;
+}
+
+export function emptyState(title: string, options: EmptyStateOptions) {
+  const { body, actions } = options;
   const line =
     body === nothing ? nothing : html`<p class="mx-auto mt-2 max-w-sm text-sm text-fg">${body}</p>`;
   return html`
@@ -861,47 +867,46 @@ function openAlbumAction(folders: FolderSummary[]) {
 
 export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: FolderSummary | null) {
   if (album?.notice?.kind === "removed") {
-    return emptyState(
-      copy("gallery.removed_empty_title"),
-      copy("gallery.removed_empty_body", { name: album.name }),
-      null,
-    );
+    return emptyState(copy("gallery.removed_empty_title"), {
+      body: copy("gallery.removed_empty_body", { name: album.name }),
+      actions: nothing,
+    });
   }
   if (album) {
     const canAdd = addTargets([album]).length > 0;
-    return emptyState(
-      copy("gallery.no_photos_in_this_album"),
-      canAdd ? copy("gallery.add_the_first_one_with") : copy("gallery.photos_show_up_here_when"),
-      nothing,
-    );
+    return emptyState(copy("gallery.no_photos_in_this_album"), {
+      body: canAdd
+        ? copy("gallery.add_the_first_one_with")
+        : copy("gallery.photos_show_up_here_when"),
+      actions: nothing,
+    });
   }
   if (page.folders.length === 0) {
     if (page.foldersLoading) return loadingGrid();
     if (page.foldersError !== null) return null;
-    return emptyState(
-      copy("gallery.no_photos_yet"),
-      nothing,
-      html`<wa-button variant="brand" @click=${() => void newAlbum()}
+    return emptyState(copy("gallery.no_photos_yet"), {
+      body: nothing,
+      actions: html`<wa-button variant="brand" @click=${() => void newAlbum()}
           >${t("gallery.start_an_album")}</wa-button
         >
         <a class="ui-btn-ghost inline-flex items-center" href="/join"
           >${t("gallery.join_with_an_invite_link")}</a
         >`,
-    );
+    });
   }
   const canAdd = addTargets(page.folders).length > 0;
   if (scope.kind === "mine") {
-    return emptyState(
-      copy("gallery.you_haven_t_added_any"),
-      copy("gallery.open_an_album_and_add"),
-      canAdd ? openAlbumAction(page.folders) : null,
-    );
+    return emptyState(copy("gallery.you_haven_t_added_any"), {
+      body: copy("gallery.open_an_album_and_add"),
+      actions: canAdd ? openAlbumAction(page.folders) : nothing,
+    });
   }
-  return emptyState(
-    copy("gallery.no_photos_yet"),
-    canAdd ? copy("gallery.open_an_album_to_add_3") : copy("gallery.photos_show_up_here_when_2"),
-    canAdd ? openAlbumAction(page.folders) : null,
-  );
+  return emptyState(copy("gallery.no_photos_yet"), {
+    body: canAdd
+      ? copy("gallery.open_an_album_to_add_3")
+      : copy("gallery.photos_show_up_here_when_2"),
+    actions: canAdd ? openAlbumAction(page.folders) : nothing,
+  });
 }
 
 type PhotoTab = PhotoScope["kind"];

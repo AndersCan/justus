@@ -1,4 +1,4 @@
-import { html, render } from "lit-html";
+import { html, nothing, render } from "lit-html";
 import { cache } from "lit-html/directives/cache.js";
 import { unsafeSVG } from "lit-html/directives/unsafe-svg.js";
 import { watch } from "@mantaq/lit";
@@ -26,7 +26,7 @@ import {
 import { sharedPhotos } from "./machines/shared-photos-machine";
 import { copyPhotosSheet } from "./views/copy-photos-sheet";
 import { sharedPhotosSheet } from "./views/share-to-album";
-import { albumGridView, galleryView } from "./views/gallery";
+import { albumGridView, emptyState, galleryView } from "./views/gallery";
 import { lightboxView } from "./views/lightbox";
 import { albumView } from "./views/album";
 import "./views/album-transition.css";
@@ -337,7 +337,12 @@ if (pulledPage) startPullToRefresh(pulledPage);
 
 function routeView(page: AppPage | undefined) {
   if (!page) {
-    return html`<p class="text-muted">${t("app.we_couldn_t_find_that")}</p>`;
+    return emptyState(copy("app.we_couldn_t_find_that"), {
+      body: nothing,
+      actions: html`<a class="ui-btn-primary inline-flex items-center" href="/"
+        >${t("gallery.show_photos")}</a
+      >`,
+    });
   }
   if (page.route === "gallery") return galleryView({ kind: "all" });
   if (page.route === "mine") return galleryView({ kind: "mine" });
