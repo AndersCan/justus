@@ -205,13 +205,18 @@ export function createHyperPeerNetwork(deps: {
           identity: short(identity),
           ms: Date.now() - startedAt,
         });
-        c.provenIdentity = identity;
-        if (isMismatch(c)) return;
-        emit({ type: "proven", conn: connId, identity });
-        const { heldPicture } = c;
-        if (heldPicture) {
+        if (identity !== undefined) {
+          c.provenIdentity = identity;
+          if (isMismatch(c)) return;
+          emit({ type: "proven", conn: connId, identity });
+          const { heldPicture } = c;
+          if (heldPicture) {
+            c.heldPicture = undefined;
+            emit({ type: "picture", conn: connId, picture: heldPicture.picture });
+          }
+        } else {
+          // The peer refused the proof: nothing is proven, so a held picture is never handed on.
           c.heldPicture = undefined;
-          emit({ type: "picture", conn: connId, picture: heldPicture.picture });
         }
         if (!held) return;
         offer(identity);

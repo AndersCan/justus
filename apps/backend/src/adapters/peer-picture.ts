@@ -1,4 +1,4 @@
-import { type CoreError, err, ok } from "@ekrooh/bare/core";
+import { type CoreError, type Either, err, ok } from "@ekrooh/bare/core";
 import c from "compact-encoding";
 import Protomux from "protomux";
 
@@ -26,7 +26,7 @@ export function isPictureBytes(bytes: Uint8Array): boolean {
 
 export type PictureChannel = {
   /** Sends now, or on open. Nothing after close. `undefined` removes the picture. A non-JPEG or oversized picture is refused. */
-  send(picture: Uint8Array | undefined): ReturnType<typeof err<CoreError>> | ReturnType<typeof ok>;
+  send(picture: Uint8Array | undefined): Either<CoreError, Record<string, never>>;
 };
 
 export interface PictureOptions {
