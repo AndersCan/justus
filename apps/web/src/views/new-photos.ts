@@ -11,24 +11,30 @@ onPageChange(() => {
   seen.visitEnded();
 });
 
-/** Albums with photos that this phone has no record of yet get one, so their photos are not new. */
+/**
+ * Albums with photos that this phone has no record of, or whose record is still starting, are listed
+ * with their photos now, so a first list is saved as soon as a photo is on screen. `settled` says
+ * whether the gallery and folders have finished loading.
+ */
 function listAlbums() {
-  if (seenReady(seenActor.snapshot()) !== "ready") return;
+  const seenSnap = seenActor.snapshot();
+  if (seenReady(seenSnap) !== "ready") return;
   const gallerySnap = galleryActor.snapshot();
   const foldersSnap = foldersActor.snapshot();
-  if (!galleryViewModel(gallerySnap, null).settled || !foldersViewModel(foldersSnap).settled)
-    return;
-  const known = seenActor.snapshot().context.known;
-  const albums = foldersSnap.context.folders
-    .filter((folder) => known[folder.id] === undefined)
-    .map((folder) => ({
-      albumId: folder.id,
-      photoIds: photosInScope(gallerySnap.context.photos, { kind: "album", id: folder.id }).map(
-        (p) => p.id,
-      ),
-    }))
-    .filter((a) => a.photoIds.length > 0);
-  if (albums.length > 0) seen.albumsListed(albums);
+  const settled =
+    galleryViewModel(gallerySnap, null).settled && foldersViewModel(foldersSnap).settled;
+  const { known, starting } = seenSnap.context;
+  const albums: { albumId: string; photoIds: string[] }[] = [];
+  for (const folder of foldersSnap.context.folders) {
+    const hasRecord = known[folder.id] !== undefined;
+    const isStarting = starting.includes(folder.id);
+    if (hasRecord && !isStarting) continue;
+    const photos = photosInScope(gallerySnap.context.photos, { kind: "album", id: folder.id });
+    if (photos.length > 0) albums.push({ albumId: folder.id, photoIds: photos.map((p) => p.id) });
+  }
+  const endsStarts = settled && starting.length > 0;
+  // A settled list with nothing to add still ends the starts.
+  if (albums.length > 0 || endsStarts) seen.albumsListed(albums, { settled });
 }
 
 let opened: string | undefined;

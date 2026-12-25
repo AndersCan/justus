@@ -17,7 +17,9 @@ const h = vi.hoisted(() => ({
   pageFns: [] as (() => void)[],
   page: undefined as unknown,
 }));
-const seenA = fake({ context: { status: "ready", known: {} as Record<string, string[]> } });
+const seenA = fake({
+  context: { status: "ready", known: {} as Record<string, string[]>, starting: [] as string[] },
+});
 const galleryA = fake({
   settled: false,
   context: { photos: [] as { id: string; folderId: string }[] },
@@ -53,13 +55,14 @@ beforeEach(() => {
   h.opened.mockClear();
   h.page = undefined;
   seenA.state.context.known = {};
+  seenA.state.context.starting = [];
   galleryA.state.settled = false;
   galleryA.state.context.photos = [];
   foldersA.state.context.folders = [];
 });
 
 describe("first listing of an album", () => {
-  it("waits for the gallery to settle, then records only unknown albums with photos", () => {
+  it("lists an unknown album at once while the gallery loads, again once settled, and never a finished one", () => {
     foldersA.state.context.folders = [{ id: "f1" }, { id: "f2" }, { id: "f3" }];
     seenA.state.context.known = { f2: ["x"] };
     galleryA.state.context.photos = [
@@ -68,11 +71,19 @@ describe("first listing of an album", () => {
       { id: "y", folderId: "f2" },
     ];
     galleryA.change();
-    expect(h.listed).not.toHaveBeenCalled();
+    expect(h.listed).toHaveBeenCalledTimes(1);
+    expect(h.listed).toHaveBeenLastCalledWith([{ albumId: "f1", photoIds: ["a"] }], {
+      settled: false,
+    });
     galleryA.state.settled = true;
     galleryA.change();
-    expect(h.listed).toHaveBeenCalledTimes(1);
-    expect(h.listed).toHaveBeenCalledWith([{ albumId: "f1", photoIds: ["a"] }]);
+    expect(h.listed).toHaveBeenCalledTimes(2);
+    expect(h.listed).toHaveBeenLastCalledWith([{ albumId: "f1", photoIds: ["a"] }], {
+      settled: true,
+    });
+    for (const [albums] of h.listed.mock.calls) {
+      expect(albums.map((a: { albumId: string }) => a.albumId)).not.toContain("f2");
+    }
   });
 
   it("sends nothing when every unknown album is empty", () => {
