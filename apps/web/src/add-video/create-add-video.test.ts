@@ -670,7 +670,8 @@ test("the videos of a mixed pick of twenty wait for the photos, then go in picke
     "home",
     ids.map((id) => phoneClip(id)),
   );
-  expect([fake.lines(), fake.events]).toEqual([ids.map((id) => `${id} waiting`), []]);
+  const lines = ids.map((id) => (id === "v0" ? "v0 waitingForPhotos" : `${id} waiting`));
+  expect([fake.lines(), fake.events]).toEqual([lines, []]);
   fake.addVideo.cancel("v3");
   actor.send({ type: "PHOTOS_ENDED" });
   await settle();
