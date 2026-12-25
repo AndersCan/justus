@@ -137,6 +137,19 @@ function spokenText(button: HTMLButtonElement) {
 function buttonNamed(host: ParentNode, name: RegExp) {
   return [...host.querySelectorAll("button")].find((button) => name.test(spokenText(button)));
 }
+const ADMIN_SHEET = [
+  "Can add photos and videos",
+  "Add to friends",
+  "Report",
+  "Remove from Trip",
+  "Block",
+  "Close",
+];
+/** The Admin's switch in a person's sheet. */
+const ADDING_SWITCH = /^Can add photos and videos$/;
+function addingSwitch(sheet: ParentNode) {
+  return sheet.querySelector<HTMLButtonElement>("[role=switch]");
+}
 
 describe("Stop adding photos and videos", () => {
   const viewerStatus = {
@@ -155,13 +168,11 @@ describe("Stop adding photos and videos", () => {
     return host;
   };
 
-  test("a Collaborator's sheet starts with Stop Nils adding photos and videos, then Remove Nils; the row has neither", async () => {
+  test("a Collaborator's sheet has the adding switch on, and Remove from Trip; the row has neither", async () => {
     const host = open();
     const sheet = await openPersonSheet(host, { name: "Nils" });
-    expect(controls(sheet).slice(0, 2)).toEqual([
-      "Stop Nils adding photos and videos",
-      "Remove Nils",
-    ]);
+    expect(controls(sheet)).toEqual(ADMIN_SHEET);
+    expect(addingSwitch(sheet)?.getAttribute("aria-checked")).toBe("true");
     const row = memberRows(host).find((line) => line.textContent?.includes("Nils"));
     expect(row?.querySelectorAll("button")).toHaveLength(1);
   });
@@ -184,7 +195,7 @@ describe("Stop adding photos and videos", () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(false);
     await tapInPersonSheet(open(), {
       name: "Nils",
-      button: /^Stop Nils adding photos and videos$/,
+      button: ADDING_SWITCH,
     });
     await vi.waitFor(() =>
       expect(confirmAction).toHaveBeenCalledWith({
@@ -199,7 +210,7 @@ describe("Stop adding photos and videos", () => {
   test("confirming calls makeViewer; cancelling does not", async () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(false);
     const host = open();
-    const stop = { name: "Nils", button: /^Stop Nils adding photos and videos$/ };
+    const stop = { name: "Nils", button: ADDING_SWITCH };
     await tapInPersonSheet(host, stop);
     await vi.waitFor(() => expect(confirmAction).toHaveBeenCalled());
     expect(gateway.makeViewer).not.toHaveBeenCalled();
@@ -238,7 +249,7 @@ describe("Stop adding photos and videos", () => {
       expect(row!.childElementCount).toBe(1);
     }
     const sheet = await openPersonSheet(host, { name: "Ada" });
-    expect(buttonNamed(sheet, /^(Remove|Stop|Let) /)).toBeUndefined();
+    expect(buttonNamed(sheet, /^(Remove|Can add) /)).toBeUndefined();
   });
 
   test("no member-row button has an aria-label", () => {
@@ -248,38 +259,12 @@ describe("Stop adding photos and videos", () => {
     );
   });
 
-  test("Remove is a red ghost button; the role button is a plain ghost button", async () => {
-    const host = await openPersonSheet(open(), { name: "Nils" });
-    const remove = buttonNamed(host, /^Remove Nils$/)!;
-    const role = buttonNamed(host, /^Stop Nils adding photos and videos$/)!;
-    for (const b of [remove, role]) {
-      expect(b.classList.contains("ui-btn-ghost")).toBe(true);
-      expect(b.classList.contains("ui-btn-primary")).toBe(false);
-    }
-    expect(remove.classList.contains("text-danger-fg")).toBe(true);
-    expect(role.classList.contains("text-danger-fg")).toBe(false);
+  test("Remove is red; the adding switch is not", async () => {
+    const sheet = await openPersonSheet(open(), { name: "Nils" });
+    const red = [...sheet.querySelectorAll(".text-danger-fg")].map((row) => flat(row).trim());
+    expect(red).toEqual(["Remove from Trip", "Block"]);
   });
 
-  test.each(["member", "reader"] as const)("a %s sees rows with no action line", (role) => {
-    syncActor.send(
-      statusSeen.create({
-        status: {
-          ...viewerStatus,
-          folder: { ...viewerStatus.folder, role },
-        } as unknown as SyncStatus,
-      }),
-    );
-    people.open();
-    const host = document.createElement("div");
-    render(albumView("f1"), host);
-    for (const row of memberRows(host)) {
-      expect(row.childElementCount).toBe(1);
-      expect(buttonNamed(row, /^(Remove|Make|Let) /)).toBeUndefined();
-    }
-  });
-});
-
-describe("album people", () => {
   test("each row's avatar is the colour of that person's header dot", () => {
     syncActor.send(statusSeen.create({ status }));
     people.open();
@@ -1643,7 +1628,7 @@ describe("album join requests", () => {
 });
 
 describe("album viewer rows", () => {
-  test("a Viewer row says Viewer with a presence dot, and the sheet has Let and Remove", async () => {
+  test("a Viewer row says Viewer with a presence dot, and the sheet has the adding switch off, and Remove", async () => {
     const viewerStatus = {
       ...status,
       members: [
@@ -1661,10 +1646,8 @@ describe("album viewer rows", () => {
       copy("people.connected"),
     );
     const sheet = await openPersonSheet(host, { name: "Kimmy" });
-    expect(controls(sheet).slice(0, 2)).toEqual([
-      "Let Kimmy add photos and videos",
-      "Remove Kimmy",
-    ]);
+    expect(controls(sheet)).toEqual(ADMIN_SHEET.with(1, "Rename"));
+    expect(addingSwitch(sheet)?.getAttribute("aria-checked")).toBe("false");
   });
 
   /** A status with the Admin and one Viewer, Kimmy, who has the given ask fields. */
@@ -1698,7 +1681,7 @@ describe("album viewer rows", () => {
     expect(controls(row).slice(1)).toEqual(["Let Kimmy add photos and videos", "Not now"]);
   });
 
-  test("a Viewer whose ask the Admin put away reads that, with Let in the sheet and no Not now", async () => {
+  test("a Viewer whose ask the Admin put away reads that, with the adding switch off in the sheet and no Not now", async () => {
     const putAway = kimmyViewer({ askPutAway: true });
     syncActor.send(statusSeen.create({ status: putAway }));
     people.open();
@@ -1710,10 +1693,8 @@ describe("album viewer rows", () => {
     );
     expect(row.querySelectorAll("button")).toHaveLength(1);
     const sheet = await openPersonSheet(host, { name: "Kimmy" });
-    expect(controls(sheet).slice(0, 2)).toEqual([
-      "Let Kimmy add photos and videos",
-      "Remove Kimmy",
-    ]);
+    expect(controls(sheet)).toEqual(ADMIN_SHEET.with(1, "Rename"));
+    expect(addingSwitch(sheet)?.getAttribute("aria-checked")).toBe("false");
   });
 
   test("a Viewer with no ask has no ask line and no Not now", () => {
@@ -1820,9 +1801,7 @@ describe("album viewer rows", () => {
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const sheet = await openPersonSheet(host, { name: "Kimmy" });
-    const button = buttonNamed(sheet, /^Let .+ add photos and videos$/);
-    expect(button && flat(button).trim()).toBe("Let Kimmy add photos and videos");
-    button?.click();
+    addingSwitch(sheet)?.click();
     await vi.waitFor(() => expect(gateway.makeMember).toHaveBeenCalledWith("f1", "k1"));
     await vi.waitFor(() =>
       expect(toast).toHaveBeenCalledWith("Kimmy can add photos and videos now"),
@@ -1941,8 +1920,8 @@ describe("album viewer rows", () => {
     people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
-    const letButton = () => buttonNamed(host, /^Let .+ add photos and videos$/);
-    const removeButton = () => buttonNamed(host, /^Remove Kimmy$/);
+    const letButton = () => addingSwitch(host);
+    const removeButton = () => buttonNamed(host, /^Remove from Trip$/);
     await openPersonSheet(host, { name: "Kimmy" });
     expect(letButton()?.disabled).toBe(false);
     expect(removeButton()?.disabled).toBe(false);

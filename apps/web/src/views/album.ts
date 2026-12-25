@@ -51,7 +51,7 @@ import { albumNotice } from "./notices";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { albumFromAlbum } from "../machines/sharing/album-from-album";
 import { albumFromAlbumSheetView, peopleToAsk } from "./album-from-album-sheet";
-import { friendSheetView, rememberFocus } from "./friend-sheet";
+import { type AlbumPart, friendSheetView, rememberFocus, SHEET_ROW } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
 import { addLabel, pickerInput, startAdd } from "./photo-picker";
@@ -625,12 +625,14 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
           : null
       }
     </div>`;
-  const { adding, notNow, remove } = memberControls(vm, p);
+  const controls = memberControls(vm, p);
   // Someone who asked to add photos is answered in the row. The rest is in the person's sheet, or in the row of someone without one.
   const isAsking = p.ask === "asking";
-  const answer = isAsking ? html`${adding} ${notNow}` : nothing;
-  const rowControls = tappable ? answer : html`${adding} ${notNow} ${remove}`;
-  const hasRowControls = adding !== nothing && (isAsking || !tappable);
+  const answer = isAsking ? html`${controls?.adding} ${controls?.notNow}` : nothing;
+  const rowControls = tappable
+    ? answer
+    : html`${controls?.adding} ${controls?.notNow} ${controls?.remove}`;
+  const hasRowControls = controls !== undefined && (isAsking || !tappable);
   const rowControlsLine = hasRowControls
     ? html`<div class="mt-2 flex flex-wrap gap-2 pl-12">${rowControls}</div>`
     : nothing;
@@ -657,24 +659,16 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
 
 type Member = PeopleVm["people"][number];
 
-interface MemberControls {
-  /** Lets them add photos, or stops it. */
-  adding: TemplateResult | typeof nothing;
-  /** Puts their ask to add photos away. */
-  notNow: TemplateResult | typeof nothing;
-  remove: TemplateResult | typeof nothing;
-}
-
-const NO_CONTROLS: MemberControls = { adding: nothing, notNow: nothing, remove: nothing };
 const MEMBER_BUTTON =
   "ui-btn-ghost min-w-0 flex-1 basis-40 justify-start text-left [overflow-wrap:anywhere]";
 
-/** What the Admin can do with one person in the album. Each closes the person's sheet first, so its answer or error shows on the page. */
-function memberControls(page: PeopleVm, person: Member): MemberControls {
+/** What the Admin can do with one person in the album; undefined when nothing. Each closes the person's sheet first, so its answer or error shows on the page. */
+function memberActions(page: PeopleVm, person: Member) {
   const { folder } = page;
   const isHandedTo = person.key.toLowerCase() === folder?.handingOver?.key.toLowerCase();
   const isOther = !person.you && !person.admin && !isHandedTo;
-  if (!page.isAdmin || !folder || !isOther) return NO_CONTROLS;
+  const canChange = page.isAdmin && isOther;
+  if (!folder || !canChange) return undefined;
   const { key, name } = person;
   const folderId = folder.id;
   function letAdd() {
@@ -707,24 +701,73 @@ function memberControls(page: PeopleVm, person: Member): MemberControls {
     removedPeople.set(key, { name, album: folder?.name ?? "", connected: person.connected });
     people.remove(folderId, key);
   }
-  const adding = person.viewer
-    ? html`<button class=${MEMBER_BUTTON} ?disabled=${page.busy} @click=${letAdd}>
-        ${t("album.let_add_photos", { name })}
-      </button>`
-    : html`<button class=${MEMBER_BUTTON} ?disabled=${page.busy} @click=${stopAdding}>
-        ${t("album.make_a_viewer", { name })}
-      </button>`;
+  return { toggleAdding: person.viewer ? letAdd : stopAdding, remove };
+}
+
+/** The Admin's buttons in the row of someone who has no sheet, or who is asking. */
+function memberControls(page: PeopleVm, person: Member) {
+  const actions = memberActions(page, person);
+  if (!actions) return undefined;
+  const { name } = person;
+  const label = person.viewer
+    ? t("album.let_add_photos", { name })
+    : t("album.make_a_viewer", { name });
   return {
-    adding,
+    adding: html`<button
+      class=${MEMBER_BUTTON}
+      ?disabled=${page.busy}
+      @click=${actions.toggleAdding}
+    >
+      ${label}
+    </button>`,
     notNow: notNowButton(page, person),
     remove: html`<button
       class="${MEMBER_BUTTON} text-danger-fg"
       ?disabled=${page.busy}
-      @click=${remove}
+      @click=${actions.remove}
     >
       ${t("album.remove_name", { name })}
     </button>`,
   };
+}
+
+/** What this album adds to the sheet of one of its people. */
+function albumPartOf(page: PeopleVm, person: Member): AlbumPart {
+  const { key: memberKey, color } = person;
+  const album = page.folder?.name ?? "";
+  const actions = memberActions(page, person);
+  if (!actions) {
+    const role = memberLine(person, album) ?? nothing;
+    return { memberKey, color, role, adding: nothing, remove: nothing };
+  }
+  const canAdd = !person.viewer;
+  const track = canAdd ? "bg-accent border-accent" : "bg-surface border-muted";
+  const knob = canAdd ? "translate-x-5 bg-white" : "bg-muted";
+  const checked = canAdd ? "true" : "false";
+  const adding = html`<button
+    class=${SHEET_ROW}
+    type="button"
+    role="switch"
+    aria-checked=${checked}
+    data-person-adding
+    ?disabled=${page.busy}
+    @click=${actions.toggleAdding}
+  >
+    <span>${t("member.role_collaborator")}</span>
+    <span class="h-7 w-12 shrink-0 rounded-full border-2 border-solid p-0.5 ${track}" aria-hidden="true">
+      <span class="block h-5 w-5 rounded-full transition ${knob}"></span>
+    </span>
+  </button>`;
+  const remove = html`<button
+    class="${SHEET_ROW} text-danger-fg"
+    type="button"
+    data-person-remove
+    ?disabled=${page.busy}
+    @click=${actions.remove}
+  >
+    ${t("album.remove_from", { album })}
+  </button>`;
+  return { memberKey, color, role: nothing, adding, remove };
 }
 
 function notNowButton(page: PeopleVm, person: Member) {
@@ -1206,13 +1249,9 @@ function albumBody(
   const inviteLinks = status.folder.invite?.links ?? [];
   const isWaiting = !removed && status.folder.pending;
   const waitingLabel = isWaiting ? roleLabel(status.folder.role, true) : undefined;
-  /** What the Admin can do with the person whose sheet is open, in this album. */
   function albumPart(identity: string) {
     const person = vm.people.find((member) => member.identity === identity);
-    if (!person) return nothing;
-    const { adding, remove } = memberControls(vm, person);
-    if (adding === nothing) return nothing;
-    return html`<div class="mt-3 flex flex-col gap-2">${adding} ${remove}</div>`;
+    return person ? albumPartOf(vm, person) : undefined;
   }
   const mainButton = vm.requests.length > 0 ? "ui-btn-ghost" : "ui-btn-primary";
   return html`<div

@@ -1546,6 +1546,13 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
+  "album.remove_from": {
+    "text": "Remove from {album}",
+    "status": "approved",
+    "where": "Album › People › a person's sheet › button",
+    "who": "The album's Admin, on someone else in the album",
+    "screen": ""
+  },
   "album.remove_2": {
     "text": "Remove",
     "status": "approved",
