@@ -87,6 +87,7 @@ function photoLayers(photo: Photo, isOpen: boolean): TemplateResult {
     () => html`<img
       class="relative h-full w-full object-contain"
       src=${photo.url}
+      decoding="async"
       alt=${alt}
       referrerpolicy="no-referrer"
       draggable="false"

@@ -1,6 +1,8 @@
 import {
+  beforeDrag,
   type DragKind,
   dragKind,
+  glideEasing,
   goesOn,
   type Move,
   pullBehind,
@@ -32,6 +34,8 @@ interface Drag {
   layer: HTMLElement | undefined;
   /** The finger's way that would have brought the picture where the drag found it: none, unless it was still gliding. */
   base: Move;
+  /** The finger's way before it counted as a drag. The picture does not make up for it, or it would hop. */
+  before: Move;
 }
 
 /** The part of the width the picture moves before it goes on without a flick. */
@@ -79,7 +83,7 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
     isPinch = touchEvent.touches.length > 1;
     if (isPinch) return;
     const samples = [sampleOf(touchEvent.touches[0])];
-    const started = { kind: undefined, samples, layer: stage(), base: STILL };
+    const started = { kind: undefined, samples, layer: stage(), base: STILL, before: STILL };
     drag = isLeftAlone(touchEvent) ? undefined : started;
   }
 
@@ -110,6 +114,7 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
     if (running.kind === undefined) {
       running.kind = dragKind(move);
       running.base = baseOf(running.layer);
+      running.before = beforeDrag(move);
     }
     return move;
   }
@@ -140,10 +145,10 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
   }
 
   function offsetOf(running: Drag, move: Move): Move {
-    const { base, layer } = running;
+    const { base, before, layer } = running;
     const isDown = running.kind === "down";
-    const x = isDown ? base.x : base.x + move.x;
-    const y = isDown ? Math.max(0, base.y + move.y) : base.y;
+    const x = isDown ? base.x : base.x + move.x - before.x;
+    const y = isDown ? Math.max(0, base.y + move.y - before.y) : base.y;
     return { x: isResisted(x) ? resisted(x, widthOf(layer)) : x, y };
   }
 
@@ -179,14 +184,15 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
       ended.kind === "sideways" &&
       hasNeighbour(direction) &&
       goesOn({ travel: move.x, speed: speed.x, limit: widthOf(layer) * STEP_PART });
+    if (ended.kind === "none") return;
+    const { x, y } = offsetOf(ended, move);
     if (isStep) {
-      const { x, y } = offsetOf(ended, move);
       step(direction);
       // The neighbour is the open picture now, so it starts from where the finger left it.
-      settle(layer, { x: x + direction * slideWidth(layer), y });
+      settle(layer, { start: { x: x + direction * slideWidth(layer), y }, speed });
       return;
     }
-    settle(layer, undefined);
+    settle(layer, { start: { x, y }, speed });
   }
 
   function touchCancelled(touchEvent: TouchEvent): void {
@@ -236,12 +242,31 @@ function moveTo(stage: HTMLElement | undefined, offset: Move): void {
   stage.closest<HTMLElement>("[data-lightbox]")?.style.setProperty("--drag-away", String(away));
 }
 
-/** Lets the picture move to its place from where it is, or from `start`. The time and the easing are in lightbox.css. */
-function settle(stage: HTMLElement | undefined, start: Move | undefined): void {
-  if (start !== undefined) place(stage, start);
+interface LetGo {
+  start: Move;
+  /** The finger's, in px per ms. */
+  speed: Move;
+}
+
+/** Lets the picture move to its place from where it is, or from where and how fast the finger let go. The time is in lightbox.css. */
+function settle(stage: HTMLElement | undefined, from: LetGo | undefined): void {
+  if (from !== undefined) place(stage, from.start);
   if (stage?.hasAttribute("data-dragged") !== true) return;
   // Reading the box draws the start. Only then may the picture move with a transition, or it jumps.
   stage.getBoundingClientRect();
   stage.removeAttribute("data-dragged");
+  stage.style.setProperty("--glide-easing", easingOf(stage, from));
   moveTo(stage, STILL);
+}
+
+function easingOf(stage: HTMLElement, from: LetGo | undefined): string {
+  const { start, speed } = from ?? { start: STILL, speed: STILL };
+  const isDown = Math.abs(start.y) > Math.abs(start.x);
+  const [way, pace] = isDown ? [start.y, speed.y] : [start.x, speed.x];
+  const seconds = Number.parseFloat(getComputedStyle(stage).transitionDuration);
+  return glideEasing({
+    distance: Math.abs(way),
+    speed: -Math.sign(way) * pace,
+    duration: Number.isNaN(seconds) ? 0 : seconds * 1000,
+  });
 }

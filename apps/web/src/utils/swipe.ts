@@ -44,6 +44,15 @@ export function dragKind(move: Move): DragKind | undefined {
   return move.y > 0 ? "down" : "none";
 }
 
+/** The part of a drag's first move that went by before it counted as one. */
+export function beforeDrag(move: Move): Move {
+  return { x: beforeStart(move.x), y: beforeStart(move.y) };
+}
+
+function beforeStart(way: number): number {
+  return Math.max(-DRAG_START_PX, Math.min(DRAG_START_PX, way));
+}
+
 /** How far the picture follows where there is nothing to go to: less with every px, never the whole `size`. */
 export function resisted(distance: number, size: number): number {
   const pulled = Math.abs(distance) * RESISTANCE;
@@ -67,6 +76,31 @@ export function speedOf(samples: readonly Sample[]): Move {
   const first = samples.find((sample) => last.at - sample.at <= SPEED_WINDOW_MS) ?? last;
   const elapsed = Math.max(1, last.at - first.at);
   return { x: (last.x - first.x) / elapsed, y: (last.y - first.y) / elapsed };
+}
+
+/** A slower glide than this, against its average speed, would feel stuck when the finger lets go. */
+const SLOWEST_START = 1.5;
+
+/** The part of the glide's time in which it leaves the finger's speed, and the part from which it lands. */
+const LEAVE_PART = 0.25;
+const LAND_PART = 0.35;
+
+export interface Glide {
+  /** How far the picture still has to go. */
+  distance: number;
+  /** The finger's speed that way, in px per ms; negative when it moved the other way. */
+  speed: number;
+  /** In ms. */
+  duration: number;
+}
+
+/** A curve that starts at the finger's speed, so letting go is not felt, and slows down to land. */
+export function glideEasing(glide: Glide): string {
+  const { distance, speed, duration } = glide;
+  const start = distance === 0 ? 0 : (speed * duration) / distance;
+  const slope = Math.max(SLOWEST_START, start);
+  const leave = Math.min(LEAVE_PART, 1 / slope);
+  return `cubic-bezier(${leave.toFixed(3)}, ${(leave * slope).toFixed(3)}, ${LAND_PART}, 1)`;
 }
 
 export interface Release {
