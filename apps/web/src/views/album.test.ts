@@ -31,6 +31,8 @@ import {
   removeDetail,
   adminLineText,
 } from "./album";
+// As in the app: the Sharing list keeps the join requests up to date.
+import "./albums";
 import { open } from "../machines/router-machine";
 import { VALID_FOR_MS } from "../machines/sharing/invite-link-machine";
 import { memberColor } from "../utils/palette";
