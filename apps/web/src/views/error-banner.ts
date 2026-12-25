@@ -1,9 +1,11 @@
 import { html, type TemplateResult } from "lit-html";
+import { reconnect } from "../transport";
 import { friendlyError } from "../utils/friendly-error";
 
 import { t } from "../copy/copy";
 /** Error banner shared by the gallery and sync views; shows a retry button
- * when the view is in its recoverable error state (pass a handler then), and
+ * when the view is in its recoverable error state (pass a handler then), which
+ * first brings a stopped connection back, and
  * a reload button when the underlying actor is dead (mantaq `__error`), where
  * retrying is a no-op. */
 export function errorBanner(
@@ -12,6 +14,11 @@ export function errorBanner(
   onReload?: () => void,
 ): TemplateResult | null {
   if (!error) return null;
+  /** Without a connection, asking again alone would only fail again. */
+  function reconnectAndRetry() {
+    reconnect();
+    onRetry?.();
+  }
   return html`<div class="ui-error-banner" role="alert" title=${error}>
     ${friendlyError(error)}
     ${
@@ -23,7 +30,7 @@ export function errorBanner(
     }
     ${
       onRetry
-        ? html`<button class="ui-error-banner-action" @click=${onRetry}>
+        ? html`<button class="ui-error-banner-action" @click=${reconnectAndRetry}>
             ${t("error_banner.retry")}
           </button>`
         : null

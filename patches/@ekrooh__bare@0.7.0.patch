@@ -1,5 +1,5 @@
 diff --git a/dist/runtime.mjs b/dist/runtime.mjs
-index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2feb5bdd46a 100644
+index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..2ce8d9e12ae80956150080a6852c6b38271c7975 100644
 --- a/dist/runtime.mjs
 +++ b/dist/runtime.mjs
 @@ -8,6 +8,10 @@ import path from "bare-path";
@@ -13,7 +13,68 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2fe
  // core/lib/bare-platform.ts
  /** `Platform` for the Bare worklet, which has no Web Crypto global. */
  const barePlatform = {
-@@ -1696,13 +1700,95 @@ function createLoopbackServer(options = {}) {
+@@ -916,10 +920,14 @@ function createLoopbackGate(options) {
+ 			const nonce = liveNonce();
+ 			const byBootstrap = nonce !== null && secretEquals(credential, nonce);
+ 			const bySession = hasCredential(headers);
+-			if (!byBootstrap && !bySession) return {
+-				ok: false,
+-				status: spentBootstrapNonce !== null && secretEquals(credential, spentBootstrapNonce) ? 409 : 401
+-			};
++			if (!byBootstrap && !bySession) {
++				const spent = spentBootstrapNonce !== null && secretEquals(credential, spentBootstrapNonce);
++				return {
++					ok: false,
++					status: spent ? 409 : 401,
++					reason: spent ? "one-time code already used and no session" : "unknown or expired code and no session"
++				};
++			}
+ 			if (byBootstrap) {
+ 				spentBootstrapNonce = nonce;
+ 				bootstrapNonce = null;
+@@ -1172,6 +1180,7 @@ const UPGRADE_REJECTION_LOG_WINDOW_MS = 1e4;
+ * `limit` lines; the first rejection of a later window first reports how
+ * many were suppressed in the one before it. */
+ function createRejectionLogger(log, options = {}) {
++	const label = options.label ?? "upgrade rejected";
+ 	const limit = options.limit ?? UPGRADE_REJECTION_LOG_LIMIT;
+ 	const windowMs = options.windowMs ?? UPGRADE_REJECTION_LOG_WINDOW_MS;
+ 	const now = options.now ?? Date.now;
+@@ -1181,7 +1190,7 @@ function createRejectionLogger(log, options = {}) {
+ 	return (reason) => {
+ 		const t = now();
+ 		if (t - windowStart >= windowMs) {
+-			if (suppressed > 0) log(`[loopback] upgrade rejected: ${suppressed} more rejections suppressed`);
++			if (suppressed > 0) log(`[loopback] ${label}: ${suppressed} more rejections suppressed`);
+ 			windowStart = t;
+ 			logged = 0;
+ 			suppressed = 0;
+@@ -1191,7 +1200,7 @@ function createRejectionLogger(log, options = {}) {
+ 			return;
+ 		}
+ 		logged++;
+-		log(`[loopback] upgrade rejected: ${reason.length > MAX_LOGGED_REASON_CHARS ? `${reason.slice(0, MAX_LOGGED_REASON_CHARS)}…` : reason}`);
++		log(`[loopback] ${label}: ${reason.length > MAX_LOGGED_REASON_CHARS ? `${reason.slice(0, MAX_LOGGED_REASON_CHARS)}…` : reason}`);
+ 	};
+ }
+ /** Files under `assets/` whose name ends in an 8-character content hash before
+@@ -1376,6 +1385,7 @@ function createLoopbackServer(options = {}) {
+ 	const routeHandlers = /* @__PURE__ */ new Map();
+ 	let originPromise = null;
+ 	const logUpgradeRejection = createRejectionLogger((line) => console.error(line));
++	const logLoginRefusal = createRejectionLogger((line) => console.error(line), { label: "login refused" });
+ 	/** `Cross-Origin-Resource-Policy` stops another site embedding a gated
+ 	* response (`<img>`, `<script>`) even if a credential rode along. CORP
+ 	* governs no-cors embedding only, never a CORS `fetch`, so it does not
+@@ -1419,6 +1429,7 @@ function createLoopbackServer(options = {}) {
+ 		collectRequestBody(req, 4096).then((body) => {
+ 			const verdict = gate.login(body, req.headers);
+ 			if (!verdict.ok) {
++				logLoginRefusal(`${verdict.status}, ${verdict.reason}`);
+ 				writeError(res, verdict.status, "Unauthorized");
+ 				return;
+ 			}
+@@ -1696,13 +1707,95 @@ function createLoopbackServer(options = {}) {
  		}
  		serveFile(req, res, resolved, cachePolicyFor(resolved.rel, mount.public), !mount.public);
  	}
@@ -114,7 +175,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2fe
  	function origin() {
  		if (!originPromise) originPromise = new Promise((resolve, reject) => {
  			server.on("error", reject);
-@@ -1715,7 +1801,7 @@ function createLoopbackServer(options = {}) {
+@@ -1715,7 +1808,7 @@ function createLoopbackServer(options = {}) {
  		});
  		return originPromise;
  	}
@@ -123,7 +184,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2fe
  		const reject = (reason, status) => {
  			logUpgradeRejection(reason);
  			if (status === void 0) {
-@@ -1736,7 +1822,7 @@ Referrer-Policy: no-referrer\r
+@@ -1736,7 +1829,7 @@ Referrer-Policy: no-referrer\r
  			return;
  		}
  		slot.accept(req, socket, head, reject);
@@ -132,7 +193,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2fe
  	async function url(path) {
  		return `${await origin()}${path}`;
  	}
-@@ -1746,6 +1832,7 @@ Referrer-Policy: no-referrer\r
+@@ -1746,6 +1839,7 @@ Referrer-Policy: no-referrer\r
  		token: () => gate.token(),
  		pauseBootstrapClock: () => gate.pauseBootstrapClock(),
  		resumeBootstrapClock: () => gate.resumeBootstrapClock(),
@@ -140,7 +201,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2fe
  		async credentials() {
  			const originUrl = await origin();
  			return {
-@@ -1784,6 +1871,7 @@ Referrer-Policy: no-referrer\r
+@@ -1784,6 +1878,7 @@ Referrer-Policy: no-referrer\r
  		},
  		push: (frame) => slot.push(frame),
  		close(cb) {
@@ -148,7 +209,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2fe
  			slot.close();
  			server.close(cb);
  		}
-@@ -2186,7 +2274,12 @@ function createWorkletRuntime(options = {}) {
+@@ -2186,7 +2281,12 @@ function createWorkletRuntime(options = {}) {
  	for (const plugin of options.plugins ?? []) pluginRegistry.register(plugin);
  	const detachConsole = attachConsoleSink(logStore, options.logsMinLevel);
  	const onSuspend = () => server.pauseBootstrapClock?.();
@@ -162,3 +223,35 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2fe
  	const bareEvents = typeof Bare !== "undefined" && typeof Bare?.on === "function" ? Bare : null;
  	bareEvents?.on?.("suspend", onSuspend);
  	bareEvents?.on?.("resume", onResume);
+diff --git a/dist/transports.d.mts b/dist/transports.d.mts
+index 79b0a4ce2071b4e91ad900afb2583dedf3fb341f..fa5f907437f246c8aaa55ba30c8c7808a932c0dc 100644
+--- a/dist/transports.d.mts
++++ b/dist/transports.d.mts
+@@ -52,6 +52,12 @@ interface MessageTransport {
+    * `TRANSPORT_ERROR`. Later sends fail the same way. Optional so existing
+    * custom transports still satisfy the interface. */
+   close?(): void;
++  /** Call from a person's Retry. After a given-up login, or while waiting to
++   * reconnect, tries again now. Does nothing while connected, connecting or
++   * closed. Never call it from a timer: a polling page must not post `/login`
++   * on every tick. Optional so existing custom transports still satisfy the
++   * interface. */
++  reconnect?(): void;
+ }
+ export declare function createWebSocketTransport(urlOrOptions?: string | CreateWebSocketTransportOptions): MessageTransport;
+ /**
+diff --git a/dist/transports.mjs b/dist/transports.mjs
+index 7286ee4e4cae0cfe85f47eb95dff579b487944e8..acc56db17653096c43d282480477f565b0740edb 100644
+--- a/dist/transports.mjs
++++ b/dist/transports.mjs
+@@ -504,6 +504,10 @@ function createWebSocketTransport(urlOrOptions = {}) {
+ 			dropSocket(CLOSED_MESSAGE);
+ 			failQueuedMessages(CLOSED_MESSAGE);
+ 		},
++		reconnect() {
++			if (closed) return;
++			onForeground();
++		},
+ 		subscribe(handler) {
+ 			listeners.add(handler);
+ 			return () => {

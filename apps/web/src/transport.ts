@@ -83,3 +83,11 @@ export function getTransport(): MessageTransport {
 
   return transport;
 }
+
+/**
+ * Tries the connection to the backend again now; does nothing while it works. For a person's Retry
+ * only: after a refused login the transport stops, and sending a request does not start it again.
+ */
+export function reconnect(): void {
+  transport?.reconnect?.();
+}

@@ -11,7 +11,9 @@ import { sharingView } from "./sharing";
 const hoisted = vi.hoisted(() => ({
   gateway: {},
   refreshEverything: vi.fn(async (): Promise<[unknown, unknown]> => [null, true]),
+  reconnect: vi.fn<() => void>(),
 }));
+vi.mock("../transport", () => ({ reconnect: hoisted.reconnect }));
 vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 vi.mock("../machines/refresh-everything", () => ({ refreshEverything: hoisted.refreshEverything }));
 
@@ -48,6 +50,7 @@ let page: HTMLElement;
 
 beforeEach(() => {
   hoisted.refreshEverything.mockClear();
+  hoisted.reconnect.mockClear();
   open("/", { replace: true });
   render(statusRegion(), document.body.appendChild(document.createElement("div")));
   page = document.createElement("div");
@@ -62,6 +65,17 @@ afterEach(async () => {
 });
 
 describe("refreshButton", () => {
+  it("brings a stopped connection back before it reads the lists again", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    render(refreshButton({ disabled: false }), host);
+    await vi.waitFor(() => expect(host.querySelector("button")).not.toBeNull());
+    host.querySelector("button")?.click();
+    await vi.waitFor(() => expect(hoisted.refreshEverything).toHaveBeenCalledTimes(1));
+    expect(hoisted.reconnect).toHaveBeenCalledTimes(1);
+    expect(hoisted.reconnect).toHaveBeenCalledBefore(hoisted.refreshEverything);
+  });
+
   it("renders a button labelled Refresh", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
