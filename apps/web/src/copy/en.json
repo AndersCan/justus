@@ -5958,7 +5958,7 @@
   },
   "video_add.waiting_for_photos": {
     "text": "Waiting for the photos",
-    "status": "draft",
+    "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
