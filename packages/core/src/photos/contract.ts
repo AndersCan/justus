@@ -250,6 +250,7 @@ export const askSummarySchema = s.object({
   ownerName: s.string,
   askedAt: s.number,
   status: s.oneOf("waiting", "declined", "linkOff"),
+  accepted: s.optional(s.oneOf("gettingAlbum", "cannotOpen")),
   why: s.optional(s.oneOf("expired", "turnedOff", "replaced", "albumDeleted", "ended")),
   linkEnd: s.optional(s.number),
   closed: s.optional(s.boolean),
