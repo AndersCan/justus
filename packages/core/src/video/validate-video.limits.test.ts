@@ -13,7 +13,8 @@ const MAX_TRACKS = 85;
 const LENGTH_MS = 2_400_000;
 /** Twice what the checks need: they pass with 96 MB of old space and fail with 64. */
 const HEAP_LIMITS = { maxOldGenerationSizeMb: 192, maxYoungGenerationSizeMb: 16 };
-const MAX_CHECK_MS = 2000;
+/** A full table takes about 2.2 s on a busy runner. Time grows with the table, so a check that reads it again for each row takes minutes. */
+const MAX_CHECK_MS = 6000;
 
 /** Loads the checks from source, times both on the file it is given, and posts the answers. */
 const WORKER_CODE = `

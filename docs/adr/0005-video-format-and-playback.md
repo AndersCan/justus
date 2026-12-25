@@ -38,7 +38,8 @@ video does not allow.
    Switching restarts only that video and is possible until it is added. The choice
    is never remembered. The switch shows only when the source has more detail than
    the default keeps, the device can encode High, and High is smaller than the
-   source and within the limits. High costs everyone who plays the video about twice
+   source and within the limits. When the High copy alone would be over 250 MB, about six
+   minutes, the switch is shown turned off and says why. High costs everyone who plays the video about twice
    the data and storage. We offer it because hard scenes such as water look soft at
    the default, and the others in the album have no other copy.
 4. **One encoder port.** Each host shrinks a video behind the same port: Media3

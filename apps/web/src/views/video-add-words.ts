@@ -63,32 +63,35 @@ export function isLargeCopy(row: RowFacts): boolean {
   return isOnItsWay && row.sizes !== undefined && copyBytes(row.sizes, row) > LARGE_VIDEO_BYTES;
 }
 
-/** From the picked file's size to the copy's, so that nobody takes the copy for a larger file. */
+/** High is weighed only for a video filmed in more than HD, so the default copy of one is HD. */
+function isMoreThanHd(sizes: VideoSizes): boolean {
+  return sizes.high !== undefined || sizes.highTooLarge !== undefined;
+}
+
+/** What copy is being made. Where its quality has no name, its size stands beside the picked file's, so that nobody takes the copy for a larger file. */
 function shrinkingText(sizes: VideoSizes, options: QualityOptions): string {
   const original = videoSize(sizes.original);
   const size = videoSize(copyBytes(sizes, options));
+  if (options.quality === "high") return copy("video_add.making_full_hd", { size });
+  if (isMoreThanHd(sizes)) return copy("video_add.making_hd", { size });
   return size === original
     ? copy("video_add.copying", { size })
     : copy("video_add.shrinking", { original, size });
 }
 
-interface HighSwitchOptions extends QualityOptions {
-  /** The row says already what a large video costs the others. */
-  isLarge?: boolean;
-}
-
 /** What pressing the High quality switch does to the copy, with its sizes and who pays for them once the video is checked. */
-export function highSwitchText(sizes: VideoSizes | undefined, options: HighSwitchOptions): string {
+export function highSwitchText(sizes: VideoSizes | undefined, options: QualityOptions): string {
+  if (sizes?.highTooLarge !== undefined) {
+    return copy("video_add.high_too_large", { high: videoSize(sizes.highTooLarge) });
+  }
   if (sizes?.high === undefined) {
     return options.quality === "high"
       ? copy("video_add.high_on_no_size")
       : copy("video_add.high_off_no_size");
   }
-  const size = videoSize(sizes.default);
-  const high = videoSize(sizes.high);
   const effect =
     options.quality === "high"
-      ? copy("video_add.high_on", { size, high })
-      : copy("video_add.high_off", { size, high });
-  return options.isLarge ? effect : `${effect} ${copy("video_add.high_cost")}`;
+      ? copy("video_add.high_on", { size: videoSize(sizes.default) })
+      : copy("video_add.high_off", { high: videoSize(sizes.high) });
+  return `${effect} ${copy("video_add.high_cost")}`;
 }

@@ -134,13 +134,15 @@ describe("a large video", () => {
     );
   }
 
-  it("says once what it costs the others, while it can still be cancelled", async () => {
-    const large = { original: 3_000_000_000, default: 900_000_000, high: 2_000_000_000 };
+  it("says so, and shows High quality switched off with the reason", async () => {
+    const large = { original: 3_000_000_000, default: 900_000_000, highTooLarge: 2_000_000_000 };
     const actor = start({ check: () => Promise.resolve({ sizes: large }) });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(largeNotes()).toEqual([copy("video_add.large")]);
-    expect(sizeLines().at(-1)).toBe(copy("video_add.high_off", { size: "900 MB", high: "2.0 GB" }));
+    expect(sizeLines().at(-1)).toBe("Full HD is too large for this video, about 2.0 GB.");
+    expect(switches().map((one) => one.hasAttribute("disabled"))).toEqual([true]);
+    expect(answers()).toEqual(["false"]);
     expect(cancelButtonOf(0).disabled).toBe(false);
   });
 
@@ -187,21 +189,21 @@ describe("videos being added", () => {
     const actor = start({ check: () => Promise.resolve({ sizes: small }) });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
-    expect(button("[role=switch]")?.textContent).toContain("about 1.3 MB instead of 0.8 MB");
+    expect(button("[role=switch]")?.textContent).toContain("Turn on for Full HD, about 1.3 MB.");
   });
 
   it("says how large the video is, and what each side of the switch makes of it", async () => {
     start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(sizeLines()).toEqual([
-      "Shrinking from 120 MB to about 24 MB…",
-      "Turn on for a sharper copy: about 60 MB instead of 24 MB. Everyone who plays it downloads it too, using their own data and storage.",
+      "Making an HD copy, about 24 MB…",
+      "Turn on for Full HD, about 60 MB. Everyone who plays it downloads it too, using their own data and storage.",
     ]);
     button("[role=switch]")?.click();
     await settle();
     expect(sizeLines()).toEqual([
-      "Shrinking from 120 MB to about 60 MB…",
-      "Turn off for a smaller copy: about 24 MB instead of 60 MB. Everyone who plays it downloads it too, using their own data and storage.",
+      "Making a Full HD copy, about 60 MB…",
+      "Turn off for HD, about 24 MB. Everyone who plays it downloads it too, using their own data and storage.",
     ]);
   });
 
@@ -213,7 +215,7 @@ describe("videos being added", () => {
       document.getElementById(toggle?.getAttribute(attribute) ?? "")?.textContent;
     expect([textOf("aria-labelledby"), textOf("aria-describedby")]).toEqual([
       "High quality",
-      "Turn on for a sharper copy: about 60 MB instead of 24 MB. Everyone who plays it downloads it too, using their own data and storage.",
+      "Turn on for Full HD, about 60 MB. Everyone who plays it downloads it too, using their own data and storage.",
     ]);
   });
 

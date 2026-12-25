@@ -11,7 +11,7 @@ import { probeFile } from "./probe-file.ts";
 test.use(seenApp);
 
 /** While a copy is made; the sizes depend on the clip. */
-const SHRINKING = /Shrinking from .+ to about/;
+const SHRINKING = /Making an? .*copy.*, about /;
 const ENCODING = { timeout: 120_000 };
 const STARTING = { timeout: 30_000 };
 const PLAY_VIDEO = readFileSync(

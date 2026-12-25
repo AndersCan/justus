@@ -42,7 +42,7 @@ function videoRow(row: VideoRow, options: RowOptions) {
     hasFailed,
     ...(isRunning ? { progress: { value: row.percent, max: 100 } } : {}),
     action: row.canCancel ? cancelButton(row, addVideo) : nothing,
-    more: [largeNote(row), row.canChooseHigh ? highSwitch(row, addVideo) : nothing],
+    more: [largeNote(row), showsHigh(row) ? highSwitch(row, addVideo) : nothing],
     dismiss: hasFailed || isCloser ? () => options.close(row) : undefined,
     retry: row.canRetry
       ? {
@@ -97,25 +97,34 @@ function largeNote(row: VideoRow) {
   return html`<p class="mt-3 text-sm text-balance" data-large-video>${t("video_add.large")}</p>`;
 }
 
+/** High is shown, but cannot be turned on, where only its size rules it out. */
+function showsHigh(row: VideoRow): boolean {
+  return row.canChooseHigh || row.sizes?.highTooLarge !== undefined;
+}
+
 function highSwitch(row: VideoRow, addVideo: AddVideo) {
   const { id, sizes, quality } = row;
   const isHigh = quality === "high";
-  const effect = highSwitchText(sizes, { quality, isLarge: isLargeCopy(row) });
+  const isOff = !row.canChooseHigh;
+  // Only the name and "Off" fade when it cannot be turned on: the reason has to stay readable.
+  const tone = isOff ? "text-muted opacity-60" : "";
+  const card = isHigh ? "ui-radio-card-checked" : "ui-radio-card";
+  const state = isHigh ? copy("app_lock.on") : copy("app_lock.off");
+  const effect = highSwitchText(sizes, { quality });
   return html`<button
     type="button"
     role="switch"
     aria-checked=${isHigh ? "true" : "false"}
     aria-labelledby="video-high-${id}"
     aria-describedby="video-high-size-${id}"
-    class="mt-3 flex min-h-11 w-full items-center justify-between gap-4 text-left ${
-      isHigh ? "ui-radio-card-checked" : "ui-radio-card"
-    }"
+    ?disabled=${isOff}
+    class="mt-3 flex min-h-11 w-full items-center justify-between gap-4 text-left disabled:opacity-100 ${card}"
     @click=${() => addVideo.chooseQuality({ id, quality: isHigh ? "default" : "high" })}
   >
     <span>
-      <span id="video-high-${id}" class="block text-sm font-medium">${t("video_add.high")}</span>
+      <span id="video-high-${id}" class="block text-sm font-medium ${tone}">${t("video_add.high")}</span>
       <span id="video-high-size-${id}" class="block text-sm text-balance text-muted">${effect}</span>
     </span>
-    <span aria-hidden="true">${isHigh ? copy("app_lock.on") : copy("app_lock.off")}</span>
+    <span class=${tone} aria-hidden="true">${state}</span>
   </button>`;
 }

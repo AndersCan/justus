@@ -1,6 +1,7 @@
 import {
   checkBeforeWork,
   type EncodeTarget,
+  LARGE_VIDEO_BYTES,
   offerProfiles,
   type PickedVideo,
   planClip,
@@ -37,6 +38,12 @@ export function offerSizes(picked: PickedVideo): { sizes: VideoSizes } | { reaso
     return { sizes };
   }
   return { sizes: { ...sizes, high: Math.min(estimates.high, original) } };
+}
+
+/** High is no choice for a video that would be large in it: that doubles what everyone who plays it downloads. */
+export function withoutLargeHigh(sizes: VideoSizes): VideoSizes {
+  const { high, ...others } = sizes;
+  return high !== undefined && high > LARGE_VIDEO_BYTES ? { ...others, highTooLarge: high } : sizes;
 }
 
 interface JobOptions {

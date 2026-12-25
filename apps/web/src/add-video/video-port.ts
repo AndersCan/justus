@@ -29,7 +29,7 @@ import type {
 import { ENCODER_REASONS } from "./failure-reasons";
 import type { MarkedVideo } from "./kill-marker";
 import type { VideoHost } from "./video-host";
-import { offerSizes, planVideo, toShrinkArgs } from "./video-plan";
+import { offerSizes, planVideo, toShrinkArgs, withoutLargeHigh } from "./video-plan";
 
 /** How long a cleanup waits for a cancelled job to stop before the next video starts anyway. */
 export const CLEAN_UP_LIMIT_MS = 15_000;
@@ -154,11 +154,11 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       const isHighCopied =
         sizes.high !== undefined && (await canCopy(host, { picked, quality: "high" }));
       return {
-        sizes: {
+        sizes: withoutLargeHigh({
           ...sizes,
           ...(isCopied ? { default: sizes.original } : {}),
           ...(isHighCopied ? { high: sizes.original } : {}),
-        },
+        }),
       };
     },
     shrink(request) {

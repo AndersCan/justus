@@ -61,7 +61,14 @@ export type VideoQuality = "default" | "high";
  * The bytes of the picked file, and the expected bytes of the copy per quality, never more than the
  * picked file has. `high` is absent when High is not offered.
  */
-export type VideoSizes = { original: number; default: number; high?: number };
+export type VideoSizes = {
+  original: number;
+  default: number;
+  /** Set when High can be chosen. */
+  high?: number;
+  /** Set instead of `high` when only its size rules High out. */
+  highTooLarge?: number;
+};
 
 export type AddVideoContext = {
   /** True while photos are being added: no waiting video starts, and one that already runs goes on. */
