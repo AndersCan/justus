@@ -785,9 +785,9 @@ describe("album join requests", () => {
   });
 
   test("a link card has one primary button and Decline looks like the second Accept", async () => {
-    const host = await show([ask("nils", true, "a b c"), ask("ola", true, "d e f")]);
+    const host = await show([ask("nils", true, "a b c")]);
     const rows = [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"]')];
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(1);
     for (const row of rows) {
       expect(row.querySelectorAll(".ui-btn-primary")).toHaveLength(1);
       const by = (text: string) =>
@@ -954,6 +954,12 @@ describe("album join requests", () => {
     button(host, "Accept, can only look")!.click();
     await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
     expect(acceptedSection(host)!.textContent).toContain("Dad is in");
+  });
+
+  test("while two people ask, no Accept is coloured, by link or in an album from before links", async () => {
+    const byLink = await show([ask("nils", true), ask("ola", true)]);
+    const mixed = await show([ask("nils", false), ask("ola", true)]);
+    expect([coloured(byLink), coloured(mixed)]).toEqual([[], []]);
   });
 
   test("while another request waits, its Accept is the only coloured button", async () => {

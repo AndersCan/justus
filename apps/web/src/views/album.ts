@@ -573,7 +573,17 @@ function checkSentence(r: PeopleVm["requests"][number]) {
   return html`<p class="mt-1 text-xs text-muted">${sentence}</p>`;
 }
 
-function requestRow(r: PeopleVm["requests"][number], busy = false, failure: string | null = null) {
+/** With several people asking every card is equal, so no Accept is coloured: a page has one main button at most. */
+function acceptClass(askers: number) {
+  return askers === 1 ? "ui-btn-primary" : "ui-btn-ghost";
+}
+
+function requestRow(
+  r: PeopleVm["requests"][number],
+  busy = false,
+  failure: string | null = null,
+  askers = 1,
+) {
   const accept = (role: "reader" | "member") => () =>
     requests.respond(r.folderId, r.requesterKey, true, role, r.requesterIdentity);
   return html`<li class="ui-request-card" data-motion-key=${requestKey(r)}>
@@ -586,7 +596,7 @@ function requestRow(r: PeopleVm["requests"][number], busy = false, failure: stri
               busy,
               label: copy("album.accept_as_viewer"),
               onClick: accept("reader"),
-              buttonClass: "ui-btn-primary w-full",
+              buttonClass: `${acceptClass(askers)} w-full`,
             })}
             ${inviteAccept({
               busy,
@@ -610,7 +620,7 @@ function requestRow(r: PeopleVm["requests"][number], busy = false, failure: stri
             >
               ${t("album.decline")}
             </button>
-            <button class="ui-btn-primary flex-1" ?disabled=${busy} @click=${accept("member")}>
+            <button class="${acceptClass(askers)} flex-1" ?disabled=${busy} @click=${accept("member")}>
               ${t("album.accept")}
             </button>
           </div>`
@@ -690,6 +700,7 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
             reqVm.failedAnswer.requesterKey === r.requesterKey
             ? reqVm.error
             : null,
+          vm.requests.length,
         ),
       )}
     </ul>
