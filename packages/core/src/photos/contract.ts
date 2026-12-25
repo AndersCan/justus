@@ -328,6 +328,7 @@ export const photoChangedSchema = s.object({
     "deleted",
     "dropped",
     "blocks",
+    "pictures",
   ),
   folderId: s.optional(s.string),
   memberKey: s.optional(s.string),

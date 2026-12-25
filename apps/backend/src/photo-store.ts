@@ -1182,7 +1182,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         send: (message) => {
           network.sendPicture(message.conn, message.picture);
         },
-        onChanged: () => deps.onChanged({ cause: "presence" }),
+        onChanged: () => deps.onChanged({ cause: "pictures" }),
       })
     : undefined;
   let picturesReady = false;
