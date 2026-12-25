@@ -73,7 +73,6 @@ describe("which files to fetch", () => {
   });
 });
 
-
 type Answer = "missing" | "timedOut" | "breaks" | { size: number; notWhole?: true };
 
 /** Phones as one drive that answers by path, and a record of what was asked. */
