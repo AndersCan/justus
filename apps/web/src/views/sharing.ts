@@ -68,21 +68,26 @@ function waitingSection(options: WaitingSection) {
   if (requests.length === 0 && view.offers.length === 0) return nothing;
   const albums = [...view.folders, ...view.archived];
   const oldestFirst = requests.toSorted((a, b) => a.requestedAt - b.requestedAt);
-  return html`<section data-motion-key="section:waiting">
+  return html`<section data-motion-key="section:waiting" aria-labelledby="waiting-for-you">
     <h2 class="ui-label mb-2" id="waiting-for-you">${t("sharing.waiting_for_you")}</h2>
-    <ul class="space-y-3" aria-labelledby="waiting-for-you">
+    <ul class="space-y-3">
       ${repeat(view.offers, offerKey, offerRow)}
       ${repeat(oldestFirst, requestKey, (request) => requestItem(request, { albums }))}
     </ul>
   </section>`;
 }
 
+/** Requests with news or still waiting. One whose dead link you were told about and closed is done. */
+function openAsks(asks: readonly AskSummary[]) {
+  return asks.filter((ask) => ask.status !== "linkOff" || !ask.closed);
+}
+
 /** Every album you asked to join that is not yours yet, answered or not. */
 function askedSection(asks: readonly AskSummary[]) {
   if (asks.length === 0) return nothing;
-  return html`<section data-motion-key="section:asked">
+  return html`<section data-motion-key="section:asked" aria-labelledby="asked-to-join">
     <h2 class="ui-label mb-2" id="asked-to-join">${t("albums.waiting_to_join")}</h2>
-    <ul class="space-y-3" aria-labelledby="asked-to-join">
+    <ul class="space-y-3">
       ${repeat(asks, (ask) => ask.code, askRow)}
     </ul>
   </section>`;
@@ -98,15 +103,16 @@ function albumsError(view: FoldersView) {
 
 function sharingSections(options: WaitingSection) {
   const { requests, view } = options;
+  const asks = openAsks(view.asks);
   const keys = [
     ...view.offers.map((offer) => "invite:" + offerKey(offer)),
     ...requests.map((request) => "request:" + requestKey(request)),
-    ...view.asks.map((ask) => "ask:" + ask.code),
+    ...asks.map((ask) => "ask:" + ask.code),
   ];
   const isLoading = view.state === "albumsNotLoaded" || view.state === "loadingAlbums";
   const settle = isLoading ? "loading" : "sharing";
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
-    ${albumsError(view)} ${waitingSection(options)} ${askedSection(view.asks)}
+    ${albumsError(view)} ${waitingSection(options)} ${askedSection(asks)}
     <section data-motion-key="section:join">
       <h2 class="ui-label mb-2">${t("sharing.join_an_album")}</h2>
       <div class="ui-card p-4">${joinBox()}</div>

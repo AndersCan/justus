@@ -118,7 +118,7 @@ async function endAnyJoin() {
 }
 
 const rows = (host: HTMLElement) => [
-  ...host.querySelectorAll<HTMLLIElement>("ul[aria-labelledby='waiting-for-you'] > li"),
+  ...host.querySelectorAll<HTMLLIElement>("section[aria-labelledby='waiting-for-you'] > ul > li"),
 ];
 
 /** What Albums says about albums you no longer see in its grid: left, deleted and archived ones. */
@@ -315,13 +315,22 @@ describe("joining on Sharing", () => {
     const host = document.createElement("div");
     render(sharingView(), host);
     await load(["a"]);
-    const asked = () => host.querySelector("ul[aria-labelledby='asked-to-join']");
+    function asked() {
+      return host.querySelector("section[aria-labelledby='asked-to-join']");
+    }
     expect(asked()).toBeNull();
     await load(["a"], [ask("waiting"), { ...ask("declined"), code: "c2" }]);
     expect(asked()?.querySelectorAll("li")).toHaveLength(2);
     expect(asked()?.textContent).toContain("Waiting for Anna to accept");
     const input = host.querySelector("input[aria-label='Invite link']")!;
     expect(asked()?.compareDocumentPosition(input)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  test("a dead ask the person closed is not listed on Sharing", async () => {
+    const host = document.createElement("div");
+    render(sharingView(), host);
+    await load(["a"], [ask("linkOff", true)]);
+    expect(host.querySelector("section[aria-labelledby='asked-to-join']")).toBeNull();
   });
 
   const submit = (host: HTMLElement, text: string) => {
