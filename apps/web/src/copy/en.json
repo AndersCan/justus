@@ -372,49 +372,49 @@
   },
   "avatar_crop.title": {
     "text": "Move and zoom",
-    "status": "draft",
+    "status": "approved",
     "where": "Profile picture › crop sheet › title",
     "who": "People setting a profile picture",
     "screen": ""
   },
   "avatar_crop.area_label": {
     "text": "Your photo. Arrow keys move it, plus and minus zoom.",
-    "status": "draft",
+    "status": "approved",
     "where": "Profile picture › crop sheet › photo area label",
     "who": "People setting a profile picture with a keyboard or a screen reader",
     "screen": ""
   },
   "avatar_crop.zoom_label": {
     "text": "Zoom",
-    "status": "draft",
+    "status": "approved",
     "where": "Profile picture › crop sheet › slider",
     "who": "People setting a profile picture",
     "screen": ""
   },
   "avatar_crop.cannot_read": {
     "text": "Couldn't open the photo. Pick another one.",
-    "status": "draft",
+    "status": "approved",
     "where": "Profile picture › crop sheet › text",
     "who": "People setting a profile picture",
     "screen": ""
   },
   "avatar_crop.cancel": {
     "text": "Cancel",
-    "status": "draft",
+    "status": "approved",
     "where": "Profile picture › crop sheet › button",
     "who": "People setting a profile picture",
     "screen": ""
   },
   "avatar_crop.save": {
     "text": "Save",
-    "status": "draft",
+    "status": "approved",
     "where": "Profile picture › crop sheet › button",
     "who": "People setting a profile picture",
     "screen": ""
   },
   "avatar_crop.saving": {
     "text": "Saving…",
-    "status": "draft",
+    "status": "approved",
     "where": "Profile picture › crop sheet › button",
     "who": "People setting a profile picture",
     "screen": ""
@@ -4880,7 +4880,7 @@
   },
   "settings.couldn_t_remove_the_picture": {
     "text": "Couldn't remove the picture. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › toast",
     "who": "Everyone who opens Settings",
     "screen": ""
@@ -4921,8 +4921,8 @@
     "screen": "settings"
   },
   "settings.your_name_is_shown_to": {
-    "text": "Your name and picture show to your friends and the people in your albums. Your name also shows when you ask to join.",
-    "status": "draft",
+    "text": "People in your albums see your name and picture. Friends see your picture too. The Admin sees your name when you ask to join.",
+    "status": "approved",
     "where": "Settings › text",
     "who": "Everyone who opens Settings",
     "screen": "settings"
