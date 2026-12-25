@@ -6055,7 +6055,7 @@
     "screen": ""
   },
   "video_add.large": {
-    "text": "This is a large video. Everyone who plays it downloads it too, using their own data and storage, and needs the newest Justus.",
+    "text": "This is a large video. Everyone who plays it uses their own data and storage, and may need to update Justus first.",
     "status": "draft",
     "where": "Photos › videos being added › text",
     "who": "People who add a video over 250 MB, while it is being made smaller",
