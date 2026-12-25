@@ -94,7 +94,14 @@ describe("picture store", () => {
 
   test("an identity that is not 64 lowercase hex characters is refused", () => {
     const store = open();
-    const bad = ["../x", "../../" + ADA, "A".repeat(64), "a".repeat(63), `${ADA}/..`, "g".repeat(64)];
+    const bad = [
+      "../x",
+      "../../" + ADA,
+      "A".repeat(64),
+      "a".repeat(63),
+      `${ADA}/..`,
+      "g".repeat(64),
+    ];
     for (const identity of bad) {
       const [error] = store.set({ identity, bytes: JPEG_1 });
       expect(error?.code).toBe(PICTURE_BAD_IDENTITY);
@@ -115,7 +122,12 @@ describe("picture store", () => {
   test("an unreadable file reads as no picture", () => {
     const store = open();
     store.set({ identity: ADA, bytes: JPEG_1 });
-    const broken = { ...files, readFileSync: () => { throw new Error("EIO"); } };
+    const broken = {
+      ...files,
+      readFileSync: () => {
+        throw new Error("EIO");
+      },
+    };
     const unreadable = createPictureStore({ dir, files: broken, paths: path });
     expect(unreadable.of(ADA)).toBeUndefined();
     expect(unreadable.own()).toBeUndefined();
