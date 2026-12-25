@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.3.0
+
+<sub>2026-12-25</sub>
+
+- _(minor)_
+  [user]: Photos and videos follow your finger as you swipe.
+  Photos and videos now follow your finger as you swipe, with the next one already beside them. Drag down to close. Who has a photo, when it was taken and its size are behind the new Details button, and one tap hides everything around a video too.
+- _(minor)_
+  [user]: One Add button picks photos and videos together.
+  One button now picks photos and videos together, and one list shows how far they are.
+
+  `media.pickMedia` replaces `media.pickMany` and the picker of `media.pickVideos`. Videos shared from another app are taken out of the inbox with `media.takeSharedVideos`. One pick holds 50 photos and videos together; the limit of 10 videos is gone.
+
+- _(minor)_
+  [user]: Friends and people in your albums can now see your profile picture. Pick it again: the old one isn't used.
+  Your profile picture now shows to your friends and the people in your albums, and you can move and zoom it to fit. Pick it again after this update. The old one isn't used.
+
+  Pictures go straight between two proven phones on an optional `justus/picture` channel. Nothing is written to an album drive, so the peer protocol stays 7 and a phone on 1.1.0 keeps syncing.
+
+- _(minor)_ Tap a person in an album to see the name they joined with, if they use another one now.
+- _(patch)_
+  Tapping the line that says who has a video now always opens the list. It did nothing when you had hidden the buttons on a photo before it.
+- _(patch)_
+  Fewer words where you add photos and videos, look at their details and invite people. On an album's People page, sending the invite link is now the main button.
+
+  An album with nobody else in it says "Only you" instead of "1 person", and the details of a photo only you have are one line without a list.
+
+- _(patch)_
+  Download in Live logs now opens the share sheet on a phone and gives every log line Justus kept, not only the newest. Clear removes all of them. Nothing leaves your phone until you send it.
+
+  The worklet writes one text file from all log files, and the phone's share sheet takes it from there.
+
+- _(patch)_ The add button just says "Add" and shares a line with the sort.
+- _(patch)_
+  Retry connects again when Justus could not load your photos.
+
+  After a refused login the transport stopped for good and Retry only sent the request again. Retry and Refresh now start the connection first, and a page that started without one loads again once it is back. The backend logs why it refused a login.
+
+- _(patch)_
+  Photos opens on Albums. Open an album to add to it, with the way back at the top. Your photos start higher on the screen.
+
 ## 0.2.0
 
 <sub>2026-12-24</sub>

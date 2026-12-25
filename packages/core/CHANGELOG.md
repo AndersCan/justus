@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0
+
+<sub>2026-12-25</sub>
+
+- _(minor)_
+  [user]: One Add button picks photos and videos together.
+  One button now picks photos and videos together, and one list shows how far they are.
+
+  `media.pickMedia` replaces `media.pickMany` and the picker of `media.pickVideos`. Videos shared from another app are taken out of the inbox with `media.takeSharedVideos`. One pick holds 50 photos and videos together; the limit of 10 videos is gone.
+
+- _(minor)_
+  [user]: Friends and people in your albums can now see your profile picture. Pick it again: the old one isn't used.
+  Your profile picture now shows to your friends and the people in your albums, and you can move and zoom it to fit. Pick it again after this update. The old one isn't used.
+
+  Pictures go straight between two proven phones on an optional `justus/picture` channel. Nothing is written to an album drive, so the peer protocol stays 7 and a phone on 1.1.0 keeps syncing.
+
+- _(minor)_ Tap a person in an album to see the name they joined with, if they use another one now.
+- _(patch)_
+  `media.pickMedia` opens one system picker with photos and videos on Android and iOS, and answers both kinds in picked order. The page does not call it yet.
+- _(patch)_
+  Download in Live logs now opens the share sheet on a phone and gives every log line Justus kept, not only the newest. Clear removes all of them. Nothing leaves your phone until you send it.
+
+  The worklet writes one text file from all log files, and the phone's share sheet takes it from there.
+
 ## 0.1.0
 
 <sub>2026-12-24</sub>

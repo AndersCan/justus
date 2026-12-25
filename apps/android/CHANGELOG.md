@@ -1,5 +1,93 @@
 # Changelog
 
+## 1.2.0
+
+<sub>2026-12-25</sub>
+
+- _(minor)_
+  [user]: Photos and videos follow your finger as you swipe.
+  Photos and videos now follow your finger as you swipe, with the next one already beside them. Drag down to close. Who has a photo, when it was taken and its size are behind the new Details button, and one tap hides everything around a video too.
+- _(minor)_
+  [user]: One Add button picks photos and videos together.
+  One button now picks photos and videos together, and one list shows how far they are.
+
+  `media.pickMedia` replaces `media.pickMany` and the picker of `media.pickVideos`. Videos shared from another app are taken out of the inbox with `media.takeSharedVideos`. One pick holds 50 photos and videos together; the limit of 10 videos is gone.
+
+- _(minor)_
+  [user]: Friends and people in your albums can now see your profile picture. Pick it again: the old one isn't used.
+  Your profile picture now shows to your friends and the people in your albums, and you can move and zoom it to fit. Pick it again after this update. The old one isn't used.
+
+  Pictures go straight between two proven phones on an optional `justus/picture` channel. Nothing is written to an album drive, so the peer protocol stays 7 and a phone on 1.1.0 keeps syncing.
+
+- _(minor)_
+  Photos now lists archived albums under Albums, below the grid, with Restore. A new album opens the phone's photo picker once its page is open, and not when naming it failed.
+- _(minor)_
+  [user]: For Admins: Invite people has everything about invite links in one place.
+  Everything about inviting is in one place: tap Invite people to send, copy or show a link, and to turn links off.
+- _(minor)_
+  Tap a person in an album to let them add photos and videos, check who they are, add them to friends, or remove them. Everything about one person is now in one place.
+- _(minor)_
+  [user]: An album is one page now: its photos, with the people a tap away.
+  An album is one page now: its photos, with the people a tap away on top. Renaming, archiving, leaving and deleting an album are in the menu on that page.
+- _(minor)_
+  [user]: Sharing shows who asks to join your albums. All your albums are under Photos.
+  Sharing now shows only what waits: who asks to join your albums, invites from friends, and the albums you asked to join. Your albums, making a new one and the archived ones are all under Photos.
+- _(minor)_ Tap a person in an album to see the name they joined with, if they use another one now.
+- _(patch)_ An album's photo page is tidier: inviting people is in one place, behind People.
+- _(patch)_
+  Tapping the line that says who has a video now always opens the list. It did nothing when you had hidden the buttons on a photo before it.
+- _(patch)_
+  Justus no longer closes by itself after a long scroll past photos that had not arrived yet.
+
+  A photo load that the page left while the photo was still being fetched kept its file open for good. Once the process may open no more files, the next photo's read error reached a response without an error listener and ended the process.
+
+- _(patch)_
+  When Justus closes by itself, Live logs in Settings now shows where in the app it went wrong. Nothing leaves your phone.
+
+  An error nothing catches writes one line to the log file before the process ends: its kind, name, code and places in the code, never its message.
+
+- _(patch)_
+  When Justus closed by itself, Live logs in Settings keeps showing where it went wrong, also after a long time of normal use.
+
+  The last error that ended the app is kept apart from the 1000 newest lines, and a lookup names each peer once.
+
+- _(patch)_ Pull down on Photos or Sharing to refresh. The Refresh button is gone from phones.
+- _(patch)_
+  Justus no longer runs out of memory when it opens after long use.
+
+  At start the old log files are read one at a time, and only the newest 1000 lines stay in memory.
+
+- _(patch)_
+  Fewer words where you add photos and videos, look at their details and invite people. On an album's People page, sending the invite link is now the main button.
+
+  An album with nobody else in it says "Only you" instead of "1 person", and the details of a photo only you have are one line without a list.
+
+- _(patch)_
+  [user]: Fixed faults that could make Justus close by itself.
+  Justus no longer closes by itself when a connection to another phone ends at the wrong moment.
+
+  Bare reports a rejection as uncaught although it has a handler when a connection closes in the same turn (#1629). A rejection is now logged and the app goes on; an uncaught exception still ends it.
+
+- _(patch)_
+  Download in Live logs now opens the share sheet on a phone and gives every log line Justus kept, not only the newest. Clear removes all of them. Nothing leaves your phone until you send it.
+
+  The worklet writes one text file from all log files, and the phone's share sheet takes it from there.
+
+- _(patch)_ The add button just says "Add" and shares a line with the sort.
+- _(patch)_ The app's text now uses a new font, Figtree, shipped inside the app.
+- _(patch)_
+  Retry connects again when Justus could not load your photos.
+
+  After a refused login the transport stopped for good and Retry only sent the request again. Retry and Refresh now start the connection first, and a page that started without one loads again once it is back. The backend logs why it refused a login.
+
+- _(patch)_
+  Photos opens on Albums. Open an album to add to it, with the way back at the top. Your photos start higher on the screen.
+- _(patch)_ When somebody in your album changes their name, you now see the new name.
+- _(patch)_ The main button has the same colour on every screen.
+- _(patch)_
+  The photo details no longer say "Only on your phone" while someone else has a copy, and a page that is not found now has a button back to your photos.
+- _(patch)_ Block, Delete album and Leave album stand apart from the everyday choices, so they are harder to hit by mistake.
+
 ## 1.1.0
 
 <sub>2026-12-24</sub>
