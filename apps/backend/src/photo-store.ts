@@ -10053,6 +10053,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Waits until the album's Admin, as its drives name them now, is the one on record. */
+  async function catchUpWithAdmin(runtime: FolderRuntime): Promise<void> {
+    while (!closed && advancing.has(runtime.record.id)) await sleep(50);
+    if (!closed) await advanceAdmin(runtime).catch(answerErr("advance"));
+  }
+
   /** Another phone is the Admin now: its drive holds the lists this phone reads. */
   async function followHop(
     rt: FolderRuntime,
@@ -10967,8 +10973,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     // The sender may be the new Admin this phone has not followed yet (a Viewer reads the handover late); the offer is resent only a few times.
     for (const r of held) {
-      while (!closed && advancing.has(r.record.id)) await sleep(50);
-      if (!closed) await advanceAdmin(r).catch(answerErr("advance"));
+      await catchUpWithAdmin(r);
     }
     // The drive with the album's lists says who the Admin is: a saved record may still name an earlier one.
     const admins = await Promise.all(held.map((album) => adminOf(album)));
@@ -12499,6 +12504,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      // An earlier version's Admin was handing the album to this phone: it may be this phone's by now, and leaving would leave it without an Admin.
+      if (rt.record.takingOver) await catchUpWithAdmin(rt);
       if (rt.record.role === "creator") {
         return err(
           PhotoError.ADMIN_CANNOT_LEAVE,
