@@ -21,6 +21,7 @@ final class BareRuntime {
   private let cacheURL: URL
   private let videosURL: URL
   private var videoHost: VideoHost?
+  private var sessionKeeper: SessionKeeper?
 
   // Debug builds get a much longer handoff window so slow cold simulator boots
   // (worklet bundle + worklet boot) don't make the WebView give up before
@@ -127,7 +128,11 @@ final class BareRuntime {
     ) { [weak self] _ in self?.worklet?.suspend(linger: 0) }
     center.addObserver(
       forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
-    ) { [weak self] _ in self?.worklet?.resume() }
+    ) { [weak self] _ in
+      self?.worklet?.resume()
+      // The page's connection tries again by itself, and needs its cookie for that.
+      MainActor.assumeIsolated { self?.sessionKeeper?.check {} }
+    }
   }
 
   /// Attaches the web layer once the WKWebView exists. The coordinator handles
@@ -215,6 +220,14 @@ final class BareRuntime {
       if let originURL = URL(string: origin) {
         navigationDelegate?.allowedHost = originURL.host
         navigationDelegate?.allowedPort = originURL.port
+        if let port = originURL.port {
+          let cookies = webView.configuration.websiteDataStore.httpCookieStore
+          let keeper = SessionKeeper(store: cookies, port: port)
+          sessionKeeper = keeper
+          navigationDelegate?.beforePageLoad = { load in
+            MainActor.assumeIsolated { keeper.check(done: load) }
+          }
+        }
       }
       navigationDelegate?.onPageLoad = { [weak self] in
         MainActor.assumeIsolated { self?.videoHost?.pageRestarted() }
@@ -285,6 +298,8 @@ final class BareNavigationDelegate: NSObject, WKNavigationDelegate {
   var allowedPort: Int?
   /// Called for the first page and each time it loads again, once the old one is gone.
   var onPageLoad: (() -> Void)?
+  /// Runs before the page loads, also when WebKit loads it again by itself; the page waits for the call back.
+  var beforePageLoad: ((@escaping @MainActor () -> Void) -> Void)?
 
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
     onPageLoad?()
@@ -305,7 +320,11 @@ final class BareNavigationDelegate: NSObject, WKNavigationDelegate {
     )
     switch result {
     case .allow:
-      decisionHandler(.allow)
+      guard let beforePageLoad, navigationAction.targetFrame?.isMainFrame == true else {
+        decisionHandler(.allow)
+        return
+      }
+      beforePageLoad { decisionHandler(.allow) }
     case .cancel:
       decisionHandler(.cancel)
     case .openOutside:

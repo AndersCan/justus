@@ -1,0 +1,44 @@
+import BareHost
+import WebKit
+
+/// Keeps the page logged in. WebKit holds the session cookie only in its network process, and
+/// iOS may end that process. The page has already used its one-time login code by then, so
+/// without the cookie the backend refuses it until the app is restarted.
+///
+/// The copy stays in memory: the cookie is worth nothing once the worklet is gone.
+/// WORKAROUND(ekrooh#577): the shared iOS host does not keep the session itself.
+@MainActor
+final class SessionKeeper: NSObject, WKHTTPCookieStoreObserver {
+  private let store: WKHTTPCookieStore
+  private let name: String
+  private var remembered: HTTPCookie?
+
+  init(store: WKHTTPCookieStore, port: Int) {
+    self.store = store
+    self.name = sessionCookieName(port: port)
+    super.init()
+    store.add(self)
+  }
+
+  nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+    Task { @MainActor in self.check {} }
+  }
+
+  /// Remembers the cookie, or puts it back when it is gone; then calls `done`.
+  func check(done: @escaping @MainActor () -> Void) {
+    store.getAllCookies { stored in
+      MainActor.assumeIsolated {
+        switch sessionCookieStep(name: self.name, stored: stored, remembered: self.remembered) {
+        case .remember(let cookie):
+          self.remembered = cookie
+          done()
+        case .putBack(let cookie):
+          BareHostLogger.log("The page lost its session cookie; putting it back")
+          self.store.setCookie(cookie) { MainActor.assumeIsolated { done() } }
+        case .wait:
+          done()
+        }
+      }
+    }
+  }
+}
