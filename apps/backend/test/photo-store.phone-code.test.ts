@@ -123,3 +123,18 @@ it("a Viewer's code lets them add photos, and a Collaborator's or this phone's o
   expect((await ben.folders()).offers).toEqual([]);
   await close();
 }, 20_000);
+
+it("someone who declined an invite sees it again when their code is pasted again", async () => {
+  const { ada, ben, benAtHome, close } = await twoAlbums();
+  expect((await ada.enroll(benAtHome))[0]).toBeNull();
+  const [offer] = (await ben.folders()).offers;
+  expect((await ben.declineOffer(offer?.code ?? "", offer?.owner ?? ""))[0]).toBeNull();
+  await expect
+    .poll(async () => (await albumOn(ada, "Trip"))?.declinedFriends?.length, { timeout: 5_000 })
+    .toBe(1);
+
+  expect((await ada.enroll(benAtHome))[0]).toBeNull();
+
+  expect((await ben.folders()).offers).toHaveLength(1);
+  await close();
+}, 20_000);

@@ -1763,6 +1763,20 @@
     "who": "An Admin, while Justus asks the phone whose code they pasted",
     "screen": ""
   },
+  "album.phone_invited": {
+    "text": "Invited. They can join once you both have Justus open.",
+    "status": "approved",
+    "where": "Album › People › toast",
+    "who": "An Admin who added a phone by its code, of someone not in the album yet",
+    "screen": ""
+  },
+  "album.phone_can_add": {
+    "text": "They can now add photos and videos.",
+    "status": "approved",
+    "where": "Album › People › toast",
+    "who": "An Admin who added a phone by its code, of someone who could only look",
+    "screen": ""
+  },
   "album.enroll": {
     "text": "Add phone",
     "status": "approved",

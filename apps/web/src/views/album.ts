@@ -30,7 +30,7 @@ import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
 import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange } from "../machines/router-machine";
-import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
+import { phoneAdded, sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { friendlyError } from "../utils/friendly-error";
 import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
@@ -783,6 +783,19 @@ function membersSection(vm: PeopleVm, id: string) {
   </section>`;
 }
 
+/** Why the phone could not be added. Shown by its form, far below the top of the page where other problems are. */
+function addProblem(syncVm: ReturnType<typeof syncViewModel>) {
+  const isAddFailed = syncVm.state === "couldNotAddMember" && !syncVm.fatal;
+  return isAddFailed ? syncVm.error : undefined;
+}
+
+syncActor.on("output", {
+  fn: (event) => {
+    if (!phoneAdded.is(event)) return;
+    toast(event.payload.isInvited ? copy("album.phone_invited") : copy("album.phone_can_add"));
+  },
+});
+
 function addByCode(event: SubmitEvent) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -794,8 +807,13 @@ function addByCode(event: SubmitEvent) {
 
 /** Enrolling by raw drive key: a troubleshooting path, so it lives under
  * Advanced; everyday approval goes through the requests above. */
-function enrollSection(status: Status, settled: boolean, busy: boolean) {
+function enrollSection(syncVm: ReturnType<typeof syncViewModel>, status: Status) {
+  const { settled, busy } = syncVm;
   if (status.folder.role !== "creator") return null;
+  const problem = addProblem(syncVm);
+  const problemLine = problem
+    ? html`<p class="mt-2 text-sm text-danger-fg" role="alert">${friendlyError(problem)}</p>`
+    : nothing;
   const label = busy ? t("album.adding_phone") : t("album.enroll");
   return html`
     <section class="mt-5">
@@ -819,6 +837,7 @@ function enrollSection(status: Status, settled: boolean, busy: boolean) {
           ${label}
         </button>
       </form>
+      ${problemLine}
     </section>
   `;
 }
@@ -878,7 +897,7 @@ function secretValue(name: string, value: string) {
   </dd>`;
 }
 
-function advancedSection(status: Status, settled: boolean, busy: boolean) {
+function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Status) {
   const driveKey = status.folder.driveKey || status.driveKey;
   return html`<details class="text-xs text-muted" data-motion-key="section:advanced">
     <summary class="ui-label cursor-pointer select-none">${t("album.advanced")}</summary>
@@ -914,7 +933,7 @@ function advancedSection(status: Status, settled: boolean, busy: boolean) {
         true,
       )}
     </dl>
-    ${enrollSection(status, settled, busy)}
+    ${enrollSection(syncVm, status)}
   </details>`;
 }
 
@@ -925,7 +944,7 @@ function albumBody(
   friends: Record<string, string>,
   reqVm: ReturnType<typeof requestsViewModel>,
 ) {
-  const { status, state, busy, settled, error, fatal } = syncVm;
+  const { status, state, settled, error, fatal } = syncVm;
   const showingThisAlbum = status?.folder.id === id;
   const needsReports = vm.isAdmin && showingThisAlbum && reportsLoadedFor !== id;
   if (needsReports) {
@@ -946,6 +965,7 @@ function albumBody(
       }
     </div>`;
   }
+  const pageError = addProblem(syncVm) ? null : error;
   const removed = status.folder.notice?.kind === "removed";
   const inviteLinks = status.folder.invite?.links ?? [];
   const isWaiting = !removed && status.folder.pending;
@@ -967,7 +987,7 @@ function albumBody(
       action: peoplePageButton(status.folder, { isAlone }),
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
       problem: html`${errorBanner(
-        error,
+        pageError,
         state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
         fatal ? () => window.location.reload() : undefined,
       )}`,
@@ -985,7 +1005,7 @@ function albumBody(
         })}
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,
-      advanced: html`${advancedSection(status, settled, busy)}`,
+      advanced: html`${advancedSection(syncVm, status)}`,
       sheets: html`${friendSheetView({ albumPart })} ${addFriendSheetView()}
       ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}
       ${watch(flagsActor, reportsSheetSlot)}`,
