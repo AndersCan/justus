@@ -203,9 +203,6 @@ describe("dropping photos others deleted", () => {
     await s.anna.close();
     await s.nils.remove(photo.id, s.nilsFolderId);
     const again = restarted(s.annaDeps);
-    const reopened = createPhotoStore(again);
-    await reopened.ready();
-    await reopened.setActive(s.folderId);
     const ownAgain = await openAlbumOwn(again, { namespace: `folder/${s.folderId}` });
     async function heldAgain() {
       for await (const entry of ownAgain.list("/held")) {
@@ -213,10 +210,11 @@ describe("dropping photos others deleted", () => {
       }
       return false;
     }
-    await until(async () => {
-      await reopened.list();
-      return !(await heldAgain());
-    });
+    expect(await heldAgain(), "still in the record until the app opens again").toBe(true);
+    const reopened = createPhotoStore(again);
+    await reopened.ready();
+    await reopened.setActive(s.folderId);
+    await until(async () => !(await heldAgain()));
     expect(await heldAgain()).toBe(false);
     await reopened.close();
     await s.nils.close();
