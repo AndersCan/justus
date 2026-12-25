@@ -68,7 +68,7 @@ test("a clean batch ending on All toasts with Open Summer, which goes to the alb
   expect(location.pathname).toBe("/albums/f1");
 });
 
-test("Albums is the first tab, the title is for screen readers only, and only an album has Add", async () => {
+test("Albums is the first tab, the title is for screen readers only, and only an album has Add, with the way back in place of the tabs", async () => {
   vi.spyOn(foldersActor, "snapshot").mockReturnValue({
     path: ["showingAlbums"],
     context: { ...realFolders.context, folders: [summer] },
@@ -87,15 +87,16 @@ test("Albums is the first tab, the title is for screen readers only, and only an
       name,
       title: host.querySelector("h1")?.className,
       tabs: [...host.querySelectorAll(".ui-tabs a")].map((a) => a.getAttribute("href")),
+      back: host.querySelectorAll('[data-copy-id="gallery.all_albums"]').length,
       adds: host.querySelectorAll("[data-add-photos]").length,
     };
   });
-  const header = { title: "sr-only", tabs: ["/albums", "/", "/mine"] };
+  const header = { title: "sr-only", tabs: ["/albums", "/", "/mine"], back: 0 };
   expect(shown).toEqual([
     { name: "albums", ...header, adds: 0 },
     { name: "all", ...header, adds: 0 },
     { name: "mine", ...header, adds: 0 },
-    { name: "album", ...header, adds: 1 },
+    { name: "album", title: "sr-only", tabs: [], back: 1, adds: 1 },
   ]);
 });
 

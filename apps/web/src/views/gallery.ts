@@ -110,9 +110,10 @@ async function newAlbum() {
 }
 
 /** "All albums" steps back when the album was opened from the grid, so Back does not reopen it. */
-function allAlbumsLink() {
+/** The way out of an album, at the top where the tabs are on the other pages. */
+export function allAlbumsLink() {
   return html`<a
-    class="text-sm text-muted hover:text-fg"
+    class="ui-focus inline-flex min-h-11 items-center text-sm text-muted hover:text-fg"
     href="/albums"
     @click=${(e: MouseEvent) => {
       if (!ownLink(e)) return;
@@ -917,14 +918,24 @@ function photoTabs(active: PhotoTab) {
   );
 }
 
-/** Tabs and Refresh on one line. The tabs stand in for the title, which only a screen reader still gets. */
-function pageHeader(page: PhotosPage, active: PhotoTab) {
-  const hasTabs = page.folders.length > 0;
-  const title = hasTabs ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
+interface PageHeaderOptions {
+  /** The tabs, or in an album the way back. Without it the title shows. */
+  line: TemplateResult | undefined;
+}
+
+/** One line with Refresh. What leads it stands in for the title, which only a screen reader still gets. */
+function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
+  const { line } = options;
+  const title = line ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
   return html`<div class="relative flex items-center justify-between gap-3">
     <h1 class=${title}>${t("gallery.photos")}</h1>
-    ${hasTabs ? photoTabs(active) : null} ${refreshButton({ disabled: page.fatal })}
+    ${line} ${refreshButton({ disabled: page.fatal })}
   </div>`;
+}
+
+/** The tabs, once there are albums to look at. */
+function tabsOnceUseful(page: PhotosPage, active: PhotoTab) {
+  return page.folders.length > 0 ? photoTabs(active) : undefined;
 }
 
 /** What the album's join line says: the oldest asker by name unless it copies a friend's name, or the count when several wait. */
@@ -1062,7 +1073,6 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
           : null;
   return html`
     <div class="space-y-2" data-motion-key="section:album">
-      ${allAlbumsLink()}
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2
           class="min-w-0 truncate text-xl font-semibold tracking-tight text-fg outline-none"
@@ -1235,6 +1245,8 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
           members: dotMembers(scope, page.status),
           sortShownAbove: hasAddRow(page, scope),
         });
+  const line = scope.kind === "album" ? allAlbumsLink() : tabsOnceUseful(page, scope.kind);
+  const header = pageHeader(page, { line });
   return html`
     <div
       class="space-y-5"
@@ -1246,7 +1258,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
       @drop=${drop.drop}
     >
       ${dropOverlay(page, scope)}
-      ${pageHeader(page, scope.kind)}
+      ${header}
       ${waitingForAdmin()}
       ${scope.kind !== "album" ? pendingAsks() : null}
       ${scope.kind === "all" ? whoJoinedNotices(page.folders, !page.foldersSettled) : null}
@@ -1254,8 +1266,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
         scope.kind === "album"
           ? album
             ? albumHeader(page, album)
-            : html`${allAlbumsLink()}
-                <p class="text-muted">${missingAlbumText(page)}</p>`
+            : html`<p class="text-muted">${missingAlbumText(page)}</p>`
           : null
       }
       ${loadErrorBanner(page)}
@@ -1341,7 +1352,7 @@ export function albumGridBody(page: PhotosPage, seenNow: SeenContext) {
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${dropOverlay(page, scope)} ${pageHeader(page, "album")}
+      ${dropOverlay(page, scope)} ${pageHeader(page, { line: tabsOnceUseful(page, "album") })}
       ${waitingForAdmin()} ${pendingAsks()}
       ${whoJoinedNotices(page.folders, !page.foldersSettled)}
       ${page.foldersError === null ? null : loadErrorBanner(page)}
