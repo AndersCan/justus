@@ -5,6 +5,9 @@ export const DEVICE_PREF_KEYS = [
   "theme",
   "photo-sort",
   "gallery-density",
+  "kid-mode",
+  /** An invite link opened while Kid mode was on, kept until it is off. */
+  "held-invite",
 ] as const;
 
 export type DevicePrefKey = (typeof DEVICE_PREF_KEYS)[number];

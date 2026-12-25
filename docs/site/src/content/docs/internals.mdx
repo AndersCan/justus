@@ -1,6 +1,6 @@
 ---
 title: "Internals"
-description: "Plumbing the journeys rely on: page switching, settings, logs, the photo viewer and the app lock."
+description: "Plumbing the journeys rely on: page switching, settings, logs, the photo viewer, the app lock and Kid mode."
 ---
 
 import Machine from "@mantaq/inspect/astro/Machine.astro";
@@ -30,3 +30,7 @@ How the app works inside. Nothing here is a journey; the journey pages link to t
 - **App lock**: the lock switch in Settings, `appLock.showingLockSwitch`, then `appLock.savingLockChoice`.
 
 <Machine src="apps/web/src/machines/app-lock-machine.ts" />
+
+- **Kid mode**: the switch in Settings for a phone a child looks at photos on. `kidMode.kidModeOff`, `kidMode.savingKidMode`, `kidMode.kidModeOn`; turning it off goes through the phone's own unlock (`kidMode.askingPhoneToUnlock`, then `kidMode.pausingBeforeNextTry` when it was closed or failed) or, on a phone without a screen lock, a hold and slide (`kidMode.showingSlideToTurnOff`). While it is on, `apps/web/src/kid-mode/allowed-events.ts` says which events may leave the page.
+
+<Machine src="apps/web/src/machines/kid-mode-machine.ts" />

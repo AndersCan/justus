@@ -72,3 +72,15 @@ func toggleStep(requested: Bool?, current: Bool, secure: Bool, promptOpen: Bool)
   if promptOpen { return .fail("Unlock already in progress") }
   return .prompt
 }
+
+enum ConfirmStep: Equatable {
+  case noScreenLock
+  case alreadyAsking
+  case prompt
+}
+
+/// Mirrors MainActivity.kt lock.confirm: a second ask never opens a second prompt.
+func confirmStep(secure: Bool, promptOpen: Bool) -> ConfirmStep {
+  if !secure { return .noScreenLock }
+  return promptOpen ? .alreadyAsking : .prompt
+}

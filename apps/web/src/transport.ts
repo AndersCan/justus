@@ -23,6 +23,7 @@ const mockReplies: Record<string, unknown> = {
   "photos.setNetwork": { ok: true },
   "prefs.read": { values: {} },
   "prefs.write": {},
+  "lock.confirm": { available: false, confirmed: false },
 };
 
 export function withMockReplies(inner: MessageTransport): MessageTransport {

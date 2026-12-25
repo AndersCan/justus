@@ -37,7 +37,8 @@
     "apps/web/src/machines/pictures-machine.ts",
     "apps/web/src/machines/logs-machine.ts",
     "apps/web/src/machines/lightbox-machine.ts",
-    "apps/web/src/machines/app-lock-machine.ts"
+    "apps/web/src/machines/app-lock-machine.ts",
+    "apps/web/src/machines/kid-mode-machine.ts"
   ],
   "invite-requests": [
     "apps/web/src/machines/sharing/add-friend-machine.ts",

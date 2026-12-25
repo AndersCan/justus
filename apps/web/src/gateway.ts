@@ -28,6 +28,8 @@ import {
   networkEvents,
 } from "@justus/core";
 import { guardResult } from "./contract-guard";
+import { guardBus, kidModeRefusal } from "./kid-mode/guard-bus";
+import { isRefusingChanges } from "./kid-mode/refusing";
 import { listAllPhotos } from "./photo-list/list-all-photos";
 import { getTransport } from "./transport";
 import { workletBase } from "./utils/peer";
@@ -44,7 +46,8 @@ export const messenger = createProtocolMessenger((request, payload) => {
 // before a listener exists is lost, so those calls time out.
 transport.subscribe((message) => messenger.handleIncoming(message.header));
 
-export const bus = createPluginBus(messenger);
+/** Nothing in the page may reach the backend or the phone another way: this bus holds Kid mode's guard. */
+export const bus = guardBus(createPluginBus(messenger), { isKidMode: isRefusingChanges });
 
 /** `bus.invoke` with every `justus.photos` result checked against the shared
  * backend/web contract (see `contract-guard.ts`). */
@@ -80,6 +83,7 @@ export const gateway = {
     file: File,
     folderId?: string,
   ): Promise<[Error | null, { id?: string } | null]> => {
+    if (isRefusingChanges()) return kidModeRefusal("photos.upload");
     try {
       const photo = await encodePhoto(file);
       const query = new URLSearchParams({
@@ -205,6 +209,8 @@ export const gateway = {
   lock: {
     status: () => invoke(justusLockEvents.lock.status()),
     setEnabled: (enabled: boolean) => invoke(justusLockEvents.lock.setEnabled(enabled)),
+    /** Shows the phone's own unlock and changes nothing. */
+    confirm: () => invoke(justusLockEvents.lock.confirm()),
   },
   /** Native phones only: whether the connection is one the phone pays for by use. */
   network: {
