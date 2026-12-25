@@ -231,7 +231,8 @@ galleryActor.on("change", {
     const onAlbum = scope?.kind === "album" && scope.id === batch.folderId;
     const route = currentPage()?.route;
     const rowHere =
-      (route === "gallery" || route === "mine") && addRowBatchAlbum(foldersNow(), batch) !== null;
+      (route === "gallery" || route === "mine" || route === "photoAlbums") &&
+      addRowBatchAlbum(foldersNow(), batch) !== null;
     const folderId = batch.folderId as string;
     const album = albumName(batch.folderId);
     if (failed && (onAlbum || rowHere)) return;
@@ -900,24 +901,25 @@ function photoTabs(active: PhotoTab) {
   return tabs(
     copy("gallery.show_photos"),
     [
+      { id: "album", label: copy("gallery.albums"), href: "/albums" },
       { id: "all", label: copy("gallery.all"), href: "/" },
       { id: "mine", label: copy("gallery.added_by_me"), href: "/mine" },
-      { id: "album", label: copy("gallery.albums"), href: "/albums" },
     ],
     active,
   );
 }
 
-/** Title, Refresh, tabs, and on All and Added by me the Add photos row. */
-function pageHeader(page: PhotosPage, active: PhotoTab) {
-  return html`
-    <div class="flex items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("gallery.photos")}</h1>
-      ${refreshButton({ disabled: page.fatal })}
+/** Tabs and Refresh on one line, then the add row. The tabs stand in for the title, which only a screen reader still gets. */
+function pageHeader(page: PhotosPage, active: PhotoTab, addRow: TemplateResult | null) {
+  const hasTabs = page.folders.length > 0;
+  const title = hasTabs ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
+  return html`<div>
+    <div class="relative flex items-center justify-between gap-3">
+      <h1 class=${title}>${t("gallery.photos")}</h1>
+      ${hasTabs ? photoTabs(active) : null} ${refreshButton({ disabled: page.fatal })}
     </div>
-    ${page.folders.length === 0 ? null : photoTabs(active)}
-    ${active === "album" ? null : photosAddRow(page, { kind: active })}
-  `;
+    ${addRow}
+  </div>`;
 }
 
 /** The album a running or failed batch shows under Add photos; null with no album to add to or no batch. */
@@ -926,14 +928,14 @@ function addRowBatchAlbum(folders: FolderSummary[], batch: AddBatch | null): Fol
   return folders.find((f) => f.id === batch.folderId) ?? null;
 }
 
-/** The add button on All and Added by me: pick first, the sheet asks which album. */
-export function photosAddRow(page: PhotosPage, scope: PhotoScope = { kind: "all" }) {
+/** The add button on every Photos tab: pick first, the sheet asks which album. A null scope shows no photos, so no sort. */
+export function photosAddRow(page: PhotosPage, scope: PhotoScope | null = { kind: "all" }) {
   if (addableAlbums(page.folders).length === 0) return null;
   const add = addButton(page, () => void pickPhotos(pickedPhotos.picked));
   return html`<div class="mt-3">
     ${pickedPhotosInput(pickedPhotos.picked)}
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-      ${add} ${sortBesideAdd(page, scope)}
+      ${add} ${scope === null ? null : sortBesideAdd(page, scope)}
     </div>
     ${addProgress({ batch: page.batch, albums: page.folders, noAlbum: NO_ALBUM_YET })}
   </div>`;
@@ -1257,7 +1259,9 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${dropOverlay(page, scope)} ${pageHeader(page, scope.kind)} ${waitingForAdmin()}
+      ${dropOverlay(page, scope)}
+      ${pageHeader(page, scope.kind, scope.kind === "album" ? null : photosAddRow(page, scope))}
+      ${waitingForAdmin()}
       ${scope.kind !== "album" ? pendingAsks() : null}
       ${scope.kind === "all" ? whoJoinedNotices(page.folders, !page.foldersSettled) : null}
       ${
@@ -1351,7 +1355,9 @@ export function albumGridBody(page: PhotosPage, seenNow: SeenContext) {
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${dropOverlay(page, scope)} ${pageHeader(page, "album")}
+      ${dropOverlay(page, scope)} ${pageHeader(page, "album", photosAddRow(page, null))}
+      ${waitingForAdmin()} ${pendingAsks()}
+      ${whoJoinedNotices(page.folders, !page.foldersSettled)}
       ${page.foldersError === null ? null : loadErrorBanner(page)}
       ${
         cards.length === 0

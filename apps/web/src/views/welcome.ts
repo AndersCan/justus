@@ -88,7 +88,7 @@ foldersActor.on("change", {
       return;
     markWelcomeSeen();
     join.welcomeEnded();
-    open("/", { replace: true });
+    open("/albums", { replace: true });
   },
 });
 
@@ -138,7 +138,7 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
     currentPage()?.route === "welcome"
   ) {
     if (activeId) focusOnArrival(activeId);
-    open(activeId ? `/albums/${activeId}` : "/", { replace: true });
+    open(activeId ? `/albums/${activeId}` : "/albums", { replace: true });
   }
 });
 

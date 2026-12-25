@@ -19,18 +19,18 @@ export type LandingInput = {
 
 export type Landing = { kind: "wait" } | { kind: "stay" } | { kind: "open"; albumId: string };
 
-/** Where the phone app starts: the album looked at last, or All photos. */
+/** Where the phone app starts: the album looked at last, or Albums. */
 export function decideLanding(i: LandingInput): Landing {
   if (!i.appStart) return { kind: "stay" };
   if (i.seen === "reading") return { kind: "wait" };
   if (i.seen === "unreadable" || i.lastAlbum === undefined) return { kind: "stay" };
   // A phone start passes through /welcome until the album list arrives.
   if (i.route === "welcome") return { kind: "wait" };
-  if (i.route !== "gallery") return { kind: "stay" };
+  if (i.route !== "photoAlbums") return { kind: "stay" };
   if (i.inviteOpen) return { kind: "stay" };
   if (!i.foldersSettled) return { kind: "wait" };
   const album = i.folders.find((f) => f.id === i.lastAlbum);
-  // A gone album stays on All photos; the next album page opened overwrites the pointer.
+  // A gone album stays on Albums; the next album page opened overwrites the pointer.
   if (album !== undefined && album.notice?.kind !== "removed") {
     return { kind: "open", albumId: album.id };
   }
@@ -63,7 +63,7 @@ export function landOnLastAlbum(o: { appStart: boolean }): void {
     for (const stop of stops) stop();
     if (landing.kind === "open") {
       queueMicrotask(() => {
-        if (routerActor.snapshot().context.page?.route === "gallery") {
+        if (routerActor.snapshot().context.page?.route === "photoAlbums") {
           open("/albums/" + landing.albumId, { replace: true });
         }
       });
