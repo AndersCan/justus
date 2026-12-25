@@ -51,7 +51,7 @@ import { albumNotice } from "./notices";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { albumFromAlbum } from "../machines/sharing/album-from-album";
 import { albumFromAlbumSheetView, peopleToAsk } from "./album-from-album-sheet";
-import { friendSheetView, rememberFocus } from "./friend-sheet";
+import { type AlbumPart, friendSheetView, rememberFocus, SHEET_ROW } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
 import { addLabel, pickerInput, startAdd } from "./photo-picker";
@@ -624,121 +624,173 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
           ? html`<p class="truncate text-xs text-muted">${p.ownName}</p>`
           : null
       }
-      ${
-        tappable && !p.friend
-          ? html`<p class="truncate text-xs font-medium text-accent">
-              ${t("friend_sheet.add_to_friends")} ›
-            </p>`
-          : null
-      }
     </div>`;
-  const handingKey = vm.folder?.handingOver?.key.toLowerCase();
-  const controls = vm.isAdmin && !p.you && !p.admin && p.key.toLowerCase() !== handingKey;
-  const roleButtonClass =
-    "ui-btn-ghost min-w-0 flex-1 basis-40 justify-start text-left [overflow-wrap:anywhere]";
-  const waitingAskedAt = p.ask === "asking" ? p.askedAt : undefined;
-  const notNow =
-    waitingAskedAt === undefined
-      ? nothing
-      : html`<button
-          class=${roleButtonClass}
-          data-row-not-now=${p.key}
-          ?disabled=${vm.busy}
-          @click=${() => {
-            if (!vm.folder) return;
-            people.putAskAway(vm.folder.id, {
-              memberKey: p.key,
-              askedAt: waitingAskedAt,
-              name: p.name,
-            });
-          }}
-        >
-          ${t("gallery.ask_not_now")}
-        </button>`;
+  const controls = memberControls(vm, p);
+  // Someone who asked to add photos is answered in the row. The rest is in the person's sheet, or in the row of someone without one.
+  const isAsking = p.ask === "asking";
+  const answer = isAsking ? html`${controls?.adding} ${controls?.notNow}` : nothing;
+  const rowControls = tappable
+    ? answer
+    : html`${controls?.adding} ${controls?.notNow} ${controls?.remove}`;
+  const hasRowControls = controls !== undefined && (isAsking || !tappable);
+  const rowControlsLine = hasRowControls
+    ? html`<div class="mt-2 flex flex-wrap gap-2 pl-12">${rowControls}</div>`
+    : nothing;
+  function openPerson(event: Event) {
+    if (identity === undefined || !(event.currentTarget instanceof HTMLElement)) return;
+    rememberFocus(event.currentTarget);
+    friends.open({ identity, ownName: p.ownName });
+  }
+  const line = tappable
+    ? html`<button
+        class="flex w-full min-w-0 items-center gap-3 text-left"
+        data-person-open
+        @click=${openPerson}
+      >
+        ${body}
+        <span class="shrink-0 text-muted" aria-hidden="true">›</span>
+      </button>`
+    : html`<div class="flex min-w-0 items-center gap-3">${body}</div>`;
   return html`<li
     class="py-2 outline-none"
     data-motion-key=${p.key}
     data-member-key=${p.key}
     tabindex="-1"
   >
-    ${
-      tappable
-        ? html`<button
-            class="flex w-full min-w-0 items-center gap-3 text-left"
-            @click=${(e: Event) => {
-              rememberFocus(e.currentTarget as HTMLElement);
-              friends.open({ identity, ownName: p.ownName });
-            }}
-          >
-            ${body}
-          </button>`
-        : html`<div class="flex min-w-0 items-center gap-3">${body}</div>`
-    }
-    ${
-      controls
-        ? html`<div class="mt-2 flex flex-wrap gap-2 pl-12">
-            ${
-              p.viewer
-                ? html`<button
-                    class=${roleButtonClass}
-                    ?disabled=${vm.busy}
-                    @click=${() => {
-                      if (!vm.folder) return;
-                      people.letViewerAddPhotos(vm.folder.id, p.key, p.name);
-                    }}
-                  >
-                    ${t("album.let_add_photos", { name: p.name })}
-                  </button>`
-                : html`<button
-                    class=${roleButtonClass}
-                    ?disabled=${vm.busy}
-                    @click=${async () => {
-                      const ok = await confirmAction({
-                        title: copy("album.make_a_viewer_2", { name: p.name }),
-                        detail: copy("album.keeps_seeing_every_photo_but", { name: p.name }),
-                        confirmLabel: copy("album.make_viewer"),
-                        cancelLabel: copy("album.keep_as_collaborator"),
-                      });
-                      if (ok && vm.folder) {
-                        memberNames.set(p.key, p.name);
-                        people.makeViewer(vm.folder.id, p.key);
-                      }
-                    }}
-                  >
-                    ${t("album.make_a_viewer", { name: p.name })}
-                  </button>`
-            }
-            ${notNow}
-            <button
-              class="${roleButtonClass} text-danger-fg"
-              ?disabled=${vm.busy}
-              @click=${async () => {
-                const g = galleryViewModel(galleryActor.snapshot(), null);
-                const photos =
-                  g.settled && vm.folder
-                    ? photosInScope(g.photos, { kind: "album", id: vm.folder.id })
-                    : undefined;
-                const ok = await confirmAction({
-                  title: copy("album.remove", { name: p.name }),
-                  detail: removeDetail({ person: p, photos, people: vm.people }),
-                  confirmLabel: copy("album.remove_2"),
-                  tone: "danger",
-                });
-                if (!ok || !vm.folder) return;
-                removedPeople.set(p.key, {
-                  name: p.name,
-                  album: vm.folder.name,
-                  connected: p.connected,
-                });
-                people.remove(vm.folder.id, p.key);
-              }}
-            >
-              ${t("album.remove_name", { name: p.name })}
-            </button>
-          </div>`
-        : null
-    }
+    ${line} ${rowControlsLine}
   </li>`;
+}
+
+type Member = PeopleVm["people"][number];
+
+const MEMBER_BUTTON =
+  "ui-btn-ghost min-w-0 flex-1 basis-40 justify-start text-left [overflow-wrap:anywhere]";
+
+/** What the Admin can do with one person in the album; undefined when nothing. Each closes the person's sheet first, so its answer or error shows on the page. */
+function memberActions(page: PeopleVm, person: Member) {
+  const { folder } = page;
+  const isHandedTo = person.key.toLowerCase() === folder?.handingOver?.key.toLowerCase();
+  const isOther = !person.you && !person.admin && !isHandedTo;
+  const canChange = page.isAdmin && isOther;
+  if (!folder || !canChange) return undefined;
+  const { key, name } = person;
+  const folderId = folder.id;
+  function letAdd() {
+    friends.close();
+    people.letViewerAddPhotos(folderId, key, name);
+  }
+  async function stopAdding() {
+    friends.close();
+    const ok = await confirmAction({
+      title: copy("album.make_a_viewer_2", { name }),
+      detail: copy("album.keeps_seeing_every_photo_but", { name }),
+      confirmLabel: copy("album.make_viewer"),
+      cancelLabel: copy("album.keep_as_collaborator"),
+    });
+    if (!ok) return;
+    memberNames.set(key, name);
+    people.makeViewer(folderId, key);
+  }
+  async function remove() {
+    friends.close();
+    const { settled, photos } = galleryViewModel(galleryActor.snapshot(), null);
+    const inAlbum = settled ? photosInScope(photos, { kind: "album", id: folderId }) : undefined;
+    const ok = await confirmAction({
+      title: copy("album.remove", { name }),
+      detail: removeDetail({ person, photos: inAlbum, people: page.people }),
+      confirmLabel: copy("album.remove_2"),
+      tone: "danger",
+    });
+    if (!ok) return;
+    removedPeople.set(key, { name, album: folder?.name ?? "", connected: person.connected });
+    people.remove(folderId, key);
+  }
+  return { toggleAdding: person.viewer ? letAdd : stopAdding, remove };
+}
+
+/** The Admin's buttons in the row of someone who has no sheet, or who is asking. */
+function memberControls(page: PeopleVm, person: Member) {
+  const actions = memberActions(page, person);
+  if (!actions) return undefined;
+  const { name } = person;
+  const label = person.viewer
+    ? t("album.let_add_photos", { name })
+    : t("album.make_a_viewer", { name });
+  return {
+    adding: html`<button
+      class=${MEMBER_BUTTON}
+      ?disabled=${page.busy}
+      @click=${actions.toggleAdding}
+    >
+      ${label}
+    </button>`,
+    notNow: notNowButton(page, person),
+    remove: html`<button
+      class="${MEMBER_BUTTON} text-danger-fg"
+      ?disabled=${page.busy}
+      @click=${actions.remove}
+    >
+      ${t("album.remove_name", { name })}
+    </button>`,
+  };
+}
+
+/** What this album adds to the sheet of one of its people. */
+function albumPartOf(page: PeopleVm, person: Member): AlbumPart {
+  const { key: memberKey, color } = person;
+  const album = page.folder?.name ?? "";
+  const actions = memberActions(page, person);
+  if (!actions) {
+    const role = memberLine(person, album) ?? nothing;
+    return { memberKey, color, role, adding: nothing, remove: nothing };
+  }
+  const canAdd = !person.viewer;
+  const track = canAdd ? "bg-accent border-accent" : "bg-surface border-muted";
+  const knob = canAdd ? "translate-x-5 bg-white" : "bg-muted";
+  const checked = canAdd ? "true" : "false";
+  const adding = html`<button
+    class=${SHEET_ROW}
+    type="button"
+    role="switch"
+    aria-checked=${checked}
+    data-person-adding
+    ?disabled=${page.busy}
+    @click=${actions.toggleAdding}
+  >
+    <span>${t("member.role_collaborator")}</span>
+    <span class="h-7 w-12 shrink-0 rounded-full border-2 border-solid p-0.5 ${track}" aria-hidden="true">
+      <span class="block h-5 w-5 rounded-full transition ${knob}"></span>
+    </span>
+  </button>`;
+  const remove = html`<button
+    class="${SHEET_ROW} text-danger-fg"
+    type="button"
+    data-person-remove
+    ?disabled=${page.busy}
+    @click=${actions.remove}
+  >
+    ${t("album.remove_from", { album })}
+  </button>`;
+  return { memberKey, color, role: nothing, adding, remove };
+}
+
+function notNowButton(page: PeopleVm, person: Member) {
+  const { key, name, ask, askedAt } = person;
+  const { folder } = page;
+  if (ask !== "asking" || askedAt === undefined || !folder) return nothing;
+  const folderId = folder.id;
+  const asked = { memberKey: key, askedAt, name };
+  function putAway() {
+    people.putAskAway(folderId, asked);
+  }
+  return html`<button
+    class=${MEMBER_BUTTON}
+    data-row-not-now=${key}
+    ?disabled=${page.busy}
+    @click=${putAway}
+  >
+    ${t("gallery.ask_not_now")}
+  </button>`;
 }
 
 interface InviteRequest {
@@ -1201,6 +1253,10 @@ function albumBody(
   const inviteLinks = status.folder.invite?.links ?? [];
   const isWaiting = !removed && status.folder.pending;
   const waitingLabel = isWaiting ? roleLabel(status.folder.role, true) : undefined;
+  function albumPart(identity: string) {
+    const person = vm.people.find((member) => member.identity === identity);
+    return person ? albumPartOf(vm, person) : undefined;
+  }
   const mainButton = vm.requests.length > 0 ? "ui-btn-ghost" : "ui-btn-primary";
   return html`<div
     class="contents"
@@ -1263,7 +1319,7 @@ function albumBody(
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,
       advanced: html`${advancedSection(status, settled, busy)}`,
-      sheets: html`${friendSheetView()} ${addFriendSheetView()} ${albumFromAlbumSheetView()}
+      sheets: html`${friendSheetView({ albumPart })} ${addFriendSheetView()} ${albumFromAlbumSheetView()}
       ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}
       ${watch(flagsActor, reportsSheetSlot)}`,
     })}

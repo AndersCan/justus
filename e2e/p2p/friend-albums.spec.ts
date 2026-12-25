@@ -40,13 +40,8 @@ test("A friend's sheet lists the albums you share and adds them to another", asy
   const members = a.locator("section", {
     has: a.getByRole("heading", { name: words("album.members"), exact: true }),
   });
-  const tap = members.locator("li").filter({ hasText: ben }).getByRole("button").first();
-  await expect(tap, "Ben's name reaches Ada's Members").toContainText(
-    words("friend_sheet.add_to_friends"),
-    {
-      timeout: 60_000,
-    },
-  );
+  const tap = members.locator("li").filter({ hasText: ben }).locator("[data-person-open]");
+  await expect(tap, "Ben's name reaches Ada's Members").toBeVisible({ timeout: 60_000 });
   await tap.click();
   await a.getByRole("button", { name: words("friend_sheet.add_to_friends"), exact: true }).click();
   await a.getByRole("textbox", { name: words("friend_sheet.name"), exact: true }).fill(ben);

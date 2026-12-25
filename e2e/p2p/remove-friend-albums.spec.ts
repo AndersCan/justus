@@ -82,8 +82,7 @@ test("Ada removes Ben from friends with the box ticked, and both albums lose him
   const tap = members
     .locator("li", { has: a.locator(`[role="img"][aria-label="${words("people.connected")}"]`) })
     .filter({ hasText: "Ben" })
-    .getByRole("button")
-    .first();
+    .locator("[data-person-open]");
   await expect(tap, "Winter · Ada's Members: Ben's row").toBeVisible({ timeout: 60_000 });
   await tap.click();
   const add = a.getByRole("button", { name: words("friend_sheet.add_to_friends"), exact: true });

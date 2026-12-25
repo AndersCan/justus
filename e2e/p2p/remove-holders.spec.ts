@@ -1,6 +1,7 @@
 /**
  * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes. After the removal Ada and Cy each add a photo, which both see and Ben never does.
  */
+import { askToRemove } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
@@ -143,10 +144,10 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   ].join("\n");
 
   const sheetText = a.locator("wa-dialog[open] p");
-  const openSheet = async () => {
-    await benRow.getByRole("button", { name: words("album.remove_name", { name: "Ben" }) }).click();
+  async function openSheet() {
+    await askToRemove(benRow, { album: ALBUM });
     return sheetText.innerText({ timeout: 10_000 });
-  };
+  }
   // The sheet is a snapshot when it opens, so reopen it until Ben's report has reached Ada's phone.
   await expect
     .poll(
@@ -293,10 +294,7 @@ test("Ada lets Ben in and removes him on the same page, and the page stops sayin
     has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const benRow = members.locator("[data-member-key]", { hasText: "Ben" });
-  // 60 s: Ben's row arrives over the hub; the click waits for it.
-  await benRow
-    .getByRole("button", { name: words("album.remove_name", { name: "Ben" }) })
-    .click({ timeout: 60_000 });
+  await askToRemove(benRow, { album: IN_OUT });
   await a
     .locator("wa-dialog[open]")
     .getByRole("button", { name: copyText("album.remove_2"), exact: true })

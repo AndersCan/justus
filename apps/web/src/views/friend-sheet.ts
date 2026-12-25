@@ -1,6 +1,6 @@
 import { folders, foldersActor } from "../machines/folders-machine";
 import { friendSheetOf, friends, friendsActor } from "../machines/friends-machine";
-import { html, nothing } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { addFriend } from "../machines/sharing/add-friend";
 import type { FolderSummary, FriendWords } from "@justus/core";
 import { friendAlbums } from "../utils/friend-albums";
@@ -11,6 +11,7 @@ import { onOutput } from "@mantaq/sugar";
 import { toast } from "./toast";
 import { nameList } from "../utils/people";
 import { modalDialog } from "./modal-dialog";
+import { personBadge } from "./person-badge";
 import { blocks, blocksActor, isBlocked } from "../machines/blocks-machine";
 import { confirmAction } from "./confirm";
 import { openReportSheet } from "./report-sheet";
@@ -156,24 +157,27 @@ async function toggleBlock(target: FriendTarget, blockedNow: boolean) {
   if (ok) blocks.block(target.identity, target.name);
 }
 
-/** The Block or Unblock button for this person, following the blocked list. */
+/** One thing to do with the person: a full-width row. The list draws the lines between. */
+export const SHEET_ROW =
+  "ui-focus flex min-h-13 w-full items-center justify-between gap-4 border-0 bg-transparent py-3 text-left text-sm font-medium [overflow-wrap:anywhere] disabled:opacity-50";
+
+/** The Block or Unblock row for this person, following the blocked list. */
 function blockControl(target: FriendTarget) {
   return watch(blocksActor, (snapshot) => {
     const blockedNow = isBlocked(snapshot, target.identity);
-    return html`<div class="mt-3">
-      <button
-        class="ui-btn-ghost"
-        type="button"
-        data-friend-block
-        @click=${() => toggleBlock(target, blockedNow)}
-      >
-        ${blockedNow ? t("friend_sheet.unblock") : t("friend_sheet.block")}
-      </button>
-    </div>`;
+    const tone = blockedNow ? "" : "text-danger-fg";
+    return html`<button
+      class="${SHEET_ROW} ${tone}"
+      type="button"
+      data-friend-block
+      @click=${() => toggleBlock(target, blockedNow)}
+    >
+      ${blockedNow ? t("friend_sheet.unblock") : t("friend_sheet.block")}
+    </button>`;
   });
 }
 
-/** The Report button, shown when this person is a member of the album this phone is in. */
+/** The Report row, shown when this person is a member of the album this phone is in. */
 function reportControl(target: FriendTarget) {
   return watch(syncActor, (sync) => {
     const status = sync.context.status;
@@ -189,16 +193,14 @@ function reportControl(target: FriendTarget) {
         identity: target.identity,
       });
     }
-    return html`<div class="mt-3">
-      <button
-        class="ui-btn-ghost"
-        type="button"
-        data-friend-report
-        @click=${report}
-      >
-        ${copy("friend_sheet.report")}
-      </button>
-    </div>`;
+    return html`<button
+      class=${SHEET_ROW}
+      type="button"
+      data-friend-report
+      @click=${report}
+    >
+      ${copy("friend_sheet.report")}
+    </button>`;
   });
 }
 
@@ -215,15 +217,53 @@ function focusName(el?: Element) {
   });
 }
 
-/** The person's six words, which their phone shows as its own, and yours for them to check; absent when they could not be worked out. */
-function wordsBlock(name: string, words: FriendWords | undefined) {
+interface WordsTarget {
+  name: string;
+  /** Absent when they could not be worked out. */
+  words: FriendWords | undefined;
+}
+
+/** The person's six words, which their phone shows as its own, and yours for them to check. */
+function wordsBlock(target: WordsTarget) {
+  const { name, words } = target;
   if (!words) return null;
-  const unnamed = name.trim() === "" || name === copy("people.unknown_device");
   return html`<div class="mt-3">
-    <p class="text-sm font-medium text-fg">
-      ${unnamed ? t("friend_sheet.check_who_this_is") : t("friend_sheet.check_its_name", { name })}
-    </p>
-    <p class="mt-1 break-words text-lg font-semibold text-fg" data-friend-words>${words.theirs}</p>
+    <p class="text-sm font-medium text-fg">${wordsTitle(name)}</p>
+    ${wordsText(name, { words })}
+  </div>`;
+}
+
+/** The same words behind a row, so the sheet opens short. */
+function wordsRow(target: WordsTarget) {
+  const { name, words } = target;
+  if (!words) return nothing;
+  return html`<details class="group" data-friend-check>
+    <summary class="${SHEET_ROW} cursor-pointer list-none">
+      <span>${wordsTitle(name)}</span>
+      <span class="text-muted transition group-open:rotate-90" aria-hidden="true">›</span>
+    </summary>
+    <div class="pb-4">${wordsText(name, { words })}</div>
+  </details>`;
+}
+
+function isUnnamed(name: string) {
+  return name.trim() === "" || name === copy("people.unknown_device");
+}
+
+function wordsTitle(name: string) {
+  return isUnnamed(name)
+    ? t("friend_sheet.check_who_this_is")
+    : t("friend_sheet.check_its_name", { name });
+}
+
+interface WordsTextOptions {
+  words: FriendWords;
+}
+
+function wordsText(name: string, options: WordsTextOptions) {
+  const { words } = options;
+  const unnamed = isUnnamed(name);
+  return html`<p class="mt-1 break-words text-lg font-semibold text-fg" data-friend-words>${words.theirs}</p>
     <p class="mt-1 text-xs text-muted">
       ${
         unnamed
@@ -232,11 +272,26 @@ function wordsBlock(name: string, words: FriendWords | undefined) {
       }
     </p>
     <p class="mt-3 text-sm font-medium text-fg">${t("friend_sheet.your_words")}</p>
-    <p class="mt-1 break-words text-lg font-semibold text-fg" data-own-words>${words.yours}</p>
-  </div>`;
+    <p class="mt-1 break-words text-lg font-semibold text-fg" data-own-words>${words.yours}</p>`;
 }
 
-export function friendSheetView() {
+/** What the album on screen adds to the sheet of one of its people. */
+export interface AlbumPart {
+  color?: number;
+  memberKey: string;
+  /** What they may do in the album; nothing when the rows already say it. */
+  role: TemplateResult | typeof nothing;
+  /** Rows for what this phone can change; nothing when it can change nothing. */
+  adding: TemplateResult | typeof nothing;
+  remove: TemplateResult | typeof nothing;
+}
+
+interface FriendSheetOptions {
+  /** Undefined outside an album, and for someone who is not in it. */
+  albumPart?: (identity: string) => AlbumPart | undefined;
+}
+
+export function friendSheetView(options: FriendSheetOptions = {}) {
   return watch(friendsActor, (snapshot) => {
     const sheet = friendSheetOf(snapshot);
     const names = snapshot.context.friends;
@@ -252,40 +307,41 @@ export function friendSheetView() {
     const known = names[target.identity];
     const title = known ?? target.ownName;
     const busy = sheet.state === "savingFriend";
+    const albumPart = options.albumPart?.(target.identity);
+    const badge = personBadge({
+      name: title,
+      identity: target.identity,
+      memberKey: albumPart?.memberKey,
+      color: albumPart?.color,
+    });
     let body;
     if (sheet.state === "showingMember") {
-      const albums =
-        known === undefined ? nothing : albumsBlock({ identity: target.identity, name: title });
-      body = html` ${wordsBlock(title, target.words)}
+      const friend = { identity: target.identity, name: title };
+      const isFriend = known !== undefined;
+      const albums = isFriend ? albumsBlock(friend) : nothing;
+      const primary = isFriend ? t("friend_sheet.rename") : t("friend_sheet.add_to_friends");
+      const openName = isFriend ? () => friends.rename() : () => friends.add();
+      body = html`<div class="mt-3 divide-y divide-line border-y border-line">
+          ${albumPart?.adding} ${wordsRow({ name: title, words: target.words })}
+          <button
+            class=${SHEET_ROW}
+            type="button"
+            data-friend-primary
+            autofocus
+            @click=${openName}
+          >
+            ${primary}
+          </button>
+          ${reportControl(friend)} ${albumPart?.remove} ${blockControl(friend)}
+        </div>
         ${albums}
-        ${blockControl({ identity: target.identity, name: title })}
-        ${reportControl({ identity: target.identity, name: title })}
-        <div class="mt-4 flex justify-end gap-2">
+        <div class="mt-4 flex justify-end">
           <button class="ui-btn-ghost" data-dismiss @click=${closeSheet}>
             ${t("friend_sheet.close")}
           </button>
-          ${
-            known === undefined
-              ? html`<button
-                  class="ui-btn-primary"
-                  data-friend-primary
-                  autofocus
-                  @click=${() => friends.add()}
-                >
-                  ${t("friend_sheet.add_to_friends")}
-                </button>`
-              : html`<button
-                  class="ui-btn-primary"
-                  data-friend-primary
-                  autofocus
-                  @click=${() => friends.rename()}
-                >
-                  ${t("friend_sheet.rename")}
-                </button>`
-          }
         </div>`;
     } else {
-      body = html` ${wordsBlock(title, target.words)}
+      body = html` ${wordsBlock({ name: title, words: target.words })}
         <label class="mt-3 block text-sm font-medium text-fg" for="friend-name"
           >${t("friend_sheet.name")}</label
         >
@@ -333,7 +389,13 @@ export function friendSheetView() {
     }
     return html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(friendModal)}>
       <div class="justus-sheet ui-sheet">
-        <h3 class="break-words text-base font-semibold text-fg">${title}</h3>
+        <div class="flex items-center gap-3">
+          ${badge}
+          <div class="min-w-0 flex-1">
+            <h3 class="break-words text-base font-semibold text-fg">${title}</h3>
+            ${albumPart?.role}
+          </div>
+        </div>
         ${body}
       </div>
     </dialog>`;
