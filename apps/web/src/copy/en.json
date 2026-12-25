@@ -5228,13 +5228,6 @@
     "who": "New people who came from an invite link and have not asked yet",
     "screen": "welcome-start"
   },
-  "welcome.open_it_again": {
-    "text": "Open it again",
-    "status": "draft",
-    "where": "Welcome › button",
-    "who": "New people who came from an invite link and tapped Not now",
-    "screen": "welcome-start"
-  },
   "welcome.create_an_album": {
     "text": "Create album",
     "status": "approved",

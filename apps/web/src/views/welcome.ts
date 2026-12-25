@@ -315,7 +315,7 @@ function invitedCard(invite: JoinInvite) {
   return html`<section class="ui-card space-y-3 p-5" data-opened-invite>
     <h2 class="ui-label">${t("welcome.you_opened_an_invite_link")}</h2>
     <button class="ui-btn-primary w-full" type="button" @click=${openAgain}>
-      ${t("welcome.open_it_again")}
+      ${t("albums.ask_to_join")}
     </button>
   </section>`;
 }

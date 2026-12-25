@@ -114,7 +114,7 @@ test("an invite link opened before the welcome asks once the name is saved", asy
   // Not now leaves a way back to the invite, above Create album.
   await question.getByRole("button", { name: copyText("invite.not_now") }).click();
   await expect(question).toHaveCount(0);
-  const again = page.getByRole("button", { name: copyText("welcome.open_it_again") });
+  const again = page.locator("[data-opened-invite]").getByRole("button");
   await expect(again).toBeVisible();
   const againBox = await again.boundingBox();
   const createBox = await page.locator("[data-create-album]").boundingBox();
