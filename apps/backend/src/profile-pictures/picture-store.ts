@@ -115,7 +115,8 @@ export function createPictureStore(options: PictureStoreOptions): PictureStore {
         if (!files.existsSync(dir)) return [];
         const found: string[] = [];
         for (const name of files.readdirSync(dir)) {
-          if (typeof name === "string" && PICTURE_NAME.test(name)) found.push(name.slice(0, -".jpg".length));
+          if (typeof name === "string" && PICTURE_NAME.test(name))
+            found.push(name.slice(0, -".jpg".length));
         }
         return found;
       } catch {

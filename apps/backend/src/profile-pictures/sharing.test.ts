@@ -1,4 +1,4 @@
-import { ok } from "@ekrooh/bare/core";
+import { err, ok } from "@ekrooh/bare/core";
 import { describe, expect, test } from "vite-plus/test";
 import {
   createPictureSharing,
@@ -61,9 +61,9 @@ function harness() {
   return { relations, sent, changed, pictures, store, ...sharing };
 }
 
-const conn1 = {};
-const conn2 = {};
-const conn3 = {};
+const conn1 = 1;
+const conn2 = 2;
+const conn3 = 3;
 
 describe("picture sharing", () => {
   test("a close person gets our picture when proven", () => {
@@ -111,17 +111,50 @@ describe("picture sharing", () => {
     });
   });
 
-  test("a held picture of an unknown is dropped once a recheck says stranger", () => {
+  test("a person who removes their picture while unknown has none once they are close", () => {
     const world = harness();
+    world.store.set({ identity: CAT, bytes: JPEG_1 });
     world.relations.set(CAT, "unknown");
     world.proven({ conn: conn1, identity: CAT });
-    world.received({ conn: conn1, picture: JPEG_1 });
-    world.relations.set(CAT, "stranger");
-    world.recheck();
+    world.received({ conn: conn1, picture: undefined });
+    expect(world.pictures.has(CAT)).toBe(true);
     world.relations.set(CAT, "close");
     world.recheck();
     expect(world.pictures.has(CAT)).toBe(false);
-    expect(world.changed).toEqual([]);
+  });
+
+  test("a picture sent before we added the person shows once we add them", () => {
+    const world = harness();
+    world.proven({ conn: conn1, identity: BEN });
+    world.received({ conn: conn1, picture: JPEG_1 });
+    world.recheck();
+    expect(world.pictures.has(BEN)).toBe(false);
+    world.relations.set(BEN, "close");
+    world.recheck();
+    expect(world.pictures.get(BEN)).toEqual(JPEG_1);
+  });
+
+  test("a stranger who connects is told to drop our picture", () => {
+    const world = harness();
+    world.store.setOwn(OWN_JPEG);
+    world.proven({ conn: conn1, identity: BEN });
+    expect(world.sent).toEqual([{ conn: conn1, picture: undefined }]);
+  });
+
+  test("a picture that cannot be saved is not sent", () => {
+    const { store } = memoryStore();
+    const sent: PictureMessage[] = [];
+    const sharing = createPictureSharing({
+      store: { ...store, setOwn: () => err("test.disk-full", "disk full") },
+      relationOf: () => "close",
+      send: (message) => sent.push(message),
+      onChanged: () => {},
+    });
+    sharing.proven({ conn: conn1, identity: ADA });
+    sent.length = 0;
+    const saved = sharing.setOwn(JPEG_1);
+    expect(saved[0]?.code).toBe("test.disk-full");
+    expect(sent).toEqual([]);
   });
 
   test("close becoming stranger: the empty message goes out once, their picture is deleted, a second recheck does nothing", () => {
@@ -152,7 +185,11 @@ describe("picture sharing", () => {
     world.relations.set(BEN, "stranger");
     world.relations.set(CAT, "unknown");
     world.recheck();
-    expect({ strangerKept: world.pictures.has(BEN), unknownKept: world.pictures.get(CAT), changed: world.changed }).toEqual({
+    expect({
+      strangerKept: world.pictures.has(BEN),
+      unknownKept: world.pictures.get(CAT),
+      changed: world.changed,
+    }).toEqual({
       strangerKept: false,
       unknownKept: JPEG_1,
       changed: [BEN],

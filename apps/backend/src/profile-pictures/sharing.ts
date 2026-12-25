@@ -3,7 +3,7 @@ import type { CoreError, Either } from "@ekrooh/bare/core";
 /** Whether a person may see our picture and we may keep theirs. */
 export type Relation = "close" | "stranger" | "unknown";
 
-/** The picture store, as sharing needs it. `identities()` is the one addition: undefined when the store cannot list them. */
+/** The picture store, as sharing needs it. */
 export type SharingStore = {
   own(): Uint8Array | undefined;
   setOwn(bytes: Uint8Array | undefined): Either<CoreError, boolean>;
@@ -13,7 +13,7 @@ export type SharingStore = {
 };
 
 /** One picture message on a connection. `undefined` is the empty message: no picture. */
-export type PictureMessage = { conn: object; picture: Uint8Array | undefined };
+export type PictureMessage = { conn: number; picture: Uint8Array | undefined };
 
 export interface PictureSharingOptions {
   store: SharingStore;
@@ -24,17 +24,22 @@ export interface PictureSharingOptions {
 }
 
 export interface ProvenOptions {
-  conn: object;
+  conn: number;
   identity: string;
 }
 
 export interface ReceivedOptions {
-  conn: object;
+  conn: number;
+  picture: Uint8Array | undefined;
+}
+
+interface KeepOptions {
+  identity: string;
   picture: Uint8Array | undefined;
 }
 
 interface Link {
-  conn: object;
+  conn: number;
   identity: string;
   sent: boolean;
 }
@@ -50,11 +55,14 @@ function changed(result: Either<CoreError, boolean>): boolean {
  */
 export function createPictureSharing(options: PictureSharingOptions) {
   const { store, relationOf, send, onChanged } = options;
-  const links = new Map<object, Link>();
+  const links = new Map<number, Link>();
   /** Relation last seen per connected identity; recheck compares against it. */
   const relations = new Map<string, Relation>();
-  /** Latest picture from an identity whose relation was unknown, decided at the next recheck. */
-  const held = new Map<string, Uint8Array>();
+  /**
+   * Latest message from each connected person, in memory only. They send once, maybe before we
+   * added them: a recheck that finds them close takes it from here.
+   */
+  const latest = new Map<string, { picture: Uint8Array | undefined }>();
 
   function linksOf(identity: string): Link[] {
     return [...links.values()].filter((link) => link.identity === identity);
@@ -65,47 +73,48 @@ export function createPictureSharing(options: PictureSharingOptions) {
     link.sent = picture !== undefined;
   }
 
+  /** Stores or deletes a person's picture; true when that changed something. */
+  function keep(options: KeepOptions): boolean {
+    return changed(store.set({ identity: options.identity, bytes: options.picture }));
+  }
+
   function proven(event: ProvenOptions): void {
     const link: Link = { conn: event.conn, identity: event.identity, sent: false };
     links.set(event.conn, link);
     const relation = relationOf(event.identity);
     relations.set(event.identity, relation);
     if (relation === "close") sendTo(link, store.own());
+    // They may still keep ours from before, dropped while they were away.
+    if (relation === "stranger") sendTo(link, undefined);
   }
 
   function received(event: ReceivedOptions): void {
     const link = links.get(event.conn);
     if (!link) return;
-    const handle: Record<Relation, () => void> = {
-      close: () => {
-        if (changed(store.set({ identity: link.identity, bytes: event.picture }))) {
-          onChanged(link.identity);
-        }
-      },
-      unknown: () => {
-        if (event.picture) held.set(link.identity, event.picture);
-        else held.delete(link.identity);
-      },
-      stranger: () => {},
-    };
-    handle[relationOf(link.identity)]();
+    const { identity } = link;
+    latest.set(identity, { picture: event.picture });
+    if (relationOf(identity) !== "close") return;
+    if (keep({ identity, picture: event.picture })) onChanged(identity);
   }
 
-  function closed(conn: object): void {
+  function closed(conn: number): void {
     const link = links.get(conn);
     if (!link) return;
     links.delete(conn);
     if (linksOf(link.identity).length === 0) {
       relations.delete(link.identity);
-      held.delete(link.identity);
+      latest.delete(link.identity);
     }
   }
 
-  function setOwn(picture: Uint8Array | undefined): void {
-    store.setOwn(picture);
+  /** Nothing is sent when the picture could not be saved. */
+  function setOwn(picture: Uint8Array | undefined): Either<CoreError, boolean> {
+    const saved = store.setOwn(picture);
+    if (saved[0] !== null) return saved;
     for (const link of links.values()) {
       if (relationOf(link.identity) === "close") sendTo(link, picture);
     }
+    return saved;
   }
 
   function recheck(): void {
@@ -118,35 +127,28 @@ export function createPictureSharing(options: PictureSharingOptions) {
       relations.set(identity, now);
 
       if (now === "close" && before !== "close") {
-        const pending = held.get(identity);
-        held.delete(identity);
+        const pending = latest.get(identity);
         for (const link of linksOf(identity)) sendTo(link, store.own());
-        if (pending && changed(store.set({ identity, bytes: pending }))) {
+        if (pending && keep({ identity, picture: pending.picture }))
           changedIdentities.push(identity);
-        }
       } else if (now === "stranger") {
-        held.delete(identity);
         if (before !== "stranger") {
           for (const link of linksOf(identity)) if (link.sent) sendTo(link, undefined);
         }
-        if (changed(store.set({ identity, bytes: undefined }))) changedIdentities.push(identity);
+        if (keep({ identity, picture: undefined })) changedIdentities.push(identity);
       }
     }
 
-    const listed = store.identities();
-    if (listed !== undefined) {
-      for (const identity of listed) {
-        if (connected.has(identity) || relationOf(identity) !== "stranger") continue;
-        if (changed(store.set({ identity, bytes: undefined }))) changedIdentities.push(identity);
-      }
+    for (const identity of store.identities()) {
+      if (connected.has(identity) || relationOf(identity) !== "stranger") continue;
+      if (keep({ identity, picture: undefined })) changedIdentities.push(identity);
     }
 
     for (const identity of changedIdentities) onChanged(identity);
   }
 
   function all(): { identity: string; picture: Uint8Array }[] {
-    const listed = store.identities() ?? [];
-    return listed.flatMap((identity) => {
+    return store.identities().flatMap((identity) => {
       const picture = store.of(identity);
       return picture ? [{ identity, picture }] : [];
     });
