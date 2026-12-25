@@ -39,7 +39,7 @@ import { settingsView } from "./views/settings";
 import { helpView } from "./views/help";
 import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
 import { welcomeView, hasSeenWelcome, readLockForOnboarding } from "./views/welcome";
-import { navAllowedByTerms, termsView } from "./views/terms";
+import { afterTerms, navAllowedByTerms, termsView } from "./views/terms";
 import { pictures } from "./machines/pictures-machine";
 import { prefsActor } from "./machines/prefs-machine";
 import { joinSheet, listenForHostInvites } from "./views/invite";
@@ -324,7 +324,8 @@ render(
       </main>
       ${withAppNav((shows, page) => (shows ? bottomTabs(page) : null))}
     </div>
-    ${statusRegion()} ${lightboxView()} ${joinSheet()} ${sharedPhotosSheet()} ${copyPhotosSheet()}
+    ${statusRegion()} ${lightboxView()} ${copyPhotosSheet()}
+    ${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()}`)}
   `,
   renderRoot!,
 );
