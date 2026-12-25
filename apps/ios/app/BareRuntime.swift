@@ -214,17 +214,16 @@ final class BareRuntime {
         BareHostLogger.log("Timed out waiting for worklet handoff")
         return
       }
-      // Without a session the page gets the code, and logs in itself.
-      var pageCode = ["bootstrap": bootstrap]
       // Confine the WebView to exactly this loopback origin (host + port)
       // before the first load; until then every main-frame navigation is
       // cancelled.
+      var appLoggedIn = false
       if let originURL = URL(string: origin) {
         navigationDelegate?.allowedHost = originURL.host
         navigationDelegate?.allowedPort = originURL.port
         let cookies = webView.configuration.websiteDataStore.httpCookieStore
         if let keeper = await SessionKeeper(store: cookies, origin: originURL, code: bootstrap) {
-          pageCode = [:]
+          appLoggedIn = true
           sessionKeeper = keeper
           navigationDelegate?.beforePageLoad = { load in
             MainActor.assumeIsolated { keeper.putCookie(done: load) }
@@ -234,6 +233,7 @@ final class BareRuntime {
       navigationDelegate?.onPageLoad = { [weak self] in
         MainActor.assumeIsolated { self?.videoHost?.pageRestarted() }
       }
+      let pageCode = pageBootstrap(code: bootstrap, appLoggedIn: appLoggedIn)
       let payloadJSON =
         (try? JSONSerialization.data(withJSONObject: pageCode))
         .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"

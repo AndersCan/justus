@@ -15,6 +15,11 @@ func lastingSessionCookie(headers: [String: String], origin: URL, now: Date) -> 
   return HTTPCookie(properties: properties)
 }
 
+/// The page gets the one-time login code only when the app itself has not logged in.
+func pageBootstrap(code: String, appLoggedIn: Bool) -> [String: String] {
+  appLoggedIn ? [:] : ["bootstrap": code]
+}
+
 /// Session cookies of earlier app starts. Each start has its own port and session.
 func oldSessionCookies(stored: [HTTPCookie], current: HTTPCookie) -> [HTTPCookie] {
   stored.filter { $0.name.hasPrefix(sessionCookiePrefix) && $0.name != current.name }

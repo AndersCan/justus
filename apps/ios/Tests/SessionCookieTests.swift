@@ -31,4 +31,9 @@ final class SessionCookieTests: XCTestCase {
     let other = HTTPCookie(properties: [.name: "other", .value: "a", .domain: "127.0.0.1", .path: "/"])!
     XCTAssertEqual(oldSessionCookies(stored: [old, current, other], current: current), [old])
   }
+
+  func testPageGetsTheCodeOnlyWithoutTheAppsLogin() {
+    XCTAssertEqual(pageBootstrap(code: "c1", appLoggedIn: false), ["bootstrap": "c1"])
+    XCTAssertEqual(pageBootstrap(code: "c1", appLoggedIn: true), [:])
+  }
 }
