@@ -35,7 +35,7 @@ class SharedVideoTest {
 
     // One launch only: a second launch of the activity in the same process crashes in native code.
     @Test
-    fun aSharedVideoLargerThanAnUploadLandsInTheChosenAlbumAndPlays() {
+    fun aLargeSharedVideoLandsInTheChosenAlbumAndPlays() {
         inbox.deleteRecursively()
         val video = galleryVideo("video/long.mp4")
         val share = Intent(app, MainActivity::class.java)
@@ -106,7 +106,7 @@ class SharedVideoTest {
 
     private fun batches(): List<File> = inbox.listFiles { f -> !f.name.startsWith(".") }.orEmpty().toList()
 
-    /** The clip with empty space behind it, so it is over the 250 MB an upload may have. */
+    /** The clip with empty space behind it, so the file is over 250 MB and the copy has real work to do. */
     private fun galleryVideo(asset: String): Uri {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "waves.mp4")

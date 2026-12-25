@@ -20,7 +20,6 @@ export type VideoReason =
   | "cannotConvertHdr"
   | "cannotShrink"
   | "soundLost"
-  | "tooLong"
   | "tooBig"
   | "noSpace"
   | "alreadyThere"

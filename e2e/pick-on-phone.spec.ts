@@ -30,7 +30,14 @@ const party = {
   hasTrimEdit: false,
   canEncode: { short720: true, short1080: true },
 };
-const tooLong = { kind: "video", id: "long", name: "long.mov", error: "too-long" };
+/** Two hours: over 1.2 GB even as the smaller copy. */
+const tooBig = {
+  ...party,
+  id: "long",
+  name: "long.mov",
+  durationMs: 7_200_000,
+  bytes: 9_000_000_000,
+};
 
 /** The three files an app stages for one photo, where the worklet may read them. */
 function stagePhoto() {
@@ -73,10 +80,10 @@ test("one button picks photos and videos on a phone, and one list shows them goi
 
   await add.click();
   await expect(page.getByText(copyText("video_add.reading"))).toBeVisible();
-  expect(asked).toEqual([{ limit: 50, maxDurationMs: 600_000, photosOnly: false }]);
+  expect(asked).toEqual([{ limit: 50, photosOnly: false }]);
   const photo = stagePhoto();
   try {
-    answerPick([party, photo, tooLong]);
+    answerPick([party, photo, tooBig]);
     await expect(page.getByText(copyText("video_add.reading"))).toBeHidden();
 
     const rows = page.locator("[data-add-row]");
@@ -93,7 +100,7 @@ test("one button picks photos and videos on a phone, and one list shows them goi
       .getByRole("button", { name: copyText("video_add.cancel_name", { name: "party.mov" }) })
       .click();
     await expect(rows.filter({ hasText: "long.mov" })).toContainText(
-      copyText("video_add.too_long", { minutes: 10 }),
+      copyText("video_add.too_big", { size: "1.2 GB" }),
     );
     await expect(rows).toHaveCount(2);
     for (const row of ["long.mov", copyText("add_photos.added_a_photo_to", { album })]) {

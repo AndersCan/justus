@@ -3,6 +3,8 @@ import type { Photo } from "@justus/core";
 import { copy } from "../copy/copy";
 
 const BYTES_PER_MEGABYTE = 1_000_000;
+const BYTES_PER_GIGABYTE = 1_000_000_000;
+const MEGABYTES_PER_GIGABYTE = 1000;
 
 /** Under this many megabytes the size keeps one decimal; from here up it rounds to whole megabytes. */
 const DECIMAL_LIMIT_MB = 9.95;
@@ -23,7 +25,10 @@ export function videoLength(durationMs: number): string {
   return `${hours}:${minutesPart}:${secondsPart}`;
 }
 
-/** The file size as "12 MB" (a megabyte is 1,000,000 bytes). One decimal under 10, at least 0.1. */
+/**
+ * The file size as "12 MB" (a megabyte is 1,000,000 bytes), or "1.2 GB" from 1000 MB on.
+ * One decimal under 10 MB, at least 0.1 MB; whole megabytes up to 999 MB, one decimal in GB.
+ */
 export function videoSize(bytes: number): string {
   const megabytes = bytes / BYTES_PER_MEGABYTE;
   if (megabytes < DECIMAL_LIMIT_MB) {
@@ -33,7 +38,11 @@ export function videoSize(bytes: number): string {
     return copy("lightbox.video_size", { megabytes: `${whole}.${decimal}` });
   }
   const rounded = Math.round(megabytes);
-  return copy("lightbox.video_size", { megabytes: rounded });
+  if (rounded < MEGABYTES_PER_GIGABYTE) {
+    return copy("lightbox.video_size", { megabytes: rounded });
+  }
+  const gigabytes = (bytes / BYTES_PER_GIGABYTE).toFixed(1);
+  return copy("lightbox.video_size_gb", { gigabytes });
 }
 
 /** True when a phone that has the full video is connected now, or when the list of holders is not known yet (the playing attempt tells). */

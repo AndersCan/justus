@@ -234,7 +234,7 @@ describe("phone", () => {
       wait: () => Promise.resolve(),
     });
     expect(await host.pick({ limit: 10, shared: ["b1"] })).toEqual({ failure: "busy" });
-    expect(asked).toEqual([{ batches: ["b1"], maxDurationMs: 600_000 }]);
+    expect(asked).toEqual([{ batches: ["b1"] }]);
   });
 
   test("progress comes as events on the page, until nobody listens", () => {

@@ -227,7 +227,7 @@ describe("a refused video leaves nothing behind", () => {
     const phone = await phoneWithAlbum();
     const request = requestOn(phone.deps, { size: 900_000_000 });
     const { statSync, lstatSync } = phone.deps.fs;
-    const huge = { size: 250_000_001 };
+    const huge = { size: 1_200_000_001 };
     const grow = (stat: typeof statSync) => (path: string) =>
       path === request.path ? { ...stat(path), ...huge } : stat(path);
     Object.assign(phone.deps.fs, { statSync: grow(statSync), lstatSync: grow(lstatSync) });

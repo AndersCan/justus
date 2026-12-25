@@ -51,11 +51,13 @@ const KNOWN_REASONS: readonly string[] = [
   "audio-channels",
   "picture-size",
   "frame-rate",
-  "too-long",
   "too-big",
   "bitrate",
   "full-range",
 ];
+
+/** The longest a video record may say. */
+const MAX_DURATION_MS = 86_400_000;
 
 type Verdict = ValidateResult | RemuxDecision;
 type Check = (file: VideoFile, options: { profile: VideoProfile }) => Promise<Verdict>;
@@ -279,7 +281,7 @@ function checkFacts(facts: VideoFacts): void {
     isPictureInRange && facts.width <= profile.longSide && facts.height <= profile.longSide,
     `picture out of range ${JSON.stringify(facts)}`,
   );
-  const isDurationInRange = facts.durationMs >= 0 && facts.durationMs <= VIDEO_LIMITS.durationMs;
+  const isDurationInRange = facts.durationMs >= 0 && facts.durationMs <= MAX_DURATION_MS;
   ensure(isDurationInRange, `duration out of range ${JSON.stringify(facts)}`);
 }
 

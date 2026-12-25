@@ -47,10 +47,15 @@ describe("whether a phone should copy a picked video", () => {
     ["keyframes far apart", { keyframeGapMs: 8000 }],
     ["an unknown keyframe gap", { keyframeGapMs: undefined }],
     ["more bytes than the rate allows", { bytes: 60_000_000 }],
-    ["a long clip", { durationMs: 11 * 60_000 }],
+    ["no length", { durationMs: 0 }],
   ];
   test.each(cases)("not with %s", (_name, changes) => {
     expect(looksCopyable({ ...fitting, ...changes }, { profile })).toBe(false);
+  });
+
+  test("a clip of fifty minutes", () => {
+    const clip = { ...fitting, durationMs: 50 * 60_000, bytes: 900_000_000 };
+    expect(looksCopyable(clip, { profile })).toBe(true);
   });
 
   test("a full HD video fits High only", () => {

@@ -3605,8 +3605,8 @@
     "screen": ""
   },
   "help.are_videos_full_size_answer": {
-    "text": "No. Justus adds a smaller copy, unless the video is small already. It can be up to {minutes} minutes long. Your original stays on your phone. High quality is sharper, and takes more space and data for everyone who plays it.",
-    "status": "approved",
+    "text": "No. Justus adds a smaller copy, unless the video is small already. It can be up to {size}, about an hour. Your original stays on your phone. High quality is sharper, and takes more space and data for everyone who plays it.",
+    "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
@@ -4226,6 +4226,13 @@
     "where": "Photo detail › open video › under the play button, when the video is not on this phone",
     "who": "Everyone in the album",
     "screen": ""
+  },
+  "lightbox.video_size_gb": {
+    "text": "{gigabytes} GB",
+    "status": "draft",
+    "where": "Photo viewer › size under the play button",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
   },
   "lightbox.video_size": {
     "text": "{megabytes} MB",
@@ -6133,13 +6140,6 @@
   },
   "video_add.sound_lost": {
     "text": "Not added. Justus can't copy the sound here. Try the phone that filmed it, or another one.",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.too_long": {
-    "text": "Not added. A video can be up to {minutes} minutes long. Make it shorter in your photo app, then pick it again.",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",

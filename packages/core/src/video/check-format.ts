@@ -5,7 +5,6 @@ import type { Movie, MovieFault } from "./mp4/parse-movie";
 import { pictureTimes } from "./mp4/sample-table";
 import type { AudioTrack, Rotation, Track, TrackEdit, VideoTrack } from "./mp4/parse-track";
 import type { VideoProfile } from "./profiles";
-import { VIDEO_LIMITS } from "./profiles";
 
 /** Why a movie cannot be delivered as it is. */
 export type VideoRejection =
@@ -30,7 +29,6 @@ export type VideoRejection =
   | "audio-channels"
   | "picture-size"
   | "frame-rate"
-  | "too-long"
   | "too-big"
   | "bitrate";
 
@@ -267,7 +265,6 @@ function checkTiming(video: VideoTrack, options: FormatOptions): VideoRejection 
     checkTrim(video, options) ??
     checkKeyframeGap(video, options) ??
     checkFrameRate(video, options) ??
-    checkLength(video, options) ??
     // Last: the checks above bound how many pictures there are to sort.
     checkPacing(video, options)
   );
@@ -321,11 +318,6 @@ function checkPacing(video: VideoTrack, options: FormatOptions): VideoRejection 
     }
   }
   return undefined;
-}
-
-function checkLength(video: VideoTrack, options: FormatOptions): VideoRejection | undefined {
-  const lengthMs = longestDurationMs({ video, audio: options.audio });
-  return lengthMs > VIDEO_LIMITS.durationMs ? "too-long" : undefined;
 }
 
 function checkSound(audio: AudioTrack | undefined): VideoRejection | undefined {

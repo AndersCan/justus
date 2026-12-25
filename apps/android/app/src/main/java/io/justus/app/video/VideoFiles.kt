@@ -20,14 +20,13 @@ class Staged(val id: String, val dir: File) {
 }
 
 /**
- * A video another app holds, picked or shared. [name], [bytes] and [lengthMs] are what that app
- * says; each may be missing. Asking for the length may read the start of the file.
+ * A video another app holds, picked or shared. [name] and [bytes] are what that app says; each may
+ * be missing.
  */
 class OutsideVideo(
     val name: String?,
     val bytes: Long?,
     val isStoredOnline: Boolean = false,
-    val lengthMs: () -> Long? = { null },
     val open: () -> InputStream?,
 )
 
@@ -87,21 +86,10 @@ class VideoFiles(private val root: File) {
     }
 
     /**
-     * Fails with too-long when [lengthMs] is clearly over [maxLengthMs]. Another app may round the
-     * length it names, so a video close to the limit passes, and the page decides about it.
-     */
-    fun requireLength(lengthMs: Long?, maxLengthMs: Long) {
-        if (lengthMs != null && lengthMs - ROUNDING_MS > maxLengthMs) throw VideoFailure(VideoError.TOO_LONG, "length")
-    }
-
-    /**
      * Copies [video] to [dest]. Picked and shared videos both come in here, so
-     * both meet the same rule: any size, as long as it fits. A video over
-     * [maxLengthMs] is refused first: the copy can take minutes, and a full
-     * disk must not hide that the video is too long.
+     * both meet the same rule: any length, as long as it fits in the free space.
      */
-    fun copyFrom(video: OutsideVideo, dest: File, stop: () -> Boolean, maxLengthMs: Long = Long.MAX_VALUE): Copied {
-        requireLength(video.lengthMs(), maxLengthMs)
+    fun copyFrom(video: OutsideVideo, dest: File, stop: () -> Boolean): Copied {
         video.bytes?.let { requireSpace(dest.absoluteFile.parentFile!!, it) }
         return try {
             val input = video.open() ?: throw VideoFailure(VideoError.UNREADABLE, "open")
@@ -186,7 +174,6 @@ class VideoFiles(private val root: File) {
     companion object {
         /** Free space kept back so a full disk does not break the rest of the app. */
         const val RESERVE_BYTES = 100L * 1024 * 1024
-        private const val ROUNDING_MS = 1000L
         const val COPY_BUFFER_BYTES = 64 * 1024
         private const val SHA_256 = "SHA-256"
         private const val ENOSPC_TEXT = "No space left"

@@ -1,7 +1,7 @@
 import type { PickedVideo } from "../media/video-encoder";
 import { FRAME_RATE_TOLERANCE, MAX_KEYFRAME_GAP_MS } from "./check-format";
 import { maxOutputBytes } from "./encode-target";
-import { VIDEO_LIMITS, type VideoProfile } from "./profiles";
+import type { VideoProfile } from "./profiles";
 
 /** The profile the delivered copy must fit. */
 export interface PickedFitOptions {
@@ -43,9 +43,5 @@ function hasDeliveryPicture(picked: PickedVideo, options: PickedFitOptions): boo
 
 function hasDeliverySize(picked: PickedVideo, options: PickedFitOptions): boolean {
   const { bytes, durationMs } = picked;
-  return (
-    durationMs > 0 &&
-    durationMs <= VIDEO_LIMITS.durationMs &&
-    bytes <= maxOutputBytes({ durationMs, profile: options.profile })
-  );
+  return durationMs > 0 && bytes <= maxOutputBytes({ durationMs, profile: options.profile });
 }

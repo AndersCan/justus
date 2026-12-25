@@ -70,14 +70,14 @@ describe("offerProfiles", () => {
     expect(offerProfiles(clipAt({}), { highEncoding: "unsupported" }).high).toBe("hidden");
   });
 
-  it("hides High for a clip longer than the limit", () => {
-    const durationMs = VIDEO_LIMITS.durationMs + 1_000;
+  it("offers High for twenty minutes", () => {
+    const durationMs = 20 * MINUTE_MS;
     const bytes = bytesAt(6_000_000, { durationMs });
-    expect(highOf(clipAt({ bytes, durationMs }))).toBe("hidden");
+    expect(highOf(clipAt({ bytes, durationMs }))).toBe("offered");
   });
 
   it("hides High when its estimate is over the byte limit", () => {
-    const durationMs = VIDEO_LIMITS.durationMs;
+    const durationMs = 60 * MINUTE_MS;
     const bytes = bytesAt(6_000_000, { durationMs });
     expect(offerProfiles(clipAt({ bytes, durationMs }), SUPPORTED)).toEqual({
       estimates: {
@@ -107,8 +107,8 @@ describe("offerProfiles", () => {
   });
 
   it("never estimates above the source size", () => {
-    for (const bytes of [1_000, 123_457, 45_000_000, 250_000_000]) {
-      for (const durationMs of [1_000, 3_000, MINUTE_MS, VIDEO_LIMITS.durationMs]) {
+    for (const bytes of [1_000, 123_457, 45_000_000, VIDEO_LIMITS.bytes]) {
+      for (const durationMs of [1_000, 3_000, MINUTE_MS, 60 * MINUTE_MS]) {
         const estimates = offerProfiles(clipAt({ bytes, durationMs }), SUPPORTED).estimates;
         expect([estimates.default <= bytes, estimates.high <= bytes]).toEqual([true, true]);
       }

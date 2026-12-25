@@ -218,7 +218,7 @@ export const cases: VideoUploadCase[] = [
         "a poster size larger than the body",
       );
       t.eq(
-        await refused({ headers: { "content-length": "260000000" }, stopAfter: 1_000 }),
+        await refused({ headers: { "content-length": "1300000000" }, stopAfter: 1_000 }),
         [413, PhotoError.VIDEO_TOO_BIG],
         "a body over the limit, before it is sent",
       );

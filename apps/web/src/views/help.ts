@@ -1,9 +1,10 @@
+import { VIDEO_LIMITS } from "@justus/core";
 import { html } from "lit-html";
 import { pathFor } from "../machines/router-machine";
 
 import { copy, t } from "../copy/copy";
 import { BUNDLED_SOFTWARE, type BundledSoftware } from "../software/bundled-software";
-import { MAX_VIDEO_MINUTES } from "./video-add-words";
+import { videoSize } from "../utils/video-words";
 
 export const HELP_QA: { q: string; a: string[] }[] = [
   {
@@ -20,7 +21,7 @@ export const HELP_QA: { q: string; a: string[] }[] = [
   },
   {
     q: copy("help.are_videos_full_size"),
-    a: [copy("help.are_videos_full_size_answer", { minutes: MAX_VIDEO_MINUTES })],
+    a: [copy("help.are_videos_full_size_answer", { size: videoSize(VIDEO_LIMITS.bytes) })],
   },
   {
     q: copy("help.why_don_t_i_see"),

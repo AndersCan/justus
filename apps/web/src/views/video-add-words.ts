@@ -4,11 +4,6 @@ import { copy } from "../copy/copy";
 import { videoSize } from "../utils/video-words";
 import type { VideoQuality, VideoReason, VideoSizes } from "../machines/video/add-video-machine";
 
-const MS_PER_MINUTE = 60_000;
-
-/** The longest video an album takes. */
-export const MAX_VIDEO_MINUTES = VIDEO_LIMITS.durationMs / MS_PER_MINUTE;
-
 type RowFacts = Pick<VideoRow, "state" | "reason" | "quality" | "sizes">;
 
 const STATES: Readonly<
@@ -36,7 +31,6 @@ const REASONS: Readonly<Record<VideoReason, () => string>> = {
   cannotConvertHdr: () => copy("video_add.cannot_convert_hdr"),
   cannotShrink: () => copy("video_add.cannot_shrink"),
   soundLost: () => copy("video_add.sound_lost"),
-  tooLong: () => copy("video_add.too_long", { minutes: MAX_VIDEO_MINUTES }),
   tooBig: () => copy("video_add.too_big", { size: videoSize(VIDEO_LIMITS.bytes) }),
   noSpace: () => copy("video_add.no_space"),
   alreadyThere: () => copy("video_add.already_there"),

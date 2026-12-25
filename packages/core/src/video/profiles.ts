@@ -38,13 +38,13 @@ export const VIDEO_PROFILES = {
 export type VideoProfileName = keyof typeof VIDEO_PROFILES;
 
 /**
- * Limits on a clip accepted for upload. Every member's phone fetches the poster, so its limit is
+ * Limits on a clip accepted for upload. The size is what every phone carries: 1.2 GB is about an hour
+ * at the default profile and half an hour at high. Every member's phone fetches the poster, so its limit is
  * close to what the encoders make: 10 to 70 kB for a real frame, 311 kB
  * for a 640 x 640 picture of pure noise in Chrome.
  */
 export const VIDEO_LIMITS = {
-  durationMs: 10 * 60_000,
-  bytes: 250_000_000,
+  bytes: 1_200_000_000,
   posterBytes: 512 * 1024,
 } as const;
 

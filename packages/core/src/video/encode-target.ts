@@ -50,7 +50,9 @@ export interface Rates {
   audioBitrate: number;
 }
 
-export type LimitProblem = "too-long" | "too-big";
+export type LimitProblem = "too-big";
+
+const UNKNOWN_LENGTH_MS = 60 * 60_000;
 
 /** Everything one plan needs, computed once. */
 interface PlanContext extends ProfileOptions {
@@ -96,7 +98,7 @@ export function scaledVideoBitrate(picture: Picture, options: ProfileOptions): n
  * The most bytes a finished file of this length may have: the profile's rates over the length with a
  * 10% margin, over a few seconds more, and never above the upload limit. The picture does not count:
  * a smaller one is the way out for an encoder that cannot go lower at the same picture. An unusable
- * length is budgeted as the longest clip the limits allow.
+ * length is budgeted as an hour.
  */
 export function maxOutputBytes(options: OutputLimitOptions): number {
   const { profile } = options;
@@ -113,16 +115,13 @@ export function estimateBytes(target: EncodeTarget, options: DurationOptions): n
 }
 
 /**
- * Checks a clip before any work: too long, or its estimated output over the
- * upload limit. An unusable length is checked as the longest allowed clip.
+ * Checks a clip before any work: whether its estimated output is over the upload limit.
+ * An unusable length is checked as an hour.
  */
 export function checkBeforeWork(
   target: EncodeTarget,
   options: DurationOptions,
 ): LimitProblem | undefined {
-  if (knownDuration(options.durationMs) > VIDEO_LIMITS.durationMs) {
-    return "too-long";
-  }
   if (estimateBytes(target, options) > VIDEO_LIMITS.bytes) {
     return "too-big";
   }
@@ -260,10 +259,10 @@ function knownRate(rate: number | undefined): number | undefined {
   return undefined;
 }
 
-/** The length, or the longest one allowed when it is unusable. */
+/** The length, or an hour when it is unusable: about the longest clip that fits at the default profile. */
 export function knownDuration(durationMs: number): number {
   if (durationMs >= 0 && durationMs <= Number.MAX_SAFE_INTEGER) {
     return durationMs;
   }
-  return VIDEO_LIMITS.durationMs;
+  return UNKNOWN_LENGTH_MS;
 }

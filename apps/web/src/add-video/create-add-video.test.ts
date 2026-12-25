@@ -79,7 +79,11 @@ describe("what the check refuses", () => {
     ["a file still online", { id: "a", name: "a.mov", error: "not-downloaded" }, "notDownloaded"],
     ["a refused file", { id: "a", name: "a.mov", error: "no-access" }, "noAccess"],
     ["a protected file", { id: "a", name: "a.mov", error: "copy-protected" }, "copyProtected"],
-    ["a video over ten minutes", phoneClip("a", { durationMs: 600_001 }), "tooLong"],
+    [
+      "a video over 1.2 GB at the default copy",
+      phoneClip("a", { durationMs: 7_200_000, bytes: 9_000_000_000 }),
+      "tooBig",
+    ],
     ["a video the album holds", phoneClip("a", { sha256: "held" }), "alreadyThere"],
     [
       "a device without an encoder",
@@ -92,6 +96,12 @@ describe("what the check refuses", () => {
     await fake.pick("home", [picked]);
     expect([fake.lines(), fake.events]).toEqual([[`a notAdded ${reason}`], ["release a"]]);
   });
+});
+
+test("a video of forty minutes is taken", async () => {
+  const fake = fakeAddVideo();
+  await fake.pick("home", [phoneClip("a", { durationMs: 2_400_000 })]);
+  expect(fake.lines()).toEqual(["a shrinking"]);
 });
 
 test("High is not offered when the device cannot encode it", async () => {
