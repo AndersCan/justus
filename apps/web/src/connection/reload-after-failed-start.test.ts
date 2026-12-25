@@ -85,4 +85,19 @@ describe("reloadAfterFailedStart", () => {
     failThenAnswer();
     expect(tab.reloads).toBe(2);
   });
+
+  it("loads a page it held back again when an answer comes after the pause", () => {
+    const { tab, startPage } = openTab();
+    const first = startPage();
+    first(answer(ErrorCode.TRANSPORT_ERROR));
+    first(answer());
+    const second = startPage();
+    second(answer(ErrorCode.TRANSPORT_ERROR));
+    second(answer());
+    const heldBack = tab.reloads;
+    tab.time += RELOAD_PAUSE_MS;
+    second(answer());
+    second(answer());
+    expect({ heldBack, afterPause: tab.reloads }).toEqual({ heldBack: 1, afterPause: 2 });
+  });
 });
