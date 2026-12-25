@@ -2,9 +2,9 @@
 import type { StoredDrive } from "../ports/drive-store";
 
 /** How a Hyperdrive's index starts, once decrypted with the right key: a protobuf header with the protocol's name first. */
-const INDEX_START = Buffer.from("\n\bhyperbee");
+export const INDEX_START = Buffer.from("\n\bhyperbee");
 
-interface StoredCore {
+export interface StoredCore {
   key: Uint8Array;
   /** Known once `ready`: this device has the key to sign with. */
   writable: boolean;
