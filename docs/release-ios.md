@@ -152,9 +152,13 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
    The lane checks there are exactly the five PNGs at 1320×2868; otherwise it
    uploads the text and leaves the screenshots alone.
 
-   The `listing` lane also sets the age rating from
-   `metadata/app_rating_config.json` (user-generated content: yes, the rest no)
-   and manual release. Run the `availability` lane once (workflow input `lane`):
+   `submit-ios` uploads the same text and screenshots with every release (Part B), so this step
+   is for the first version, or to see them in App Store Connect before you submit. A version that is live
+   or in review takes no changes: between releases there is nothing for `listing-ios` to write to.
+
+   Only the `listing` lane sets the age rating, from
+   `metadata/app_rating_config.json` (user-generated content: yes, the rest no).
+   It also sets manual release; `submit-ios` sets it back to automatic. Run the `availability` lane once (workflow input `lane`):
    Free price and every territory except France and China. It fails if
    availability was already set differently, so check App Store Connect first.
    Still manual: App Privacy, copyright, and the review contact (A7).
@@ -184,8 +188,12 @@ The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cov
 2. Try the build from TestFlight on two phones.
 3. Submit for review. The normal route is Actions > `submit-ios` > Run workflow,
    with the version name and the build number from the upload job.
+   It first uploads the committed listing text, screenshots and note to the reviewer (A8). If that fails,
+   or one of them is not approved, nothing is submitted; run it again, the screenshots are replaced, not added twice.
    Tick **replace** when a submission is still in review: it is withdrawn first,
    whatever its version, and does not go live. The new one is then submitted.
+   If Apple has already started that review ("In Review", not "Waiting for Review"), the run may stop before it changes
+   anything: remove the version from review by hand first, or wait.
    Manual fallback: App Store Connect → **+ Version** with the same number, fill
    in What's New, choose the build, and submit for review.
    Run it again for a build that is already in review to have it go live by

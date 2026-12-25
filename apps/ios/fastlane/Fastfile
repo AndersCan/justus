@@ -1,16 +1,17 @@
 # iOS release lanes. Runbook: docs/release-ios.md
 # Run from apps/ios after `node apps/ios/scripts/build-ios.ts` (with DEVELOPMENT_TEAM set):
 # `bundle exec fastlane <lane>`.
-require "tmpdir"
-
 default_platform(:ios)
 
 PROJECT = File.expand_path("../justus.xcodeproj", __dir__)
 OUTPUT_DIR = File.expand_path("../build/release", __dir__)
 IPA = File.join(OUTPUT_DIR, "Justus.ipa")
 RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.ts", __dir__)
+COPY_GATE_SCRIPT = File.expand_path("../../../scripts/check-copy-release.ts", __dir__)
 # Same default as apps/ios/scripts/build-ios.ts, so the uploaded app is the one built.
 BUNDLE_ID = ENV.fetch("JUSTUS_BUNDLE_ID", "no.cankode.justus")
+# Listing text per language, the category, the copyright and the note to the reviewer.
+METADATA_DIR = File.expand_path("metadata", __dir__)
 # deliver reads screenshots per language. Committed; `pnpm store:render` output is copied here by hand.
 SHOTS_DIR = File.expand_path("screenshots/en-US", __dir__)
 # The image ids in store-listing.json, in store order; design's `npm run store -- render` draws them.
@@ -118,7 +119,7 @@ platform :ios do
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build_number=#{build_number}") } if ENV["GITHUB_OUTPUT"]
   end
 
-  desc "Submit an uploaded TestFlight build for App Store review. It goes live once Apple approves it. A build already in review is only set to do so. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
+  desc "Submit an uploaded TestFlight build for App Store review, with the committed listing text and screenshots. It goes live once Apple approves it. A build already in review is only set to do so. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
   lane :submit do |options|
     version = marketing_version(options[:version_name])
     build_number = options[:build_number].to_s
@@ -136,6 +137,10 @@ platform :ios do
     # Same check deliver runs before it creates a review submission (submit_for_review.rb:33-36). Runs before any change.
     in_progress = app.get_in_progress_review_submissions(platform: Spaceship::ConnectAPI::Platform::IOS)
     UI.user_error!("A review submission is already in progress; run again with replace to withdraw it") unless replace || in_progress.all?(&:items_only?)
+    problem = screenshot_problem(SHOTS_DIR)
+    UI.user_error!("Nothing submitted: #{problem}") if problem
+    # This upload makes the committed text and screenshots public, so they must be approved.
+    sh("node", COPY_GATE_SCRIPT, "store")
 
     # Raises after 45 minutes. A FAILED or INVALID build is returned, not raised. spaceship renews an expired token itself.
     build = FastlaneCore::BuildWatcher.wait_for_build_processing_to_be_complete(
@@ -155,24 +160,26 @@ platform :ios do
     locales = live.get_app_store_version_localizations.map(&:locale)
     notes = locales.to_h { |locale| [locale, note] }
 
-    Dir.mktmpdir do |empty|
-      upload_to_app_store(
-        api_key: key,
-        app_identifier: BUNDLE_ID,
-        app_version: version,
-        build_number: build_number,
-        metadata_path: empty,
-        release_notes: notes,
-        skip_binary_upload: true,
-        skip_screenshots: true,
-        submit_for_review: true,
-        reject_if_possible: replace,
-        automatic_release: true,
-        phased_release: false,
-        run_precheck_before_submit: false,
-        force: true # no HTML preview to confirm in CI
-      )
-    end
+    # deliver withdraws the submission in progress, uploads text and screenshots, then submits (runner.rb).
+    # A failed upload raises, so nothing is submitted. The screenshots on App Store Connect are deleted first,
+    # so a second run does not add them twice.
+    upload_to_app_store(
+      api_key: key,
+      app_identifier: BUNDLE_ID,
+      app_version: version,
+      build_number: build_number,
+      metadata_path: METADATA_DIR,
+      release_notes: notes,
+      screenshots_path: File.dirname(SHOTS_DIR),
+      overwrite_screenshots: true,
+      skip_binary_upload: true,
+      submit_for_review: true,
+      reject_if_possible: replace,
+      automatic_release: true,
+      phased_release: false,
+      run_precheck_before_submit: false,
+      force: true # no HTML preview to confirm in CI
+    )
   end
 
   desc "Upload the listing text from fastlane/metadata and the committed screenshots from fastlane/screenshots (no build, no review)"
@@ -181,7 +188,7 @@ platform :ios do
     UI.important("Skipping screenshots: #{problem}. App Store Connect keeps its current ones.") if problem
     upload_to_app_store(
       api_key: api_key,
-      metadata_path: File.expand_path("metadata", __dir__),
+      metadata_path: METADATA_DIR,
       screenshots_path: File.dirname(SHOTS_DIR),
       skip_binary_upload: true,
       skip_screenshots: !problem.nil?,
