@@ -596,7 +596,7 @@ function requestRow(
               busy,
               label: copy("album.accept_as_viewer"),
               onClick: accept("reader"),
-              buttonClass: `${acceptClass(askers)} w-full`,
+              buttonClass: [acceptClass(askers), "w-full"].join(" "),
             })}
             ${inviteAccept({
               busy,
