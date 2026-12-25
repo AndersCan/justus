@@ -16,6 +16,7 @@ const mockReplies: Record<string, unknown> = {
   "friends.list": { friends: [] },
   "blocks.list": { blocked: [] },
   "photos.flags": { flags: [] },
+  "photos.pictures": { people: [] },
   "seen.read": { seen: emptySeen() },
   "seen.write": {},
   "prefs.read": { values: {} },

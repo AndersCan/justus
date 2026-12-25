@@ -186,6 +186,30 @@ export const photoSpecs = {
     args: {} as { name: string },
     result: {} as { name: string },
   },
+  /** Profile pictures of friends and of people in a shared album, plus this phone's own.
+   * A JPEG data URL each. Kept outside any album, so never shared as a photo. */
+  pictures: {
+    pluginId: "justus.photos",
+    name: "photos.pictures",
+    args: {} as Record<string, never>,
+    result: {} as { own?: string; people: { identity: string; keys: string[]; picture: string }[] },
+  },
+  /** Sets this phone's profile picture, a JPEG data URL. Leave `picture` out to remove it.
+   * Goes to friends and to people in a shared album; not kept in an album. */
+  setPicture: {
+    pluginId: "justus.photos",
+    name: "photos.setPicture",
+    args: {} as { picture?: string },
+    result: {} as { picture?: string },
+  },
+  /** Reads a photo the phone just picked (staged at `path`) as a JPEG data URL, for cropping.
+   * Not kept in an album. */
+  readStaged: {
+    pluginId: "justus.photos",
+    name: "photos.readStaged",
+    args: {} as { path: string },
+    result: {} as { picture: string },
+  },
   requests: {
     pluginId: "justus.photos",
     name: "photos.requests",
@@ -473,6 +497,24 @@ export const photoEvents = {
     },
     setName(name: string): InvokeEnvelope<"photos.setName", { name: string }, { name: string }> {
       return invokeEvent(photoSpecs.setName, { name }, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+    },
+    pictures(): InvokeEnvelope<
+      "photos.pictures",
+      Record<string, never>,
+      { own?: string; people: { identity: string; keys: string[]; picture: string }[] }
+    > {
+      return invokeEvent(photoSpecs.pictures, {}, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    setPicture(
+      picture?: string,
+    ): InvokeEnvelope<"photos.setPicture", { picture?: string }, { picture?: string }> {
+      const args = picture === undefined ? {} : { picture };
+      return invokeEvent(photoSpecs.setPicture, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+    },
+    readStaged(
+      path: string,
+    ): InvokeEnvelope<"photos.readStaged", { path: string }, { picture: string }> {
+      return invokeEvent(photoSpecs.readStaged, { path }, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
     requests(): InvokeEnvelope<
       "photos.requests",
