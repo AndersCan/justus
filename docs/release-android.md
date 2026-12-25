@@ -50,7 +50,8 @@ or preflight refuses.
 
 Recovery:
 
-- A `mac` job cancelled after about 15 minutes with no steps found no free Mac. Re-run the failed jobs; nothing was uploaded.
+- No free Mac: GitHub drops the job after about 15 minutes. `release-rerun` runs the dropped jobs again by itself, up to five times.
+  It leaves a real failure alone, and a release you cancelled. To stop a release for good, cancel the run while it is going.
 - Re-run the failed jobs from the same run. `tag` accepts an existing tag only on the same commit.
 - If one store's production step fails, run `promote-android` (version code from the `android` job) or `submit-ios` (build number from the `ios` job) by itself.
 
