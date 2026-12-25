@@ -13,6 +13,19 @@ afterEach(async () => {
   for (const net of nets.splice(0)) await net.destroy();
 });
 
+interface ReopensOptions {
+  identity: string;
+}
+
+/** How many times this phone has stopped giving the drives to `options.identity` (a Remove does it). */
+function reopensFor(peer: Peer, options: ReopensOptions): number {
+  let count = 0;
+  for (const event of peer.events) {
+    if (event.event === "serving.changed" && event.fields.identity === options.identity) count += 1;
+  }
+  return count;
+}
+
 /** Long enough for a photo to come from a phone next to it. */
 const REFUSED = { timeoutMs: 8_000 };
 
@@ -110,11 +123,27 @@ async function tripAndSide() {
 
 it("after a Remove, the old keys open no photo the removed phone never opened", async () => {
   const album = await tripAndSide();
-  const { ada, cy, folderId, benKey, adasOnBen, adasOnCy, cysOnBen, one, two, cys } = album;
+  const { ada, cy, ben, folderId, benKey, adasOnBen, adasOnCy, cysOnBen, one, two, cys } = album;
+  const benId = (ben.store.identity() ?? "").slice(0, 8);
+  const adaBefore = reopensFor(ada, { identity: benId });
+  const cyBefore = reopensFor(cy, { identity: benId });
   await ok(ada.store.removeMember(folderId, benKey));
   // Ben's own photo leaves with him.
   for (const peer of [ada, cy]) await untilLists(peer, ["cy.jpg", "one.jpg", "two.jpg"]);
   await album.reachesBen(cy);
+  // Both phones must have stopped giving Ben the drives before he is asked; the lists alone do not say so.
+  function stoppedGiving(): string {
+    return [
+      reopensFor(ada, { identity: benId }) > adaBefore,
+      reopensFor(cy, { identity: benId }) > cyBefore,
+    ].join();
+  }
+  await eventually(
+    () => Promise.resolve(stoppedGiving()),
+    (r) => r === "true,true",
+    "Ada and Cy to stop giving Ben the album",
+    60_000,
+  );
 
   for (const path of [two.photo, two.thumb]) expect(await ask(adasOnBen, path)).toBe("timedOut");
   for (const path of [cys.photo, cys.thumb]) expect(await ask(cysOnBen, path)).toBe("timedOut");
