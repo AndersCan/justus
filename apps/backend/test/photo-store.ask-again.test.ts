@@ -432,3 +432,49 @@ it("a move that v0.6.0 saved without the album's key before it is not listed, an
   expect(savedAskStatuses(doraAgain)).toEqual(["accepted"]);
   await Promise.all([ada.store.close(), doraAgain.store.close()]);
 }, 40_000);
+
+it("a request to come back cannot be cancelled any more while its album takes the old one's place", async () => {
+  const { hub, ada, dora, id, shareKey, doraKey } = await doraInAdasAlbum();
+  const eve = phone(hub, "Eve");
+  await eve.store.ready();
+  const eveKey = await joinAsMember(ada.store, id, eve.store, shareKey);
+  await expect.poll(async () => (await dora.store.status()).members.length).toBe(3);
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  await expectRemoved(dora);
+  const kept = savedAlbum(dora.deps).id;
+  // Stands for the album after a move by an old version: other drives, the same Admin.
+  const [failed, moved] = await ada.store.createFolder("Trip");
+  if (failed) throw new Error(failed.message);
+  const { id: movedId, shareKey: movedKey, invite } = moved.folder;
+  const code = invite?.code ?? "";
+  await dora.store.ask({ code, owner: ada.store.identity() ?? "" });
+  await expect.poll(async () => (await ada.store.requests()).requests.length).toBe(1);
+  await turnOff(dora);
+  editSavedAsks(dora.deps, { replaces: kept });
+  await acceptAsk(ada, { albumId: movedId });
+
+  const held = Promise.withResolvers<void>();
+  const swap = Promise.withResolvers<void>();
+  let isJoining = false;
+  const doraAgain = await turnOn(dora, {
+    devices: true,
+    beforeOwnOpen: (namespace) => {
+      isJoining ||= namespace === `ask/${code}`;
+      return Promise.resolve();
+    },
+    beforeRelease: async (key) => {
+      if (!isJoining || key !== eveKey) return;
+      held.resolve();
+      await swap.promise;
+    },
+  });
+  await held.promise;
+  expect((await doraAgain.store.cancelAsk(code))[0]?.code).toBe(PhotoError.NOT_FOUND);
+  swap.resolve();
+  await expectInAlbum(doraAgain);
+  const { folders, asks } = await doraAgain.store.folders();
+  expect(folders.map((album) => [album.id, album.shareKey])).toEqual([[kept, movedKey]]);
+  await expect.poll(() => savedAskStatuses(doraAgain)).toEqual([]);
+  expect(asks).toEqual([]);
+  await Promise.all([ada, doraAgain, eve].map(({ store }) => store.close()));
+}, 60_000);

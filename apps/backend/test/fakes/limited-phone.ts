@@ -46,6 +46,8 @@ export interface Reach {
   isUnsigned?: boolean;
   /** Runs before this phone's own drive opens, with its namespace. */
   beforeOwnOpen?: (namespace: string | undefined) => Promise<void>;
+  /** Runs before this phone lets go of a drive, with its key. */
+  beforeRelease?: (key: string) => Promise<void>;
   /** Runs before a file of a drive this phone opened is read. */
   beforeRead?: (path: string) => Promise<void>;
   /** Each file waits for this before it is copied to another drive. One that never ends is an app killed meanwhile. */
@@ -99,6 +101,11 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
       if (!reach.isWithoutNotes || !isNote) onEvent(event);
     }
     start(identityKey, hear, ...rest);
+  };
+  const release = deps.drives.release.bind(deps.drives);
+  deps.drives.release = async (drive: Drive) => {
+    await reach.beforeRelease?.(drive.key);
+    await release(drive);
   };
   const openOwn = deps.drives.openOwn.bind(deps.drives);
   deps.drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {
