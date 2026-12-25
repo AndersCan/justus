@@ -1,5 +1,6 @@
-import { html } from "lit-html";
-import { prefs } from "../machines/prefs-machine";
+import { html, nothing } from "lit-html";
+import { watch } from "@mantaq/lit";
+import { prefs, prefsActor } from "../machines/prefs-machine";
 import { copy, t } from "../copy/copy";
 
 /** The public terms page on the Justus site. */
@@ -13,6 +14,11 @@ interface NavAllowedByTermsOptions {
 
 export function navAllowedByTerms(options: NavAllowedByTermsOptions): boolean {
   return options.termsAccepted === 1 && options.shows;
+}
+
+/** Sheets the app opens by itself (an invite link, photos shared from another app). They keep what they hold and show once the phone agrees. */
+export function afterTerms(sheets: () => unknown) {
+  return watch(prefsActor, (p) => (p.context.termsAccepted === 1 ? sheets() : nothing));
 }
 
 /** Shown full-screen once per phone, before welcome and before any album, until the person agrees. */

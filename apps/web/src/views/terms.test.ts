@@ -2,7 +2,7 @@
 import { render } from "lit-html";
 import { beforeEach, expect, it } from "vite-plus/test";
 import { prefs, prefsActor, prefsMachine } from "../machines/prefs-machine";
-import { navAllowedByTerms, termsView } from "./terms";
+import { afterTerms, navAllowedByTerms, termsView } from "./terms";
 
 beforeEach(() => {
   localStorage.clear();
@@ -24,12 +24,19 @@ it("does not show again once the phone has agreed", () => {
   expect(actor.snapshot().context.termsAccepted).toBe(1);
 });
 
-it("Agree saves the choice and updates the prefs", () => {
+it("Agree saves the choice, updates the prefs and lets waiting sheets show", () => {
+  const sheets = document.createElement("div");
+  render(
+    afterTerms(() => "Ask to join"),
+    sheets,
+  );
+  expect(sheets.textContent).toBe("");
   const box = document.createElement("div");
   render(termsView(), box);
   box.querySelector<HTMLElement>("[data-agree-terms]")!.click();
   expect(localStorage.getItem("justus:terms-accepted")).toBe("1");
   expect(prefsActor.snapshot().context.termsAccepted).toBe(1);
+  expect(sheets.textContent).toBe("Ask to join");
   expect(prefs.acceptTerms()).toBe(true);
 });
 
