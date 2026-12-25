@@ -220,42 +220,28 @@ export function lacksFullPhoto(names: readonly string[]): string {
   return copy("full_photo.names_lack", { list, n });
 }
 
-/** "Ben's phone deletes its copy once it's connected."; "" for no names. */
-function dropsCopy(names: readonly string[]): string {
-  return names.length === 0
-    ? ""
-    : copy("lightbox.phones_drop_copy", {
-        list: nameList(names.map((n) => `${n}'s`)),
-        n: names.length,
-      });
-}
-
 /** "Ben was removed and keeps a copy on their phone."; "" unless exactly one removed person. */
 function removedKeeps(names: readonly string[]): string {
   return names.length === 1 ? copy("full_photo.name_removed_keeps", { name: names[0] }) : "";
 }
 
-/** The delete dialog's text for a photo: it leaves everyone's album, who still has it and drops it, who has no full photo, and who was removed but keeps a copy. */
+/** The delete dialog's text for a photo: it leaves everyone's album, who was removed but keeps a copy, and who has no full photo. */
 export function deleteDetail(h: PhotoHolders | undefined): string {
   const gone = copy("lightbox.it_will_be_gone_from");
   const live = h?.kind === "inAlbum" ? h : undefined;
-  const phones = [...(live?.others ?? []), ...(live?.quiet ?? []), ...(live?.previews ?? [])].map(
-    (m) => m.name,
-  );
   const lack = (live?.waiting ?? []).map((m) => m.name);
   const back = copy("lightbox.deleting_can_t_take_back");
-  return [gone, dropsCopy(phones), removedKeeps(live?.former ?? []), lacksFullPhoto(lack), back]
+  return [gone, removedKeeps(live?.former ?? []), lacksFullPhoto(lack), back]
     .filter((x) => x !== "")
     .join(" ");
 }
 
-/** The delete dialog's text for a video: what goes from this phone, which other phones delete it, and who was removed but keeps a copy. */
+/** The delete dialog's text for a video: what goes from this phone, and who was removed but keeps a copy. */
 export function videoDeleteDetail(video: Pick<Photo, "holders" | "mine">): string {
   const live = video.holders?.kind === "inAlbum" ? video.holders : undefined;
-  const others = dropsCopy([...(live?.others ?? []), ...(live?.quiet ?? [])].map((m) => m.name));
   const kept = removedKeeps(live?.former ?? []);
   const back = copy("lightbox.deleting_can_t_take_back");
-  const sentences = [videoGone(video), others, kept, back].filter((sentence) => sentence !== "");
+  const sentences = [videoGone(video), kept, back].filter((sentence) => sentence !== "");
   return sentences.join(" ");
 }
 

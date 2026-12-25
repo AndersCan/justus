@@ -72,10 +72,6 @@ function toastRe(options: ToastOptions): RegExp {
 
 const HOLDERS_SENTENCES = [1, 2].map((n) => copyText("full_photo.names_have", { list: LIST, n }));
 const PREVIEW_SENTENCE = copyText("full_photo.names_preview", { list: LIST });
-const DELETE_COPY_SENTENCES = [1, 2].map((n) =>
-  sentencePattern(copyText("lightbox.phones_drop_copy", { list: LIST, n })),
-);
-const PHONES_DELETE_COPY = new RegExp(DELETE_COPY_SENTENCES.join("|"));
 
 /**
  * The local DHT needs 5 nodes (apps/backend/scripts/local-dht.ts): on 3, an idle
@@ -305,7 +301,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
     hasText: copyText("lightbox.delete", { name: ANA }),
   });
   await expect(a.getByText(copyText("lightbox.delete", { name: ANA }))).toBeVisible();
-  await expect(dialog).toContainText(PHONES_DELETE_COPY);
+  await expect(dialog).toContainText(words("lightbox.it_will_be_gone_from"));
   await dialog.getByRole("button", { name: copyText("lightbox.delete_2") }).click();
   await expect(a.getByRole("button", { name: copyText("lightbox.close") })).toHaveCount(0, {
     timeout: 20_000,
@@ -362,7 +358,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   const benDialog = b.locator("wa-dialog[open]", {
     hasText: copyText("lightbox.delete", { name: BEN }),
   });
-  await expect(benDialog).toContainText(PHONES_DELETE_COPY);
+  await expect(benDialog).toContainText(words("lightbox.it_will_be_gone_from"));
   await benDialog.getByRole("button", { name: copyText("lightbox.delete_2") }).click();
   await expect(
     b.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: BEN }) }),
@@ -557,15 +553,15 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
     const dialog = a.locator("wa-dialog[open]", {
       hasText: words("lightbox.delete", { name: GONE }),
     });
-    await expect(dialog, "Ben off · Ada's dialog names Ben").toContainText(
-      words("lightbox.phones_drop_copy", { list: "Ben's", n: 1 }),
+    await expect(dialog, "Ben off · Ada's dialog says it goes for everyone").toContainText(
+      words("lightbox.it_will_be_gone_from"),
     );
     const sheet = await spokenSheet(a);
     expect(sheet.name, "Ben off · Ada's sheet is named as shown").toBe(
       words("lightbox.delete", { name: GONE }),
     );
-    expect(sheet.shown.text, "Ben off · Ada's sheet text names Ben").toContain(
-      words("lightbox.phones_drop_copy", { list: "Ben's", n: 1 }),
+    expect(sheet.shown.text, "Ben off · Ada's sheet text says it goes for everyone").toContain(
+      words("lightbox.it_will_be_gone_from"),
     );
     expect(sheet.buttons, "Ben off · Keep says the sheet's text").toEqual([
       { name: words("confirm.keep"), description: sheet.shown.text },
@@ -807,8 +803,8 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
     const dialog = b.locator("wa-dialog[open]", {
       hasText: words("lightbox.delete", { name: GONE }),
     });
-    await expect(dialog, "Ada off · Ben's dialog names Ada").toContainText(
-      words("lightbox.phones_drop_copy", { list: "Ada's", n: 1 }),
+    await expect(dialog, "Ada off · Ben's dialog says it goes for everyone").toContainText(
+      words("lightbox.it_will_be_gone_from"),
     );
     await dialog.getByRole("button", { name: words("lightbox.delete_2") }).click();
     // 20 s: a local delete.

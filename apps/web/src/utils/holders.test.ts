@@ -357,24 +357,13 @@ describe("deleteDetail", () => {
   it("names no removed person when several", () => {
     expect(deleteDetail(h({ former: ["Ben", "Cy"] }))).toBe(`${gone} ${back}`);
   });
-  it("names one phone", () => {
-    expect(deleteDetail(h({ others: [m("Nils")] }))).toBe(
-      `${gone} Nils's phone deletes its copy once it's connected. Copies saved outside Justus stay.`,
-    );
+  it("says the same whoever has it", () => {
+    expect(deleteDetail(h({ others: [m("Nils")] }))).toBe(`${gone} ${back}`);
+    expect(deleteDetail(h({ others: [m("Nils"), m("Maya"), m("Ben")] }))).toBe(`${gone} ${back}`);
   });
-  it("names two phones", () => {
-    expect(deleteDetail(h({ others: [m("Nils"), m("Maya")] }))).toBe(
-      `${gone} Nils's and Maya's phones delete their copies once they're connected. Copies saved outside Justus stay.`,
-    );
-  });
-  it("names three phones", () => {
-    expect(deleteDetail(h({ others: [m("Nils"), m("Maya"), m("Ben")] }))).toBe(
-      `${gone} Nils's, Maya's and Ben's phones delete their copies once they're connected. Copies saved outside Justus stay.`,
-    );
-  });
-  it("names who has it and who does not", () => {
+  it("names who does not have it, not who does", () => {
     expect(deleteDetail(h({ others: [m("Ben")], waiting: [w("Cy")] }))).toBe(
-      `${gone} Ben's phone deletes its copy once it's connected. Cy doesn't have the full photo. Copies saved outside Justus stay.`,
+      `${gone} Cy doesn't have the full photo. Copies saved outside Justus stay.`,
     );
   });
   it("names only who lacks it", () => {
@@ -449,12 +438,12 @@ describe("previews", () => {
     expect(previewOnly(["Ben"])).toBe("The photo no longer shows for Ben.");
     expect(previewOnly(["Ben", "Cy"])).toBe("The photo no longer shows for Ben and Cy.");
   });
-  it("the dialog says who only has a preview", () => {
+  it("the dialog says the same for who only has a preview", () => {
     expect(deleteDetail(h({ previews: [m("Ben")] }))).toBe(
-      `${gone} Ben's phone deletes its copy once it's connected. Copies saved outside Justus stay.`,
+      `${gone} Copies saved outside Justus stay.`,
     );
     expect(deleteDetail(h({ others: [m("Ben")], previews: [m("Cy")], waiting: [w("Dan")] }))).toBe(
-      `${gone} Ben's and Cy's phones delete their copies once they're connected. Dan doesn't have the full photo. Copies saved outside Justus stay.`,
+      `${gone} Dan doesn't have the full photo. Copies saved outside Justus stay.`,
     );
   });
   it("the toast says who only has a preview, and who finds out when connected", () => {
@@ -482,12 +471,9 @@ describe("a removed phone", () => {
 
 describe("a quiet phone in the delete dialog and toast", () => {
   const q = (name: string) => ({ key: name, name, connected: false, lastSeenAt: 1 });
-  it("still names the phone as having the full photo, after the fresh ones", () => {
+  it("reads in the dialog like a fresh phone", () => {
     const holders = h({ others: [m("Cy")], quiet: [q("Ben")] });
     expect(deleteDetail(holders)).toBe(deleteDetail(h({ others: [m("Cy"), m("Ben")] })));
-    expect(deleteDetail(holders)).toContain(
-      "Cy's and Ben's phones delete their copies once they're connected.",
-    );
   });
   it("tells a quiet phone that is not connected it will see the photo gone", () => {
     const now = 10 * 86_400_000;
@@ -654,9 +640,9 @@ describe("a video", () => {
     ].map((video) => videoDeleteDetail(video));
     expect(details).toEqual([
       `${gone}, also from Justus on this phone. Your original video stays. ${back}`,
-      `${gone}, also from Justus on this phone. Your original video stays. Ben's phone deletes its copy once it's connected. ${back}`,
-      `${gone}, your own copy in Justus too. Ana's and Ben's phones delete their copies once they're connected. ${back}`,
-      `${gone}. Ben's phone deletes its copy once it's connected. ${back}`,
+      `${gone}, also from Justus on this phone. Your original video stays. ${back}`,
+      `${gone}, your own copy in Justus too. ${back}`,
+      `${gone}. ${back}`,
     ]);
   });
 
