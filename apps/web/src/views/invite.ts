@@ -211,8 +211,7 @@ async function endRow(folder: FolderSummary, endsAt: number) {
 }
 
 /** A button that is only text, for what is rarely wanted. */
-const QUIET_BUTTON =
-  "ui-focus min-h-touch rounded-control px-2 text-sm font-medium disabled:opacity-50";
+const QUIET_BUTTON = "ui-btn-ghost bg-transparent px-2";
 
 interface LinkRowOptions {
   link: InviteLinkSummary;
