@@ -85,6 +85,7 @@ import { openLightbox } from "./lightbox";
 import { refreshButton } from "./pull-to-refresh";
 import { tabs } from "./tabs";
 import { lookedAt } from "./looked-at";
+import "./joined-read";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
