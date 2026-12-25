@@ -46,6 +46,8 @@ export interface Reach {
   isUnsigned?: boolean;
   /** Runs before this phone's own drive opens, with its namespace. */
   beforeOwnOpen?: (namespace: string | undefined) => Promise<void>;
+  /** Runs before a file of a drive this phone opened is read. */
+  beforeRead?: (path: string) => Promise<void>;
   /** Each file waits for this before it is copied to another drive. One that never ends is an app killed meanwhile. */
   beforeCopy?: (path: string) => Promise<void>;
 }
@@ -123,6 +125,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
       const readBytes = drive.readBytes.bind(drive);
       drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
         const [path] = asked;
+        await reach.beforeRead?.(path);
         const isHere = !isHidden(path);
         const oldText = isHere ? reach.old?.get(path) : undefined;
         const isNewest = isHere && oldText === undefined;

@@ -12448,6 +12448,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         deps.onChanged({ cause: "ask", code });
         return ok({ ok: true });
       }
+      // Too late: the join has added the album, and takes this ask away itself.
+      const isAdded =
+        completing.has(code) && state.folders.some((f) => f.shareKey === found.shareKey);
+      if (isAdded) return err(PhotoError.NOT_FOUND, `The album of ${code} is already here`);
       // A join in flight stops before it adds the album: it looks for this ask once more.
       await dropEndedAsk(found);
       return ok({ ok: true });

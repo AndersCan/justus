@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vite-plus/test";
 import { DRIVE_PATH_REMOVED } from "../src/albums/removed-people.ts";
 import { DRIVE_PATH_MEMBERS, DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
+import { PhotoError } from "../src/photo-error.ts";
 import { type FakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
 import {
@@ -335,6 +336,30 @@ it("a request cancelled while its album is opening brings no album, and a new li
   await expectInAlbum(eveAgain);
   await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
 }, 60_000);
+
+it("a request whose album was just added cannot be cancelled any more, and the album stays", async () => {
+  const { ada, eve } = await eveAccepted();
+  const adaAgain = await turnOn(ada, { devices: true });
+  const reading = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  const eveAgain = await turnOn(eve, {
+    devices: true,
+    // The join has saved the album and still reads who is in it.
+    beforeRead: async (path) => {
+      if (path !== DRIVE_PATH_MEMBERS || !savedAlbum(eve.deps)) return;
+      held.resolve();
+      await reading.promise;
+    },
+  });
+  await held.promise;
+  const code = (await eveAgain.store.folders()).asks[0]?.code ?? "";
+  expect(code).not.toBe("");
+  expect((await eveAgain.store.cancelAsk(code))[0]?.code).toBe(PhotoError.NOT_FOUND);
+  reading.resolve();
+  await expectInAlbum(eveAgain);
+  await expect.poll(() => savedAskStatuses(eveAgain)).toEqual([]);
+  await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
+}, 40_000);
 
 it("an accepted ask that follows an album move is not cancelled, and stays after the app reopens", async () => {
   const { eve } = await eveAccepted();
