@@ -80,6 +80,7 @@ function setup(files: Record<string, Answer>, over: Partial<KeepFilesOptions> = 
   const reads: string[] = [];
   const landed: string[] = [];
   const logged: string[] = [];
+  const streams: Readable[] = [];
 
   function open(size: number, options: { range: ReadRangeOptions; breaks: boolean }): RangeRead {
     const { start, end } = options.range;
@@ -90,6 +91,7 @@ function setup(files: Record<string, Answer>, over: Partial<KeepFilesOptions> = 
         if (options.breaks) throw new Error("lost the phone");
       })(),
     );
+    streams.push(stream);
     return { kind: "open", size, metadata: {}, stream, start, end: start + length - 1 };
   }
 
@@ -121,7 +123,11 @@ function setup(files: Record<string, Answer>, over: Partial<KeepFilesOptions> = 
     return { id, path: `/photos/${id}`, driveKey: "ada", size };
   }
   const run = (...ids: string[]) => keepFiles(ids.map(file), options);
-  return { run, reads, landed, logged };
+  /** Whether each stream was ended by its reader before its end. */
+  function cut() {
+    return streams.map((stream) => stream.destroyed && !stream.readableEnded);
+  }
+  return { run, reads, landed, logged, cut };
 }
 
 describe("fetching the files", () => {
@@ -139,18 +145,36 @@ describe("fetching the files", () => {
   });
 
   test.each(["ended", "mobileData", "noSpace"] as const)(
-    "stops between two pieces: %s",
+    "stops in the middle of a piece: %s",
     async (reason) => {
       let asked = 0;
-      const { run, reads, landed } = setup(
+      const { run, reads, landed, cut } = setup(
         { party: { size: 9 * MB }, next: { size: 1 } },
-        { whyStop: () => (++asked > 2 ? reason : undefined) },
+        // Asked before the piece, then again when its first bytes are in.
+        { whyStop: () => (++asked > 1 ? reason : undefined) },
       );
       expect(await run("party", "next")).toEqual({ kept: 0, gaveUp: 0, stopped: reason });
-      expect(reads).toEqual(["party@0", "party@4"]);
+      expect(reads).toEqual(["party@0"]);
+      expect(cut()).toEqual([true]);
       expect(landed).toEqual([]);
     },
   );
+
+  test("stops before the next file", async () => {
+    let isOff = false;
+    const { run, reads } = setup(
+      { party: { size: 1 }, next: { size: 1 } },
+      {
+        whyStop: () => (isOff ? "ended" : undefined),
+        landed() {
+          isOff = true;
+          return Promise.resolve();
+        },
+      },
+    );
+    expect(await run("party", "next")).toEqual({ kept: 1, gaveUp: 0, stopped: "ended" });
+    expect(reads).toEqual(["party@0"]);
+  });
 
   test("running out of space ends the run before the next piece", async () => {
     const { run, reads } = setup(

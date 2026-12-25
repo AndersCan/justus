@@ -168,7 +168,10 @@ async function fetchFile(file: FileToKeep, options: KeepFilesOptions): Promise<F
     if (piece.kind !== "open") {
       return "skipped";
     }
-    await readAway(piece.stream);
+    const cut = await readAway(piece.stream, options);
+    if (cut !== undefined) {
+      return cut;
+    }
     size = piece.size;
     start += PIECE_BYTES;
   } while (start < size);
@@ -176,11 +179,23 @@ async function fetchFile(file: FileToKeep, options: KeepFilesOptions): Promise<F
   return isWhole ? "kept" : "skipped";
 }
 
-/** Reads to the end without keeping the bytes: the drive has stored them by then. */
-async function readAway(stream: RangeStream): Promise<void> {
+/**
+ * Reads to the end without keeping the bytes: the drive has stored them by then. A reason to stop
+ * that comes up on the way ends the read there, so that a phone that leaves WiFi spends no mobile data.
+ */
+async function readAway(
+  stream: RangeStream,
+  options: Pick<KeepFilesOptions, "whyStop">,
+): Promise<KeepStop | undefined> {
   const chunks = stream[Symbol.asyncIterator]();
   let next = await chunks.next();
   while (next.done !== true) {
+    const stop = options.whyStop();
+    if (stop !== undefined) {
+      stream.destroy();
+      return stop;
+    }
     next = await chunks.next();
   }
+  return undefined;
 }

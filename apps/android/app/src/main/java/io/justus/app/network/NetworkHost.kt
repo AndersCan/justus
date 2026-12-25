@@ -51,11 +51,7 @@ class NetworkHost(
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             if (closed) return
-            val metered = meteredFrom(
-                notMetered = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
-                temporarilyNotMetered = Build.VERSION.SDK_INT >= 30 &&
-                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED),
-            )
+            val metered = isMetered(capabilities)
             if (told.changed(metered)) emit(metered)
         }
     }
@@ -67,8 +63,9 @@ class NetworkHost(
     fun register(registry: HostPluginRegistry) {
         registry.register(PLUGIN, READ_METHOD) { _, _, respond ->
             main.post {
-                // Without a connectivity manager, the careful answer is mobile data.
-                val mobileData = connectivity?.isActiveNetworkMetered ?: true
+                // With no network to ask about, the careful answer is mobile data.
+                val capabilities = connectivity?.run { getNetworkCapabilities(activeNetwork) }
+                val mobileData = capabilities?.let(::isMetered) ?: true
                 told.answered(mobileData)
                 respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("mobileData", mobileData)))
             }
@@ -85,6 +82,12 @@ class NetworkHost(
             // Never registered: nothing to undo.
         }
     }
+
+    private fun isMetered(capabilities: NetworkCapabilities): Boolean = meteredFrom(
+        notMetered = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+        temporarilyNotMetered = Build.VERSION.SDK_INT >= 30 &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED),
+    )
 
     private fun emit(mobileData: Boolean) {
         if (closed) return
