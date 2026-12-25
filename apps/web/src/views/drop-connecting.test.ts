@@ -2,7 +2,7 @@
 import { expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import { VirtualClock } from "@mantaq/core";
-import { presenceStrip } from "./gallery";
+import { presenceLine } from "./gallery";
 import { connectionGivenUp, reachMachine } from "../machines/reach-hint-machine";
 import { PRESENCE_TICK_MS } from "../utils/presence";
 
@@ -10,7 +10,7 @@ vi.mock("../gateway", () => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
 }));
 
-test("after Ben's link drops, the strip goes from connected to Nobody connected without Connecting to Ben… (photo-wait.spec 'Ada sees Ben's link drop')", async () => {
+test("after Ben's link drops, the line goes from connected to Nobody connected without Connecting to Ben… (photo-wait.spec 'Ada sees Ben's link drop')", async () => {
   const clock = VirtualClock();
   const reach = reachMachine.create({ clock });
   const t0 = clock.now();
@@ -30,7 +30,7 @@ test("after Ben's link drops, the strip goes from connected to Nobody connected 
     const now = t0 + Math.floor((s * 1000) / PRESENCE_TICK_MS) * PRESENCE_TICK_MS;
     const host = document.createElement("div");
     const connectingTo = connectionGivenUp(reach.snapshot()) ? undefined : "Ben";
-    render(presenceStrip(status as never, connectingTo, { now }), host);
+    render(presenceLine(status as never, { connectingTo, clock: { now } }), host);
     const text = host.textContent?.replace(/\s+/g, " ").trim() ?? "";
     if (seen.at(-1)?.split(" @")[0] !== text.slice(0, 30)) seen.push(`${text.slice(0, 30)} @${s}s`);
     clock.advance(1000);

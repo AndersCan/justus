@@ -25,7 +25,7 @@ function roleBadge(role: string | undefined): TemplateResult | typeof nothing {
 /** The People page's frame: back link, title row with one button, then each section in order. */
 export function renderAlbumFull(props: AlbumFullProps): TemplateResult {
   return html`<div class="flex flex-col gap-5 max-w-2xl">
-    <div class="min-w-0 self-start">${props.back}</div>
+    <div class="-mb-4 max-w-full self-start">${props.back}</div>
     <div class="flex items-start justify-between gap-3">
       <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
         <h1

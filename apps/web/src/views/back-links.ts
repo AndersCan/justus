@@ -16,7 +16,7 @@ function backLink(path: string, options: BackLinkOptions) {
     backTo(path);
   }
   return html`<a
-    class="ui-focus -mb-4 inline-flex min-h-11 max-w-full items-center text-sm text-muted hover:text-fg"
+    class="ui-focus inline-flex min-h-11 max-w-full items-center text-sm text-muted hover:text-fg"
     href=${path}
     data-back-link
     @click=${goBack}

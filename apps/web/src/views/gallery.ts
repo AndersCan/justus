@@ -885,7 +885,9 @@ interface PageHeaderOptions {
 function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
   const { line } = options;
   const title = line ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
-  return html`<div class="relative flex items-center justify-between gap-3">
+  // The album's own title follows close under its way back.
+  const space = options.menu === nothing ? "" : "-mb-3";
+  return html`<div class="relative flex items-center justify-between gap-3 ${space}">
     <h1 class=${title}>${t("gallery.photos")}</h1>
     ${line}
     <div class="flex shrink-0 items-center">

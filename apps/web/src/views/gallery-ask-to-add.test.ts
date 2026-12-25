@@ -45,8 +45,6 @@ function draw(over: DrawOver = {}) {
 const words = (el: Element | null) => el?.textContent?.replace(/\s+/g, " ").trim();
 const ask = (host: Element) => host.querySelector<HTMLButtonElement>("[data-ask-to-add]");
 const asked = (host: Element) => host.querySelector("[data-asked-to-add]");
-const line = "You can see everything here but not add to it.";
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -57,7 +55,7 @@ describe("album page: a Viewer asks to add photos and videos", () => {
     expect(words(ask(host))).toBe("Ask Maya to let you add photos and videos");
     expect(ask(host)?.disabled).toBe(false);
     expect(asked(host)).toBeNull();
-    expect(words(host)).toBe(`${line} Ask Maya to let you add photos and videos`);
+    expect(words(host)).toBe("Ask Maya to let you add photos and videos");
   });
 
   test("says the Admin when the status is for another album or missing", () => {

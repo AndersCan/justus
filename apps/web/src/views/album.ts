@@ -42,8 +42,9 @@ import { roleLabel } from "./album-rows";
 import { backToAlbum } from "./back-links";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
-import { adminName, inviteOpener, inviteSection } from "./invite";
+import { adminName, inviteSection } from "./invite";
 import { albumNotice } from "./notices";
+import { peoplePageButton } from "./people-page-button";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { type AlbumPart, friendSheetView, rememberFocus, SHEET_ROW } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
@@ -137,7 +138,7 @@ onOutput(requestsActor, (e) => {
     // The card is about to go: a focus on it moves to the link to the same place.
     const card = document.querySelector('[data-motion-key="section:accepted"]');
     if (card?.contains(document.activeElement)) {
-      document.querySelector<HTMLElement>("[data-album-photos-link]")?.focus();
+      document.querySelector<HTMLElement>("[data-back-link]")?.focus();
     }
     return;
   }
@@ -955,11 +956,7 @@ function albumBody(
     const person = vm.people.find((member) => member.identity === identity);
     return person ? albumPartOf(vm, person) : undefined;
   }
-  // Inviting is the first thing to do while nobody else is in or waits.
   const isAlone = vm.people.length === 1 && vm.requests.length === 0;
-  const inviteButton = inviteOpener(status.folder, {
-    mainButton: isAlone ? "ui-btn-primary" : "ui-btn-ghost",
-  });
   return html`<div
     class="contents"
     ${gridMotion({ keys: vm.requests.map(requestKey), settle: id })}
@@ -969,7 +966,7 @@ function albumBody(
       back,
       title: t("album.people_title"),
       role: waitingLabel,
-      action: inviteButton,
+      action: peoplePageButton(status.folder, { isAlone }),
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
       problem: html`${errorBanner(
         error,

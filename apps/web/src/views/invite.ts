@@ -467,8 +467,6 @@ function invitedList(
 
 const inviteModal = modalDialog(inviteButton);
 
-type MainButton = "ui-btn-primary" | "ui-btn-ghost";
-
 interface InviteSectionOptions {
   myName: string;
   admin: string;
@@ -478,23 +476,6 @@ interface InviteSectionOptions {
   friends: Record<string, string>;
   busy: boolean;
   takeBackError?: ReturnType<typeof peopleViewModel>["takeBackError"];
-}
-
-interface InviteOpenerOptions {
-  mainButton: MainButton;
-}
-
-/** The button that opens the invite sheet; only the Admin has one. */
-export function inviteOpener(folder: FolderSummary, options: InviteOpenerOptions) {
-  if (folder.role !== "creator" || !folder.invite) return nothing;
-  return html`<button
-    class="${options.mainButton} whitespace-nowrap"
-    data-invite-open
-    aria-haspopup="dialog"
-    @click=${people.openInvite}
-  >
-    ${t("invite.invite_people")}
-  </button>`;
 }
 
 /** Who is invited but not in yet, and the invite sheet. */

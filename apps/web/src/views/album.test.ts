@@ -1,10 +1,7 @@
 // @vitest-environment happy-dom
 import { focusOnArrival } from "./arrival-focus";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
-import { html, render } from "lit-html";
-import type { AddVideo } from "../add-video/create-add-video";
-import { useAddVideo } from "../add-video/current-add-video";
-import { addVideoMachine } from "../machines/video/add-video-machine";
+import { html, nothing, render } from "lit-html";
 import type { DeclinedAsk, JoinRequest, Photo, PhotoHolders, SyncStatus } from "@justus/core";
 import { copy } from "../copy/copy";
 import { fakePhoneClock } from "../utils/phone-clock.fake";
@@ -14,25 +11,28 @@ import { people, peopleActor } from "../machines/people-machine";
 import { statusSeen, syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { requests, requestsActor } from "../machines/requests-machine";
-import { folders, foldersActor } from "../machines/folders-machine";
+import { folders } from "../machines/folders-machine";
 import { gateway } from "../gateway";
 import { gallery, galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import {
   acceptAllToast,
-  albumMenuItems,
-  removedDeleteSheet,
   handingLine,
   albumView,
   declinedToast,
   revealMember,
-  deleteSheet,
-  leaveDetail,
   requestIdentity,
   removeDetail,
   adminLineText,
 } from "./album";
 // As in the app: the Sharing list keeps the join requests up to date.
 import "./albums";
+import {
+  albumMenu,
+  albumMenuItems,
+  deleteSheet,
+  leaveDetail,
+  removedDeleteSheet,
+} from "./album-menu";
 import { open } from "../machines/router-machine";
 import { VALID_FOR_MS } from "../machines/sharing/invite-link-machine";
 import { memberColor } from "../utils/palette";
@@ -828,7 +828,7 @@ describe("album join requests", () => {
     const link = card.querySelector("a")!;
     expect(link.textContent?.trim()).toBe("See the album");
     expect(link.getAttribute("href")).toBe("/albums/f1");
-    expect(coloured(host)).toEqual(["Invite people"]);
+    expect(coloured(host)).toEqual([]);
   });
 
   test("focus moves to See the album after Accept, and stays through a re-render", async () => {
@@ -906,8 +906,8 @@ describe("album join requests", () => {
     await sees({ ...status });
     await vi.waitFor(() => expect(nilsRow(host)).toBeNull());
     expect(acceptedSection(host)).toBeNull();
-    const link = host.querySelector("[data-album-photos-link]")!;
-    expect(link.textContent?.trim()).toBe("See the album");
+    const link = host.querySelector("[data-back-link]")!;
+    expect(link.textContent?.trim()).toBe("← Trip");
     expect(document.activeElement).toBe(link);
   });
 
@@ -2251,6 +2251,12 @@ const itemLabel = (i: Element) =>
     .join("")
     .trim();
 
+/** The menu of the album this phone is reading, as the album's page shows it. */
+function shownMenu() {
+  const { status: now } = syncActor.snapshot().context;
+  return now ? albumMenu(now) : nothing;
+}
+
 describe("album menu items", () => {
   test.each([
     ["creator", false, ["Archive", "Delete album"]],
@@ -2295,7 +2301,7 @@ describe("album menu items", () => {
   test("the album page shows the menu with the Admin's items", () => {
     syncActor.send(statusSeen.create({ status }));
     const host = document.createElement("div");
-    render(albumView("f1"), host);
+    render(shownMenu(), host);
     expect(host.querySelector("[aria-label='More options']")?.className).toBe("ui-icon-btn");
     const items = [...host.querySelectorAll("wa-dropdown-item")];
     expect(items.map(itemLabel)).toEqual([
@@ -2315,38 +2321,11 @@ describe("album menu items", () => {
     const handed = { ...status, folder: { ...status.folder, handingOver } };
     syncActor.send(statusSeen.create({ status: handed }));
     const host = document.createElement("div");
-    render(albumView("f1"), host);
+    render(shownMenu(), host);
     expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual([
       "Copy your photos to another album",
       "Archive",
     ]);
-  });
-
-  test("an archived album's menu offers only Restore", () => {
-    expect(albumMenuItems("creator", false, false, true, "Trip")).toEqual([
-      { value: "restore", label: copy("albums.restore_2"), danger: false },
-    ]);
-  });
-
-  test("an archived album's page offers Restore only and no photo buttons", async () => {
-    vi.mocked(gateway.folders).mockResolvedValue([
-      null,
-      { folders: [], archived: [status.folder], activeFolderId: status.folder.id },
-    ] as never);
-    syncActor.send(statusSeen.create({ status }));
-    const host = document.createElement("div");
-    render(albumView("f1"), host);
-    folders.refresh();
-    await vi.waitFor(() =>
-      expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual([
-        copy("albums.restore_2"),
-      ]),
-    );
-    expect(host.querySelector('[data-copy-id="album.see_photos_in_this_album"]')).toBeNull();
-    host
-      .querySelector("wa-dropdown")
-      ?.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value: "restore" } } }));
-    expect(gateway.restoreAlbum).toHaveBeenCalledWith("f1");
   });
 });
 
@@ -2462,7 +2441,7 @@ describe("album ••• menu while the albums load", () => {
     vi.mocked(gateway.folders).mockReturnValue(new Promise((r) => (resolve = r)) as never);
     syncActor.send(statusSeen.create({ status }));
     const host = document.createElement("div");
-    render(albumView("f1"), host);
+    render(shownMenu(), host);
     folders.refresh();
     expect(items(host).length).toBeGreaterThan(0);
     expect(items(host).every((i) => i.hasAttribute("disabled"))).toBe(true);
@@ -2482,7 +2461,7 @@ describe("album ••• menu while a known list reloads", () => {
     ] as never);
     syncActor.send(statusSeen.create({ status }));
     const host = document.createElement("div");
-    render(albumView("f1"), host);
+    render(shownMenu(), host);
     folders.refresh();
     await vi.waitFor(() => expect(folders.state()).toBe("showingAlbums"));
     let resolve: (v: unknown) => void = () => {};
@@ -2508,7 +2487,7 @@ describe("album ••• menu readiness", () => {
     ] as never);
     syncActor.send(statusSeen.create({ status }));
     const host = document.createElement("div");
-    render(albumView("f1"), host);
+    render(shownMenu(), host);
     folders.refresh();
     await vi.waitFor(() => expect(folders.state()).toBe("showingAlbums"));
     let resolve: (v: unknown) => void = () => {};
@@ -2529,7 +2508,7 @@ describe("album ••• menu readiness", () => {
     ] as never);
     syncActor.send(statusSeen.create({ status }));
     const host = document.createElement("div");
-    render(albumView("f1"), host);
+    render(shownMenu(), host);
     folders.refresh();
     await vi.waitFor(() => expect(folders.state()).toBe("showingAlbums"));
     let finish: (v: unknown) => void = () => {};
@@ -2831,7 +2810,7 @@ describe("the Leave sheet reads this phone's photos", () => {
     syncActor.send(statusSeen.create({ status: asMember }));
     people.open();
     const host = document.createElement("div");
-    render(albumView("f1"), host);
+    render(shownMenu(), host);
     vi.mocked(confirmAction).mockClear();
     host
       .querySelector("wa-dropdown")
@@ -2873,7 +2852,7 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
     syncActor.send(statusSeen.create({ status: asMember }));
     people.open();
     const host = document.createElement("div");
-    render(albumView("f1"), host);
+    render(shownMenu(), host);
     vi.mocked(confirmAction).mockClear();
     host
       .querySelector("wa-dropdown")
@@ -2936,7 +2915,7 @@ describe("the Delete sheet before and after the photo list is here", () => {
     );
     people.open();
     const host = document.createElement("div");
-    render(albumView("f1"), host);
+    render(shownMenu(), host);
     vi.mocked(confirmAction).mockClear();
     host
       .querySelector("wa-dropdown")
@@ -3012,8 +2991,15 @@ describe("the Delete sheet before and after the photo list is here", () => {
   });
 });
 
-describe("Add photos on the album page", () => {
-  beforeEach(() => requests.forgetAccepted());
+const INVITE = { code: "c1", owner: "o" };
+
+describe("the top of the People page", () => {
+  beforeEach(async () => {
+    requests.forgetAccepted();
+    vi.mocked(gateway.requests).mockResolvedValue([null, { requests: [] }] as never);
+    requests.refresh();
+    await requestsActor.settled();
+  });
   afterEach(() => vi.restoreAllMocks());
 
   const mountWith = (role: string, notice?: unknown) => {
@@ -3021,7 +3007,7 @@ describe("Add photos on the album page", () => {
       statusSeen.create({
         status: {
           ...status,
-          folder: { ...status.folder, role, notice, invite: { code: "c1", owner: "o" } },
+          folder: { ...status.folder, role, notice, invite: INVITE },
         } as unknown as SyncStatus,
       }),
     );
@@ -3031,12 +3017,39 @@ describe("Add photos on the album page", () => {
     return host;
   };
 
-  test("an Admin gets it plain, beside See the album: inviting is the page's one coloured button", () => {
-    const host = mountWith("creator");
-    const add = buttonNamed(host, /^Add photos$/)!;
-    expect(add.classList.contains("ui-btn-ghost")).toBe(true);
+  test("an Admin alone gets Invite people as the page's one coloured button", () => {
+    const [me] = status.members;
+    const solo = { ...status, members: [me], folder: { ...status.folder, invite: INVITE } };
+    syncActor.send(statusSeen.create({ status: solo as unknown as SyncStatus }));
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
     expect(coloured(host)).toEqual(["Invite people"]);
-    expect(host.textContent).toContain("See the album");
+  });
+
+  test("once someone is in, Invite people is plain", () => {
+    const host = mountWith("creator");
+    expect(coloured(host)).toEqual([]);
+    expect(buttonNamed(host, /^Invite people$/)).toBeDefined();
+  });
+
+  test("the way back leads to the album's photos", () => {
+    const link = mountWith("member").querySelector("[data-back-link]");
+    expect({ href: link?.getAttribute("href"), text: link?.textContent?.trim() }).toEqual({
+      href: "/albums/f1",
+      text: "← Trip",
+    });
+  });
+
+  test("an archived album has Restore there, and its way back is the albums", async () => {
+    const archived = { folders: [], archived: [status.folder], activeFolderId: "f1" };
+    vi.mocked(gateway.folders).mockResolvedValue([null, archived] as never);
+    const host = mountWith("creator");
+    folders.refresh();
+    await vi.waitFor(() => expect(buttonNamed(host, /^Restore$/)).toBeDefined());
+    expect(host.querySelector("[data-back-link]")?.getAttribute("href")).toBe("/albums");
+    buttonNamed(host, /^Restore$/)?.click();
+    expect(gateway.restoreAlbum).toHaveBeenCalledWith("f1");
   });
 
   test("after Create album the page's heading has focus", async () => {
@@ -3044,77 +3057,6 @@ describe("Add photos on the album page", () => {
     const host = mountWith("creator");
     document.body.append(host);
     await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("h1")));
-  });
-
-  test("in a browser that takes videos too, it says so", () => {
-    const never = () => new Promise<never>(() => {});
-    const port = { check: never, shrink: never, save: never, cleanUp: never };
-    const actor = addVideoMachine.create({ port });
-    useAddVideo({ actor } as unknown as AddVideo);
-    const host = mountWith("creator");
-    useAddVideo(undefined);
-    expect(buttonNamed(host, /^Add photos or videos$/)).toBeDefined();
-    expect(buttonNamed(host, /^Add photos$/)).toBeUndefined();
-  });
-
-  test("a Collaborator gets it too", () => {
-    expect(buttonNamed(mountWith("member"), /^Add photos$/)).toBeDefined();
-  });
-
-  test("a Viewer, or someone removed, gets only See the album", () => {
-    for (const host of [mountWith("reader"), mountWith("member", { kind: "removed" })]) {
-      expect(buttonNamed(host, /^Add photos$/)).toBeUndefined();
-      expect(host.textContent).toContain("See the album");
-    }
-  });
-
-  test("on the phone the button picks, adds and opens the album", async () => {
-    (window as { BareShell?: boolean }).BareShell = true;
-    const addMany = vi.spyOn(gallery, "addMany").mockImplementation(() => {});
-    const real = foldersActor.snapshot();
-    vi.spyOn(foldersActor, "snapshot").mockReturnValue({
-      ...real,
-      context: { ...real.context, folders: [status.folder] },
-    } as never);
-    vi.mocked(gateway.media.pickMedia).mockResolvedValueOnce([
-      undefined,
-      { items: [{ kind: "photo", path: "/a.jpg", name: "a.jpg" }] },
-    ] as never);
-    history.pushState(null, "", "/sharing/f1");
-    await gallery.load();
-    const host = mountWith("creator");
-    await vi.waitFor(() => expect(buttonNamed(host, /^Add photos$/)!.disabled).toBe(false));
-    buttonNamed(host, /^Add photos$/)!.click();
-    await vi.waitFor(() => expect(location.pathname).toBe("/albums/f1"));
-    expect(addMany).toHaveBeenCalledTimes(1);
-    (window as { BareShell?: boolean }).BareShell = false;
-  });
-
-  test("a pick adds the photos and opens the album", () => {
-    history.pushState(null, "", "/sharing/f1");
-    const addMany = vi.spyOn(gallery, "addMany").mockImplementation(() => {});
-    const host = mountWith("creator");
-    const input = host.querySelector<HTMLInputElement>("input[type=file]")!;
-    const file = new File(["x"], "a.png", { type: "image/png" });
-    Object.defineProperty(input, "files", { value: [file], configurable: true });
-    input.dispatchEvent(new Event("change"));
-    expect(addMany).toHaveBeenCalledWith([{ kind: "file", file }], "f1");
-    expect(location.pathname).toBe("/albums/f1");
-  });
-});
-
-describe("Add photos waits for the gallery", () => {
-  test("disabled while a batch runs, so a pick is never dropped", async () => {
-    syncActor.send(statusSeen.create({ status }));
-    people.open();
-    await gallery.load();
-    const host = document.createElement("div");
-    render(albumView("f1"), host);
-    const add = () => buttonNamed(host, /^Add photos$/) as HTMLButtonElement;
-    await vi.waitFor(() => expect(add().disabled).toBe(false));
-    vi.mocked(gateway.add).mockReturnValueOnce(new Promise(() => {}) as never);
-    gallery.addMany([{ kind: "path", path: "/a.jpg", name: "a.jpg" }], "f1");
-    await vi.waitFor(() => expect(add().disabled).toBe(true));
   });
 });
 

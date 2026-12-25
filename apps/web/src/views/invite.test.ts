@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { render } from "lit-html";
+import { html, render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { copy } from "../copy/copy";
 import { gateway } from "../gateway";
@@ -14,6 +14,7 @@ import {
   pendingCard,
   waitingLine,
 } from "./invite";
+import { peoplePageButton } from "./people-page-button";
 
 vi.mock("../gateway", () => ({
   gateway: {
@@ -41,7 +42,10 @@ vi.mock("@mantaq/lit", async (orig) => ({
 vi.mock("../machines/folders-machine", async (orig) => ({
   ...(await orig<object>()),
   foldersActor: {
-    snapshot: () => ({ context: { asks: asksHolder.asks } }),
+    snapshot: () => ({
+      path: ["showingAlbums"],
+      context: { asks: asksHolder.asks, folders: [], archived: [] },
+    }),
     on: () => () => {},
   },
 }));
@@ -265,7 +269,6 @@ describe("waiting invites line", () => {
         memberIdentities: [],
         friends,
         busy: false,
-        mainButton: "ui-btn-primary",
       }),
       host,
     );
@@ -327,7 +330,6 @@ describe("invited friends list", () => {
         friends: opts.friends ?? {},
         busy: opts.busy ?? false,
         takeBackError: opts.error,
-        mainButton: "ui-btn-primary",
       }),
       host,
     );
@@ -407,7 +409,7 @@ describe("invited friends list", () => {
     document.body.append(host);
     const declinedFolder: FolderSummary = { ...folder("creator"), declinedFriends };
     render(
-      inviteSection(declinedFolder, {
+      html`${peoplePageButton(declinedFolder, { isAlone: false })}${inviteSection(declinedFolder, {
         myName: "Nils",
         admin: "Nils",
         shown: options.shown ?? false,
@@ -415,8 +417,7 @@ describe("invited friends list", () => {
         memberIdentities: options.members ?? [],
         friends: options.friends ?? {},
         busy: true,
-        mainButton: "ui-btn-primary",
-      }),
+      })}`,
       host,
     );
     return host;
@@ -449,7 +450,6 @@ describe("invited friends list", () => {
         memberIdentities: [],
         friends: { k: "Kari", o: "Ole" },
         busy: false,
-        mainButton: "ui-btn-primary",
       }),
       host,
     );

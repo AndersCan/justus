@@ -1,6 +1,5 @@
 import type { Photo } from "@justus/core";
 import { html } from "lit-html";
-import { ref } from "lit-html/directives/ref.js";
 import { watch } from "@mantaq/lit";
 import { copy } from "../copy/copy";
 import { blocksActor } from "../machines/blocks-machine";
@@ -117,16 +116,14 @@ export function albumMenuItems(
   role: "creator" | "member" | "reader",
   pending: boolean,
   removed = false,
-  archived = false,
   name = "",
   others = 0,
 ): {
-  value: "archive" | "leave" | "delete" | "restore" | "newAlbum";
+  value: "archive" | "leave" | "delete" | "newAlbum";
   label: string;
   hint?: string;
   danger: boolean;
 }[] {
-  if (archived) return [{ value: "restore", label: copy("albums.restore_2"), danger: false }];
   const archive = {
     value: "archive",
     label: copy("album.archive"),
@@ -148,24 +145,6 @@ export function albumMenuItems(
   return [...starts, { value: "leave", label: copy("album.leave_album"), danger: true }];
 }
 
-/** Restore redraws the page; the new More options button is not focusable at once, so retry for a few seconds. */
-let refocusMenuUntil = 0;
-const refocusWindowMs = 5000;
-const refocusEveryMs = 50;
-
-function tryRefocus(el: HTMLElement) {
-  if (Date.now() > refocusMenuUntil || !el.isConnected) return;
-  const active = document.activeElement;
-  if (active && active !== document.body) return;
-  el.focus();
-  if (document.activeElement !== el) setTimeout(() => tryRefocus(el), refocusEveryMs);
-}
-
-// One stable callback: lit calls it only when the button is created, not on every redraw.
-const refocusMenu = ref((el) => {
-  if (el instanceof HTMLElement) queueMicrotask(() => tryRefocus(el));
-});
-
 function ownPhotosIn(folderId: string): PhotosToCopy {
   const { photos } = galleryViewModel(galleryActor.snapshot(), null);
   return ownPhotosToCopy(photos, { folderId });
@@ -184,11 +163,6 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
   if (value === "newAlbum") {
     const { blocked } = blocksActor.snapshot().context;
     albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
-    return;
-  }
-  if (value === "restore") {
-    refocusMenuUntil = Date.now() + refocusWindowMs;
-    folders.restore(id, name);
     return;
   }
   if (value === "leave" && status.folder.notice?.kind === "removed") {
@@ -248,14 +222,13 @@ interface AlbumMenuOptions {
   people: readonly Person[];
   blocked: Record<string, string>;
   busy: boolean;
-  archived: boolean;
   /** The photos and videos this phone added to the album: only those can be copied. */
   own: PhotosToCopy;
 }
 
 function menuButton(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, archived, own } = options;
-  const canCopy = own.ids.length > 0 && !archived && !status.folder.pending;
+  const { people, blocked, busy, own } = options;
+  const canCopy = own.ids.length > 0 && !status.folder.pending;
   const copyItem = {
     value: "copyPhotos",
     label: own.videoIds?.length
@@ -269,7 +242,6 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     // An album handed over in an earlier version is no longer this phone's to delete.
     Boolean(status.folder.pending) || status.folder.handingOver !== undefined,
     status.folder.notice?.kind === "removed",
-    archived,
     status.folder.name,
     peopleToAsk(people, { blocked }).length,
   );
@@ -284,7 +256,6 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
       class="ui-icon-btn"
       data-album-menu
       aria-label=${copy("album.more_options")}
-      ${refocusMenu}
     >
       <svg
         width="20"
@@ -323,12 +294,10 @@ export function albumMenu(status: Status) {
       watch(galleryActor, (g) =>
         watch(friendsActor, (f) =>
           watch(presenceClockActor, (pc) => {
-            const list = foldersViewModel(fs);
             return menuButton(status, {
               people: buildPeople(status, [], f.context.friends, pc.context).people,
               blocked: bs.context.blocked,
-              busy: !menuReady(list),
-              archived: list.archived.some((album) => album.id === id),
+              busy: !menuReady(foldersViewModel(fs)),
               own: ownPhotosToCopy(galleryViewModel(g, null).photos, { folderId: id }),
             });
           }),
