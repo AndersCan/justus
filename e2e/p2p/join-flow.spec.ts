@@ -813,7 +813,7 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   const row = members
     .locator("li", { has: a.locator(connectedDot()) })
     .filter({ hasNot: a.getByText("(you)") });
-  const tap = row.getByRole("button").first();
+  const tap = row.locator("[data-person-open]");
   await expect(tap).toBeVisible({ timeout: 60_000 });
   const ownName = (((await tap.locator("p").first().innerText()) ?? "").split("·")[0] ?? "").trim();
   await tap.click();
@@ -841,8 +841,7 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   const bTap = bMembers
     .locator("li", { has: b.locator(connectedDot()) })
     .filter({ hasNot: b.getByText("(you)") })
-    .getByRole("button")
-    .first();
+    .locator("[data-person-open]");
   await expect(bTap).toBeVisible({ timeout: 60_000 });
   await bTap.click();
   await b
@@ -1146,8 +1145,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
   const tap = members
     .locator("li", { has: a.locator(connectedDot()) })
     .filter({ hasNot: a.getByText("(you)") })
-    .getByRole("button")
-    .first();
+    .locator("[data-person-open]");
   await expect(tap).toBeVisible({ timeout: 60_000 });
   await tap.click();
   // The instances outlive a test, so an earlier test may already have saved B as Sam.
@@ -1322,8 +1320,7 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
   const tap = members
     .locator("li", { has: a.locator(connectedDot()) })
     .filter({ hasNot: a.getByText("(you)") })
-    .getByRole("button")
-    .first();
+    .locator("[data-person-open]");
   await expect(tap).toBeVisible({ timeout: 60_000 });
   await tap.click();
   // The instances outlive a test, so an earlier test may already have saved B as Sam.
@@ -1411,8 +1408,7 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
   const tap = members
     .locator("li", { has: a.locator(connectedDot()) })
     .filter({ hasNot: a.getByText("(you)") })
-    .getByRole("button")
-    .first();
+    .locator("[data-person-open]");
   await expect(tap).toBeVisible({ timeout: 60_000 });
   await tap.click();
   // The instances outlive a test, so an earlier test may already have saved B as Sam.

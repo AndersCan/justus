@@ -66,8 +66,7 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   const tap = members
     .locator("li", { has: a.locator(`[role="img"][aria-label="${words("people.connected")}"]`) })
     .filter({ hasText: ben })
-    .getByRole("button")
-    .first();
+    .locator("[data-person-open]");
   await expect(tap).toBeVisible({ timeout: 60_000 });
   await tap.click();
   await a.getByRole("button", { name: words("friend_sheet.add_to_friends"), exact: true }).click();
