@@ -20,15 +20,24 @@ export type SeenContext = {
   knownAtVisitStart: Record<string, string[]>;
   /** Until the phone's seen file is read, and when it cannot be, nothing is marked and nothing is written. */
   status: "reading" | "ready" | "unreadable";
+  /** Albums whose first list came before the lists settled. They take the photos they lack until a settled list comes. Not saved. */
+  starting: string[];
 };
 
 /** The record is in memory; every change is saved to the phone. */
 const holdingSeen = state("holdingSeen")();
 
+/** Options for a list of albums: `settled` is false while the gallery or folders are still loading. */
+export interface AlbumsListedOptions {
+  settled: boolean;
+}
+
 /** Albums were listed with their photos. */
-const albumsListed = event("ALBUMS_LISTED")<{
-  albums: { albumId: string; photoIds: string[] }[];
-}>();
+const albumsListed = event("ALBUMS_LISTED")<
+  {
+    albums: { albumId: string; photoIds: string[] }[];
+  } & AlbumsListedOptions
+>();
 /** The album's photo page opened with these photos in it. */
 const albumOpened = event("ALBUM_OPENED")<{ albumId: string; photoIds: string[] }>();
 /** Photos stayed on screen long enough on an album page to count as looked at. */
@@ -40,7 +49,12 @@ const seenRead = event("SEEN_READ")<{ seen: SeenRecord }>();
 /** The saved record could not be read. */
 const seenReadFailed = event("SEEN_READ_FAILED")<{ message: string }>();
 
-const initialContext: SeenContext = { known: {}, knownAtVisitStart: {}, status: "reading" };
+const initialContext: SeenContext = {
+  known: {},
+  knownAtVisitStart: {},
+  status: "reading",
+  starting: [],
+};
 
 /** The port is injected so tests can drive the machine. */
 export const seenMachine = machine("seen", {
@@ -92,7 +106,13 @@ export const seenMachine = machine("seen", {
           .on(seenRead, {
             handler: (e, opts) => {
               const { lastAlbum, known } = e.payload.seen;
-              opts.context.set({ lastAlbum, known, knownAtVisitStart: known, status: "ready" });
+              opts.context.set({
+                lastAlbum,
+                known,
+                knownAtVisitStart: known,
+                status: "ready",
+                starting: [],
+              });
               return {};
             },
           })
@@ -103,24 +123,43 @@ export const seenMachine = machine("seen", {
               return {};
             },
           })
-          /** An album listed for the first time with photos starts its record: those photos are not new. */
+          /**
+           * An album with no record starts one with its photos. Until the lists settle, the album is
+           * starting: later lists add the photos it lacks. A settled list ends every start.
+           * Nothing is set when nothing changed, so the change does not list again.
+           */
           .on(albumsListed, {
             handler: (e, opts) => {
               const ctx = opts.context.get();
               if (ctx.status !== "ready") return {};
+              const { albums, settled } = e.payload;
               const known = { ...ctx.known };
               const atStart = { ...ctx.knownAtVisitStart };
-              let added = false;
-              for (const { albumId, photoIds } of e.payload.albums) {
-                if (known[albumId] !== undefined || photoIds.length === 0) continue;
-                known[albumId] = photoIds;
-                atStart[albumId] = photoIds;
-                added = true;
+              let starting = ctx.starting;
+              let knownChanged = false;
+              for (const { albumId, photoIds } of albums) {
+                const ids = known[albumId];
+                if (ids === undefined) {
+                  if (photoIds.length === 0) continue;
+                  known[albumId] = photoIds;
+                  atStart[albumId] = photoIds;
+                  knownChanged = true;
+                  if (!settled) starting = [...starting, albumId];
+                  continue;
+                }
+                if (!ctx.starting.includes(albumId)) continue;
+                const have = new Set(ids);
+                const added = photoIds.filter((id) => !have.has(id));
+                if (added.length === 0) continue;
+                known[albumId] = [...ids, ...added];
+                atStart[albumId] = [...(atStart[albumId] ?? ids), ...added];
+                knownChanged = true;
               }
-              if (!added) return {};
-              const next = { ...ctx, known, knownAtVisitStart: atStart };
+              const startingNext = settled ? [] : starting;
+              if (!knownChanged && startingNext.length === ctx.starting.length) return {};
+              const next = { ...ctx, known, knownAtVisitStart: atStart, starting: startingNext };
               opts.context.set(next);
-              save(next);
+              if (knownChanged) save(next);
               return {};
             },
           })
@@ -199,8 +238,8 @@ export function seenReady(snapshot: Snapshot<SeenContext>): "reading" | "ready" 
 export const seenActor = seenMachine.create({});
 
 export const seen = {
-  albumsListed: (albums: { albumId: string; photoIds: string[] }[]) =>
-    seenActor.send(albumsListed.create({ albums })),
+  albumsListed: (albums: { albumId: string; photoIds: string[] }[], options: AlbumsListedOptions) =>
+    seenActor.send(albumsListed.create({ albums, settled: options.settled })),
   albumOpened: (albumId: string, photoIds: string[]) =>
     seenActor.send(albumOpened.create({ albumId, photoIds })),
   photosLooked: (photos: { albumId: string; photoId: string }[]) =>
