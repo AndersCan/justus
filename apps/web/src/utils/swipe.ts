@@ -60,6 +60,12 @@ export function resisted(distance: number, size: number): number {
   return Math.sign(distance) * followed;
 }
 
+/** How fast the picture follows there, as a part of the finger's speed. */
+export function resistedPace(distance: number, size: number): number {
+  const pulled = Math.abs(distance) * RESISTANCE;
+  return size === 0 ? 0 : RESISTANCE * (size / (pulled + size)) ** 2;
+}
+
 /** The other way round: how far the finger has gone when the picture has followed this far. */
 export function pullBehind(followed: number, size: number): number {
   const shown = Math.min(Math.abs(followed), size * MOST_FOLLOWED);
@@ -81,20 +87,20 @@ export function speedOf(samples: readonly Sample[]): Move {
 /** A slower glide than this, against its average speed, would feel stuck when the finger lets go. */
 const SLOWEST_START = 1.5;
 
-/** The part of the glide's time in which it leaves the finger's speed, and the part from which it lands. */
+/** The part of the glide's time in which it leaves that speed, and the part from which it lands. */
 const LEAVE_PART = 0.25;
 const LAND_PART = 0.35;
 
 export interface Glide {
   /** How far the picture still has to go. */
   distance: number;
-  /** The finger's speed that way, in px per ms; negative when it moved the other way. */
+  /** The picture's speed that way as the finger let go, in px per ms; negative when it moved the other way. */
   speed: number;
   /** In ms. */
   duration: number;
 }
 
-/** A curve that starts at the finger's speed, so letting go is not felt, and slows down to land. */
+/** A curve that starts at the speed the picture had, so letting go is not felt, and slows down to land. */
 export function glideEasing(glide: Glide): string {
   const { distance, speed, duration } = glide;
   const start = distance === 0 ? 0 : (speed * duration) / distance;

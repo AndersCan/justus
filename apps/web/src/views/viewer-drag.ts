@@ -7,6 +7,7 @@ import {
   type Move,
   pullBehind,
   resisted,
+  resistedPace,
   type Sample,
   speedOf,
 } from "../utils/swipe";
@@ -144,12 +145,26 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
     if (drag.kind !== "none") place(drag.layer, offsetOf(drag, move));
   }
 
-  function offsetOf(running: Drag, move: Move): Move {
-    const { base, before, layer } = running;
+  /** How far the picture would be from its place if it followed the finger all the way. */
+  function wayOf(running: Drag, move: Move): Move {
+    const { base, before } = running;
     const isDown = running.kind === "down";
     const x = isDown ? base.x : base.x + move.x - before.x;
     const y = isDown ? Math.max(0, base.y + move.y - before.y) : base.y;
-    return { x: isResisted(x) ? resisted(x, widthOf(layer)) : x, y };
+    return { x, y };
+  }
+
+  function offsetOf(running: Drag, move: Move): Move {
+    const { x, y } = wayOf(running, move);
+    return { x: isResisted(x) ? resisted(x, widthOf(running.layer)) : x, y };
+  }
+
+  /** How fast the picture itself moves when the finger moves at this speed. */
+  function pictureSpeed(running: Drag, finger: FingerMotion): Move {
+    const { move, speed } = finger;
+    const { x } = wayOf(running, move);
+    const part = isResisted(x) ? resistedPace(x, widthOf(running.layer)) : 1;
+    return { x: speed.x * part, y: speed.y };
   }
 
   function touchEnded(touchEvent: TouchEvent): void {
@@ -186,13 +201,14 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
       goesOn({ travel: move.x, speed: speed.x, limit: widthOf(layer) * STEP_PART });
     if (ended.kind === "none") return;
     const { x, y } = offsetOf(ended, move);
+    const letGoSpeed = pictureSpeed(ended, { move, speed });
     if (isStep) {
       step(direction);
       // The neighbour is the open picture now, so it starts from where the finger left it.
-      settle(layer, { start: { x: x + direction * slideWidth(layer), y }, speed });
+      settle(layer, { start: { x: x + direction * slideWidth(layer), y }, speed: letGoSpeed });
       return;
     }
-    settle(layer, { start: { x, y }, speed });
+    settle(layer, { start: { x, y }, speed: letGoSpeed });
   }
 
   function touchCancelled(touchEvent: TouchEvent): void {
@@ -242,13 +258,18 @@ function moveTo(stage: HTMLElement | undefined, offset: Move): void {
   stage.closest<HTMLElement>("[data-lightbox]")?.style.setProperty("--drag-away", String(away));
 }
 
-interface LetGo {
-  start: Move;
-  /** The finger's, in px per ms. */
+interface FingerMotion {
+  move: Move;
   speed: Move;
 }
 
-/** Lets the picture move to its place from where it is, or from where and how fast the finger let go. The time is in lightbox.css. */
+interface LetGo {
+  start: Move;
+  /** The picture's, in px per ms. */
+  speed: Move;
+}
+
+/** Lets the picture move to its place from where it is, or from where and how fast it was let go. The time is in lightbox.css. */
 function settle(stage: HTMLElement | undefined, from: LetGo | undefined): void {
   if (from !== undefined) place(stage, from.start);
   if (stage?.hasAttribute("data-dragged") !== true) return;
