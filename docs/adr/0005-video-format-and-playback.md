@@ -295,16 +295,16 @@ fetches a video: one on 1.2.1 or older lists a larger video but cannot play it u
 
 ## Tested where
 
-| Where            | Shrinking                                                                          | Playing                                                             |
-| ---------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Chrome on Linux  | In CI, each file checked with ffprobe; no AAC encoder there                        | In CI, from a real backend                                          |
-| Chrome on macOS  | In CI, before each release                                                         | In CI, from a real backend, before each release                     |
-| Android          | In CI on an emulator; no phone                                                     | In CI on an emulator                                                |
-| iOS              | In CI on a simulator, before each release; no phone                                | In CI on a simulator, inside the app, before each release; no phone |
-| Firefox on Linux | In CI, one short video without sound                                               | In CI, from a real backend                                          |
-| Safari           | Not tested                                                                         | Not tested                                                          |
-| macOS app        | In CI, before each release; one H.264 video, not picked in the system's file panel | In CI, inside the app, before each release                          |
-| Linux app        | Cannot, see below                                                                  | In CI, inside the app                                               |
+| Where            | Shrinking                                                                  | Playing                                                     |
+| ---------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Chrome on Linux  | In CI, each file checked with ffprobe; no AAC encoder there                | In CI, from a real backend                                  |
+| Chrome on macOS  | In CI, run by hand                                                         | In CI, from a real backend, run by hand                     |
+| Android          | In CI on an emulator; no phone                                             | In CI on an emulator                                        |
+| iOS              | In CI on a simulator, before each release; no phone                        | In CI on a simulator, inside the app, run by hand; no phone |
+| Firefox on Linux | In CI, one short video without sound                                       | In CI, from a real backend                                  |
+| Safari           | Not tested                                                                 | Not tested                                                  |
+| macOS app        | In CI, run by hand; one H.264 video, not picked in the system's file panel | In CI, inside the app, run by hand                          |
+| Linux app        | Cannot, see below                                                          | In CI, inside the app                                       |
 
 The Linux app cannot add videos: its web view (WebKitGTK 2.50 and 2.54) has no private file
 storage (`navigator.storage`), where the encoder writes its copy. It offers photos only and
