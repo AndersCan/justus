@@ -367,6 +367,7 @@ it("an accepted ask that follows an album move is not cancelled, and stays after
     status: "accepted",
     ...UNREADABLE,
     replaces: "not-a-local-album",
+    replacedKey: "ef".repeat(32),
   });
   const eveAgain = await turnOn(eve, { devices: true });
   await new Promise((resolve) => setTimeout(resolve, 500));
@@ -378,3 +379,102 @@ it("an accepted ask that follows an album move is not cancelled, and stays after
   expect(savedAskStatuses(eveLast)).toEqual(["accepted"]);
   await eveLast.store.close();
 }, 40_000);
+
+/** Dora was removed, an old version of the Admin's app moved the album since, and her request to come back is accepted. Its key cannot be read. */
+async function doraComingBack() {
+  const { ada, dora, id, doraKey } = await doraInAdasAlbum();
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  await expectRemoved(dora);
+  const kept = savedAlbum(dora.deps).id;
+  await askThroughNewLink(dora, { admin: ada, albumId: id });
+  await turnOff(dora);
+  const code = editSavedAsks(dora.deps, { ...UNREADABLE, status: "accepted", replaces: kept });
+  return { ada, dora, id, code };
+}
+
+it("somebody removed can cancel a request to come back that failed to join, keeps the old album, and gets in later", async () => {
+  const { ada, dora, id, code } = await doraComingBack();
+  const doraAgain = await turnOn(dora, { devices: true });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect((await doraAgain.store.folders()).asks.map((ask) => ask.code)).toEqual([code]);
+
+  expect((await doraAgain.store.cancelAsk(code))[1]).toEqual({ ok: true });
+  expect(savedAskStatuses(doraAgain)).toEqual([]);
+  await expectRemoved(doraAgain);
+
+  await askThroughNewLink(doraAgain, { admin: ada, albumId: id });
+  await acceptAsk(ada, { albumId: id });
+  await expectInAlbum(doraAgain);
+  await Promise.all([ada.store.close(), doraAgain.store.close()]);
+}, 60_000);
+
+it("a move that v0.6.0 saved without the album's key before it is not listed, and not cancelled", async () => {
+  const { ada, dora } = await doraInAdasAlbum();
+  await turnOff(dora);
+  const code = "12".repeat(32);
+  const file = join(dora.deps.storageDir, "justus.json");
+  const saved = JSON.parse(String(dora.deps.fs.readFileSync(file, "utf8")));
+  saved.asks = [
+    {
+      ...UNREADABLE,
+      code,
+      owner: ada.store.identity(),
+      askedAt: 1,
+      status: "accepted",
+      replaces: savedAlbum(dora.deps).id,
+    },
+  ];
+  dora.deps.fs.writeFileSync(file, JSON.stringify(saved));
+
+  const doraAgain = await turnOn(dora, { devices: true });
+  expect((await doraAgain.store.folders()).asks).toEqual([]);
+  expect((await doraAgain.store.cancelAsk(code))[0]?.code).toBe(PhotoError.NOT_FOUND);
+  expect(savedAskStatuses(doraAgain)).toEqual(["accepted"]);
+  await Promise.all([ada.store.close(), doraAgain.store.close()]);
+}, 40_000);
+
+it("a request to come back cannot be cancelled any more while its album takes the old one's place", async () => {
+  const { hub, ada, dora, id, shareKey, doraKey } = await doraInAdasAlbum();
+  const eve = phone(hub, "Eve");
+  await eve.store.ready();
+  const eveKey = await joinAsMember(ada.store, id, eve.store, shareKey);
+  await expect.poll(async () => (await dora.store.status()).members.length).toBe(3);
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  await expectRemoved(dora);
+  const kept = savedAlbum(dora.deps).id;
+  // Stands for the album after a move by an old version: other drives, the same Admin.
+  const [failed, moved] = await ada.store.createFolder("Trip");
+  if (failed) throw new Error(failed.message);
+  const { id: movedId, shareKey: movedKey, invite } = moved.folder;
+  const code = invite?.code ?? "";
+  await dora.store.ask({ code, owner: ada.store.identity() ?? "" });
+  await expect.poll(async () => (await ada.store.requests()).requests.length).toBe(1);
+  await turnOff(dora);
+  editSavedAsks(dora.deps, { replaces: kept });
+  await acceptAsk(ada, { albumId: movedId });
+
+  const held = Promise.withResolvers<void>();
+  const swap = Promise.withResolvers<void>();
+  let isJoining = false;
+  const doraAgain = await turnOn(dora, {
+    devices: true,
+    beforeOwnOpen: (namespace) => {
+      isJoining ||= namespace === `ask/${code}`;
+      return Promise.resolve();
+    },
+    beforeRelease: async (key) => {
+      if (!isJoining || key !== eveKey) return;
+      held.resolve();
+      await swap.promise;
+    },
+  });
+  await held.promise;
+  expect((await doraAgain.store.cancelAsk(code))[0]?.code).toBe(PhotoError.NOT_FOUND);
+  swap.resolve();
+  await expectInAlbum(doraAgain);
+  const { folders, asks } = await doraAgain.store.folders();
+  expect(folders.map((album) => [album.id, album.shareKey])).toEqual([[kept, movedKey]]);
+  await expect.poll(() => savedAskStatuses(doraAgain)).toEqual([]);
+  expect(asks).toEqual([]);
+  await Promise.all([ada, doraAgain, eve].map(({ store }) => store.close()));
+}, 60_000);
