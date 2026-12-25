@@ -59,6 +59,7 @@ import { createVideoMedia } from "./video/video-media";
 import { pumpStream, type PumpWriter } from "./pump";
 import { nextDriveChange } from "./drive-change.ts";
 import { runClearUnread } from "./photos/clear-unread.ts";
+import { copiesOf } from "./photos/member-copies.ts";
 import type { Files, Paths } from "./ports/files";
 import type { PeerEvent, PeerNetwork } from "./ports/peer-network";
 import type { PictureStore } from "./profile-pictures/picture-store";
@@ -6674,13 +6675,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!rt || rt.record.role !== "creator") return notFound;
     if (rt.locked) return lockedRefusal();
     // Listed before the lock is taken: another phone's drive may have to be waited for.
-    const found: Array<{ key: string; ext: string }> = [];
-    for (const [key, drive] of rt.memberDrives) {
-      for (const base of await drivePhotoKeys(drive)) {
-        if (base.startsWith(`${id}.`) || base === id)
-          found.push({ key, ext: base.slice(id.length) });
-      }
-    }
+    const found = await copiesOf(id, { drives: rt.memberDrives, lastEntries: rt.lastEntries });
     if (found.length === 0) return notFound;
     return onePhotoChange(albumId, async () => {
       const removed = await readRemovedIn(rt.folderDrive);
