@@ -33,7 +33,8 @@ export default defineConfig({
       include: [/\.(vue|svelte|[jt]sx|ts|mdx?|astro|elm|php|phtml|marko|html)($|\?)/],
     },
   },
-  theme: designTheme,
+  // `font-sans` is the app's stack (src/tokens.css), not the preset's system one.
+  theme: { ...designTheme, fontFamily: { sans: "var(--font-sans)" } },
   shortcuts: {
     "ui-card": cardClass(),
     "ui-card-warning": cardClass({ tone: "warning" }),

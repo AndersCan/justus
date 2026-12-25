@@ -1,3 +1,4 @@
+import "../../fonts.css";
 import "../../design/justus/design.css";
 import "../../tokens.css";
 import "../../reset.css";
