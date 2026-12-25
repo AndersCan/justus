@@ -74,7 +74,7 @@ import {
   whoLeftNotice,
 } from "./notices";
 import { adminName, knownAdminName, waitingForAdmin } from "./invite";
-import { pendingAsks } from "./albums";
+import { goneAlbumNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
 import { albumMenu } from "./album-menu";
@@ -1322,11 +1322,16 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
   </li>`;
 }
 
-export function albumGridBody(
-  page: PhotosPage,
-  seenNow: SeenContext,
-  archivedView: { archived: FolderSummary[]; settled: boolean } = { archived: [], settled: true },
-) {
+interface AlbumGridOptions {
+  seenNow: SeenContext;
+  archived: FolderSummary[];
+  /** The archived list is read: no more albums will turn up. */
+  settled: boolean;
+  /** What happened to albums that are gone. */
+  notices: TemplateResult | typeof nothing;
+}
+
+export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
   const scope: PhotoScope = { kind: "all" };
   const cards = albumCards(page.folders, page.photos);
   const drop = dropHandlers(scope);
@@ -1339,7 +1344,7 @@ export function albumGridBody(
       @drop=${drop.drop}
     >
       ${dropOverlay(page, scope)} ${pageHeader(page, { line: tabsOnceUseful(page, "album"), menu: nothing })}
-      ${waitingForAdmin()} ${pendingAsks()}
+      ${waitingForAdmin()} ${pendingAsks()} ${options.notices}
       ${whoJoinedNotices(page.folders, !page.foldersSettled)}
       ${page.foldersError === null ? null : loadErrorBanner(page)}
       ${
@@ -1358,7 +1363,7 @@ export function albumGridBody(
                     card.folder.role === "creator"
                       ? page.requests.filter((r) => r.folderId === card.folder.id).length
                       : 0,
-                    newCount(seenNow, page.photos, [card.folder.id]),
+                    newCount(options.seenNow, page.photos, [card.folder.id]),
                   ),
               )}
               <li>
@@ -1372,7 +1377,7 @@ export function albumGridBody(
               </li>
             </ul>`
       }
-      ${archivedSection(archivedView.archived, archivedView.settled)}
+      ${archivedSection(options.archived, options.settled)}
     </div>
   `;
 }
@@ -1381,7 +1386,12 @@ export function albumGridBody(
 export function albumGridView() {
   return pageView((page) =>
     watch(seenActor, (s) =>
-      watch(foldersActor, (f) => albumGridBody(page, s.context, foldersViewModel(f))),
+      watch(foldersActor, (f) => {
+        const lists = foldersViewModel(f);
+        const { archived, settled } = lists;
+        const notices = goneAlbumNotices(lists);
+        return albumGridBody(page, { seenNow: s.context, archived, settled, notices });
+      }),
     ),
   );
 }

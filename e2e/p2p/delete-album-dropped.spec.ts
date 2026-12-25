@@ -2,6 +2,7 @@
  * Two real bare instances: Ben's phone is off when Ada deletes the album, and her record lists him until his phone drops it.
  * A second test checks the Delete sheet right after Ben's connection closes.
  */
+import { openAlbum, pickFromAlbumMenu } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import type { HubInstance } from "../hub/registry-reader.ts";
@@ -110,8 +111,7 @@ async function benJoins(options: BenJoins) {
 
 // Opens Ada's Delete sheet, reads its text, then keeps the album.
 async function deleteSheetText(a: Page) {
-  await a.getByRole("button", { name: words("album.more_options") }).click();
-  await a.getByRole("menuitem", { name: words("album.delete_album") }).click();
+  await pickFromAlbumMenu(a, { item: words("album.delete_album") });
   const text = await a.locator('wa-dialog[open] [id^="confirm-detail"]').innerText();
   await a.getByRole("button", { name: words("confirm.keep"), exact: true }).click();
   await expect(a.locator("wa-dialog[open]")).toHaveCount(0);
@@ -159,8 +159,8 @@ test("Ben's phone is off when Ada deletes the album: her record lists Ben, then 
     await expect(benPresence, "Ben off · Ada's Members: Ben's row").toHaveCount(1, {
       timeout: 90_000,
     });
-    await a.getByRole("button", { name: words("album.more_options") }).click();
-    await a.getByRole("menuitem", { name: words("album.delete_album") }).click();
+    await openAlbum(a);
+    await pickFromAlbumMenu(a, { item: words("album.delete_album") });
     await a.getByRole("button", { name: words("album.delete_album"), exact: true }).click();
     // 60 s: the delete runs on Ada's phone, which keeps the phones that still have the album.
     await expect
@@ -209,6 +209,7 @@ test("Ben's phone just closed: Ada's Delete sheet says he loses the album the ne
   const [a, b] = instancePages;
   if (!a || !b) throw new Error("two instance pages are needed");
   await benJoins({ a, b, album: "Shut Pond", file: "shut-pond.png", colour: 95 });
+  await openAlbum(a);
   const benSwarm = (await stateOf(b, instances[1])).swarmKey;
   expect(await deleteSheetText(a)).toEqual(
     sheetDetail({ now: words("album.lose_it_now", { list: "Ben", n: 1 }), later: "" }),

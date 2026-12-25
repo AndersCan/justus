@@ -52,10 +52,8 @@ test("not now: Ada puts Ben's ask away, he asks again, her card is back", async 
       name: words("gallery.ask_admin_to_let_add", { who: "Ada" }),
       exact: true,
     });
-    // 60 s: Ben's Viewer line names Ada once her phone has told his.
-    await expect(
-      b.getByText(words("gallery.you_re_a_viewer_you", { who: "Ada" }), { exact: true }),
-    ).toBeVisible({ timeout: 60_000 });
+    // 60 s: the button names Ada once her phone has told his.
+    await expect(ask).toBeVisible({ timeout: 60_000 });
     await ask.click();
     await expect(b.locator("[data-asked-to-add]")).toHaveText(
       words("gallery.asked_admin", { who: "Ada" }),

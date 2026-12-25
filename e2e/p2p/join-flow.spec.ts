@@ -190,15 +190,13 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   test.setTimeout(150_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await b.addInitScript((viewerLine) => {
+  await b.addInitScript(() => {
     const win = window;
     win.__sawViewer = false;
     new MutationObserver(() => {
-      if (document.body?.textContent?.includes(viewerLine)) {
-        win.__sawViewer = true;
-      }
-    }).observe(document, { childList: true, subtree: true, characterData: true });
-  }, copyText("gallery.you_re_a_viewer_you"));
+      if (document.querySelector("[data-ask-to-add]")) win.__sawViewer = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
   await b.addInitScript((nobodyLine) => {
     const win = window;
     win.__nobodyAt = undefined;

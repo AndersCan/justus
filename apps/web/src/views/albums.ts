@@ -93,7 +93,7 @@ const changeVerbs = {
 } as const;
 
 // Archive, restore, leave and delete end with a toast; leaving the album page
-// goes to the albums. A failure toasts and the album stays where it was.
+// goes to the albums, in its place: Back must not lead to an album that is gone. A failure toasts and the album stays where it was.
 onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   const change = foldersActor.snapshot().context.pendingChange;
   if (!change) return;
@@ -104,18 +104,18 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   }
   if (next !== "showingAlbums") return;
   if (prev === "archivingAlbum") {
-    open("/albums");
+    open("/albums", { replace: true });
     toast(copy("albums.archived", { name }), {
       action: { label: copy("albums.undo"), run: () => folders.restore(folderId, name) },
     });
   }
   if (prev === "restoringAlbum") toast(copy("albums.is_back_in_your_albums", { name }));
   if (prev === "leavingAlbum") {
-    open("/albums");
+    open("/albums", { replace: true });
     if (change.removed) toast(copy("albums.deleted_from_this_phone", { name }));
   }
   if (prev === "deletingAlbum") {
-    open("/albums");
+    open("/albums", { replace: true });
     toast(copy("albums.deleted", { name }));
   }
 });
@@ -130,8 +130,8 @@ export function albumVanished(
 }
 
 // An album can disappear under an open page (the Admin deleted it); the person
-// lands on Your albums, where the notice explains. An open photo closes first, so that its entry
-// leaves history and Your albums takes the album's own place: Back must not lead to an album that is gone.
+// lands on the albums, where the notice explains. An open photo closes first, so that its entry
+// leaves history and the albums take the album's own place: Back must not lead to an album that is gone.
 let listedBefore = new Set<string>();
 foldersActor.on("change", {
   fn: (snapshot) => {
@@ -145,7 +145,7 @@ foldersActor.on("change", {
     listedBefore = new Set(listedNow);
     if (!vanished) return;
     lightboxActor.send(lightboxEvents.closed.create());
-    open("/sharing", { replace: true });
+    open("/albums", { replace: true });
   },
 });
 
@@ -231,6 +231,11 @@ function deletedNotices(view: FoldersViewModel) {
         folders.dismissNotice(d.id, d.name),
       ),
   );
+}
+
+/** What happened to albums that are gone from this phone: you left one, or someone deleted one. */
+export function goneAlbumNotices(view: FoldersViewModel) {
+  return html`${youLeftNotice(view)} ${deletedNotices(view)}`;
 }
 
 function askRow(ask: AskSummary) {

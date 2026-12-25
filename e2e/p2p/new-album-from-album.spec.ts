@@ -1,5 +1,6 @@
 // Two real bare instances. Run: pnpm test:e2e-p2p e2e/p2p/new-album-from-album.spec.ts
 import { copyText } from "../copy.js";
+import { openAlbum } from "../album-pages.ts";
 import { expect, test } from "../hub/fixtures.ts";
 import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro } from "./steps.ts";
 
@@ -23,14 +24,12 @@ test("Ben starts a new album with the people of Ada's, and Ada joins it", async 
     .click({ timeout: 60_000 });
   await expect(ben).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
-  await ben.goto("/sharing");
-  await ben
-    .getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) })
-    .click();
   // The menu keeps what it opened with, and offers a new album once Ada's phone has said who she is.
-  await expect(ben.getByRole("listitem").getByRole("button", { name: /Ada/ })).toBeVisible({
+  await ben.locator("[data-people-link]").click();
+  await expect(ben.locator("[data-person-open]", { hasText: "Ada" })).toBeVisible({
     timeout: 60_000,
   });
+  await openAlbum(ben);
   const more = ben.getByRole("button", { name: copyText("album.more_options") });
   await expect(more).toBeEnabled({ timeout: 30_000 });
   await more.click();

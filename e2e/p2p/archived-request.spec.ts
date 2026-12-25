@@ -18,19 +18,18 @@ test("Ada archives Summer, Cy asks with her link, Ada opens Cy's request from Ar
   await skipIntro([a, c]);
   await createAlbum(a, { name: ALBUM, file: "archived-request.png", colour: 13 });
   const link = await copyInviteLink(a);
-  await a.goto("/sharing");
-  await a.getByRole("link", { name: words("albums.invite_members_of", { name: ALBUM }) }).click();
+  await openAlbum(a);
 
   // The page may still be loading when a tap lands; open the menu and tap again until it sticks.
   await expect(async () => {
-    if (a.url().endsWith("/sharing")) return;
+    if (a.url().endsWith("/albums")) return;
     await a.getByRole("button", { name: copyText("album.more_options") }).click({ timeout: 5_000 });
     const archive = a.getByRole("menuitem", { name: words("album.archive") });
     await expect(archive).toContainText(words("album.archive_hint", { name: ALBUM }), {
       timeout: 5_000,
     });
     await archive.click({ timeout: 5_000 });
-    await expect(a).toHaveURL(/\/sharing$/, { timeout: 5_000 });
+    await expect(a).toHaveURL(/\/albums$/, { timeout: 5_000 });
   }).toPass({ timeout: 40_000 });
 
   await askToJoin(c, { link });

@@ -5,7 +5,7 @@
  *
  *   pnpm test:e2e-p2p -g "B archives"
  */
-import { openAlbum } from "../album-pages.ts";
+import { openAlbum, pickFromAlbumMenu } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
@@ -48,15 +48,15 @@ test("B archives and restores A's album without A noticing; A deletes it and it 
     .click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
-  await openAlbumPage(b, { name: ALBUM });
   // B's phone is still catching up after joining; a tap that lands while the
   // album list reloads is ignored, so open the menu and tap again until it sticks.
   await expect(async () => {
-    if (b.url().endsWith("/sharing")) return;
+    if (b.url().endsWith("/albums")) return;
     await b.getByRole("button", { name: copyText("album.more_options") }).click({ timeout: 5_000 });
     await b.getByRole("menuitem", { name: copyText("album.archive") }).click({ timeout: 5_000 });
-    await expect(b).toHaveURL(/\/sharing$/, { timeout: 5_000 });
+    await expect(b).toHaveURL(/\/albums$/, { timeout: 5_000 });
   }).toPass({ timeout: 40_000 });
+  await b.goto("/sharing");
   function rowOf(page: Page) {
     return page.getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) });
   }
@@ -72,11 +72,11 @@ test("B archives and restores A's album without A noticing; A deletes it and it 
   await b.getByRole("button", { name: copyText("albums.restore", { name: ALBUM }) }).click();
   await expect(rowOf(b)).toBeVisible();
 
-  await openAlbumPage(a, { name: ALBUM });
-  await a.getByRole("button", { name: copyText("album.more_options") }).click();
-  await a.getByRole("menuitem", { name: copyText("album.delete_album") }).click();
+  await openAlbum(a);
+  await pickFromAlbumMenu(a, { item: copyText("album.delete_album") });
   await a.getByRole("button", { name: copyText("album.delete_album"), exact: true }).click();
-  await expect(a).toHaveURL(/\/sharing$/);
+  await expect(a).toHaveURL(/\/albums$/);
+  await a.goto("/sharing");
   await expect(rowOf(a)).toHaveCount(0);
 
   await expect(rowOf(b)).toHaveCount(0, { timeout: 30_000 });
@@ -119,12 +119,13 @@ test("B joins A's album and is told so; B leaves: B reads that he left and A rea
 
   await openAlbumPage(b, { name });
   await expect(members(b).locator("li")).toHaveCount(2, { timeout: 60_000 });
+  await openAlbum(b);
   const more = b.getByRole("button", { name: copyText("album.more_options") });
   await expect(more).toBeEnabled({ timeout: 30_000 });
   await more.click();
   await b.getByRole("menuitem", { name: copyText("album.leave_album") }).click();
   await b.getByRole("button", { name: copyText("album.leave_2"), exact: true }).click();
-  await expect(b).toHaveURL(/\/sharing$/, { timeout: 30_000 });
+  await expect(b).toHaveURL(/\/albums$/, { timeout: 30_000 });
   await expect(
     b.getByRole("status").filter({ hasText: words("notices.you_left", { albumName: name }) }),
   ).toBeVisible();

@@ -58,11 +58,8 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
       exact: true,
     });
     const askedLine = b.locator("[data-asked-to-add]");
-    // 60 s: Ben's Viewer line names Ada once her phone has told his.
-    await expect(
-      b.getByText(words("gallery.you_re_a_viewer_you", { who: "Ada" }), { exact: true }),
-    ).toBeVisible({ timeout: 60_000 });
-    await expect(ask).toBeVisible();
+    // 60 s: the button names Ada once her phone has told his.
+    await expect(ask).toBeVisible({ timeout: 60_000 });
     await expect(b.locator("input[type=file]"), "a Viewer has no add row").toHaveCount(0);
 
     const adaConnected = b.getByText(words("gallery.connected_now", { connected: 1 }));

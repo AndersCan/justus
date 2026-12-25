@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { render } from "lit-html";
+import { nothing, render } from "lit-html";
 
 vi.mock("./looked-at", () => ({ lookedAt: vi.fn(), flushLooked: vi.fn() }));
 vi.mock("../gateway", () => ({
@@ -61,6 +61,10 @@ const line = async (list: unknown[]) => {
   return host.querySelector("[data-new-photos-line]")?.textContent?.replace(/\s+/g, " ").trim();
 };
 
+function gridOptions() {
+  return { seenNow: seenActor.snapshot().context, archived: [], settled: true, notices: nothing };
+}
+
 describe("the album's new photos line", () => {
   it("says how many are new and who added them", async () => {
     await ready();
@@ -115,7 +119,7 @@ describe("new photo marks", () => {
   it("the Albums card says how many are new", async () => {
     await ready();
     const page = { folders: [f1], photos, requests: [], status: null, foldersLoading: false };
-    const host = draw(albumGridBody(page as never, seenActor.snapshot().context));
+    const host = draw(albumGridBody(page as never, gridOptions()));
     const card = host.querySelector('[data-album-card="f1"]');
     expect(card?.querySelector('[data-copy-id="gallery.new_count"]')?.textContent).toBe("1 new");
   });
@@ -129,7 +133,7 @@ describe("new photo marks", () => {
       status: null,
       foldersLoading: false,
     };
-    const host = draw(albumGridBody(page as never, seenActor.snapshot().context));
+    const host = draw(albumGridBody(page as never, gridOptions()));
     const count = (id: string) =>
       host
         .querySelector(`[data-album-card="${id}"]`)
