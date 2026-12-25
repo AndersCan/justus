@@ -1,4 +1,4 @@
-/** A Remove finishes while the phone of someone who stays is off and part of their photo list never arrived. */
+/** A Remove, or the delete of someone else's photo, finishes while a phone is off and part of its photo list never arrived. */
 import { expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -51,6 +51,54 @@ it("Remove finishes though the photo list of a member whose phone is off never a
   expect(removed).toEqual({ ok: true });
   await Promise.all(stores.map((store) => store.close()));
 }, 20_000);
+
+it.each([
+  ["on the Admin's screen", true],
+  ["in the part of the list that is here", false],
+])(
+  "the Admin can delete a photo that is %s though its adder's list never arrives whole",
+  async (_, isShown) => {
+    const hub = createFakeHub();
+    function phone(deviceName: string) {
+      const node = addFakeNode(hub);
+      setFakeNodeConnected({ hub, node, connected: true });
+      return fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
+    }
+    const adaPhone = phone("Ada");
+    const unreachable = new Set<string>();
+    const openDrive = adaPhone.drives.open.bind(adaPhone.drives);
+    adaPhone.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
+      const opened = await openDrive(...args);
+      const drive = opened[1];
+      if (drive) {
+        const list = drive.list.bind(drive);
+        drive.list = (...asked: Parameters<Drive["list"]>) => {
+          // An older version is all here, unless the photo is only known from the screen.
+          const isHere = !isShown && asked[1]?.older === true;
+          return unreachable.has(drive.key) && !isHere ? neverArrives() : list(...asked);
+        };
+      }
+      return opened;
+    };
+    const ada = createPhotoStore(adaPhone);
+    const ben = createPhotoStore(phone("Ben"));
+    await Promise.all([ada.ready(), ben.ready()]);
+    const [createError, created] = await ada.createFolder("Trip");
+    if (createError) throw new Error(createError.message);
+    const { id, shareKey } = created.folder;
+    const benKey = await joinAsMember(ada, id, ben, shareKey);
+    const [addError, photo] = await ben.addBytes("sun.jpg", Buffer.from("sun"));
+    if (addError) throw new Error(addError.message);
+    if (isShown) await ada.list({ all: true });
+    unreachable.add(benKey);
+
+    const [, deleted] = await ada.remove(photo.id, id);
+    expect(deleted).toEqual({ id: photo.id });
+    await expect.poll(() => ben.list({ all: true }), { timeout: 8_000 }).toEqual([]);
+    await Promise.all([ada.close(), ben.close()]);
+  },
+  20_000,
+);
 
 /** A read of bytes no phone in reach has: it ends only when the reader set a limit. */
 function neverComes(timeoutMs: number | undefined): Promise<undefined> {
