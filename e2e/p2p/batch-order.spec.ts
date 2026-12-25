@@ -3,6 +3,7 @@
  * order, and Ben's album says they are new. The second test: Ben's photo holds still as 60 land.
  *   pnpm test:e2e-p2p e2e/p2p/batch-order.spec.ts
  */
+import { openAlbum } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
@@ -41,10 +42,7 @@ test("a batch lands in the order picked on both phones, Ada is told, Ben's album
     timeout: 60_000,
   });
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: "order-first.png" }) }),
@@ -195,10 +193,7 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
     timeout: 60_000,
   });
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   await expect(b.locator("[data-photo-tile]")).toHaveCount(8, { timeout: 60_000 });
   // Safari holds nothing on its own: turn the browser's holding off here too.
   await b.addStyleTag({ content: "*, html, body { overflow-anchor: none !important; }" });

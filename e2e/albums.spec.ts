@@ -1,3 +1,4 @@
+import { openAlbum } from "./album-pages.ts";
 import { expect, test } from "@playwright/test";
 import { pickPhotos, pngOf, runColour } from "./add-photos.js";
 import { copyText } from "./copy.js";
@@ -79,7 +80,7 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
     /^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/,
   );
   await closeInviteSheet(page);
-  await page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await openAlbum(page);
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   // A new album gets the same sample photos as the seed album, plus the one added above.
   const inTrip = total + 1;

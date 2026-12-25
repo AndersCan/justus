@@ -2,6 +2,7 @@
  * Two real bare instances: Ben, let in to look, asks to add photos and videos. Ada taps Not now, so Ben reads
  * that his ask is put away and asks again, and Ada's one card is back. Run: pnpm test:e2e-p2p -g "not now"
  */
+import { openAlbum } from "../album-pages.ts";
 import { copyText } from "../copy.js";
 import {
   askToJoin,
@@ -43,10 +44,7 @@ test("not now: Ada puts Ben's ask away, he asks again, her card is back", async 
       timeout: 60_000,
     });
     await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
-    await a
-      .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-      .first()
-      .click();
+    await openAlbum(a);
     // 60 s: the album syncs to Ben after Ada accepts.
     await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 

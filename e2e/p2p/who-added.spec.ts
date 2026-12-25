@@ -5,6 +5,7 @@
  *
  *   pnpm test:e2e-p2p -g "who added"
  */
+import { openAlbum } from "../album-pages.ts";
 import type { Locator, Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { pngOf, runColour } from "../add-photos.js";
@@ -34,10 +35,7 @@ async function letIn(a: Page, options: LetInOptions) {
     timeout: 60_000,
   });
   await a.getByRole("button", { name: button, exact: true }).click();
-  await a
-    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
-    .first()
-    .click();
+  await openAlbum(a);
   // 60 s: the album syncs to the joiner after Ada accepts.
   await expect(joiner).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 }

@@ -1,3 +1,4 @@
+import { openAlbum } from "./album-pages.ts";
 import { expect, type Locator, test } from "@playwright/test";
 import { copyText } from "./copy.ts";
 
@@ -28,7 +29,7 @@ test("at 320 px the heading names the album in full, the add button fits, and th
     if (badge) badge.textContent = role;
   }, copyText("member.role_collaborator"));
   expect(await isCut(heading)).toBe(false);
-  await page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await openAlbum(page);
   const add = page.locator("[data-add-photos]");
   await expect(add).toContainText(copyText("gallery.add_photos_or_videos"));
   expect(await isCut(add)).toBe(false);
