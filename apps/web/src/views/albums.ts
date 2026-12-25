@@ -314,7 +314,7 @@ function joinForm(settled: boolean, busy: boolean) {
     const steps = state === "showingHowToCopy" ? copySteps() : nothing;
     const problem =
       state === "showingLinkProblem"
-        ? html`<p class="mt-2 text-xs text-danger-fg" role="alert">${error}</p>`
+        ? html`<p class="mt-1 text-xs text-danger-fg" role="alert">${error}</p>`
         : nothing;
     return html`<form
         class="flex flex-col gap-2 sm:flex-row"
@@ -324,18 +324,21 @@ function joinForm(settled: boolean, busy: boolean) {
           join.askWithPastedLink(input.value);
         }}
       >
-        <input
-          class="ui-input flex-1"
-          data-join-input
-          placeholder=${copy("albums.paste_the_invite_link")}
-          aria-label=${copy("albums.invite_link")}
-          spellcheck="false"
-          autocapitalize="none"
-          autocomplete="off"
-          autocorrect="off"
-          ?readonly=${pasting}
-          @input=${linkTyped}
-        />
+        <div class="min-w-0 flex-1">
+          <input
+            class="ui-input w-full"
+            data-join-input
+            placeholder=${copy("albums.paste_the_invite_link")}
+            aria-label=${copy("albums.invite_link")}
+            spellcheck="false"
+            autocapitalize="none"
+            autocomplete="off"
+            autocorrect="off"
+            ?readonly=${pasting}
+            @input=${linkTyped}
+          />
+          ${problem}
+        </div>
         <div class="flex gap-2">
           <button
             class="ui-btn-primary flex-1"
@@ -369,8 +372,7 @@ function joinForm(settled: boolean, busy: boolean) {
       </form>
       <div role="status" data-copy-steps>
         ${steps}
-      </div>
-      ${problem}`;
+      </div>`;
   });
 }
 

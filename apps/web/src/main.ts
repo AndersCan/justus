@@ -147,6 +147,7 @@ const NAV_SECTION: Partial<Record<AppPage["route"], NavRoute>> = {
   sharingJoin: "sharing",
   album: "gallery",
   help: "settings",
+  welcome: "gallery",
 };
 
 const icon = (paths: string) =>
