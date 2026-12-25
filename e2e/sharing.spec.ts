@@ -71,7 +71,7 @@ test("a friend's link: Paste shows how to copy it, then fills the box", async ({
   const paste = page.getByRole("button", { name: copyText("albums.paste_from_clipboard") });
   const ask = page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true });
   await expect(paste).toHaveClass(/\bui-btn-primary\b/);
-  await expect(ask).toHaveClass(/\bui-btn-ghost\b/);
+  await expect(ask, "nothing to ask with yet").toBeHidden();
   await page.evaluate(() => navigator.clipboard.writeText(""));
   await paste.click();
   const steps = page.getByRole("status").filter({ hasText: words("albums.copy_the_link_first") });
