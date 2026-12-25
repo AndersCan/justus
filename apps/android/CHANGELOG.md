@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.1
+
+<sub>2026-12-25</sub>
+
+- _(patch)_
+  [user]: An album is one page now: its photos, with the people a tap away.
+  [user]: One Add button picks photos and videos together.
+  [user]: Friends and people in your albums can now see your profile picture. Pick it again: the old one isn't used.
+  [user]: For Admins: everything about invite links is under Invite people.
+  [user]: Sharing shows who asks to join. All your albums are under Photos.
+  [user]: Photos and videos follow your finger as you swipe.
+  [user]: Fixed faults that could close Justus by itself or keep you out until a restart.
+  Most lines repeat 1.2.0, which was a test build only. New since then: the iPhone app gets its session back by itself (#1676).
+
 ## 1.2.0
 
 <sub>2026-12-25</sub>
