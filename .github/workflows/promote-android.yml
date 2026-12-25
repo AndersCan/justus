@@ -91,6 +91,14 @@ jobs:
               exit 1
               ;;
           esac
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Gate on approved app text
+        if: ${{ inputs.action == 'promote' }}
+        working-directory: .
+        run: node scripts/check-copy-release.ts app
       - name: Write Play key
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}

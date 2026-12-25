@@ -49,6 +49,10 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
         run: node scripts/release-preflight.ts
 
+      - name: Gate on approved app text
+        if: ${{ inputs.production }}
+        run: node scripts/check-copy-release.ts app
+
   mac:
     # Before the uploads: a failed test, or no free Mac, stops the release with nothing uploaded.
     needs: preflight
