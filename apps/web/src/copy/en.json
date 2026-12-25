@@ -833,28 +833,28 @@
     "screen": ""
   },
   "link_kind.10_minute": {
-    "text": "10\u2011minute",
+    "text": "10‑minute",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_hour": {
-    "text": "1\u2011hour",
+    "text": "1‑hour",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_day": {
-    "text": "1\u2011day",
+    "text": "1‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.7_day": {
-    "text": "7\u2011day",
+    "text": "7‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
@@ -3606,7 +3606,7 @@
   },
   "help.are_videos_full_size_answer": {
     "text": "No. Justus adds a smaller copy, unless the video is small already. Your original stays on your phone. High quality is sharper, and takes more space and data for everyone who plays it.",
-    "status": "draft",
+    "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
@@ -4229,7 +4229,7 @@
   },
   "lightbox.video_size_gb": {
     "text": "{gigabytes} GB",
-    "status": "draft",
+    "status": "approved",
     "where": "Photo viewer › size under the play button",
     "who": "Everyone who opens a video",
     "screen": "lightbox"
@@ -6056,9 +6056,9 @@
   },
   "video_add.large": {
     "text": "This is a large video. Everyone who plays it uses their own data and storage, and may need to update Justus first.",
-    "status": "draft",
+    "status": "approved",
     "where": "Photos › videos being added › text",
-    "who": "People who add a video over 250 MB, while it is being made smaller",
+    "who": "People who add a video whose copy is over 250 MB, while it is being made",
     "screen": ""
   },
   "video_add.high_off_no_size": {
