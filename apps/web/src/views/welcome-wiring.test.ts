@@ -45,7 +45,7 @@ describe("welcome listener", () => {
   it("skips the intro when the phone already has an album", async () => {
     folderList.mockResolvedValue([null, { folders: [album], activeFolderId: "a1" }]);
     folders.refresh();
-    await vi.waitFor(() => expect(open).toHaveBeenCalledWith("/", { replace: true }));
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith("/albums", { replace: true }));
   });
 
   it("releases an invite held during the intro when the intro is skipped", async () => {

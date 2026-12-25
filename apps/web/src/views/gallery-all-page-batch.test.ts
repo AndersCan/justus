@@ -64,13 +64,16 @@ test("a clean batch ending on All toasts with Open Summer, which goes to the alb
   expect(location.pathname).toBe("/albums/f1");
 });
 
-test("on the album grid a failed batch still toasts: no add row there", async () => {
+test("on Albums, a failed batch keeps its card and raises no toast", async () => {
   hoisted.toast.mockClear();
   open("/albums");
   hoisted.gateway.add.mockReset();
   hoisted.gateway.add.mockResolvedValueOnce([{ message: "boom" }, null]);
   gallery.addMany([{ kind: "path", path: "/c.jpg", name: "c.jpg" }], "f1");
-  await vi.waitFor(() => expect(hoisted.toast).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(galleryActor.snapshot().context.batch?.running).toBe(false));
+  await galleryActor.settled();
+  expect(hoisted.toast).not.toHaveBeenCalled();
+  gallery.dismissBatch();
 });
 
 test("the page header draws Add photos on All and Added by me when she has an album to add to", async () => {

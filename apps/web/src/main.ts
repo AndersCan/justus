@@ -155,7 +155,12 @@ const icon = (paths: string) =>
   </svg>`;
 
 /** `opens` is the page a tap leads to, `route` the section it lights up for. */
-const NAV: { route: NavRoute; opens: AppPage["route"]; label: string; paths: string }[] = [
+const NAV: {
+  route: NavRoute;
+  opens: "photoAlbums" | "sharing" | "settings";
+  label: string;
+  paths: string;
+}[] = [
   {
     route: "gallery",
     opens: "photoAlbums",

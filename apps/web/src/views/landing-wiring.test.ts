@@ -19,7 +19,7 @@ const listed = (ids: string[]) => [
 
 async function boot(path: string, read: Promise<unknown>) {
   vi.resetModules();
-  history.replaceState(null, "", path);
+  history.replaceState(undefined, "", path);
   mock.read.mockReturnValue(read);
   mock.write.mockResolvedValue([null, {}]);
   mock.folders.mockResolvedValue(listed(["f1"]));
@@ -36,36 +36,37 @@ const record = [null, { seen: { version: 1, known: {}, lastAlbum: "f1" } }];
 
 test("a seen file read after the album list still lands", async () => {
   let resolve: (v: unknown) => void = () => {};
-  await boot("/", new Promise((r) => (resolve = r)));
+  await boot("/albums", new Promise((r) => (resolve = r)));
   await settle();
-  expect(location.pathname).toBe("/");
+  const beforeRead = location.pathname;
   resolve(record);
   await settle();
-  expect(location.pathname).toBe("/albums/f1");
+  const afterRead = location.pathname;
+  expect({ beforeRead, afterRead }).toEqual({ beforeRead: "/albums", afterRead: "/albums/f1" });
 });
 
-test("a start through /welcome lands once the page moves to /", async () => {
+test("a start through /welcome lands once the page moves to Albums", async () => {
   const { open } = await boot("/welcome", Promise.resolve(record));
   await settle();
   expect(location.pathname).toBe("/welcome");
-  open("/", { replace: true });
+  open("/albums", { replace: true });
   await settle();
   expect(location.pathname).toBe("/albums/f1");
 });
 
-test("lands once: going back to All photos is not undone by a later list", async () => {
-  const { open, folders } = await boot("/", Promise.resolve(record));
+test("lands once: going back to Albums is not undone by a later list", async () => {
+  const { open, folders } = await boot("/albums", Promise.resolve(record));
   await settle();
   expect(location.pathname).toBe("/albums/f1");
-  open("/");
+  open("/albums");
   folders.refresh();
   await settle();
-  expect(location.pathname).toBe("/");
+  expect(location.pathname).toBe("/albums");
 });
 
 test("a tab tapped between the decision and the open wins", async () => {
   vi.resetModules();
-  history.replaceState(null, "", "/");
+  history.replaceState(undefined, "", "/albums");
   mock.read.mockResolvedValue(record);
   mock.folders.mockResolvedValue(listed(["f1"]));
   const { foldersActor, folders } = await import("../machines/folders-machine");
@@ -88,9 +89,9 @@ test("a tab tapped between the decision and the open wins", async () => {
   expect(location.pathname).toBe("/settings");
 });
 
-test("an open invite keeps the start on /", async () => {
+test("an open invite keeps the start on Albums", async () => {
   vi.resetModules();
-  history.replaceState(null, "", "/");
+  history.replaceState(undefined, "", "/albums");
   mock.read.mockResolvedValue(record);
   mock.write.mockResolvedValue([null, {}]);
   mock.folders.mockResolvedValue(listed(["f1"]));
@@ -110,5 +111,5 @@ test("an open invite keeps the start on /", async () => {
   folders.refresh();
   await vi.waitFor(() => expect(foldersActor.snapshot().context.folders.length).toBe(1));
   await settle();
-  expect(location.pathname).toBe("/");
+  expect(location.pathname).toBe("/albums");
 });

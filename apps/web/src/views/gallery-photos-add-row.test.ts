@@ -35,7 +35,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("Add photos on All and Added by me", () => {
+describe("Add photos on every Photos tab", () => {
   test("an album she can add to: the button shows", () => {
     const host = rowOf([summer]);
     expect(host.querySelector("wa-button")?.textContent).toContain(copy("gallery.add_photos"));
@@ -94,7 +94,7 @@ describe("where the row is drawn, and which album its card names", () => {
     expect(alert?.textContent).toContain("Winter");
   });
 
-  test("no add button on the album grid, and only the album's own on an album page", async () => {
+  test("one add button on Albums, and only the album's own on an album page", async () => {
     const { foldersActor } = await import("../machines/folders-machine");
     const real = foldersActor.snapshot();
     vi.spyOn(foldersActor, "snapshot").mockReturnValue({
@@ -108,6 +108,25 @@ describe("where the row is drawn, and which album its card names", () => {
       render(view, host);
       return host.querySelectorAll("[data-add-photos]").length;
     });
-    expect(buttons).toEqual([0, 1]);
+    expect(buttons).toEqual([1, 1]);
+  });
+
+  test("Albums: the title is for screen readers only, Albums is the first tab, nothing to sort", async () => {
+    const { foldersActor } = await import("../machines/folders-machine");
+    const real = foldersActor.snapshot();
+    vi.spyOn(foldersActor, "snapshot").mockReturnValue({
+      ...real,
+      path: ["showingAlbums"],
+      context: { ...real.context, folders: [summer] },
+    } as never);
+    const { albumGridView } = await import("./gallery");
+    const host = document.createElement("div");
+    render(albumGridView(), host);
+    const tabLinks = [...host.querySelectorAll(".ui-tabs a")];
+    expect({
+      title: host.querySelector("h1")?.className,
+      tabs: tabLinks.map((a) => a.getAttribute("href")),
+      radios: host.querySelectorAll('[role="radio"], input[type="radio"], wa-radio').length,
+    }).toEqual({ title: "sr-only", tabs: ["/albums", "/", "/mine"], radios: 0 });
   });
 });
