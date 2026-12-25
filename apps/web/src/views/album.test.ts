@@ -2358,7 +2358,7 @@ describe("album menu items", () => {
     });
 
     test.each([
-      [undefined, "120 of 340 saved"],
+      [undefined, "120 of 340 saved. Keep Justus open."],
       ["mobileData", "120 of 340 saved. Waiting for WiFi."],
       ["noSpace", "120 of 340 saved. This phone is out of space."],
     ] as const)("on and paused by %s, it says %s", (paused, hint) => {
