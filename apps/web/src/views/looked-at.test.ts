@@ -23,6 +23,7 @@ vi.stubGlobal(
 );
 
 const { lookedAt, flushLooked } = await import("./looked-at");
+const { refuseChangesWhile } = await import("../kid-mode/refusing");
 
 const p = (id: string, mine = false) => ({ id, folderId: "f1", mine }) as never;
 function tile(photo = p("b"), loaded = true) {
@@ -91,6 +92,18 @@ describe("lookedAt", () => {
     img.dispatchEvent(new Event("load"));
     vi.advanceTimersByTime(2000);
     expect(looked).toHaveBeenCalledTimes(1);
+  });
+
+  it("what a child looks at in Kid mode stays new", () => {
+    let isKidMode = true;
+    refuseChangesWhile(() => isKidMode);
+    const { el } = tile();
+    see(el, 1);
+    vi.advanceTimersByTime(2000);
+    isKidMode = false;
+    vi.advanceTimersByTime(2000);
+    flushLooked();
+    expect(looked).not.toHaveBeenCalled();
   });
 
   it("the person's own photo is never observed", () => {

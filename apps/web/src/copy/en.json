@@ -2337,6 +2337,90 @@
     "who": "People turning on App lock",
     "screen": ""
   },
+  "kid_mode.kid_mode": {
+    "text": "Kid mode",
+    "status": "approved",
+    "where": "Settings › Kid mode › heading",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.only_look": {
+    "text": "Only look at photos and videos",
+    "status": "approved",
+    "where": "Settings › Kid mode › switch",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.on": {
+    "text": "On",
+    "status": "approved",
+    "where": "Settings › Kid mode › switch",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.off": {
+    "text": "Off",
+    "status": "approved",
+    "where": "Settings › Kid mode › switch",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.what_stops": {
+    "text": "Your child can't add, delete or send anything.",
+    "status": "approved",
+    "where": "Settings › Kid mode › text",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.what_it_would_stop": {
+    "text": "When it's on, your child can't add, delete or send anything.",
+    "status": "approved",
+    "where": "Settings › Kid mode › text",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.hold_then_slide": {
+    "text": "Hold the arrow, then slide it",
+    "status": "approved",
+    "where": "Settings › Kid mode › slide",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.slide_label": {
+    "text": "Slide to turn off Kid mode",
+    "status": "approved",
+    "where": "Settings › Kid mode › slide",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.wait_then_try": {
+    "text": "Wait {seconds} seconds, then try again.",
+    "status": "approved",
+    "where": "Settings › Kid mode › text",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.is_off": {
+    "text": "Kid mode is off",
+    "status": "approved",
+    "where": "Settings › Kid mode › toast",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.couldnt_turn_on": {
+    "text": "Couldn't turn on Kid mode. Try again.",
+    "status": "approved",
+    "where": "Settings › Kid mode › toast",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
+  "kid_mode.still_changing": {
+    "text": "Your last change isn't done yet. Try again soon.",
+    "status": "approved",
+    "where": "Settings › Kid mode › toast",
+    "who": "Parents who hand their phone to a child",
+    "screen": ""
+  },
   "confirm.keep": {
     "text": "Keep",
     "status": "approved",

@@ -1,6 +1,9 @@
+import type { DevicePrefValues } from "@justus/core";
 import { gateway } from "./gateway";
 import { isAppStart } from "./utils/app-start";
 import { connectDevicePrefs, loadDevicePrefs } from "./utils/device-prefs";
+import { writeKidModeInPage } from "./utils/kid-mode-choices";
+import { readSavedChoices } from "./utils/read-saved-choices";
 import { applyTheme, readTheme } from "./utils/theme";
 
 /**
@@ -18,9 +21,23 @@ function holdInvite(event: Event) {
   }
 }
 
+/** A slow start must not open the whole app to a child: Kid mode goes on as soon as it is known. */
+function choicesCameLate(saved: DevicePrefValues) {
+  if (saved["kid-mode"] !== "on") return;
+  writeKidModeInPage("on");
+  void import("./kid-mode/kid-mode").then(({ kidMode }) => kidMode.foundOn());
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 async function loadSavedChoices() {
   await loadDevicePrefs({
-    read: async () => (await gateway.prefs.read())[1]?.values,
+    read: () => readSavedChoices({ read: gateway.prefs.read, wait }),
+    cameLate: choicesCameLate,
     storage: localStorage,
     waitMs: PREFS_WAIT_MS,
   });

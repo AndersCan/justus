@@ -2,6 +2,7 @@ import { noChange } from "lit-html";
 import { AsyncDirective, directive } from "lit-html/async-directive.js";
 import type { ElementPart, Part } from "lit-html";
 import type { Photo } from "@justus/core";
+import { isRefusingChanges } from "../kid-mode/refusing";
 import { seen } from "../machines/seen-machine";
 
 const LOOK_MS = 1000;
@@ -14,13 +15,14 @@ let batch: { albumId: string; photoId: string }[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let observer: IntersectionObserver | undefined;
 
-/** Sends what was looked at so far. */
+/** Sends what was looked at so far. What a child looks at in Kid mode stays new. */
 export function flushLooked(): void {
   clearTimeout(flushTimer);
   flushTimer = undefined;
   if (batch.length === 0) return;
   const photos = batch;
   batch = [];
+  if (isRefusingChanges()) return;
   seen.photosLooked(photos);
 }
 

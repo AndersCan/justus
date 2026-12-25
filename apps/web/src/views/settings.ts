@@ -1,5 +1,5 @@
 import { listRow } from "#design/components/list-row.ts";
-import { html, nothing } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { repeat } from "lit-html/directives/repeat.js";
@@ -21,6 +21,9 @@ import { confirmAction, confirmWithCheckbox } from "./confirm";
 import { albumsWithFriend, type FriendAlbum } from "../utils/friend-albums";
 import { nameList } from "../utils/people";
 import { gateway } from "../gateway";
+import { kidModeActor } from "../kid-mode/kid-mode";
+import { kidModeCard } from "../kid-mode/kid-mode-card";
+import { isKidModeOn } from "../machines/kid-mode-machine";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { toast } from "./toast";
@@ -275,11 +278,24 @@ function advancedSection() {
   </details>`;
 }
 
-function bindingsBody(foldersVm: FoldersViewModel, syncVm: SyncViewModel) {
+interface SettingsBody {
+  foldersVm: FoldersViewModel;
+  syncVm: SyncViewModel;
+  kidModeSwitch: TemplateResult;
+}
+
+function heading() {
+  return html`<h1 class="text-2xl font-semibold tracking-tight text-fg">
+    ${t("settings.settings")}
+  </h1>`;
+}
+
+function bindingsBody(options: SettingsBody) {
+  const { foldersVm, syncVm, kidModeSwitch } = options;
   const { state, error, fatal } = syncVm;
   return html`
     <div class="max-w-2xl space-y-5">
-      <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("settings.settings")}</h1>
+      ${heading()}
 
       ${errorBanner(
         error || foldersVm.error,
@@ -293,7 +309,7 @@ function bindingsBody(foldersVm: FoldersViewModel, syncVm: SyncViewModel) {
           : undefined,
         fatal || foldersVm.fatal ? () => window.location.reload() : undefined,
       )}
-      ${profileSection(foldersVm)} ${appearanceSection()} ${appLockSection()} ${friendsSection()}
+      ${profileSection(foldersVm)} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
       ${blockedSection()} ${helpSection()} ${advancedSection()}
     </div>
     ${friendSheetView()} ${addFriendSheetView()}
@@ -302,7 +318,19 @@ function bindingsBody(foldersVm: FoldersViewModel, syncVm: SyncViewModel) {
 
 export function settingsView() {
   void refreshAppLock();
-  return watch(foldersActor, (fs) =>
-    watch(syncActor, (ss) => bindingsBody(foldersViewModel(fs), syncViewModel(ss))),
-  );
+  return watch(kidModeActor, (kid) => {
+    const kidModeSwitch = kidModeCard(kid);
+    if (isKidModeOn(kid)) {
+      return html`<div class="max-w-2xl space-y-5">${heading()} ${kidModeSwitch}</div>`;
+    }
+    return watch(foldersActor, (fs) =>
+      watch(syncActor, (ss) =>
+        bindingsBody({
+          foldersVm: foldersViewModel(fs),
+          syncVm: syncViewModel(ss),
+          kidModeSwitch,
+        }),
+      ),
+    );
+  });
 }
