@@ -20,6 +20,7 @@ import { createIdleCompactor } from "./idle-compactor";
 import { keepProofs } from "./kept-proofs";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
+import { emptyPlainOwnDrive, forgetPlainCopy } from "./plain-drive";
 import { storedDrivesUnder } from "./stored-drives";
 import { keepUsedCoresOpen } from "./used-cores";
 import {
@@ -968,6 +969,13 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     return [null, copy];
   }
 
+  /** Emptying a drive written without a key never stops the open: that one says itself what is wrong. */
+  async function logEmptied(key: string, emptying: Promise<boolean>): Promise<void> {
+    const [err, isEmptied] = await settled(emptying);
+    if (err) log("error", { where: "drive.plain", drive: short(key), err: errText(err) });
+    if (isEmptied) log("drive.plain.emptied", { drive: short(key) });
+  }
+
   function track(raw: any, options: TrackOptions): Entry {
     const { drive, closeReads } = wrap(raw, {
       onCleared: (bytes) => compactor.cleared(bytes),
@@ -1073,6 +1081,12 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
 
       /** Closing a Hyperdrive closes the store it was built on: give it a session of its own, never the root. */
       async function makeOwn(): Promise<Entry> {
+        if (namespace && options?.albumKey) {
+          await logEmptied(
+            key,
+            emptyPlainOwnDrive(() => corestore.namespace(namespace)),
+          );
+        }
         const ownStore = namespace ? store : store.session();
         const raw = placedCores.openDrive(ownStore, {
           key,
@@ -1217,7 +1231,13 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   };
 
   async function openRemote(key: string, options: OpenRemoteOptions): Promise<Entry> {
-    const raw = placedCores.openDrive(corestore.session(), {
+    if (options.albumKey)
+      await logEmptied(
+        key,
+        forgetPlainCopy(() => corestore.session(), { key }),
+      );
+    const session = corestore.session();
+    const raw = placedCores.openDrive(session, {
       key,
       isOwn: false,
       albumKey: options.albumKey,
@@ -1241,6 +1261,9 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
       });
       /** A Hyperdrive holds its core exclusively: an abandoned one would make every later open of this key wait forever. */
       await raw.close().catch(() => {});
+      // After an open that failed, instead of taking too long, Hyperdrive's own close does nothing.
+      await raw.db.close().catch(() => {});
+      await session.close().catch(() => {});
       throw err;
     }
     log("drive.open.ready", {
