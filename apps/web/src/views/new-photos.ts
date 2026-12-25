@@ -3,6 +3,7 @@ import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { currentPage, onPageChange } from "../machines/router-machine";
 import { seen, seenActor, seenReady } from "../machines/seen-machine";
 import { photosInScope } from "../utils/photo-scope";
+import { isRefusingChanges } from "../kid-mode/refusing";
 import { flushLooked } from "./looked-at";
 
 /** Leaving a page ends the visit: what was looked at stops being new. */
@@ -39,10 +40,10 @@ function listAlbums() {
 
 let opened: string | undefined;
 
-/** The album page on screen saves its photos as known and is remembered as the last album, once per visit, after its photos are listed. */
+/** The album page on screen saves its photos as known and is remembered as the last album, once per visit, after its photos are listed. What a child opens in Kid mode stays new. */
 function markOpened() {
   const page = currentPage();
-  if (page?.route !== "photoAlbum") {
+  if (page?.route !== "photoAlbum" || isRefusingChanges()) {
     opened = undefined;
     return;
   }
