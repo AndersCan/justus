@@ -456,10 +456,10 @@ export function photoTile(
 /** Switch between the real timeline (date taken) and the Justus one (date
  * added). A radio group: it changes how the grid below is ordered. */
 function sortControl(sort: PhotoSort) {
-  const option = (value: PhotoSort, label: string) => {
+  function option(value: PhotoSort, label: string) {
     const on = sort === value;
     return html`<button
-      class="ui-focus min-h-8 rounded-md px-3 text-xs font-medium transition ${
+      class="ui-focus min-h-8 rounded-md px-2 text-xs font-medium transition ${
         on ? "bg-surface text-fg shadow-sm ring-1 ring-line" : "text-muted hover:text-fg"
       }"
       role="radio"
@@ -468,7 +468,7 @@ function sortControl(sort: PhotoSort) {
     >
       ${label}
     </button>`;
-  };
+  }
   return html`<div class="relative ml-auto flex w-fit items-center" data-photo-sort>
     <span id="photo-sort-label" class="sr-only">${t("gallery.sort_by")}</span>
     <div
@@ -801,7 +801,7 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
       })}
     </p>`;
   }
-  const row = html`<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+  const row = html`<div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
     ${pickerInput(album.id)}
     <div class="flex min-w-0 max-w-full gap-2">
       ${cameraButton(page, album)} ${addButton(page, () => void startAdd(album.id))}
@@ -932,7 +932,7 @@ export function photosAddRow(page: PhotosPage, scope: PhotoScope = { kind: "all"
   const add = addButton(page, () => void pickPhotos(pickedPhotos.picked));
   return html`<div class="mt-3">
     ${pickedPhotosInput(pickedPhotos.picked)}
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
       ${add} ${sortBesideAdd(page, scope)}
     </div>
     ${addProgress({ batch: page.batch, albums: page.folders, noAlbum: NO_ALBUM_YET })}
