@@ -10,6 +10,9 @@ export const MAX_PICTURE_BYTES = 48 * 1024;
 
 export const PICTURE_NOT_JPEG = "justus.picture/not-jpeg";
 
+/** Wire form of "no picture": an empty message. */
+const NO_PICTURE = new Uint8Array(0);
+
 /** True for bytes this channel carries: a JPEG (FF D8 FF) within the cap. */
 export function isPictureBytes(bytes: Uint8Array): boolean {
   return (
@@ -22,14 +25,14 @@ export function isPictureBytes(bytes: Uint8Array): boolean {
 }
 
 export type PictureChannel = {
-  /** Sends now, or on open. Nothing after close. A non-JPEG or oversized picture is refused. */
-  send(picture: Uint8Array | null): [CoreError, null] | [null, Record<string, never>];
+  /** Sends now, or on open. Nothing after close. `undefined` removes the picture. A non-JPEG or oversized picture is refused. */
+  send(picture: Uint8Array | undefined): ReturnType<typeof err<CoreError>> | ReturnType<typeof ok>;
 };
 
 export interface PictureOptions {
   conn: unknown;
-  /** `null`: the peer has no picture. */
-  onPicture(picture: Uint8Array | null): void;
+  /** `undefined`: the peer has no picture. */
+  onPicture(picture: Uint8Array | undefined): void;
   /** A message over the cap or not a JPEG. Never handed on. */
   onIgnored?(bytes: Uint8Array): void;
 }
@@ -43,16 +46,16 @@ export function openPicture(options: PictureOptions): PictureChannel {
   const { conn, onPicture, onIgnored = () => {} } = options;
   let open = false;
   let closed = false;
-  /** undefined: nothing to send yet. */
-  let latest: Uint8Array | null | undefined;
-  let message: { send(value: Uint8Array | null): boolean } | null = null;
+  /** Set once `send` has been called; holds the latest picture (or `undefined` for none). */
+  let pending: { picture: Uint8Array | undefined } | null = null;
+  let message: { send(value: Uint8Array): boolean } | null = null;
 
   const channel = Protomux.from(conn).createChannel({
     protocol: PICTURE_PROTOCOL,
     unique: true,
     onopen() {
       open = true;
-      if (latest !== undefined) message?.send(latest);
+      if (pending) message?.send(pending.picture ?? NO_PICTURE);
     },
     onclose() {
       closed = true;
@@ -63,8 +66,8 @@ export function openPicture(options: PictureOptions): PictureChannel {
 
   message = channel.addMessage({
     encoding: c.buffer,
-    onmessage: (bytes: Uint8Array | null) => {
-      if (bytes === null || bytes.length === 0) return onPicture(null);
+    onmessage: (bytes?: Uint8Array) => {
+      if (!bytes || bytes.length === 0) return onPicture(undefined);
       if (isPictureBytes(bytes)) return onPicture(bytes);
       onIgnored(bytes);
     },
@@ -74,11 +77,11 @@ export function openPicture(options: PictureOptions): PictureChannel {
   return {
     send(picture) {
       if (closed) return ok({});
-      if (picture !== null && !isPictureBytes(picture)) {
+      if (picture !== undefined && !isPictureBytes(picture)) {
         return err(PICTURE_NOT_JPEG, "picture is not a JPEG within the size cap");
       }
-      latest = picture;
-      if (open) message?.send(picture);
+      pending = { picture };
+      if (open) message?.send(picture ?? NO_PICTURE);
       return ok({});
     },
   };
