@@ -3,7 +3,12 @@ import { chromium } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { buildInviteLink, parseInviteLink } from "../apps/web/src/utils/invite-link.ts";
+import { PEER_PROTOCOL } from "../apps/backend/src/versions.ts";
+import {
+  buildInviteLink,
+  OWN_PROTOCOL,
+  parseInviteLink,
+} from "../apps/web/src/utils/invite-link.ts";
 import type { JoinInvite, LinkHints } from "../apps/web/src/utils/invite-link.ts";
 import { APP_STORE_URL, PLAY_STORE_URL } from "../apps/web/src/utils/store-link.ts";
 // @ts-expect-error plain JS page module
@@ -140,6 +145,10 @@ describe("readInvitePage, packed links", () => {
   });
 });
 
+it("the app writes the peer protocol it speaks into its links", () => {
+  expect(OWN_PROTOCOL).toBe(PEER_PROTOCOL);
+});
+
 describe("page and app read the same link", () => {
   const invites: (JoinInvite & LinkHints)[] = [
     { code: A, owner: B, album: "Garden", ownerName: "Tom" },
@@ -150,6 +159,7 @@ describe("page and app read the same link", () => {
       ownerName: "Åse",
       expiresAt: 1_900_000_000_000,
     },
+    { code: A, owner: B, album: "Newer", ownerName: "Tom", protocol: OWN_PROTOCOL + 1 },
     { code: A, owner: B, album: "Ünï cødé 🌴", ownerName: "" },
     { code: A, owner: B, album: "  Garden  ", ownerName: " Tom " },
   ];

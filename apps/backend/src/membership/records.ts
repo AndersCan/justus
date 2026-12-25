@@ -383,6 +383,12 @@ export function validLinkEnd(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
+/** The peer protocol a link names, as a whole number from 1 to 999; anything else says nothing. */
+export function validLinkProtocol(value: unknown): number | undefined {
+  const isProtocol = typeof value === "number" && Number.isInteger(value);
+  return isProtocol && value >= 1 && value <= 999 ? value : undefined;
+}
+
 export function sealedAskBytes(ask: Omit<SealedAsk, "v">): Uint8Array {
   return Buffer.from(JSON.stringify({ v: 1, ...ask }));
 }

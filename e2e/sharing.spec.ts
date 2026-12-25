@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { copyText } from "./copy.js";
 import { words } from "./p2p/steps.js";
@@ -37,6 +38,28 @@ test("text that is not a link says so once pasted, or on Enter, until you type",
   await page.getByRole("button", { name: copyText("albums.paste_from_clipboard") }).click();
   await expect(page.getByRole("alert")).toHaveText(refusal);
   await expect(box).toHaveValue("see you at eight");
+});
+
+test("asking through a link from a newer Justus says to update, also after a reload", async ({
+  page,
+}) => {
+  const code = randomBytes(32).toString("hex");
+  const link = `https://anderscan.github.io/justus/join/#i=${code}&o=${"b".repeat(64)}&v=999&n=Trip&a=Nils`;
+  await page.goto("/join");
+  await page.getByLabel(copyText("albums.invite_link")).fill(link);
+  await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  const sheet = page.getByRole("dialog", {
+    name: copyText("invite.update_justus_to_join_unnamed"),
+  });
+  await expect(sheet).toBeVisible({ timeout: 15_000 });
+  await sheet.getByRole("button", { name: copyText("invite.close") }).click();
+  await page.reload();
+  const row = page.getByRole("button", {
+    name: `${copyText("albums.update_justus_to_send")}: Album you asked to join`,
+  });
+  await row.click();
+  await sheet.getByRole("button", { name: copyText("invite.cancel_request") }).click();
+  await expect(row).toHaveCount(0);
 });
 
 test("a waiting request can be cancelled and asked again", async ({ page }) => {

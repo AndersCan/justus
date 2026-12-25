@@ -170,6 +170,8 @@ export const photoSpecs = {
       code: string;
       owner: string;
       linkEnd?: number;
+      /** The peer protocol of the phone that made the link, when the link names one. */
+      linkProtocol?: number;
     },
     result: {} as { ask: AskSummary },
   },
@@ -494,13 +496,13 @@ export const photoEvents = {
     ask(
       code: string,
       owner: string,
-      linkEnd?: number,
+      link: { linkEnd?: number; linkProtocol?: number } = {},
     ): InvokeEnvelope<
       "photos.ask",
-      { code: string; owner: string; linkEnd?: number },
+      { code: string; owner: string; linkEnd?: number; linkProtocol?: number },
       { ask: AskSummary }
     > {
-      return invokeEvent(photoSpecs.ask, { code, owner, linkEnd }, null, PHOTOS_SHORT_TIMEOUT_MS);
+      return invokeEvent(photoSpecs.ask, { code, owner, ...link }, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     createFolder(
       name: string,

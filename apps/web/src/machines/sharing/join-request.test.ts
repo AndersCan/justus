@@ -125,7 +125,7 @@ describe("join singleton", () => {
     await settle();
     join.askToJoin();
     await settle();
-    expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, INVITE.owner, undefined);
+    expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, INVITE.owner, {});
     expect(view().state).toBe("waitingForAdminToAccept");
   });
 
@@ -136,7 +136,33 @@ describe("join singleton", () => {
     await settle();
     join.askToJoin();
     await settle();
-    expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, INVITE.owner, endsAt);
+    expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, INVITE.owner, { linkEnd: endsAt });
+  });
+
+  test("asking through a link from a newer Justus passes its protocol, and the sheet says to update", async () => {
+    mocks.ask.mockImplementation(() => {
+      foldersContext.asks = [
+        {
+          ...INVITE,
+          albumName: "",
+          ownerName: "",
+          askedAt: 1,
+          status: "waiting",
+          whoMustUpdate: "you",
+        },
+      ];
+      return Promise.resolve([null, {}]);
+    });
+    join.openLink(
+      buildInviteLink({ ...INVITE, album: "Holiday", ownerName: "Mallory", protocol: 8 }),
+    );
+    await settle();
+    join.askToJoin();
+    await settle();
+    expect(mocks.ask.mock.calls).toEqual([
+      [INVITE.code, INVITE.owner, { linkEnd: undefined, linkProtocol: 8 }],
+    ]);
+    expect(view().state).toBe("waitingForYouToUpdate");
   });
 
   test("an ask turned away by its ended link does not stop another link of the album", async () => {

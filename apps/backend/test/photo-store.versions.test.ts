@@ -10,7 +10,12 @@ import { createPhotoStore } from "../src/photo-store.ts";
 import type { PeerEvent, PeerNetwork } from "../src/ports/peer-network.ts";
 import { PEER_PROTOCOL } from "../src/versions.ts";
 import { createFakeHub, createFakePeerNetwork, type FakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, peerPhone, type FakeStoreDeps } from "./fakes/fake-store-deps.ts";
+import {
+  fakeStoreDeps,
+  peerPhone,
+  restarted,
+  type FakeStoreDeps,
+} from "./fakes/fake-store-deps.ts";
 
 type Extra = Partial<FakeStoreDeps>;
 
@@ -153,6 +158,46 @@ describe("peer versions", () => {
     await until(() => phone.network.connectionCount() === 0);
     return { me: mine, peer };
   }
+
+  async function askThroughLink(linkProtocol: number) {
+    const phones = await setup();
+    const asked = { code: "c".repeat(64), owner: "d".repeat(64), linkProtocol };
+    expect((await phones.me.store.ask(asked))[0]).toBeNull();
+    return phones;
+  }
+
+  async function markThroughLink(linkProtocol: number) {
+    const phones = await askThroughLink(linkProtocol);
+    const [mark] = await marks(phones);
+    await Promise.all([phones.me.store.close(), phones.peer.store.close()]);
+    return mark;
+  }
+
+  it("a link from a newer Justus marks the ask before the phones ever meet", async () => {
+    const newer = PEER_PROTOCOL + 1;
+    const links = [newer, PEER_PROTOCOL, PEER_PROTOCOL - 1, Number.POSITIVE_INFINITY];
+    expect(await Promise.all(links.map(markThroughLink))).toEqual([
+      "you",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("that mark stays when the app starts again, and goes once this Justus is updated", async () => {
+    const { me, peer } = await askThroughLink(PEER_PROTOCOL + 1);
+    await me.store.close();
+    async function markAfterStart(peerProtocol: number) {
+      const store = createPhotoStore({ ...restarted(me.deps), peerProtocol });
+      await store.ready();
+      const { asks } = await store.folders();
+      await store.close();
+      return asks.map((ask) => ask.whoMustUpdate);
+    }
+    expect(await markAfterStart(PEER_PROTOCOL)).toEqual(["you"]);
+    expect(await markAfterStart(PEER_PROTOCOL + 1)).toEqual([undefined]);
+    await peer.store.close();
+  });
 
   it("only a waiting ask is marked, a declined one is not", async () => {
     const { me, peer } = await savedAsks(["waiting", "declined"]);

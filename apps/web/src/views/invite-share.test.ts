@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { inviteLinkFor, invitePanel, shareInvite } from "./invite";
+import { OWN_PROTOCOL } from "../utils/invite-link";
 import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { linkEndText } from "../utils/time";
@@ -91,6 +92,11 @@ describe("Send invite link in the store apps", () => {
   test("Send is hidden without a host or Web Share", () => {
     expect(buttons()).not.toContain("Send invite link");
   });
+});
+
+test("the link of an album says which peer protocol its phone speaks", () => {
+  const link = inviteLinkFor(withLinks, "Nils", SOON) ?? "";
+  expect(new URLSearchParams(link.split("#")[1]).get("v")).toBe(String(OWN_PROTOCOL));
 });
 
 describe("Send on a live link's row", () => {

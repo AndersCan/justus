@@ -18,7 +18,7 @@ function isKey(value) {
 /** @typedef {{ state: "showingInvitePage", target: string, album: string, owner: string }
  *   | { state: "showingPageWithoutKey" }} InvitePage */
 
-/** @typedef {{ readonly code: string | null, readonly owner: string | null, end: string | null, album: string, name: string }} Fields */
+/** @typedef {{ readonly code: string | null, readonly owner: string | null, end: string | null, protocol?: string | null, album: string, name: string }} Fields */
 
 /**
  * @param {Uint8Array} bytes
@@ -84,6 +84,7 @@ export function readInvitePage(hash) {
         code: params.get("i"),
         owner: params.get("o"),
         end: params.get("e"),
+        protocol: params.get("v"),
         album: params.get("n") ?? "",
         name: params.get("a") ?? "",
       }
@@ -99,6 +100,7 @@ export function readInvitePage(hash) {
     i: fields.code,
     o: fields.owner,
     ...(fields.end === null ? {} : { e: fields.end }),
+    ...(fields.protocol ? { v: fields.protocol } : {}),
     n: album,
     a: name,
   });
