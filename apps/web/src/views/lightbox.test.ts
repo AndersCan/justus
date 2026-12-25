@@ -206,7 +206,7 @@ describe("Delete", () => {
     });
   });
 
-  it("names the phones Justus can't erase", async () => {
+  it("says it goes for everyone, without a line per phone", async () => {
     await reload([a, b]);
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     const holders = {
@@ -225,8 +225,7 @@ describe("Delete", () => {
     await closeToast();
     expect(confirmAction).toHaveBeenCalledWith(
       expect.objectContaining({
-        detail:
-          "It will be deleted for everyone. Nils's phone deletes its copy once it's connected. Copies saved outside Justus stay.",
+        detail: "It will be deleted for everyone. Copies saved outside Justus stay.",
       }),
     );
   });

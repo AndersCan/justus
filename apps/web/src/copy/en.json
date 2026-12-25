@@ -5676,13 +5676,6 @@
     "who": "People who delete a photo someone removed from the album kept",
     "screen": ""
   },
-  "lightbox.phones_drop_copy": {
-    "text": "{list} {n?phone deletes its copy:phones delete their copies} once {n?it's:they're} connected.",
-    "status": "approved",
-    "where": "Photo viewer › Delete › text",
-    "who": "People who delete a photo: who added it, or the Admin",
-    "screen": ""
-  },
   "photo_holders.has_the_full_photo_from": {
     "text": "Has the full photo from before they were removed.",
     "status": "approved",
