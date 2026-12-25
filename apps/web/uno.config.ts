@@ -40,10 +40,9 @@ export default defineConfig({
     "ui-card-warning": cardClass({ tone: "warning" }),
     "ui-focus":
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-0",
-    "ui-btn-primary": buttonClass({ variant: "primary" }),
+    // The main button is the coral action fill. Indigo is for what is selected, focus and links.
+    "ui-btn-primary": buttonClass({ variant: "action" }),
     "ui-btn-ghost": buttonClass({ variant: "default" }),
-    // The one add button per screen: design's coral action fill.
-    "ui-btn-action": buttonClass({ variant: "action" }),
     "ui-input": inputClass(),
     // The bottom padding clears the iPhone home bar; placing the sheet is app code.
     // A sheet is a <dialog> filling the screen; its panel sits at the bottom on phones, centred from sm.
