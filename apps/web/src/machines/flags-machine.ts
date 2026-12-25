@@ -14,7 +14,13 @@ export type FlagsPort = Pick<typeof gateway, "flags" | "dismissFlag" | "remove" 
 
 export type FlagAction = "removePhoto" | "removeMember";
 
-type FlagsContext = { folderId: string | undefined; flags: Flag[]; sheetOpen: boolean };
+type FlagsContext = {
+  folderId: string | undefined;
+  flags: Flag[];
+  sheetOpen: boolean;
+  /** Another album was opened while a report was dismissed or acted on; its reports are read after that. */
+  isLoadWaiting: boolean;
+};
 
 /** Nothing is being read or written; the Reports sheet can open and close. */
 const flagsIdle = state("flagsIdle")();
@@ -57,7 +63,26 @@ const actionFailed = event("ACTION_FAILED")<{ message: string }>();
 /** Output for the app: the action on the report did not work, so the report stays. */
 const flagActionFailed = event("FLAG_ACTION_FAILED")<{ message: string }>();
 
-const initialContext: FlagsContext = { folderId: undefined, flags: [], sheetOpen: false };
+const initialContext: FlagsContext = {
+  folderId: undefined,
+  flags: [],
+  sheetOpen: false,
+  isLoadWaiting: false,
+};
+
+interface FlagsStore {
+  get: () => FlagsContext;
+  set: (context: FlagsContext) => void;
+}
+
+/** After a dismiss or an action: reads the reports of an album opened meanwhile, else waits. */
+function afterReport(store: FlagsStore) {
+  const context = store.get();
+  const { folderId, isLoadWaiting } = context;
+  if (folderId === undefined || !isLoadWaiting) return flagsIdle;
+  store.set({ ...context, isLoadWaiting: false });
+  return loadingFlags.create({ folderId });
+}
 
 /** The reports port is injected so tests and the flow inspector can drive the machine. */
 export const flagsMachine = machine("flags", {
@@ -78,7 +103,7 @@ export const flagsMachine = machine("flags", {
             handler: (e, options) => {
               const { folderId } = e.payload;
               if (options.context.get().folderId === folderId) return { state: flagsIdle };
-              options.context.set({ folderId, flags: [], sheetOpen: false });
+              options.context.set({ ...initialContext, folderId });
               return { state: loadingFlags.create({ folderId }) };
             },
           })
@@ -158,6 +183,16 @@ export const flagsMachine = machine("flags", {
                 (message) => emit(flagsLoadFailed.create({ message })),
               ),
           })
+          /** Another album was opened: its reports are read, and those of the first are dropped. */
+          .on(loadFlags, {
+            to: [loadingFlags],
+            handler: (e, options) => {
+              const { folderId } = e.payload;
+              if (options.context.get().folderId === folderId) return {};
+              options.context.set({ ...initialContext, folderId });
+              return { state: loadingFlags.create({ folderId }) };
+            },
+          })
           /** The album's reports were read; the list is replaced by them. */
           .on(flagsLoaded, {
             to: [flagsIdle],
@@ -189,24 +224,33 @@ export const flagsMachine = machine("flags", {
               );
             },
           })
+          /** Another album was opened: its reports are read once this is over. */
+          .on(loadFlags, {
+            handler: (e, options) => {
+              const { folderId } = e.payload;
+              if (options.context.get().folderId === folderId) return {};
+              options.context.set({ ...initialContext, folderId, isLoadWaiting: true });
+              return {};
+            },
+          })
           /** The report was dismissed; it is removed from the list. */
           .on(reportDismissed, {
-            to: [flagsIdle],
+            to: [loadingFlags, flagsIdle],
             handler: (e, options) => {
               const ctx = options.context.get();
               options.context.set({
                 ...ctx,
                 flags: ctx.flags.filter((f) => f.id !== e.payload.id),
               });
-              return { state: flagsIdle };
+              return { state: afterReport(options.context) };
             },
           })
           /** The report could not be dismissed; the error is logged and the list stays. */
           .on(dismissFailed, {
-            to: [flagsIdle],
-            handler: (e) => {
+            to: [loadingFlags, flagsIdle],
+            handler: (e, options) => {
               console.error("flags: could not dismiss", e.payload.message);
-              return { state: flagsIdle };
+              return { state: afterReport(options.context) };
             },
           });
         m.state(actingOnFlag)
@@ -241,33 +285,42 @@ export const flagsMachine = machine("flags", {
               );
             },
           })
+          /** Another album was opened: its reports are read once this is over. */
+          .on(loadFlags, {
+            handler: (e, options) => {
+              const { folderId } = e.payload;
+              if (options.context.get().folderId === folderId) return {};
+              options.context.set({ ...initialContext, folderId, isLoadWaiting: true });
+              return {};
+            },
+          })
           /** The action worked and the report is dismissed; it is removed from the list. */
           .on(reportDismissed, {
-            to: [flagsIdle],
+            to: [loadingFlags, flagsIdle],
             handler: (e, options) => {
               const ctx = options.context.get();
               options.context.set({
                 ...ctx,
                 flags: ctx.flags.filter((f) => f.id !== e.payload.id),
               });
-              return { state: flagsIdle };
+              return { state: afterReport(options.context) };
             },
           })
           /** The action worked but the report could not be dismissed; the error is logged. */
           .on(dismissFailed, {
-            to: [flagsIdle],
-            handler: (e) => {
+            to: [loadingFlags, flagsIdle],
+            handler: (e, options) => {
               console.error("flags: report acted on but not dismissed", e.payload.message);
-              return { state: flagsIdle };
+              return { state: afterReport(options.context) };
             },
           })
           /** The action did not work; the error is logged and the report stays. */
           .on(actionFailed, {
-            to: [flagsIdle],
-            handler: (e) => {
+            to: [loadingFlags, flagsIdle],
+            handler: (e, options) => {
               console.error("flags: action on report failed", e.payload.message);
               return {
-                state: flagsIdle,
+                state: afterReport(options.context),
                 emit: [flagActionFailed.create({ message: e.payload.message })],
               };
             },
