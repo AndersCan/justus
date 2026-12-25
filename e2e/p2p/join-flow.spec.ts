@@ -1222,10 +1222,10 @@ test("A accepts B and C in one tap as Viewers: both land, A's waiting list is em
   const cards = a.locator('li[data-motion-key^="request:"]');
   await expect(cards).toHaveCount(2);
   for (let i = 0; i < 2; i++) {
-    await expect(cards.nth(i).locator(".ui-btn-primary")).toHaveCount(1);
-    await expect(cards.nth(i).locator(".ui-btn-primary")).toContainText(
-      copyText("album.accept_as_viewer"),
-    );
+    await expect(
+      cards.nth(i).getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }),
+    ).toBeVisible();
+    await expect(cards.nth(i).locator(".ui-btn-primary")).toHaveCount(0);
   }
   const allLink = a.getByRole("button", {
     name: copyText("album.accept_all_as_viewers", { count: 2 }),
