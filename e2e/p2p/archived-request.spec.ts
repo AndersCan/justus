@@ -4,6 +4,7 @@
  *
  *   pnpm test:e2e-p2p -g "Ada archives Summer"
  */
+import { openAlbum } from "../album-pages.ts";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps.ts";
