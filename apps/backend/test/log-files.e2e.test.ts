@@ -49,7 +49,7 @@ const messages = (text: string) =>
 test("a damaged line and a file that cannot be read leave the others", async () => {
   put(
     1,
-    `${line(1, "first")}{"seq":2,"mess\n\nnull\n{"seq":9}\n{"seq":9,"ts":1e300,"message":"no such time"}\n${line(3, "third")}`,
+    `${line(1, "first")}{"seq":2,"mess\n\nnull\n{"seq":9}\n{"seq":9,"ts":1e300,"message":"no such time"}\n{"seq":9,"ts":1000,"source":"backend","message":"no level"}\n${line(3, "third")}`,
   );
   fs.mkdirSync(path.join(dir, "justus-log-2.jsonl"));
   put(3, line(4, "last"));
@@ -57,6 +57,14 @@ test("a damaged line and a file that cannot be read leave the others", async () 
   expect(collector.view().map((entry) => entry.message)).toEqual(["first", "third", "last"]);
   expect(collector.append({ source: "backend", message: "new" }).seq).toBe(5);
   expect(messages(saved(await collector.save()))).toEqual(["first", "third", "last", "new"]);
+  expect(messages(collector.query({ format: "text" }).body)).toHaveLength(4);
+});
+
+test("the next line after a start is kept when the last one was cut off", async () => {
+  put(1, `${line(1, "first")}{"seq":2,"mess`);
+  const collector = start();
+  collector.append({ source: "backend", message: "new" });
+  expect(messages(saved(await collector.save()))).toEqual(["first", "new"]);
 });
 
 test("the next line after a start goes to the newest file", () => {
