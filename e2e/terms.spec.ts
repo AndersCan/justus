@@ -31,3 +31,16 @@ test("the terms do not come back when the app starts again on a new port", async
   await expect(terms).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("justus:terms-accepted"))).toBe("1");
 });
+
+test("an invite link opened before the terms asks only after Agree", async ({ page }) => {
+  // The phone has an album, so there is no intro to hold the invite: the terms alone stand before it.
+  await page.goto(`/join?i=${"a".repeat(64)}&o=${"b".repeat(64)}`);
+  const agree = page.getByRole("button", { name: copyText("terms.agree") });
+  await expect(agree).toBeVisible();
+  await expect(page).toHaveURL(/\/albums$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await agree.click();
+  await expect(
+    page.getByRole("dialog", { name: copyText("invite.ask_to_join_unnamed") }),
+  ).toBeVisible({ timeout: 15_000 });
+});
