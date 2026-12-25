@@ -130,7 +130,7 @@ class MainActivity : AppCompatActivity() {
     private var stoppedAt: Long? = null
     private var ownScreenOpen = false
     private var promptShownThisLock = false
-    private var pendingToggle: (() -> Unit)? = null
+    private var pendingPrompt: (() -> Unit)? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -361,7 +361,7 @@ class MainActivity : AppCompatActivity() {
         ).also { it.register(registry) }
     }
 
-    /** justus.lock host handlers: status and the (prompt-guarded) on/off switch. */
+    /** justus.lock host handlers: status, the (prompt-guarded) on/off switch, and an unlock that changes nothing. */
     private fun registerLockHostPlugins(registry: HostPluginRegistry) {
         registry.register("justus.lock", "lock.status") { _, _, respond ->
             mainHandler.post {
@@ -371,6 +371,35 @@ class MainActivity : AppCompatActivity() {
                         JSONObject().put("available", available).put("enabled", available && readLockPref(this)),
                     ),
                 )
+            }
+        }
+        registry.register(
+            "justus.lock",
+            "lock.confirm",
+            HostPluginRegistry.INTERACTIVE_TIMEOUT_MS,
+        ) { _, _, respond ->
+            mainHandler.post {
+                val answer = { available: Boolean, confirmed: Boolean ->
+                    respond(
+                        HostPluginRegistry.HostInvokeOutcome.Ok(
+                            JSONObject().put("available", available).put("confirmed", confirmed),
+                        ),
+                    )
+                }
+                when (confirmStep(isDeviceSecure(this), pendingPrompt != null, supportFragmentManager.isStateSaved)) {
+                    ConfirmStep.NO_SCREEN_LOCK -> answer(false, false)
+                    ConfirmStep.NOT_NOW -> answer(true, false)
+                    ConfirmStep.PROMPT -> {
+                        pendingPrompt = { answer(true, false) }
+                        ownScreenOpen = true
+                        showUnlockPrompt(this) { result ->
+                            if (pendingPrompt == null) return@showUnlockPrompt
+                            pendingPrompt = null
+                            ownScreenOpen = false
+                            answer(true, result is UnlockResult.Success)
+                        }
+                    }
+                }
             }
         }
         registry.register(
@@ -390,14 +419,16 @@ class MainActivity : AppCompatActivity() {
                     fail("No screen lock set")
                 } else if (requested == old) {
                     respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("enabled", old)))
-                } else if (pendingToggle != null) {
+                } else if (pendingPrompt != null) {
                     fail("Unlock already in progress")
+                } else if (supportFragmentManager.isStateSaved) {
+                    fail("Unlock cannot be shown now")
                 } else {
-                    pendingToggle = { respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("enabled", old))) }
+                    pendingPrompt = { respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("enabled", old))) }
                     ownScreenOpen = true
                     showUnlockPrompt(this) { result ->
-                        if (pendingToggle == null) return@showUnlockPrompt
-                        pendingToggle = null
+                        if (pendingPrompt == null) return@showUnlockPrompt
+                        pendingPrompt = null
                         ownScreenOpen = false
                         when (result) {
                             is UnlockResult.Success -> {
@@ -623,8 +654,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         // A recreated activity (e.g. dark mode) drops the prompt; answer the web side now.
-        pendingToggle?.let { cancel ->
-            pendingToggle = null
+        pendingPrompt?.let { cancel ->
+            pendingPrompt = null
             cancel()
         }
         fullscreen.exit()

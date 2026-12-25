@@ -39,6 +39,18 @@ internal fun writeLockPref(context: Context, enabled: Boolean) {
 /** The lock is on only while the phone still has a screen lock. */
 internal fun lockEnabled(context: Context): Boolean = readLockPref(context) && isDeviceSecure(context)
 
+internal enum class ConfirmStep { NO_SCREEN_LOCK, NOT_NOW, PROMPT }
+
+/**
+ * What asking for the phone's unlock does now. A second ask never opens a second prompt. Once the
+ * activity has saved its state, BiometricPrompt shows nothing and never calls back.
+ */
+internal fun confirmStep(isSecure: Boolean, isPromptOpen: Boolean, isStateSaved: Boolean): ConfirmStep = when {
+    !isSecure -> ConfirmStep.NO_SCREEN_LOCK
+    isPromptOpen || isStateSaved -> ConfirmStep.NOT_NOW
+    else -> ConfirmStep.PROMPT
+}
+
 private fun isCancel(code: Int): Boolean =
     code == BiometricPrompt.ERROR_USER_CANCELED ||
         code == BiometricPrompt.ERROR_CANCELED ||

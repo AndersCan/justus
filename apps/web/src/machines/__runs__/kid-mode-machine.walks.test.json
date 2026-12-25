@@ -1,0 +1,132 @@
+{
+  "kidMode": [
+    {
+      "name": "A child keeps tapping the switch: one unlock at a time, and each closed one makes the wait longer",
+      "end": "kidModeOn",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "FOUND_ON",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "TURN_OFF_TAPPED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PHONE_NOT_UNLOCKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
+        },
+        {
+          "kind": "event",
+          "event": "PAUSE_ENDED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "TURN_OFF_TAPPED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PHONE_NOT_UNLOCKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 10000
+        },
+        {
+          "kind": "event",
+          "event": "PAUSE_ENDED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Justus started before the phone's choices were read, and Kid mode still goes on",
+      "end": "kidModeOn",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "FOUND_ON",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya turns on Kid mode and later off with her fingerprint",
+      "end": "kidModeOff",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "TURN_ON_TAPPED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHOICE_SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "TURN_OFF_TAPPED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PHONE_UNLOCKED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya's phone has no screen lock, so she holds the handle and slides it to the end",
+      "end": "kidModeOff",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "FOUND_ON",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "TURN_OFF_TAPPED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "NO_SCREEN_LOCK_FOUND",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "SLID_TO_THE_END",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The phone cannot keep the choice, so Kid mode stays off and Maya is told",
+      "end": "kidModeOff",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "TURN_ON_TAPPED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHOICE_NOT_SAVED",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

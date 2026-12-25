@@ -19,6 +19,8 @@ interface LoadDevicePrefsOptions {
   storage: Pick<Storage, "getItem" | "setItem">;
   /** Longest wait for `read`; the app then starts with what `storage` holds. */
   waitMs: number;
+  /** Told the saved choices when they come in after the app has started. */
+  cameLate?: (saved: DevicePrefValues) => void;
 }
 
 let saveToPhone: SaveDevicePref | undefined;
@@ -43,8 +45,12 @@ export async function loadDevicePrefs(options: LoadDevicePrefsOptions): Promise<
   const tooSlow = new Promise<undefined>((resolve) => {
     setTimeout(() => resolve(undefined), waitMs);
   });
-  const saved = await Promise.race([options.read(), tooSlow]);
-  if (!saved) return;
+  const reading = options.read();
+  const saved = await Promise.race([reading, tooSlow]);
+  if (!saved) {
+    void reading.then((late) => late && options.cameLate?.(late));
+    return;
+  }
   for (const key of DEVICE_PREF_KEYS) {
     const choice = saved[key];
     const inPage = storage.getItem(storageKey(key));

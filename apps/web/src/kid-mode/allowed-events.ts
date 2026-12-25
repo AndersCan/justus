@@ -1,0 +1,131 @@
+import type {
+  blockSpecs,
+  friendSpecs,
+  lockSpecs,
+  logSpecs,
+  mediaSpecs,
+  networkSpecs,
+  photoSpecs,
+  prefsSpecs,
+  seenSpecs,
+  sharedInSpecs,
+  shareSpecs,
+} from "@justus/core";
+
+type NamesIn<TSpecs extends Record<string, { name: string }>> = TSpecs[keyof TSpecs]["name"];
+
+export type CoreEventName =
+  | NamesIn<typeof blockSpecs>
+  | NamesIn<typeof friendSpecs>
+  | NamesIn<typeof lockSpecs>
+  | NamesIn<typeof logSpecs>
+  | NamesIn<typeof mediaSpecs>
+  | NamesIn<typeof networkSpecs>
+  | NamesIn<typeof photoSpecs>
+  | NamesIn<typeof prefsSpecs>
+  | NamesIn<typeof seenSpecs>
+  | NamesIn<typeof shareSpecs>
+  | NamesIn<typeof sharedInSpecs>;
+
+/**
+ * What each event may do while Kid mode is on. `allowed`: looking at photos needs it, or the app
+ * sends it by itself. `ownChoices`: only to keep Kid mode's own choices. `refused`: it adds,
+ * changes, deletes, sends or shares something, or nothing a child does needs it.
+ */
+export const KID_MODE_EVENTS = {
+  "photos.list": "allowed",
+  "photos.status": "allowed",
+  "photos.folders": "allowed",
+  // Which album is on screen, so its photos and people are read.
+  "photos.setActive": "allowed",
+  "photos.pictures": "allowed",
+  "photos.requests": "allowed",
+  "photos.flags": "allowed",
+  "photos.setNetwork": "allowed",
+  "network.read": "allowed",
+  "friends.list": "allowed",
+  "blocks.list": "allowed",
+  "sharedIn.list": "allowed",
+  "seen.read": "allowed",
+  "seen.write": "allowed",
+  "lock.status": "allowed",
+  "lock.confirm": "allowed",
+  "prefs.read": "allowed",
+  "prefs.write": "ownChoices",
+  "photos.add": "refused",
+  "photos.addVideo": "refused",
+  "photos.cancelAddVideo": "refused",
+  "photos.remove": "refused",
+  "photos.copyTo": "refused",
+  "photos.join": "refused",
+  "photos.enroll": "refused",
+  "photos.ask": "refused",
+  "photos.createFolder": "refused",
+  "photos.setName": "refused",
+  "photos.setPicture": "refused",
+  "photos.readStaged": "refused",
+  "photos.makeMember": "refused",
+  "photos.makeViewer": "refused",
+  "photos.removeMember": "refused",
+  "photos.report": "refused",
+  "photos.dismissFlag": "refused",
+  "photos.respond": "refused",
+  "photos.turnOffInvite": "refused",
+  "photos.saveInviteLink": "refused",
+  "photos.endInviteLink": "refused",
+  "photos.offerAlbum": "refused",
+  "photos.takeBackOffer": "refused",
+  "photos.declineOffer": "refused",
+  "photos.clearDeclinedFriend": "refused",
+  "photos.joinOffer": "refused",
+  "photos.archiveAlbum": "refused",
+  "photos.restoreAlbum": "refused",
+  "photos.setKeepAll": "refused",
+  "photos.deleteAlbum": "refused",
+  "photos.leaveAlbum": "refused",
+  "photos.dismissAlbumNotice": "refused",
+  "photos.dismissWhoLeft": "refused",
+  "photos.askToAddPhotos": "refused",
+  "photos.putAskAway": "refused",
+  "photos.dismissAdminChanged": "refused",
+  "photos.dismissWhoJoined": "refused",
+  "photos.dismissDeclinedAsk": "refused",
+  "photos.cancelAsk": "refused",
+  "photos.linkTurnedOff": "refused",
+  // Only the backend sends this one.
+  "photos.changed": "refused",
+  "lock.setEnabled": "refused",
+  "share.send": "refused",
+  "share.send_logs": "refused",
+  "sharedIn.remove": "refused",
+  "media.pickMedia": "refused",
+  "media.capture": "refused",
+  "media.takeSharedVideos": "refused",
+  "media.shrinkVideo": "refused",
+  "media.cancelVideo": "refused",
+  "media.releaseVideo": "refused",
+  "friends.add": "refused",
+  "friends.rename": "refused",
+  "friends.remove": "refused",
+  "friends.words": "refused",
+  "blocks.add": "refused",
+  "blocks.remove": "refused",
+  "logs.view": "refused",
+  "logs.save": "refused",
+  "logs.clear": "refused",
+} as const satisfies Record<CoreEventName, "allowed" | "ownChoices" | "refused">;
+
+/** The choices Kid mode keeps for itself while it is on. */
+const OWN_CHOICES: readonly unknown[] = ["kid-mode", "held-invite"];
+
+interface SentEvent {
+  event: string;
+  args: Record<string, unknown>;
+}
+
+/** Whether Kid mode lets this event out of the page. An event it does not know stays in. */
+export function isAllowedInKidMode(sent: SentEvent): boolean {
+  const rule = new Map<string, string>(Object.entries(KID_MODE_EVENTS)).get(sent.event);
+  if (rule === "ownChoices") return OWN_CHOICES.includes(sent.args.key);
+  return rule === "allowed";
+}
