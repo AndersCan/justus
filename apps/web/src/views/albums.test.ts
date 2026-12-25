@@ -12,15 +12,8 @@ import { copy } from "../copy/copy";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { requests, requestsActor } from "../machines/requests-machine";
 import { sharingView, waitingForYou } from "./sharing";
-import {
-  albumVanished,
-  albumsHint,
-  albumsPanel,
-  archivedSummary,
-  joinPanel,
-  pendingAsks,
-  roleAndCount,
-} from "./albums";
+import { albumVanished, albumsHint, albumsPanel, joinPanel, pendingAsks } from "./albums";
+import { archivedSummary, roleAndCount } from "./album-rows";
 
 const focusOnArrival = vi.hoisted(() => vi.fn());
 vi.mock("./arrival-focus", () => ({ focusOnArrival, arrivalFocus: () => undefined }));

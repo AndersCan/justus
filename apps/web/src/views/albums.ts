@@ -23,6 +23,7 @@ import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { onStateChange } from "../machines/actor-utils";
 import { ownerShown, parseInviteLink } from "../utils/invite-link";
 import { errorBanner } from "./error-banner";
+import { archivedSection, roleAndCount } from "./album-rows";
 import { gridMotion } from "./grid-motion";
 import { deletedNoticeText, noticeRow, youLeftText } from "./notices";
 import { toast } from "./toast";
@@ -41,13 +42,6 @@ onOutput(friendOfferActor, (e) => {
 
 /** User-facing role words (CONTEXT.md "User-facing words"). A pending join is
  * a Reader in code, but to the user it is a request still waiting. */
-export function roleLabel(role: FolderSummary["role"], pending = false): string {
-  if (pending) return copy("albums.waiting_for_approval");
-  if (role === "creator") return copy("albums.admin");
-  if (role === "member") return copy("albums.collaborator");
-  return copy("albums.viewer");
-}
-
 async function pasteKey(input: HTMLInputElement) {
   try {
     const text = (await navigator.clipboard.readText()).trim();
@@ -184,16 +178,6 @@ followPagePeople(currentPage(), undefined);
 
 type FoldersViewModel = ReturnType<typeof foldersViewModel>;
 
-/** "Yours · 3 people" or "Yours · Only you", one text node so it reads (and matches) as one line. */
-export function roleAndCount(folder: FolderSummary): string {
-  if (folder.notice?.kind === "removed") return copy("albums.no_longer_in_this_album");
-  const count =
-    folder.members === 1
-      ? copy("albums.only_you")
-      : copy("albums.member", { members: folder.members });
-  return `${roleLabel(folder.role, folder.pending)} · ${count}`;
-}
-
 function albumRow(folder: FolderSummary) {
   const waitingBadge = watch(requestsActor, (q) => {
     const waiting =
@@ -226,65 +210,7 @@ function albumRow(folder: FolderSummary) {
   return html`<li data-motion-key=${"album:" + folder.id}>${row}</li>`;
 }
 
-/** The Archived section: only when something is archived; the count adds the Admin's waiting requests. */
-function archivedSection(view: FoldersViewModel) {
-  if (view.archived.length === 0) return null;
-  return watch(requestsActor, (q) => {
-    const ids = new Set(view.archived.map((f) => f.id));
-    const waiting = q.context.requests.filter((r) => ids.has(r.folderId)).length;
-    return html`<details class="ui-card p-4" data-motion-key="section:archived">
-      <summary class="ui-label cursor-pointer select-none">
-        ${archivedSummary(view.archived.length, waiting)}
-      </summary>
-      <ul
-        class="mt-3 space-y-3"
-        aria-label=${copy("albums.archived_albums")}
-        ${gridMotion({ keys: view.archived.map((f) => "archived:" + f.id), settle: "archived" })}
-      >
-        ${repeat(
-          view.archived,
-          (f) => f.id,
-          (f) =>
-            html`<li data-motion-key=${"archived:" + f.id}>
-              ${listRow({
-                title: f.name,
-                subtitle: roleAndCount(f),
-                href: "/sharing/" + f.id,
-                trailing: html`${waitingChip(f, q.context.requests)}
-                  <button
-                    class="ui-btn-ghost shrink-0"
-                    aria-label=${copy("albums.restore", { name: f.name })}
-                    ?disabled=${!view.settled}
-                    @click=${() => folders.restore(f.id, f.name)}
-                  >
-                    ${t("albums.restore_2")}
-                  </button>`,
-              })}
-            </li>`,
-        )}
-      </ul>
-    </details>`;
-  });
-}
-
 /** "1 waiting" on an archived album's row, for the Admin only. */
-function waitingChip(f: FolderSummary, list: readonly { folderId: string }[]) {
-  const waiting = f.role === "creator" ? list.filter((r) => r.folderId === f.id).length : 0;
-  if (waiting === 0) return null;
-  return html`<span
-    class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-on-fill"
-    >${copy("albums.n_waiting", { waiting })}</span
-  >`;
-}
-
-/** "Archived (2)", with " · 1 waiting" when the Admin has requests on archived albums. */
-export function archivedSummary(count: number, waiting: number): string {
-  return copy("albums.archived_2", {
-    count,
-    note: waiting > 0 ? copy("albums.waiting", { waiting }) : "",
-  });
-}
-
 /** The line saying the person left an album, until dismissed; none otherwise. */
 function youLeftNotice(view: FoldersViewModel) {
   const left = view.youLeft;
@@ -654,7 +580,7 @@ export function albumsPanel() {
       >
         ${albumList(view)}
       </div>
-      ${archivedSection(view)} ${newAlbumSection(view)}
+      ${archivedSection(view.archived, view.settled)} ${newAlbumSection(view)}
     </div>`;
   });
 }
