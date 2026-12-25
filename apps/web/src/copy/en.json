@@ -370,6 +370,69 @@
     "who": "Everyone adding photos",
     "screen": ""
   },
+  "avatar_crop.title": {
+    "text": "Move and zoom",
+    "status": "draft",
+    "where": "Profile picture › crop sheet › title",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.hint": {
+    "text": "Drag or pinch the photo to choose what shows in your picture.",
+    "status": "draft",
+    "where": "Profile picture › crop sheet › text",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.area_label": {
+    "text": "Your photo. Arrow keys move it, plus and minus zoom.",
+    "status": "draft",
+    "where": "Profile picture › crop sheet › photo area label",
+    "who": "People setting a profile picture with a keyboard or a screen reader",
+    "screen": ""
+  },
+  "avatar_crop.zoom_label": {
+    "text": "Zoom",
+    "status": "draft",
+    "where": "Profile picture › crop sheet › slider",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.cannot_read": {
+    "text": "This photo can't be opened. Pick another one.",
+    "status": "draft",
+    "where": "Profile picture › crop sheet › text",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.cancel": {
+    "text": "Cancel",
+    "status": "draft",
+    "where": "Profile picture › crop sheet › button",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.save": {
+    "text": "Save",
+    "status": "draft",
+    "where": "Profile picture › crop sheet › button",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.saving": {
+    "text": "Saving…",
+    "status": "draft",
+    "where": "Profile picture › crop sheet › button",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.too_big": {
+    "text": "Not saved. Even the smallest copy is too big. Pick a smaller photo.",
+    "status": "draft",
+    "where": "Profile picture › crop sheet › text",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
   "encode_photo.this_photo_s_format_can": {
     "text": "This phone can't open this photo's format.",
     "status": "approved",

@@ -41,6 +41,18 @@ export const cropDeps = {
 
 class TooBigError extends Error {}
 
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+/** Runs `run`; a throw or rejection becomes a value, so the caller decides what a failure means. */
+function settle<T>(run: () => T | Promise<T>): Promise<Settled<T>> {
+  return Promise.resolve()
+    .then(run)
+    .then(
+      (value): Settled<T> => ({ ok: true, value }),
+      (error: unknown): Settled<T> => ({ ok: false, error }),
+    );
+}
+
 interface Session {
   input: AvatarCropInput;
   host: HTMLElement;
@@ -75,16 +87,15 @@ export async function openAvatarCropSheet(input: AvatarCropInput): Promise<void>
     pointers: new Map(),
   };
   paint(s);
-  try {
-    const bitmap = await cropDeps.decode(input.photo);
-    if (s.closed) {
-      bitmap.close();
-      return;
-    }
-    s.bitmap = bitmap;
-    s.photo = { width: bitmap.width, height: bitmap.height };
-  } catch {
-    if (s.closed) return;
+  const decoded = await settle(() => cropDeps.decode(input.photo));
+  if (s.closed) {
+    if (decoded.ok) decoded.value.close();
+    return;
+  }
+  if (decoded.ok) {
+    s.bitmap = decoded.value;
+    s.photo = { width: decoded.value.width, height: decoded.value.height };
+  } else {
     s.error = copy("avatar_crop.cannot_read");
   }
   paint(s);
@@ -303,7 +314,9 @@ async function save(s: Session): Promise<void> {
   } catch (error) {
     s.saving = false;
     s.error =
-      error instanceof TooBigError ? copy("avatar_crop.too_big") : copy("avatar_crop.save_failed");
+      error instanceof TooBigError
+        ? copy("avatar_crop.too_big")
+        : copy("settings.couldn_t_save_the_picture");
     paint(s);
   }
 }
