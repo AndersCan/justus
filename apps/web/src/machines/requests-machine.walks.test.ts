@@ -48,6 +48,24 @@ test("Maya asks to join, and Nils accepts her as a Collaborator", async () => {
   expect(view.requests).toEqual([]);
 });
 
+test("Nils accepts Maya while the list reloads, and the list loads again after it", async () => {
+  const actor = make.create();
+  actor.send({ type: "REFRESH" });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya], declined: [] } });
+  actor.send({ type: "REFRESH" });
+  actor.send({
+    type: "RESPOND",
+    payload: { folderId: "f1", requesterKey: "k1", approve: true, role: "member" },
+  });
+  actor.inject({ type: "RESPONDED", payload: { folderId: "f1", requesterKey: "k1" } });
+  expect(requestsViewModel(actor.snapshot()).state).toBe("loadingRequests");
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [], declined: [] } });
+  await actor.settled();
+  const view = requestsViewModel(actor.snapshot());
+  expect(view.state).toBe("showingRequests");
+  expect(view.accepted?.requesterName).toBe("Maya");
+});
+
 test("Maya: asks and is declined", async () => {
   const actor = make.create();
   actor.send({ type: "REFRESH" });
