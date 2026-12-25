@@ -16,7 +16,7 @@ vi.mock("../gateway", () => ({
 }));
 
 const LINE = "Links turned off. Links you sent no longer work.";
-const OFF = "Turn off links you sent";
+const OFF = "Turn off all links you sent";
 
 const folder = (id: string, code: string, live = false) =>
   ({

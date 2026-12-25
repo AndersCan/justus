@@ -3647,7 +3647,7 @@
     "screen": ""
   },
   "invite.turn_off_links_you_sent": {
-    "text": "Turn off links you sent?",
+    "text": "Turn off all links you sent?",
     "status": "approved",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -3969,7 +3969,7 @@
     "screen": ""
   },
   "invite.turn_off_links_you_sent_2": {
-    "text": "Turn off links you sent",
+    "text": "Turn off all links you sent",
     "status": "approved",
     "where": "Invite & join › button",
     "who": "Admins sending invites; people joining by a link",

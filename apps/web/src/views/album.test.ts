@@ -140,8 +140,8 @@ function buttonNamed(host: ParentNode, name: RegExp) {
 const ADMIN_SHEET = [
   "Can add photos and videos",
   "Add to friends",
-  "Report",
   "Remove from Trip",
+  "Report",
   "Block",
   "Close",
 ];
