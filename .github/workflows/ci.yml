@@ -213,6 +213,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
+      # A version PR's changelog section keeps each android [user] line with its marker, so the
+      # store note carries it (justus#1715). Deleted bump files are read from the merge base.
+      - name: Version PR keeps every user line in the changelog
+        run: node scripts/check-version-user-lines.ts "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
   e2e:
     name: e2e (Playwright, real worklet)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
