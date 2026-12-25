@@ -263,16 +263,18 @@ interface WordsTextOptions {
 function wordsText(name: string, options: WordsTextOptions) {
   const { words } = options;
   const unnamed = isUnnamed(name);
-  return html`<p class="mt-1 break-words text-lg font-semibold text-fg" data-friend-words>${words.theirs}</p>
-    <p class="mt-1 text-xs text-muted">
+  const whose = unnamed ? t("friend_sheet.their_words") : t("friend_sheet.words_of", { name });
+  return html`<p class="mt-1 text-sm font-medium text-fg [overflow-wrap:anywhere]">${whose}</p>
+    <p class="mt-1 break-words text-lg font-semibold text-fg" data-friend-words>${words.theirs}</p>
+    <p class="mt-1 text-sm text-fg [overflow-wrap:anywhere]">
       ${
         unnamed
           ? t("friend_sheet.same_words_on_their_phone")
           : t("friend_sheet.same_words_on_name", { name })
       }
     </p>
-    <p class="mt-3 text-sm font-medium text-fg">${t("friend_sheet.your_words")}</p>
-    <p class="mt-1 break-words text-lg font-semibold text-fg" data-own-words>${words.yours}</p>`;
+    <p class="mt-5 text-sm font-medium text-fg">${t("friend_sheet.your_words")}</p>
+    <p class="mt-1 break-words text-base text-fg" data-own-words>${words.yours}</p>`;
 }
 
 /** The name this person joined the album with, when the sheet's title is another one. */
