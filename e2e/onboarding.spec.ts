@@ -149,7 +149,7 @@ test("creating the first album opens it", async ({ page }) => {
     timeout: 20_000,
   });
 
-  await page.getByLabel(copyText("albums.album_name")).fill("Summer");
+  await page.getByLabel(copyText("start_album.album_name")).fill("Summer");
   await page.getByRole("button", { name: copyText("welcome.create_an_album") }).click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await expect(

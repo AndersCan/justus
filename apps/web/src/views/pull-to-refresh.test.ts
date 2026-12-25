@@ -134,20 +134,12 @@ describe("refreshButton", () => {
 });
 
 describe("Sharing page Refresh button", () => {
-  it("is on the albums tab", async () => {
+  it("is beside the title", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
-    render(sharingView("albums"), host);
+    render(sharingView(), host);
     await vi.waitFor(() => expect(host.querySelector("[data-refresh-button]")).not.toBeNull());
     expect(host.querySelectorAll("[data-refresh-button]")).toHaveLength(1);
-  });
-
-  it("is not on the join tab", async () => {
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    render(sharingView("join"), host);
-    await vi.waitFor(() => expect(host.querySelector("h1")).not.toBeNull());
-    expect(host.querySelector("[data-refresh-button]")).toBeNull();
   });
 });
 

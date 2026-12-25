@@ -1,57 +1,28 @@
-import { openAlbum, pickFromAlbumMenu } from "./album-pages.ts";
+import { albumCard, openAlbum, openPeople, pickFromAlbumMenu, startAlbum } from "./album-pages.ts";
 import { expect, test } from "@playwright/test";
 import { pickPhotos, pngOf, runColour } from "./add-photos.js";
 import { copyText } from "./copy.js";
 import { closeInviteSheet, openInviteSheet } from "./invite-sheet.ts";
 
 /**
- * Photos is where you look; Sharing is where you manage. An album created in
- * Sharing opens on its People page, the way back opens it in Photos, the All tab keeps showing every photo, and the
- * Albums tab narrows the grid to one album. Ends on the seed album so later
- * specs add photos there.
+ * Albums are made and found under Photos: a new album opens empty, the All tab keeps showing every
+ * photo, and the Albums tab narrows the grid to one album. Ends on the seed album so later specs
+ * add photos there.
  */
-test("a new album made in Sharing opens its invite page; All shows every photo; Albums narrows to one", async ({
+test("a new album opens ready for photos; All shows every photo; Albums narrows to one", async ({
   page,
 }) => {
-  // Settle on the gallery first, then navigate in-app (one socket for the test).
   await page.goto("/");
   await expect(page.locator("figure img").first()).toBeAttached({ timeout: 20_000 });
   const total = await page.locator("figure img").count();
 
-  await page
-    .getByRole("navigation", { name: copyText("app.main") })
-    .first()
-    .getByRole("link", { name: copyText("app.sharing") })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: copyText("app.sharing"), exact: true }),
-  ).toBeVisible();
-  const list = page.getByRole("list", { name: copyText("albums.your_albums") });
-  await expect(list.getByRole("listitem")).toHaveCount(1, { timeout: 20_000 });
-  await expect(list.getByText(copyText("albums.only_you"))).toBeVisible();
-  const seedName = (
-    await list.locator('a[aria-label^="People in "] span').first().innerText()
-  ).trim();
+  await page.goto("/albums");
+  const seed = page.locator("[data-album-card]");
+  await expect(seed).toHaveCount(1, { timeout: 20_000 });
+  await expect(seed).toContainText(copyText("gallery.only_you"));
+  const seedName = (await seed.locator("p").first().innerText()).trim();
 
-  await page.getByLabel(copyText("albums.album_name")).fill("Trip 2026");
-  const fallback = copyText("album.this_album_isn_t_showing");
-  await page.evaluate((text) => {
-    const w = window as any;
-    w.__sawFallback = false;
-    new MutationObserver(() => {
-      if (document.body.innerText.includes(text)) {
-        w.__sawFallback = true;
-      }
-    }).observe(document.body, { subtree: true, childList: true, characterData: true });
-  }, fallback);
-  await page.getByRole("button", { name: copyText("albums.create_album") }).click();
-
-  await expect(page).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
-  const title = page.getByRole("heading", { name: copyText("album.people_title"), level: 1 });
-  await expect(title).toBeVisible({ timeout: 20_000 });
-  await expect(title).toBeFocused();
-  expect(await page.evaluate(() => (window as any).__sawFallback)).toBe(false);
-  await openAlbum(page);
+  await startAlbum(page, { name: "Trip 2026" });
   await expect(
     page.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
   ).toBeVisible();
@@ -108,10 +79,10 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
 
 test("New album in Photos names the album in place and opens it", async ({ page }) => {
   await page.goto("/albums");
-  await page.getByRole("button", { name: copyText("albums.new_album") }).click();
+  await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
   const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
-  await sheet.getByLabel(copyText("albums.album_name")).fill("Garden");
-  await sheet.getByRole("button", { name: copyText("albums.create_album") }).click();
+  await sheet.getByLabel(copyText("start_album.album_name")).fill("Garden");
+  await sheet.getByRole("button", { name: copyText("gallery.create_album") }).click();
 
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Garden" })).toBeVisible({ timeout: 20_000 });
@@ -121,10 +92,10 @@ test("New album is a real dialog: focus stays inside, a drag out keeps it, Escap
   page,
 }) => {
   await page.goto("/albums");
-  const opener = page.getByRole("button", { name: copyText("albums.new_album") });
+  const opener = page.getByRole("button", { name: copyText("gallery.new_album") });
   await opener.click();
   const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
-  await expect(sheet.getByLabel(copyText("albums.album_name"))).toBeFocused();
+  await expect(sheet.getByLabel(copyText("start_album.album_name"))).toBeFocused();
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press("Tab");
     // Past the last control Chromium may hand focus to its own chrome (body); never to the page behind.
@@ -136,15 +107,15 @@ test("New album is a real dialog: focus stays inside, a drag out keeps it, Escap
     ).toBe(true);
   }
 
-  await sheet.getByLabel(copyText("albums.album_name")).fill("Ga");
-  const field = await sheet.getByLabel(copyText("albums.album_name")).boundingBox();
+  await sheet.getByLabel(copyText("start_album.album_name")).fill("Ga");
+  const field = await sheet.getByLabel(copyText("start_album.album_name")).boundingBox();
   if (field === null) throw new Error("the album name field has no box");
   await page.mouse.move(field.x + 10, field.y + 10);
   await page.mouse.down();
   await page.mouse.move(5, 5);
   await page.mouse.up();
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByLabel(copyText("albums.album_name"))).toHaveValue("Ga");
+  await expect(sheet.getByLabel(copyText("start_album.album_name"))).toHaveValue("Ga");
 
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
@@ -196,11 +167,7 @@ test("reloading an album or its People page shows it again", async ({ page }) =>
 test("Archive from the album page lands on Albums with the album under Archived and Undo", async ({
   page,
 }) => {
-  await page.goto("/albums");
-  await page.getByRole("button", { name: copyText("albums.new_album") }).click();
-  const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
-  await sheet.getByLabel(copyText("albums.album_name")).fill("Summer trip");
-  await sheet.getByRole("button", { name: copyText("albums.create_album") }).click();
+  await startAlbum(page, { name: "Summer trip" });
   await expect(page.getByRole("heading", { name: "Summer trip" })).toBeVisible({
     timeout: 20_000,
   });
@@ -222,11 +189,7 @@ test("Archive from the album page lands on Albums with the album under Archived 
 test("Back and the Sharing tab after Archive show live pages, and the Undo toast stays behind", async ({
   page,
 }) => {
-  await page.goto("/albums");
-  await page.getByRole("button", { name: copyText("albums.new_album") }).click();
-  const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
-  await sheet.getByLabel(copyText("albums.album_name")).fill("Winter trip");
-  await sheet.getByRole("button", { name: copyText("albums.create_album") }).click();
+  await startAlbum(page, { name: "Winter trip" });
   await expect(page.getByRole("heading", { name: "Winter trip" })).toBeVisible({
     timeout: 20_000,
   });
@@ -247,11 +210,10 @@ test("Back and the Sharing tab after Archive show live pages, and the Undo toast
   ).toBeVisible();
   await expect(page.getByRole("button", { name: copyText("albums.undo") })).toHaveCount(0);
 
+  await page.goto("/albums");
   await page.getByText(/Archived \(\d+\)/).click();
   await page
     .getByRole("button", { name: copyText("albums.restore", { name: "Winter trip" }) })
     .click();
-  await expect(
-    page.getByRole("link", { name: copyText("albums.invite_members_of", { name: "Winter trip" }) }),
-  ).toBeVisible();
+  await expect(albumCard(page, { name: "Winter trip" })).toBeVisible();
 });

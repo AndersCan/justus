@@ -1,15 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { copyText } from "./copy.js";
-import { pickFromAlbumMenu } from "./album-pages.ts";
+import { pickFromAlbumMenu, startAlbum } from "./album-pages.ts";
 
 test("Restore on an archived album's page keeps focus on the button, which now invites", async ({
   page,
 }) => {
-  await page.goto("/albums");
-  await page.getByRole("button", { name: copyText("albums.new_album") }).click();
-  const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
-  await sheet.getByLabel(copyText("albums.album_name")).fill("Focus album");
-  await sheet.getByRole("button", { name: copyText("albums.create_album") }).click();
+  await startAlbum(page, { name: "Focus album" });
   await expect(page.getByRole("heading", { name: "Focus album" })).toBeVisible({
     timeout: 20_000,
   });

@@ -1,5 +1,5 @@
 /** An encrypted album: B joins and reads the photo, A's keyring holds only ciphertext, and removing B drops her keyring entry, and she gets nothing new. */
-import { openAlbum } from "../album-pages.ts";
+import { openAlbum, openPeopleOf } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { askToRemove } from "../person-sheet.js";
 import { copyText } from "../copy.js";
@@ -126,10 +126,7 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
   expect(memberPaths.every((path) => path.startsWith("/keys/"))).toBe(true);
 
   // A removes B.
-  await a.goto("/sharing");
-  await a
-    .getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) })
-    .click();
+  await openPeopleOf(a, { name: ALBUM });
   const people = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });

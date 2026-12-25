@@ -1,3 +1,4 @@
+import { openPeople } from "./album-pages.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { copyText } from "./copy.js";
 import { openInviteSheet } from "./invite-sheet.ts";
@@ -44,11 +45,9 @@ for (const [name, hold] of [
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await clipboardNeedsTap(page);
     await slowLinkSave(page, hold);
-    await page.goto("/sharing");
-    await page
-      .getByRole("link", { name: /^People in / })
-      .first()
-      .click();
+    await page.goto("/albums");
+    await page.locator("[data-album-card]").first().click();
+    await openPeople(page);
     await expect(
       page.getByRole("heading", { name: copyText("album.members"), exact: true }),
     ).toBeVisible({
@@ -85,11 +84,9 @@ test("sends a live link again: the main button shares the newest link, and its r
     };
   });
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto("/sharing");
-  await page
-    .getByRole("link", { name: /^People in / })
-    .first()
-    .click();
+  await page.goto("/albums");
+  await page.locator("[data-album-card]").first().click();
+  await openPeople(page);
   await expect(
     page.getByRole("heading", { name: copyText("album.members"), exact: true }),
   ).toBeVisible({

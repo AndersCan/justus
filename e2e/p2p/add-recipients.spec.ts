@@ -3,6 +3,7 @@
  * say only her phone has them; after Ben joins one, that row says its photos go to 1 phone.
  * Run: pnpm test:e2e-p2p e2e/p2p/add-recipients.spec.ts
  */
+import { albumCard } from "../album-pages.ts";
 import { join, resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps.ts";
@@ -55,10 +56,8 @@ test("Ada's album sheet says only her phone, then 1 phone once Ben joins", async
   await before.sheet.getByRole("button", { name: words("share_to_album.not_now") }).click();
   await expect(before.sheet).toBeHidden();
 
-  await a.goto("/sharing");
-  await a
-    .getByRole("link", { name: words("albums.photos_in", { name: TRIP }), exact: true })
-    .click();
+  await a.goto("/albums");
+  await albumCard(a, { name: TRIP }).click();
   const link = await copyInviteLink(a);
   await askToJoin(b, { link });
   // 60 s: the join request travels over the hub to Ada's phone.

@@ -147,6 +147,7 @@ const NAV_SECTION: Partial<Record<AppPage["route"], NavRoute>> = {
   sharingJoin: "sharing",
   album: "gallery",
   help: "settings",
+  welcome: "gallery",
 };
 
 const icon = (paths: string) =>
@@ -349,8 +350,7 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "photoAlbums") return albumGridView();
   if (page.route === "photoAlbum") return galleryView({ kind: "album", id: page.params.id });
   if (page.route === "album") return albumView(page.params.id);
-  if (page.route === "sharing") return sharingView("albums");
-  if (page.route === "sharingJoin") return sharingView("join");
+  if (page.route === "sharing" || page.route === "sharingJoin") return sharingView();
   if (page.route === "help") return helpView();
   if (page.route === "welcome") return welcomeView();
   return settingsView();

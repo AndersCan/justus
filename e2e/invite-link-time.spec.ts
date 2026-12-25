@@ -1,3 +1,4 @@
+import { openPeople } from "./album-pages.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { copyText } from "./copy.js";
 import { openInviteSheet } from "./invite-sheet.ts";
@@ -37,11 +38,9 @@ test("copies a link that works for the time picked while its end time saved", as
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await holdFirstLinkSave(page, { holdMs: 3000 });
-  await page.goto("/sharing");
-  await page
-    .getByRole("link", { name: /^People in / })
-    .first()
-    .click();
+  await page.goto("/albums");
+  await page.locator("[data-album-card]").first().click();
+  await openPeople(page);
   await expect(
     page.getByRole("heading", { name: copyText("album.members"), exact: true }),
   ).toBeVisible({

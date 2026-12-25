@@ -209,6 +209,23 @@ describe("modalDialog", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("gives focus back again when the opener is disabled for a moment after the sheet closed", async () => {
+    const opener = document.body.appendChild(document.createElement("button"));
+    opener.focus();
+    const host = document.body.appendChild(document.createElement("div"));
+    sheet(host, modalDialog(), () => {});
+    await tick();
+    render(null, host);
+    await tick();
+    expect(document.activeElement).toBe(opener);
+    opener.disabled = true;
+    opener.blur(); // a browser drops focus from a button that becomes disabled
+    await tick();
+    opener.disabled = false;
+    await tick();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("leaves focus alone when it moved elsewhere while the opener was disabled", async () => {
     const opener = document.body.appendChild(document.createElement("button"));
     const other = document.body.appendChild(document.createElement("button"));

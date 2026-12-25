@@ -6,7 +6,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/same-name.spec.ts
  */
-import { openAlbum } from "../album-pages.ts";
+import { openAlbum, openPeople } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import {
@@ -104,7 +104,7 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
     ).toHaveText(words("holders.on_and_your_phone", { names: "Ben's" }), { timeout: 60_000 });
     await closeDetails(a);
     await closePhoto(a);
-    await a.goBack();
+    await openPeople(a);
 
     // The old phone is gone.
     await pausePhone(instances[1]);

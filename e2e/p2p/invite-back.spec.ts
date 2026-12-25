@@ -8,6 +8,7 @@
  * Anna must not open /sharing before she taps Back: lit's cache would hide a
  * stale page (#234).
  */
+import { startAlbum } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
@@ -53,19 +54,7 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   await skipIntro([a, b]);
   const adds = addPushes(a);
 
-  await a.goto("/albums");
-  // New album while Photos has no albums, New album once it has one (repeat runs share the instance)
-  await a
-    .getByRole("button", {
-      name: new RegExp(
-        `^(${[copyText("gallery.start_an_album"), copyText("albums.new_album")].join("|")})$`,
-      ),
-    })
-    .click();
-  const sheet = a.getByRole("dialog", { name: copyText("gallery.start_an_album") });
-  await sheet.getByLabel(copyText("albums.album_name")).fill(album);
-  await sheet.getByRole("button", { name: copyText("albums.create_album") }).click();
-  await expect(a).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
+  await startAlbum(a, { name: album });
 
   const link = await copyInviteLink(a);
   await askToJoin(b, { link, _album: album });
@@ -111,8 +100,5 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
     a.getByRole("heading", { name: copyText("app.sharing"), exact: true }),
   ).toBeVisible();
   await expect(a.getByRole("button", { name: copyText("invite.copy_invite_link") })).toHaveCount(0);
-  await expect(
-    a.getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) }),
-  ).toBeVisible();
   await expect(a).toHaveURL(/\/sharing$/);
 });

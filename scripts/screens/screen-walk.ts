@@ -27,15 +27,14 @@ export const screenWalk: readonly Screen[] = [
   { name: "albums", phone: "seeded", endsOn: /^\/albums$/, open: openAlbums },
   { name: "albums-new-album", phone: "seeded", endsOn: /^\/albums$/, open: openNewAlbum },
   { name: "album-photos", phone: "seeded", endsOn: /^\/albums\/.+/, open: openAlbumPhotos },
-  { name: "sharing", phone: "seeded", endsOn: /^\/sharing$/, open: openSharing },
-  { name: "sharing-album", phone: "seeded", endsOn: /^\/sharing\/.+/, open: openSharingAlbum },
   {
-    name: "sharing-album-more-options",
+    name: "album-more-options",
     phone: "seeded",
-    endsOn: /^\/sharing\/.+/,
-    open: openSharingAlbumMoreOptions,
+    endsOn: /^\/albums\/.+/,
+    open: openAlbumMoreOptions,
   },
-  { name: "sharing-join", phone: "seeded", endsOn: /^\/join$/, open: openJoin },
+  { name: "album-people", phone: "seeded", endsOn: /^\/sharing\/.+/, open: openAlbumPeople },
+  { name: "sharing", phone: "seeded", endsOn: /^\/sharing$/, open: openSharing },
   { name: "settings", phone: "seeded", endsOn: /^\/settings$/, open: openSettings },
   { name: "help", phone: "seeded", endsOn: /^\/help$/, open: openHelp },
   { name: "page-not-found", phone: "seeded", endsOn: /^\/nope$/, open: openMissingPage },
@@ -104,26 +103,21 @@ async function openAlbumPhotos(page: Page): Promise<void> {
   await firstPhoto(page).waitFor();
 }
 
-async function openSharing(page: Page): Promise<void> {
-  await page.goto("/sharing");
-  await membersLink(page).waitFor();
-}
-
-async function openSharingAlbum(page: Page): Promise<void> {
-  await openSharing(page);
-  await membersLink(page).click();
-  await page.getByRole("button", { name: "More options" }).waitFor();
-}
-
-async function openSharingAlbumMoreOptions(page: Page): Promise<void> {
-  await openSharingAlbum(page);
-  await page.getByRole("button", { name: "More options" }).click();
+async function openAlbumMoreOptions(page: Page): Promise<void> {
+  await openAlbumPhotos(page);
+  await page.getByRole("button", { name: "Album options" }).click();
   await page.getByRole("menuitem").first().waitFor();
 }
 
-async function openJoin(page: Page): Promise<void> {
-  await page.goto("/join");
-  await page.getByRole("button", { name: "Ask to join" }).waitFor();
+async function openAlbumPeople(page: Page): Promise<void> {
+  await openAlbumPhotos(page);
+  await page.getByRole("link", { name: /People/ }).click();
+  await page.getByRole("heading", { name: "In this album" }).waitFor();
+}
+
+async function openSharing(page: Page): Promise<void> {
+  await page.goto("/sharing");
+  await page.getByRole("button", { name: "Paste from clipboard" }).waitFor();
 }
 
 async function openSettings(page: Page): Promise<void> {
@@ -148,8 +142,4 @@ function firstPhoto(page: Page) {
 
 function sampleAlbumLink(page: Page) {
   return page.getByRole("link", { name: /^Sample photos/ });
-}
-
-function membersLink(page: Page) {
-  return page.getByRole("link", { name: "People in Sample photos" });
 }
