@@ -14,6 +14,7 @@ import {
   turnOffTapped,
   turnOnTapped,
 } from "../machines/kid-mode-machine";
+import { requestsActor } from "../machines/requests-machine";
 import { isStoreApp } from "../utils/is-store-app";
 import { forgetKidMode, readKidMode, writeKidModeInPage } from "../utils/kid-mode-choices";
 import { toast } from "../views/toast";
@@ -47,16 +48,17 @@ onOutput(kidModeActor, (output) => {
   if (kidModeNotTurnedOn.is(output)) toast(copy("kid_mode.couldnt_turn_on"));
 });
 
-/** Whether photos or videos are still going into or out of an album. Kid mode would stop them halfway. */
+/** Whether photos, videos or a No to someone are still on their way. Kid mode would stop them halfway. */
 function isStillChanging(): boolean {
   const { batch, heldRemoves, pendingRemove } = galleryActor.snapshot().context;
   const isDeleting = heldRemoves.length > 0 || pendingRemove !== null;
+  const isDeclining = requestsActor.snapshot().context.heldDeclines.length > 0;
   const isCopying = copyPhotosActor.snapshot().path[0] === "copyingPhotos";
   const videos = currentAddVideo()?.actor.snapshot();
   const isAddingVideos =
     videos !== undefined &&
     (videos.path[0] !== "nothingToAdd" || videos.context.reading.length > 0);
-  return [batch?.running, isDeleting, isCopying, isAddingVideos].includes(true);
+  return [batch?.running, isDeleting, isDeclining, isCopying, isAddingVideos].includes(true);
 }
 
 export const kidMode = {

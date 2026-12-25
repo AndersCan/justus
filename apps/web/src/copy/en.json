@@ -2415,7 +2415,7 @@
     "screen": ""
   },
   "kid_mode.still_changing": {
-    "text": "Still adding or deleting. Try again when that's done.",
+    "text": "Your last change isn't done yet. Try again soon.",
     "status": "approved",
     "where": "Settings › Kid mode › toast",
     "who": "Parents who hand their phone to a child",

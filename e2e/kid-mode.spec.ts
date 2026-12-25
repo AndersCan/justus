@@ -56,7 +56,8 @@ test("a child who touches everything changes nothing, and the same switch turns 
   test.setTimeout(90_000);
   await page.goto("/albums");
   const cards = page.locator("[data-album-card]");
-  await expect(cards.first()).toBeVisible();
+  // The count under an album is right once its photos are there.
+  await expect(cards.first().locator("img").first()).toBeVisible();
   const albumsBefore = await cards.allInnerTexts();
   await turnOn(page);
 
@@ -97,8 +98,7 @@ test("a child who touches everything changes nothing, and the same switch turns 
   await holdAndSlide(page);
   await expect(kidModeSwitch(page)).toHaveAttribute("aria-checked", "false");
   await page.goto("/albums");
-  await expect(cards.first()).toBeVisible();
-  expect(await cards.allInnerTexts()).toEqual(albumsBefore);
+  await expect.poll(() => cards.allInnerTexts()).toEqual(albumsBefore);
 });
 
 test("Kid mode outlives a restart, an invite link waits for it, and a keyboard turns it off", async ({
