@@ -11250,6 +11250,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return err(PhotoError.ALBUM_NOT_CHANGED, "The album has moved on");
       }
     }
+    // Cancelled while its drives were opening. Nothing below waits before the album is added, unless it follows a move.
+    const isCancelled = via && !via.replaces && !state.asks.some((a) => a.code === via.invite.code);
+    if (isCancelled) {
+      await forgetDrives(drive, selfDrive, via.selfNs);
+      return err(PhotoError.NOT_PENDING, "The request was cancelled");
+    }
     if (old) {
       const wasMember = old.record.role === "member" || awaitingEnrolment.has(folderId);
       if (wasMember && !enrolled) awaitingEnrolment.set(folderId, Date.now());
@@ -12442,10 +12448,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         deps.onChanged({ cause: "ask", code });
         return ok({ ok: true });
       }
-      // A join in flight would add the album after the cancel: it is refused until the join ends.
-      if (completing.has(code)) {
-        return err(PhotoError.NOT_FOUND, `Request ${code} is still being joined`);
-      }
+      // A join in flight stops before it adds the album: it looks for this ask once more.
       await dropEndedAsk(found);
       return ok({ ok: true });
     },

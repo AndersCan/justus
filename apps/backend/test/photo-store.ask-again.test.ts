@@ -287,10 +287,7 @@ async function acceptedAskThatFailedToJoin(change: Record<string, unknown>) {
 it("an accepted ask whose join failed can be cancelled, and it stays gone after the app reopens", async () => {
   const { code, eveAgain } = await acceptedAskThatFailedToJoin(UNREADABLE);
   expect(savedAskStatuses(eveAgain)).toEqual(["accepted"]);
-  // Refused while the join is still trying.
-  await expect
-    .poll(async () => (await eveAgain.store.cancelAsk(code))[1], { timeout: 15_000 })
-    .toEqual({ ok: true });
+  expect((await eveAgain.store.cancelAsk(code))[1]).toEqual({ ok: true });
   expect((await eveAgain.store.folders()).asks).toEqual([]);
 
   await turnOff(eveAgain);
@@ -301,10 +298,7 @@ it("an accepted ask whose join failed can be cancelled, and it stays gone after 
 
 it("after a cancelled accept that failed to join, an ask through another link opens the album", async () => {
   const { ada, id, code, eveAgain } = await acceptedAskThatFailedToJoin(UNREADABLE);
-  // Refused while the join is still trying.
-  await expect
-    .poll(async () => (await eveAgain.store.cancelAsk(code))[1], { timeout: 15_000 })
-    .toEqual({ ok: true });
+  expect((await eveAgain.store.cancelAsk(code))[1]).toEqual({ ok: true });
   const adaAgain = await turnOn(ada, { devices: true });
   // Only a link that was turned off is followed by one with another code.
   expect((await adaAgain.store.turnOffInvite(id))[0]).toBeNull();
@@ -313,6 +307,34 @@ it("after a cancelled accept that failed to join, an ask through another link op
   await expectInAlbum(eveAgain);
   await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
 }, 40_000);
+
+it("a request cancelled while its album is opening brings no album, and a new link still does", async () => {
+  const { ada, eve, id } = await eveAccepted();
+  const adaAgain = await turnOn(ada, { devices: true });
+  const opening = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  const eveAgain = await turnOn(eve, {
+    devices: true,
+    beforeOwnOpen: async (namespace) => {
+      if (!namespace?.startsWith("ask/")) return;
+      held.resolve();
+      await opening.promise;
+    },
+  });
+  await held.promise;
+  const code = (await eveAgain.store.folders()).asks[0]?.code ?? "";
+  expect((await eveAgain.store.cancelAsk(code))[1]).toEqual({ ok: true });
+  opening.resolve();
+  // Long enough for the join to have added the album.
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  expect(savedAskStatuses(eveAgain)).toEqual([]);
+  expect((await eveAgain.store.folders()).folders).toEqual([]);
+
+  expect((await adaAgain.store.turnOffInvite(id))[0]).toBeNull();
+  await askThroughNewLink(eveAgain, { admin: adaAgain, albumId: id });
+  await expectInAlbum(eveAgain);
+  await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
+}, 60_000);
 
 it("an accepted ask that follows an album move is not cancelled, and stays after the app reopens", async () => {
   const { eve } = await eveAccepted();

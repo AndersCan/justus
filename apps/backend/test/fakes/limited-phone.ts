@@ -44,6 +44,8 @@ export interface Reach {
   isWithoutNotes?: boolean;
   /** The phone cannot sign notes now. */
   isUnsigned?: boolean;
+  /** Runs before this phone's own drive opens, with its namespace. */
+  beforeOwnOpen?: (namespace: string | undefined) => Promise<void>;
   /** Each file waits for this before it is copied to another drive. One that never ends is an app killed meanwhile. */
   beforeCopy?: (path: string) => Promise<void>;
 }
@@ -97,6 +99,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   };
   const openOwn = deps.drives.openOwn.bind(deps.drives);
   deps.drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {
+    await reach.beforeOwnOpen?.(args[0]);
     const drive = await openOwn(...args);
     const copyTo = drive.copyTo.bind(drive);
     drive.copyTo = async (...asked: Parameters<Drive["copyTo"]>) => {
