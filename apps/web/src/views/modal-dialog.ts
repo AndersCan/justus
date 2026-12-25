@@ -1,21 +1,21 @@
-/** Focus `el`; a disabled button cannot take focus, so wait (up to 5 s) for it to be enabled, unless focus has gone elsewhere. */
+/** How long a closed sheet looks after the focus it gave back. */
+const FOCUS_CARE_MS = 5000;
+
+/** Focus `el`. A disabled button cannot take or keep focus, and a reload can disable one for a moment, so for 5 s it gets
+ * focus whenever it is enabled again, unless focus has gone elsewhere. */
 function focusWhenEnabled(el: Element | undefined) {
   if (!(el instanceof HTMLElement) || !el.isConnected) return;
-  if (!(el instanceof HTMLButtonElement) || !el.disabled) {
+  if (!(el instanceof HTMLButtonElement)) {
     el.focus();
     return;
   }
+  if (!el.disabled) el.focus();
   const watch = new MutationObserver(() => {
     if (!el.isConnected || el.disabled) return;
-    stop();
     if (document.activeElement === document.body || document.activeElement === null) el.focus();
   });
-  const timer = setTimeout(() => stop(), 5000);
-  function stop() {
-    watch.disconnect();
-    clearTimeout(timer);
-  }
   watch.observe(el, { attributes: true, attributeFilter: ["disabled"] });
+  setTimeout(() => watch.disconnect(), FOCUS_CARE_MS);
 }
 
 /** A sheet as a native modal dialog. Make one callback per sheet module, never one per render:
