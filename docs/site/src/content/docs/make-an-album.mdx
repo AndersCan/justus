@@ -5,13 +5,14 @@ description: "Someone with photos to share creates an album and opens it."
 
 import Machine from "@mantaq/inspect/astro/Machine.astro";
 
-| What the person sees                                                                     | What they do                          | State                   |
-| ---------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------- |
-| Your albums in Sharing                                                                   | Taps "Create album"                   | `folders.showingAlbums` |
-| "Creating…" on the button                                                                | Waits                                 | `folders.creatingAlbum` |
-| The new album's People page, with its invite link (see [Share photos](../share-photos/)) | Copies the link, or goes to the album | `sync.showingAlbum`     |
+| What the person sees                                                          | What they do                                                               | State                   |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------- |
+| Photos, on Albums                                                             | Taps "New album", names it and taps "Create album"                         | `folders.showingAlbums` |
+| Albums, until the new album is made                                           | Waits                                                                      | `folders.creatingAlbum` |
+| The new album; on a phone the photo picker opens by itself                    | Picks photos, or closes the picker                                         | `sync.showingAlbum`     |
+| The album with its photos and "People" (see [Share photos](../share-photos/)) | Taps "People", then "Invite people" ([Invite someone](../invite-someone/)) | `sync.showingAlbum`     |
 
-"New album" in Photos and "Create album" on the first-run screen open the new album in Photos instead.
+"Create album" on the first-run screen also opens the new album in Photos.
 
 **When it goes wrong.**
 
