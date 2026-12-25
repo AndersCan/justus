@@ -2647,7 +2647,7 @@
   },
   "friend_sheet.joined_as": {
     "text": "Joined this album as {name}",
-    "status": "draft",
+    "status": "approved",
     "where": "Friend sheet › line under the name",
     "who": "Everyone who opens a person whose name is not the one they joined with",
     "screen": ""
