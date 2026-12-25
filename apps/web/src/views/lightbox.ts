@@ -39,6 +39,8 @@ import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
 import { closeDetails, detailsButton, detailsSheet, notHereYet } from "./photo-holders";
 import { viewerBack } from "./viewer-back";
+import { kidModeActor } from "../kid-mode/kid-mode";
+import { isKidModeOn } from "../machines/kid-mode-machine";
 import { pageHold } from "../machines/router-machine";
 
 import { copy, t } from "../copy/copy";
@@ -338,33 +340,13 @@ interface LightboxBodyOptions {
   /** The grid the photo was opened from. */
   sequence: readonly Photo[];
   isHidden: boolean;
+  isKidMode: boolean;
   now: number;
 }
 
-function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
-  const { people, sequence, isHidden, now } = options;
-  const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
-  const info = html`
-    <div class="flex items-center justify-between gap-3">
-      <div class="min-w-0">
-        <div class="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-          <span
-            class=${
-              adderFill === undefined
-                ? "inline-block h-2.5 w-2.5 rounded-full border border-muted bg-surface"
-                : "inline-block h-2.5 w-2.5 rounded-full"
-            }
-            style=${adderFill === undefined ? nothing : `background:${adderFill};`}
-          ></span>
-          <span class="truncate">${photo.member.name}</span>
-          <span>·</span>
-          <span title="${formatFullDate(photo.addedAt)}"
-            >${t("lightbox.added", { when: formatRelative(photo.addedAt) })}</span
-          >
-        </div>
-        ${notHereYet(photo, now)}
-      </div>
-      <div class="flex shrink-0 items-center gap-1">
+/** What a person can do with the open photo: its details, and copy, report or delete behind the dots. */
+function viewerActions(photo: Photo) {
+  return html`<div class="flex shrink-0 items-center gap-1">
       ${detailsButton()}
       ${watch(foldersActor, (f) => {
         const removable = canRemove(photo, roleFor(photo, f.context.folders));
@@ -440,7 +422,34 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
             })
           : nothing;
       })}
+      </div>`;
+}
+
+function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
+  const { people, sequence, isHidden, isKidMode, now } = options;
+  const actions = isKidMode ? nothing : viewerActions(photo);
+  const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
+  const info = html`
+    <div class="flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+          <span
+            class=${
+              adderFill === undefined
+                ? "inline-block h-2.5 w-2.5 rounded-full border border-muted bg-surface"
+                : "inline-block h-2.5 w-2.5 rounded-full"
+            }
+            style=${adderFill === undefined ? nothing : `background:${adderFill};`}
+          ></span>
+          <span class="truncate">${photo.member.name}</span>
+          <span>·</span>
+          <span title="${formatFullDate(photo.addedAt)}"
+            >${t("lightbox.added", { when: formatRelative(photo.addedAt) })}</span
+          >
+        </div>
+        ${notHereYet(photo, now)}
       </div>
+      ${actions}
     </div>
   `;
   const player = isVideoPhoto(photo)
@@ -534,19 +543,26 @@ export function lightboxView() {
     const photo = s.context.photo;
     if (!photo) return null;
     return watch(syncActor, (sync) =>
-      watch(presenceClockActor, (pc) => {
-        const people = peopleIn(sync.context.status, photo.folderId, pc.context);
-        const body = lightboxBody(photo, {
-          people,
-          sequence: openSequence(),
-          isHidden: s.path[0] === "showingPhotoAlone",
-          now: pc.context.now,
-        });
-        const sheet = when(s.path[0] === "showingDetails", () =>
-          detailsSheetFor({ photo, now: pc.context.now, status: sync.context.status ?? undefined }),
-        );
-        return html`${body}${sheet}`;
-      }),
+      watch(kidModeActor, (kid) =>
+        watch(presenceClockActor, (pc) => {
+          const people = peopleIn(sync.context.status, photo.folderId, pc.context);
+          const body = lightboxBody(photo, {
+            people,
+            sequence: openSequence(),
+            isHidden: s.path[0] === "showingPhotoAlone",
+            isKidMode: isKidModeOn(kid),
+            now: pc.context.now,
+          });
+          const sheet = when(s.path[0] === "showingDetails", () =>
+            detailsSheetFor({
+              photo,
+              now: pc.context.now,
+              status: sync.context.status ?? undefined,
+            }),
+          );
+          return html`${body}${sheet}`;
+        }),
+      ),
     );
   });
 }

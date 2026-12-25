@@ -6,6 +6,7 @@ import { syncActor } from "../machines/sync-machine";
 import type { PickOptions } from "../add-video/create-add-video";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { imageFiles, planAdd, videoFiles } from "../utils/add-photos";
+import { isRefusingChanges } from "../kid-mode/refusing";
 import { ownerShown } from "../utils/invite-link";
 import { knownAdminName } from "./invite";
 import { copy, t } from "../copy/copy";
@@ -33,6 +34,7 @@ const foldersNow = () => foldersActor.snapshot().context.folders;
 
 /** The album, if photos can go into it; otherwise tells the user why not. */
 export function addableAlbum(folderId: string): string | null {
+  if (isRefusingChanges()) return null;
   const plan = planAdd(folderId, foldersNow(), syncActor.snapshot().context.status);
   if (plan.kind === "unknown") {
     toast(copy("gallery.getting_your_access"));
@@ -74,6 +76,7 @@ export function refuseOtherFiles(files: Parameters<typeof videoFiles>[0]): void 
 }
 
 async function readAndAdd(request: PickOptions) {
+  if (isRefusingChanges()) return "nothingPicked";
   const outcome = await currentAddVideo()?.pick(request);
   if (outcome === "pickFailed") {
     toast(copy("video_add.could_not_open"));
