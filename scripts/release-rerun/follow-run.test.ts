@@ -88,3 +88,35 @@ test("it asks once per attempt, waits for the re-run to end, and stops when it p
     "attempt 2: the run passed",
   ]);
 });
+
+test("a call GitHub does not answer only means looking again later", async () => {
+  const passed: Run = { status: "completed", conclusion: "success", attempt: 2 };
+  const job: Job = { id: "2", name: "ios / testflight", conclusion: "cancelled" };
+  const calls: string[] = [];
+  /** Fails the first time it is asked for each name. */
+  function answer<T>(name: string, value: T): T {
+    const isFirst = !calls.includes(name);
+    calls.push(name);
+    if (isFirst) throw new Error("HTTP 502");
+    return value;
+  }
+  const verdict = await followRun({
+    readRun: () => (calls.filter((call) => call === "rerun").length > 1 ? passed : failedRun),
+    readJobs: () => answer("jobs", [job]),
+    readMessages: () => answer("messages", [noRunner]),
+    rerunFailedJobs: () => answer("rerun", undefined),
+    wait: () => {
+      calls.push("wait");
+      return Promise.resolve();
+    },
+    log: () => {},
+  });
+  expect(verdict.reason).toBe("the run passed");
+  expect(calls).toEqual([
+    ...["jobs", "wait"],
+    ...["jobs", "messages", "wait"],
+    ...["jobs", "messages", "rerun", "wait"],
+    ...["jobs", "messages", "rerun"],
+    ...["jobs", "messages"],
+  ]);
+});
