@@ -934,7 +934,7 @@ function albumBody(
     reportsLoadedFor = id;
     flags.load(id);
   }
-  const back = backToAlbum(id, { name: showingThisAlbum ? status?.folder.name : undefined });
+  const back = backToAlbum(id);
   if (!status || status.folder.id !== id) {
     return html`<div class="max-w-2xl space-y-4">
       ${back}

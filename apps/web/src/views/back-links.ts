@@ -29,19 +29,12 @@ export function allAlbumsLink() {
   return backLink("/albums", { text: t("gallery.all_albums") });
 }
 
-interface BackToAlbumOptions {
-  /** The album's name; undefined while this phone is not reading that album. */
-  name: string | undefined;
-}
-
-/** From an album's People back to its photos. An archived album has no photos page, so from there it is the albums. */
-export function backToAlbum(id: string, options: BackToAlbumOptions) {
-  const { name } = options;
+/** From an album's People back to its photos. An album without a photos page, such as an archived one, leads to the albums. */
+export function backToAlbum(id: string) {
   function link(snapshot: Parameters<typeof foldersViewModel>[0]) {
-    const isArchived = foldersViewModel(snapshot).archived.some((album) => album.id === id);
-    const hasPage = name !== undefined && !isArchived;
-    if (!hasPage) return allAlbumsLink();
-    return backLink(`/albums/${id}`, { text: t("album.back_to_album", { album: name }) });
+    const album = foldersViewModel(snapshot).folders.find((folder) => folder.id === id);
+    if (album === undefined) return allAlbumsLink();
+    return backLink(`/albums/${id}`, { text: t("album.back_to_album", { album: album.name }) });
   }
   return html`${watch(foldersActor, link)}`;
 }

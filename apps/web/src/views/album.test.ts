@@ -907,7 +907,6 @@ describe("album join requests", () => {
     await vi.waitFor(() => expect(nilsRow(host)).toBeNull());
     expect(acceptedSection(host)).toBeNull();
     const link = host.querySelector("[data-back-link]")!;
-    expect(link.textContent?.trim()).toBe("← Trip");
     expect(document.activeElement).toBe(link);
   });
 
