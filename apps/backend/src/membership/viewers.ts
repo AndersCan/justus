@@ -29,6 +29,8 @@ export async function seatViewer(
     color: number;
     /** Keeps the time they were first let in, when they are only moving. */
     addedAt?: number;
+    /** Keeps the name they joined with, when they are only moving: their new request carries the name they have now. */
+    joinedAs?: string;
   },
 ): Promise<ViewerResult<{ viewers: ViewersFile; viewer: ViewersFile["viewers"][string] }>> {
   const {
@@ -39,11 +41,13 @@ export async function seatViewer(
     savedName = "New member",
     color,
     addedAt,
+    joinedAs,
   } = options;
   if (registry.members[requesterKey] || viewers.viewers[requesterKey]) {
     return [{ kind: "already-enrolled", message: "Member already enrolled" }, null];
   }
-  const name = requests.find((r) => r.requesterKey === requesterKey)?.requesterName ?? savedName;
+  const asked = requests.find((r) => r.requesterKey === requesterKey);
+  const name = joinedAs ?? asked?.requesterName ?? savedName;
   const next: ViewersFile = {
     ...viewers,
     viewers: {

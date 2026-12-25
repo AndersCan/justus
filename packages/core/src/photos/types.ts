@@ -117,6 +117,9 @@ export type SyncMember = {
   color?: number;
   /** On the Admin's row of an album handed on: the name of the Admin before them. Unset otherwise. */
   handedBy?: string;
+  /** The name this person joined the album with; `name` is what they call themselves now. Unset for
+   * this phone and for the Admin, who never joined. */
+  joinedAs?: string;
   /** Ids of photos the Admin deleted that the person's phone still says it holds or previewed, sorted.
    * Unset when there are none, or when this phone cannot tell (their record is silent). Never set on this phone. */
   stillToDrop?: string[];

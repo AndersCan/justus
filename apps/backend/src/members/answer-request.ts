@@ -51,11 +51,11 @@ export interface AnswerPorts {
   rememberDeclinedAsk(asked: FoundJoinRequest): void;
   /** For the rest of this session a request from `requesterKey` is not listed. */
   denyForSession(requesterKey: string): void;
-  /** The colour and first-joined time for a new seat; a person moving from an earlier album key keeps theirs. */
+  /** The colour, first-joined time and the name they joined with for a new seat; a person moving from an earlier album key keeps theirs. */
   seatFor(
     identity: string | undefined,
     options: SeatForOptions,
-  ): { color: number; addedAt?: number };
+  ): { color: number; addedAt?: number; joinedAs?: string };
   /** Opens and watches a new Collaborator's drive; resolves to it, or undefined when it did not open. */
   loadMemberDrive(
     requesterKey: string,
@@ -130,7 +130,7 @@ export async function acceptAsViewer(
     answer: "accepted",
     seat: seatOf(options, { role: "reader" }),
   });
-  const { color, addedAt } = ports.seatFor(identity, { registry });
+  const { color, addedAt, joinedAs } = ports.seatFor(identity, { registry });
   const [seatError, seated] = await seatViewer(ports.folderDrive, {
     viewers: { version: 1, viewers: ports.viewers() },
     registry,
@@ -139,6 +139,7 @@ export async function acceptAsViewer(
     savedName,
     color,
     addedAt,
+    joinedAs,
   });
   if (seatError) {
     undo();
@@ -169,7 +170,7 @@ export async function acceptAsCollaborator(
       seat: seatOf(options, { role: "member" }),
     });
   }
-  const { color, addedAt } = ports.seatFor(identity, { registry });
+  const { color, addedAt, joinedAs } = ports.seatFor(identity, { registry });
   const [joinError, joined] = await acceptJoinRequest(ports.folderDrive, {
     registry,
     requesterKey,
@@ -177,6 +178,7 @@ export async function acceptAsCollaborator(
     savedName,
     color,
     addedAt,
+    joinedAs,
   });
   if (joinError) {
     undo?.();

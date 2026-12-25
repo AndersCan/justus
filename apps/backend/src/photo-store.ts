@@ -3784,6 +3784,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             moving?.color,
           ),
           addedAt: moving?.addedAt,
+          joinedAs: moving?.name,
         };
       },
       loadMemberDrive: async (key, options: LoadMemberDriveOptions) => {
@@ -6614,6 +6615,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     self: boolean;
     viewer: boolean;
     color?: number;
+    /** The name the album's list has: the one they joined with. Unset for this phone and the Admin. */
+    joinedAs?: string;
   };
 
   /** The people an invite to `recipient` names, from the album's lists on the
@@ -6643,7 +6646,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       color: number | undefined,
     ): AlbumPerson => ({
       key,
-      name,
+      name: nameOf(rt, key) ?? name,
+      joinedAs: name,
       admin: false,
       self: false,
       viewer,
@@ -6669,23 +6673,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             {
               ...person(adminKey, await readDeviceName(rt.folderDrive), false, ADMIN_COLOR),
               admin: true,
+              joinedAs: undefined,
             },
           ]
         : []),
       ...Object.values(registry.members)
         .filter((m) => m.key !== selfKey && m.key !== adminKey)
-        .map((m) => person(m.key, nameOf(rt, m.key) ?? m.name, false, m.color)),
+        .map((m) => person(m.key, m.name, false, m.color)),
       ...Object.values(rt.viewers)
         .filter((v) => v.key !== selfKey && v.key !== adminKey && !registry.members[v.key])
         .sort((a, b) => a.addedAt - b.addedAt)
-        .map((v) => person(v.key, nameOf(rt, v.key) ?? v.name, true, v.color)),
+        .map((v) => person(v.key, v.name, true, v.color)),
       ...(isAdmin
         ? [
             ...Object.values(rt.record.moving ?? {}),
             ...Object.values(rt.record.movingUnknown ?? {}),
           ]
             .filter((m, i, all) => all.findIndex((o) => o.key === m.key) === i)
-            .map((m) => person(m.key, nameOf(rt, m.key) ?? m.name, m.role === "reader", m.color))
+            .map((m) => person(m.key, m.name, m.role === "reader", m.color))
         : []),
     ];
   }
@@ -7215,6 +7220,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               ...memberPresence(presence, person.key),
               ...(person.viewer ? { viewer: true as const } : {}),
               ...askFieldsOf(rt, person.key),
+              ...(person.joinedAs === undefined ? {} : { joinedAs: person.joinedAs }),
               ...(person.color === undefined ? {} : { color: person.color }),
               ...(person.admin && handedBy !== undefined ? { handedBy } : {}),
             },
@@ -10119,7 +10125,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const identity = presence.identities.get(m.key);
       const entry: MovingEntry = {
         role: "member",
-        name: nameOf(rt, m.key) ?? m.name,
+        name: m.name,
         key: m.key,
         color: m.color,
         addedAt: m.addedAt,
@@ -10131,7 +10137,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const identity = presence.identities.get(v.key);
       const entry: MovingEntry = {
         role: "reader",
-        name: nameOf(rt, v.key) ?? v.name,
+        name: v.name,
         key: v.key,
         color: v.color,
         addedAt: v.addedAt,

@@ -10,6 +10,8 @@ export type Person = {
   name: string;
   /** The name they publish themselves. */
   ownName: string;
+  /** The name they joined this album with. Unset for you and the Admin. */
+  joinedAs?: string;
   /** Their identity key, the same in every album. Unset for older apps. */
   identity?: string;
   /** Saved on this device as a friend. */
@@ -185,6 +187,7 @@ export function buildPeople(
         name: you ? ownName : shownName(m, friends),
         ownName,
         identity: m.identity,
+        ...(m.joinedAs !== undefined && { joinedAs: m.joinedAs }),
         friend,
         ...(clash !== undefined && { clash }),
         tappable: !you && m.identity !== undefined,

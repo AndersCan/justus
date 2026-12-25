@@ -128,3 +128,23 @@ it("keeps the new name after a restart with nobody else on", async () => {
   await again.ready();
   await expect.poll(() => peopleOn(again), WAIT).toEqual(["Maya", "Nils B", "Vera"]);
 }, 30_000);
+
+/** The name each person joined with, by the name shown now. */
+async function joinedNames(store: PhotoStore) {
+  const { members } = await store.status();
+  return Object.fromEntries(members.map((member) => [member.name, member.joinedAs]));
+}
+
+it("tells the name each person joined with, next to the one they use now", async () => {
+  const { maya, nils, vera } = await album();
+  await nils.store.setName("Nils B");
+  await vera.store.setName("Vera B");
+  await maya.store.setName("Maya B");
+  await expect
+    .poll(() => joinedNames(maya.store), WAIT)
+    .toEqual({ "Maya B": undefined, "Nils B": "Nils", "Vera B": "Vera" });
+  // The Admin made the album, so there is no name she joined with.
+  await expect
+    .poll(() => joinedNames(nils.store), WAIT)
+    .toEqual({ "Nils B": undefined, "Maya B": undefined, "Vera B": "Vera" });
+}, 30_000);

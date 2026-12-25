@@ -340,7 +340,7 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
   function openPerson(event: Event) {
     if (identity === undefined || !(event.currentTarget instanceof HTMLElement)) return;
     rememberFocus(event.currentTarget);
-    friends.open({ identity, ownName: p.ownName });
+    friends.open({ identity, ownName: p.ownName, joinedAs: p.joinedAs });
   }
   const line = tappable
     ? html`<button

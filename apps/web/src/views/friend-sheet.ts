@@ -275,6 +275,14 @@ function wordsText(name: string, options: WordsTextOptions) {
     <p class="mt-1 break-words text-lg font-semibold text-fg" data-own-words>${words.yours}</p>`;
 }
 
+/** The name this person joined the album with, when the sheet's title is another one. */
+function joinedAsLine(title: string, joinedAs: string | undefined) {
+  if (!joinedAs || joinedAs === title) return nothing;
+  return html`<p class="mt-1 text-sm text-muted [overflow-wrap:anywhere]" data-joined-as>
+    ${t("friend_sheet.joined_as", { name: joinedAs })}
+  </p>`;
+}
+
 /** What the album on screen adds to the sheet of one of its people. */
 export interface AlbumPart {
   color?: number;
@@ -397,6 +405,7 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
           <div class="min-w-0 flex-1">
             <h3 class="break-words text-base font-semibold text-fg">${title}</h3>
             ${albumPart?.role}
+            ${sheet.state === "showingMember" ? joinedAsLine(title, target.joinedAs) : nothing}
           </div>
         </div>
         ${body}

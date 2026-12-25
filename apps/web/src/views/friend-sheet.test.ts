@@ -34,17 +34,39 @@ beforeEach(() => {
 const BEN = "b".repeat(64);
 const CAL = "c".repeat(64);
 
-async function open(identity: string, ownName = "Someone") {
+async function open(identity: string, ownName = "Someone", joinedAs?: string) {
   hoisted.list.mockResolvedValue([null, { friends: [{ identity: BEN, name: "Ben B" }] }]);
   vi.resetModules();
   const { friendSheetView } = await import("./friend-sheet");
   const { friendsActor, friends } = await import("../machines/friends-machine");
   await friendsActor.settled();
-  friends.open({ identity, ownName });
+  friends.open({ identity, ownName, joinedAs });
   const host = document.createElement("div");
   render(friendSheetView(), host);
   return { host, friendsActor };
 }
+
+describe("friend sheet join name", () => {
+  function joinedAsOf(host: HTMLElement) {
+    return host.querySelector("[data-joined-as]")?.textContent?.trim();
+  }
+
+  test("somebody with a new name also shows the name they joined with", async () => {
+    const { host } = await open(CAL, "Cal B", "Cal");
+    expect(host.querySelector("h3")?.textContent).toBe("Cal B");
+    expect(joinedAsOf(host)).toBe("Joined this album as Cal");
+  });
+
+  test("a friend saved under another name shows the name they joined with", async () => {
+    const { host } = await open(BEN, "Benjamin", "Benjamin");
+    expect(joinedAsOf(host)).toBe("Joined this album as Benjamin");
+  });
+
+  test("no line when the name is the same, or when the sheet was not opened from an album", async () => {
+    expect(joinedAsOf((await open(CAL, "Cal", "Cal")).host)).toBeUndefined();
+    expect(joinedAsOf((await open(CAL, "Cal")).host)).toBeUndefined();
+  });
+});
 
 describe("friend sheet Rename", () => {
   test("a saved friend gets Rename as the primary button, and no Add", async () => {
