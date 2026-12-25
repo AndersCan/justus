@@ -8206,8 +8206,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return crypto.randomBytes(32).toString("hex");
   }
 
+  /** Accepted asks whose album this phone can never open, by ask code. In memory only: a restart tries the join again. */
+  const unopenableAsks = new Set<string>();
+
+  /** Marks an accepted ask as one this phone cannot open; the web app learns it from one push. */
+  function markUnopenable(code: string, { reason }: { reason: "plain" | "ownDrive" }) {
+    if (unopenableAsks.has(code)) return;
+    unopenableAsks.add(code);
+    log("ask.cannotOpen", { code: short(code), reason });
+    deps.onChanged({ cause: "ask", code });
+  }
+
   function askSummary(a: AskRecord): AskSummary {
     const status = a.status === "declined" || a.status === "linkOff" ? a.status : "waiting";
+    const accepted = unopenableAsks.has(a.code) ? "cannotOpen" : "gettingAlbum";
     return {
       code: a.code,
       owner: a.owner,
@@ -8215,6 +8227,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ownerName: a.names?.owner ?? "",
       askedAt: a.askedAt,
       status,
+      ...(a.status === "accepted" ? { accepted } : {}),
       ...(status === "linkOff" && a.why ? { why: a.why } : {}),
       ...(a.linkEnd === undefined ? {} : { linkEnd: a.linkEnd }),
       ...(a.closed ? { closed: true } : {}),
@@ -8815,7 +8828,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (arrival.adminDrive) ask.adminDrive = arrival.adminDrive;
     if (arrival.keyring) ask.keyring = arrival.keyring;
     if (arrival.note) ask.note = arrival.note;
+    unopenableAsks.delete(ask.code);
     saveState();
+    deps.onChanged({ cause: "ask", code: ask.code });
     await completeAccepted(ask);
   }
 
@@ -9130,6 +9145,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function dropEndedAsk(ask: AskRecord): Promise<void> {
     const { code } = ask;
     state.asks = state.asks.filter((other) => other.code !== code);
+    unopenableAsks.delete(code);
     saveState();
     leaveTopic(hex(inviteTopic(code, crypto)));
     await pruneJoinRequests();
@@ -9155,7 +9171,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const replacedEncrypted = Boolean(replaced?.albumKeys?.length);
       const movesToPlain = !ask.keyring && replacedEncrypted && replaced?.shareKey !== ask.shareKey;
       if (movesToPlain) {
+        // Permanent: an accepted ask gets its keyring only once, from the Admin's arrival, so no retry brings one.
         log("albumKey.missing", { code: short(ask.code), reason: "plain" });
+        markUnopenable(ask.code, { reason: "plain" });
         return;
       }
       // A list that has not reached the move yet names only the keys the replaced album already uses: wait for the new one.
@@ -9195,6 +9213,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       state.offers = state.offers.filter((o) => !(o.code === ask.code && o.owner === ask.owner));
       saveState();
       if (state.offers.length !== heldBefore) deps.onChanged({ cause: "offer" });
+      for (const other of done) unopenableAsks.delete(other.code);
       giveNotesToConnected();
       await pruneJoinRequests();
       const album = state.folders.find((f) => f.shareKey === ask.shareKey);
@@ -11177,7 +11196,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     // The drive this device will add photos to in this album, and the key the
     // Admin enrolls (#195).
-    const selfDrive = await openSelfDrive(key, { selfNs: via?.selfNs, albumKey });
+    const selfDrive = await openSelfDrive(key, { selfNs: via?.selfNs, albumKey }).catch(
+      (thrown: unknown) => {
+        // What this drive holds was written with another key, or with none: every retry opens the same drive.
+        const isOtherKey =
+          thrown instanceof Error && Reflect.get(thrown, "code") === "DECODING_ERROR";
+        if (via && isOtherKey) markUnopenable(via.invite.code, { reason: "ownDrive" });
+        throw thrown;
+      },
+    );
     // A note from an earlier membership must not drop this one.
     await clearLeftNote(selfDrive, { log });
     for (const waiting of state.gone.filter(
