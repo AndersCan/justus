@@ -1,5 +1,6 @@
 import { Actor, event, state, machine } from "@mantaq/core";
 import { albumSwap } from "../views/album-transition";
+import { tabSlide } from "../views/tab-slide";
 import { createPageHold } from "./page-hold";
 
 /**
@@ -109,9 +110,9 @@ function sync(): void {
   }
   shownHref = location.href;
   const to = parsePath(location.pathname);
-  albumSwap(currentPage(), to, () =>
-    routerActor.send(navigated.create({ page: parsePath(location.pathname) })),
-  );
+  const from = currentPage();
+  const show = () => routerActor.send(navigated.create({ page: parsePath(location.pathname) }));
+  if (!tabSlide(from, to, show)) albumSwap(from, to, show);
 }
 
 /** Held while an open photo or video is stepping its own entry out of history. */

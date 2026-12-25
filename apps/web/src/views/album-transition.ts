@@ -14,7 +14,7 @@ function cardOf(id: string): HTMLElement | undefined {
   );
 }
 
-function reducedMotion(): boolean {
+export function reducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 
