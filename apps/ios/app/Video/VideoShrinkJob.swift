@@ -6,6 +6,9 @@ import AVFoundation
 /// queue. A loop waits only on its own input and looks at the writer's status
 /// while it waits, so a writer that fails, a stop, or the other track's end
 /// always lets it out.
+///
+/// The reader is only cancelled once both loops are out: doing it while one of them reads
+/// can crash the app. Apple forbids the two calls at the same time.
 final class VideoShrinkJob {
   struct Request {
     enum Mode: String { case encode, remux }
@@ -55,7 +58,6 @@ final class VideoShrinkJob {
   private let lock = NSLock()
   private var stopped: VideoFailure.Code?
   private var wentToBackground = false
-  private var reader: AVAssetReader?
   /// The writer once it only has to finish: before that, it must not be cancelled from outside.
   private var finishing: AVAssetWriter?
   private var waiting: CheckedContinuation<Result<Output, VideoFailure>, Never>?
@@ -86,11 +88,7 @@ final class VideoShrinkJob {
 
   /// Ends the job with `reason`. The first reason wins; safe to call at any time.
   func stop(_ reason: VideoFailure.Code) {
-    let reader = lock.withLock {
-      stopped = stopped ?? reason
-      return self.reader
-    }
-    reader?.cancelReading()
+    lock.withLock { stopped = stopped ?? reason }
   }
 
   /// The system takes the encoder and the GPU from an app in the background,
@@ -164,6 +162,9 @@ final class VideoShrinkJob {
     if let problem { throw problem }
   }
 
+  /// Read it with `lock` held.
+  private var mustEnd: Bool { stopped != nil || problem != nil }
+
   // MARK: - Standing still
 
   private static let stalled = VideoFailure(.failed, "stalled")
@@ -175,9 +176,7 @@ final class VideoShrinkJob {
     while true {
       try? await Task.sleep(nanoseconds: Self.lookEveryNanoseconds)
       guard !Task.isCancelled else { return false }
-      let (samples, isEnding) = lock.withLock {
-        (samplesWritten, stopped != nil || problem != nil)
-      }
+      let (samples, isEnding) = lock.withLock { (samplesWritten, mustEnd) }
       // The samples stop once all are handed over; then only the files still grow.
       let done = samples + Self.bytes(in: folder) + Self.bytes(in: scratch)
       let isStill = isEnding ? ending.isStalled(at: done) : stall.isStalled(at: done)
@@ -186,15 +185,12 @@ final class VideoShrinkJob {
   }
 
   private func giveUp() {
-    let (reader, finishing) = lock.withLock {
+    let finishing = lock.withLock {
       problem = problem ?? Self.stalled
-      return (self.reader, self.finishing)
+      return self.finishing
     }
-    // Either call may wait for the work that hangs.
-    DispatchQueue.global().async {
-      reader?.cancelReading()
-      finishing?.cancelWriting()
-    }
+    // The call may wait for the work that hangs.
+    DispatchQueue.global().async { finishing?.cancelWriting() }
   }
 
   private static func bytes(in folder: URL) -> Int64 {
@@ -435,12 +431,6 @@ final class VideoShrinkJob {
       writer.cancelWriting()
       throw VideoFailure.from(error, fallback: .unsupportedSource)
     }
-    let stoppedEarly = lock.withLock {
-      self.reader = reader
-      return stopped != nil
-    }
-    // A stop that came before `reader` was set could not reach it.
-    if stoppedEarly { reader.cancelReading() }
     writer.startSession(atSourceTime: .zero)
 
     var progress = PercentSteps()
@@ -456,7 +446,6 @@ final class VideoShrinkJob {
     async let sounds = pump(plan.audio, reader: reader, writer: writer) { _ in true }
     let (pictureCount, soundCount) = await (pictures, sounds)
 
-    lock.withLock { self.reader = nil }
     do {
       try checkStopped()
       if writer.status == .failed {
@@ -495,11 +484,11 @@ final class VideoShrinkJob {
       DispatchQueue(label: "justus.video.track", qos: .userInitiated).async {
         var written = 0
         var more = true
-        while more, writer.status == .writing {
+        while more, writer.status == .writing, !self.lock.withLock({ self.mustEnd }) {
           guard track.input.isReadyForMoreMediaData else {
-            // Polled rather than called back: a writer that fails, or a reader
-            // that is stopped, may never call back.
-            if reader.status == .cancelled || reader.status == .failed { break }
+            // Polled rather than called back: a writer or a reader that fails
+            // may never call back.
+            if reader.status == .failed { break }
             Thread.sleep(forTimeInterval: 0.002)
             continue
           }
@@ -511,7 +500,7 @@ final class VideoShrinkJob {
               guard try keeps(sample) else { return true }
               guard track.input.append(try track.finish(sample)) else { return false }
             } catch {
-              self.fail(VideoFailure.from(error, fallback: .failed), reader)
+              self.fail(VideoFailure.from(error, fallback: .failed))
               return false
             }
             written += 1
@@ -526,8 +515,7 @@ final class VideoShrinkJob {
     }
   }
 
-  private func fail(_ failure: VideoFailure, _ reader: AVAssetReader) {
+  private func fail(_ failure: VideoFailure) {
     lock.withLock { problem = problem ?? failure }
-    reader.cancelReading()
   }
 }

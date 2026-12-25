@@ -310,6 +310,25 @@ final class VideoShrinkTests: XCTestCase {
     }
   }
 
+  /// A cancel that met a read of the sound could crash the app, though not every time.
+  func testCancelAtManyMoments() async throws {
+    let clip = try await VideoClips.make(ClipSpec(seconds: 4), in: dir)
+    for turn in 0..<40 {
+      let stopper = Stopper()
+      let run = try prepare(clip, VideoShrinkTests.defaultRequest) { _ in
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(turn * 4)) {
+          stopper.fire(.cancelled)
+        }
+      }
+      stopper.job = run.job
+      guard case .failure(let failure) = await run.job.run() else {
+        XCTFail("cancel \(turn) came too late")
+        return
+      }
+      XCTAssertEqual(failure.code, .cancelled)
+    }
+  }
+
   func testStopBeforeRunIsCancelled() async throws {
     let clip = try await VideoClips.make(ClipSpec(seconds: 2), in: dir)
     let run = try prepare(clip, VideoShrinkTests.defaultRequest)
