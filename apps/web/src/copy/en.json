@@ -1281,10 +1281,10 @@
     "screen": ""
   },
   "album.more_options": {
-    "text": "More options",
+    "text": "Album options",
     "status": "approved",
-    "where": "Album › People › screen reader label",
-    "who": "Album members, whenever they open an album's people",
+    "where": "Album › menu button › screen reader label",
+    "who": "Everyone, on every album",
     "screen": ""
   },
   "album.they": {

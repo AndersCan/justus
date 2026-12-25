@@ -2302,7 +2302,7 @@ describe("album menu items", () => {
     syncActor.send(statusSeen.create({ status }));
     const host = document.createElement("div");
     render(shownMenu(), host);
-    expect(host.querySelector("[aria-label='More options']")?.className).toBe("ui-icon-btn");
+    expect(host.querySelector("[aria-label='Album options']")?.className).toBe("ui-icon-btn");
     const items = [...host.querySelectorAll("wa-dropdown-item")];
     expect(items.map(itemLabel)).toEqual([
       "Copy your photos to another album",

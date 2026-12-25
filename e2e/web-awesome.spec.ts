@@ -64,7 +64,7 @@ test("no request leaves the device", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("figure img").first()).toBeAttached({ timeout: 20_000 });
   await page.locator("figure").first().click();
-  await page.getByRole("button", { name: copyText("album.more_options") }).click();
+  await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
   await page.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
   await expect(page.locator("dialog[open]")).toBeVisible({ timeout: 5_000 });
   await page.getByRole("button", { name: copyText("confirm.keep") }).click();
