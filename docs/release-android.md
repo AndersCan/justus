@@ -25,7 +25,8 @@ One run uploads Android and iOS from the same version, then promotes both.
 The run does this, in order:
 
 - `preflight` checks the ref and the version.
-- `android` and `ios` upload to Play internal and TestFlight.
+- `mac` runs every test that needs a Mac: the iOS app, the macOS app, and Chrome on macOS. Pull requests and `main` do not run these.
+- `android` and `ios` upload to Play internal and TestFlight, only if `mac` passed.
 - `ios-production` submits to App Review, only if both uploads succeeded.
 - `android-production` promotes on Play, only once Apple has accepted the submission.
 - `tag` creates `v<version>` on that commit once both uploads succeeded.
@@ -47,6 +48,7 @@ or preflight refuses.
 
 Recovery:
 
+- A `mac` job cancelled after about 15 minutes with no steps found no free Mac. Re-run the failed jobs; nothing was uploaded.
 - Re-run the failed jobs from the same run. `tag` accepts an existing tag only on the same commit.
 - If one store's production step fails, run `promote-android` (version code from the `android` job) or `submit-ios` (build number from the `ios` job) by itself.
 
