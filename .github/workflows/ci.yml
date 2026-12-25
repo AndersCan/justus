@@ -208,20 +208,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/base" "$merge_base"
           # bumpy status exits 1 when there are no bump files but still prints the JSON; invalid JSON fails below.
           ./node_modules/.bin/bumpy status --json --cwd "$RUNNER_TEMP/base" > "$RUNNER_TEMP/plan.json" || true
-          node -e '
-            const fs = require("node:fs");
-            const plan = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-            let bad = false;
-            for (const r of plan.releases) {
-              const pr = require("node:child_process").execFileSync("git", ["show", `${process.env.HEAD_SHA}:${r.dir}/package.json`], { encoding: "utf8" });
-              const pkg = JSON.parse(pr);
-              if (pkg.version !== r.newVersion) {
-                console.error(`${r.name}: PR has ${pkg.version}, bumpy version gives ${r.newVersion}`);
-                bad = true;
-              }
-            }
-            process.exit(bad ? 1 : 0);
-          ' "$RUNNER_TEMP/plan.json"
+          node scripts/check-version-plan.ts "$RUNNER_TEMP/plan.json" "$merge_base" "$HEAD_SHA"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
