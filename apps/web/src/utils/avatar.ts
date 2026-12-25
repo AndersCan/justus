@@ -1,11 +1,12 @@
 /** Up to two uppercase initials from a display name ("?" when empty). */
 export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
+  // Capitals first: "ß" becomes two letters, which must not make three.
+  const words = name.trim().toUpperCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
   const chars = (w: string) => Array.from(w);
   const letters =
     words.length === 1 ? chars(words[0]).slice(0, 2) : words.slice(0, 2).map((w) => chars(w)[0]);
-  return letters.join("").toUpperCase();
+  return letters.join("");
 }
 
 /** A stable hue (0–359) derived from the name, so a member keeps one colour. */
