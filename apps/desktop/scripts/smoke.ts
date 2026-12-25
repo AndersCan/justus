@@ -2,11 +2,11 @@
 /**
  * Smoke test for the built desktop app (macOS .app or Linux tarball dir) (`npm run build` in apps/desktop first).
  *
- * Launches TWO host instances side by side with separate storage dirs and
- * asserts, for each:
+ * Launches TWO host instances at the same moment with separate storage dirs
+ * and asserts, for each:
  *   - the backend hands off over its pipe and serves the web app, on its own
- *     port (the first on the fixed port 29417, the second on a fallback
- *     because that port is taken),
+ *     port (one on the fixed port 29417, the other on a fallback, although both
+ *     may have seen that port as free),
  *   - the real webview connects and redeems the one-time bootstrap nonce
  *     (replaying it then answers 409, ADR 0003),
  *   - the storage dir is user-only and holds no `handoff.json` (the session
@@ -207,22 +207,23 @@ async function handoff(inst: Instance) {
 }
 
 try {
-  // Serialised so `a` gets the fixed port and `b` has to fall back.
-  const a = launch("a");
-  const ha = await handoff(a);
-  const b = launch("b");
-  const hb = await handoff(b);
-
   // Matches `preferred_port` in src/main.zig.
   const fixedOrigin = "http://127.0.0.1:29417";
-  if (ha.origin !== fixedOrigin) fail(`a bound ${ha.origin}, not ${fixedOrigin}`);
-  if (hb.origin === fixedOrigin) fail(`b bound the taken port ${hb.origin}`);
-  if (ha.origin === hb.origin) fail(`both instances bound ${ha.origin}`);
-  console.log(`ok: a on ${fixedOrigin}, b fell back to ${hb.origin}`);
+  const one = launch("one");
+  const two = launch("two");
+  const infoOne = await handoff(one);
+  const infoTwo = await handoff(two);
+  // Either may win the fixed port: `a` is the one that did.
+  const [a, infoA, b, infoB] =
+    infoOne.origin === fixedOrigin ? [one, infoOne, two, infoTwo] : [two, infoTwo, one, infoOne];
+  if (infoA.origin !== fixedOrigin) fail(`neither instance bound ${fixedOrigin}`);
+  if (infoB.origin === fixedOrigin) fail(`b bound the taken port ${infoB.origin}`);
+  if (infoA.origin === infoB.origin) fail(`both instances bound ${infoA.origin}`);
+  console.log(`ok: ${a.name} on ${fixedOrigin}, ${b.name} fell back to ${infoB.origin}`);
 
   const pairs: [Instance, Handoff][] = [
-    [a, ha],
-    [b, hb],
+    [a, infoA],
+    [b, infoB],
   ];
   for (const [inst, info] of pairs) {
     const mode = statSync(inst.storage).mode & 0o777;
@@ -255,7 +256,7 @@ try {
     console.log(`ok: ${inst.name} serving ${info.origin}, nonce redeemed by page`);
   }
 
-  const dup = launch("a-again", { storage: a.storage });
+  const dup = launch("again", { storage: a.storage });
   const dupExit = await Promise.race([dup.exited, sleep(10_000)]);
   if (!dupExit) fail("second launch on a busy storage dir did not exit");
   if (dupExit.code !== 0) fail(`second launch exited ${dupExit.code}, not 0`);
@@ -274,10 +275,11 @@ try {
   });
   console.log("ok: no orphan backends after host SIGKILL");
 
-  const restart = launch("a-restart", { storage: a.storage });
+  const restart = launch("restart", { storage: a.storage });
   const restarted = await handoff(restart);
-  if (restarted.origin !== ha.origin) fail(`restart bound ${restarted.origin}, not ${ha.origin}`);
-  console.log(`ok: a restart keeps ${ha.origin}`);
+  if (restarted.origin !== infoA.origin)
+    fail(`restart bound ${restarted.origin}, not ${infoA.origin}`);
+  console.log(`ok: a restart keeps ${infoA.origin}`);
 } catch (err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`FAIL: ${message}`);
