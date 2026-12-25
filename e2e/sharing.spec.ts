@@ -15,18 +15,28 @@ test("an expired invite link says so under the box and sends nothing", async ({ 
   await expect(page.getByRole("button", { name: /: Album you asked to join$/ })).toHaveCount(0);
 });
 
-test("text that is not a link says so under the box until you type", async ({ page }) => {
+test("text that is not a link says so once pasted, or on Enter, until you type", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/join");
   const box = page.getByLabel(copyText("albums.invite_link"));
+  const refusal = copyText("join_request.that_invite_doesn_t_look");
   await box.fill("hello");
-  await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText(
-    copyText("join_request.that_invite_doesn_t_look"),
-  );
+  await expect(
+    page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }),
+  ).toBeHidden();
+  await box.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText(refusal);
   await expect(box).toHaveValue("hello");
   await box.press("End");
   await box.pressSequentially("x");
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.evaluate(() => navigator.clipboard.writeText("see you at eight"));
+  await page.getByRole("button", { name: copyText("albums.paste_from_clipboard") }).click();
+  await expect(page.getByRole("alert")).toHaveText(refusal);
+  await expect(box).toHaveValue("see you at eight");
 });
 
 test("a waiting request can be cancelled and asked again", async ({ page }) => {
@@ -87,5 +97,7 @@ test("a friend's link: Paste shows how to copy it, then fills the box", async ({
   await expect(page.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
   await expect(page.locator("[data-copy-steps] li")).toHaveCount(0);
   await expect(ask).toHaveClass(/\bui-btn-primary\b/);
-  await expect(paste).toHaveClass(/\bui-btn-ghost\b/);
+  await expect(paste, "the link is in the box").toBeHidden();
+  await expect(ask).toBeFocused();
+  await expect(page.getByText(words("albums.your_friend_sends_the_invite"))).toBeHidden();
 });

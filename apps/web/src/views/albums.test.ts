@@ -495,6 +495,87 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(host.querySelector("[role=alert]")).toBeNull());
   });
 
+  test("a refused link offers Paste, not Ask to join, until the text changes", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(joinPanel(), host);
+    function shown() {
+      return ["[data-paste]", "[data-join-continue]"].filter(
+        (button) => host.querySelector(`${button}:not(.hidden)`) !== null,
+      );
+    }
+    mock.linkTurnedOff.mockResolvedValue([undefined, { turnedOff: true }]);
+    const input = host.querySelector<HTMLInputElement>("input")!;
+    input.value = goodLink;
+    input.dispatchEvent(new Event("input"));
+    expect(shown()).toEqual(["[data-join-continue]"]);
+    expect(host.querySelector("[data-paste-step]:not(.hidden)")).toBeNull();
+    submit(host, goodLink);
+    await vi.waitFor(() => expect(host.querySelector("[role=alert]")).not.toBeNull());
+    expect(shown()).toEqual(["[data-paste]"]);
+    expect(host.querySelector("[data-paste]")!.className).toContain("ui-btn-primary");
+    input.value = `${goodLink}&x=1`;
+    input.dispatchEvent(new Event("input"));
+    expect(shown()).toEqual(["[data-join-continue]"]);
+    host.remove();
+  });
+
+  test("pasted text that is no invite link says so at once; typed text does not", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(joinPanel(), host);
+    const input = host.querySelector<HTMLInputElement>("input")!;
+    input.value = "see you at eight";
+    input.dispatchEvent(new InputEvent("input", { inputType: "insertText" }));
+    expect(joinActor.snapshot().path[0]).not.toBe("showingLinkProblem");
+    expect(host.querySelector("[data-join-continue]:not(.hidden)")).toBeNull();
+    input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste" }));
+    await vi.waitFor(() =>
+      expect(host.querySelector("[role=alert]")?.textContent).toBe(
+        copy("join_request.that_invite_doesn_t_look"),
+      ),
+    );
+    expect(host.querySelector("[data-paste]:not(.hidden)")).not.toBeNull();
+    join.linkEdited();
+    host.remove();
+  });
+
+  test("a refused link opened from a chat leaves other text in the box alone", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(joinPanel(), host);
+    const input = host.querySelector<HTMLInputElement>("input")!;
+    input.value = goodLink;
+    input.dispatchEvent(new Event("input"));
+    join.openLink("not a link");
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("showingLinkProblem"));
+    expect(host.querySelector("[data-join-continue]:not(.hidden)")).not.toBeNull();
+    join.linkEdited();
+    host.remove();
+  });
+
+  test("a request that could not be sent keeps Ask to join, so it can be tried again", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(joinPanel(), host);
+    mock.linkTurnedOff.mockResolvedValue([undefined, { turnedOff: false }]);
+    mock.ask.mockResolvedValue([new Error("no"), undefined]);
+    const input = host.querySelector<HTMLInputElement>("input")!;
+    input.value = goodLink;
+    input.dispatchEvent(new Event("input"));
+    submit(host, goodLink);
+    await vi.waitFor(() =>
+      expect(host.querySelector("[role=alert]")?.textContent).toBe(
+        copy("join_request.couldn_t_send_your_request"),
+      ),
+    );
+    const next = host.querySelector("[data-join-continue]")!;
+    expect(next.classList.contains("hidden")).toBe(false);
+    expect(next.className).toContain("ui-btn-primary");
+    join.linkEdited();
+    host.remove();
+  });
+
   test("the button stays primary after a problem re-render with a good link in the box", async () => {
     const host = document.createElement("div");
     render(joinPanel(), host);

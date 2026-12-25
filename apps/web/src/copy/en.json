@@ -2184,7 +2184,14 @@
     "screen": "welcome-start"
   },
   "albums.your_friend_sends_the_invite": {
-    "text": "Copy the invite link from your friend's message, then tap Paste. They'll see your name and can accept or decline.",
+    "text": "Copy the invite link from your friend's message, then tap Paste.",
+    "status": "approved",
+    "where": "Your albums › text",
+    "who": "Everyone opening Join an album or the start screen, until a link is in the box",
+    "screen": "welcome-start"
+  },
+  "albums.your_friend_sees_your_name": {
+    "text": "Your friend sees your name and can accept or decline.",
     "status": "approved",
     "where": "Your albums › text",
     "who": "Everyone opening Join an album or the start screen",
