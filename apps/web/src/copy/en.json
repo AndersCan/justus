@@ -1974,7 +1974,7 @@
     "screen": ""
   },
   "albums.verb_change": {
-    "text": "change",
+    "text": "change the setting for",
     "status": "draft",
     "where": "Your albums › toast",
     "who": "People whose choice to keep everything in an album could not be saved",
