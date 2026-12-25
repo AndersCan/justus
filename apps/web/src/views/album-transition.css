@@ -26,6 +26,12 @@
   view-transition-name: cover;
 }
 
+/* The tapped card's dimmed look must not travel with its picture. */
+[data-album-cover][data-vt="cover"] {
+  filter: none;
+  transition: none;
+}
+
 /* The old page is gone before the new one shows, so their text never overlaps. */
 html[data-vt-page^="album"]::view-transition {
   background: rgb(var(--canvas));

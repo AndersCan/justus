@@ -6,25 +6,53 @@ import type { AppPage } from "../machines/router-machine";
 const grid: AppPage = { route: "photoAlbums", params: {} };
 const page: AppPage = { route: "photoAlbum", params: { id: "a1" } };
 
-function card() {
-  const el = document.createElement("a");
-  el.dataset.albumCard = "a1";
-  document.body.append(el);
+/** An element on screen at `top`; happy-dom lays nothing out. */
+function placed(el: HTMLElement, top = 100) {
+  el.getBoundingClientRect = () => new DOMRect(0, top, 100, 100);
   return el;
+}
+
+/** The card of album `id`, and the cover on it. */
+function card(id = "a1") {
+  const el = document.createElement("a");
+  el.dataset.albumCard = id;
+  const cover = placed(document.createElement("img"));
+  cover.dataset.albumCover = "/a";
+  el.append(cover);
+  document.body.append(el);
+  return cover;
+}
+
+/** The open album: its cover's tile at `top`, and one other photo. */
+function albumPage(top?: number) {
+  const el = document.createElement("div");
+  el.dataset.albumPage = "/a";
+  const other = placed(document.createElement("figure"));
+  other.dataset.photoTile = "/b";
+  const own = placed(document.createElement("figure"), top);
+  own.dataset.photoTile = "/a";
+  el.append(other, own);
+  document.body.append(el);
+  return { own, other };
 }
 
 type Doc = { startViewTransition?: unknown };
 
+const coverNow = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-vt="cover"]')].map((el) => el.tagName);
+
+/** Notes what carries the cover's name, and what the page says, when the old page is drawn. */
 function stubTransition() {
-  const named: (string | null)[] = [];
+  const named: string[][] = [];
+  const moves: (string | null)[] = [];
   const start = vi.fn((cb: () => void) => {
-    named.push(document.querySelector("[data-album-card]")?.getAttribute("data-vt") ?? null);
+    named.push(coverNow());
+    moves.push(document.documentElement.getAttribute("data-vt-page"));
     cb();
-    const finished = Promise.resolve();
-    return { ready: Promise.reject(new Error("skipped")), finished };
+    return { ready: Promise.reject(new Error("skipped")), finished: Promise.resolve() };
   });
   (document as Doc).startViewTransition = start;
-  return { start, named };
+  return { start, named, moves };
 }
 
 function reduceMotion(on: boolean) {
@@ -61,32 +89,56 @@ describe("albumSwap", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  test("opening names the tapped card for the transition, then clears it", async () => {
+  test("opening moves the cover from its card to its own photo, then clears up", async () => {
     reduceMotion(false);
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-    const el = card();
-    const { start, named } = stubTransition();
-    const apply = vi.fn();
-    albumSwap(grid, page, apply);
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(named).toEqual(["album"]);
-    expect(apply).toHaveBeenCalledTimes(1);
-    expect(el.hasAttribute("data-vt")).toBe(false);
-    await Promise.resolve();
+    card("b2");
+    const cover = card();
+    const { named, moves } = stubTransition();
+    let tiles: ReturnType<typeof albumPage> | undefined;
+    albumSwap(grid, page, () => {
+      document.body.replaceChildren();
+      tiles = albumPage();
+    });
+    expect(named).toEqual([["IMG"]]);
+    expect(moves).toEqual(["album-open"]);
+    expect(cover.hasAttribute("data-vt")).toBe(false);
+    expect(tiles?.own.dataset.vt).toBe("cover");
+    expect(tiles?.other.dataset.vt).toBeUndefined();
+    await new Promise((r) => setTimeout(r));
+    expect(coverNow()).toEqual([]);
+    expect(document.documentElement.hasAttribute("data-vt-page")).toBe(false);
   });
 
-  test("going back names the card in the grid it lands on, then clears it", async () => {
+  test("going back moves the cover from its photo to the card, then clears up", async () => {
     reduceMotion(false);
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-    const { start } = stubTransition();
-    let el: HTMLElement | undefined;
+    albumPage();
+    const { named, moves } = stubTransition();
+    let cover: HTMLElement | undefined;
     albumSwap(page, grid, () => {
-      el = card();
+      document.body.replaceChildren();
+      cover = card();
+    });
+    expect(named).toEqual([["FIGURE"]]);
+    expect(moves).toEqual(["album-close"]);
+    expect(cover?.dataset.vt).toBe("cover");
+    await new Promise((r) => setTimeout(r));
+    expect(coverNow()).toEqual([]);
+  });
+
+  test("a cover scrolled off screen in the album stays out of it", () => {
+    reduceMotion(false);
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    albumPage(-500);
+    const { start, named } = stubTransition();
+    albumSwap(page, grid, () => {
+      document.body.replaceChildren();
+      card();
     });
     expect(start).toHaveBeenCalledTimes(1);
-    expect(el?.getAttribute("data-vt")).toBe("album");
-    await new Promise((r) => setTimeout(r));
-    expect(el?.hasAttribute("data-vt")).toBe(false);
+    expect(named).toEqual([[]]);
+    expect(coverNow()).toEqual([]);
   });
 
   test("other moves swap plainly", () => {
@@ -107,23 +159,6 @@ describe("albumSwap", () => {
     albumSwap(grid, page, apply);
     expect(apply).toHaveBeenCalledTimes(1);
   });
-});
-
-test("opening names the tapped card, not another one", () => {
-  reduceMotion(false);
-  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  const other = document.createElement("a");
-  other.dataset.albumCard = "b2";
-  document.body.append(other);
-  const el = card();
-  const seen: (string | null)[] = [];
-  (document as Doc).startViewTransition = (cb: () => void) => {
-    seen.push(other.getAttribute("data-vt"), el.getAttribute("data-vt"));
-    cb();
-    return { ready: Promise.resolve(), finished: Promise.resolve() };
-  };
-  albumSwap(grid, page, () => {});
-  expect(seen).toEqual([null, "album"]);
 });
 
 test("the grid scroll is restored after the grid is back on screen", () => {
