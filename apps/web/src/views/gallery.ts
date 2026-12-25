@@ -489,23 +489,32 @@ function sortBesideAdd(page: PhotosPage, scope: PhotoScope) {
   });
 }
 
+/** The first heading on the sort's line: as tall as the sort, and as wide as its words, so it drops below where they do not fit. */
+const BESIDE_SORT = "min-h-9 w-max max-w-full items-center";
+
+interface PhotoTimelineOptions {
+  sort: PhotoSort;
+  density: Density;
+  members?: readonly SyncMember[];
+  scope: PhotoScope["kind"];
+  /** The sort floats at the right of the first heading. */
+  isBesideSort: boolean;
+}
+
 /** The timeline, newest first: by date added ("Recently added", then months)
  * or by date taken (months). */
-function photoTimeline(
-  photos: Photo[],
-  sort: PhotoSort,
-  density: Density,
-  members?: readonly SyncMember[],
-  scope?: PhotoScope["kind"],
-) {
+function photoTimeline(photos: Photo[], options: PhotoTimelineOptions) {
+  const { sort, density, members, scope, isBesideSort } = options;
   const ordered = sortPhotos(photos, sort);
+  const headingClass = (index: number) =>
+    index === 0 && isBesideSort ? BESIDE_SORT : "items-baseline";
   return repeat(
     groupPhotos(ordered, sort),
     (group) => group.label,
-    (group) => html`
+    (group, index) => html`
       <div class="mt-6 first:mt-0">
         <h2
-          class="mb-2 flex min-h-9 items-center gap-2 whitespace-nowrap text-sm font-semibold text-fg outline-none"
+          class="mb-2 flex gap-2 text-sm font-semibold text-fg outline-none ${headingClass(index)}"
           data-motion-key=${"group:" + group.label}
           data-photo-group=${group.label}
           tabindex="-1"
@@ -566,13 +575,16 @@ export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
 
 function sortedPhotos(photos: Photo[], view: ScopePhotosView) {
   const members = view.members !== undefined && showsAdderDots(photos) ? view.members : undefined;
+  const isBesideSort = view.sortShownAbove !== true;
+  const { sort, density } = view;
+  const scope = view.scope.kind;
+  const timeline = photoTimeline(photos, { sort, density, members, scope, isBesideSort });
+  if (!isBesideSort) return timeline;
   // Floats, so it shares the first heading's line and takes its own only where the two do not fit.
-  const sort =
-    view.sortShownAbove === true
-      ? nothing
-      : html`<div class="float-right">${sortControl(view.sort)}</div>`;
-  const timeline = photoTimeline(photos, view.sort, view.density, members, view.scope.kind);
-  return html`<div class="flow-root">${sort}${timeline}</div>`;
+  return html`<div class="flow-root">
+    <div class="float-right">${sortControl(sort)}</div>
+    <div>${timeline}</div>
+  </div>`;
 }
 
 const NAMED_AT_MOST = 4;
