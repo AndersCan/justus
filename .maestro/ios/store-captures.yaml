@@ -62,7 +62,7 @@ appId: no.cankode.justus
     timeout: 20000
 - scrollUntilVisible:
     element:
-      text: "Uses your phone's fingerprint, face or PIN.*"
+      text: "Unlock Justus the way you unlock your phone.*"
     direction: DOWN
     timeout: 10000
 - takeScreenshot: store-capture-settings
