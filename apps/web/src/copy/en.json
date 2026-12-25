@@ -559,27 +559,6 @@
     "who": "Anyone when an action fails",
     "screen": ""
   },
-  "error.something_went_wrong_inside_justus": {
-    "text": "Something went wrong. Try again.",
-    "status": "approved",
-    "where": "Error messages › text",
-    "who": "Anyone when an action fails",
-    "screen": ""
-  },
-  "error.enter_a_name_to_continue_2": {
-    "text": "Enter a name to continue.",
-    "status": "approved",
-    "where": "Error messages › text",
-    "who": "Anyone when an action fails",
-    "screen": ""
-  },
-  "error.that_invite_doesn_t_look": {
-    "text": "That invite link doesn't look right. Check you copied all of it.",
-    "status": "approved",
-    "where": "Error messages › text",
-    "who": "Anyone when an action fails",
-    "screen": ""
-  },
   "error.something_went_wrong_try_again": {
     "text": "Something went wrong. Try again.",
     "status": "approved",
@@ -2298,8 +2277,8 @@
   "app_lock.uses_your_phone_s_fingerprint": {
     "text": "Unlock Justus the way you unlock your phone. Applies after you've been away for 30 seconds.",
     "status": "approved",
-    "where": "Settings › App lock › text",
-    "who": "People turning on App lock",
+    "where": "Settings › App lock › text; Welcome › text",
+    "who": "People turning on App lock; new people, once, at first launch",
     "screen": ""
   },
   "app_lock.set_a_screen_lock_in": {
@@ -3702,17 +3681,10 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
-  "invite.couldn_t_copy_the_invite": {
-    "text": "Couldn't copy the invite link. Try again.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
   "invite.couldn_t_copy_the_invite_2": {
     "text": "Couldn't copy the invite link. Try again.",
     "status": "approved",
-    "where": "Invite & join › toast",
+    "where": "Invite & join › text and toast",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
@@ -5190,13 +5162,6 @@
     "text": "Lock Justus?",
     "status": "approved",
     "where": "Welcome › heading",
-    "who": "New people, once, at first launch",
-    "screen": ""
-  },
-  "welcome.uses_your_phone_s_fingerprint": {
-    "text": "Unlock Justus the way you unlock your phone. Applies after you've been away for 30 seconds.",
-    "status": "approved",
-    "where": "Welcome › text",
     "who": "New people, once, at first launch",
     "screen": ""
   },

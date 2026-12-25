@@ -266,7 +266,7 @@ function lockStep(vm: ReturnType<typeof onboardingViewModel>) {
   return html`
     <div class="ui-card mx-auto max-w-md space-y-4 p-6">
       <h2 class="text-xl font-bold text-fg">${t("welcome.lock_justus")}</h2>
-      <p class="text-sm text-fg">${t("welcome.uses_your_phone_s_fingerprint")}</p>
+      <p class="text-sm text-fg">${t("app_lock.uses_your_phone_s_fingerprint")}</p>
       <div class="flex justify-between gap-3">
         <button
           class="ui-btn-ghost"

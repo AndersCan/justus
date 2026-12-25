@@ -33,14 +33,13 @@ const RULES: [RegExp, string][] = [
   [/failed to fetch|^HTTP \d{3}/i, copy("error.couldn_t_reach_justus_on")],
   [/network|unreachable|timed? ?out/i, copy("error.couldn_t_connect_check_your")],
   [/^Update Justus to open your albums/i, copy("error.update_justus_to_open_your")],
-  [/^Internal error/i, copy("error.something_went_wrong_inside_justus")],
 ];
 
 /** Messages the web layer already wrote for people; shown as they are. */
 const ALREADY_FRIENDLY = new Set([
-  copy("error.enter_a_name_to_continue_2"),
+  copy("error.enter_a_name_to_continue"),
   copy("onboarding.enter_a_name_to_continue"),
-  copy("error.that_invite_doesn_t_look"),
+  copy("error.that_invite_link_doesn_t"),
 ]);
 
 export function friendlyError(raw: string): string {
