@@ -1,5 +1,13 @@
 import { describe, expect, test } from "vite-plus/test";
-import { dragKind, glideEasing, goesOn, pullBehind, resisted, speedOf } from "./swipe";
+import {
+  dragKind,
+  glideEasing,
+  goesOn,
+  pullBehind,
+  resisted,
+  resistedPace,
+  speedOf,
+} from "./swipe";
 
 describe("what a drag does", () => {
   test.each([
@@ -27,8 +35,17 @@ describe("a pull with nothing to go to", () => {
     expect(pulls.map(Math.round)).toEqual([120, -40, 0]);
   });
 
+  test.each([20, -20, 300])(
+    "moves at its own part of the finger's speed, %d px out",
+    (distance) => {
+      const step = 0.01;
+      const moved = resisted(distance + step, 390) - resisted(distance, 390);
+      expect(resistedPace(distance, 390)).toBeCloseTo(moved / step, 3);
+    },
+  );
+
   test("stays put without a size", () => {
-    expect([resisted(100, 0), pullBehind(0, 0)]).toEqual([0, 0]);
+    expect([resisted(100, 0), resistedPace(100, 0), pullBehind(0, 0)]).toEqual([0, 0, 0]);
   });
 });
 

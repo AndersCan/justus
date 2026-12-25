@@ -27,6 +27,7 @@ function phone(options: PhoneOptions = {}) {
   const viewer = document.createElement("div");
   viewer.setAttribute("data-lightbox", "");
   const stage = document.createElement("div");
+  stage.style.transitionDuration = "0.325s";
   Object.defineProperties(stage, { clientWidth: { value: 390 }, clientHeight: { value: 844 } });
   const finger = document.createElement("span");
   stage.append(finger);
@@ -89,7 +90,13 @@ function phone(options: PhoneOptions = {}) {
     clock += ms;
   }
 
-  return { drag, done, finger, press, move, lift, cancel, glideAt, place, wait };
+  /** How fast the glide starts, against its average speed. */
+  function glideStart(): number {
+    const [leave, rise] = stage.style.getPropertyValue("--glide-easing").match(/[\d.]+/g) ?? [];
+    return Number(rise) / Number(leave);
+  }
+
+  return { drag, done, finger, press, move, lift, cancel, glideAt, glideStart, place, wait };
 }
 
 const AT_REST = { x: "0px", y: "0px", isDragged: false };
@@ -162,6 +169,28 @@ describe("a drag to the side", () => {
       done: [],
       place: AT_REST,
     });
+  });
+});
+
+describe("the glide after a flick back", () => {
+  /** The finger pulls 70 px to the right, 60 of them as a drag, and flicks back 20 px at 0.5 px per ms. */
+  function flickedBack(neighbours: StepDirection[]) {
+    const { press, move, lift, glideStart } = phone({ neighbours });
+    press(START);
+    move({ x: 270, y: 400 });
+    move({ x: 270, y: 400 });
+    lift({ x: 250, y: 400, after: 40 });
+    return glideStart();
+  }
+
+  test("starts at the finger's speed where the picture kept up with it", () => {
+    // 0.5 px per ms over the 40 px left, in 325 ms.
+    expect(flickedBack([-1, 1])).toBeCloseTo((0.5 * 325) / 40, 1);
+  });
+
+  test("starts at the picture's own speed where it followed less", () => {
+    // 40 px of the finger moved the picture 20.8 px, and there at 0.49 of the finger's speed.
+    expect(flickedBack([1])).toBeCloseTo((0.5 * 0.493 * 325) / 20.8, 1);
   });
 });
 
