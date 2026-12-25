@@ -25,7 +25,9 @@ One run uploads Android and iOS from the same version, then promotes both.
 The run does this, in order:
 
 - `preflight` checks the ref and the version.
-- `mac` runs every test that needs a Mac: the iOS app, the macOS app, and Chrome on macOS. Pull requests and `main` do not run these.
+- `mac` builds the iOS app and runs its tests on a simulator, on one Mac. Pull requests and `main` do not run these.
+  The other Mac tests (a video plays in the iOS app, the macOS app, Chrome on macOS) run by hand only:
+  `gh workflow run mac.yml --ref <branch>`, after a change to playback, the macOS app or the browser's video encoder.
 - `android` and `ios` upload to Play internal and TestFlight, only if `mac` passed.
 - `ios-production` submits to App Review, only if both uploads succeeded.
 - `android-production` promotes on Play, only once Apple has accepted the submission.

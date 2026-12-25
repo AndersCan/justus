@@ -1,7 +1,8 @@
 name: mac
 
 # Every test that needs a Mac. GitHub often has no free Mac runner, so pull requests and `main`
-# never wait for one: `release` runs this before it uploads anything. To test a branch sooner:
+# never wait for one. `release` runs only the `simulator` job before it uploads: it needs one Mac.
+# The others run by hand only, after a change to what they cover. To test a branch:
 # Actions > mac > Run workflow, or `gh workflow run mac.yml --ref <branch>`.
 on:
   workflow_call:
@@ -116,6 +117,8 @@ jobs:
 
   play-video:
     name: ios (a video plays in the app)
+    # By hand only: `github.workflow` is `release` when the release calls this.
+    if: ${{ github.workflow == 'mac' }}
     runs-on: macos-15
     timeout-minutes: 55
     env:
@@ -185,6 +188,8 @@ jobs:
 
   desktop-macos:
     name: desktop (macOS app smoke)
+    # By hand only: `github.workflow` is `release` when the release calls this.
+    if: ${{ github.workflow == 'mac' }}
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -240,6 +245,8 @@ jobs:
   video-encoder-macos:
     # Chrome has an AAC encoder on macOS and none on Linux.
     name: video encoder (Google Chrome, macOS, shard ${{ matrix.shard }}/2)
+    # By hand only: `github.workflow` is `release` when the release calls this.
+    if: ${{ github.workflow == 'mac' }}
     strategy:
       fail-fast: false
       matrix:
