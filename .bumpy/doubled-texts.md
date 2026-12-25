@@ -2,4 +2,4 @@
 "@justus/web": patch
 ---
 
-Five texts that were written down twice are now kept once. Nothing changes on the screen.
+Texts that were written down more than once are now kept once. Nothing changes on the screen.
