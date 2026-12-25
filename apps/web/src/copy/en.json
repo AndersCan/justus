@@ -944,6 +944,20 @@
     "who": "The album's Admin",
     "screen": ""
   },
+  "add_friend_sheet.add_nobody_yet_as_viewers": {
+    "text": "Add, can only look",
+    "status": "approved",
+    "where": "Album › People › Add a friend, before anyone is ticked",
+    "who": "The album's Admin",
+    "screen": ""
+  },
+  "add_friend_sheet.add_nobody_yet_as_collaborators": {
+    "text": "Add, can add photos and videos",
+    "status": "approved",
+    "where": "Album › People › Add a friend, before anyone is ticked",
+    "who": "The album's Admin",
+    "screen": ""
+  },
   "add_friend_sheet.asked_to_join_as_viewers": {
     "text": "Asked {names} to join. They can only look.",
     "status": "approved",

@@ -170,8 +170,12 @@ describe("add a friend", () => {
     const host = mount("creator", { i1: "Kari", i2: "ole" });
     friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
-    const viewers = () => button(host, "Add , can only look") as HTMLButtonElement;
-    expect(viewers().disabled).toBe(true);
+    function disabledLabels() {
+      const disabled = [...host.querySelectorAll("dialog button:disabled")];
+      return disabled.map((found) => found.textContent?.trim());
+    }
+    const beforeTicking = ["Add, can only look", "Add, can add photos and videos"];
+    expect(disabledLabels()).toEqual(beforeTicking);
     box(host, "Kari").click();
     await vi.waitFor(() => expect(button(host, "Add Kari, can only look")).toBeTruthy());
     box(host, "ole").click();
@@ -182,7 +186,7 @@ describe("add a friend", () => {
     expect(button(host, "Add Kari and ole, can add photos and videos")).toBeTruthy();
     box(host, "Kari").click();
     box(host, "ole").click();
-    await vi.waitFor(() => expect(viewers().disabled).toBe(true));
+    await vi.waitFor(() => expect(disabledLabels()).toEqual(beforeTicking));
   });
 
   test("a member sees neither", () => {
