@@ -138,6 +138,17 @@ export type FolderNotice = {
 /** Who handed an album to whom, as this phone last followed it. "" = a name this phone does not know. */
 export type AdminChange = { fromName: string; toName: string };
 
+/** Why the photos and videos of an album kept on this phone are not being fetched right now. */
+export type KeepAllPause = "mobileData" | "noSpace";
+
+/** This phone fetches every photo and video of the album by itself. */
+export type KeepAll = {
+  /** Also over a connection the phone pays for by use. */
+  mobileData: boolean;
+  /** Unset while nothing but a missing phone holds it up. */
+  paused?: KeepAllPause;
+};
+
 export type FolderSummary = {
   /** Local id of the folder on this device (stable across sessions). */
   id: string;
@@ -179,6 +190,8 @@ export type FolderSummary = {
   invitedFriends?: InvitedFriend[];
   /** Admin only: identity keys of friends who declined an invite to this album, oldest first, until the Admin clears them or invites them again. Unset when none. */
   declinedFriends?: string[];
+  /** Set when this phone keeps everything in the album. Never told to the other people. */
+  keepAll?: KeepAll;
   /** Everyone else in the album whose identity this phone has read: their key in the album and their identity key, the one friends are saved under. This phone and people not read yet are left out. Unset when none. */
   identities?: { key: string; identity: string }[];
 };
