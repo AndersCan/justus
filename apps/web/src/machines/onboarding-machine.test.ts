@@ -422,10 +422,21 @@ describe("onboarding for an invited person", () => {
   const send = (a: ReturnType<typeof build>, type: string, payload?: unknown) =>
     (a as any).send({ type, payload });
   const view = (a: ReturnType<typeof build>) => onboardingViewModel(a.snapshot(), "");
+  const invite = { code: "a".repeat(64), owner: "b".repeat(64) };
+
+  test("an invite that arrives while the name is saved is kept for the last step", () => {
+    const actor = build();
+    send(actor, "SKIP");
+    send(actor, "EDIT_NAME", { name: "Maya" });
+    send(actor, "SAVE_PROFILE");
+    expect(view(actor).state).toBe("savingName");
+    send(actor, "INVITE_HELD", { invite });
+    expect(view(actor)).toMatchObject({ state: "savingName", invite });
+  });
 
   test("an invite before the first Next leaves one card, and Next goes to the name step", () => {
     const actor = build();
-    send(actor, "INVITE_HELD");
+    send(actor, "INVITE_HELD", { invite });
     expect(view(actor)).toMatchObject({ state: "showingIntroCards", card: 0, cardCount: 1 });
     send(actor, "NEXT");
     expect(view(actor).state).toBe("askingForName");
@@ -433,24 +444,24 @@ describe("onboarding for an invited person", () => {
 
   test("Back from the name step returns to card 0 when the invite dropped the second card", () => {
     const actor = build();
-    send(actor, "INVITE_HELD");
+    send(actor, "INVITE_HELD", { invite });
     send(actor, "NEXT");
     send(actor, "BACK");
     expect(view(actor)).toMatchObject({ state: "showingIntroCards", card: 0 });
   });
 
-  test("an invite on the second card changes nothing", () => {
+  test("an invite on the second card leaves both cards and is kept", () => {
     const actor = build();
     send(actor, "NEXT");
-    send(actor, "INVITE_HELD");
-    expect(view(actor)).toMatchObject({ state: "showingIntroCards", card: 1, cardCount: 2 });
+    send(actor, "INVITE_HELD", { invite });
+    expect(view(actor)).toMatchObject({ state: "showingIntroCards", card: 1, cardCount: 2, invite });
   });
 
   test("an invite on the name step after Skip, then Back and Next, keeps the draft name", () => {
     const actor = build();
     send(actor, "SKIP");
     send(actor, "EDIT_NAME", { name: "Maya" });
-    send(actor, "INVITE_HELD");
+    send(actor, "INVITE_HELD", { invite });
     expect(view(actor)).toMatchObject({ state: "askingForName", draftName: "Maya" });
     send(actor, "BACK");
     expect(view(actor)).toMatchObject({ state: "showingIntroCards", card: 0, cardCount: 1 });

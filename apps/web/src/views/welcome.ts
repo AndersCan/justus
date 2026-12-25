@@ -1,5 +1,5 @@
-import { applyPrimaryButtons, joinPanel, pendingAsks } from "./albums";
-import { html } from "lit-html";
+import { applyPrimaryButtons, joinBox, joinPanel, pendingAsks } from "./albums";
+import { html, nothing } from "lit-html";
 import { focusOnArrival } from "./arrival-focus";
 import { watch } from "@mantaq/lit";
 import {
@@ -18,10 +18,11 @@ import { onStateChange } from "../machines/actor-utils";
 import { currentPage, open } from "../machines/router-machine";
 import { avatarColor, initialsOf } from "../utils/avatar";
 import { gateway } from "../gateway";
-import { JOIN_STATES, join, joinActor } from "../machines/sharing/join-request";
+import { join, joinActor, joinViewOf } from "../machines/sharing/join-request";
 import { isLockStatus } from "./app-lock";
 import { toast } from "./toast";
 import { errorBanner } from "./error-banner";
+import { buildInviteLink, type JoinInvite } from "../utils/invite-link";
 import { keepOnPhone } from "../utils/device-prefs";
 import { friendlyError } from "../utils/friendly-error";
 import { INTRO_CARDS } from "./intro-cards";
@@ -126,9 +127,12 @@ export async function readLockForOnboarding(load = gateway.lock.status) {
   onboarding.lockReadGaveUp();
 }
 
-// An invited person is joining, so the card about deciding who joins is not for them.
-onStateChange(joinActor, JOIN_STATES, (state) => {
-  if (state === "holdingInviteUntilWelcomeEnds") onboarding.inviteHeld();
+// An invited person is joining, so the card about deciding who joins is not for them. A newer link replaces the one held.
+joinActor.on("change", {
+  fn: (snapshot) => {
+    const { state, invite } = joinViewOf(snapshot);
+    if (state === "holdingInviteUntilWelcomeEnds" && invite) onboarding.inviteHeld(invite);
+  },
 });
 
 // Creating an album finishes onboarding: open it once the create lands, so the
@@ -295,11 +299,52 @@ function albumNameTyped(event: Event) {
   if (scope) applyPrimaryButtons(scope);
 }
 
-export function chooseStep() {
+/** Whether the link this person came with still has no request: with one, the row under "Waiting to join" takes over. */
+function isStillToAsk(invite: JoinInvite, asks: readonly { code: string }[]): boolean {
+  return !asks.some((ask) => ask.code === invite.code);
+}
+
+/** The link this person came with, first on the page: Not now leaves this way back to it. */
+function invitedCard(invite: JoinInvite) {
+  function openAgain() {
+    join.openLink(buildInviteLink({ ...invite, album: invite.linkAlbum ?? "", ownerName: "" }));
+  }
+  return html`<section class="ui-card space-y-3 p-5" data-opened-invite>
+    <h2 class="ui-label">${t("welcome.you_opened_an_invite_link")}</h2>
+    <button class="ui-btn-primary w-full" type="button" @click=${openAgain}>
+      ${t("welcome.open_it_again")}
+    </button>
+  </section>`;
+}
+
+/** The paste box for a person who already opened a link: there for another one, but not the next step. */
+function foldedJoinPanel() {
+  return html`<details class="ui-card p-5">
+    <summary class="ui-label cursor-pointer">${t("albums.join_with_an_invite_link")}</summary>
+    <div class="mt-2">${joinBox()}</div>
+  </details>`;
+}
+
+interface ChooseStepOptions {
+  /** The link the person opened before or during the intro. */
+  invite?: JoinInvite;
+}
+
+export function chooseStep({ invite }: ChooseStepOptions = {}) {
+  const opened = invite
+    ? watch(foldersActor, ({ context }) =>
+        isStillToAsk(invite, context.asks) ? invitedCard(invite) : nothing,
+      )
+    : nothing;
+  const joinPart = invite
+    ? watch(foldersActor, ({ context }) =>
+        isStillToAsk(invite, context.asks) ? foldedJoinPanel() : joinPanel(),
+      )
+    : joinPanel();
   return html`
     <div class="mx-auto max-w-md space-y-4" data-invite-scope>
       <h1 class="text-center text-xl font-bold text-fg">${t("welcome.start_sharing")}</h1>
-      ${pendingAsks()}
+      ${pendingAsks()} ${opened}
       ${watch(foldersActor, (s) => {
         const vm = foldersViewModel(s);
         const busy = !vm.settled;
@@ -343,7 +388,7 @@ export function chooseStep() {
           </form>
         `;
       })}
-      ${joinPanel()}
+      ${joinPart}
     </div>
   `;
 }
@@ -371,7 +416,7 @@ export function welcomeView() {
             vm.state === "showingIntroCards"
               ? cardsStep(vm.card, vm.cardCount)
               : vm.state === "choosingCreateOrJoin"
-                ? chooseStep()
+                ? chooseStep({ invite: vm.invite })
                 : vm.state === "offeringAppLock" || vm.state === "turningOnAppLock"
                   ? lockStep(vm)
                   : profileStep(vm);
