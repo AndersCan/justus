@@ -288,10 +288,20 @@ it("a Remove that Ben hears of cuts what the removed phone is getting from him",
   await untilLists(cy, ["a.jpg", "b1.jpg"]);
   const cyKey = await keyOf(admin, "Cy");
   const benKey = await keyOf(admin, "Ben");
+  // Cy can have b1.jpg from Ada, before Ben knows who he is: Ben would then refuse the app below too.
+  await eventually(
+    async () =>
+      ben.answers.some(
+        ({ identity, drive, isServed }) =>
+          isServed && drive === benKey && identity === cy.store.identity(),
+      ),
+    (isServed) => isServed,
+    "Ben gives Cy his drive",
+  );
   await cy.stop();
   const cores = await coresIn({ storageDir: cy.storageDir, driveKeys: [benKey] });
 
-  // 12 MB is some 190 blocks: about ten seconds at one block each 50 ms.
+  // 12 MB is some 190 blocks: at one each 200 ms they last longer than the wait for Ben to hear it.
   const cache = join(ben.storageDir, "cache");
   mkdirSync(cache, { recursive: true });
   const big = join(cache, "big.jpg");
@@ -306,11 +316,11 @@ it("a Remove that Ben hears of cuts what the removed phone is getting from him",
     cores,
     identityDir: cy.storageDir,
     onlyWith: swarmKey,
-    pauseMs: 50,
+    pauseMs: 200,
   });
   const files = `${benKey.slice(0, 8)} files`;
   const countNow = async () => (await app.blocks())[files] ?? 0;
-  await eventually(countNow, (count) => count >= 20, "the transfer runs");
+  await eventually(countNow, (count) => count >= 5, "the transfer runs");
 
   await ok(admin.store.removeMember(folderId, cyKey));
   await eventually(
