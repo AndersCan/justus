@@ -310,7 +310,7 @@ final class VideoShrinkTests: XCTestCase {
     }
   }
 
-  /// A cancel that met a read of the sound could crash the app, though not every time.
+  /// A cancel can come while either track is being read.
   func testCancelAtManyMoments() async throws {
     let clip = try await VideoClips.make(ClipSpec(seconds: 4), in: dir)
     for turn in 0..<40 {

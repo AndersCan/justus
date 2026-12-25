@@ -7,8 +7,8 @@ import AVFoundation
 /// while it waits, so a writer that fails, a stop, or the other track's end
 /// always lets it out.
 ///
-/// The reader is only cancelled once both loops are out: doing it while one of them reads
-/// can crash the app. Apple forbids the two calls at the same time.
+/// The reader is only cancelled once both loops are out: Apple does not allow it while one of
+/// them reads.
 final class VideoShrinkJob {
   struct Request {
     enum Mode: String { case encode, remux }
