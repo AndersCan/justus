@@ -30,10 +30,10 @@ appId: no.cankode.justus
     text: "Open"
     waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
-    visible: "Skip"
+    visible: "Continue"
     timeout: 30000
 - tapOn:
-    text: "Skip"
+    text: "Continue"
     retryTapIfNoChange: false
     waitToSettleTimeoutMs: 500
 - tapOn:

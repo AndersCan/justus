@@ -38,7 +38,7 @@ export function onboardingViewModel(s: Snapshot<OnboardingContext>, userName: st
   const fatal = fatalErrorOf(s);
   return {
     card: s.context.card,
-    cardCount: INTRO_CARD_COUNT,
+    cardCount: s.context.cardCount,
     state,
     saving: state === "savingName" || state === "waitingForLockStatus",
     turningOnLock: state === "turningOnAppLock",
@@ -71,6 +71,8 @@ const next = event("NEXT")();
 const back = event("BACK")();
 /** The person skips the intro cards. */
 const skip = event("SKIP")();
+/** The person came from an invite link, so the card about deciding who joins is not for them. */
+const inviteHeld = event("INVITE_HELD")();
 /** The person types in the name field. */
 const editName = event("EDIT_NAME")<{ name: string }>();
 /** The person confirms the name they typed. */
@@ -100,6 +102,7 @@ const APP_LOCK_FAILED_MESSAGE = copy("onboarding.couldn_t_turn_on_app");
 
 type OnboardingContext = {
   card: number;
+  cardCount: number;
   draftName: string | null;
   pendingName: string | null;
   error: string | null;
@@ -109,6 +112,7 @@ type OnboardingContext = {
 
 const initialContext: OnboardingContext = {
   card: 0,
+  cardCount: INTRO_CARD_COUNT,
   draftName: null,
   pendingName: null,
   error: null,
@@ -133,6 +137,7 @@ export const onboardingMachine = machine("onboarding", {
         next,
         back,
         skip,
+        inviteHeld,
         editName,
         saveProfile,
         lockStatusRead,
@@ -187,7 +192,7 @@ export const onboardingMachine = machine("onboarding", {
             to: [showingIntroCards, askingForName],
             handler: (_e, opts) => {
               const card = opts.context.get().card + 1;
-              if (card >= INTRO_CARD_COUNT) return { state: askingForName };
+              if (card >= opts.context.get().cardCount) return { state: askingForName };
               opts.context.set({ ...opts.context.get(), card });
               return { state: showingIntroCards };
             },
@@ -205,12 +210,30 @@ export const onboardingMachine = machine("onboarding", {
           .on(skip, {
             to: [askingForName],
             handler: () => ({ state: askingForName }),
+          })
+          /** An invited person has one card: before the first card is left, the decide-who-joins card is dropped. */
+          .on(inviteHeld, {
+            to: [showingIntroCards],
+            handler: (_e, opts) => {
+              const current = opts.context.get();
+              if (current.card === 0) opts.context.set({ ...current, cardCount: 1 });
+              return { state: showingIntroCards };
+            },
           });
         m.state(askingForName)
           /** Going back from the name step returns to the card the person left from. */
           .on(back, {
             to: [showingIntroCards],
             handler: () => ({ state: showingIntroCards }),
+          })
+          /** An invite that arrives after Skip, before the first card was left, drops the second card. */
+          .on(inviteHeld, {
+            to: [askingForName],
+            handler: (_e, opts) => {
+              const current = opts.context.get();
+              if (current.card === 0) opts.context.set({ ...current, cardCount: 1 });
+              return { state: askingForName };
+            },
           })
           /** Typing updates the avatar preview live. */
           .on(editName, {
@@ -376,6 +399,7 @@ export const onboarding = {
   next: () => onboardingActor.send(next.create()),
   back: () => onboardingActor.send(back.create()),
   skip: () => onboardingActor.send(skip.create()),
+  inviteHeld: () => onboardingActor.send(inviteHeld.create()),
   editName: (name: string) => onboardingActor.send(editName.create({ name })),
   saveProfile: () => onboardingActor.send(saveProfile.create()),
   lockStatusRead: (status: LockStatus) => onboardingActor.send(lockStatusRead.create({ status })),

@@ -18,13 +18,13 @@ import { onStateChange } from "../machines/actor-utils";
 import { currentPage, open } from "../machines/router-machine";
 import { avatarColor, initialsOf } from "../utils/avatar";
 import { gateway } from "../gateway";
-import { join } from "../machines/sharing/join-request";
+import { JOIN_STATES, join, joinActor } from "../machines/sharing/join-request";
 import { isLockStatus } from "./app-lock";
 import { toast } from "./toast";
 import { errorBanner } from "./error-banner";
 import { keepOnPhone } from "../utils/device-prefs";
 import { friendlyError } from "../utils/friendly-error";
-import { INTRO_CARDS, INTRO_CARD_COUNT } from "./intro-cards";
+import { INTRO_CARDS } from "./intro-cards";
 import { wordmark } from "./wordmark";
 
 import { copy, t } from "../copy/copy";
@@ -126,6 +126,11 @@ export async function readLockForOnboarding(load = gateway.lock.status) {
   onboarding.lockReadGaveUp();
 }
 
+// An invited person is joining, so the card about deciding who joins is not for them.
+onStateChange(joinActor, JOIN_STATES, (state) => {
+  if (state === "holdingInviteUntilWelcomeEnds") onboarding.inviteHeld();
+});
+
 // Creating an album finishes onboarding: open it once the create lands, so the
 // first thing on screen is where photos go. Joining opens the album when the
 // Admin accepts (join-request.ts).
@@ -144,9 +149,9 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
 
 let touchStartX = 0;
 
-function cardsStep(card: number) {
+export function cardsStep(card: number, cardCount: number) {
   const c = INTRO_CARDS[card];
-  const last = card === INTRO_CARD_COUNT - 1;
+  const last = card === cardCount - 1;
   return html`
     <div
       class="ui-card mx-auto max-w-md p-8 text-center"
@@ -164,16 +169,20 @@ function cardsStep(card: number) {
       }
       <h1 class="mt-4 text-xl font-bold text-fg">${c.title}</h1>
       <p class="mt-2 text-sm text-fg">${c.body}</p>
-      <div class="mt-6 flex justify-center gap-2" role="presentation">
-        ${INTRO_CARDS.map(
-          (_, i) =>
-            html`<span
-              class="h-2 w-2 rounded-full ${i === card ? "bg-accent" : "bg-line"}"
-              aria-hidden="true"
-            ></span>`,
-        )}
-      </div>
-      <p class="sr-only">${t("welcome.card_of", { current: card + 1, total: INTRO_CARD_COUNT })}</p>
+      ${
+        cardCount > 1
+          ? html`<div class="mt-6 flex justify-center gap-2" role="presentation">
+              ${INTRO_CARDS.slice(0, cardCount).map(
+                (_, i) =>
+                  html`<span
+                    class="h-2 w-2 rounded-full ${i === card ? "bg-accent" : "bg-line"}"
+                    aria-hidden="true"
+                  ></span>`,
+              )}
+            </div>
+            <p class="sr-only">${t("welcome.card_of", { current: card + 1, total: cardCount })}</p>`
+          : null
+      }
     </div>
     <div class="mx-auto mt-6 flex max-w-md items-center justify-between gap-3">
       ${
@@ -360,7 +369,7 @@ export function welcomeView() {
                 </h1>`;
           const step =
             vm.state === "showingIntroCards"
-              ? cardsStep(vm.card)
+              ? cardsStep(vm.card, vm.cardCount)
               : vm.state === "choosingCreateOrJoin"
                 ? chooseStep()
                 : vm.state === "offeringAppLock" || vm.state === "turningOnAppLock"
