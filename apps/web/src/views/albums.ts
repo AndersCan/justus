@@ -206,7 +206,7 @@ export function askRow(ask: AskSummary) {
     chevron: true,
   });
   const motionKey = "ask:" + ask.code;
-  return html`<li data-motion-key=${motionKey}>${row}</li>`;
+  return html`<li class="rounded-surface bg-surface" data-motion-key=${motionKey}>${row}</li>`;
 }
 
 /** The row leaves with its button, so focus moves to the page's title, which stays. */
@@ -259,7 +259,7 @@ export function offerRow(offer: OfferSummary) {
       </span>`;
       const row = listRow({ title: offer.albumName, subtitle, trailing });
       const motionKey = "invite:" + offerKey(offer);
-      return html`<li data-motion-key=${motionKey}>${row}</li>`;
+      return html`<li class="rounded-surface bg-surface" data-motion-key=${motionKey}>${row}</li>`;
     });
   });
 }
