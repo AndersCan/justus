@@ -1,6 +1,6 @@
 # One page per album
 
-Status: proposal, not built.
+Status: approved 2026-12-25, not built yet.
 
 Today an album has two pages. Photos opens one with the photos; Sharing opens another with people, requests and invite links. "People" on the first
 jumps to the second. Each has its own header, and the album list is in both tabs.
