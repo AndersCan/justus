@@ -100,8 +100,13 @@ function coloured(host: ParentNode) {
   const buttons = [...host.querySelectorAll(".ui-btn-primary, .ui-btn-action")];
   return buttons.map((button) => flat(button).trim());
 }
-const buttonNamed = (host: ParentNode, re: RegExp) =>
-  [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => re.test(flat(b).trim()));
+/** What a screen reader says: its own text when the button has one, else the visible text. */
+function spokenText(button: HTMLButtonElement) {
+  return (button.querySelector(".sr-only")?.textContent ?? flat(button)).trim();
+}
+function buttonNamed(host: ParentNode, name: RegExp) {
+  return [...host.querySelectorAll("button")].find((button) => name.test(spokenText(button)));
+}
 
 describe("Stop adding photos and videos", () => {
   const viewerStatus = {

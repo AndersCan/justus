@@ -171,9 +171,28 @@ export async function startAdd(
   fileInputRef.value?.click();
 }
 
-/** The one label of every add button. */
+/** The one label of every add button: a picture and "Add" to see, what it adds for a screen reader. */
 export function addLabel() {
-  return currentAddVideo() ? t("gallery.add_photos_or_videos") : t("gallery.add_photos");
+  const spoken = currentAddVideo() ? t("gallery.add_photos_or_videos") : t("gallery.add_photos");
+  return html`<span class="relative flex items-center gap-2">
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M16 5h6M19 2v6M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" />
+      <circle cx="9" cy="9" r="2" />
+      <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+    </svg>
+    <span aria-hidden="true">${t("gallery.add")}</span>
+    <span class="sr-only">${spoken}</span>
+  </span>`;
 }
 
 function acceptedFiles(): string {
