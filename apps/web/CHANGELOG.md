@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.4.0
+
+<sub>2026-12-25</sub>
+
+- _(minor)_
+  [user]: An album can keep everything on your phone. Turn it on in the album's More options, and every photo and video in it is saved, the ones already there and the new ones, over WiFi unless you allow mobile data.
+- _(minor)_
+  [user]: Videos can be longer than 10 minutes. Justus tells you when one is large. While you add one, it says whether the copy is HD or Full HD. To play a large one, a phone needs this version.
+- _(patch)_
+  [user]: When Justus opens without a connection twice in a row, your friends, blocks and settings now still load once the connection is back.
+  A name starting with a letter that is two in capitals, such as "ß", keeps two initials.
+- _(patch)_ [user]: Opening another album while reports are loading or being handled now shows that album's own reports.
+- _(patch)_ [user]: Pulling past the first or last photo and flicking back no longer makes the photo jump ahead of your finger.
+- _(patch)_
+  [user]: A tap on Accept or Decline always counts, also while the list of people asking to join is loading again.
+  The Accept all buttons keep keyboard focus after their sheet closes.
+- _(patch)_ [user]: A video that waits until your photos are added now says so, instead of "Waiting for the one before".
+- _(patch)_
+  [user]: Before you delete a photo or video, Justus now just says it will be deleted for everyone, without a line about each phone.
+- _(patch)_
+  [user]: The line that says who joined an album goes once you have opened that album, so your photos start higher up on your next visit.
+- _(patch)_ [user]: When several people ask to join an album, no Accept button stands out more than the others.
+- _(patch)_
+  [user]: When you check who someone is, both sets of six words now say whose they are, and what to ask them is easier to read.
+- _(patch)_ Texts that were written down more than once are now kept once. Nothing changes on the screen.
+- _(patch)_
+  Groundwork for Kid mode, not yet shown: its machine, the list of events that may leave the page while it is on, and `lock.confirm`, which asks for the phone's own unlock and changes nothing.
+- _(patch)_ [user]: Kid mode, a switch in Settings: a child can look at photos and videos, and can't add, delete or send anything.
+- _(patch)_
+  [user]: Adding a phone by its code works again for people you already share an album with: they're invited to the album. For anyone else, Justus says to send the invite link.
+
+  `photos.enroll` lists nobody any more. It makes a Viewer of the album a Collaborator, sends the friend invite to a proven identity, and refuses any other code.
+
+- _(patch)_
+  [user]: If an invite link comes from a newer Justus than yours, Justus tells you to update as soon as you ask to join.
+
+  Invite links carry the peer protocol of the phone that made them (`v`). An ask keeps it, and is marked `whoMustUpdate: "you"` while this phone's protocol is lower.
+
 ## 0.3.1
 
 <sub>2026-12-25</sub>
