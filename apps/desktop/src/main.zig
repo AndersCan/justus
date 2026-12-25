@@ -113,19 +113,29 @@ fn run(init: std.process.Init) !u8 {
     };
     defer app.arena.deinit();
 
-    const spawned = spawnBackend(io, arena, opts, storage_dir, lock) catch |err| {
+    var stdin: [2]posix.fd_t = undefined;
+    if (!openPipe(&stdin)) return error.PipeFailed;
+    defer _ = std.c.close(stdin[0]);
+    const stdin_write: Io.File = .{ .handle = stdin[1], .flags = .{ .nonblocking = false } };
+    const launch: Launch = .{
+        .opts = opts,
+        .storage_dir = storage_dir,
+        .lock = lock,
+        .stdin = .{ .handle = stdin[0], .flags = .{ .nonblocking = false } },
+    };
+
+    var backend = spawnBackend(io, arena, launch, pickPort(preferred_port)) catch |err| {
         std.log.err("spawning the backend failed: {t}", .{err});
+        stdin_write.close(io);
         _ = webview_set_html(w, try errorPage(arena, "could not be started", app.log_path));
         _ = webview_run(w);
         return 1;
     };
-    var backend: Backend = .{ .child = spawned.child };
-    const pid = backend.child.id.?;
 
     // From here on only the supervisor reaps the child.
-    const supervisor = std.Thread.spawn(.{}, superviseBackend, .{ io, &app, &backend, spawned.handoff }) catch |err| {
-        _ = std.c.close(spawned.handoff);
-        spawned.stdin.close(io);
+    const supervisor = std.Thread.spawn(.{}, superviseBackend, .{ io, &app, &backend, launch }) catch |err| {
+        _ = std.c.close(backend.handoff);
+        stdin_write.close(io);
         backend.child.kill(io);
         return err;
     };
@@ -135,7 +145,7 @@ fn run(init: std.process.Init) !u8 {
 
     // Window closed: a backend exit from now on is the one we asked for.
     app.closing.store(true, .seq_cst);
-    shutdownBackend(io, &backend, pid, spawned.stdin, supervisor);
+    shutdownBackend(io, &backend, stdin_write, supervisor);
     return if (app.failed.load(.seq_cst)) 1 else 0;
 }
 
@@ -155,18 +165,35 @@ const App = struct {
     failed: std.atomic.Value(bool) = .init(false),
 };
 
+/// What every start of the backend needs.
+const Launch = struct {
+    opts: Options,
+    storage_dir: Io.Dir,
+    lock: Io.File,
+    /// Read end of the backend's stdin. One pipe for every start, so closing
+    /// the write end stops whichever backend is running.
+    stdin: Io.File,
+};
+
 const Backend = struct {
     child: std.process.Child,
+    /// The running child, for the UI thread. It is only read once the window
+    /// has been closed, and no new backend is started after that.
+    pid: std.atomic.Value(posix.pid_t),
+    /// The port it was told to listen on; 0 for any free one.
+    port: u16,
+    /// Read end of the handoff pipe.
+    handoff: posix.fd_t,
     /// Set by the supervisor once the child is reaped.
     exited: std.atomic.Value(bool) = .init(false),
 };
 
-const Spawned = struct {
-    child: std.process.Child,
-    stdin: Io.File,
-    /// Read end of the handoff pipe.
-    handoff: posix.fd_t,
-};
+/// A pipe whose ends stay out of anything this process execs, unless passed on.
+fn openPipe(fds: *[2]posix.fd_t) bool {
+    if (std.c.pipe(fds) != 0) return false;
+    for (fds) |fd| _ = std.c.fcntl(fd, posix.F.SETFD, @as(c_int, posix.FD_CLOEXEC));
+    return true;
+}
 
 /// `port` when it is free on 127.0.0.1, else 0 (the backend picks any free one).
 fn pickPort(port: u16) u16 {
@@ -186,25 +213,23 @@ fn pickPort(port: u16) u16 {
     return port;
 }
 
-fn spawnBackend(io: Io, arena: std.mem.Allocator, opts: Options, storage_dir: Io.Dir, lock: Io.File) !Spawned {
-    const port = pickPort(preferred_port);
+fn spawnBackend(io: Io, arena: std.mem.Allocator, launch: Launch, port: u16) !Backend {
+    const opts = launch.opts;
     if (port == 0) std.log.warn("port {d} is in use; starting on a random port (settings saved in the page will not carry over)", .{preferred_port});
     var fds: [2]posix.fd_t = undefined;
-    if (std.c.pipe(&fds) != 0) return error.PipeFailed;
-    // Only the write end crosses into the backend, through `inherit_files`;
-    // keep both ends out of anything else this process might exec.
-    for (fds) |fd| _ = std.c.fcntl(fd, posix.F.SETFD, @as(c_int, posix.FD_CLOEXEC));
+    // Only the write end crosses into the backend, through `inherit_files`.
+    if (!openPipe(&fds)) return error.PipeFailed;
     errdefer _ = std.c.close(fds[0]);
     // Ours closes right after the spawn so EOF on the read end means the
     // backend is gone.
     defer _ = std.c.close(fds[1]);
     const handoff_write: Io.File = .{ .handle = fds[1], .flags = .{ .nonblocking = false } };
 
-    const log = try storage_dir.createFile(io, "backend.log", .{});
+    const log = try launch.storage_dir.createFile(io, "backend.log", .{});
     defer log.close(io);
     const output: std.process.SpawnOptions.StdIo = if (opts.debug) .inherit else .{ .file = log };
 
-    var child = try std.process.spawn(io, .{
+    const child = try std.process.spawn(io, .{
         .argv = &.{
             try std.fs.path.join(arena, &.{ opts.resources, "bare" }),
             "desktop.bundle",
@@ -217,25 +242,47 @@ fn spawnBackend(io: Io, arena: std.mem.Allocator, opts: Options, storage_dir: Io
         },
         // The packed bundle resolves its offloaded addons relative to itself.
         .cwd = .{ .path = opts.resources },
-        .stdin = .pipe,
+        .stdin = .{ .file = launch.stdin },
         .stdout = output,
         .stderr = output,
-        .inherit_files = &.{ handoff_write, lock },
+        .inherit_files = &.{ handoff_write, launch.lock },
     });
-    // Take ownership of the stdin pipe: `child.wait` closes whatever is still
-    // in `child.stdin` once the backend exits, which would race (double-close)
-    // our own close in `shutdownBackend`.
-    const stdin = child.stdin.?;
-    child.stdin = null;
-    return .{ .child = child, .stdin = stdin, .handoff = fds[0] };
+    return .{ .child = child, .pid = .init(child.id.?), .port = port, .handoff = fds[0] };
+}
+
+/// The backend's handoff. A backend that lost its port to another program
+/// between `pickPort` and its own bind (two windows opened at once) is started
+/// once more, on any free port.
+fn awaitHandoff(io: Io, app: *App, backend: *Backend, launch: Launch) !Handoff {
+    const a = app.arena.allocator();
+    if (takeHandoff(io, a, backend)) |handoff| {
+        return handoff;
+    } else |err| {
+        const lost_port = err == error.BackendExited and backend.port != 0 and pickPort(backend.port) == 0;
+        if (!lost_port or app.closing.load(.seq_cst)) return err;
+    }
+    // Reaped first: two backends must never have the storage open.
+    posix.kill(backend.child.id.?, .KILL) catch {};
+    _ = try backend.child.wait(io);
+    const again = try spawnBackend(io, a, launch, 0);
+    backend.child = again.child;
+    backend.pid.store(again.pid.raw, .seq_cst);
+    backend.port = again.port;
+    backend.handoff = again.handoff;
+    return takeHandoff(io, a, backend);
+}
+
+fn takeHandoff(io: Io, a: std.mem.Allocator, backend: *Backend) !Handoff {
+    defer _ = std.c.close(backend.handoff);
+    return readHandoff(io, a, backend.handoff, handoff_timeout_ms);
 }
 
 /// Supervisor thread: read the handoff, point the window at the backend (or
 /// at an error page), then reap the backend and report an unexpected exit.
-fn superviseBackend(io: Io, app: *App, backend: *Backend, handoff_fd: posix.fd_t) void {
+fn superviseBackend(io: Io, app: *App, backend: *Backend, launch: Launch) void {
     const a = app.arena.allocator();
     var started = false;
-    if (readHandoff(io, a, handoff_fd, handoff_timeout_ms)) |handoff| {
+    if (awaitHandoff(io, app, backend, launch)) |handoff| {
         if (navigation(a, handoff)) |nav| {
             std.log.info("opening {s}", .{handoff.origin});
             _ = webview_dispatch(app.webview, navigateOnUi, nav);
@@ -253,14 +300,15 @@ fn superviseBackend(io: Io, app: *App, backend: *Backend, handoff_fd: posix.fd_t
             else => "sent an unusable handoff",
         });
     }
-    _ = std.c.close(handoff_fd);
-    // A backend that could not hand off is of no use; do not wait on it.
-    if (!started) posix.kill(backend.child.id.?, .KILL) catch {};
-
-    if (backend.child.wait(io)) |term| {
-        std.log.info("backend exited: {f}", .{term});
-    } else |err| {
-        std.log.warn("waiting on the backend failed: {t}", .{err});
+    // No id: the backend that lost its port is reaped, and none took its place.
+    if (backend.child.id) |id| {
+        // A backend that could not hand off is of no use; do not wait on it.
+        if (!started) posix.kill(id, .KILL) catch {};
+        if (backend.child.wait(io)) |term| {
+            std.log.info("backend exited: {f}", .{term});
+        } else |err| {
+            std.log.warn("waiting on the backend failed: {t}", .{err});
+        }
     }
     backend.exited.store(true, .seq_cst);
     if (started) showError(app, "stopped unexpectedly");
@@ -310,7 +358,7 @@ fn navigation(a: std.mem.Allocator, handoff: Handoff) !*Navigation {
 
 /// Close the backend's stdin (it exits by itself on EOF), give it a bounded
 /// grace period, then SIGKILL so a wedged backend cannot hang the host.
-fn shutdownBackend(io: Io, backend: *Backend, pid: posix.pid_t, stdin: Io.File, supervisor: std.Thread) void {
+fn shutdownBackend(io: Io, backend: *Backend, stdin: Io.File, supervisor: std.Thread) void {
     stdin.close(io);
     var waited: u64 = 0;
     while (!backend.exited.load(.seq_cst) and waited < shutdown_grace_ms) : (waited += shutdown_poll_ms) {
@@ -318,7 +366,7 @@ fn shutdownBackend(io: Io, backend: *Backend, pid: posix.pid_t, stdin: Io.File, 
     }
     if (!backend.exited.load(.seq_cst)) {
         std.log.warn("backend did not exit on stdin EOF; killing it", .{});
-        posix.kill(pid, .KILL) catch {};
+        posix.kill(backend.pid.load(.seq_cst), .KILL) catch {};
     }
     supervisor.join();
 }
