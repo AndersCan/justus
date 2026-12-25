@@ -1,14 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
-import {
-  addPicked,
-  addableAlbum,
-  pickedPhotosInput,
-  pickerInput,
-  pickPhotos,
-  startAdd,
-} from "./photo-picker";
+import { addPicked, addableAlbum, pickerInput, startAdd } from "./photo-picker";
 import { useAddVideo } from "../add-video/current-add-video";
 import { fakeAddVideo, phoneClip, settle } from "../add-video/testing-add-video";
 import { copy } from "../copy/copy";
@@ -315,70 +308,5 @@ describe("addableAlbum on a pending album whose Admin is known", () => {
     expect(toast).toHaveBeenCalledWith(
       "You can add photos and videos to “Trip” once Ada accepts you",
     );
-  });
-});
-
-describe("pickPhotos", () => {
-  afterEach(() => {
-    (window as { BareShell?: boolean }).BareShell = false;
-  });
-
-  test("native: the host's items arrive once, in picked order; a closed picker says nothing", async () => {
-    (window as { BareShell?: boolean }).BareShell = true;
-    const onPicked = vi.fn();
-    hoisted.gateway.media.pickMedia.mockResolvedValueOnce([
-      undefined,
-      {
-        items: [
-          { kind: "photo", path: "/b.jpg", name: "b.jpg" },
-          { kind: "photo", path: "/a.jpg", name: "a.jpg" },
-        ],
-      },
-    ]);
-    await pickPhotos(onPicked);
-    expect(onPicked).toHaveBeenCalledTimes(1);
-    expect(onPicked).toHaveBeenCalledWith([
-      { kind: "path", path: "/b.jpg", name: "b.jpg" },
-      { kind: "path", path: "/a.jpg", name: "a.jpg" },
-    ]);
-
-    hoisted.gateway.media.pickMedia.mockResolvedValueOnce([undefined, { items: [] }]);
-    vi.mocked(toast).mockClear();
-    await pickPhotos(onPicked);
-    expect(onPicked).toHaveBeenCalledTimes(1);
-    expect(toast).not.toHaveBeenCalled();
-  });
-
-  test("browser: it opens the file chooser; the files arrive in the order chosen", async () => {
-    const onPicked = vi.fn();
-    const host = document.createElement("div");
-    render(pickedPhotosInput(onPicked), host);
-    const input = host.querySelector("input")!;
-    const click = vi.spyOn(input, "click");
-    await pickPhotos(onPicked);
-    expect(click).toHaveBeenCalledTimes(1);
-    const two = new File(["x"], "2.png", { type: "image/png" });
-    const one = new File(["x"], "1.png", { type: "image/png" });
-    Object.defineProperty(input, "files", { value: [two, one], configurable: true });
-    input.dispatchEvent(new Event("change"));
-    expect(onPicked).toHaveBeenCalledWith([
-      { kind: "file", file: two },
-      { kind: "file", file: one },
-    ]);
-  });
-
-  test("browser: no image says so and picks nothing", () => {
-    const onPicked = vi.fn();
-    vi.mocked(toast).mockClear();
-    const host = document.createElement("div");
-    render(pickedPhotosInput(onPicked), host);
-    const input = host.querySelector("input")!;
-    Object.defineProperty(input, "files", {
-      value: [new File(["x"], "a.txt", { type: "text/plain" })],
-      configurable: true,
-    });
-    input.dispatchEvent(new Event("change"));
-    expect(onPicked).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith(copy("gallery.only_photos_can_be_added"));
   });
 });

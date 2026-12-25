@@ -19,7 +19,6 @@ import { refresh, requestsMachine, wireRequestsToSync } from "./requests-machine
 import { routerMachine } from "./router-machine";
 import { copyPhotosMachine } from "./copy-photos/copy-photos-machine";
 import { seenMachine } from "./seen-machine";
-import { pickedPhotosMachine } from "./picked-photos-machine";
 import { sharedPhotosMachine } from "./shared-photos-machine";
 import { addFriendMachine } from "./sharing/add-friend-machine";
 import { albumFromAlbumMachine } from "./sharing/album-from-album-machine";
@@ -72,7 +71,6 @@ export const justusMachine = machine("justus", {
       reach,
       seen: seenMachine.create({}),
       sharedPhotos: sharedPhotosMachine.create({}),
-      pickedPhotos: pickedPhotosMachine.create(),
       listRefresh: refreshMachine.create({
         clock,
         refreshAll: (signal) => refreshEverything({ gallery, sync, folders, requests }, signal),

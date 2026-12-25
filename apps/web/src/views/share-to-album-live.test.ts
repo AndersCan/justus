@@ -27,22 +27,13 @@ vi.mock("./photo-picker", () => ({
   addableAlbum: m.addableAlbum,
   addPicked: m.addPicked,
   addSharedVideos: m.addSharedVideos,
-  dropVideos: () => {},
 }));
 vi.mock("./start-album", () => ({ startAlbum: m.startAlbum }));
 
 import { copy } from "../copy/copy";
-import { pickedPhotos, pickedPhotosActor } from "../machines/picked-photos-machine";
-import {
-  addPickedTo,
-  addToAlbum,
-  albumSheet,
-  createAndAdd,
-  sharedPhotosSheet,
-} from "./share-to-album";
+import { addToAlbum, createAndAdd, sharedPhotosSheet } from "./share-to-album";
 
 afterEach(() => {
-  pickedPhotos.cancel();
   vi.clearAllMocks();
   m.view = { asking: true, batches: [], count: 2, videos: 0, isCut: false };
   m.vm = { state: "showingAlbums", fatal: false, folders: [] };
@@ -107,142 +98,6 @@ describe("the live sheet", () => {
     m.startAlbum.mockResolvedValue(null);
     await createAndAdd();
     expect(m.startAlbum).toHaveBeenCalledTimes(1);
-  });
-
-  describe("photos picked in the app", () => {
-    const picks = ["c", "a", "b"].map((name) => ({ kind: "path" as const, name, path: name }));
-    const drawOne = () => {
-      const host = document.createElement("div");
-      render(albumSheet(), host);
-      return host;
-    };
-
-    test("the pick's sheet shows while the share sheet also asks: one dialog, the pick's count", () => {
-      m.vm = { ...m.vm, folders: [folder] };
-      pickedPhotos.picked(picks);
-      const host = drawOne();
-      expect(host.querySelectorAll("dialog")).toHaveLength(1);
-      expect(host.querySelector("dialog")?.getAttribute("aria-label")).toBe("Add 3 photos to");
-    });
-
-    test("no pick: the share sheet shows", () => {
-      const host = drawOne();
-      expect(host.querySelector("dialog")?.getAttribute("aria-label")).toBe("Add 2 photos to");
-    });
-
-    test("neither asking: no dialog", () => {
-      m.view = { ...m.view, asking: false };
-      expect(drawOne().querySelector("dialog")).toBeNull();
-    });
-
-    test("Not now on the pick's sheet drops the pick, not the share", () => {
-      m.vm = { ...m.vm, folders: [folder] };
-      pickedPhotos.picked(picks);
-      drawOne().querySelector<HTMLButtonElement>("[data-dismiss]")!.click();
-      expect(pickedPhotosActor.snapshot().context.photos).toEqual([]);
-      expect(m.notNow).not.toHaveBeenCalled();
-    });
-
-    test("an album adds the pick in picked order, and the pick is let go", () => {
-      pickedPhotos.picked(picks);
-      m.addableAlbum.mockReturnValue("s");
-      m.addPicked.mockReturnValue(true);
-      addPickedTo("s");
-      expect(m.addPicked).toHaveBeenCalledWith("s", picks, "library");
-      expect(pickedPhotosActor.snapshot().context.photos).toEqual([]);
-    });
-
-    test("an add that does not start keeps the pick", () => {
-      pickedPhotos.picked(picks);
-      m.addableAlbum.mockReturnValue("s");
-      m.addPicked.mockReturnValue(false);
-      addPickedTo("s");
-      expect(pickedPhotosActor.snapshot().context.photos).toEqual(picks);
-    });
-
-    test("an album she cannot add to adds nothing", () => {
-      pickedPhotos.picked(picks);
-      m.addableAlbum.mockReturnValue(null);
-      addPickedTo("s");
-      expect(m.addPicked).not.toHaveBeenCalled();
-    });
-
-    test("closing the pick's sheet opens the waiting share sheet as a fresh, open dialog", async () => {
-      pickedPhotos.picked(picks);
-      const host = document.createElement("div");
-      document.body.append(host);
-      render(albumSheet(), host);
-      await tick();
-      const first = host.querySelector("dialog")!;
-      expect(first.open).toBe(true);
-      host.querySelector<HTMLButtonElement>("[data-dismiss]")!.click();
-      await tick();
-      const dialogs = host.querySelectorAll("dialog");
-      expect(dialogs).toHaveLength(1);
-      expect(dialogs[0]).not.toBe(first);
-      expect(dialogs[0]!.getAttribute("aria-label")).toBe(
-        copy("share_to_album.add_photos_to", { count: 2 }),
-      );
-      expect(dialogs[0]!.open).toBe(true);
-      host.remove();
-    });
-
-    test("closing the pick's sheet gives focus back to the button that opened it", async () => {
-      m.view = { ...m.view, asking: false };
-      m.vm = { ...m.vm, folders: [folder] };
-      const opener = document.createElement("button");
-      document.body.append(opener);
-      opener.focus();
-      const host = document.createElement("div");
-      document.body.append(host);
-      render(albumSheet(), host);
-      pickedPhotos.picked(picks);
-      await tick();
-      expect(host.querySelector("dialog")?.open).toBe(true);
-      host.querySelector<HTMLButtonElement>("[data-dismiss]")!.click();
-      await tick();
-      expect(host.querySelector("dialog")).toBeNull();
-      expect(document.activeElement).toBe(opener);
-      host.remove();
-      opener.remove();
-    });
-
-    test("tapping an album on the pick's sheet gives focus back to the button that opened it", async () => {
-      m.view = { ...m.view, asking: false };
-      m.vm = { ...m.vm, folders: [folder] };
-      m.addableAlbum.mockReturnValue(folder.id);
-      m.addPicked.mockReturnValue(true);
-      const opener = document.createElement("button");
-      document.body.append(opener);
-      opener.focus();
-      const host = document.createElement("div");
-      document.body.append(host);
-      render(albumSheet(), host);
-      pickedPhotos.picked(picks);
-      await tick();
-      host.querySelector<HTMLButtonElement>("ul button")!.click();
-      await tick();
-      expect(host.querySelector("dialog")).toBeNull();
-      expect(document.activeElement).toBe(opener);
-      host.remove();
-      opener.remove();
-    });
-
-    test("Create album on the pick's sheet (every row gone) starts an album and adds the pick to it", async () => {
-      m.view = { ...m.view, asking: false };
-      pickedPhotos.picked(picks);
-      m.startAlbum.mockResolvedValue("new");
-      m.addableAlbum.mockReturnValue("new");
-      m.addPicked.mockReturnValue(true);
-      const create = [...drawOne().querySelectorAll("button")].find(
-        (b) => b.textContent?.trim() === copy("start_album.create_album"),
-      );
-      create!.click();
-      await tick();
-      expect(m.startAlbum).toHaveBeenCalledOnce();
-      expect(m.addPicked).toHaveBeenCalledWith("new", picks, "library");
-      expect(pickedPhotosActor.snapshot().context.photos).toEqual([]);
-    });
   });
 });
 

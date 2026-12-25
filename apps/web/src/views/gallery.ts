@@ -13,7 +13,6 @@ import {
   shownPhotos,
   photoKey,
   type GalleryActor,
-  type AddBatch,
 } from "../machines/gallery-machine";
 import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
 import { photoTile as pictureTile } from "#design/components/photo-tile.ts";
@@ -53,7 +52,6 @@ import { presenceDots } from "./presence-dots";
 import { clashFriend, shownName } from "../utils/people";
 import { errorBanner } from "./error-banner";
 import { startAlbum } from "./start-album";
-import { NO_ALBUM_YET } from "../add-video/create-add-video";
 import { addProgress, isAddingVideos, withReading } from "./add-progress";
 import { batchSummary, imageFiles, planAdd } from "../utils/add-photos";
 import { toast } from "./toast";
@@ -64,8 +62,6 @@ import {
   addFiles,
   inNativeShell,
   pickedVia,
-  pickedPhotosInput,
-  pickPhotos,
   pickerInput,
   startAdd,
   addLabel,
@@ -89,20 +85,19 @@ import { lookedAt } from "./looked-at";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
-import { pickedPhotos } from "../machines/picked-photos-machine";
-import { addableAlbums } from "./share-to-album";
 
 import { copy, t } from "../copy/copy";
-// Adding photos happens inside an album, or on Photos > All and Added by me
-// where the sheet names the album before anything is added. Check the album can take them (before any picker
-// opens, so a dead end never costs a pick), pick one or many, then hand the
-// batch to the gallery actor, which adds them one by one with progress in
-// the gallery batch.
-//
-// In the native shell (Android/iOS WebView) the file input is dead (those
-// hosts have no onShowFileChooser), so the host picks (`justus.media`) and
-// stages the files where the worklet can import them. In a browser the
-// chosen files are posted to the worklet's `POST /photos` route.
+/**
+ * Adding photos happens inside an album. Check the album can take them (before any picker
+ * opens, so a dead end never costs a pick), pick one or many, then hand the
+ * batch to the gallery actor, which adds them one by one with progress in
+ * the gallery batch.
+ *
+ * In the native shell (Android/iOS WebView) the file input is dead (those
+ * hosts have no onShowFileChooser), so the host picks (`justus.media`) and
+ * stages the files where the worklet can import them. In a browser the
+ * chosen files are posted to the worklet's `POST /photos` route.
+ */
 const foldersNow = () => foldersActor.snapshot().context.folders;
 
 const albumName = (folderId?: string) =>
@@ -229,13 +224,9 @@ galleryActor.on("change", {
     const camera = pickedVia() === "camera";
     const scope = routeScope();
     const onAlbum = scope?.kind === "album" && scope.id === batch.folderId;
-    const route = currentPage()?.route;
-    const rowHere =
-      (route === "gallery" || route === "mine" || route === "photoAlbums") &&
-      addRowBatchAlbum(foldersNow(), batch) !== null;
     const folderId = batch.folderId as string;
     const album = albumName(batch.folderId);
-    if (failed && (onAlbum || rowHere)) return;
+    if (failed && onAlbum) return;
     const takeAnother =
       camera && !failed && scope
         ? { label: copy("gallery.take_another"), run: () => void startAdd(folderId, "camera") }
@@ -250,7 +241,7 @@ galleryActor.on("change", {
           });
     // The photos keep their row while videos of the same pick still go in, so the row says it.
     const staysInRow = !failed && isAddingVideos(folderId);
-    if (staysInRow && (onAlbum || rowHere) && !camera) return;
+    if (staysInRow && onAlbum && !camera) return;
     const quiet = onAlbum && !camera && batch.duplicates === 0 && batch.total < QUIET_BATCH_BELOW;
     if (!quiet) {
       toast(batchSummary(batch, album), {
@@ -484,7 +475,7 @@ function sortControl(sort: PhotoSort) {
 
 /** Whether this page can add here, so its add row is there to carry the sort. */
 function hasAddRow(page: PhotosPage, scope: PhotoScope): boolean {
-  if (scope.kind !== "album") return addableAlbums(page.folders).length > 0;
+  if (scope.kind !== "album") return false;
   const album = page.folders.find((folder) => folder.id === scope.id);
   if (album === undefined || album.notice?.kind === "removed") return false;
   return planAdd(album.id, page.folders, page.status).kind === "direct";
@@ -514,16 +505,16 @@ function photoTimeline(
     (group) => html`
       <div class="mt-6 first:mt-0">
         <h2
+          class="mb-2 flex min-h-9 items-center gap-2 whitespace-nowrap text-sm font-semibold text-fg outline-none"
           data-motion-key=${"group:" + group.label}
           data-photo-group=${group.label}
           tabindex="-1"
-          class="mb-2 flex items-baseline gap-2 text-sm font-semibold text-fg outline-none"
         >
           <span>${group.label}</span>
           <span class="text-xs font-normal text-muted">${group.photos.length}</span>
         </h2>
         ${sort === "added" ? takenMonthLine(group) : nothing}
-        <div class="grid ${gridColsFor(density)} gap-0.5 overflow-hidden rounded-xl">
+        <div class="clear-right grid ${gridColsFor(density)} gap-0.5 overflow-hidden rounded-xl">
           ${repeat(group.photos, photoKey, (p) =>
             photoTile(p, ordered, members === undefined ? undefined : tileAdder(p, members), scope),
           )}
@@ -575,9 +566,13 @@ export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
 
 function sortedPhotos(photos: Photo[], view: ScopePhotosView) {
   const members = view.members !== undefined && showsAdderDots(photos) ? view.members : undefined;
-  const sort = view.sortShownAbove === true ? nothing : sortControl(view.sort);
+  // Floats, so it shares the first heading's line and takes its own only where the two do not fit.
+  const sort =
+    view.sortShownAbove === true
+      ? nothing
+      : html`<div class="float-right">${sortControl(view.sort)}</div>`;
   const timeline = photoTimeline(photos, view.sort, view.density, members, view.scope.kind);
-  return html`${sort} ${timeline}`;
+  return html`<div class="flow-root">${sort}${timeline}</div>`;
 }
 
 const NAMED_AT_MOST = 4;
@@ -789,8 +784,9 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
     return html`<p class="text-sm text-muted">${t("gallery.getting_your_access")}</p>`;
   }
   if (plan.kind === "viewer") {
+    // A video still going in when the right to add was lost says here how it ended.
     return html`<p class="text-sm text-muted">${viewerLine()}</p>
-      ${askToAdd(page, album)}`;
+      ${askToAdd(page, album)} ${addProgress({ batch: page.batch, albums: [album] })}`;
   }
   if (plan.kind === "pending") {
     return html`<p class="text-sm text-muted">
@@ -909,35 +905,13 @@ function photoTabs(active: PhotoTab) {
   );
 }
 
-/** Tabs and Refresh on one line, then the add row. The tabs stand in for the title, which only a screen reader still gets. */
-function pageHeader(page: PhotosPage, active: PhotoTab, addRow: TemplateResult | null) {
+/** Tabs and Refresh on one line. The tabs stand in for the title, which only a screen reader still gets. */
+function pageHeader(page: PhotosPage, active: PhotoTab) {
   const hasTabs = page.folders.length > 0;
   const title = hasTabs ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
-  return html`<div>
-    <div class="relative flex items-center justify-between gap-3">
-      <h1 class=${title}>${t("gallery.photos")}</h1>
-      ${hasTabs ? photoTabs(active) : null} ${refreshButton({ disabled: page.fatal })}
-    </div>
-    ${addRow}
-  </div>`;
-}
-
-/** The album a running or failed batch shows under Add photos; null with no album to add to or no batch. */
-function addRowBatchAlbum(folders: FolderSummary[], batch: AddBatch | null): FolderSummary | null {
-  if (!batch || addableAlbums(folders).length === 0) return null;
-  return folders.find((f) => f.id === batch.folderId) ?? null;
-}
-
-/** The add button on every Photos tab: pick first, the sheet asks which album. A null scope shows no photos, so no sort. */
-export function photosAddRow(page: PhotosPage, scope: PhotoScope | null = { kind: "all" }) {
-  if (addableAlbums(page.folders).length === 0) return null;
-  const add = addButton(page, () => void pickPhotos(pickedPhotos.picked));
-  return html`<div class="mt-3">
-    ${pickedPhotosInput(pickedPhotos.picked)}
-    <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-      ${add} ${scope === null ? null : sortBesideAdd(page, scope)}
-    </div>
-    ${addProgress({ batch: page.batch, albums: page.folders, noAlbum: NO_ALBUM_YET })}
+  return html`<div class="relative flex items-center justify-between gap-3">
+    <h1 class=${title}>${t("gallery.photos")}</h1>
+    ${hasTabs ? photoTabs(active) : null} ${refreshButton({ disabled: page.fatal })}
   </div>`;
 }
 
@@ -1260,7 +1234,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
       @drop=${drop.drop}
     >
       ${dropOverlay(page, scope)}
-      ${pageHeader(page, scope.kind, scope.kind === "album" ? null : photosAddRow(page, scope))}
+      ${pageHeader(page, scope.kind)}
       ${waitingForAdmin()}
       ${scope.kind !== "album" ? pendingAsks() : null}
       ${scope.kind === "all" ? whoJoinedNotices(page.folders, !page.foldersSettled) : null}
@@ -1355,7 +1329,7 @@ export function albumGridBody(page: PhotosPage, seenNow: SeenContext) {
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${dropOverlay(page, scope)} ${pageHeader(page, "album", photosAddRow(page, null))}
+      ${dropOverlay(page, scope)} ${pageHeader(page, "album")}
       ${waitingForAdmin()} ${pendingAsks()}
       ${whoJoinedNotices(page.folders, !page.foldersSettled)}
       ${page.foldersError === null ? null : loadErrorBanner(page)}

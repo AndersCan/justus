@@ -10,12 +10,10 @@ import { copy } from "../copy/copy";
 import { gateway } from "../gateway";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery } from "../machines/gallery-machine";
-import { pickedPhotos, pickedPhotosActor } from "../machines/picked-photos-machine";
 import { open } from "../machines/router-machine";
 import { statusRegion } from "./announce";
-import { galleryView, photosAddRow } from "./gallery";
-import { pickedPhotosInput, pickerInput } from "./photo-picker";
-import { addPickedTo, albumSheet } from "./share-to-album";
+import { albumAddRow, galleryView } from "./gallery";
+import { pickerInput } from "./photo-picker";
 import { toast } from "./toast";
 import { followVideoRows } from "./video-add-changes";
 import { addProgress } from "./add-progress";
@@ -52,7 +50,6 @@ afterEach(() => {
   render(null, host);
   host.remove();
   useAddVideo(undefined);
-  pickedPhotos.cancel();
   Reflect.deleteProperty(window, "BareShell");
   vi.restoreAllMocks();
   vi.mocked(toast).mockClear();
@@ -130,103 +127,58 @@ describe("videos in an album", () => {
   });
 });
 
-describe("videos picked before an album", () => {
-  test("a photo and a video: the sheet names both, and the chosen album gets both", async () => {
+describe("in an album on a phone", () => {
+  const page = { folders: [summer], batch: null, busy: false, settled: true, status: null };
+  const party: PickedMediaItem = { kind: "video", ...phoneClip("party") };
+  const beach: PickedMediaItem = { kind: "photo", path: "/beach.jpg", name: "beach.jpg" };
+
+  function drawAlbum(album: object) {
+    render(html`${albumAddRow({ ...page, folders: [album] } as never, album as never)}`, host);
+    return host.querySelector("wa-button");
+  }
+  async function pickOnPhone(items: PickedMediaItem[]) {
+    Object.defineProperty(window, "BareShell", { value: true, configurable: true });
     const fake = start();
-    render(html`${pickedPhotosInput(pickedPhotos.picked)}${albumSheet()}`, host);
-    choose(host.querySelector("input"), [photo, video]);
+    vi.mocked(gateway.media.pickMedia).mockResolvedValueOnce([null, { items }]);
+    drawAlbum(summer)?.dispatchEvent(new Event("click"));
     await settle();
-    expect(host.querySelector("h3")?.textContent).toBe(
-      copy("share_to_album.add_photos_and_videos_to", { count: 1, videos: 1 }),
-    );
-    addPickedTo("summer");
-    await settle();
-    expect(addedPhotos()).toEqual([[[{ kind: "file", file: photo }], "summer"]]);
-    expect(fake.lines()).toEqual(["party.mp4 shrinking"]);
-    expect(pickedPhotosActor.snapshot().path[0]).toBe("noPickedPhotos");
+    return fake;
+  }
+
+  test("one button picks a video and a photo together, and the album gets both", async () => {
+    const fake = await pickOnPhone([party, beach]);
+    expect(addedPhotos()).toEqual([
+      [[{ kind: "path", path: "/beach.jpg", name: "beach.jpg" }], "summer"],
+    ]);
+    expect(fake.rows()).toMatchObject([{ id: "party", folderId: "summer", state: "shrinking" }]);
   });
 
-  describe("on a phone", () => {
-    const page = { folders: [summer], batch: null, busy: false, settled: true } as never;
+  test("while the phone reads the pick, the page says so and the button waits", async () => {
+    Object.defineProperty(window, "BareShell", { value: true, configurable: true });
+    start();
+    let answer: (items: PickedMediaItem[]) => void = () => {};
+    vi.mocked(gateway.media.pickMedia).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = (items) => resolve([null, { items }]);
+      }),
+    );
+    const button = drawAlbum(summer);
+    button?.dispatchEvent(new Event("click"));
+    expect(host.textContent).toContain(copy("video_add.reading"));
+    expect(button?.hasAttribute("disabled")).toBe(true);
+    answer([]);
+    await settle();
+    expect(host.textContent).not.toContain(copy("video_add.reading"));
+    expect(button?.hasAttribute("disabled")).toBe(false);
+  });
 
-    async function pickOnPhone(items: PickedMediaItem[]) {
-      Object.defineProperty(window, "BareShell", { value: true, configurable: true });
-      const fake = start();
-      vi.mocked(gateway.media.pickMedia).mockResolvedValueOnce([null, { items }]);
-      render(html`${photosAddRow(page)}${albumSheet()}`, host);
-      host.querySelector("wa-button")?.dispatchEvent(new Event("click"));
-      await settle();
-      return fake;
-    }
-    const party: PickedMediaItem = { kind: "video", ...phoneClip("party") };
-    const beach: PickedMediaItem = { kind: "photo", path: "/beach.jpg", name: "beach.jpg" };
-
-    test("one button picks a video and a photo together, then the chosen album gets both", async () => {
-      const fake = await pickOnPhone([party, beach]);
-      expect(host.querySelector("h3")?.textContent).toBe(
-        copy("share_to_album.add_photos_and_videos_to", { count: 1, videos: 1 }),
-      );
-      expect(fake.lines()).toEqual([]);
-      addPickedTo("summer");
-      await settle();
-      expect(addedPhotos()).toEqual([
-        [[{ kind: "path", path: "/beach.jpg", name: "beach.jpg" }], "summer"],
-      ]);
-      expect(fake.rows()).toMatchObject([{ id: "party", folderId: "summer", state: "shrinking" }]);
-    });
-
-    test("while the phone reads the pick, the page says so and the button waits", async () => {
-      Object.defineProperty(window, "BareShell", { value: true, configurable: true });
-      start();
-      let answer: (items: PickedMediaItem[]) => void = () => {};
-      vi.mocked(gateway.media.pickMedia).mockReturnValueOnce(
-        new Promise((resolve) => {
-          answer = (items) => resolve([null, { items }]);
-        }),
-      );
-      render(photosAddRow(page), host);
-      const button = host.querySelector("wa-button");
-      button?.dispatchEvent(new Event("click"));
-      expect(host.textContent).toContain(copy("video_add.reading"));
-      expect(button?.hasAttribute("disabled")).toBe(true);
-      answer([]);
-      await settle();
-      expect(host.textContent).not.toContain(copy("video_add.reading"));
-      expect(button?.hasAttribute("disabled")).toBe(false);
-    });
-
-    test("photos picked while the videos are read: the sheet holds both", async () => {
-      const photos = [{ kind: "file", file: photo } as const];
-      pickedPhotos.picked(photos);
-      pickedPhotos.picked([], { videos: { items: [phoneClip("party")] } });
-      expect(pickedPhotosActor.snapshot().context).toMatchObject({
-        photos,
-        videos: { items: [{ id: "party" }] },
-      });
-    });
-
-    test("an album that became view-only still shows how its video ended", async () => {
-      const fake = await pickOnPhone([party]);
-      addPickedTo("summer");
-      await settle();
-      fake.addVideo.actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "summer" } });
-      const folders = [
-        { ...summer, role: "reader" },
-        { ...summer, id: "trip" },
-      ];
-      render(photosAddRow({ folders, batch: null, busy: false, settled: true } as never), host);
-      expect(host.querySelector("[data-add-row]")?.textContent).toContain(
-        copy("video_add.add_right_lost"),
-      );
-    });
-
-    test("Not now deletes what the phone prepared", async () => {
-      const fake = await pickOnPhone([party]);
-      host.querySelector<HTMLElement>("[data-dismiss]")?.click();
-      await settle();
-      expect(fake.events).toEqual(["release party"]);
-      expect(host.querySelector("h3")).toBeNull();
-    });
+  test("an album that became view-only still shows how its video ended", async () => {
+    const fake = await pickOnPhone([party]);
+    fake.addVideo.actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "summer" } });
+    drawAlbum({ ...summer, role: "reader" });
+    expect(host.querySelector("[data-add-row]")?.textContent).toContain(
+      copy("video_add.add_right_lost"),
+    );
   });
 });
 

@@ -25,7 +25,7 @@ import {
 } from "./machines/router-machine";
 import { sharedPhotos } from "./machines/shared-photos-machine";
 import { copyPhotosSheet } from "./views/copy-photos-sheet";
-import { albumSheet } from "./views/share-to-album";
+import { sharedPhotosSheet } from "./views/share-to-album";
 import { albumGridView, galleryView } from "./views/gallery";
 import { lightboxView } from "./views/lightbox";
 import { albumView } from "./views/album";
@@ -318,7 +318,7 @@ render(
       </main>
       ${withAppNav((shows, page) => (shows ? bottomTabs(page) : null))}
     </div>
-    ${statusRegion()} ${lightboxView()} ${joinSheet()} ${albumSheet()} ${copyPhotosSheet()}
+    ${statusRegion()} ${lightboxView()} ${joinSheet()} ${sharedPhotosSheet()} ${copyPhotosSheet()}
   `,
   renderRoot!,
 );
