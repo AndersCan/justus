@@ -111,9 +111,9 @@ interface DetailsSheetViewer {
  */
 function removedNote(photo: Photo, who: DetailsSheetViewer) {
   if (photo.holders?.kind !== "removed" || who.album === "") return undefined;
-  const adminInSentence = who.admin || copy("gallery.the_admin");
+  const adminInSentence = who.admin || copy("notices.the_admin");
   const whose = `${adminInSentence}'s`;
-  const remover = who.admin || copy("gallery.the_admin_2");
+  const remover = who.admin || copy("notices.the_admin_2");
   const yourNote = photo.video
     ? t("photo_holders.removed_your_video", { who: remover, album: who.album, whose })
     : t("photo_holders.removed_your_photo", { who: remover, album: who.album, whose });

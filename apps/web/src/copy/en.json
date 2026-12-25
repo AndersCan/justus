@@ -566,27 +566,6 @@
     "who": "Anyone when an action fails",
     "screen": ""
   },
-  "error.something_went_wrong_inside_justus": {
-    "text": "Something went wrong. Try again.",
-    "status": "approved",
-    "where": "Error messages › text",
-    "who": "Anyone when an action fails",
-    "screen": ""
-  },
-  "error.enter_a_name_to_continue_2": {
-    "text": "Enter a name to continue.",
-    "status": "approved",
-    "where": "Error messages › text",
-    "who": "Anyone when an action fails",
-    "screen": ""
-  },
-  "error.that_invite_doesn_t_look": {
-    "text": "That invite link doesn't look right. Check you copied all of it.",
-    "status": "approved",
-    "where": "Error messages › text",
-    "who": "Anyone when an action fails",
-    "screen": ""
-  },
   "error.something_went_wrong_try_again": {
     "text": "Something went wrong. Try again.",
     "status": "approved",
@@ -607,13 +586,6 @@
     "where": "Video viewer › Details › text",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
-  },
-  "holders.on_your_phone": {
-    "text": "On your phone",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
   },
   "holders.line_and_quiet": {
     "text": "{line}. {quiet}",
@@ -696,7 +668,7 @@
     "text": "On your phone",
     "status": "approved",
     "where": "Photo viewer › Details › text",
-    "who": "People removed from an album who open a photo they kept",
+    "who": "People removed from an album who open a photo they kept; People who tap the photo's holders",
     "screen": ""
   },
   "holders.arriving_on_your_phone": {
@@ -1000,20 +972,6 @@
     "who": "Anyone in an album with other people",
     "screen": ""
   },
-  "album_from_album.name": {
-    "text": "Album name",
-    "status": "approved",
-    "where": "Album › ••• › New album with these people",
-    "who": "Anyone in an album with other people",
-    "screen": ""
-  },
-  "album_from_album.people": {
-    "text": "Ask to join",
-    "status": "approved",
-    "where": "Album › ••• › New album with these people",
-    "who": "Anyone in an album with other people",
-    "screen": ""
-  },
   "album_from_album.create": {
     "text": "Create album",
     "status": "approved",
@@ -1177,13 +1135,6 @@
   },
   "album.and": {
     "text": "{others} and {last}",
-    "status": "approved",
-    "where": "Album › People › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.delete": {
-    "text": "Delete “{name}”?",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
@@ -1931,22 +1882,8 @@
     "who": "Everyone, every time they open Your albums",
     "screen": ""
   },
-  "albums.waiting_for_approval": {
-    "text": "Waiting for an answer",
-    "status": "approved",
-    "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
   "albums.admin": {
     "text": "Yours",
-    "status": "approved",
-    "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.collaborator": {
-    "text": "Can add photos and videos",
     "status": "approved",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
@@ -2026,13 +1963,6 @@
     "text": "Deleted “{name}”",
     "status": "approved",
     "where": "Your albums › toast",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.no_longer_in_this_album": {
-    "text": "No longer in this album",
-    "status": "approved",
-    "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
     "screen": ""
   },
@@ -2193,8 +2123,8 @@
   "albums.join_with_an_invite_link": {
     "text": "Join with an invite link",
     "status": "approved",
-    "where": "Your albums › heading",
-    "who": "Everyone, every time they open Your albums",
+    "where": "Your albums › heading; Photos › link",
+    "who": "Everyone, every time they open Your albums; Everyone, on the Photos tab and inside an album",
     "screen": "welcome-start"
   },
   "albums.your_friend_sends_the_invite": {
@@ -2263,8 +2193,8 @@
   "albums.ask_to_join": {
     "text": "Ask to join",
     "status": "approved",
-    "where": "Your albums › button",
-    "who": "Everyone, every time they open Your albums",
+    "where": "Your albums › button; Album › ••• › New album with these people",
+    "who": "Everyone, every time they open Your albums; Anyone in an album with other people",
     "screen": "welcome-start"
   },
   "albums.checking_the_link": {
@@ -2295,13 +2225,6 @@
     "who": "People turning on App lock",
     "screen": ""
   },
-  "app_lock.app_lock_is_on": {
-    "text": "App lock is on",
-    "status": "approved",
-    "where": "Settings › App lock › text",
-    "who": "People turning on App lock",
-    "screen": ""
-  },
   "app_lock.app_lock_is_off": {
     "text": "App lock is off",
     "status": "approved",
@@ -2312,8 +2235,8 @@
   "app_lock.uses_your_phone_s_fingerprint": {
     "text": "Unlock Justus the way you unlock your phone. Applies after you've been away for 30 seconds.",
     "status": "approved",
-    "where": "Settings › App lock › text",
-    "who": "People turning on App lock",
+    "where": "Settings › App lock › text; Welcome › text",
+    "who": "People turning on App lock; new people, once, at first launch",
     "screen": ""
   },
   "app_lock.set_a_screen_lock_in": {
@@ -2820,13 +2743,6 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.create_album": {
-    "text": "Create album",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
   "gallery.you_can_view_but_not": {
     "text": "You can view “{name}” but not add to it",
     "status": "approved",
@@ -3037,13 +2953,6 @@
     "who": "The album's Admin, when a Viewer asked to add photos",
     "screen": ""
   },
-  "gallery.ask_not_now": {
-    "text": "Not now",
-    "status": "approved",
-    "where": "Photos › album › top › ask card, and Album › People › Viewer row",
-    "who": "The album's Admin, when a Viewer asked to add photos",
-    "screen": ""
-  },
   "gallery.ask_put_away_toast": {
     "text": "{name} still can't add to this album. You can change that in People.",
     "status": "approved",
@@ -3125,20 +3034,6 @@
     "text": "Take a photo for {name}",
     "status": "approved",
     "where": "Photos › screen reader label",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
-  "gallery.the_admin": {
-    "text": "the Admin",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
-  "gallery.the_admin_2": {
-    "text": "The Admin",
-    "status": "approved",
-    "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
@@ -3310,13 +3205,6 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.join_with_an_invite_link": {
-    "text": "Join with an invite link",
-    "status": "approved",
-    "where": "Photos › link",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
   "gallery.you_haven_t_added_any": {
     "text": "You haven't added anything yet.",
     "status": "approved",
@@ -3425,8 +3313,8 @@
   "gallery.waiting_for_approval_2": {
     "text": "Waiting for an answer",
     "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
+    "where": "Photos › text; Your albums › text",
+    "who": "Everyone, on the Photos tab and inside an album; Everyone, every time they open Your albums",
     "screen": ""
   },
   "gallery.member": {
@@ -3446,8 +3334,8 @@
   "gallery.new_album": {
     "text": "New album",
     "status": "approved",
-    "where": "Photos › button",
-    "who": "Everyone, on the Photos tab and inside an album",
+    "where": "Photos › button; Start an album › screen reader label",
+    "who": "Everyone, on the Photos tab and inside an album; People creating an album",
     "screen": "start-album"
   },
   "gallery.add": {
@@ -3814,17 +3702,10 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
-  "invite.couldn_t_copy_the_invite": {
-    "text": "Couldn't copy the invite link. Try again.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
   "invite.couldn_t_copy_the_invite_2": {
     "text": "Couldn't copy the invite link. Try again.",
     "status": "approved",
-    "where": "Invite & join › toast",
+    "where": "Invite & join › text and toast",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
@@ -4216,8 +4097,8 @@
   "invite.not_now": {
     "text": "Not now",
     "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins sending invites; people joining by a link",
+    "where": "Invite & join › button; Photos › album › top › ask card, and Album › People › Viewer row; Welcome › button; Add shared photos › text",
+    "who": "Admins sending invites; people joining by a link; The album's Admin, when a Viewer asked to add photos; New people, once, at first launch; Everyone, right after sharing photos to Justus from another app",
     "screen": ""
   },
   "invite.ask_again": {
@@ -4299,13 +4180,6 @@
   },
   "invite.nothing_was_shared_with_you": {
     "text": "Nothing was shared with you.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.the_admin": {
-    "text": "the Admin",
     "status": "approved",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -4475,8 +4349,8 @@
   "lightbox.delete": {
     "text": "Delete “{name}”?",
     "status": "approved",
-    "where": "Photo viewer › text",
-    "who": "Everyone who opens a photo",
+    "where": "Photo viewer › text; Album › People › text",
+    "who": "Everyone who opens a photo; Album members, whenever they open an album's people",
     "screen": ""
   },
   "lightbox.it_will_be_gone_from": {
@@ -4790,15 +4664,15 @@
   "notices.the_admin": {
     "text": "the Admin",
     "status": "approved",
-    "where": "Banners › text",
-    "who": "Everyone, when an album changes or Justus needs an update",
+    "where": "Banners › text; Photos › text; Invite & join › text",
+    "who": "Everyone, when an album changes or Justus needs an update; Everyone, on the Photos tab and inside an album; Admins sending invites; people joining by a link",
     "screen": ""
   },
   "notices.the_admin_2": {
     "text": "The Admin",
     "status": "approved",
-    "where": "Banners › text",
-    "who": "Everyone, when an album changes or Justus needs an update",
+    "where": "Banners › text; Photos › text",
+    "who": "Everyone, when an album changes or Justus needs an update; Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "notices.update_justus_to_keep_syncing": {
@@ -4902,8 +4776,8 @@
   "photo_holders.no_longer_in_this_album": {
     "text": "No longer in this album",
     "status": "approved",
-    "where": "Photo viewer › Details › heading",
-    "who": "People who tap the photo's holders",
+    "where": "Photo viewer › Details › heading; Your albums › text",
+    "who": "People who tap the photo's holders; Everyone, every time they open Your albums",
     "screen": ""
   },
   "photo_holders.left_their_phone_deleted_its": {
@@ -5007,8 +4881,8 @@
   "settings.your_name": {
     "text": "Your name",
     "status": "approved",
-    "where": "Settings › input hint",
-    "who": "Everyone who opens Settings",
+    "where": "Settings › input hint; Welcome › input hint",
+    "who": "Everyone who opens Settings; New people, once, at first launch",
     "screen": ""
   },
   "settings.saving": {
@@ -5035,7 +4909,7 @@
   "settings.photo_grid": {
     "text": "Photo grid",
     "status": "approved",
-    "where": "Settings › heading",
+    "where": "Settings › heading; Settings › Appearance › screen reader label",
     "who": "Everyone who opens Settings",
     "screen": "settings"
   },
@@ -5088,13 +4962,6 @@
     "who": "Anyone with a request or an invite to answer",
     "screen": ""
   },
-  "start_album.start_an_album": {
-    "text": "New album",
-    "status": "approved",
-    "where": "Start an album › screen reader label",
-    "who": "People creating an album",
-    "screen": "start-album"
-  },
   "start_album.album_name_e_g_summer": {
     "text": "Album name, e.g. Summer 2026",
     "status": "approved",
@@ -5105,8 +4972,8 @@
   "start_album.album_name": {
     "text": "Album name",
     "status": "approved",
-    "where": "Start an album › screen reader label",
-    "who": "People creating an album",
+    "where": "Start an album › screen reader label; Album › ••• › New album with these people; Welcome › input hint",
+    "who": "People creating an album; Anyone in an album with other people; New people, once, at first launch",
     "screen": ""
   },
   "start_album.cancel": {
@@ -5119,8 +4986,8 @@
   "start_album.create_album": {
     "text": "Create album",
     "status": "approved",
-    "where": "Start an album › text",
-    "who": "People creating an album",
+    "where": "Start an album › text; Photos › text",
+    "who": "People creating an album; Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "tabs.waiting": {
@@ -5193,13 +5060,6 @@
     "who": "Everyone who opens Settings",
     "screen": ""
   },
-  "theme_toggle.photo_grid": {
-    "text": "Photo grid",
-    "status": "approved",
-    "where": "Settings › Appearance › screen reader label",
-    "who": "Everyone who opens Settings",
-    "screen": ""
-  },
   "terms.agree": {
     "text": "Agree",
     "status": "approved",
@@ -5245,8 +5105,8 @@
   "welcome.app_lock_is_on": {
     "text": "App lock is on",
     "status": "approved",
-    "where": "Welcome › toast",
-    "who": "New people, once, at first launch",
+    "where": "Welcome › toast; Settings › App lock › text",
+    "who": "New people, once, at first launch; People turning on App lock",
     "screen": ""
   },
   "welcome.card_of": {
@@ -5298,13 +5158,6 @@
     "who": "New people, once, at first launch",
     "screen": "welcome-name"
   },
-  "welcome.your_name": {
-    "text": "Your name",
-    "status": "approved",
-    "where": "Welcome › input hint",
-    "who": "New people, once, at first launch",
-    "screen": ""
-  },
   "welcome.saving": {
     "text": "Saving…",
     "status": "approved",
@@ -5316,20 +5169,6 @@
     "text": "Lock Justus?",
     "status": "approved",
     "where": "Welcome › heading",
-    "who": "New people, once, at first launch",
-    "screen": ""
-  },
-  "welcome.uses_your_phone_s_fingerprint": {
-    "text": "Unlock Justus the way you unlock your phone. Applies after you've been away for 30 seconds.",
-    "status": "approved",
-    "where": "Welcome › text",
-    "who": "New people, once, at first launch",
-    "screen": ""
-  },
-  "welcome.not_now": {
-    "text": "Not now",
-    "status": "approved",
-    "where": "Welcome › button",
     "who": "New people, once, at first launch",
     "screen": ""
   },
@@ -5360,13 +5199,6 @@
     "where": "Welcome › heading",
     "who": "New people, once, at first launch",
     "screen": "welcome-start"
-  },
-  "welcome.album_name": {
-    "text": "Album name",
-    "status": "approved",
-    "where": "Welcome › input hint",
-    "who": "New people, once, at first launch",
-    "screen": ""
   },
   "welcome.creating": {
     "text": "Creating…",
@@ -5847,8 +5679,8 @@
   "member.role_collaborator": {
     "text": "Can add photos and videos",
     "status": "approved",
-    "where": "Album › People › text",
-    "who": "Album members, whenever they open an album's people",
+    "where": "Album › People › text; Your albums › text",
+    "who": "Album members, whenever they open an album's people; Everyone, every time they open Your albums",
     "screen": ""
   },
   "member.role_viewer": {
@@ -5954,13 +5786,6 @@
     "status": "approved",
     "where": "Add shared photos › text",
     "who": "Someone who shared more than 50 photos and videos to Justus at once",
-    "screen": ""
-  },
-  "share_to_album.not_now": {
-    "text": "Not now",
-    "status": "approved",
-    "where": "Add shared photos › text",
-    "who": "Everyone, right after sharing photos to Justus from another app",
     "screen": ""
   },
   "album.handing_over": {

@@ -10,15 +10,15 @@ import { gridMotion } from "./grid-motion";
 
 /** Shared by the Sharing tab and Photos > Albums: album labels and the Archived list. */
 export function roleLabel(role: FolderSummary["role"], pending = false): string {
-  if (pending) return copy("albums.waiting_for_approval");
+  if (pending) return copy("gallery.waiting_for_approval_2");
   if (role === "creator") return copy("albums.admin");
-  if (role === "member") return copy("albums.collaborator");
+  if (role === "member") return copy("member.role_collaborator");
   return copy("albums.viewer");
 }
 
 /** "Yours · 3 people" or "Yours · Only you", one text node so it reads (and matches) as one line. */
 export function roleAndCount(folder: FolderSummary): string {
-  if (folder.notice?.kind === "removed") return copy("albums.no_longer_in_this_album");
+  if (folder.notice?.kind === "removed") return copy("photo_holders.no_longer_in_this_album");
   const count =
     folder.members === 1
       ? copy("albums.only_you")

@@ -82,7 +82,7 @@ test("New album in Photos names the album in place and opens it", async ({ page 
   await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
   const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
   await sheet.getByLabel(copyText("start_album.album_name")).fill("Garden");
-  await sheet.getByRole("button", { name: copyText("gallery.create_album") }).click();
+  await sheet.getByRole("button", { name: copyText("start_album.create_album") }).click();
 
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Garden" })).toBeVisible({ timeout: 20_000 });

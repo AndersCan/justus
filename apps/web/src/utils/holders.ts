@@ -60,7 +60,7 @@ function withClauses(line: HoldersLine, h: InAlbumHolders, now: number): Holders
     h.here &&
     h.others.length + h.former.length === 0 &&
     (h.quiet.length > 0 || ((onItsWay !== "" || waitingFor !== "") && !unsaid))
-      ? copy("holders.on_your_phone")
+      ? copy("holders.on_your_phone_removed")
       : line.text;
   if (onItsWay !== "") text = copy("holders.line_and_waiting", { line: text, waiting: onItsWay });
   if (waitingFor !== "")

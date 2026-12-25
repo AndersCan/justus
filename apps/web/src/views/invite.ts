@@ -156,7 +156,7 @@ async function sendInviteMessage(folder: FolderSummary, link: string) {
   toast(
     (await copyText(link))
       ? copy("invite.invite_link_copied")
-      : copy("invite.couldn_t_copy_the_invite"),
+      : copy("invite.couldn_t_copy_the_invite_2"),
   );
 }
 
@@ -784,7 +784,7 @@ export function joinSheet() {
 
 /** Who to name when waiting on the Admin: their name once known, else the role. */
 export function adminName(status: AdminStatus | null | undefined): string {
-  return knownAdminName(status) || copy("invite.the_admin");
+  return knownAdminName(status) || copy("notices.the_admin");
 }
 
 type AdminStatus = { members: { admin: boolean; name: string }[] };

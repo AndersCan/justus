@@ -112,7 +112,7 @@ const albumName = (folderId?: string) =>
 
 /** "New album" from Photos: name it in a sheet, then open it, ready for photos. */
 async function newAlbum() {
-  const id = await startAlbum(copy("gallery.create_album"));
+  const id = await startAlbum(copy("start_album.create_album"));
   if (!id) return;
   open(`/albums/${id}`);
   // Only the phone's picker opens by itself; in a browser a file input needs a tap, so nothing opens.
@@ -668,7 +668,7 @@ function cameraButton(page: PhotosPage, album: FolderSummary) {
 
 /** The Admin's name for the middle of a sentence, "the Admin" when this device doesn't know it. */
 function midSentenceAdmin(page: { status: SyncStatus | null }, album: { id: string }): string {
-  return page.status?.folder.id === album.id ? adminName(page.status) : copy("gallery.the_admin");
+  return page.status?.folder.id === album.id ? adminName(page.status) : copy("notices.the_admin");
 }
 
 /** What a Viewer reads in place of the add row. */
@@ -828,7 +828,7 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
           >${t("gallery.start_an_album")}</wa-button
         >
         <a class="ui-btn-ghost inline-flex items-center" href="/join"
-          >${t("gallery.join_with_an_invite_link")}</a
+          >${t("albums.join_with_an_invite_link")}</a
         >`,
     });
   }
@@ -993,7 +993,7 @@ function addAsksBlock(status: SyncStatus) {
                     ?disabled=${peopleBusy(p)}
                     @click=${putAwayFromCard(status.folder.id, { memberKey: key, askedAt, name })}
                   >
-                    ${t("gallery.ask_not_now")}
+                    ${t("invite.not_now")}
                   </button>
                 </div>
               </li>`,
@@ -1277,7 +1277,7 @@ export function galleryView(scope: PhotoScope) {
 }
 
 function peopleCount({ members, notice }: FolderSummary) {
-  if (notice?.kind === "removed") return html`· ${t("albums.no_longer_in_this_album")}`;
+  if (notice?.kind === "removed") return html`· ${t("photo_holders.no_longer_in_this_album")}`;
   return members === 1 ? t("gallery.only_you") : t("gallery.member", { members });
 }
 

@@ -25,9 +25,9 @@ interface AlbumByName {
 export async function startAlbum(page: Page, options: AlbumByName) {
   await page.goto("/albums");
   await page.getByRole("button", { name: copyText("gallery.new_album"), exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: copyText("start_album.start_an_album") });
+  const sheet = page.getByRole("dialog", { name: copyText("gallery.new_album") });
   await sheet.getByLabel(copyText("start_album.album_name")).fill(options.name);
-  await sheet.getByRole("button", { name: copyText("gallery.create_album") }).click();
+  await sheet.getByRole("button", { name: copyText("start_album.create_album") }).click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
 }
 
