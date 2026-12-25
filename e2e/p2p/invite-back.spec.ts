@@ -95,7 +95,7 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   await expect.poll(adds, { timeout: 60_000 }).toBeGreaterThan(0);
   const before = adds();
 
-  await a.getByRole("link", { name: copyText("album.sharing") }).click();
+  await a.getByRole("link", { name: copyText("app.sharing"), exact: true }).click();
   await expect(a).toHaveURL(/\/sharing$/);
 
   await b.setInputFiles("input[type=file]", {
