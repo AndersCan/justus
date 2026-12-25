@@ -158,6 +158,25 @@ export const cases: DriveCase[] = [
     },
   },
   {
+    name: "plainEntriesOf lists a keyless drive's paths, gives undefined for a keyed drive and for an unknown key",
+    async run(world, t) {
+      const { a } = await pair(world, t);
+      const plain = await a.store.openOwn("album/plain-entries");
+      await plain.put("/device.json", bytes("{}"));
+      const plainFound = await a.store.plainEntriesOf(plain.key);
+      t.ok(
+        JSON.stringify(plainFound) === JSON.stringify(["/device.json"]),
+        `keyless drive lists its path, got ${JSON.stringify(plainFound)}`,
+      );
+      const albumKey = new Uint8Array(32).fill(9);
+      const keyed = await a.store.openOwn("album/keyed-entries", { albumKey });
+      await keyed.put("/photo.jpg", bytes("photo"));
+      t.ok((await a.store.plainEntriesOf(keyed.key)) === undefined, "keyed drive gives undefined");
+      const unknown = await a.store.plainEntriesOf("ab".repeat(32));
+      t.ok(unknown === undefined, "unknown key gives undefined");
+    },
+  },
+  {
     name: "E3 a keyless drive cannot be reopened with a key, and a key must be 32 bytes",
     async run(world, t) {
       const { a } = await pair(world, t);

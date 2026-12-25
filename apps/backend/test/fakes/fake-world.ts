@@ -702,6 +702,17 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
         length > 0 && hub.writerAlbumKeys.get(key) === wanted ? { key, isOwn: writable } : [],
       );
     },
+    plainEntriesOf(key) {
+      const replica = node.replicas.get(key);
+      // Written without a key: nothing opened it with one. Never creates a replica.
+      const isStoredHere = replica !== undefined && replica.length > 0;
+      const isPlain = hub.writerAlbumKeys.get(key) === undefined;
+      if (!isStoredHere || !isPlain) return Promise.resolve(undefined);
+      const paths = [...replica.files.keys()].sort((x, y) =>
+        Buffer.compare(Buffer.from(x), Buffer.from(y)),
+      );
+      return Promise.resolve(paths);
+    },
     onDrivePlaced(listener) {
       placedListeners.add(listener);
       return () => placedListeners.delete(listener);

@@ -17,7 +17,7 @@ interface StoredCore {
 export interface StoredCores {
   /** The discovery key of every core on the disk. */
   list(): AsyncIterable<Uint8Array>;
-  get(options: { discoveryKey: Uint8Array; encryptionKey: Uint8Array; active: false }): StoredCore;
+  get(options: { discoveryKey: Uint8Array; encryptionKey?: Uint8Array; active: false }): StoredCore;
 }
 
 interface UnderOptions {
@@ -48,4 +48,38 @@ export async function storedDrivesUnder(
     await core.close().catch(() => {});
   }
   return found;
+}
+
+export interface StoredPlainEntriesOptions {
+  discoveryKey: Uint8Array;
+  /** Lists the drive's paths; called only once its index is known to be plain. */
+  listPaths: () => AsyncIterable<string>;
+}
+
+async function plainPaths(cores: StoredCores, options: StoredPlainEntriesOptions): Promise<string[] | undefined> {
+  const wanted = Buffer.from(options.discoveryKey).toString("hex");
+  let isOnDisk = false;
+  for await (const stored of cores.list()) {
+    if (Buffer.from(stored).toString("hex") === wanted) isOnDisk = true;
+  }
+  if (!isOnDisk) return undefined;
+  const core = cores.get({ discoveryKey: options.discoveryKey, active: false });
+  const isPlainIndex = await isIndex(core);
+  await core.close().catch(() => {});
+  if (!isPlainIndex) return undefined;
+  const paths: string[] = [];
+  for await (const path of options.listPaths()) paths.push(path);
+  return paths;
+}
+
+/**
+ * The paths of a drive on this disk that was written without a key, or undefined when there is no such
+ * drive: no core for this discovery key, or its first block is not an index without a key. The core is
+ * looked up in `cores.list()` before it is opened, so nothing new is created on the disk. Never throws.
+ */
+export function storedPlainEntries(
+  cores: StoredCores,
+  options: StoredPlainEntriesOptions,
+): Promise<string[] | undefined> {
+  return plainPaths(cores, options).catch(() => undefined);
 }

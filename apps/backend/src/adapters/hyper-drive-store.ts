@@ -20,7 +20,7 @@ import { createIdleCompactor } from "./idle-compactor";
 import { keepProofs } from "./kept-proofs";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
-import { storedDrivesUnder } from "./stored-drives";
+import { storedDrivesUnder, storedPlainEntries } from "./stored-drives";
 import { keepUsedCoresOpen } from "./used-cores";
 import {
   type Need,
@@ -50,6 +50,11 @@ import Protomux from "protomux";
 import { type XwingKeyPair, xwingKeyPair, xwingOpen, xwingSeal } from "./x-wing";
 
 /** `albumKey` is the hex encryption key the drive was opened with, or undefined for a plain drive. */
+interface PlainPathsOptions {
+  /** This run's open handle on the drive, when it has one. */
+  open: Entry | undefined;
+}
+
 type Entry = {
   raw: any;
   drive: Drive;
@@ -907,6 +912,17 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     }
   }
 
+  /** The paths of an unkeyed drive, read through `open` when this run has it open, else through a session closed after. */
+  async function* plainPathsOf(key: string, options: PlainPathsOptions): AsyncIterable<string> {
+    const { open: handle } = options;
+    const drive = handle ? handle.raw : new Hyperdrive(corestore.session(), Buffer.from(key, "hex"));
+    try {
+      for await (const entry of drive.list("/", { recursive: true, wait: false })) yield entry.key;
+    } finally {
+      if (!handle) await drive.close().catch(() => {});
+    }
+  }
+
   /** Copies at a version: the checkout to close and the live drive whose ref it holds. */
   const copies = new Map<Drive, { raw: any; live: Drive }>();
 
@@ -1055,6 +1071,16 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
     driveOfCore: placedCores.driveOfCore,
     drivesUnder: (albumKey) => storedDrivesUnder(corestore, { albumKey }),
+    plainEntriesOf: async (key) => {
+      await started;
+      // A drive open in this run is read through its own handle: a second exclusive session would wait forever.
+      const pending = byKey.get(key);
+      const entry = pending ? (await settled(pending))[1] ?? undefined : undefined;
+      return storedPlainEntries(corestore, {
+        discoveryKey: Buffer.from(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
+        listPaths: () => plainPathsOf(key, { open: entry }),
+      });
+    },
     onDrivePlaced: placedCores.onDrivePlaced,
     async keyOf(namespace: string): Promise<string> {
       await started;

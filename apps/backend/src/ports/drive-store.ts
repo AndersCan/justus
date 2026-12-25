@@ -245,6 +245,8 @@ export type DriveStore = {
   driveOfCore(discoveryKey: string): string | undefined;
   /** The drives on this device that open with `albumKey`, also ones not open now. Reads this disk only. */
   drivesUnder(albumKey: Uint8Array): Promise<StoredDrive[]>;
+  /** The paths in the stored index of the drive with this key, when it reads without a key on this disk; undefined when there is none (no core on the disk, or its first block is not an index without a key). Reads this disk only, creates no core, and never throws. */
+  plainEntriesOf(key: string): Promise<string[] | undefined>;
   /** Calls `listener` each time `driveOfCore` learns a core of a drive, before that core opens. For an own drive the core can be open already: ask again then for what was refused. `isMoved`: the core passed for a drive of its own until now, so what was given of it must stop at once. Returns a stop function. */
   onDrivePlaced(listener: (driveKey: string, options: { isMoved: boolean }) => void): () => void;
   /** Deletes this device's copy of the drive with this key and closes every handle to it. Other devices' copies are untouched; opening the key again starts empty and fills from peers. A drive of an encrypted album that is not open needs `albumKey`: without it the files cannot be found, and stay on the disk. */
