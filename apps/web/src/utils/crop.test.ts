@@ -212,8 +212,14 @@ describe("pinchCrop", () => {
     const start: Crop = { zoom: 2, x: 0, y: 0 };
     const result = pinchCrop({
       start,
-      from: [{ x: 100, y: 100 }, { x: 100, y: 100 }],
-      now: [{ x: 110, y: 100 }, { x: 110, y: 100 }],
+      from: [
+        { x: 100, y: 100 },
+        { x: 100, y: 100 },
+      ],
+      now: [
+        { x: 110, y: 100 },
+        { x: 110, y: 100 },
+      ],
       photo,
       frame,
     });
@@ -224,8 +230,14 @@ describe("pinchCrop", () => {
   it("does nothing when both fingers stay on one point", () => {
     const result = pinchCrop({
       start: { zoom: 2, x: 0, y: 0 },
-      from: [{ x: 5, y: 5 }, { x: 5, y: 5 }],
-      now: [{ x: 5, y: 5 }, { x: 5, y: 5 }],
+      from: [
+        { x: 5, y: 5 },
+        { x: 5, y: 5 },
+      ],
+      now: [
+        { x: 5, y: 5 },
+        { x: 5, y: 5 },
+      ],
       photo,
       frame,
     });
@@ -235,8 +247,14 @@ describe("pinchCrop", () => {
   it("doubles the zoom when the fingers spread to twice the distance", () => {
     const result = pinchCrop({
       start: { zoom: 1, x: 0, y: 0 },
-      from: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
-      now: [{ x: -50, y: 0 }, { x: 150, y: 0 }],
+      from: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      now: [
+        { x: -50, y: 0 },
+        { x: 150, y: 0 },
+      ],
       photo,
       frame,
     });
@@ -246,8 +264,14 @@ describe("pinchCrop", () => {
   it("zooms out and moves with the midpoint when the fingers pinch in", () => {
     const result = pinchCrop({
       start: { zoom: 2, x: 20, y: 10 },
-      from: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
-      now: [{ x: 25, y: 0 }, { x: 75, y: 0 }],
+      from: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      now: [
+        { x: 25, y: 0 },
+        { x: 75, y: 0 },
+      ],
       photo: { width: 1200, height: 900 },
       frame,
     });
