@@ -43,7 +43,7 @@ import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
 import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../utils/time";
 import { personBadge } from "./person-badge";
-import { roleLabel } from "./albums";
+import { roleLabel } from "./album-rows";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
 import { adminName, invitePanel } from "./invite";

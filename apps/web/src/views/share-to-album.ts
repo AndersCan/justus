@@ -12,7 +12,7 @@ import {
   sharedPhotosViewOf,
 } from "../machines/shared-photos-machine";
 import { planAdd } from "../utils/add-photos";
-import { roleLabel } from "./albums";
+import { roleLabel } from "./album-rows";
 import { modalDialog } from "./modal-dialog";
 import { addableAlbum, addPicked, addSharedVideos } from "./photo-picker";
 import { startAlbum } from "./start-album";

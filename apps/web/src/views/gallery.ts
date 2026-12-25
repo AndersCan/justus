@@ -78,6 +78,7 @@ import {
 } from "./notices";
 import { adminName, knownAdminName, waitingForAdmin } from "./invite";
 import { pendingAsks } from "./albums";
+import { archivedSection } from "./album-rows";
 import { openLightbox } from "./lightbox";
 import { refreshButton } from "./pull-to-refresh";
 import { tabs } from "./tabs";
@@ -106,7 +107,10 @@ const albumName = (folderId?: string) =>
 /** "New album" from Photos: name it in a sheet, then open it, ready for photos. */
 async function newAlbum() {
   const id = await startAlbum(copy("gallery.create_album"));
-  if (id) open(`/albums/${id}`);
+  if (!id) return;
+  open(`/albums/${id}`);
+  // Only the phone's picker opens by itself; in a browser a file input needs a tap, so nothing opens.
+  if (inNativeShell()) void startAdd(id).catch(() => undefined);
 }
 
 /** "All albums" steps back when the album was opened from the grid, so Back does not reopen it. */
@@ -1345,7 +1349,11 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
   </li>`;
 }
 
-export function albumGridBody(page: PhotosPage, seenNow: SeenContext) {
+export function albumGridBody(
+  page: PhotosPage,
+  seenNow: SeenContext,
+  archivedView: { archived: FolderSummary[]; settled: boolean } = { archived: [], settled: true },
+) {
   const scope: PhotoScope = { kind: "all" };
   const cards = albumCards(page.folders, page.photos);
   const drop = dropHandlers(scope);
@@ -1391,11 +1399,14 @@ export function albumGridBody(page: PhotosPage, seenNow: SeenContext) {
               </li>
             </ul>`
       }
+      ${archivedSection(archivedView.archived, archivedView.settled)}
     </div>
   `;
 }
 
 /** Photos → Albums: one cover card per album; tap one to see its photos. */
 export function albumGridView() {
-  return pageView((page) => watch(seenActor, (s) => albumGridBody(page, s.context)));
+  return pageView((page) =>
+    watch(seenActor, (s) => watch(foldersActor, (f) => albumGridBody(page, s.context, foldersViewModel(f)))),
+  );
 }
