@@ -100,7 +100,8 @@ export function glideEasing(glide: Glide): string {
   const start = distance === 0 ? 0 : (speed * duration) / distance;
   const slope = Math.max(SLOWEST_START, start);
   const leave = Math.min(LEAVE_PART, 1 / slope);
-  return `cubic-bezier(${leave.toFixed(3)}, ${(leave * slope).toFixed(3)}, ${LAND_PART}, 1)`;
+  const points = [leave.toFixed(3), (leave * slope).toFixed(3), LAND_PART, 1];
+  return `cubic-bezier(${points.join(",")})`;
 }
 
 export interface Release {
