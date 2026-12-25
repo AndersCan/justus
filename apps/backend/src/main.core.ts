@@ -19,6 +19,7 @@ import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createFriendsStore } from "./friends-store";
+import { createPictureStore } from "./profile-pictures/picture-store";
 import { createDevicePrefsPlugin } from "./device-prefs/plugin";
 import { createDevicePrefsStore } from "./device-prefs/store";
 import { createSeenPlugin } from "./seen-plugin";
@@ -121,7 +122,15 @@ const friendsStore = createFriendsStore({
   paths: bareFiles.path,
 });
 
+// Profile pictures, one file each in `storageDir`. Sharing is off without it.
+const pictureStore = createPictureStore({
+  dir: bareFiles.path.join(storageDir, "profile-pictures"),
+  files: bareFiles.fs,
+  paths: bareFiles.path,
+});
+
 const store: PhotoStore = createPhotoStore({
+  pictureStore,
   isFriend: (identity) => {
     const [e, friends] = friendsStore.list();
     return !e && friends.some((f) => f.identity === identity);
@@ -172,7 +181,12 @@ runtime.pluginRegistry.register(
 // port can change, the desktop host falls back to a random one when its fixed
 // port is taken).
 runtime.pluginRegistry.register(
-  createFriendsPlugin({ store: friendsStore, ownIdentity: () => store.identity(), crypto }),
+  createFriendsPlugin({
+    store: friendsStore,
+    ownIdentity: () => store.identity(),
+    crypto,
+    onChanged: () => store.friendsChanged(),
+  }),
 );
 
 // Per-device blocks: the people this phone has blocked, keyed by identity key.
