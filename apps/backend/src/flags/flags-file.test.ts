@@ -168,6 +168,36 @@ describe("addFlag", () => {
     expect(file.flags).toHaveProperty(`f${FLAGS_KEEP_MAX}`);
   });
 
+  it("keeps new entries in a full file when the phone's clock is behind", () => {
+    let file = emptyFlagsFile();
+    for (let i = 0; i < FLAGS_KEEP_MAX; i++) {
+      file = addFlag({
+        file,
+        id: `f${i}`,
+        about: { driveKey: KEY_B },
+        reason: "spam",
+        note: undefined,
+        at: 1_000 + i,
+      });
+    }
+    for (const id of ["late-one", "late-two"]) {
+      const text = serializeFlagsFile(file);
+      file = addFlag({
+        file: parseFlagsText(text),
+        id,
+        about: { driveKey: KEY_C },
+        reason: "violence",
+        note: undefined,
+        at: id === "late-one" ? 6 : 5,
+      });
+    }
+    expect(Object.keys(file.flags)).toHaveLength(FLAGS_KEEP_MAX);
+    expect(file.flags).toHaveProperty("late-one");
+    expect(file.flags).toHaveProperty("late-two");
+    expect(file.flags).not.toHaveProperty("f1");
+    expect(file.flags).toHaveProperty("f2");
+  });
+
   it("round-trips through serialize and parse", () => {
     const file = addFlag({
       file: emptyFlagsFile(),
