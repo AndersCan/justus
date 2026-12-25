@@ -2,7 +2,7 @@
 
 > Status: proposal (v1) for review. Grounded in `vision.md` +
 > `vision.md.technical.md` and the current web app (`apps/web`: routes
-> gallery `/`, requests `/requests`, settings `/settings`; lit-html views;
+> gallery `/`, sharing `/sharing`, settings `/settings`; lit-html views;
 > Mantaq machines for folders/gallery/requests/sync; semantic tokens in
 > `uno.config.ts`). Screens not yet built are marked **[future]**; anything
 > that depends on an unresolved product decision is marked **⚠ open**.
