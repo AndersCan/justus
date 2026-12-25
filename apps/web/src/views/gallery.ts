@@ -1252,6 +1252,9 @@ function peopleCount({ members, notice }: FolderSummary) {
 function albumCard(card: AlbumCard, waiting: number, fresh: number) {
   const { folder, cover } = card;
   const albumItems = itemsText(card.count);
+  // Nobody can add to an album they were removed from.
+  const plus =
+    folder.notice?.kind === "removed" ? nothing : html`<span aria-hidden="true">＋</span>`;
   return html`<li>
     <a
       class="ui-focus group block rounded-2xl"
@@ -1271,7 +1274,7 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
                 loading="lazy"
               />`
             : html`<div class="flex h-full items-center justify-center text-3xl text-muted">
-                <span aria-hidden="true">＋</span>
+                ${plus}
               </div>`
         }
         ${
