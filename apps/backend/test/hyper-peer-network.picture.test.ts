@@ -141,8 +141,13 @@ it("a peer whose proof is refused never has its picture handed on, and gets none
       holdAsks: (conn) => drives.holdAsks(conn),
     }),
   });
-  await connectPhones(left, stayed);
+  // Stayed closes the connection on the refusal, so the two ends never show one at once: wait for left's proof and for stayed to disconnect.
   await vi.waitFor(() => expect(left.provenAt.size).toBe(1), { timeout: 15_000, interval: 50 });
+  await vi.waitFor(() => expect(stayed.events.some((e) => e.type === "connected")).toBe(true), {
+    timeout: 15_000,
+    interval: 50,
+  });
+  await vi.waitFor(() => expect(stayed.net.connectionCount()).toBe(0), { timeout: 15_000, interval: 50 });
 
   expect(stayed.net.sendPicture(connOf(stayed), jpeg(2))).toBe(false);
   await sleep(1_000);
