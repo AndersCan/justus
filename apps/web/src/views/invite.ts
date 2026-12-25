@@ -22,7 +22,7 @@ import {
   type InviteLinkView,
 } from "../machines/sharing/invite-link";
 import { VALID_FOR_LABEL, type ValidFor } from "../machines/sharing/invite-link-machine";
-import { friendChoices, type FriendChoice } from "../machines/sharing/add-friend-machine";
+import { friendChoices } from "../machines/sharing/add-friend-machine";
 import { confirmAction } from "./confirm";
 import { modalDialog } from "./modal-dialog";
 import { openAddFriend } from "./add-friend-sheet";
@@ -347,20 +347,6 @@ export function checkCodeLine(code: string | undefined, ownerName: string) {
     <p class="mt-1 break-words text-sm font-semibold text-fg">${code}</p>`;
 }
 
-/** "From your friends: A, B or C. They get the invite in Justus, no link needed." Up to three names, then "or N more". */
-export function friendNamesLine(choices: FriendChoice[]): string {
-  const names = choices.map((c) => c.name);
-  const shown =
-    names.length <= 3
-      ? names
-      : [...names.slice(0, 3), copy("invite.more", { count: names.length - 3 })];
-  const list =
-    shown.length === 1
-      ? shown[0]
-      : copy("invite.or", { others: shown.slice(0, -1).join(", "), last: shown[shown.length - 1] });
-  return copy("invite.from_your_friends_they_get", { list });
-}
-
 /** Shown to the Admin while friend invites wait for a friend to open Justus; null when none wait. */
 export function waitingLine(waitingFor: string[] | undefined): string | null {
   if (!waitingFor || waitingFor.length === 0) return null;
@@ -581,7 +567,7 @@ function inviteButtons(folder: FolderSummary, options: InviteButtonsOptions) {
     </button>`;
 }
 
-/** Closes the invite sheet and opens Add a friend; focus comes back to the page's Invite button. */
+/** Closes the invite sheet and opens the friend picker; focus comes back to the page's Invite button. */
 function addFriendInstead(folder: FolderSummary, options: AddFriendOptions) {
   const opener = inviteButton();
   people.closeInvite();
@@ -613,7 +599,6 @@ function friendPart(folder: FolderSummary, options: AddFriendOptions) {
   return html`<button class="ui-btn-ghost mt-4 w-full" @click=${open}>
       ${t("invite.add_a_friend")}
     </button>
-    <p class="mt-1 text-sm text-muted">${friendNamesLine(choices)}</p>
     <h4 class="ui-label mt-4">${t("invite.or_send_a_link")}</h4>`;
 }
 

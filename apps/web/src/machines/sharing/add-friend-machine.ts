@@ -41,7 +41,7 @@ export type FriendAnswer = FriendChoice & { outcome: "asked" | "waiting" | NotRe
 
 type Album = { folderId: string; albumName: string };
 
-/** The People list shows "Add a friend". Nothing is open. */
+/** The People list shows "Invite from friends list". Nothing is open. */
 const showingPeopleWithAddFriend = state("showingPeopleWithAddFriend")();
 /** The identities the Admin has ticked, in the order ticked. Kept in the context so a tick redraws the sheet. */
 type AddFriendContext = { ticked: string[] };
@@ -57,7 +57,7 @@ const showingWhoWasAsked = state("showingWhoWasAsked")<
   Album & { role: FriendRole; answers: FriendAnswer[] }
 >();
 
-/** The Admin taps "Add a friend". */
+/** The Admin taps "Invite from friends list". */
 export const openPicker = event("openPicker")<{
   folderId: string;
   albumName: string;
@@ -130,7 +130,7 @@ export const addFriendMachine = machine("addFriend", {
       setup: (m) => {
         for (const from of [showingPeopleWithAddFriend, showingWhoWasAsked]) {
           m.state(from)
-            /** "Add a friend": the saved friends who are not members are listed by name, none ticked; with none, nothing opens. */
+            /** "Invite from friends list": the saved friends who are not members are listed by name, none ticked; with none, nothing opens. */
             .on(openPicker, {
               to: [choosingFriends, showingPeopleWithAddFriend],
               handler: (e, { context }) => {

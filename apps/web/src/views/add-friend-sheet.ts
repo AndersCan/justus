@@ -105,6 +105,12 @@ export function addFriendSheetView() {
         p.choices.filter((c) => ticked.includes(c.identity)).map((c) => c.name),
       );
       const none = ticked.length === 0;
+      const viewersLabel = none
+        ? copy("add_friend_sheet.add_nobody_yet_as_viewers")
+        : copy("add_friend_sheet.add_as_viewers", { names });
+      const collaboratorsLabel = none
+        ? copy("add_friend_sheet.add_nobody_yet_as_collaborators")
+        : copy("add_friend_sheet.add_as_collaborators", { names });
       body = html`<ul class="mt-3 divide-y divide-line">
           ${p.choices.map(
             (c, i) => html`<li>
@@ -128,11 +134,11 @@ export function addFriendSheetView() {
           ${t("add_friend_sheet.they_see_who_is_in", { albumName: p.albumName })}
         </p>
         <div class="mt-3 flex flex-col gap-2">
-          ${roleButton(copy("add_friend_sheet.add_as_viewers", { names }), {
+          ${roleButton(viewersLabel, {
             role: "reader",
             disabled: none,
           })}
-          ${roleButton(copy("add_friend_sheet.add_as_collaborators", { names }), {
+          ${roleButton(collaboratorsLabel, {
             role: "member",
             disabled: none,
           })}
