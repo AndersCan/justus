@@ -63,6 +63,12 @@ describe("blocks store", () => {
     expect((await store.add(B, "   "))[0]?.code).toBe(BlockError.NAME_REQUIRED);
   });
 
+  test("a name is never cut in the middle of an emoji", async () => {
+    const fits = "x".repeat(39);
+    const [, entry] = await open().add(A, `${fits}😀`);
+    expect(entry?.name).toBe(fits);
+  });
+
   test("bad identity is INVALID_KEY and has is false", async () => {
     const store = open();
     expect((await store.add("nope", "Sam"))[0]?.code).toBe(BlockError.INVALID_KEY);

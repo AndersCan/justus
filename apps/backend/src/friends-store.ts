@@ -1,5 +1,6 @@
 import { CoreError, err, ok } from "@ekrooh/bare/core";
 import { FRIEND_NAME_MAX, FriendError, type Friend } from "@justus/core";
+import { cutName } from "./cut-name";
 import { readJsonFile, writeJsonFile } from "./json-file";
 import { isHexKey } from "./membership/records";
 import type { Files, Paths } from "./ports/files";
@@ -65,7 +66,7 @@ export function createFriendsStore(opts: FriendsStoreOpts): FriendsStore {
       const friends = load();
       const existing = friends.get(key);
       if (existing !== undefined) return ok({ identity: key, name: existing });
-      const trimmed = name.trim().slice(0, FRIEND_NAME_MAX);
+      const trimmed = cutName(name.trim(), { max: FRIEND_NAME_MAX });
       if (trimmed === "") return err(FriendError.NAME_REQUIRED, "name is required");
       const next = new Map(friends).set(key, trimmed);
       try {
@@ -81,7 +82,7 @@ export function createFriendsStore(opts: FriendsStoreOpts): FriendsStore {
         return err(FriendError.INVALID_KEY, "identity must be 64 hex characters");
       }
       const key = identity.toLowerCase();
-      const trimmed = name.trim().slice(0, FRIEND_NAME_MAX).trim();
+      const trimmed = cutName(name.trim(), { max: FRIEND_NAME_MAX }).trim();
       if (trimmed === "") return err(FriendError.NAME_REQUIRED, "name is required");
       const friends = load();
       if (!friends.has(key)) return err(FriendError.NOT_FOUND, "that person is not saved");

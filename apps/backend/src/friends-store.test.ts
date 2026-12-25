@@ -45,6 +45,14 @@ describe("friends store", () => {
     expect(friend).toEqual({ identity: A, name: "x".repeat(40) });
   });
 
+  test("a name is never cut in the middle of an emoji", async () => {
+    const store = open();
+    const added = "x".repeat(39);
+    expect(await store.add(A, `${added}😀`)).toEqual([null, { identity: A, name: added }]);
+    const renamed = "y".repeat(39);
+    expect(await store.rename(A, `${renamed}😀`)).toEqual([null, { identity: A, name: renamed }]);
+  });
+
   test("rename errors leave the file unchanged", async () => {
     const store = open();
     await store.add(A, "Sam");
