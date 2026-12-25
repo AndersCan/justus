@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
+import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
 import { expect } from "../hub/fixtures.ts";
 import type { HubInstance } from "../hub/registry-reader.ts";
 import type { CopyParams } from "../../apps/web/src/copy/fill.ts";
@@ -56,10 +57,11 @@ export async function copyInviteLink(a: Page): Promise<string> {
     .first()
     .click();
   await a.evaluate(() => navigator.clipboard.writeText(""));
+  await openInviteSheet(a);
   await a
     .getByRole("button", {
       name: new RegExp(
-        `^(${[copyText("invite.copy_invite_link"), copyText("invite.copy_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+        `^(${[copyText("invite.copy_invite_link"), copyText("invite.copy_link")].join("|")})$`,
       ),
     })
     .click();
@@ -69,6 +71,7 @@ export async function copyInviteLink(a: Page): Promise<string> {
   const link = await a.evaluate(() => navigator.clipboard.readText());
   expect(link).toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
   expect(link).toMatch(/[#&]e=\d+/);
+  await closeInviteSheet(a);
   return link;
 }
 

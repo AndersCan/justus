@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { copyText } from "./copy.js";
+import { openInviteSheet } from "./invite-sheet.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -47,9 +48,7 @@ test("copies a link that works for the time picked while its end time saved", as
     timeout: 20_000,
   });
   await page.reload();
-  await expect(page.locator('[data-copy-id="invite.link_works_for"]')).toBeVisible({
-    timeout: 20_000,
-  });
+  await openInviteSheet(page);
   const picker = page.getByRole("combobox", { name: copyText("invite.link_works_for") });
   await expect(picker).toHaveValue("1d");
   // With a link already shown, the button makes another one at the time picked before the tap.
@@ -57,12 +56,11 @@ test("copies a link that works for the time picked while its end time saved", as
   if (await another.isVisible()) await picker.selectOption("7d");
   await page.evaluate(() => navigator.clipboard.writeText(""));
   const tappedAt = Date.now();
-  await page
-    .locator(
-      'button:has([data-copy-id="invite.copy_invite_link"]), button:has([data-copy-id="invite.copy_link"]), button:has([data-copy-id="invite.make_a_new_link"])',
-    )
-    .first()
-    .click();
+  const first = page.locator(
+    'button:has([data-copy-id="invite.copy_invite_link"]), button:has([data-copy-id="invite.copy_link"])',
+  );
+  if (await another.isVisible()) await another.click();
+  else await first.first().click();
   await picker.selectOption("7d");
   await expect(picker).toHaveValue("7d");
   await expect(page.locator("[data-link-row]").first()).toBeVisible({

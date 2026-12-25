@@ -822,7 +822,7 @@ describe("album join requests", () => {
     const link = card.querySelector("a")!;
     expect(link.textContent?.trim()).toBe("See the album");
     expect(link.getAttribute("href")).toBe("/albums/f1");
-    expect(coloured(host)).toEqual(["Copy invite link"]);
+    expect(coloured(host)).toEqual(["Invite people"]);
   });
 
   test("focus moves to See the album after Accept, and stays through a re-render", async () => {
@@ -3029,7 +3029,7 @@ describe("Add photos on the album page", () => {
     const host = mountWith("creator");
     const add = buttonNamed(host, /^Add photos$/)!;
     expect(add.classList.contains("ui-btn-ghost")).toBe(true);
-    expect(coloured(host)).toEqual(["Copy invite link"]);
+    expect(coloured(host)).toEqual(["Invite people"]);
     expect(host.textContent).toContain("See the album");
   });
 

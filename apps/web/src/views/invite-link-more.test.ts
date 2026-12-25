@@ -58,10 +58,7 @@ afterEach(() => {
 const mount = (f: FolderSummary) => {
   const host = document.createElement("div");
   document.body.append(host);
-  render(
-    mod.invitePanel(f, "Nils", "Nils", false, () => {}),
-    host,
-  );
+  render(mod.invitePanel(f, { myName: "Nils", admin: "Nils", qrShown: false }), host);
   return host;
 };
 const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-link-row]")];

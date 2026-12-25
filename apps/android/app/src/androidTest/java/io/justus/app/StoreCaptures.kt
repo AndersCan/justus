@@ -200,6 +200,7 @@ class StoreCaptures {
       if (opened) break
       val invite = device.wait(Until.findObject(By.desc("People")), 10000) ?: fail("invite link", "Invite")
       invite.click()
+      device.wait(Until.findObject(By.text("Invite people")), 5000)?.click()
       opened = device.wait(Until.hasObject(By.text(Pattern.compile("Copy (invite )?link"))), 5000)
       Thread.sleep(1000)
     }

@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { pngOf, runColour } from "./add-photos.js";
 import { writeSharedBatch } from "./share-in-helper.js";
 import { copyText } from "./copy.js";
+import { openInviteSheet } from "./invite-sheet.ts";
 
 const EMPTY_CACHE = resolve(".dev-e2e/empty/cache");
 
@@ -178,6 +179,7 @@ test("creating the first album opens it", async ({ page }) => {
   ).toHaveCount(0);
 
   await people.click();
+  await openInviteSheet(page);
   await expect(
     page.getByRole("button", { name: copyText("invite.copy_invite_link"), exact: true }),
   ).toBeVisible();

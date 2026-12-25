@@ -7,6 +7,7 @@
 import type { Page } from "@playwright/test";
 import type { LinkTime } from "../../apps/backend/src/membership/records.ts";
 import { copyText } from "../copy.js";
+import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "../hub/fixtures.ts";
@@ -63,9 +64,10 @@ function endOf(link: string): number {
 
 test.afterEach(() => resumeAll());
 
-/** Ada makes a 1-day link, then a 7-day one; the newest is listed first. */
+/** Ada makes a 1-day link, then a 7-day one; the newest is listed first. Leaves the invite sheet open. */
 async function makeTwoLinks(a: Page) {
   const linkA = await copyInviteLink(a);
+  await openInviteSheet(a);
   await a.getByRole("combobox", { name: copyText("invite.link_works_for") }).selectOption("7d");
   await a.evaluate(() => navigator.clipboard.writeText(""));
   await a.getByRole("button", { name: words("invite.make_a_new_link"), exact: true }).click();
@@ -129,6 +131,7 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });
+  await closeInviteSheet(a);
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 });
@@ -146,6 +149,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   const endMatch = /Works until (.+)\./.exec(await rows.first().innerText());
   if (!endMatch) throw new Error("the first link row does not say when it works until");
   const end = endMatch[1];
+  await closeInviteSheet(a);
 
   await askToJoin(b, { link: linkB });
   await b
@@ -165,6 +169,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
     timeout: 20_000,
   });
 
+  await openInviteSheet(a);
   await rows
     .first()
     .getByRole("button", { name: /^Turn off the link that works until/ })

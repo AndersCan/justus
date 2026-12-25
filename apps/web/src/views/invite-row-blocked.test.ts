@@ -30,10 +30,7 @@ const folder = (code: string) =>
 const rowButtons = (code: string) => {
   const host = document.createElement("div");
   document.body.append(host);
-  render(
-    invitePanel(folder(code), "Nils", "Nils", false, () => {}),
-    host,
-  );
+  render(invitePanel(folder(code), { myName: "Nils", admin: "Nils", qrShown: false }), host);
   return [...host.querySelectorAll("button")].filter((b) =>
     /^(Send|Copy) invite link$/.test(b.textContent?.trim() ?? ""),
   );

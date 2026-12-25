@@ -27,6 +27,10 @@ test("Ben starts a new album with the people of Ada's, and Ada joins it", async 
   await ben
     .getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) })
     .click();
+  // The menu keeps what it opened with, and offers a new album once Ada's phone has said who she is.
+  await expect(ben.getByRole("listitem").getByRole("button", { name: /Ada/ })).toBeVisible({
+    timeout: 60_000,
+  });
   const more = ben.getByRole("button", { name: copyText("album.more_options") });
   await expect(more).toBeEnabled({ timeout: 30_000 });
   await more.click();

@@ -6,6 +6,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/who-is-in.spec.ts
  */
 import { copyText } from "../copy.js";
+import { openInviteSheet } from "../invite-sheet.ts";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import {
@@ -84,6 +85,7 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   await expect(c, "Cara lands in Trip").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   // Ada adds Ben as a viewer; her sheet says he sees the names first.
+  await openInviteSheet(a);
   await a.getByRole("button", { name: words("invite.add_a_friend") }).click();
   await expect(
     a.getByRole("dialog").locator(`[data-copy-id="add_friend_sheet.they_see_who_is_in"]`),
@@ -111,6 +113,7 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   await createAlbum(a, { name: winter, file: `winter-${run}.png`, colour: 94 });
   await a.getByRole("link", { name: new RegExp(`^${words("gallery.invite_members")}`) }).click();
   async function addBen() {
+    await openInviteSheet(a);
     await a.getByRole("button", { name: words("invite.add_a_friend") }).click();
     await a.getByRole("dialog").getByRole("checkbox", { name: ben }).check();
     await a
@@ -180,6 +183,7 @@ test("Ada sends the link from People, and the album page says who is in Summer o
   await expect(onlyYou, "before the send").toBeVisible();
   await expect(a.locator("[data-who-is-in]"), "alone").toHaveCount(0);
   await a.getByRole("link", { name: words("gallery.invite_members"), exact: true }).click();
+  await openInviteSheet(a);
   await a.getByRole("button", { name: words("invite.send_invite_link"), exact: true }).click();
   await expect.poll(() => a.evaluate(() => window.__sent)).toContain("#i=");
   const link = await sharedInviteLink(a);

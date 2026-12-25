@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { openAlbum, pickPhotos } from "./add-photos.js";
 import { copyText } from "./copy.js";
+import { openInviteSheet } from "./invite-sheet.ts";
 
 // Fixed words from catalogue entries with a placeholder, read by id so the specs follow the copy.
 const worksUntil = (
@@ -199,10 +200,11 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
   ).toBeVisible({
     timeout: 20_000,
   });
+  await openInviteSheet(page);
   await expect(
     page.getByRole("button", {
       name: new RegExp(
-        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link")].join("|")})$`,
       ),
     }),
   ).toBeVisible();
@@ -212,15 +214,12 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
     "1d",
   );
   await expect(
-    page.getByRole("button", { name: copyText("invite.with_them_now_show_a") }),
-  ).toHaveCount(0);
-  await expect(
     page.getByRole("img", { name: copyText("invite.qr_code_for_the_invite") }),
   ).toHaveCount(0);
   await page
     .getByRole("button", {
       name: new RegExp(
-        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link")].join("|")})$`,
       ),
     })
     .click();
@@ -242,6 +241,7 @@ async function openInvitePanel(page: Page) {
   ).toBeVisible({
     timeout: 20_000,
   });
+  await openInviteSheet(page);
 }
 
 test("the owner can turn off the links they sent", async ({ page }) => {
@@ -249,7 +249,7 @@ test("the owner can turn off the links they sent", async ({ page }) => {
   await page
     .getByRole("button", {
       name: new RegExp(
-        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link")].join("|")})$`,
       ),
     })
     .click();
@@ -272,7 +272,7 @@ test("the owner can turn off the links they sent", async ({ page }) => {
   await page
     .getByRole("button", {
       name: new RegExp(
-        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link")].join("|")})$`,
       ),
     })
     .click({ timeout: 20_000 });
@@ -286,7 +286,7 @@ test("keeping the links leaves the invite panel as it was", async ({ page }) => 
   await page
     .getByRole("button", {
       name: new RegExp(
-        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link")].join("|")})$`,
       ),
     })
     .click();

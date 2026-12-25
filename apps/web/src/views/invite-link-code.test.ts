@@ -45,7 +45,7 @@ const mount = (id: string, code: string, live = false) => {
   const host = document.createElement("div");
   document.body.append(host);
   render(
-    invitePanel(folder(id, code, live), "Nils", "Nils", false, () => {}),
+    invitePanel(folder(id, code, live), { myName: "Nils", admin: "Nils", qrShown: false }),
     host,
   );
   return host;
