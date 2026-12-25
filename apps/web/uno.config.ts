@@ -57,6 +57,7 @@ export default defineConfig({
     "ui-avatar": avatarClass({ fill: "coloured" }),
     "ui-avatar-outline": avatarClass({ fill: "outline" }),
     "ui-avatar-photo": avatarClass({ fill: "photo" }),
+    "ui-avatar-sm": avatarSizeClass("sm"),
     "ui-avatar-md": avatarSizeClass("md"),
     "ui-avatar-lg": avatarSizeClass("lg"),
     "ui-presence-dot": presenceDotsItemClass(),

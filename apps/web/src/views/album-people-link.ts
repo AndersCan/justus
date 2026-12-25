@@ -1,0 +1,43 @@
+import { html, nothing } from "lit-html";
+import { watch } from "@mantaq/lit";
+import type { FolderSummary, SyncMember, SyncStatus } from "@justus/core";
+import { t } from "../copy/copy";
+import { friendsActor } from "../machines/friends-machine";
+import { shownName } from "../utils/people";
+import { personBadge } from "./person-badge";
+
+const FACES_AT_MOST = 3;
+
+interface FacesOptions {
+  friends: Readonly<Record<string, string>>;
+}
+
+function faces(members: readonly SyncMember[], options: FacesOptions) {
+  const shown = members.slice(0, FACES_AT_MOST).map((member, index) => {
+    const isYou = index === 0;
+    const name = isYou ? member.name : shownName(member, options.friends);
+    const { key: memberKey, color, identity } = member;
+    return personBadge({ name, memberKey, color, identity, isYou, size: "ui-avatar-sm" });
+  });
+  const rest = members.length - shown.length;
+  const more = rest > 0 ? html`<span class="text-xs text-muted">+${rest}</span>` : nothing;
+  return html`<span class="flex items-center gap-1" aria-hidden="true">${shown}${more}</span>`;
+}
+
+interface PeopleLinkOptions {
+  /** Undefined until this phone is reading this album: then the link has no faces yet. */
+  status: SyncStatus | undefined;
+}
+
+/** Who is in the album, as faces: the way to its People page. */
+export function peopleLink(album: FolderSummary, options: PeopleLinkOptions) {
+  const members = options.status?.members ?? [];
+  return html`<a
+    class="ui-btn-ghost inline-flex shrink-0 items-center gap-2"
+    href="/sharing/${encodeURIComponent(album.id)}"
+    data-people-link
+  >
+    ${watch(friendsActor, ({ context }) => faces(members, { friends: context.friends }))}
+    ${t("gallery.invite_members")}
+  </a>`;
+}

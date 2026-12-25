@@ -12,14 +12,15 @@ export interface PersonBadgeOptions {
   identity?: string;
   /** The person holding this phone. */
   isYou?: boolean;
+  size?: "ui-avatar-sm" | "ui-avatar-md";
 }
 
 /** A person's round badge: their profile picture once this phone has it, else their initials. */
 export function personBadge(options: PersonBadgeOptions) {
-  const { name, color, memberKey = "", identity = "", isYou = false } = options;
+  const { name, color, memberKey = "", identity = "", isYou = false, size } = options;
   return html`${watch(picturesActor, ({ context }) => {
     const theirs = context.byKey[memberKey] ?? context.byIdentity[identity];
     const picture = isYou ? context.own : theirs;
-    return picture ? avatarBadge(name, picture) : memberBadge(name, color);
+    return picture ? avatarBadge(name, picture, size) : memberBadge(name, color, size);
   })}`;
 }

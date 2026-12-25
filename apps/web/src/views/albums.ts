@@ -93,7 +93,7 @@ const changeVerbs = {
 } as const;
 
 // Archive, restore, leave and delete end with a toast; leaving the album page
-// goes to Your albums. A failure toasts and the album stays where it was.
+// goes to the albums. A failure toasts and the album stays where it was.
 onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   const change = foldersActor.snapshot().context.pendingChange;
   if (!change) return;
@@ -104,18 +104,18 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   }
   if (next !== "showingAlbums") return;
   if (prev === "archivingAlbum") {
-    open("/sharing");
+    open("/albums");
     toast(copy("albums.archived", { name }), {
       action: { label: copy("albums.undo"), run: () => folders.restore(folderId, name) },
     });
   }
   if (prev === "restoringAlbum") toast(copy("albums.is_back_in_your_albums", { name }));
   if (prev === "leavingAlbum") {
-    open("/sharing");
+    open("/albums");
     if (change.removed) toast(copy("albums.deleted_from_this_phone", { name }));
   }
   if (prev === "deletingAlbum") {
-    open("/sharing");
+    open("/albums");
     toast(copy("albums.deleted", { name }));
   }
 });

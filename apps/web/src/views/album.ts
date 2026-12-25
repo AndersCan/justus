@@ -7,14 +7,9 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
-import { steadyEntries } from "./steady-menu";
-import { copyPhotos } from "../machines/copy-photos/copy-photos";
-import type { PhotosToCopy } from "../machines/copy-photos/copy-photos-machine";
-import { ownPhotosToCopy } from "./copy-photos-sheet";
-import { blocksActor } from "../machines/blocks-machine";
 import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
-import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
+import { folders } from "../machines/folders-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { people, peopleActor, peopleViewModel } from "../machines/people-machine";
 import {
@@ -34,323 +29,28 @@ import {
 import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
 import { reportsSheet } from "./reports-sheet.ts";
-import { onPageChange, open } from "../machines/router-machine";
+import { onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { friendlyError } from "../utils/friendly-error";
 import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
-import { type ItemCount, countItems, itemsText } from "../utils/items-text";
+import { countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
 import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../utils/time";
 import { personBadge } from "./person-badge";
 import { roleLabel } from "./album-rows";
+import { backToAlbum } from "./back-links";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
-import { adminName, inviteSection } from "./invite";
+import { adminName, inviteOpener, inviteSection } from "./invite";
 import { albumNotice } from "./notices";
 import { addFriendSheetView } from "./add-friend-sheet";
-import { albumFromAlbum } from "../machines/sharing/album-from-album";
-import { albumFromAlbumSheetView, peopleToAsk } from "./album-from-album-sheet";
 import { type AlbumPart, friendSheetView, rememberFocus, SHEET_ROW } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
-import { addLabel, pickerInput, startAdd } from "./photo-picker";
-import { pickReadingLine, withReading } from "./add-progress";
-import { planAdd } from "../utils/add-photos";
 import { gridMotion } from "./grid-motion";
 
 import { copy, t } from "../copy/copy";
-/** What the Leave sheet says: for a Collaborator, how many photos they added, who loses them now or when their phone connects, and which no other phone has. */
-export function leaveDetail(input: {
-  role: "member" | "reader";
-  adminName: string;
-  /** This phone's own photos in the album; undefined while the photo list is not loaded. */
-  mine: readonly Photo[] | undefined;
-  people: readonly Pick<Person, "key" | "name" | "you" | "admin" | "connected">[];
-}): string {
-  const { adminName, mine, people } = input;
-  if (input.role === "reader") return copy("album.it_disappears_from_this_phone_2", { adminName });
-  const comeBack = copy("album.leave_come_back", { adminName });
-  if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName });
-  if (mine.length === 0) return copy("album.leave_no_photos_added") + comeBack;
-  const k = mine.length;
-  const count = itemsText(countItems(mine));
-  const base =
-    copy("album.leave_takes_your_photos", { count }) +
-    copy("album.leave_photos_removed_everywhere", { count });
-  const holders = leaverHolders(mine);
-  if (holders.kind === "unknown") return base + comeBack;
-  const named = people.filter((p) => !p.you && holders.keys.has(p.key));
-  const now = named.filter((p) => p.admin && p.connected).map((p) => p.name);
-  const later = named.filter((p) => !(p.admin && p.connected)).map((p) => p.name);
-  const nowSays =
-    now.length === 0
-      ? ""
-      : copy("album.leave_lose_them_now", { list: nameList(now), n: now.length, k });
-  const laterSays =
-    later.length === 0
-      ? ""
-      : copy("album.leave_lose_them_when_they_connect", {
-          list: nameList(later),
-          n: later.length,
-          k,
-        });
-  const only =
-    holders.sole.length === 0
-      ? ""
-      : copy("album.leave_only_on_your_phone", {
-          count: itemsText(countItems(holders.sole)),
-          n: holders.sole.length,
-        });
-  return base + nowSays + laterSays + only + comeBack;
-}
-
-/** The delete sheet: with others it names who loses the album now and who when their phone connects; alone it is just this phone. "Now" only for an open connection, so a phone closed seconds ago is never "now". */
-interface DeleteSheetOptions {
-  name: string;
-  /** Undefined while this phone does not know how many are photos and how many are videos. */
-  items: ItemCount | undefined;
-  others: readonly Pick<Person, "name" | "connectionOpen">[];
-}
-
-export function deleteSheet(options: DeleteSheetOptions) {
-  const { name, items, others } = options;
-  const count = items === undefined ? copy("count.uncounted") : itemsText(items);
-  if (others.length === 0) {
-    return {
-      title: copy("album.delete", { name }),
-      detail: copy("album.the_album_and_its_are", { count }),
-    };
-  }
-  const now: string[] = [];
-  const later: string[] = [];
-  for (const member of others) (member.connectionOpen ? now : later).push(member.name);
-  return {
-    title: copy("album.delete_for_everyone", { name }),
-    detail: copy("album.the_album_and_its_including", {
-      count,
-      now:
-        now.length === 0 ? "" : copy("album.lose_it_now", { list: nameList(now), n: now.length }),
-      later:
-        later.length === 0
-          ? ""
-          : copy("album.lose_it_when_they_connect", { list: nameList(later), n: later.length }),
-    }),
-  };
-}
-
-/** The dialog for a person the Admin removed: it deletes the album from this phone. */
-export function removedDeleteSheet(name: string, adminName: string) {
-  return {
-    title: copy("album.delete_from_this_phone_title", { name }),
-    detail: copy("album.you_re_no_longer_in_this", { adminName }),
-    confirmLabel: copy("album.delete_2"),
-  };
-}
-
-/** The ••• menu entries by role: everyone archives; the Admin deletes, others leave. */
-export function albumMenuItems(
-  role: "creator" | "member" | "reader",
-  pending: boolean,
-  removed = false,
-  archived = false,
-  name = "",
-  others = 0,
-): {
-  value: "archive" | "leave" | "delete" | "restore" | "newAlbum";
-  label: string;
-  hint?: string;
-  danger: boolean;
-}[] {
-  if (archived) return [{ value: "restore", label: copy("albums.restore_2"), danger: false }];
-  const archive = {
-    value: "archive",
-    label: copy("album.archive"),
-    hint: copy("album.archive_hint", { name }),
-    danger: false,
-  } as const;
-  if (pending) return [archive];
-  const newAlbum = {
-    value: "newAlbum",
-    label: copy("album_from_album.menu"),
-    danger: false,
-  } as const;
-  const starts = others > 0 && !removed ? [archive, newAlbum] : [archive];
-  if (role === "creator") {
-    return [...starts, { value: "delete", label: copy("album.delete_album"), danger: true }];
-  }
-  if (removed)
-    return [archive, { value: "leave", label: copy("album.delete_from_this_phone"), danger: true }];
-  return [...starts, { value: "leave", label: copy("album.leave_album"), danger: true }];
-}
-
-/** Restore redraws the page; the new More options button is not focusable at once, so retry for a few seconds. */
-let refocusMenuUntil = 0;
-const refocusWindowMs = 5000;
-const refocusEveryMs = 50;
-
-function tryRefocus(el: HTMLElement) {
-  if (Date.now() > refocusMenuUntil || !el.isConnected) return;
-  const active = document.activeElement;
-  if (active && active !== document.body) return;
-  el.focus();
-  if (document.activeElement !== el) setTimeout(() => tryRefocus(el), refocusEveryMs);
-}
-
-// One stable callback: lit calls it only when the button is created, not on every redraw.
-const refocusMenu = ref((el) => {
-  if (el instanceof HTMLElement) queueMicrotask(() => tryRefocus(el));
-});
-
-function ownPhotosIn(folderId: string): PhotosToCopy {
-  const { photos } = galleryViewModel(galleryActor.snapshot(), null);
-  return ownPhotosToCopy(photos, { folderId });
-}
-
-async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
-  const { id, name, role } = status.folder;
-  if (value === "copyPhotos") {
-    copyPhotos.start(ownPhotosIn(id));
-    return;
-  }
-  if (value === "archive") {
-    folders.archive(id, name);
-    return;
-  }
-  if (value === "newAlbum") {
-    const { blocked } = blocksActor.snapshot().context;
-    albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
-    return;
-  }
-  if (value === "restore") {
-    refocusMenuUntil = Date.now() + refocusWindowMs;
-    folders.restore(id, name);
-    return;
-  }
-  if (value === "leave" && status.folder.notice?.kind === "removed") {
-    const ok = await confirmAction({
-      ...removedDeleteSheet(name, adminName(status)),
-      tone: "danger",
-    });
-    if (ok) folders.leave(id, name, true);
-    return;
-  }
-  if (value === "leave") {
-    const g = galleryViewModel(galleryActor.snapshot(), null);
-    const mine = g.settled
-      ? photosInScope(g.photos, { kind: "album", id }).filter((p) => p.mine)
-      : undefined;
-    const ok = await confirmAction({
-      title: copy("album.leave", { name }),
-      detail: leaveDetail({
-        role: role === "member" ? "member" : "reader",
-        adminName: adminName(status),
-        mine,
-        people,
-      }),
-      confirmLabel: copy("album.leave_2"),
-      tone: "danger",
-    });
-    if (ok) folders.leave(id, name);
-    return;
-  }
-  if (value === "delete") {
-    const others = people.filter((p) => !p.you);
-    const gallery = galleryViewModel(galleryActor.snapshot(), null);
-    // The status knows one total for both kinds; only the list tells them apart.
-    // A reload keeps the list already shown, so its count stays.
-    const listShown =
-      gallery.settled || (gallery.state === "loadingPhotos" && gallery.photos.length > 0);
-    const items = listShown
-      ? countItems(photosInScope(gallery.photos, { kind: "album", id }))
-      : undefined;
-    const sheet = deleteSheet({ name, items, others });
-    const ok = await confirmAction({
-      ...sheet,
-      confirmLabel: copy("album.delete_album"),
-      tone: "danger",
-    });
-    if (ok) folders.delete(id, name);
-  }
-}
-
-/** Settled, or reloading a list that is already known: a reload must not swallow a tap on the menu. */
-function menuReady(vm: ReturnType<typeof foldersViewModel>) {
-  const known = vm.folders.length > 0 || vm.archived.length > 0;
-  return vm.settled || (vm.state === "loadingAlbums" && known);
-}
-
-interface AlbumMenuOptions {
-  people: readonly Person[];
-  blocked: Record<string, string>;
-  busy: boolean;
-  archived: boolean;
-  /** The photos and videos this phone added to the album: only those can be copied. */
-  own: PhotosToCopy;
-}
-
-function albumMenu(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, archived, own } = options;
-  const canCopy = own.ids.length > 0 && !archived && !status.folder.pending;
-  const copyItem = {
-    value: "copyPhotos",
-    label: own.videoIds?.length
-      ? copy("copy_photos.what_you_added")
-      : copy("copy_photos.your_photos"),
-    hint: undefined,
-    danger: false,
-  };
-  const others = albumMenuItems(
-    status.folder.role,
-    // An album handed over in an earlier version is no longer this phone's to delete.
-    Boolean(status.folder.pending) || status.folder.handingOver !== undefined,
-    status.folder.notice?.kind === "removed",
-    archived,
-    status.folder.name,
-    peopleToAsk(people, { blocked }).length,
-  );
-  const items = canCopy ? [copyItem, ...others] : others;
-  return html`<wa-dropdown
-    placement="bottom-end"
-    @wa-select=${(e: CustomEvent<{ item: { value: string } }>) =>
-      void chooseAlbumAction(e.detail.item.value, status, people)}
-  >
-    <button
-      slot="trigger"
-      class="ui-icon-btn"
-      data-album-menu
-      aria-label=${copy("album.more_options")}
-      ${refocusMenu}
-    >
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="5" r="2" />
-        <circle cx="12" cy="12" r="2" />
-        <circle cx="12" cy="19" r="2" />
-      </svg>
-    </button>
-    ${steadyEntries(
-      items,
-      (item) =>
-        html`<wa-dropdown-item
-          value=${item.value}
-          variant=${item.danger ? "danger" : "default"}
-          ?disabled=${busy}
-          >${item.label}${
-            item.hint
-              ? html`<span class="block max-w-64 text-xs text-muted">${item.hint}</span>`
-              : null
-          }</wa-dropdown-item
-        >`,
-    )}
-  </wa-dropdown>`;
-}
-
 type PeopleVm = ReturnType<typeof peopleViewModel>;
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
 
@@ -1188,7 +888,7 @@ function advancedSection(status: Status, settled: boolean, busy: boolean) {
       <dd>${status.peers}</dd>
       <dt class="text-muted">${t("album.photos_2")}</dt>
       <dd>${status.photos}</dd>
-      <dt class="text-muted">${t("album.members")}</dt>
+      <dt class="text-muted">${t("gallery.invite_members")}</dt>
       <dd>${status.members.length}</dd>
     </dl>
     <p class="mt-4 text-sm text-fg">${t("album.technical_keys_for_troubleshooting_do")}</p>
@@ -1233,9 +933,7 @@ function albumBody(
     reportsLoadedFor = id;
     flags.load(id);
   }
-  const back = html`<a class="text-sm text-muted hover:text-fg" href="/sharing"
-    >${t("album.sharing")}</a
-  >`;
+  const back = backToAlbum(id, { name: showingThisAlbum ? status?.folder.name : undefined });
   if (!status || status.folder.id !== id) {
     return html`<div class="max-w-2xl space-y-4">
       ${back}
@@ -1257,47 +955,22 @@ function albumBody(
     const person = vm.people.find((member) => member.identity === identity);
     return person ? albumPartOf(vm, person) : undefined;
   }
-  const mainButton = vm.requests.length > 0 ? "ui-btn-ghost" : "ui-btn-primary";
+  // Inviting is the first thing to do while nobody else is in or waits.
+  const isAlone = vm.people.length === 1 && vm.requests.length === 0;
+  const inviteButton = inviteOpener(status.folder, {
+    mainButton: isAlone ? "ui-btn-primary" : "ui-btn-ghost",
+  });
   return html`<div
     class="contents"
     ${gridMotion({ keys: vm.requests.map(requestKey), settle: id })}
     ${arrivalFocusWithin(id)}
   >
     ${renderAlbumFull({
-      back: copy("album.sharing"),
-      name: status.folder.name,
+      back,
+      title: t("album.people_title"),
       role: waitingLabel,
-      menu: html`${watch(foldersActor, (fs) =>
-        watch(blocksActor, (bs) =>
-          watch(galleryActor, (g) =>
-            albumMenu(status, {
-              people: vm.people,
-              blocked: bs.context.blocked,
-              busy: !menuReady(foldersViewModel(fs)),
-              archived: foldersViewModel(fs).archived.some((f) => f.id === id),
-              own: ownPhotosToCopy(galleryViewModel(g, null).photos, { folderId: id }),
-            }),
-          ),
-        ),
-      )}`,
+      action: inviteButton,
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
-      actions: html`${watch(foldersActor, (fs) =>
-        foldersViewModel(fs).archived.some((f) => f.id === id)
-          ? null
-          : html`<div class="flex flex-wrap items-center gap-2">
-              ${
-                !removed && planAdd(id, [status.folder], status).kind === "direct"
-                  ? addPhotosButton(id)
-                  : null
-              }
-              <a
-                class="ui-btn-ghost inline-flex items-center"
-                href="/albums/${id}"
-                data-album-photos-link
-                >${t("album.see_photos_in_this_album")}</a
-              >
-            </div>`,
-      )}`,
       problem: html`${errorBanner(
         error,
         state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
@@ -1314,12 +987,11 @@ function albumBody(
           friends,
           busy: vm.busy,
           takeBackError: vm.takeBackError,
-          mainButton,
         })}
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,
       advanced: html`${advancedSection(status, settled, busy)}`,
-      sheets: html`${friendSheetView({ albumPart })} ${addFriendSheetView()} ${albumFromAlbumSheetView()}
+      sheets: html`${friendSheetView({ albumPart })} ${addFriendSheetView()}
       ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}
       ${watch(flagsActor, reportsSheetSlot)}`,
     })}
@@ -1352,24 +1024,6 @@ function reportsRow(peopleVm: PeopleVm) {
 
 function reportsSheetSlot() {
   return flagsSheetOpen() ? reportsSheet() : nothing;
-}
-
-/** Pick for this album, then open it to watch them arrive. Disabled while the
- * gallery can't take a pick, as on the photos page. */
-function addPhotosButton(id: string) {
-  const after = () => open(`/albums/${id}`);
-  return html`${pickerInput(id, after)}${watch(galleryActor, (g) => {
-    const vm = galleryViewModel(g, null);
-    return withReading(
-      (reading) => html`<button
-        class="ui-btn-ghost"
-        ?disabled=${!vm.settled || reading.length > 0}
-        @click=${() => void startAdd(id, "library", after)}
-      >
-        ${addLabel()}
-      </button>`,
-    );
-  })}${pickReadingLine(id)}`;
 }
 
 /** Leaving the page with the Accept all sheet open closes it, so no other album is left with disabled buttons. */
