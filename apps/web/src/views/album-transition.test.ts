@@ -141,6 +141,19 @@ describe("albumSwap", () => {
     expect(coverNow()).toEqual([]);
   });
 
+  test("a name left on the kept album page does not make two covers", () => {
+    reduceMotion(false);
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    card();
+    stubTransition();
+    albumSwap(grid, page, () => {
+      document.body.replaceChildren();
+      albumPage().other.setAttribute("data-vt", "cover");
+    });
+    const named = document.querySelectorAll<HTMLElement>('[data-vt="cover"]');
+    expect([...named].map((el) => el.dataset.photoTile)).toEqual(["/a"]);
+  });
+
   test("other moves swap plainly", () => {
     reduceMotion(false);
     const { start } = stubTransition();

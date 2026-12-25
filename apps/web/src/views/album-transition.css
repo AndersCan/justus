@@ -22,7 +22,7 @@
   }
 }
 
-[data-vt="cover"] {
+html[data-vt-page^="album"] [data-vt="cover"] {
   view-transition-name: cover;
 }
 

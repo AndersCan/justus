@@ -79,6 +79,8 @@ export function albumSwap(
     apply: () => {
       clearCover();
       land();
+      // A tab tapped mid-way leaves the name on a page that is kept for later: this one, perhaps.
+      clearCover();
       const arriving = opening ? coverInAlbum() : coverOnCard(id);
       if (moves && inView(arriving)) arriving.setAttribute(NAME, "cover");
     },
