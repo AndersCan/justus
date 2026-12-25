@@ -25,8 +25,13 @@ class AppLockTest {
     }
 
     @Test fun onePromptAtATime() {
-        assertEquals(ConfirmStep.NO_SCREEN_LOCK, confirmStep(isSecure = false, isPromptOpen = false))
-        assertEquals(ConfirmStep.ALREADY_ASKING, confirmStep(isSecure = true, isPromptOpen = true))
-        assertEquals(ConfirmStep.PROMPT, confirmStep(isSecure = true, isPromptOpen = false))
+        assertEquals(ConfirmStep.NO_SCREEN_LOCK, confirmStep(isSecure = false, isPromptOpen = false, isStateSaved = false))
+        assertEquals(ConfirmStep.NOT_NOW, confirmStep(isSecure = true, isPromptOpen = true, isStateSaved = false))
+        assertEquals(ConfirmStep.PROMPT, confirmStep(isSecure = true, isPromptOpen = false, isStateSaved = false))
+    }
+
+    @Test fun noPromptOnceTheStateIsSaved() {
+        assertEquals(ConfirmStep.NOT_NOW, confirmStep(isSecure = true, isPromptOpen = false, isStateSaved = true))
+        assertEquals(ConfirmStep.NO_SCREEN_LOCK, confirmStep(isSecure = false, isPromptOpen = false, isStateSaved = true))
     }
 }

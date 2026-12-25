@@ -386,9 +386,9 @@ class MainActivity : AppCompatActivity() {
                         ),
                     )
                 }
-                when (confirmStep(isDeviceSecure(this), pendingPrompt != null)) {
+                when (confirmStep(isDeviceSecure(this), pendingPrompt != null, supportFragmentManager.isStateSaved)) {
                     ConfirmStep.NO_SCREEN_LOCK -> answer(false, false)
-                    ConfirmStep.ALREADY_ASKING -> answer(true, false)
+                    ConfirmStep.NOT_NOW -> answer(true, false)
                     ConfirmStep.PROMPT -> {
                         pendingPrompt = { answer(true, false) }
                         ownScreenOpen = true
@@ -421,6 +421,8 @@ class MainActivity : AppCompatActivity() {
                     respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("enabled", old)))
                 } else if (pendingPrompt != null) {
                     fail("Unlock already in progress")
+                } else if (supportFragmentManager.isStateSaved) {
+                    fail("Unlock cannot be shown now")
                 } else {
                     pendingPrompt = { respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("enabled", old))) }
                     ownScreenOpen = true
