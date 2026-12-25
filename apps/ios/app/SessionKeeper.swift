@@ -8,21 +8,24 @@ import WebKit
 /// The copy stays in memory: the cookie is worth nothing once the worklet is gone.
 /// WORKAROUND(ekrooh#577): the shared iOS host does not keep the session itself.
 @MainActor
-final class SessionKeeper: NSObject, WKHTTPCookieStoreObserver {
+final class SessionKeeper {
+  /// WebKit says nothing when its network process ends, so the cookie is looked at this often.
+  private static let lookEvery: TimeInterval = 5
+
   private let store: WKHTTPCookieStore
   private let name: String
   private var remembered: HTTPCookie?
+  private var looks: Timer?
 
   init(store: WKHTTPCookieStore, port: Int) {
     self.store = store
     self.name = sessionCookieName(port: port)
-    super.init()
-    store.add(self)
+    looks = Timer.scheduledTimer(withTimeInterval: Self.lookEvery, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.check {} }
+    }
   }
 
-  nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
-    Task { @MainActor in self.check {} }
-  }
+  deinit { looks?.invalidate() }
 
   /// Remembers the cookie, or puts it back when it is gone; then calls `done`.
   func check(done: @escaping @MainActor () -> Void) {
