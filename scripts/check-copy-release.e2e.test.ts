@@ -100,3 +100,13 @@ test("the note gate reads the changelog file, fails on a missing section or a ba
     approved: approvedStatus,
   }).toEqual({ long: 1, missing: 1, noFile: 1, noVersion: 2, badVersion: 2, approved: 0 });
 });
+
+test("every way to production checks the app text, and an internal release does not", () => {
+  const gated: string[] = [];
+  for (const name of fs.readdirSync(".github/workflows")) {
+    const workflow = fs.readFileSync(`.github/workflows/${name}`, "utf8");
+    if (workflow.includes("node scripts/check-copy-release.ts app")) gated.push(name);
+  }
+  gated.sort();
+  expect(gated).toEqual(["promote-android.yml", "release.yml", "submit-ios.yml"]);
+});
