@@ -7,7 +7,13 @@ import { Actor, type Clock, event, machine, type Snapshot, state } from "@mantaq
  */
 
 /** A picked video, by its id and file name, and the album it goes into. The queue can hold videos for several albums. */
-export type VideoRef = { id: string; name: string; folderId: string };
+export type VideoRef = {
+  id: string;
+  name: string;
+  folderId: string;
+  /** The estimated size of the High copy, set when that rules High out from the pick on. */
+  highTooLarge?: number;
+};
 
 /** Why a video was not added. */
 export type VideoReason =
@@ -311,13 +317,14 @@ type QualityPick = { id: string; quality: VideoQuality };
 
 /** A quality switch acts only to a different quality, and not when the check found that High is no option. */
 function acceptsQuality(c: AddVideoContext, payload: QualityPick) {
-  const isHighPossible = c.sizes === undefined || c.sizes.high !== undefined;
+  const isHighPossible = c.sizes ? c.sizes.high !== undefined : !c.current?.highTooLarge;
   return c.current?.id === payload.id && c.quality !== payload.quality && isHighPossible;
 }
 
 /** Keeps the quality picked for a waiting video until its turn. A video that does not wait changes nothing. */
 function withWaitingQuality(c: AddVideoContext, payload: QualityPick): AddVideoContext {
-  if (!c.waiting.some((video) => video.id === payload.id)) {
+  const video = c.waiting.find((waiting) => waiting.id === payload.id);
+  if (!video || video.highTooLarge !== undefined) {
     return c;
   }
   const others = c.waitingInHigh.filter((id) => id !== payload.id);

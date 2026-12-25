@@ -140,10 +140,25 @@ describe("a large video", () => {
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(largeNotes()).toEqual([copy("video_add.large")]);
-    expect(sizeLines().at(-1)).toBe("Full HD is too large for this video, about 2.0 GB.");
+    expect(sizeLines().at(-1)).toBe(
+      "Full HD is for shorter videos. This one would be about 2.0 GB.",
+    );
     expect(switches().map((one) => one.hasAttribute("disabled"))).toEqual([true]);
     expect(answers()).toEqual(["false"]);
     expect(cancelButtonOf(0).disabled).toBe(false);
+  });
+
+  it("has High quality switched off while it still waits, and a tap changes nothing", async () => {
+    const actor = start();
+    const play = { ...party, highTooLarge: 2_000_000_000 };
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach, play] } });
+    await settle();
+    expect(switches().map((one) => one.hasAttribute("disabled"))).toEqual([false, true]);
+    expect(sizeLines().at(-1)).toBe(
+      "Full HD is for shorter videos. This one would be about 2.0 GB.",
+    );
+    actor.send({ type: "QUALITY_PICKED", payload: { id: play.id, quality: "high" } });
+    expect(answers()).toEqual(["false", "false"]);
   });
 
   it("says nothing about a video of an ordinary size", async () => {

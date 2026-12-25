@@ -3,6 +3,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import type { AddVideo } from "../add-video/create-add-video";
 import { hasEnded, type VideoRow } from "../add-video/video-rows";
 import { copy, t } from "../copy/copy";
+import { videoSize } from "../utils/video-words";
 import type { JoinedProgress } from "../utils/join-progress";
 import { addRow } from "./add-row";
 import { pressFilter } from "./press-filter";
@@ -99,18 +100,21 @@ function largeNote(row: VideoRow) {
 
 /** High is shown, but cannot be turned on, where only its size rules it out. */
 function showsHigh(row: VideoRow): boolean {
-  return row.canChooseHigh || row.sizes?.highTooLarge !== undefined;
+  return row.canChooseHigh || row.highTooLarge !== undefined;
 }
 
 function highSwitch(row: VideoRow, addVideo: AddVideo) {
-  const { id, sizes, quality } = row;
+  const { id, sizes, quality, highTooLarge } = row;
   const isHigh = quality === "high";
   const isOff = !row.canChooseHigh;
   // Only the name and "Off" fade when it cannot be turned on: the reason has to stay readable.
   const tone = isOff ? "text-muted opacity-60" : "";
   const card = isHigh ? "ui-radio-card-checked" : "ui-radio-card";
   const state = isHigh ? copy("app_lock.on") : copy("app_lock.off");
-  const effect = highSwitchText(sizes, { quality });
+  const effect =
+    highTooLarge === undefined
+      ? highSwitchText(sizes, { quality })
+      : copy("video_add.high_too_large", { high: videoSize(highTooLarge) });
   return html`<button
     type="button"
     role="switch"

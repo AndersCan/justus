@@ -1,4 +1,4 @@
-import type { PickedVideoItem } from "@justus/core";
+import { isVideoEncoderFailure, type PickedVideoItem } from "@justus/core";
 import type { Snapshot } from "@mantaq/core";
 import {
   type AddVideoContext,
@@ -9,6 +9,7 @@ import {
   type VideoRef,
 } from "../machines/video/add-video-machine";
 import type { KillMarker, MarkedVideo } from "./kill-marker";
+import { highTooLargeOf } from "./video-plan";
 import { type AlbumFile, createVideoPort, type VideoPortOptions } from "./video-port";
 
 export interface PickOptions {
@@ -54,7 +55,14 @@ export function createAddVideo(options: AddVideoOptions) {
 
   function tidy() {
     const snapshot = actor.snapshot();
-    marker.write(unfinished(snapshot).map((video) => ({ ...video, ...port.traceOf(video.id) })));
+    marker.write(
+      unfinished(snapshot).map(({ id, name, folderId }) => ({
+        id,
+        name,
+        folderId,
+        ...port.traceOf(id),
+      })),
+    );
     port.releaseAllBut(neededIds(snapshot));
   }
 
@@ -96,7 +104,7 @@ export function createAddVideo(options: AddVideoOptions) {
   function place(chosen: PlaceOptions): void {
     const { folderId, items } = chosen;
     port.accept(items);
-    const videos = items.map(({ id, name }) => ({ id, name, folderId }));
+    const videos = items.map((item) => toRef(item, { folderId }));
     actor.send({ type: "VIDEOS_PICKED", payload: { videos } });
   }
 
@@ -120,6 +128,13 @@ export function createAddVideo(options: AddVideoOptions) {
     /** Closes an ended video. An interrupted one can then no longer be tried again. */
     dismiss: (id: string) => actor.send({ type: "DISMISS_PRESSED", payload: { id } }),
   };
+}
+
+function toRef(item: PickedVideoItem, options: Pick<VideoRef, "folderId">): VideoRef {
+  const { id, name } = item;
+  const { folderId } = options;
+  const highTooLarge = isVideoEncoderFailure(item) ? undefined : highTooLargeOf(item);
+  return { id, name, folderId, ...(highTooLarge === undefined ? {} : { highTooLarge }) };
 }
 
 /** Videos that are lost when the app closes now, the running one first. */

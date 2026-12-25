@@ -6062,7 +6062,7 @@
     "screen": ""
   },
   "video_add.high_too_large": {
-    "text": "Full HD is too large for this video, about {high}.",
+    "text": "Full HD is for shorter videos. This one would be about {high}.",
     "status": "approved",
     "where": "Photos › text",
     "who": "People who add a video that would be over 250 MB in high quality",

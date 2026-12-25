@@ -46,6 +46,12 @@ export function withoutLargeHigh(sizes: VideoSizes): VideoSizes {
   return high !== undefined && high > LARGE_VIDEO_BYTES ? { ...others, highTooLarge: high } : sizes;
 }
 
+/** The estimated size of the High copy when only that rules High out, known before the video's turn. */
+export function highTooLargeOf(picked: PickedVideo): number | undefined {
+  const offer = offerSizes(picked);
+  return "sizes" in offer ? withoutLargeHigh(offer.sizes).highTooLarge : undefined;
+}
+
 interface JobOptions {
   id: string;
   mode: ShrinkVideoArgs["mode"];
