@@ -191,6 +191,24 @@ describe("log-collector", () => {
     }
   });
 
+  test("the next line is kept after a write that failed halfway", async () => {
+    const disk = memFs();
+    const collector = createLogCollector({ dir: "/logs", fs: disk, path: memPath() });
+    collector.append({ source: "backend", message: "first" });
+    const { appendFileSync } = disk;
+    disk.appendFileSync = (file) => {
+      appendFileSync(file, '{"seq":2,"mess');
+      throw new Error("ENOSPC");
+    };
+    collector.append({ source: "backend", message: "lost" });
+    disk.appendFileSync = appendFileSync;
+    collector.append({ source: "backend", message: "new" });
+
+    const texts: string[] = [];
+    for await (const text of collector.textOfFiles()) texts.push(text);
+    expect(texts.join("").match(/\) \w+/g)).toEqual([") first", ") new"]);
+  });
+
   test("the last error that ended the app is still there after 1000 later lines and a restart", () => {
     const fs = memFs();
     const open = () => {

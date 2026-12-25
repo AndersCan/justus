@@ -152,6 +152,8 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
   let dir: string | undefined = options.dir;
   let currentFile: string | undefined;
   let currentSize = 0;
+  /** The last write may have been cut off, by the app's end or a full disk: the next line starts with a line break. */
+  let isCutOff = false;
   let stopped = false;
 
   function nextSeq(): number {
@@ -168,7 +170,8 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
   function persist(entry: LogEntry): void {
     if (!dir || !fs || !pathMod || stopped) return;
     try {
-      const line = JSON.stringify(entry) + "\n";
+      const lineStart = isCutOff ? "\n" : "";
+      const line = `${lineStart}${JSON.stringify(entry)}\n`;
       // Byte length, not code-unit length: appendFileSync writes UTF-8, so
       // sizing rotation/accounting in code units undercounts multi-byte entries
       // and makes currentSize drift from the real on-disk byte size (issue #154).
@@ -180,7 +183,9 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
       }
       fs.appendFileSync(currentFile, line);
       currentSize += lineBytes;
+      isCutOff = false;
     } catch {
+      isCutOff = true;
       // Persistence is best-effort; never break the caller.
     }
   }
@@ -257,6 +262,7 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
         const isWhole =
           typeof entry?.seq === "number" &&
           Number.isFinite(new Date(entry.ts).getTime()) &&
+          LOG_LEVELS.includes(entry.level) &&
           typeof entry.message === "string";
         return isWhole ? [entry] : [];
       } catch {
@@ -452,6 +458,7 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
       }
       const last = files[files.length - 1];
       currentFile = pathMod.join(dir, last);
+      isCutOff = true;
       try {
         currentSize = fs.statSync(currentFile).size;
       } catch {
