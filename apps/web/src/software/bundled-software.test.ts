@@ -35,6 +35,15 @@ describe("software by others, in Help", () => {
       "THE SOFTWARE.",
     ]);
   });
+
+  test("prints the copyright and the license of the Figtree font", () => {
+    const marks = shownText("Figtree").match(/^Copyright \d.*|^SIL OPEN FONT LICENSE.*/gm);
+
+    expect(marks).toEqual([
+      "Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)",
+      "SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007",
+    ]);
+  });
 });
 
 /** The text a person reads after opening the row of `name` at the end of Help. */

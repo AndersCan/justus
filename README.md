@@ -85,9 +85,9 @@ must include `libatomic1` (or use a base image that already provides it).
 
 ## Software by others
 
-The licenses of the code that videos brought into the app are printed at the end of
-Help in the app, from `apps/web/src/software/`. A new library that ships in the app
-gets a text file there and a row in `bundled-software.ts`.
+The licenses of the font and of the code that videos brought into the app are printed
+at the end of Help in the app, from `apps/web/src/software/`. A new library that ships
+in the app gets a text file there and a row in `bundled-software.ts`.
 
 ## Status and roadmap
 

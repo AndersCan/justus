@@ -32,3 +32,10 @@ html[data-copy-editing] [data-copy-edited] {
     sans-serif;
   text-align: center;
 }
+
+/* App font: Figtree (src/fonts.css) first; the system stack covers names and arrows Figtree lacks, per glyph. */
+:root {
+  --font-sans:
+    "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    sans-serif;
+}
