@@ -98,7 +98,12 @@ test("an invite link opened before the welcome asks once the name is saved", asy
   const owner = "b".repeat(64);
   await page.goto(`/join?i=${code}&o=${owner}&n=Garden&a=Tom`);
   await expect(page).toHaveURL(/\/welcome$/);
-  await page.getByRole("button", { name: copyText("welcome.skip") }).click();
+  // The invite leaves one card: Skip is gone and Continue goes straight to the name step.
+  await expect(page.getByRole("button", { name: copyText("welcome.skip") })).toHaveCount(0);
+  await page.getByRole("button", { name: copyText("welcome.continue") }).click();
+  await expect(
+    page.getByRole("heading", { name: copyText("intro_cards.you_decide_who_joins") }),
+  ).toHaveCount(0);
   await page.getByLabel(copyText("settings.your_name")).fill("Joe");
   await page.getByRole("button", { name: copyText("welcome.continue") }).click();
   const question = page.getByRole("dialog", { name: copyText("invite.ask_to_join_unnamed") });
