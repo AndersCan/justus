@@ -44,3 +44,8 @@ it("knows from the pick on whether High would be large: six minutes fit, seven d
   const longer = { ...filmed, durationMs: 7 * 60_000, bytes: 2_000_000 * 60 * 7 };
   expect(highTooLargeOf(longer)).toBe(267_540_000);
 });
+
+it("rules High out by its size also for a video that is too long for any copy", () => {
+  const wholeDay = { ...filmed, durationMs: 4 * 60 * 60_000, bytes: 28_000_000_000 };
+  expect(highTooLargeOf(wholeDay)).toBe(9_172_800_000);
+});

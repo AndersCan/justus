@@ -76,7 +76,7 @@ describe("offerProfiles", () => {
     expect(highOf(clipAt({ bytes, durationMs }))).toBe("offered");
   });
 
-  it("hides High when its estimate is over the byte limit", () => {
+  it("leaves a High copy over the byte limit to the caller, with its size", () => {
     const durationMs = 120 * MINUTE_MS;
     const bytes = bytesAt(6_000_000, { durationMs });
     expect(offerProfiles(clipAt({ bytes, durationMs }), SUPPORTED)).toEqual({
@@ -84,7 +84,7 @@ describe("offerProfiles", () => {
         default: bytesAt(DEFAULT_RATE, { durationMs }),
         high: bytesAt(HIGH_RATE, { durationMs }),
       },
-      high: "hidden",
+      high: "offered",
     });
   });
 

@@ -1,4 +1,4 @@
-import { checkBeforeWork, estimateBytes, planEncode } from "./encode-target";
+import { estimateBytes, planEncode } from "./encode-target";
 import type { EncodeTarget, ProfileOptions, VideoSource } from "./encode-target";
 import { VIDEO_PROFILES, type VideoProfileName } from "./profiles";
 
@@ -25,8 +25,8 @@ export interface ProfileOffer {
 
 /**
  * Estimated output size per profile and whether High is offered. High needs a
- * device that can encode it, a source taller than the default row, a source
- * rate above High's planned rate, and a clip that passes the upload limits.
+ * device that can encode it, a source taller than the default row, and a source
+ * rate above High's planned rate. Whether its size is acceptable is for the caller.
  */
 export function offerProfiles(source: SourceClip, options: OfferOptions): ProfileOffer {
   const sourceRate = clipBitrate(source);
@@ -41,13 +41,12 @@ export function offerProfiles(source: SourceClip, options: OfferOptions): Profil
   const highRate = highTarget.videoBitrate + highTarget.audioBitrate;
   const hasHeadroom = sourceRate !== undefined && highRate < Math.floor(sourceRate);
   const isWorthwhile = isAboveDefault && isSharper && hasHeadroom;
-  const passesLimits = checkBeforeWork(highTarget, { durationMs }) === undefined;
   return {
     estimates: {
       default: estimateBytes(defaultTarget, { durationMs }),
       high: estimateBytes(highTarget, { durationMs }),
     },
-    high: canEncodeHigh && isWorthwhile && passesLimits ? "offered" : "hidden",
+    high: canEncodeHigh && isWorthwhile ? "offered" : "hidden",
   };
 }
 
