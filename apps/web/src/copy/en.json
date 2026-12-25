@@ -483,10 +483,10 @@
     "screen": ""
   },
   "error.couldn_t_add_this_phone": {
-    "text": "Couldn't add this phone. Send them the invite link instead.",
+    "text": "Couldn't add that phone. Send them the invite link instead.",
     "status": "approved",
     "where": "Album › People › Add a phone by its code",
-    "who": "An Admin whose pasted phone code is of nobody Justus knows, or whose invite that phone turned down",
+    "who": "An Admin whose pasted phone code is of nobody Justus knows or of somebody blocked, or whose invite that phone turned down",
     "screen": ""
   },
   "error.that_is_this_phone_s": {
@@ -1736,7 +1736,7 @@
     "screen": "album"
   },
   "album.paste_a_device_s_drive": {
-    "text": "Paste the code of someone you already share an album with to let them add photos and videos. If they're not in this album yet, they get an invite.",
+    "text": "Paste the code of someone you already share an album with to let them add photos and videos. If they're not in this album yet, they'll be invited.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
@@ -1764,7 +1764,7 @@
     "screen": ""
   },
   "album.phone_invited": {
-    "text": "Invited. They can join once you both have Justus open.",
+    "text": "Invited. You both need Justus open.",
     "status": "approved",
     "where": "Album › People › toast",
     "who": "An Admin who added a phone by its code, of someone not in the album yet",

@@ -11552,6 +11552,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return ok(await computeStatus());
   }
 
+  /** Whether an invite for `identity` stands: their phone has it, or it goes out when both are open. */
+  function invitedIn(folderId: string, identity: string): boolean {
+    const { invited, offerOwed } = runtimes.get(folderId)?.record ?? {};
+    return invited?.includes(identity) || offerOwed?.[identity] !== undefined;
+  }
+
   const store: PhotoStore = {
     async ready() {
       if (readyPromise) return readyPromise;
@@ -11746,6 +11752,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           ? await store.makeMember(rt.record.id, holder.key)
           : await store.offerAlbum(rt.record.id, holder.identity, "member");
       if (failed) return [failed, null];
+      const isTurnedDown =
+        holder.kind === "notInAlbum" && !invitedIn(rt.record.id, holder.identity);
+      if (isTurnedDown) {
+        return err(PhotoError.FRIEND_REFUSED, "The friend's phone turned the invite down");
+      }
       return ok(await computeStatus());
     },
     async status() {

@@ -19,7 +19,11 @@ function phone(hub: Hub, options: PhoneOptions) {
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
   const deps = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
-  return createPhotoStore({ ...deps, ...(isBlocked ? { isBlocked } : {}) });
+  const store = createPhotoStore({ ...deps, ...(isBlocked ? { isBlocked } : {}) });
+  function connect(connected: boolean) {
+    setFakeNodeConnected({ hub, node, connected });
+  }
+  return Object.assign(store, { connect });
 }
 
 async function newAlbum(store: Store, name: string) {
@@ -138,3 +142,19 @@ it("someone who declined an invite sees it again when their code is pasted again
   expect((await ben.folders()).offers).toHaveLength(1);
   await close();
 }, 20_000);
+
+it("a No that arrives while the invite is on its way counts: nobody is told it was sent", async () => {
+  const { ada, ben, benAtHome, close } = await twoAlbums();
+  expect((await ada.enroll(benAtHome))[0]).toBeNull();
+  const [offer] = (await ben.folders()).offers;
+  ben.connect(false);
+  expect((await ben.declineOffer(offer?.code ?? "", offer?.owner ?? ""))[0]).toBeNull();
+
+  const adding = ada.enroll(benAtHome);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  ben.connect(true);
+
+  expect((await adding)[0]?.code).toBe(PhotoError.FRIEND_REFUSED);
+  expect((await albumOn(ada, "Trip"))?.invitedFriends ?? []).toEqual([]);
+  await close();
+}, 50_000);

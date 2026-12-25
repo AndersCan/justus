@@ -30,7 +30,7 @@ import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
 import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange } from "../machines/router-machine";
-import { phoneAdded, sync, syncActor, syncViewModel } from "../machines/sync-machine";
+import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { friendlyError } from "../utils/friendly-error";
 import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
@@ -48,6 +48,7 @@ import { peoplePageButton } from "./people-page-button";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { type AlbumPart, friendSheetView, rememberFocus, SHEET_ROW } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
+import { addByCodeProblem, addByCodeSection } from "./add-by-code.ts";
 import { toast } from "./toast";
 import { gridMotion } from "./grid-motion";
 
@@ -783,65 +784,6 @@ function membersSection(vm: PeopleVm, id: string) {
   </section>`;
 }
 
-/** Why the phone could not be added. Shown by its form, far below the top of the page where other problems are. */
-function addProblem(syncVm: ReturnType<typeof syncViewModel>) {
-  const isAddFailed = syncVm.state === "couldNotAddMember" && !syncVm.fatal;
-  return isAddFailed ? syncVm.error : undefined;
-}
-
-syncActor.on("output", {
-  fn: (event) => {
-    if (!phoneAdded.is(event)) return;
-    toast(event.payload.isInvited ? copy("album.phone_invited") : copy("album.phone_can_add"));
-  },
-});
-
-function addByCode(event: SubmitEvent) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  if (!(form instanceof HTMLFormElement)) return;
-  const code = form.querySelector<HTMLInputElement>("[data-k]")?.value.trim();
-  // No name to type: each person's own phone says it.
-  if (code) sync.enroll(code, "");
-}
-
-/** Enrolling by raw drive key: a troubleshooting path, so it lives under
- * Advanced; everyday approval goes through the requests above. */
-function enrollSection(syncVm: ReturnType<typeof syncViewModel>, status: Status) {
-  const { settled, busy } = syncVm;
-  if (status.folder.role !== "creator") return null;
-  const problem = addProblem(syncVm);
-  const problemLine = problem
-    ? html`<p class="mt-2 text-sm text-danger-fg" role="alert">${friendlyError(problem)}</p>`
-    : nothing;
-  const label = busy ? t("album.adding_phone") : t("album.enroll");
-  return html`
-    <section class="mt-5">
-      <h3 class="text-sm font-semibold text-fg">${t("album.add_a_member_by_drive")}</h3>
-      <p class="mb-3 mt-1 text-sm">${t("album.paste_a_device_s_drive")}</p>
-      <form
-        class="flex flex-col gap-2 sm:flex-row"
-        @submit=${addByCode}
-      >
-        <input
-          class="ui-input flex-1"
-          placeholder=${copy("album.device_drive_key_hex")}
-          aria-label=${copy("album.device_drive_key")}
-          data-k
-          spellcheck="false"
-          autocapitalize="none"
-          autocomplete="off"
-          autocorrect="off"
-        />
-        <button class="ui-btn-ghost" type="submit" ?disabled=${busy || !settled}>
-          ${label}
-        </button>
-      </form>
-      ${problemLine}
-    </section>
-  `;
-}
-
 // A hypercore key is a read capability: whoever holds it can download and
 // read that drive. The discovery key is a hash of it, only good for finding
 // peers on the network.
@@ -933,7 +875,7 @@ function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Statu
         true,
       )}
     </dl>
-    ${enrollSection(syncVm, status)}
+    ${addByCodeSection(syncVm, status)}
   </details>`;
 }
 
@@ -965,7 +907,7 @@ function albumBody(
       }
     </div>`;
   }
-  const pageError = addProblem(syncVm) ? null : error;
+  const pageError = addByCodeProblem(syncVm) ? null : error;
   const removed = status.folder.notice?.kind === "removed";
   const inviteLinks = status.folder.invite?.links ?? [];
   const isWaiting = !removed && status.folder.pending;
