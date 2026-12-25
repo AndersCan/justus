@@ -8,6 +8,7 @@ import { inviteLink } from "../machines/sharing/invite-link";
 import {
   checkCodeLine,
   friendNamesLine,
+  inviteSection,
   invitePanel,
   joinSheet,
   pendingCard,
@@ -67,10 +68,7 @@ const folder = (role: string) =>
 const mount = (role: string) => {
   const host = document.createElement("div");
   document.body.append(host);
-  render(
-    invitePanel(folder(role), { myName: "Nils", admin: "Nils", qrShown: false }),
-    host,
-  );
+  render(invitePanel(folder(role), { myName: "Nils", admin: "Nils", qrShown: false }), host);
   return host;
 };
 
@@ -94,10 +92,7 @@ function mountButtons(role: string, options: MountButtonsOptions = {}): HTMLElem
   document.body.append(host);
   const withInvite = options.withInvite ?? true;
   const f = { ...folder(role), ...(withInvite ? {} : { invite: undefined }) } as FolderSummary;
-  render(
-    invitePanel(f, { myName: "Nils", admin: "Nils", qrShown: false }),
-    host,
-  );
+  render(invitePanel(f, { myName: "Nils", admin: "Nils", qrShown: false }), host);
   return host;
 }
 
@@ -262,7 +257,16 @@ describe("waiting invites line", () => {
     document.body.append(host);
     const f = { ...folder(role), waitingFor } as FolderSummary;
     render(
-      invitePanel(f, { myName: "Nils", admin: "Nils", qrShown: false, friends }),
+      inviteSection(f, {
+        myName: "Nils",
+        admin: "Nils",
+        shown: false,
+        qrShown: false,
+        memberIdentities: [],
+        friends,
+        busy: false,
+        mainButton: "ui-btn-primary",
+      }),
       host,
     );
     return host;
@@ -290,10 +294,14 @@ describe("waiting invites line", () => {
 
 describe("invited friends list", () => {
   afterEach(() => document.body.replaceChildren());
-  const takeBack = vi.hoisted(() => vi.fn());
+  const { takeBack, openInvite, closeInvite } = vi.hoisted(() => ({
+    takeBack: vi.fn(),
+    openInvite: vi.fn(),
+    closeInvite: vi.fn(),
+  }));
   vi.mock("../machines/people-machine", async (orig) => ({
     ...(await orig<object>()),
-    people: { takeBackInvite: takeBack },
+    people: { takeBackInvite: takeBack, openInvite, closeInvite, showQr: vi.fn() },
   }));
 
   const mountInvited = (
@@ -310,17 +318,17 @@ describe("invited friends list", () => {
     document.body.append(host);
     const f = { ...folder(role), invitedFriends } as FolderSummary;
     render(
-      invitePanel(
-        f,
-        "Nils",
-        "Nils",
-        false,
-        () => {},
-        opts.members ?? [],
-        opts.friends ?? {},
-        opts.busy ?? false,
-        opts.error ?? null,
-      ),
+      inviteSection(f, {
+        myName: "Nils",
+        admin: "Nils",
+        shown: false,
+        qrShown: false,
+        memberIdentities: opts.members ?? [],
+        friends: opts.friends ?? {},
+        busy: opts.busy ?? false,
+        takeBackError: opts.error,
+        mainButton: "ui-btn-primary",
+      }),
       host,
     );
     return host;
@@ -393,22 +401,22 @@ describe("invited friends list", () => {
 
   const mountDeclined = (
     declinedFriends: string[],
-    options: { friends?: Record<string, string>; members?: string[] } = {},
+    options: { friends?: Record<string, string>; members?: string[]; shown?: boolean } = {},
   ) => {
     const host = document.createElement("div");
     document.body.append(host);
     const declinedFolder: FolderSummary = { ...folder("creator"), declinedFriends };
     render(
-      invitePanel(
-        declinedFolder,
-        "Nils",
-        "Nils",
-        false,
-        () => {},
-        options.members ?? [],
-        options.friends ?? {},
-        true,
-      ),
+      inviteSection(declinedFolder, {
+        myName: "Nils",
+        admin: "Nils",
+        shown: options.shown ?? false,
+        qrShown: false,
+        memberIdentities: options.members ?? [],
+        friends: options.friends ?? {},
+        busy: true,
+        mainButton: "ui-btn-primary",
+      }),
       host,
     );
     return host;
@@ -433,7 +441,16 @@ describe("invited friends list", () => {
       declinedFriends: ["o"],
     };
     render(
-      invitePanel(both, "Nils", "Nils", false, () => {}, [], { k: "Kari", o: "Ole" }),
+      inviteSection(both, {
+        myName: "Nils",
+        admin: "Nils",
+        shown: false,
+        qrShown: false,
+        memberIdentities: [],
+        friends: { k: "Kari", o: "Ole" },
+        busy: false,
+        mainButton: "ui-btn-primary",
+      }),
       host,
     );
     const names = [...host.querySelectorAll("li .font-semibold")].map((name) => name.textContent);
@@ -453,17 +470,33 @@ describe("invited friends list", () => {
   });
 
   test("a declined friend is offered under Add a friend again", () => {
-    const host = mountDeclined(["k"], { friends: { k: "Kari" } });
+    const host = mountDeclined(["k"], { friends: { k: "Kari" }, shown: true });
     expect(host.textContent).toContain("From your friends: Kari.");
     expect(host.textContent).toContain("Add a friend");
   });
 
-  test("Clear takes the friend off the declined list and leaves focus on the card heading", () => {
+  test("Clear takes the friend off the declined list and leaves focus on the Invite button", () => {
     const host = mountDeclined(["k"]);
     button(host)?.click();
     expect(gateway.clearDeclinedFriend).toHaveBeenCalledWith("f1", "k");
-    expect(document.activeElement).toBe(host.querySelector("[data-invite-heading]"));
-    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement).toBe(host.querySelector("[data-invite-open]"));
+  });
+
+  test("Invite people opens the sheet, and Close closes it", () => {
+    const closed = mountDeclined([]);
+    expect(closed.querySelector("dialog")).toBeNull();
+    closed.querySelector<HTMLButtonElement>("[data-invite-open]")?.click();
+    expect(openInvite).toHaveBeenCalledTimes(1);
+    const opened = mountDeclined([], { shown: true });
+    expect(opened.querySelector("dialog")?.getAttribute("aria-label")).toBe("Invite people");
+    opened.querySelector<HTMLButtonElement>("[data-dismiss]")?.click();
+    expect(closeInvite).toHaveBeenCalledTimes(1);
+  });
+
+  test("someone who is not the Admin is told whom to ask and gets no button", () => {
+    const host = mountInvited("member", undefined);
+    expect(host.querySelector("[data-invite-open]")).toBeNull();
+    expect(host.textContent).toContain("Ask Nils for the invite link");
   });
 
   test("a failed Cancel invite still shows its alert once no row is left", () => {

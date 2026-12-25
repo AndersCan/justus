@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { copyText } from "./copy.js";
+import { openInviteSheet } from "./invite-sheet.ts";
 
 /** Safari's rule: a clipboard write must start inside the tap. */
 async function clipboardNeedsTap(page: Page) {
@@ -54,15 +55,13 @@ for (const [name, hold] of [
       timeout: 20_000,
     });
     await page.reload();
-    await expect(page.locator('[data-copy-id="invite.link_works_for"]')).toBeVisible({
-      timeout: 20_000,
-    });
+    await openInviteSheet(page);
     await page.evaluate(() =>
       (window as unknown as { clearClipboard: () => Promise<void> }).clearClipboard(),
     );
     await page
       .locator(
-        'button:has([data-copy-id="invite.copy_invite_link"]), button:has([data-copy-id="invite.copy_link"]), button:has([data-copy-id="invite.make_a_new_link"])',
+        'button:has([data-copy-id="invite.copy_invite_link"]), button:has([data-copy-id="invite.copy_link"])',
       )
       .first()
       .click();
@@ -73,7 +72,7 @@ for (const [name, hold] of [
   });
 }
 
-test("sends a live link again: Send shares that row's link and fits a 320 px phone", async ({
+test("sends a live link again: the main button shares the newest link, and its row fits a 320 px phone", async ({
   page,
   context,
 }) => {
@@ -97,9 +96,7 @@ test("sends a live link again: Send shares that row's link and fits a 320 px pho
     timeout: 20_000,
   });
   await page.reload();
-  await expect(page.locator('[data-copy-id="invite.link_works_for"]')).toBeVisible({
-    timeout: 20_000,
-  });
+  await openInviteSheet(page);
   const rows = page.locator("[data-link-row]");
   if ((await rows.count()) === 0) {
     await page.locator('button:has([data-copy-id="invite.copy_link"])').first().click();
@@ -107,7 +104,10 @@ test("sends a live link again: Send shares that row's link and fits a 320 px pho
   }
   const row = rows.first();
   const endsAt = Number(await row.getAttribute("data-ends-at"));
-  await row.getByRole("button", { name: /^Send the link that works until/ }).click();
+  // The main button sends the newest link, which is the first row.
+  await page
+    .getByRole("button", { name: copyText("invite.send_invite_link"), exact: true })
+    .click();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared.length))
     .toBe(1);

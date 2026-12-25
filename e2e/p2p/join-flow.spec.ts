@@ -8,6 +8,7 @@
  * Set JUSTUS_HUB_DHT_PORT / JUSTUS_HUB_BASE_PORT when the defaults are taken.
  */
 import { copyText } from "../copy.js";
+import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
@@ -154,14 +155,15 @@ async function copyInviteLink(a: Page): Promise<string> {
   return copyLinkOnPage(a);
 }
 
-/** On the album's People page. The button says something else while a link there still works. */
+/** On the album's People page. Copies the newest link that works, or makes the first. */
 async function copyLinkOnPage(a: Page): Promise<string> {
   await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a.evaluate(() => navigator.clipboard.writeText(""));
+  await openInviteSheet(a);
   await a
     .getByRole("button", {
       name: new RegExp(
-        `^(${[copyText("invite.copy_invite_link"), copyText("invite.copy_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+        `^(${[copyText("invite.copy_invite_link"), copyText("invite.copy_link")].join("|")})$`,
       ),
     })
     .click();
@@ -171,6 +173,7 @@ async function copyLinkOnPage(a: Page): Promise<string> {
   const link = await a.evaluate(() => navigator.clipboard.readText());
   expect(link).toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
   expect(link).toMatch(/[#&]e=\d+/);
+  await closeInviteSheet(a);
   return link;
 }
 
@@ -290,6 +293,7 @@ test("A sees B's request on the album page, the line opens the card, Accept lets
   ).toBeAttached({
     timeout: 60_000,
   });
+  await openInviteSheet(a);
   const row = a.locator("[data-link-row]").first();
   await expect(row).toContainText("Works until");
 });
@@ -736,7 +740,9 @@ test("Back trip: A removes B while C waits on the same link; the link and C's as
   });
 
   // The link and C's ask through it are as they were: A lets C in after the Remove.
+  await openInviteSheet(a);
   await expect(a.getByText("Works until")).toBeVisible();
+  await closeInviteSheet(a);
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
     .click();
@@ -964,6 +970,7 @@ test("B asks by link, A turns off the links: B is told the link no longer works 
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: "Off trip" })),
   ).toBeVisible({ timeout: 60_000 });
+  await openInviteSheet(a);
   await a.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
   await a.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
   await expect(
@@ -1053,6 +1060,7 @@ test("A turns off the links before anyone asks: C is told under the box, never s
   await skipIntro([a, c]);
   await createAlbum(a, { name: "Closed trip", file: PHOTO, colour: 33 });
   const link = await copyInviteLink(a);
+  await openInviteSheet(a);
   await a.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
   await a.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
   await expect(a.getByText(copyText("invite.links_turned_off_links_you"))).toBeVisible();
@@ -1161,6 +1169,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
     .getByRole("link", { name: /People/ })
     .first()
     .click();
+  await openInviteSheet(a);
   await a.getByRole("button", { name: copyText("invite.add_a_friend") }).click();
   await a.getByRole("dialog").getByRole("checkbox", { name: "Sam" }).check();
   await a
@@ -1424,6 +1433,7 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
     .getByRole("link", { name: /People/ })
     .first()
     .click();
+  await openInviteSheet(a);
   await a.getByRole("button", { name: copyText("invite.add_a_friend") }).click();
   await a.getByRole("dialog").getByRole("checkbox", { name: "Sam" }).check();
   await a

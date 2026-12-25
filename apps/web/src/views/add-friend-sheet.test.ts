@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { render } from "lit-html";
+import { html, render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { addFriend } from "../machines/sharing/add-friend";
 import { addFriendSheetView } from "./add-friend-sheet";
@@ -43,7 +43,15 @@ const mount = (
   document.body.append(host);
   render(
     [
-      invitePanel(folder(role), "Nils", "Nils", false, () => {}, memberIdentities, saved),
+      // The page's button that opens the invite sheet: focus comes back here.
+      html`<button data-invite-open>Invite people</button>`,
+      invitePanel(folder(role), {
+        myName: "Nils",
+        admin: "Nils",
+        qrShown: false,
+        memberIdentities,
+        friends: saved,
+      }),
       addFriendSheetView(),
     ],
     host,
@@ -72,7 +80,7 @@ beforeEach(() => {
 });
 
 describe("add a friend as a dialog", () => {
-  test("focus goes back to Add a friend even when the tap did not focus it", async () => {
+  test("focus goes back to the page's Invite button even when the tap did not focus it", async () => {
     const host = mount("creator", { i1: "Kari" });
     const add = button(host, "Add a friend")!;
     (document.activeElement as HTMLElement | null)?.blur();
@@ -81,7 +89,7 @@ describe("add a friend as a dialog", () => {
     host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
     await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
     await Promise.resolve();
-    expect(document.activeElement).toBe(add);
+    expect(document.activeElement).toBe(host.querySelector("[data-invite-open]"));
   });
 
   test("the who-was-asked list puts focus on Close and Escape closes it", async () => {
@@ -178,7 +186,7 @@ describe("add a friend", () => {
     expect(host.textContent).not.toContain("Or send a link");
   });
 
-  test("focus moves into the sheet, Escape closes and focus returns", async () => {
+  test("focus moves into the sheet, Escape closes and focus goes to the page's Invite button", async () => {
     const host = mount("creator", { i1: "Kari" });
     const add = button(host, "Add a friend")!;
     add.focus();
@@ -190,7 +198,7 @@ describe("add a friend", () => {
     host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
     await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
     await Promise.resolve();
-    expect(document.activeElement).toBe(add);
+    expect(document.activeElement).toBe(host.querySelector("[data-invite-open]"));
   });
 
   test("ticking two friends asks both and toasts once", async () => {

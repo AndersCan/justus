@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { pickPhotos, pngOf, runColour } from "./add-photos.js";
 import { copyText } from "./copy.js";
+import { closeInviteSheet, openInviteSheet } from "./invite-sheet.ts";
 
 /**
  * Photos is where you look; Sharing is where you manage. An album created in
@@ -69,6 +70,7 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("link", { name: copyText("gallery.invite_members"), exact: true }).click();
   await expect(page).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
+  await openInviteSheet(page);
   await page
     .getByRole("button", { name: copyText("invite.copy_invite_link"), exact: true })
     .click();
@@ -76,6 +78,7 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
     /^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/,
   );
+  await closeInviteSheet(page);
   await page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   // A new album gets the same sample photos as the seed album, plus the one added above.

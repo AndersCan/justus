@@ -93,10 +93,7 @@ describe("copy starts inside the tap", () => {
     save.fn.mockReturnValueOnce(new Promise((r) => (finish = r)));
     const host = document.createElement("div");
     document.body.append(host);
-    render(
-      invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }),
-      host,
-    );
+    render(invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }), host);
     const button = copyButton(host)!;
     button.click();
     button.click();
@@ -112,10 +109,7 @@ describe("copy starts inside the tap", () => {
     stubClipboard().mockRejectedValue(new Error("refused"));
     const host = document.createElement("div");
     document.body.append(host);
-    render(
-      invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }),
-      host,
-    );
+    render(invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }), host);
     copyButton(host)!.click();
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain(copy("invite.couldn_t_copy_the_invite_2")),

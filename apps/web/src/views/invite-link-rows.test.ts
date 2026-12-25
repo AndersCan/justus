@@ -53,10 +53,7 @@ afterEach(() => document.body.replaceChildren());
 const mount = (links: InviteLinkSummary[]) => {
   const host = document.createElement("div");
   document.body.append(host);
-  render(
-    invitePanel(folder(links), { myName: "Nils", admin: "Nils", qrShown: false }),
-    host,
-  );
+  render(invitePanel(folder(links), { myName: "Nils", admin: "Nils", qrShown: false }), host);
   return host;
 };
 
@@ -77,7 +74,27 @@ describe("the links you sent", () => {
     expect(host.textContent).toContain("Nobody sees a photo or video until you accept them.");
     expect(host.querySelector("select")).not.toBeNull();
     expect(button(host, /^\s*Make a new link\s*$/)).toBeDefined();
-    expect(button(host, /Copy invite link|Copy invite link/)).toBeUndefined();
+    expect(button(host, /Copy invite link/)).toBeDefined();
+  });
+
+  test("the one live link has no heading and only Turn off: the main button sends it", () => {
+    const host = mount([{ madeAt: NOW, endsAt: LATER }]);
+    expect(host.textContent).not.toContain("Live invite links");
+    expect(rows(host)[0]?.textContent).toContain("Works until");
+    const labels = [...(rows(host)[0]?.querySelectorAll("button") ?? [])].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(labels).toEqual(["Turn off link"]);
+  });
+
+  test("one link from before a Remove keeps its own Copy, for the main button makes a new one", () => {
+    const host = mount([{ madeAt: NOW, endsAt: LATER, beforeRemove: true }]);
+    expect(host.textContent).toContain("Live invite links");
+    const labels = [...(rows(host)[0]?.querySelectorAll("button") ?? [])].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(labels).toEqual(["Copy", "Turn off link"]);
+    expect(button(host, /Make a new link/)).toBeUndefined();
   });
 
   test("a row says who made its link when someone else did", () => {
@@ -85,7 +102,7 @@ describe("the links you sent", () => {
       { madeAt: LATER - 7 * DAY, endsAt: LATER, madeBy: "Ada" },
       { madeAt: SOON - DAY, endsAt: SOON },
     ]);
-    expect(host.querySelector("h3")?.textContent?.trim()).toBe("Live invite links");
+    expect(host.querySelector("h4")?.textContent?.trim()).toBe("Live invite links");
     const lines = rows(host).map((row) => row.querySelector("span > span.block")?.textContent);
     expect(lines).toEqual(["7\u2011day link by Ada", undefined]);
     for (const row of rows(host)) expect(row.textContent).toContain("Works until");

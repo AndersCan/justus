@@ -103,10 +103,7 @@ describe("after somebody was removed", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const host = document.createElement("div");
     document.body.append(host);
-    render(
-      mod.invitePanel(folder([old]), { myName: "Nils", admin: "Nils", qrShown: false }),
-      host,
-    );
+    render(mod.invitePanel(folder([old]), { myName: "Nils", admin: "Nils", qrShown: false }), host);
     expect(host.querySelectorAll("[data-link-row]")).toHaveLength(1);
     button(host, /Copy invite link/)?.click();
     await vi.waitFor(() => expect(mock.saveInviteLink).toHaveBeenCalledTimes(1));
@@ -126,6 +123,14 @@ describe("after somebody was removed", () => {
     // The album's list of links is not read again yet.
     expect(await copiedLink(folder([before]))).toBe(second);
     expect(mock.saveInviteLink).toHaveBeenCalledTimes(2);
+  });
+
+  test("the QR code shows a link the album already lists, not only one made just now", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const options = { myName: "Nils", admin: "Nils", qrShown: true };
+    render(mod.invitePanel(folder([{ madeAt: NOW, endsAt: NOW + 60_000 }]), options), host);
+    expect(host.querySelector('svg[role="img"]')).not.toBeNull();
   });
 
   test("the panel stops offering the QR code of the link it made before", async () => {
@@ -153,10 +158,7 @@ test("the first link's Copy says so in a toast", async () => {
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   const host = document.createElement("div");
   document.body.append(host);
-  render(
-    mod.invitePanel(folder([]), { myName: "Nils", admin: "Nils", qrShown: false }),
-    host,
-  );
+  render(mod.invitePanel(folder([]), { myName: "Nils", admin: "Nils", qrShown: false }), host);
   button(host, /Copy invite link/)?.click();
   await vi.waitFor(() => expect(mock.toast).toHaveBeenCalledWith("Invite link copied"));
   expect(writeText).toHaveBeenCalledTimes(1);

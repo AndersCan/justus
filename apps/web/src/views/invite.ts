@@ -478,7 +478,7 @@ interface InviteSectionOptions {
   memberIdentities: string[];
   friends: Record<string, string>;
   busy: boolean;
-  takeBackError: ReturnType<typeof peopleViewModel>["takeBackError"];
+  takeBackError?: ReturnType<typeof peopleViewModel>["takeBackError"];
   /** The page's one primary button, unless someone waits for an answer there. */
   mainButton: MainButton;
 }
@@ -491,7 +491,7 @@ export function inviteSection(folder: FolderSummary, options: InviteSectionOptio
   const waitingText = waiting
     ? html`<p class="text-sm text-muted" role="status">${waiting}</p>`
     : nothing;
-  const invited = invitedList(folder, memberIdentities, friends, busy, takeBackError);
+  const invited = invitedList(folder, memberIdentities, friends, busy, takeBackError ?? null);
   const hasInvited = waiting !== null || invited !== nothing;
   const card = hasInvited
     ? html`<section class="ui-card mt-4 p-5">${waitingText} ${invited}</section>`
@@ -692,11 +692,9 @@ function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions)
   const picker = linkTimePicker(view);
   const pickerFirst = hasSendable ? nothing : html`<div class="mt-4">${picker}</div>`;
   const newLink = hasSendable
-    ? html`<div
-        class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4"
-      >
+    ? html`<div class="mt-4 flex flex-col gap-2 border-t border-line pt-4">
         ${picker}
-        <button class="ui-btn-ghost" ?disabled=${blocked} @click=${makeAnother}>
+        <button class="ui-btn-ghost w-full" ?disabled=${blocked} @click=${makeAnother}>
           ${t("invite.make_a_new_link")}
         </button>
       </div>`

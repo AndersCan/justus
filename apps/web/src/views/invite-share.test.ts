@@ -51,20 +51,14 @@ const setWebShare = (on: boolean) =>
 
 const buttons = () => {
   const host = document.createElement("div");
-  render(
-    invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }),
-    host,
-  );
+  render(invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }), host);
   return [...host.querySelectorAll("button")].map((b) => b.textContent?.trim());
 };
 
 const mountRows = () => {
   const host = document.createElement("div");
   document.body.append(host);
-  render(
-    invitePanel(withLinks, { myName: "Nils", admin: "Nils", qrShown: false }),
-    host,
-  );
+  render(invitePanel(withLinks, { myName: "Nils", admin: "Nils", qrShown: false }), host);
   return [...host.querySelectorAll<HTMLElement>("[data-link-row]")];
 };
 const rowButtons = (row: HTMLElement) => [...row.querySelectorAll("button")];
@@ -106,7 +100,11 @@ describe("Send on a live link's row", () => {
   test("the row has Send before Copy and Turn off, and Send names its end", () => {
     setStore(true);
     const row = mountRows()[1]!;
-    expect(rowButtons(row).map((b) => b.textContent?.trim())).toEqual(["Send", "Copy", "Turn off"]);
+    expect(rowButtons(row).map((b) => b.textContent?.trim())).toEqual([
+      "Send",
+      "Copy",
+      "Turn off link",
+    ]);
     expect(rowButtons(row)[0]!.getAttribute("aria-label")).toBe(
       `Send the link that works until ${linkEndText(SOON)}`,
     );
@@ -114,7 +112,7 @@ describe("Send on a live link's row", () => {
 
   test("without a host or Web Share the row has Copy and Turn off only", () => {
     const row = mountRows()[1]!;
-    expect(rowButtons(row).map((b) => b.textContent?.trim())).toEqual(["Copy", "Turn off"]);
+    expect(rowButtons(row).map((b) => b.textContent?.trim())).toEqual(["Copy", "Turn off link"]);
   });
 
   test("in the store apps Send on the older row sends that row's link and saves nothing", async () => {

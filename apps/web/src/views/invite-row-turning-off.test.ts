@@ -37,10 +37,7 @@ describe("invite buttons while links are being turned off", () => {
     await new Promise((r) => setTimeout(r, 0));
     const host = document.createElement("div");
     document.body.append(host);
-    render(
-      invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }),
-      host,
-    );
+    render(invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }), host);
     const buttons = [...host.querySelectorAll("button")].filter((b) =>
       /^(Send|Copy) invite link$/.test(b.textContent?.trim() ?? ""),
     );
