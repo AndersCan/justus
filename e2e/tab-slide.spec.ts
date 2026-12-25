@@ -30,7 +30,7 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(/\/sharing$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/settings$/);
-    expect(await slides()).toEqual(["left", "right", "left"]);
+    await expect.poll(slides).toEqual(["left", "right", "left"]);
     await expect(page.locator("html[data-vt-tab]")).toHaveCount(0);
   });
 

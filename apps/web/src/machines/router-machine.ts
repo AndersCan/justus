@@ -111,8 +111,13 @@ function sync(): void {
   shownHref = location.href;
   const to = parsePath(location.pathname);
   const from = currentPage();
-  const show = () => routerActor.send(navigated.create({ page: parsePath(location.pathname) }));
-  if (!tabSlide(from, to, show)) albumSwap(from, to, show);
+  // A slide keeps albumSwap's scroll rules: Members opened from Sharing starts at its top.
+  function swap(): void {
+    albumSwap(from, to, () =>
+      routerActor.send(navigated.create({ page: parsePath(location.pathname) })),
+    );
+  }
+  if (!tabSlide(from, to, swap)) swap();
 }
 
 /** Held while an open photo or video is stepping its own entry out of history. */
