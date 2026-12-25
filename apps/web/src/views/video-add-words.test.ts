@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { highSwitchText, videoStateText } from "./video-add-words";
+import { highSwitchText, isLargeCopy, videoStateText } from "./video-add-words";
 
 it("names the quality a video starts again in", () => {
   expect(
@@ -34,4 +34,18 @@ it("tells a person what to do about a file that Justus did not get", () => {
     "Not added. Justus wasn't allowed to open the video. If it isn't downloaded yet, download it first, then pick it again.",
     "Not added. This video is protected against copying, so no phone or computer can add it.",
   ]);
+});
+
+it("goes by the copy being made, not by the picked file, to call a video large", () => {
+  const sizes = { original: 3_000_000_000, default: 240_000_000, high: 600_000_000 };
+  const row = { state: "shrinking", reason: undefined, sizes } as const;
+  expect(isLargeCopy({ ...row, quality: "default" })).toBe(false);
+  expect(isLargeCopy({ ...row, quality: "high" })).toBe(true);
+});
+
+it("stops calling a video large once it is added or given up on", () => {
+  const sizes = { original: 3_000_000_000, default: 900_000_000 };
+  const row = { quality: "default", sizes } as const;
+  expect(isLargeCopy({ ...row, state: "added", reason: undefined })).toBe(false);
+  expect(isLargeCopy({ ...row, state: "notAdded", reason: "tooBig" })).toBe(false);
 });

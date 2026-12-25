@@ -1,4 +1,4 @@
-import { VIDEO_LIMITS } from "@justus/core";
+import { LARGE_VIDEO_BYTES, VIDEO_LIMITS } from "@justus/core";
 import type { VideoRow, VideoRowState } from "../add-video/video-rows";
 import { copy } from "../copy/copy";
 import { videoSize } from "../utils/video-words";
@@ -53,19 +53,32 @@ interface QualityOptions {
   quality: VideoQuality;
 }
 
+function copyBytes(sizes: VideoSizes, options: QualityOptions): number {
+  return options.quality === "high" ? (sizes.high ?? sizes.default) : sizes.default;
+}
+
+/** Whether the copy being made is so large that the person should know what it costs the others. */
+export function isLargeCopy(row: RowFacts): boolean {
+  const isOnItsWay = row.state !== "notAdded" && row.state !== "added";
+  return isOnItsWay && row.sizes !== undefined && copyBytes(row.sizes, row) > LARGE_VIDEO_BYTES;
+}
+
 /** From the picked file's size to the copy's, so that nobody takes the copy for a larger file. */
 function shrinkingText(sizes: VideoSizes, options: QualityOptions): string {
   const original = videoSize(sizes.original);
-  const size = videoSize(
-    options.quality === "high" ? (sizes.high ?? sizes.default) : sizes.default,
-  );
+  const size = videoSize(copyBytes(sizes, options));
   return size === original
     ? copy("video_add.copying", { size })
     : copy("video_add.shrinking", { original, size });
 }
 
+interface HighSwitchOptions extends QualityOptions {
+  /** The row says already what a large video costs the others. */
+  isLarge?: boolean;
+}
+
 /** What pressing the High quality switch does to the copy, with its sizes and who pays for them once the video is checked. */
-export function highSwitchText(sizes: VideoSizes | undefined, options: QualityOptions): string {
+export function highSwitchText(sizes: VideoSizes | undefined, options: HighSwitchOptions): string {
   if (sizes?.high === undefined) {
     return options.quality === "high"
       ? copy("video_add.high_on_no_size")
@@ -77,5 +90,5 @@ export function highSwitchText(sizes: VideoSizes | undefined, options: QualityOp
     options.quality === "high"
       ? copy("video_add.high_on", { size, high })
       : copy("video_add.high_off", { size, high });
-  return `${effect} ${copy("video_add.high_cost")}`;
+  return options.isLarge ? effect : `${effect} ${copy("video_add.high_cost")}`;
 }

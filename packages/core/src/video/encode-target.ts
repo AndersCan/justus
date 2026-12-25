@@ -52,7 +52,7 @@ export interface Rates {
 
 export type LimitProblem = "too-big";
 
-const UNKNOWN_LENGTH_MS = 60 * 60_000;
+const UNKNOWN_LENGTH_MS = 3 * 60 * 60_000;
 
 /** Everything one plan needs, computed once. */
 interface PlanContext extends ProfileOptions {
@@ -98,7 +98,7 @@ export function scaledVideoBitrate(picture: Picture, options: ProfileOptions): n
  * The most bytes a finished file of this length may have: the profile's rates over the length with a
  * 10% margin, over a few seconds more, and never above the upload limit. The picture does not count:
  * a smaller one is the way out for an encoder that cannot go lower at the same picture. An unusable
- * length is budgeted as an hour.
+ * length is budgeted as three hours.
  */
 export function maxOutputBytes(options: OutputLimitOptions): number {
   const { profile } = options;
@@ -116,7 +116,7 @@ export function estimateBytes(target: EncodeTarget, options: DurationOptions): n
 
 /**
  * Checks a clip before any work: whether its estimated output is over the upload limit.
- * An unusable length is checked as an hour.
+ * An unusable length is checked as three hours.
  */
 export function checkBeforeWork(
   target: EncodeTarget,
@@ -259,7 +259,7 @@ function knownRate(rate: number | undefined): number | undefined {
   return undefined;
 }
 
-/** The length, or an hour when it is unusable: about the longest clip that fits at the default profile. */
+/** The length, or three hours when it is unusable: about the longest clip that fits at the default profile. */
 export function knownDuration(durationMs: number): number {
   if (durationMs >= 0 && durationMs <= Number.MAX_SAFE_INTEGER) {
     return durationMs;

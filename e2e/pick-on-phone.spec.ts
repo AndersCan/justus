@@ -30,12 +30,12 @@ const party = {
   hasTrimEdit: false,
   canEncode: { short720: true, short1080: true },
 };
-/** Two hours: over 1.2 GB even as the smaller copy. */
+/** Four hours: over 4 GB even as the smaller copy. */
 const tooBig = {
   ...party,
   id: "long",
   name: "long.mov",
-  durationMs: 7_200_000,
+  durationMs: 14_400_000,
   bytes: 9_000_000_000,
 };
 
@@ -100,7 +100,9 @@ test("one button picks photos and videos on a phone, and one list shows them goi
       .getByRole("button", { name: copyText("video_add.cancel_name", { name: "party.mov" }) })
       .click();
     await expect(rows.filter({ hasText: "long.mov" })).toContainText(
-      copyText("video_add.too_big", { size: "1.2 GB" }),
+      copyText("video_add.too_big", {
+        size: copyText("lightbox.video_size_gb", { gigabytes: "4.0" }),
+      }),
     );
     await expect(rows).toHaveCount(2);
     for (const row of ["long.mov", copyText("add_photos.added_a_photo_to", { album })]) {

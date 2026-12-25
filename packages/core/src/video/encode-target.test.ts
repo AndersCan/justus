@@ -200,12 +200,12 @@ describe("sizes and limits", () => {
     expect(estimateBytes(hdTarget, { durationMs: 1 })).toBe(325);
   });
 
-  it("checks the estimate before work: an hour fits at the default rate, two do not", () => {
+  it("checks the estimate before work: three hours fit at the default rate, four do not", () => {
     const hour = 60 * 60_000;
     const double: EncodeTarget = { ...hdTarget, videoBitrate: profile.videoBitrate * 2 };
-    expect(checkBeforeWork(hdTarget, { durationMs: hour })).toBeUndefined();
-    expect(checkBeforeWork(hdTarget, { durationMs: 2 * hour })).toBe("too-big");
-    expect(checkBeforeWork(double, { durationMs: hour })).toBe("too-big");
+    expect(checkBeforeWork(hdTarget, { durationMs: 3 * hour })).toBeUndefined();
+    expect(checkBeforeWork(hdTarget, { durationMs: 4 * hour })).toBe("too-big");
+    expect(checkBeforeWork(double, { durationMs: 2 * hour })).toBe("too-big");
     expect(checkBeforeWork(hdTarget, { durationMs: Number.NaN })).toBeUndefined();
     expect(checkBeforeWork(double, { durationMs: Number.NaN })).toBe("too-big");
   });

@@ -240,7 +240,7 @@ describe("what one pick on a phone can end in", () => {
     useAddVideo(fake.addVideo);
     const video = {
       kind: "video",
-      ...phoneClip("long", { durationMs: 7_200_000, bytes: 9_000_000_000 }),
+      ...phoneClip("long", { durationMs: 14_400_000, bytes: 9_000_000_000 }),
     };
     hoisted.gateway.media.pickMedia.mockResolvedValueOnce([null, { items: [photo, video] }]);
     await startAdd("f1");

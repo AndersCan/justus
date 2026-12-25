@@ -5,4 +5,4 @@
 "@justus/web": minor
 ---
 
-[user]: Videos can now be about an hour long. To play a long one, a phone needs this version of Justus.
+[user]: Videos can be longer than 10 minutes. Justus tells you when one is large. To play a large one, a phone needs this version.

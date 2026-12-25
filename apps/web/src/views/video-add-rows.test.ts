@@ -127,6 +127,31 @@ describe("High quality on videos that wait", () => {
   });
 });
 
+describe("a large video", () => {
+  function largeNotes() {
+    return [...document.querySelectorAll("[data-large-video]")].map(
+      ({ textContent }) => textContent,
+    );
+  }
+
+  it("says once what it costs the others, while it can still be cancelled", async () => {
+    const large = { original: 3_000_000_000, default: 900_000_000, high: 2_000_000_000 };
+    const actor = start({ check: () => Promise.resolve({ sizes: large }) });
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(largeNotes()).toEqual([copy("video_add.large")]);
+    expect(sizeLines().at(-1)).toBe(copy("video_add.high_off", { size: "900 MB", high: "2.0 GB" }));
+    expect(cancelButtonOf(0).disabled).toBe(false);
+  });
+
+  it("says nothing about a video of an ordinary size", async () => {
+    const actor = start();
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(largeNotes()).toEqual([]);
+  });
+});
+
 describe("videos being added", () => {
   it("draws nothing while videos are off", () => {
     render(html`${addProgress({ batch: null, albums: [{ id: "home", name: "Home" }] })}`, host);

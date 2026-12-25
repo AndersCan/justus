@@ -6,7 +6,7 @@ import { copy, t } from "../copy/copy";
 import type { JoinedProgress } from "../utils/join-progress";
 import { addRow } from "./add-row";
 import { pressFilter } from "./press-filter";
-import { highSwitchText, videoStateText } from "./video-add-words";
+import { highSwitchText, isLargeCopy, videoStateText } from "./video-add-words";
 
 interface RowOptions {
   addVideo: AddVideo;
@@ -42,7 +42,7 @@ function videoRow(row: VideoRow, options: RowOptions) {
     hasFailed,
     ...(isRunning ? { progress: { value: row.percent, max: 100 } } : {}),
     action: row.canCancel ? cancelButton(row, addVideo) : nothing,
-    more: row.canChooseHigh ? highSwitch(row, addVideo) : nothing,
+    more: [largeNote(row), row.canChooseHigh ? highSwitch(row, addVideo) : nothing],
     dismiss: hasFailed || isCloser ? () => options.close(row) : undefined,
     retry: row.canRetry
       ? {
@@ -92,10 +92,15 @@ function cancelButton(row: VideoRow, addVideo: AddVideo) {
   </button>`;
 }
 
+function largeNote(row: VideoRow) {
+  if (!isLargeCopy(row)) return nothing;
+  return html`<p class="mt-3 text-sm text-balance" data-large-video>${t("video_add.large")}</p>`;
+}
+
 function highSwitch(row: VideoRow, addVideo: AddVideo) {
   const { id, sizes, quality } = row;
   const isHigh = quality === "high";
-  const effect = highSwitchText(sizes, { quality });
+  const effect = highSwitchText(sizes, { quality, isLarge: isLargeCopy(row) });
   return html`<button
     type="button"
     role="switch"

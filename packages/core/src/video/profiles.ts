@@ -38,15 +38,18 @@ export const VIDEO_PROFILES = {
 export type VideoProfileName = keyof typeof VIDEO_PROFILES;
 
 /**
- * Limits on a clip accepted for upload. The size is what every phone carries: 1.2 GB is about an hour
- * at the default profile and half an hour at high. Every member's phone fetches the poster, so its limit is
- * close to what the encoders make: 10 to 70 kB for a real frame, 311 kB
+ * Limits on a clip accepted for upload. Phones that run out of space refuse a video by themselves, so the
+ * size only has to stay under the 4 GB from which not every muxer and player handles an MP4: over three
+ * hours at the default profile. Every member's phone fetches the poster, so its limit is close to what the encoders make: 10 to 70 kB for a real frame, 311 kB
  * for a 640 x 640 picture of pure noise in Chrome.
  */
 export const VIDEO_LIMITS = {
-  bytes: 1_200_000_000,
+  bytes: 4_000_000_000,
   posterBytes: 512 * 1024,
 } as const;
+
+/** From here up the person who adds a video is told that it is large. Justus 1.2.1 and older fetch nothing larger. */
+export const LARGE_VIDEO_BYTES = 250_000_000;
 
 /** Time between two keyframes that every encode asks for. */
 export const VIDEO_KEYFRAME_SECONDS = 2;

@@ -1,10 +1,8 @@
-import { VIDEO_LIMITS } from "@justus/core";
 import { html } from "lit-html";
 import { pathFor } from "../machines/router-machine";
 
 import { copy, t } from "../copy/copy";
 import { BUNDLED_SOFTWARE, type BundledSoftware } from "../software/bundled-software";
-import { videoSize } from "../utils/video-words";
 
 export const HELP_QA: { q: string; a: string[] }[] = [
   {
@@ -21,7 +19,7 @@ export const HELP_QA: { q: string; a: string[] }[] = [
   },
   {
     q: copy("help.are_videos_full_size"),
-    a: [copy("help.are_videos_full_size_answer", { size: videoSize(VIDEO_LIMITS.bytes) })],
+    a: [copy("help.are_videos_full_size_answer")],
   },
   {
     q: copy("help.why_don_t_i_see"),

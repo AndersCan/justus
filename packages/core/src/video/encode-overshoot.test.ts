@@ -104,7 +104,7 @@ describe("the most a finished file may have", () => {
 
   it("is never above the upload limit", () => {
     const bytes = maxOutputBytes({
-      durationMs: 60 * 60_000,
+      durationMs: 2 * 60 * 60_000,
       profile: VIDEO_PROFILES.high,
     });
     expect(bytes).toBe(VIDEO_LIMITS.bytes);

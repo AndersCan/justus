@@ -263,18 +263,19 @@ At the time of writing. The numbers live in `packages/core/src/video/profiles.ts
 | iOS             | AVAssetReader and AVAssetWriter     | H.264 High, to 4.1 | AAC-LC, 96 kbit/s |
 | Web and desktop | WebCodecs with Mediabunny, a worker | H.264 High, to 4.1 | AAC-LC, 96 kbit/s |
 
-| Limit            | Default       | High               |
-| ---------------- | ------------- | ------------------ |
-| Picture          | 1280 x 720    | 1920 x 1080        |
-| Frames a second  | 30            | 30                 |
-| Picture rate     | 2.5 Mbit/s    | 5 Mbit/s           |
-| Size of a minute | about 19.5 MB | about 38 MB        |
-| Longest video    | about an hour | about half an hour |
+| Limit            | Default       | High           |
+| ---------------- | ------------- | -------------- |
+| Picture          | 1280 x 720    | 1920 x 1080    |
+| Frames a second  | 30            | 30             |
+| Picture rate     | 2.5 Mbit/s    | 5 Mbit/s       |
+| Size of a minute | about 19.5 MB | about 38 MB    |
+| Longest video    | over 3 hours  | over 1.5 hours |
 
-A video may take 1.2 GB. There is no limit on its length: the size is what the adder's phone and
-every phone that plays the video carry. Up to 1.2.1 it was 10 minutes and 250 MB. A phone checks the
-size against its own version's limit before it fetches a video, so one on 1.2.1 or older lists a video
-over 250 MB but cannot play it until Justus is updated.
+A video has no limit on its length, and may take 4 GB: from there not every muxer and player handles
+an MP4. A phone without room for a video refuses it by itself, when adding and when playing. From
+250 MB up the person who adds it is told what it costs everyone who plays it. Up to 1.2.1 the limits
+were 10 minutes and 250 MB, and a phone checks the size against its own version's limit before it
+fetches a video: one on 1.2.1 or older lists a larger video but cannot play it until Justus is updated.
 
 - **Slow motion:** no more than 30 frames a second are kept. Android asks Media3 to slow down the
   parts that the phone marked as slow. iOS keeps a part slow when the file's own edit list says so,

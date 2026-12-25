@@ -3605,7 +3605,7 @@
     "screen": ""
   },
   "help.are_videos_full_size_answer": {
-    "text": "No. Justus adds a smaller copy, unless the video is small already. It can be up to {size}, about an hour. Your original stays on your phone. High quality is sharper, and takes more space and data for everyone who plays it.",
+    "text": "No. Justus adds a smaller copy, unless the video is small already. Your original stays on your phone. High quality is sharper, and takes more space and data for everyone who plays it.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -6052,6 +6052,13 @@
     "status": "approved",
     "where": "Photos › videos being added › text, after the sizes of the High quality switch",
     "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.large": {
+    "text": "This is a large video. Everyone who plays it downloads it too, using their own data and storage, and needs the newest Justus.",
+    "status": "draft",
+    "where": "Photos › videos being added › text",
+    "who": "People who add a video over 250 MB, while it is being made smaller",
     "screen": ""
   },
   "video_add.high_off_no_size": {

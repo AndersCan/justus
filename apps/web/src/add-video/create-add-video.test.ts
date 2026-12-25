@@ -80,8 +80,8 @@ describe("what the check refuses", () => {
     ["a refused file", { id: "a", name: "a.mov", error: "no-access" }, "noAccess"],
     ["a protected file", { id: "a", name: "a.mov", error: "copy-protected" }, "copyProtected"],
     [
-      "a video over 1.2 GB at the default copy",
-      phoneClip("a", { durationMs: 7_200_000, bytes: 9_000_000_000 }),
+      "a video over 4 GB at the default copy",
+      phoneClip("a", { durationMs: 14_400_000, bytes: 9_000_000_000 }),
       "tooBig",
     ],
     ["a video the album holds", phoneClip("a", { sha256: "held" }), "alreadyThere"],
