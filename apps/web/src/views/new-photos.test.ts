@@ -49,6 +49,7 @@ vi.mock("../machines/router-machine", () => ({
 vi.mock("./looked-at", () => ({ flushLooked: vi.fn() }));
 
 await import("./new-photos");
+const { refuseChangesWhile } = await import("../kid-mode/refusing");
 
 beforeEach(() => {
   h.listed.mockClear();
@@ -120,5 +121,23 @@ describe("visit", () => {
     h.ended.mockClear();
     h.pageFns.forEach((fn) => fn());
     expect(h.ended).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Kid mode", () => {
+  it("leaves an album a child opens as it was, and marks it when the parent opens it", () => {
+    let isKidMode = true;
+    refuseChangesWhile(() => isKidMode);
+    foldersA.state.context.folders = [{ id: "f1" }];
+    seenA.state.context.known = { f1: [] };
+    galleryA.state.context.photos = [{ id: "a", folderId: "f1" }];
+    galleryA.state.settled = true;
+    h.page = { route: "photoAlbum", params: { id: "f1" } };
+    h.pageFns.forEach((fn) => fn());
+    galleryA.change();
+    expect(h.opened).not.toHaveBeenCalled();
+    isKidMode = false;
+    h.pageFns.forEach((fn) => fn());
+    expect(h.opened).toHaveBeenCalledTimes(1);
   });
 });

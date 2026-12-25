@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { folders } from "../machines/folders-machine";
 import { gallery } from "../machines/gallery-machine";
 import { foundOn } from "../machines/kid-mode-machine";
+import { requests, requestsActor } from "../machines/requests-machine";
 import { closeLightbox, lightboxView, openLightbox } from "../views/lightbox";
 import { albumGridView, albumHeader } from "../views/gallery";
 import { settingsView } from "../views/settings";
@@ -17,6 +18,8 @@ const hoisted = vi.hoisted(() => ({
     folders: vi.fn(),
     lock: { status: vi.fn() },
     prefs: { write: vi.fn() },
+    requests: vi.fn(),
+    respond: vi.fn().mockResolvedValue([null, {}]),
     logs: { view: vi.fn().mockResolvedValue([null, { lines: [] }]) },
   },
 }));
@@ -121,5 +124,25 @@ test("Kid mode does not start while a delete can still be undone, and starts aft
   kidMode.switchTapped();
   await kidModeActor.settled();
   expect(hoisted.gateway.prefs.write.mock.calls).toEqual([[{ key: "kid-mode", value: "on" }]]);
+  expect(isKidMode()).toBe(true);
+});
+
+test("Kid mode does not start while a No can still be undone, and starts once it is sent", async () => {
+  kidMode.switchTapped();
+  await kidModeActor.settled();
+  kidMode.slidToTheEnd();
+  hoisted.gateway.prefs.write.mockResolvedValue([null, {}]);
+  const ask = { folderId: "f1", requesterKey: "k1", requesterName: "Ben" };
+  hoisted.gateway.requests.mockResolvedValueOnce([null, { requests: [ask], declined: [] }]);
+  hoisted.gateway.requests.mockResolvedValue([null, { requests: [], declined: [] }]);
+  requests.refresh();
+  await requestsActor.settled();
+  requests.holdDecline("f1", "k1");
+  expect(requestsActor.snapshot().context.heldDeclines).toHaveLength(1);
+  kidMode.switchTapped();
+  expect(kidModeActor.snapshot().path[0]).toBe("kidModeOff");
+  await requests.sendDecline("f1", "k1");
+  kidMode.switchTapped();
+  await kidModeActor.settled();
   expect(isKidMode()).toBe(true);
 });
