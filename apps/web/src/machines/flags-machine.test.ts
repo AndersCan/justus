@@ -115,4 +115,75 @@ describe("flags machine", () => {
     actor.send({ type: "CLOSE_REPORTS" } as never);
     expect(actor.snapshot().context.sheetOpen).toBe(false);
   });
+
+  describe("another album opened while the machine works", () => {
+    function load(folderId: string) {
+      return { type: "LOAD_FLAGS", payload: { folderId } } as never;
+    }
+
+    /** Album f1 holds report "a", album f2 holds report "b". */
+    async function twoAlbums(options: Parameters<typeof setup>[0] = {}) {
+      const made = await setup({ flags: [flag("a")], ...options });
+      made.port.flags.mockImplementation((async (folderId: string) => [
+        null,
+        { flags: folderId === "f2" ? [flag("b")] : [flag("a")] },
+      ]) as never);
+      return made;
+    }
+
+    test("while reports load: its own reports are read, and the first album's are dropped", async () => {
+      const { actor, port } = await twoAlbums();
+      let release: (reply: [unknown, unknown]) => void = () => {};
+      port.flags.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+      actor.send({ type: "REFRESH_FLAGS" } as never);
+      actor.send(load("f2"));
+      release([null, { flags: [flag("a")] }]);
+      await actor.settled();
+      expect(port.flags).toHaveBeenLastCalledWith("f2");
+      expect(ids(actor)).toEqual(["b"]);
+    });
+
+    test("the same album asked for again while it loads is read once", async () => {
+      const { actor, port } = await twoAlbums();
+      port.flags.mockClear();
+      actor.send({ type: "REFRESH_FLAGS" } as never);
+      actor.send(load("f1"));
+      await actor.settled();
+      expect(port.flags).toHaveBeenCalledTimes(1);
+      expect(ids(actor)).toEqual(["a"]);
+    });
+
+    test("while a report is dismissed: its reports are read once the dismiss is through", async () => {
+      const { actor, port } = await twoAlbums();
+      actor.send({ type: "DISMISS_REPORT", payload: { id: "a" } } as never);
+      actor.send(load("f2"));
+      expect(ids(actor)).toEqual([]);
+      await actor.settled();
+      expect(port.dismissFlag).toHaveBeenCalledWith({ folderId: "f1", id: "a" });
+      expect(ids(actor)).toEqual(["b"]);
+    });
+
+    test("while an action runs: the report is still dismissed, then its reports are read", async () => {
+      const { actor, port } = await twoAlbums();
+      actor.send({ type: "ACT_ON_REPORT", payload: { id: "a", action: "removePhoto" } } as never);
+      actor.send(load("f2"));
+      await actor.settled();
+      expect(port.remove).toHaveBeenCalledWith("p1", "f1");
+      expect(port.dismissFlag).toHaveBeenCalledWith({ folderId: "f1", id: "a" });
+      expect(ids(actor)).toEqual(["b"]);
+    });
+
+    test("while an action fails: the failure is told, then its reports are read", async () => {
+      const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { actor, outputs } = await twoAlbums({
+        remove: async () => [new Error("locked"), null] as never,
+      });
+      actor.send({ type: "ACT_ON_REPORT", payload: { id: "a", action: "removePhoto" } } as never);
+      actor.send(load("f2"));
+      await actor.settled();
+      expect(outputs).toHaveLength(1);
+      expect(ids(actor)).toEqual(["b"]);
+      errSpy.mockRestore();
+    });
+  });
 });
