@@ -211,18 +211,19 @@ try {
   const fixedOrigin = "http://127.0.0.1:29417";
   const one = launch("one");
   const two = launch("two");
-  const h1 = await handoff(one);
-  const h2 = await handoff(two);
+  const infoOne = await handoff(one);
+  const infoTwo = await handoff(two);
   // Either may win the fixed port: `a` is the one that did.
-  const [a, ha, b, hb] = h1.origin === fixedOrigin ? [one, h1, two, h2] : [two, h2, one, h1];
-  if (ha.origin !== fixedOrigin) fail(`neither instance bound ${fixedOrigin}`);
-  if (hb.origin === fixedOrigin) fail(`b bound the taken port ${hb.origin}`);
-  if (ha.origin === hb.origin) fail(`both instances bound ${ha.origin}`);
-  console.log(`ok: ${a.name} on ${fixedOrigin}, ${b.name} fell back to ${hb.origin}`);
+  const [a, infoA, b, infoB] =
+    infoOne.origin === fixedOrigin ? [one, infoOne, two, infoTwo] : [two, infoTwo, one, infoOne];
+  if (infoA.origin !== fixedOrigin) fail(`neither instance bound ${fixedOrigin}`);
+  if (infoB.origin === fixedOrigin) fail(`b bound the taken port ${infoB.origin}`);
+  if (infoA.origin === infoB.origin) fail(`both instances bound ${infoA.origin}`);
+  console.log(`ok: ${a.name} on ${fixedOrigin}, ${b.name} fell back to ${infoB.origin}`);
 
   const pairs: [Instance, Handoff][] = [
-    [a, ha],
-    [b, hb],
+    [a, infoA],
+    [b, infoB],
   ];
   for (const [inst, info] of pairs) {
     const mode = statSync(inst.storage).mode & 0o777;
@@ -276,8 +277,9 @@ try {
 
   const restart = launch("restart", { storage: a.storage });
   const restarted = await handoff(restart);
-  if (restarted.origin !== ha.origin) fail(`restart bound ${restarted.origin}, not ${ha.origin}`);
-  console.log(`ok: a restart keeps ${ha.origin}`);
+  if (restarted.origin !== infoA.origin)
+    fail(`restart bound ${restarted.origin}, not ${infoA.origin}`);
+  console.log(`ok: a restart keeps ${infoA.origin}`);
 } catch (err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`FAIL: ${message}`);
