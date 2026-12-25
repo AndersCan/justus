@@ -2296,7 +2296,7 @@
     "screen": ""
   },
   "app_lock.uses_your_phone_s_fingerprint": {
-    "text": "Uses your phone's fingerprint, face or PIN. Applies after you've been away for 30 seconds.",
+    "text": "Unlock Justus the way you unlock your phone. Applies after you've been away for 30 seconds.",
     "status": "approved",
     "where": "Settings › App lock › text",
     "who": "People turning on App lock",
@@ -5194,7 +5194,7 @@
     "screen": ""
   },
   "welcome.uses_your_phone_s_fingerprint": {
-    "text": "Uses your phone's fingerprint, face or PIN. Applies after you've been away for 30 seconds.",
+    "text": "Unlock Justus the way you unlock your phone. Applies after you've been away for 30 seconds.",
     "status": "approved",
     "where": "Welcome › text",
     "who": "New people, once, at first launch",
