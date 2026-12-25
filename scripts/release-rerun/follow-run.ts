@@ -85,6 +85,22 @@ function readFailedJobs(ports: RunPorts): FailedJob[] {
   return failed;
 }
 
+/**
+ * Judges a run that has ended and runs its dropped jobs again. Returns undefined when GitHub did
+ * not answer: nothing is decided then, so the same attempt can be judged again.
+ */
+function judgeAndRerun(run: Run, ports: RunPorts): Verdict | undefined {
+  try {
+    const verdict = judge(run, { failed: readFailedJobs(ports) });
+    ports.log(`attempt ${run.attempt}: ${verdict.reason}`);
+    if (verdict.shouldRerun) ports.rerunFailedJobs();
+    return verdict;
+  } catch {
+    ports.log("GitHub did not answer; looking again later");
+    return undefined;
+  }
+}
+
 /** Runs the dropped jobs again until the run passes or stops for another reason. Returns the last verdict. */
 export async function followRun(ports: RunPorts): Promise<Verdict> {
   let judgedAttempt = 0;
@@ -95,10 +111,12 @@ export async function followRun(ports: RunPorts): Promise<Verdict> {
       await ports.wait();
       continue;
     }
-    const verdict = judge(run, { failed: readFailedJobs(ports) });
-    ports.log(`attempt ${run.attempt}: ${verdict.reason}`);
+    const verdict = judgeAndRerun(run, ports);
+    if (!verdict) {
+      await ports.wait();
+      continue;
+    }
     if (!verdict.shouldRerun) return verdict;
-    ports.rerunFailedJobs();
     judgedAttempt = run.attempt;
   }
 }
