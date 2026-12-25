@@ -5,7 +5,7 @@
  */
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { readKeyEntry } from "../src/albums/keyring.ts";
+import { hasKeyEntry, readKeyEntry } from "../src/albums/keyring.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import {
   addFakeNode,
@@ -359,11 +359,17 @@ describe("the new key of an album that moves after a Remove", () => {
     if (!folder.keyring) throw new Error("keyring key missing from folder.json");
     const keyringKey = folder.keyring;
 
-    const benKeys = await keyringKeysFor(album.benDeps, {
-      keyringKey,
-      identity: await identityOf(album.benDeps),
+    const benIdentity = await identityOf(album.benDeps);
+    const keyring = await openOwnKey({
+      hub: album.hub,
+      deps: album.annaDeps,
+      driveKey: keyringKey,
     });
-    expect(benKeys).toBeUndefined();
+    expect(await hasKeyEntry(keyring, { identity: benIdentity })).toBe(false);
+    await album.annaDeps.drives.release(keyring);
+    // Ben's phone may never hear that the entry went; the copy it kept holds only the key it had.
+    const benKeys = await keyringKeysFor(album.benDeps, { keyringKey, identity: benIdentity });
+    if (benKeys) expect(benKeys).toEqual([removed.oldKey]);
 
     const cyIdentity = await identityOf(album.cyDeps);
     const seen: { keys?: AlbumKey[] } = {};
