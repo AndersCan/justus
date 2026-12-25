@@ -9271,6 +9271,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deps.onChanged({ cause: "ask", code });
   }
 
+  /**
+   * The album follows the Admin's move through this ask: nobody made it, and dropping it would lose the move.
+   * An ask can also name an album this phone was removed from, to bring it back: that one the person made, and
+   * may take back.
+   */
+  function followsMove(ask: AskRecord): boolean {
+    if (ask.replaces === undefined) return false;
+    if (ask.replacedKey !== undefined) return true;
+    // Before v1.1.0 a move did not save that key.
+    const kept = runtimes.get(ask.replaces)?.record;
+    return kept !== undefined && kept.notice?.kind !== "removed";
+  }
+
   async function joinAccepted(ask: AskRecord): Promise<void> {
     if (!ask.shareKey || !setupDone) return;
     if (completing.has(ask.code)) {
@@ -11776,7 +11789,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         deleted,
         activeFolderId: activeFolderId() ?? "",
         asks: state.asks
-          .filter((a) => !a.replaces)
+          .filter((a) => !followsMove(a))
           .filter((a) => !state.offers.some((o) => o.code === a.code && o.owner === a.owner))
           .map(askSummary),
         offers: state.offers,
@@ -12607,13 +12620,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     async cancelAsk(code) {
       await readyPromise;
-      // An accepted ask with `replaces` is a move the phone already follows: dropping it would lose the album's move.
       const found = state.asks.find(
         (a) =>
           a.code === code &&
           (a.status === "waiting" ||
             a.status === "linkOff" ||
-            (a.status === "accepted" && a.replaces === undefined)),
+            (a.status === "accepted" && !followsMove(a))),
       );
       if (!found) return err(PhotoError.NOT_FOUND, `No open request for ${code}`);
       if (found.status === "linkOff") {
