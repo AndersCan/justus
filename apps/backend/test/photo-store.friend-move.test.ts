@@ -33,6 +33,12 @@ const identityOf = (s: { store: { debugState(): unknown } }) =>
 
 type Phone = ReturnType<typeof phone>;
 
+/** Whose phones this one is connected to now. */
+const connectedTo = (s: { store: { debugState(): unknown } }) =>
+  (s.store.debugState() as { connections: { identityKey?: string }[] }).connections.map(
+    ({ identityKey }) => identityKey,
+  );
+
 /** Anna's "Trip" with Ben and Nils as Collaborators; Kim, Anna's friend, holds a Viewer invite. */
 async function scene() {
   const hub = createFakeHub();
@@ -205,9 +211,12 @@ describe("a held friend invite after the album moves", () => {
     await moveAlbum(s.admin, s);
     expect(s.record().heldAsks?.[identityOf(s.kim)]).toBeDefined();
     const card = await s.card();
+    // The move restarted the Admin's phone, and a take-back only reaches a phone it is connected to.
+    await until(() => connectedTo(s.admin).includes(identityOf(s.kim)));
     expect((await s.admin.store.takeBackOffer(s.folderId, identityOf(s.kim)))[0]).toBeNull();
     expect(s.record().heldAsks).toBeUndefined();
     await until(async () => (await s.kim.store.folders()).offers.length === 0);
+    expect((await s.kim.store.folders()).offers).toHaveLength(0);
     const joined = await s.kim.store.joinOffer(card.code, card.owner);
     expect(joined[0]?.code).toBe("justus.photos/offer-gone");
     await s.close();
