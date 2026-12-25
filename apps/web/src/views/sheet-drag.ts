@@ -39,8 +39,12 @@ const LATE_END_MS = 100;
 /** The app takes a dismissed sheet off the page sooner than this. One still there then comes back. */
 const GONE_WITHIN_MS = 300;
 /** A finger here moves the cursor, selects text or opens the phone's own list. */
-const FIELDS =
-  "textarea, select, input:not([type=checkbox], [type=radio], [type=button]), [contenteditable]";
+const FIELDS = [
+  "textarea",
+  "select",
+  "input:not([type=checkbox],[type=radio],[type=button])",
+  "[contenteditable]",
+].join();
 
 export function sheetDrag(dialog: HTMLDialogElement, options: SheetDragOptions): void {
   const { canDismiss, dismiss, now } = options;
