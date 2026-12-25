@@ -1,1 +1,1 @@
-family,photos,videos,album,share,private,kids,peer to peer,no cloud,encrypted
+family,album,videos,kids,baby,grandparents,friends,encrypted,peer to peer,invite,shared,gallery

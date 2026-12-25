@@ -83,8 +83,8 @@ Do this once. Tick items off in a GitHub issue, not in this file.
 Play rejects or blocks the release without these:
 
 - [ ] **Store assets:** a 512×512 icon and a 1024×500 feature graphic (both in
-      the repo). Phone screenshots are rendered by `pnpm store:render`
-      and uploaded with every release (A5).
+      the repo). Phone screenshots are rendered by `pnpm store:render`,
+      committed, and uploaded by the `play-listing` workflow (A5).
 - [ ] **Privacy policy URL**: <https://anderscan.github.io/justus/privacy/> (after merge). It must match
       what we actually do: no server, data stays on devices and with chosen peers.
 - [ ] **Target SDK.** Play requires the current target API level, which is
@@ -151,19 +151,19 @@ every release build waits for a click.
    release note max 500). CI fails a PR that goes over these (`pnpm
 check:play-listing`). Edit it
    there; when the change reaches `main`, the `play-listing` workflow publishes it with
-   `fastlane listing` (needs A6 and A7; run the workflow by hand to republish). Screenshots
-   go up only from a local `fastlane listing` after the render below. Every
+   `fastlane listing` (needs A6 and A7; run the workflow by hand to republish). The committed
+   phone and tablet screenshots go up with it. Every
    screenshot needs `approved: true` in `apps/android/fastlane/store-screenshots.json`:
    phone images by name, the tablet and Chromebook sets by path. The 512×512 icon
    (`images/icon.png`) and 1024×500 feature graphic (`images/featureGraphic.png`)
    are rendered from their `.svg` sources by
-   `node apps/android/scripts/render-store-art.mjs`. Phone screenshots are
-   generated, not committed: `pnpm store:render` (design checked out at `../design`)
-   draws the five images in `store-listing.json` into `store-listing/out/play/`: the
-   first three are one drawn scene with no captures, the last two frame captures from
-   `store-listing/captures/android/`. `fastlane listing` copies them into
-   `images/phoneScreenshots/` (gitignored; the lane rejects anything but the five
-   names at 1080×1920 RGB) and uploads them. No workflow publishes them to the `store-screenshots` GitHub release any more; `pnpm site:build` still downloads the copies already there, so upload new ones by hand (`gh release upload store-screenshots <png files> --clobber`) when the listing changes.
+   `node apps/android/scripts/render-store-art.mjs`. Phone screenshots:
+   `pnpm store:render` (design checked out at `../design`)
+   draws the eight images in `store-listing.json` into `store-listing/out/play/`: the
+   first three are one drawn scene with no captures, the others frame captures from
+   `store-listing/captures/android/`. Copy them into `images/phoneScreenshots/` and
+   commit them; the lane skips every screenshot when that folder holds anything but
+   the eight names at 1080×1920 RGB. No workflow publishes them to the `store-screenshots` GitHub release any more; `pnpm site:build` still downloads the copies already there, so upload new ones by hand (`gh release upload store-screenshots <png files> --clobber`) when the listing changes.
    The 7-inch, 10-inch and Chromebook sets (`images/sevenInchScreenshots`, `tenInchScreenshots`, `chromebookScreenshots`) are captured by the manual `store-captures` workflow, not by `fastlane screenshots`. Running `bash scripts/store-captures.sh <serial> seven|ten|chromebook` from `apps/android` writes the set straight into `images/`; from the workflow, unzip the `store-captures-<profile>` artifact into `apps/android/fastlane/metadata/android/en-US/images/`, then commit it. Retake them with the phone set whenever the app's screens change. `fastlane listing` checks them (`scripts/check-play-listing.mjs`) and uploads the 7-inch and 10-inch sets. Chromebook has no upload type in supply, so after `fastlane listing` add the `chromebookScreenshots` PNGs by hand in Play Console > Store listing > Chromebook.
 
 ### A6. First upload (manual, required once)

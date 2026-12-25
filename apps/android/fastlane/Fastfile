@@ -6,10 +6,10 @@ AAB = "app/build/outputs/bundle/release/app-release.aab"
 MAPPING = "app/build/outputs/mapping/release/mapping.txt"
 TRACKS = %w[internal alpha beta production].freeze
 # The image ids in store-listing.json, in store order; design's `npm run store -- render` draws them.
-SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_app_lock 05_help].freeze
+SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_album 05_invite 06_keep 07_app_lock 08_help].freeze
+# Committed; `pnpm store:render` output is copied here by hand.
 SHOTS_DIR = File.expand_path("metadata/android/en-US/images/phoneScreenshots", __dir__)
 CHROMEBOOK_DIR = File.expand_path("metadata/android/en-US/images/chromebookScreenshots", __dir__)
-RENDERED_DIR = File.expand_path("../../../store-listing/out/play", __dir__)
 CHANGELOGS_DIR = File.expand_path("metadata/android/en-US/changelogs", __dir__)
 RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.ts", __dir__)
 
@@ -81,15 +81,11 @@ platform :android do
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("version_code=#{code}") } if ENV["GITHUB_OUTPUT"]
   end
 
-  desc "Upload the store listing (text, icon, screenshots) from fastlane/metadata; screenshots from store-listing/out/play (no build)"
+  desc "Upload the store listing (text, icon, screenshots) from fastlane/metadata (no build)"
   lane :listing do
     # Draft listing text and unapproved screenshots never reach Play.
     sh("node", File.expand_path("../../../scripts/check-copy-release.ts", __dir__), "store")
     sh("node", File.expand_path("../../../scripts/check-play-listing.mjs", __dir__))
-    # The screenshots are design's render (pnpm store:render), copied where supply reads them.
-    FileUtils.rm_rf(SHOTS_DIR)
-    FileUtils.mkdir_p(SHOTS_DIR)
-    FileUtils.cp(Dir.glob(File.join(RENDERED_DIR, "*.png")), SHOTS_DIR)
     problem = screenshot_problem(SHOTS_DIR)
     UI.important("Skipping screenshots: #{problem}. Play keeps its current screenshots.") if problem
     # supply looks up a release even when changelogs are skipped, and a blank

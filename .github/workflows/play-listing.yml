@@ -1,8 +1,8 @@
 name: play-listing
 
-# Publishes the Play store listing (title, descriptions, icon, feature graphic)
-# with `fastlane listing` when it changes on main. Screenshots are not rendered
-# here, so the lane skips them all and Play keeps the current ones.
+# Publishes the Play store listing (title, descriptions, icon, feature graphic,
+# phone and tablet screenshots) with `fastlane listing` when it changes on main.
+# Phone screenshots are rendered locally with `pnpm store:render` and committed first.
 on:
   workflow_dispatch:
   push:

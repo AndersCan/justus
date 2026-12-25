@@ -121,10 +121,8 @@ describe("copy catalogue", () => {
     const ios = join(SRC, "../../ios/fastlane/metadata/en-US");
     const listing: Record<string, string[]> = {
       "store.title": [join(android, "title.txt"), join(ios, "name.txt")],
-      "store.short_description": [
-        join(android, "short_description.txt"),
-        join(ios, "promotional_text.txt"),
-      ],
+      "store.short_description": [join(android, "short_description.txt")],
+      "store.app_store_promotional_text": [join(ios, "promotional_text.txt")],
       "store.full_description": [
         join(android, "full_description.txt"),
         join(ios, "description.txt"),

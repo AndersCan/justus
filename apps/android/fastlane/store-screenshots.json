@@ -1,62 +1,71 @@
 {
   "01_share": {
-    "approved": true
+    "approved": false
   },
   "02_direct": {
-    "approved": true
+    "approved": false
   },
   "03_you_decide": {
-    "approved": true
+    "approved": false
   },
-  "04_app_lock": {
-    "approved": true
+  "04_album": {
+    "approved": false
   },
-  "05_help": {
-    "approved": true
+  "05_invite": {
+    "approved": false
+  },
+  "06_keep": {
+    "approved": false
+  },
+  "07_app_lock": {
+    "approved": false
+  },
+  "08_help": {
+    "approved": false
   },
   "sevenInchScreenshots/01_album.png": {
-    "approved": true
+    "approved": false
   },
   "sevenInchScreenshots/02_invite.png": {
-    "approved": true
+    "approved": false
   },
   "sevenInchScreenshots/03_settings.png": {
-    "approved": true
+    "approved": false
   },
   "sevenInchScreenshots/04_photo.png": {
-    "approved": true
+    "approved": false
   },
   "sevenInchScreenshots/05_help.png": {
-    "approved": true
+    "approved": false
   },
   "tenInchScreenshots/01_album.png": {
-    "approved": true
+    "approved": false
   },
   "tenInchScreenshots/02_invite.png": {
-    "approved": true
+    "approved": false
   },
   "tenInchScreenshots/03_settings.png": {
-    "approved": true
+    "approved": false
   },
   "tenInchScreenshots/04_photo.png": {
-    "approved": true
+    "approved": false
   },
   "tenInchScreenshots/05_help.png": {
-    "approved": true
+    "approved": false
   },
   "chromebookScreenshots/01_album.png": {
-    "approved": true
+    "approved": false
   },
   "chromebookScreenshots/02_invite.png": {
-    "approved": true
+    "approved": false
   },
   "chromebookScreenshots/03_settings.png": {
-    "approved": true
+    "approved": false
   },
   "chromebookScreenshots/04_photo.png": {
-    "approved": true
+    "approved": false
   },
   "chromebookScreenshots/05_help.png": {
-    "approved": true
+    "approved": false
   }
 }

@@ -31,7 +31,16 @@ export function draftIds(catalogue: Catalogue, options: DraftIdsOptions = {}): s
 }
 
 /** The screenshots the listing uploads; must match SCREENSHOTS in apps/android/fastlane/Fastfile. */
-export const STORE_SHOTS = ["01_share", "02_direct", "03_you_decide", "04_app_lock", "05_help"];
+export const STORE_SHOTS = [
+  "01_share",
+  "02_direct",
+  "03_you_decide",
+  "04_album",
+  "05_invite",
+  "06_keep",
+  "07_app_lock",
+  "08_help",
+];
 
 /** Expected store screenshots whose manifest entry is missing or not approved: true. */
 export function draftShots(manifest: Manifest): string[] {
