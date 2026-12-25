@@ -228,6 +228,7 @@ import {
   parseFriendMessage,
   type FriendMessage,
   type EarlierFile,
+  UNKNOWN_DEVICE,
   parseDeviceName,
   parseEarlier,
   parseRemoved,
@@ -344,6 +345,7 @@ import { COPY_STALL_MS } from "./drive-copy";
 import { endWhenUnwanted, openPhoto } from "./photos/spool-photo";
 import { clearOldAlbumOffIdentity, entriesIn } from "./rotate-album";
 import {
+  type NamedMember,
   createPresence,
   learnDevices,
   memberPresence,
@@ -2044,6 +2046,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (rt) deps.onChanged({ cause: "presence", folderId: rt.record.id });
   }
 
+  /** What a person in the album calls themselves now, else the name the album's lists have for them. */
+  function nameOf(rt: FolderRuntime, key: string): string | undefined {
+    return presence.names.get(key) ?? rt.memberNameCache.get(key) ?? rt.viewers[key]?.name;
+  }
+
+  /** Somebody's own name was read: the screens read the album again when they showed another one. */
+  function tellNewName(rt: FolderRuntime, named: NamedMember): void {
+    const { memberKey, name, before } = named;
+    const shown = before ?? rt.memberNameCache.get(memberKey) ?? rt.viewers[memberKey]?.name;
+    const wasShownOtherwise = shown !== undefined && shown !== name;
+    if (closed || !wasShownOtherwise) return;
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+  }
+
   /** Learn peer keys for every member of every folder we hold. */
   async function resolveSwarmKeys(): Promise<boolean> {
     let learned = false;
@@ -2074,6 +2090,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           log,
           verify: (p) => deps.drives.verifyIdentity(p),
           onLearned: () => tellWhoIsWho(rt),
+          onNamed: (named) => tellNewName(rt, named),
         })) || learned;
     }
     for (const rt of runtimes.values()) {
@@ -3130,7 +3147,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ...Object.entries(frozen ?? {}).map(([key, keptVersion]) => ({
         key,
         keptVersion,
-        name: rt.memberNameCache.get(key) ?? registry.members[key]?.name ?? "Unknown device",
+        name: nameOf(rt, key) ?? registry.members[key]?.name ?? UNKNOWN_DEVICE,
       })),
       ...Object.values(rt.viewers).filter(
         (v) => v.keptVersion !== undefined && !registry.members[v.key],
@@ -3369,7 +3386,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }),
     );
     const listed = scans.filter((scan) => scan !== undefined);
-    const derived = deriveGallery(listed, {}, (k) => rt.memberNameCache.get(k) ?? state.name);
+    const derived = deriveGallery(listed, {}, (k) => nameOf(rt, k) ?? state.name);
     for (const p of derived) {
       if (!p.sha256) continue;
       indexPhoto({
@@ -3824,7 +3841,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
       members: async () =>
         [...rt.memberDrives].map(([key, d]) =>
-          drivePort(d, key, rt.memberNameCache.get(key) ?? "Unknown device"),
+          drivePort(d, key, nameOf(rt, key) ?? UNKNOWN_DEVICE),
         ),
       isAdmin: rt.record.role === "creator",
       dismissed: () => rt.record.dismissedFlags ?? [],
@@ -3962,7 +3979,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { [key]: byKey, ...unknown } = rt.record.unknownRemovals ?? {};
     const byIdentity = identity === undefined ? undefined : rt.record.removals?.[identity];
     const removal = byKey ??
-      byIdentity ?? { name: rt.memberNameCache.get(key) ?? "Unknown device", at: Date.now() };
+      byIdentity ?? { name: nameOf(rt, key) ?? UNKNOWN_DEVICE, at: Date.now() };
     if (identity === undefined) {
       patchRecord(rt, { unknownRemovals: { ...unknown, [key]: removal } });
       return;
@@ -5462,7 +5479,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const gallery = await listGallery(sources, {
       removedFrom: rt.folderDrive,
-      memberName: (k) => (k === selfKey ? state.name : rt.memberNameCache.get(k)),
+      memberName: (k) => (k === selfKey ? state.name : nameOf(rt, k)),
       log,
       lastEntries: rt.lastEntries,
     });
@@ -6657,18 +6674,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         : []),
       ...Object.values(registry.members)
         .filter((m) => m.key !== selfKey && m.key !== adminKey)
-        .map((m) => person(m.key, m.name, false, m.color)),
+        .map((m) => person(m.key, nameOf(rt, m.key) ?? m.name, false, m.color)),
       ...Object.values(rt.viewers)
         .filter((v) => v.key !== selfKey && v.key !== adminKey && !registry.members[v.key])
         .sort((a, b) => a.addedAt - b.addedAt)
-        .map((v) => person(v.key, v.name, true, v.color)),
+        .map((v) => person(v.key, nameOf(rt, v.key) ?? v.name, true, v.color)),
       ...(isAdmin
         ? [
             ...Object.values(rt.record.moving ?? {}),
             ...Object.values(rt.record.movingUnknown ?? {}),
           ]
             .filter((m, i, all) => all.findIndex((o) => o.key === m.key) === i)
-            .map((m) => person(m.key, m.name, m.role === "reader", m.color))
+            .map((m) => person(m.key, nameOf(rt, m.key) ?? m.name, m.role === "reader", m.color))
         : []),
     ];
   }
@@ -10102,7 +10119,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const identity = presence.identities.get(m.key);
       const entry: MovingEntry = {
         role: "member",
-        name: m.name,
+        name: nameOf(rt, m.key) ?? m.name,
         key: m.key,
         color: m.color,
         addedAt: m.addedAt,
@@ -10114,7 +10131,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const identity = presence.identities.get(v.key);
       const entry: MovingEntry = {
         role: "reader",
-        name: v.name,
+        name: nameOf(rt, v.key) ?? v.name,
         key: v.key,
         color: v.color,
         addedAt: v.addedAt,
