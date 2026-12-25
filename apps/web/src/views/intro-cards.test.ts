@@ -20,6 +20,12 @@ describe("intro cards", () => {
     expect(INTRO_CARDS[0]?.body).toBe(copy("intro_cards.your_photos_go_straight_from"));
   });
 
+  test("second card body is exactly the approved line", () => {
+    expect(INTRO_CARDS[1]?.body).toBe(
+      "Send an invite link. Nobody sees a photo until you accept them. Photos only arrive when you both have Justus open.",
+    );
+  });
+
   test("second card promises no per-photo choice, which a Viewer does not get", () => {
     expect(INTRO_CARDS[1]?.body as string).not.toContain("photos you pick");
   });
