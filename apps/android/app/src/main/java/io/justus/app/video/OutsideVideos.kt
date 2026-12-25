@@ -1,62 +1,16 @@
 package io.justus.app.video
 
 import android.content.ContentResolver
-import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.provider.MediaStore
 import android.provider.OpenableColumns
-import java.io.File
 import java.io.FileNotFoundException
 
 /** The video another app holds at [uri]. Asks that app, so not for the main thread. */
 internal fun ContentResolver.outsideVideo(uri: Uri): OutsideVideo {
     val (name, bytes) = nameAndSize(uri)
     val storedOnline = isStoredOnline(uri.authority, uri.pathSegments)
-    val lengthMs = { pickerLengthMs(uri) ?: if (uri.authority in ON_THIS_PHONE && !storedOnline) fileLengthMs(uri) else null }
-    return OutsideVideo(name, bytes, storedOnline, lengthMs) { openInputStream(uri) }
+    return OutsideVideo(name, bytes, storedOnline) { openInputStream(uri) }
 }
-
-/** The length the system picker names. Asked apart from the name: other apps refuse a column they do not know. */
-private fun ContentResolver.pickerLengthMs(uri: Uri): Long? = try {
-    query(uri, arrayOf(MediaStore.PickerMediaColumns.DURATION_MILLIS), null, null, null)?.use { c ->
-        if (c.moveToFirst() && !c.isNull(0)) c.getLong(0).takeIf { it > 0 } else null
-    }
-} catch (e: Exception) {
-    null
-}
-
-/** The length read from the file itself, or null when it is not a plain file that can be read out of order. */
-private fun ContentResolver.fileLengthMs(uri: Uri): Long? = try {
-    openFileDescriptor(uri, "r")?.use { file ->
-        if (file.statSize > 0) lengthMsOf { it.setDataSource(file.fileDescriptor) } else null
-    }
-} catch (e: Exception) {
-    null
-}
-
-/** The length of a file this app already has, or null when it cannot be read. */
-internal fun lengthMsOf(file: File): Long? = try {
-    lengthMsOf { it.setDataSource(file.absolutePath) }
-} catch (e: Exception) {
-    null
-}
-
-private fun lengthMsOf(open: (MediaMetadataRetriever) -> Unit): Long? {
-    val retriever = MediaMetadataRetriever()
-    try {
-        open(retriever)
-        return retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-    } finally {
-        retriever.release()
-    }
-}
-
-/** Keepers of files on the phone. Any other app may have to download the whole video to open it. */
-private val ON_THIS_PHONE = setOf(
-    MediaStore.AUTHORITY,
-    "com.android.providers.media.documents",
-    "com.android.externalstorage.documents",
-)
 
 private fun ContentResolver.nameAndSize(uri: Uri): Pair<String?, Long?> = try {
     query(uri, PROJECTION, null, null, null)?.use { c ->

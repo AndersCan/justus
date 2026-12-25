@@ -1,13 +1,8 @@
-import { VIDEO_LIMITS } from "@justus/core";
+import { LARGE_VIDEO_BYTES, VIDEO_LIMITS } from "@justus/core";
 import type { VideoRow, VideoRowState } from "../add-video/video-rows";
 import { copy } from "../copy/copy";
 import { videoSize } from "../utils/video-words";
 import type { VideoQuality, VideoReason, VideoSizes } from "../machines/video/add-video-machine";
-
-const MS_PER_MINUTE = 60_000;
-
-/** The longest video an album takes. */
-export const MAX_VIDEO_MINUTES = VIDEO_LIMITS.durationMs / MS_PER_MINUTE;
 
 type RowFacts = Pick<VideoRow, "state" | "reason" | "quality" | "sizes">;
 
@@ -36,7 +31,6 @@ const REASONS: Readonly<Record<VideoReason, () => string>> = {
   cannotConvertHdr: () => copy("video_add.cannot_convert_hdr"),
   cannotShrink: () => copy("video_add.cannot_shrink"),
   soundLost: () => copy("video_add.sound_lost"),
-  tooLong: () => copy("video_add.too_long", { minutes: MAX_VIDEO_MINUTES }),
   tooBig: () => copy("video_add.too_big", { size: videoSize(VIDEO_LIMITS.bytes) }),
   noSpace: () => copy("video_add.no_space"),
   alreadyThere: () => copy("video_add.already_there"),
@@ -59,12 +53,27 @@ interface QualityOptions {
   quality: VideoQuality;
 }
 
-/** From the picked file's size to the copy's, so that nobody takes the copy for a larger file. */
+function copyBytes(sizes: VideoSizes, options: QualityOptions): number {
+  return options.quality === "high" ? (sizes.high ?? sizes.default) : sizes.default;
+}
+
+/** Whether the copy being made is so large that the person should know what it costs the others. */
+export function isLargeCopy(row: RowFacts): boolean {
+  const isOnItsWay = row.state !== "notAdded" && row.state !== "added";
+  return isOnItsWay && row.sizes !== undefined && copyBytes(row.sizes, row) > LARGE_VIDEO_BYTES;
+}
+
+/** High is weighed only for a video filmed in more than HD, so the default copy of one is HD. */
+function isMoreThanHd(sizes: VideoSizes): boolean {
+  return sizes.high !== undefined || sizes.highTooLarge !== undefined;
+}
+
+/** What copy is being made. Where its quality has no name, its size stands beside the picked file's, so that nobody takes the copy for a larger file. */
 function shrinkingText(sizes: VideoSizes, options: QualityOptions): string {
   const original = videoSize(sizes.original);
-  const size = videoSize(
-    options.quality === "high" ? (sizes.high ?? sizes.default) : sizes.default,
-  );
+  const size = videoSize(copyBytes(sizes, options));
+  if (options.quality === "high") return copy("video_add.making_full_hd", { size });
+  if (isMoreThanHd(sizes)) return copy("video_add.making_hd", { size });
   return size === original
     ? copy("video_add.copying", { size })
     : copy("video_add.shrinking", { original, size });
@@ -77,11 +86,9 @@ export function highSwitchText(sizes: VideoSizes | undefined, options: QualityOp
       ? copy("video_add.high_on_no_size")
       : copy("video_add.high_off_no_size");
   }
-  const size = videoSize(sizes.default);
-  const high = videoSize(sizes.high);
   const effect =
     options.quality === "high"
-      ? copy("video_add.high_on", { size, high })
-      : copy("video_add.high_off", { size, high });
+      ? copy("video_add.high_on", { size: videoSize(sizes.default) })
+      : copy("video_add.high_off", { high: videoSize(sizes.high) });
   return `${effect} ${copy("video_add.high_cost")}`;
 }

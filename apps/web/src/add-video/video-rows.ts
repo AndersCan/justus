@@ -34,6 +34,8 @@ export interface VideoRow {
   sizes: VideoSizes | undefined;
   /** Whether the person can choose High now: from the pick on, until a check finds that it is no option. */
   canChooseHigh: boolean;
+  /** The estimated size of the High copy, set when only that rules High out. */
+  highTooLarge: number | undefined;
   /** The chosen quality. */
   quality: VideoQuality;
   canCancel: boolean;
@@ -59,7 +61,8 @@ export function videoRowsOf(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
       (video): VideoRow => ({
         ...emptyRow(video),
         state: "waiting",
-        canChooseHigh: true,
+        canChooseHigh: video.highTooLarge === undefined,
+        highTooLarge: video.highTooLarge,
         quality: waitingInHigh.includes(video.id) ? "high" : "default",
         canCancel: true,
       }),
@@ -75,6 +78,7 @@ function emptyRow(video: VideoRef) {
     percent: 0,
     sizes: undefined,
     canChooseHigh: false,
+    highTooLarge: undefined,
     quality: "default",
     canCancel: false,
     canRetry: false,
@@ -97,6 +101,8 @@ function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
     return [];
   }
   const state = runningState(snapshot.path[0]);
+  const highTooLarge = sizes ? sizes.highTooLarge : current.highTooLarge;
+  const isHighPossible = sizes ? sizes.high !== undefined : highTooLarge === undefined;
   const isFallback = quality === "high" && temp?.quality === "default";
   return [
     {
@@ -104,7 +110,8 @@ function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
       state,
       percent: state === "saving" ? 100 : Math.round(progress * 100),
       sizes,
-      canChooseHigh: !isFallback && (sizes === undefined || sizes.high !== undefined),
+      canChooseHigh: !isFallback && isHighPossible,
+      highTooLarge,
       quality: isFallback ? "default" : quality,
       poster: temp?.poster,
       canCancel: true,

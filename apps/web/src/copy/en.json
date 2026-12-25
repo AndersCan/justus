@@ -3605,7 +3605,7 @@
     "screen": ""
   },
   "help.are_videos_full_size_answer": {
-    "text": "No. Justus adds a smaller copy, unless the video is small already. It can be up to {minutes} minutes long. Your original stays on your phone. High quality is sharper, and takes more space and data for everyone who plays it.",
+    "text": "No. Videos are added in up to HD, or up to Full HD with High quality on, unless that makes them too large. Your original stays on your phone.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -4226,6 +4226,13 @@
     "where": "Photo detail › open video › under the play button, when the video is not on this phone",
     "who": "Everyone in the album",
     "screen": ""
+  },
+  "lightbox.video_size_gb": {
+    "text": "{gigabytes} GB",
+    "status": "approved",
+    "where": "Photo viewer › size under the play button",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
   },
   "lightbox.video_size": {
     "text": "{megabytes} MB",
@@ -5957,14 +5964,28 @@
     "screen": ""
   },
   "video_add.shrinking": {
-    "text": "Shrinking from {original} to about {size}…",
+    "text": "Making a copy to share, about {size} instead of {original}…",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
+  "video_add.making_hd": {
+    "text": "Making an HD copy, about {size}…",
+    "status": "approved",
+    "where": "Photos › text",
+    "who": "People who add a video filmed in more than HD",
+    "screen": ""
+  },
+  "video_add.making_full_hd": {
+    "text": "Making a Full HD copy, about {size}…",
+    "status": "approved",
+    "where": "Photos › text",
+    "who": "People who add a video with High quality on",
+    "screen": ""
+  },
   "video_add.copying": {
-    "text": "Making a copy, about {size}…",
+    "text": "Making a copy to share, about {size}…",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6027,17 +6048,24 @@
     "screen": ""
   },
   "video_add.high_off": {
-    "text": "Turn on for a sharper copy: about {high} instead of {size}.",
+    "text": "Turn on for Full HD, about {high}.",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.high_on": {
-    "text": "Turn off for a smaller copy: about {size} instead of {high}.",
+    "text": "Turn off for HD, about {size}.",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.high_too_large": {
+    "text": "Full HD is for shorter videos. This one would be about {high}.",
+    "status": "approved",
+    "where": "Photos › text",
+    "who": "People who add a video that would be over 250 MB in high quality",
     "screen": ""
   },
   "video_add.high_cost": {
@@ -6047,15 +6075,22 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
+  "video_add.large": {
+    "text": "This is a large video, so it plays best on WiFi. Others may need to update Justus to play it.",
+    "status": "approved",
+    "where": "Photos › videos being added › text",
+    "who": "People who add a video whose copy is over 250 MB, while it is being made",
+    "screen": ""
+  },
   "video_add.high_off_no_size": {
-    "text": "Turn on to make a sharper copy. It takes more space.",
+    "text": "Turn on for Full HD. It takes more space.",
     "status": "approved",
     "where": "Photos › videos being added › text, before the sizes are known",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.high_on_no_size": {
-    "text": "Turn off to make a smaller copy instead.",
+    "text": "Turn off for HD. It takes less space.",
     "status": "approved",
     "where": "Photos › videos being added › text, before the sizes are known",
     "who": "Everyone who can add to the album",
@@ -6138,13 +6173,6 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "video_add.too_long": {
-    "text": "Not added. A video can be up to {minutes} minutes long. Make it shorter in your photo app, then pick it again.",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
   "video_add.too_big": {
     "text": "Not added. Even the smaller copy is over {size}. Make the video shorter in your photo app, then pick it again.",
     "status": "approved",
@@ -6202,14 +6230,14 @@
     "screen": ""
   },
   "video_add.restarting_high": {
-    "text": "Starting again in high quality…",
+    "text": "Starting again in Full HD…",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.restarting_default": {
-    "text": "Starting again in normal quality…",
+    "text": "Starting again in HD…",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",

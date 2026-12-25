@@ -313,7 +313,7 @@ private final class SystemPicker: NSObject, PHPickerViewControllerDelegate,
 }
 
 /// How long a call may take before the bridge gives up on it: a cloud download
-/// or a ten-minute 4K source takes far longer than its 30 s default.
+/// or an hour-long 4K source takes far longer than its 30 s default.
 private let videoTimeout: TimeInterval = 60 * 60
 
 func registerVideoHostPlugins(_ registry: HostPluginRegistry, host: VideoHost) {

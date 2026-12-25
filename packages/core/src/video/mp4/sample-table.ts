@@ -9,8 +9,8 @@ import {
 } from "./chunk-ranges";
 import type { SampleTable } from "./sample-table-types";
 
-/** Upper bound on samples in one track. Every count is checked against it before it sizes a loop or an array. */
-export const MAX_SAMPLES = 200_000;
+/** Upper bound on samples in one track: over four hours of sound, or three and a half of 60 pictures a second. Every count is checked against it before it sizes a loop or an array. */
+export const MAX_SAMPLES = 800_000;
 
 const REQUIRED_TYPES: string[] = ["stts", "stsz", "stsc"];
 const TABLE_TYPES: string[] = ["stts", "ctts", "stsz", "stsc", "stco", "co64", "stss"];

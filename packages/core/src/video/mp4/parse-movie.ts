@@ -90,7 +90,7 @@ interface SizeOptions {
   left: number;
 }
 
-const MAX_INDEX_BYTES = 4 * 1024 * 1024;
+const MAX_INDEX_BYTES = 16 * 1024 * 1024;
 const MAX_FTYP_BYTES = 4 * 1024;
 const MAX_TOP_BOXES = 64;
 const MOOV_BOX_BUDGET = 2000;

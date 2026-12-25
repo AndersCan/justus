@@ -3,10 +3,11 @@ import { repeat } from "lit-html/directives/repeat.js";
 import type { AddVideo } from "../add-video/create-add-video";
 import { hasEnded, type VideoRow } from "../add-video/video-rows";
 import { copy, t } from "../copy/copy";
+import { videoSize } from "../utils/video-words";
 import type { JoinedProgress } from "../utils/join-progress";
 import { addRow } from "./add-row";
 import { pressFilter } from "./press-filter";
-import { highSwitchText, videoStateText } from "./video-add-words";
+import { highSwitchText, isLargeCopy, videoStateText } from "./video-add-words";
 
 interface RowOptions {
   addVideo: AddVideo;
@@ -42,7 +43,7 @@ function videoRow(row: VideoRow, options: RowOptions) {
     hasFailed,
     ...(isRunning ? { progress: { value: row.percent, max: 100 } } : {}),
     action: row.canCancel ? cancelButton(row, addVideo) : nothing,
-    more: row.canChooseHigh ? highSwitch(row, addVideo) : nothing,
+    more: [largeNote(row), showsHigh(row) ? highSwitch(row, addVideo) : nothing],
     dismiss: hasFailed || isCloser ? () => options.close(row) : undefined,
     retry: row.canRetry
       ? {
@@ -92,25 +93,42 @@ function cancelButton(row: VideoRow, addVideo: AddVideo) {
   </button>`;
 }
 
+function largeNote(row: VideoRow) {
+  if (!isLargeCopy(row)) return nothing;
+  return html`<p class="mt-3 text-sm text-balance" data-large-video>${t("video_add.large")}</p>`;
+}
+
+/** High is shown, but cannot be turned on, where only its size rules it out. */
+function showsHigh(row: VideoRow): boolean {
+  return row.canChooseHigh || row.highTooLarge !== undefined;
+}
+
 function highSwitch(row: VideoRow, addVideo: AddVideo) {
-  const { id, sizes, quality } = row;
+  const { id, sizes, quality, highTooLarge } = row;
   const isHigh = quality === "high";
-  const effect = highSwitchText(sizes, { quality });
+  const isOff = !row.canChooseHigh;
+  // Only the name and "Off" fade when it cannot be turned on: the reason has to stay readable.
+  const tone = isOff ? "text-muted opacity-60" : "";
+  const card = isHigh ? "ui-radio-card-checked" : "ui-radio-card";
+  const state = isHigh ? copy("app_lock.on") : copy("app_lock.off");
+  const effect =
+    highTooLarge === undefined
+      ? highSwitchText(sizes, { quality })
+      : copy("video_add.high_too_large", { high: videoSize(highTooLarge) });
   return html`<button
     type="button"
     role="switch"
     aria-checked=${isHigh ? "true" : "false"}
     aria-labelledby="video-high-${id}"
     aria-describedby="video-high-size-${id}"
-    class="mt-3 flex min-h-11 w-full items-center justify-between gap-4 text-left ${
-      isHigh ? "ui-radio-card-checked" : "ui-radio-card"
-    }"
+    ?disabled=${isOff}
+    class="mt-3 flex min-h-11 w-full items-center justify-between gap-4 text-left disabled:opacity-100 ${card}"
     @click=${() => addVideo.chooseQuality({ id, quality: isHigh ? "default" : "high" })}
   >
     <span>
-      <span id="video-high-${id}" class="block text-sm font-medium">${t("video_add.high")}</span>
+      <span id="video-high-${id}" class="block text-sm font-medium ${tone}">${t("video_add.high")}</span>
       <span id="video-high-size-${id}" class="block text-sm text-balance text-muted">${effect}</span>
     </span>
-    <span aria-hidden="true">${isHigh ? copy("app_lock.on") : copy("app_lock.off")}</span>
+    <span class=${tone} aria-hidden="true">${state}</span>
   </button>`;
 }

@@ -1,4 +1,4 @@
-import { isVideoEncoderFailure, MAX_PICK, VIDEO_LIMITS } from "@justus/core";
+import { isVideoEncoderFailure, MAX_PICK } from "@justus/core";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { copy } from "../copy/copy";
 import { gateway } from "../gateway";
@@ -17,7 +17,6 @@ export async function pickOnPhone(folderId: string): Promise<SplitPick> {
   function pick() {
     return gateway.media.pickMedia({
       limit: MAX_PICK,
-      maxDurationMs: VIDEO_LIMITS.durationMs,
       photosOnly: addVideo === undefined,
     });
   }

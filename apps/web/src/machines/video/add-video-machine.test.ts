@@ -163,7 +163,7 @@ test("two videos are added one after the other", async () => {
   expect(calls.cleanUp.map((c) => c.file)).toEqual(["a.tmp", "b.tmp"]);
 });
 
-test.each<VideoReason>(["cannotRead", "soundLost", "tooLong", "tooBig", "noSpace", "alreadyThere"])(
+test.each<VideoReason>(["cannotRead", "soundLost", "tooBig", "noSpace", "alreadyThere"])(
   "a check refusal (%s) reaches videoNotAdded and the next video still runs",
   async (reason) => {
     const { actor, calls, outputs } = harness();

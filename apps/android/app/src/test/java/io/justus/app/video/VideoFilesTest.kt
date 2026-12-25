@@ -227,22 +227,4 @@ class VideoFilesTest {
         assertTrue(video.exists())
         assertFalse(shared.dir.exists() || picked.dir.exists())
     }
-
-    @Test
-    fun aVideoThatIsTooLongIsRefusedBeforeItIsOpenedAndBeforeTheSpaceIsChecked() {
-        val dest = fileIn(folderWith(free = gb))
-        val video = OutsideVideo(null, 5 * gb, lengthMs = { 20 * 60_000L }) { error("must not be opened") }
-        val refusal = errorOf { files().copyFrom(video, dest, ::noStop, maxLengthMs = 10 * 60_000L) }
-        assertEquals(VideoError.TOO_LONG, refusal)
-        assertFalse(dest.exists())
-    }
-
-    @Test
-    fun aVideoOfUnknownLengthOrCloseToTheLimitIsCopied() {
-        val dest = fileIn(folderWith(free = 5 * gb))
-        for (length in listOf(null, 10 * 60_000L, 10 * 60_000L + 999)) {
-            val video = OutsideVideo(null, null, lengthMs = { length }) { ByteArrayInputStream(ByteArray(1000)) }
-            assertEquals(1000L, files().copyFrom(video, dest, ::noStop, maxLengthMs = 10 * 60_000L).bytes)
-        }
-    }
 }

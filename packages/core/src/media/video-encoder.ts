@@ -10,8 +10,6 @@ export const VIDEO_ENCODER_ERRORS = [
   "not-downloaded",
   // The device refused to hand over the file.
   "no-access",
-  // Longer than the pick allowed, found before the file was copied.
-  "too-long",
   "copy-protected",
   "unsupported-source",
   "cannot-encode",

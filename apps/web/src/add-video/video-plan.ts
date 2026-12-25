@@ -1,6 +1,7 @@
 import {
   checkBeforeWork,
   type EncodeTarget,
+  LARGE_VIDEO_BYTES,
   offerProfiles,
   type PickedVideo,
   planClip,
@@ -27,6 +28,10 @@ export function offerSizes(picked: PickedVideo): { sizes: VideoSizes } | { reaso
   if (problem) {
     return { reason: LIMIT_REASONS[problem] };
   }
+  return { sizes: sizesOf(picked) };
+}
+
+function sizesOf(picked: PickedVideo): VideoSizes {
   const { estimates, high } = offerProfiles(toClip(picked), {
     highEncoding: picked.canEncode.short1080 ? "supported" : "unsupported",
   });
@@ -34,9 +39,20 @@ export function offerSizes(picked: PickedVideo): { sizes: VideoSizes } | { reaso
   const original = picked.bytes;
   const sizes = { original, default: Math.min(estimates.default, original) };
   if (high === "hidden") {
-    return { sizes };
+    return sizes;
   }
-  return { sizes: { ...sizes, high: Math.min(estimates.high, original) } };
+  return { ...sizes, high: Math.min(estimates.high, original) };
+}
+
+/** High is no choice for a video that would be large in it: that doubles what everyone who plays it downloads. */
+export function withoutLargeHigh(sizes: VideoSizes): VideoSizes {
+  const { high, ...others } = sizes;
+  return high !== undefined && high > LARGE_VIDEO_BYTES ? { ...others, highTooLarge: high } : sizes;
+}
+
+/** The estimated size of the High copy when only that rules High out, known before the video's turn. */
+export function highTooLargeOf(picked: PickedVideo): number | undefined {
+  return withoutLargeHigh(sizesOf(picked)).highTooLarge;
 }
 
 interface JobOptions {

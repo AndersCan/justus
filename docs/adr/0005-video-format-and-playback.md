@@ -21,8 +21,8 @@ video does not allow.
    `default` or `high`, the profile the file was checked against, and the size is as
    displayed. It names the codec, so another one can be added later without a
    new layout.
-2. **Two profiles in one table.** Picture size, frame rate, bitrates, size limits
-   and the longest video live in one table in `packages/core`, with a row for the
+2. **Two profiles in one table.** Picture size, frame rate, bitrates, and size limits
+   live in one table in `packages/core`, with a row for the
    default and a row for High. Each call to an encoder carries its row. The numbers
    may still change, so read them there; no host repeats them, and the measurements
    below name the rates they were made at.
@@ -38,7 +38,8 @@ video does not allow.
    Switching restarts only that video and is possible until it is added. The choice
    is never remembered. The switch shows only when the source has more detail than
    the default keeps, the device can encode High, and High is smaller than the
-   source and within the limits. High costs everyone who plays the video about twice
+   source and within the limits. When the High copy alone would be over 250 MB, about six
+   minutes, the switch is shown turned off and says why. High costs everyone who plays the video about twice
    the data and storage. We offer it because hard scenes such as water look soft at
    the default, and the others in the album have no other copy.
 4. **One encoder port.** Each host shrinks a video behind the same port: Media3
@@ -263,16 +264,19 @@ At the time of writing. The numbers live in `packages/core/src/video/profiles.ts
 | iOS             | AVAssetReader and AVAssetWriter     | H.264 High, to 4.1 | AAC-LC, 96 kbit/s |
 | Web and desktop | WebCodecs with Mediabunny, a worker | H.264 High, to 4.1 | AAC-LC, 96 kbit/s |
 
-| Limit            | Default       | High              |
-| ---------------- | ------------- | ----------------- |
-| Picture          | 1280 x 720    | 1920 x 1080       |
-| Frames a second  | 30            | 30                |
-| Picture rate     | 2.5 Mbit/s    | 5 Mbit/s          |
-| Size of a minute | about 19.5 MB | about 38 MB       |
-| Longest video    | 10 minutes    | about 6.5 minutes |
+| Limit            | Default       | High           |
+| ---------------- | ------------- | -------------- |
+| Picture          | 1280 x 720    | 1920 x 1080    |
+| Frames a second  | 30            | 30             |
+| Picture rate     | 2.5 Mbit/s    | 5 Mbit/s       |
+| Size of a minute | about 19.5 MB | about 38 MB    |
+| Longest video    | over 3 hours  | over 1.5 hours |
 
-A video may last 10 minutes and take 250 MB. Ten minutes at the default is about 195 MB, so there
-the time runs out first; at High the size does.
+A video has no limit on its length, and may take 4 GB: from there not every muxer and player handles
+an MP4. A phone without room for a video refuses it by itself, when adding and when playing. From
+250 MB up the person who adds it is told what it costs everyone who plays it. Up to 1.2.1 the limits
+were 10 minutes and 250 MB, and a phone checks the size against its own version's limit before it
+fetches a video: one on 1.2.1 or older lists a larger video but cannot play it until Justus is updated.
 
 - **Slow motion:** no more than 30 frames a second are kept. Android asks Media3 to slow down the
   parts that the phone marked as slow. iOS keeps a part slow when the file's own edit list says so,

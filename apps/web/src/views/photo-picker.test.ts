@@ -234,16 +234,19 @@ describe("what one pick on a phone can end in", () => {
     expect(onAdding).toHaveBeenCalledTimes(1);
   });
 
-  test("a video that is too long says so in its row, and the photo still goes in", async () => {
+  test("a video that is too big says so in its row, and the photo still goes in", async () => {
     const addMany = vi.spyOn(gallery, "addMany").mockImplementation(() => {});
     const fake = fakeAddVideo();
     useAddVideo(fake.addVideo);
-    const video = { kind: "video", id: "long", name: "long.mov", error: "too-long" };
+    const video = {
+      kind: "video",
+      ...phoneClip("long", { durationMs: 14_400_000, bytes: 9_000_000_000 }),
+    };
     hoisted.gateway.media.pickMedia.mockResolvedValueOnce([null, { items: [photo, video] }]);
     await startAdd("f1");
     await settle();
     expect(addMany).toHaveBeenCalledTimes(1);
-    expect(fake.rows()).toMatchObject([{ id: "long", state: "notAdded", reason: "tooLong" }]);
+    expect(fake.rows()).toMatchObject([{ id: "long", state: "notAdded", reason: "tooBig" }]);
   });
 
   test.each([true, false])(

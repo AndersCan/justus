@@ -55,6 +55,14 @@ describe("videoSize", () => {
     expect(videoSize(0)).toBe("0.1 MB");
     expect(videoSize(40_000)).toBe("0.1 MB");
   });
+
+  test("reads as GB with one decimal from 1000 MB on", () => {
+    expect(videoSize(999_000_000)).toBe("999 MB");
+    expect(videoSize(999_960_000)).toBe("1.0 GB");
+    expect(videoSize(1_000_000_000)).toBe("1.0 GB");
+    expect(videoSize(1_200_000_000)).toBe("1.2 GB");
+    expect(videoSize(1_849_000_000)).toBe("1.8 GB");
+  });
 });
 
 describe("isHolderConnected", () => {

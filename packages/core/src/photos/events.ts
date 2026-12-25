@@ -58,8 +58,8 @@ export type AddVideoArgs = {
   encoder?: string;
 };
 
-/** Checking and storing up to 250 MB. */
-const PHOTOS_ADD_VIDEO_TIMEOUT_MS = 10 * 60_000;
+/** Checking and storing up to 4 GB. */
+const PHOTOS_ADD_VIDEO_TIMEOUT_MS = 60 * 60_000;
 /**
  * Calls that add to an album, change it or write to its drive stand in line behind a video being written there.
  * A shorter limit would tell the person that the change failed, and the backend would still make it afterwards.

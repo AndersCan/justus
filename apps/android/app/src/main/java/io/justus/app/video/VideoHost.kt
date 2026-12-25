@@ -73,7 +73,6 @@ class VideoHost(
     private val shrink = VideoShrink(activity)
     private val sources = HashMap<String, VideoSource>()
     private var pickLimit = MAX_PICK
-    private var maxLengthMs = Long.MAX_VALUE
     private var pickReply: VideoReply? = null
     private var jobId: String? = null
     private var jobReply: VideoReply? = null
@@ -159,8 +158,7 @@ class VideoHost(
         if (!beginPick(args, reply)) return
         val ids = args?.optJSONArray(BATCHES_KEY) ?: JSONArray()
         val batches = (0 until ids.length()).map { ids.optString(it) }
-        val longest = maxLengthMs
-        stageAll(reply) { Picked(sharedVideos(sharedInDir, batches).map { takeShared(it, longest) }) }
+        stageAll(reply) { Picked(sharedVideos(sharedInDir, batches).map { takeShared(it) }) }
     }
 
     private fun startPick(args: JSONObject?, reply: VideoReply) {
@@ -184,7 +182,6 @@ class VideoHost(
             return false
         }
         pickLimit = (args?.optInt(LIMIT_KEY, MAX_PICK) ?: MAX_PICK).coerceIn(1, MAX_PICK)
-        maxLengthMs = args?.optLong(MAX_LENGTH_KEY)?.takeIf { it > 0 } ?: Long.MAX_VALUE
         pickReply = reply
         return true
     }
@@ -203,16 +200,15 @@ class VideoHost(
         val reply = pickReply ?: return // closed, or the page restarted
         if (uris.isEmpty()) return finishPick(reply, Picked(emptyList()))
         val chosen = uris.take(pickLimit)
-        val longest = maxLengthMs
         val leftOut = uris.size - chosen.size
-        stageAll(reply) { stageMedia(chosen, longest, leftOut) }
+        stageAll(reply) { stageMedia(chosen, leftOut) }
     }
 
     /** Runs on the worker. In picked order; a photo that cannot be prepared is counted, a video says why. */
-    private fun stageMedia(uris: List<Uri>, longest: Long, leftOut: Int): Picked {
+    private fun stageMedia(uris: List<Uri>, leftOut: Int): Picked {
         val items = uris.mapNotNull { uri ->
             if (isVideoType(typeOf(uri))) {
-                stagePicked(uri, longest).also { it.json.put(KIND_KEY, "video") }
+                stagePicked(uri).also { it.json.put(KIND_KEY, "video") }
             } else {
                 stagePhoto(uri)?.let { PickedItem(it.put(KIND_KEY, "photo"), null) }
             }
@@ -245,16 +241,15 @@ class VideoHost(
         reply(ok(picked.toJson()))
     }
 
-    private fun stagePicked(uri: Uri, longest: Long): PickedItem {
+    private fun stagePicked(uri: Uri): PickedItem {
         val video = activity.contentResolver.outsideVideo(uri)
-        return stageOne(video.name) { staged -> files.copyFrom(video, staged.source, { closed }, longest).sha256 }
+        return stageOne(video.name) { staged -> files.copyFrom(video, staged.source, { closed }).sha256 }
     }
 
     /** Takes a shared video out of the inbox. A refused one leaves too, once the page has its reason. */
-    private fun takeShared(video: SharedVideo, longest: Long): PickedItem = stageOne(video.name) { staged ->
+    private fun takeShared(video: SharedVideo): PickedItem = stageOne(video.name) { staged ->
         try {
             if (video.error != null) throw VideoFailure(video.error, "shared")
-            files.requireLength(lengthMsOf(video.file), longest)
         } catch (refused: VideoFailure) {
             video.file.delete()
             throw refused
@@ -401,7 +396,6 @@ class VideoHost(
         private const val RELEASE_METHOD = "media.releaseVideo"
         private const val STAGING_DIR = "video-staging"
         private const val LIMIT_KEY = "limit"
-        private const val MAX_LENGTH_KEY = "maxDurationMs"
         private const val BATCHES_KEY = "batches"
         private const val PHOTOS_ONLY_KEY = "photosOnly"
         private const val KIND_KEY = "kind"

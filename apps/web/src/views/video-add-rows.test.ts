@@ -127,6 +127,48 @@ describe("High quality on videos that wait", () => {
   });
 });
 
+describe("a large video", () => {
+  function largeNotes() {
+    return [...document.querySelectorAll("[data-large-video]")].map(
+      ({ textContent }) => textContent,
+    );
+  }
+
+  it("says so, and shows High quality switched off with the reason", async () => {
+    const large = { original: 3_000_000_000, default: 900_000_000, highTooLarge: 2_000_000_000 };
+    const actor = start({ check: () => Promise.resolve({ sizes: large }) });
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(largeNotes()).toEqual([copy("video_add.large")]);
+    expect(sizeLines().at(-1)).toBe(
+      "Full HD is for shorter videos. This one would be about 2.0 GB.",
+    );
+    expect(switches().map((one) => one.hasAttribute("disabled"))).toEqual([true]);
+    expect(answers()).toEqual(["false"]);
+    expect(cancelButtonOf(0).disabled).toBe(false);
+  });
+
+  it("has High quality switched off while it still waits, and a tap changes nothing", async () => {
+    const actor = start();
+    const play = { ...party, highTooLarge: 2_000_000_000 };
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach, play] } });
+    await settle();
+    expect(switches().map((one) => one.hasAttribute("disabled"))).toEqual([false, true]);
+    expect(sizeLines().at(-1)).toBe(
+      "Full HD is for shorter videos. This one would be about 2.0 GB.",
+    );
+    actor.send({ type: "QUALITY_PICKED", payload: { id: play.id, quality: "high" } });
+    expect(answers()).toEqual(["false", "false"]);
+  });
+
+  it("says nothing about a video of an ordinary size", async () => {
+    const actor = start();
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(largeNotes()).toEqual([]);
+  });
+});
+
 describe("videos being added", () => {
   it("draws nothing while videos are off", () => {
     render(html`${addProgress({ batch: null, albums: [{ id: "home", name: "Home" }] })}`, host);
@@ -162,21 +204,21 @@ describe("videos being added", () => {
     const actor = start({ check: () => Promise.resolve({ sizes: small }) });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
-    expect(button("[role=switch]")?.textContent).toContain("about 1.3 MB instead of 0.8 MB");
+    expect(button("[role=switch]")?.textContent).toContain("Turn on for Full HD, about 1.3 MB.");
   });
 
   it("says how large the video is, and what each side of the switch makes of it", async () => {
     start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(sizeLines()).toEqual([
-      "Shrinking from 120 MB to about 24 MB…",
-      "Turn on for a sharper copy: about 60 MB instead of 24 MB. Everyone who plays it downloads it too, using their own data and storage.",
+      "Making an HD copy, about 24 MB…",
+      "Turn on for Full HD, about 60 MB. Everyone who plays it downloads it too, using their own data and storage.",
     ]);
     button("[role=switch]")?.click();
     await settle();
     expect(sizeLines()).toEqual([
-      "Shrinking from 120 MB to about 60 MB…",
-      "Turn off for a smaller copy: about 24 MB instead of 60 MB. Everyone who plays it downloads it too, using their own data and storage.",
+      "Making a Full HD copy, about 60 MB…",
+      "Turn off for HD, about 24 MB. Everyone who plays it downloads it too, using their own data and storage.",
     ]);
   });
 
@@ -188,7 +230,7 @@ describe("videos being added", () => {
       document.getElementById(toggle?.getAttribute(attribute) ?? "")?.textContent;
     expect([textOf("aria-labelledby"), textOf("aria-describedby")]).toEqual([
       "High quality",
-      "Turn on for a sharper copy: about 60 MB instead of 24 MB. Everyone who plays it downloads it too, using their own data and storage.",
+      "Turn on for Full HD, about 60 MB. Everyone who plays it downloads it too, using their own data and storage.",
     ]);
   });
 

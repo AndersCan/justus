@@ -3,17 +3,18 @@ import { describe, expect, it } from "vite-plus/test";
 import { box, concat, fixture, patchBox, words } from "./testing-mp4";
 
 /*
- * Files built to cost the most within the caps: a 4 MiB index, 200,000 samples a track and 2000
+ * Files built to cost the most within the caps: a 16 MiB index, 800,000 samples a track and 2000
  * boxes. Each is checked in a worker whose heap is limited, which ends in an error when it runs out.
  */
-const SAMPLES = 200_000;
-const PICTURES = 18_000;
+const SAMPLES = 800_000;
+const PICTURES = 72_000;
 /** One more runs out of boxes and is refused sooner. */
 const MAX_TRACKS = 85;
-const TEN_MINUTES_MS = 600_000;
-/** Twice what the checks need: they pass with 32 MB of old space and fail with 28. */
-const HEAP_LIMITS = { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 16 };
-const MAX_CHECK_MS = 2000;
+const LENGTH_MS = 2_400_000;
+/** Twice what the checks need: they pass with 96 MB of old space and fail with 64. */
+const HEAP_LIMITS = { maxOldGenerationSizeMb: 192, maxYoungGenerationSizeMb: 16 };
+/** A full table takes about 2.2 s on a busy runner. Time grows with the table, so a check that reads it again for each row takes minutes. */
+const MAX_CHECK_MS = 6000;
 
 /** Loads the checks from source, times both on the file it is given, and posts the answers. */
 const WORKER_CODE = `
@@ -110,11 +111,11 @@ function withTables(track: Uint8Array, options: TrackTables): Uint8Array {
   });
 }
 
-/** A ten-minute file: its media is zeros, with sound first and pictures after it. */
+/** A forty-minute file: its media is zeros, with sound first and pictures after it. */
 function fileWith(...tracks: Uint8Array[]): Uint8Array {
   const header = patchBox(movieHeader, {
     path: ["mvhd"],
-    edit: (payload) => concat(payload.subarray(0, 16), words(TEN_MINUTES_MS), payload.subarray(20)),
+    edit: (payload) => concat(payload.subarray(0, 16), words(LENGTH_MS), payload.subarray(20)),
   });
   const media = box("mdat", new Uint8Array(SAMPLES + PICTURES));
   return concat(fileType, media, box("moov", header, ...tracks));
@@ -128,7 +129,7 @@ const oneChunk = [
   box("stsz", words(0, 1, SAMPLES)),
 ];
 
-/** Every sample has its own length, show time and keyframe entry. */
+/** Every sample has its own length, show time and keyframe entry: the index has just the room. */
 function fullTimeTables(): Uint8Array {
   const tables = [
     box("stts", flags, table(SAMPLES, { entryAt: (sample) => [1, 512 + (sample % 2)] })),
@@ -145,7 +146,7 @@ function fullChunkTable(): Uint8Array {
     box("stts", words(0, 1, SAMPLES, 512)),
     box("stsc", words(0, 1, 1, 1, 1)),
     box("stsz", words(0, 1, SAMPLES)),
-    box("stco", flags, table(1_048_000, { entryAt: (chunk) => [chunk] })),
+    box("stco", flags, table(4_190_000, { entryAt: (chunk) => [chunk] })),
   ];
   return fileWith(withTables(videoTrack, { tables }));
 }
@@ -157,7 +158,7 @@ function manyTracks(): Uint8Array {
   return fileWith(...Array.from({ length: MAX_TRACKS }, () => track));
 }
 
-/** Passes every rule: uneven pictures out of order, and sound in 200,000 chunks stored backwards. */
+/** Passes every rule: uneven pictures out of order, and sound in 800,000 chunks stored backwards. */
 function scatteredClip(): Uint8Array {
   const pictures = [
     box("stts", flags, table(PICTURES, { entryAt: () => [1, 512] })),
@@ -180,7 +181,7 @@ function scatteredClip(): Uint8Array {
 
 describe("the largest tables the caps allow", () => {
   it.each<[string, Uint8Array, Answers]>([
-    ["full time tables", fullTimeTables(), ["too-long", "too-long"]],
+    ["full time tables", fullTimeTables(), ["frame-rate", "frame-rate"]],
     ["a full chunk table", fullChunkTable(), ["malformed", "malformed"]],
     ["as many tracks as the box count allows", manyTracks(), ["extra-track", "extra-track"]],
     ["a clip that passes with scattered sound", scatteredClip(), ["ok", "remux"]],

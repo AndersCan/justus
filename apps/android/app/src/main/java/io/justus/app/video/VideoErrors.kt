@@ -5,7 +5,6 @@ enum class VideoError(val code: String) {
     UNREADABLE("unreadable"),
     NOT_DOWNLOADED("not-downloaded"),
     NO_ACCESS("no-access"),
-    TOO_LONG("too-long"),
     COPY_PROTECTED("copy-protected"),
     UNSUPPORTED_SOURCE("unsupported-source"),
     CANNOT_ENCODE("cannot-encode"),

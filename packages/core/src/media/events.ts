@@ -25,16 +25,12 @@ export type PickedMedia = {
 export type PickMediaArgs = {
   /** Most photos and videos together that one pick may return. */
   limit: number;
-  /** A host that must copy a picked video answers `too-long` for a longer one before it copies. */
-  maxDurationMs?: number;
   /** Show no videos in the picker. */
   photosOnly?: boolean;
 };
 
 export type TakeSharedVideosArgs = {
   batches: string[];
-  /** A longer video answers `too-long`. */
-  maxDurationMs?: number;
 };
 
 export type PickedMediaItem =
