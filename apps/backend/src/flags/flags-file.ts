@@ -9,7 +9,7 @@ import type { Flag, FlagReason } from "@justus/core";
 
 export const FLAGS_PATH = "/flags.json";
 export const FLAG_NOTE_MAX = 500;
-/** Most entries a reporter's file keeps; the oldest drop first. */
+/** Most entries a reporter's file keeps; the first added drop first. */
 export const FLAGS_KEEP_MAX = 200;
 const FLAG_ID_MAX = 128;
 const PHOTO_ID_MAX = 256;
@@ -137,7 +137,9 @@ export function serializeFlagsFile(file: FlagsFile): string {
 
 /**
  * The file with one more entry under `id`, the note capped. An id already in
- * the file leaves the file unchanged, so no entry is overwritten.
+ * the file leaves the file unchanged, so no entry is overwritten. The new entry
+ * goes first and the last one drops: the order they were added in, not `at`,
+ * which a phone whose clock runs behind gets wrong.
  */
 export function addFlag(options: AddFlagOptions): FlagsFile {
   const { file, id, about, reason, note, at } = options;
@@ -152,9 +154,7 @@ export function addFlag(options: AddFlagOptions): FlagsFile {
     ...(cappedNote === undefined ? {} : { note: cappedNote }),
     at,
   };
-  const kept = Object.entries({ ...file.flags, [id]: entry })
-    .sort((a, b) => b[1].at - a[1].at)
-    .slice(0, FLAGS_KEEP_MAX);
+  const kept = Object.entries({ [id]: entry, ...file.flags }).slice(0, FLAGS_KEEP_MAX);
   return { version: 1, flags: Object.fromEntries(kept) };
 }
 
