@@ -40,8 +40,7 @@ Inputs:
 
 Android normally goes live first. iOS goes live by itself once Apple approves it,
 so the stores can run different versions for a while. Phones on different protocols
-do not sync in between. For 1.1.0, `android-follows-ios` waits for the App Store
-and then releases Android.
+do not sync in between.
 
 The version must be above the live App Store version (1.0 when this was written),
 or preflight refuses.
