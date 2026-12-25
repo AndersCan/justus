@@ -46,6 +46,34 @@ describe("people machine", () => {
     expect(peopleActor.snapshot().context.qrShown).toBe(false);
   });
 
+  test("the invite sheet opens and closes, and takes the QR code with it", () => {
+    people.open();
+    people.openInvite();
+    people.showQr();
+    expect(peopleActor.snapshot().context).toMatchObject({ inviteShown: true, qrShown: true });
+    people.closeInvite();
+    expect(peopleActor.snapshot().context).toMatchObject({ inviteShown: false, qrShown: false });
+  });
+
+  test("leaving the page closes the invite sheet, so it is not open on the next visit", () => {
+    people.open();
+    people.openInvite();
+    people.close();
+    people.open();
+    expect(peopleActor.snapshot().context.inviteShown).toBe(false);
+  });
+
+  test("the invite sheet closes while a member is still being removed", async () => {
+    people.open();
+    people.openInvite();
+    people.remove("f1", "k1");
+    expect(peopleActor.snapshot().path[0]).toBe("removingMember");
+    people.closeInvite();
+    expect(peopleActor.snapshot().context.inviteShown).toBe(false);
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
+    expect(mock.removeMember).toHaveBeenCalledWith("f1", "k1");
+  });
+
   test("removing a member returns to the open sheet", async () => {
     people.open();
     people.remove("f1", "k1");

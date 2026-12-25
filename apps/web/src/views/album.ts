@@ -46,7 +46,7 @@ import { personBadge } from "./person-badge";
 import { roleLabel } from "./album-rows";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
-import { adminName, invitePanel } from "./invite";
+import { adminName, inviteSection } from "./invite";
 import { albumNotice } from "./notices";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { albumFromAlbum } from "../machines/sharing/album-from-album";
@@ -1249,18 +1249,17 @@ function albumBody(
       )}`,
       requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, reqVm, friends)}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
       invite: html`<div data-motion-key="section:invite">
-        ${invitePanel(
-          status.folder,
-          status.name,
-          adminName(status),
-          vm.qrShown,
-          () => people.showQr(),
-          status.members.flatMap((m) => (m.identity ? [m.identity] : [])),
+        ${inviteSection(status.folder, {
+          myName: status.name,
+          admin: adminName(status),
+          shown: vm.inviteShown,
+          qrShown: vm.qrShown,
+          memberIdentities: status.members.flatMap((m) => (m.identity ? [m.identity] : [])),
           friends,
-          vm.busy,
-          vm.takeBackError,
+          busy: vm.busy,
+          takeBackError: vm.takeBackError,
           mainButton,
-        )}
+        })}
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,
       advanced: html`${advancedSection(status, settled, busy)}`,

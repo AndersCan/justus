@@ -1,10 +1,11 @@
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { ref } from "lit-html/directives/ref.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import type { FolderSummary, InvitedFriend, InviteLinkSummary, SyncStatus } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { join, joinActor, joinViewOf } from "../machines/sharing/join-request";
-import { people } from "../machines/people-machine";
+import { people, type peopleViewModel } from "../machines/people-machine";
 import { friendlyError } from "../utils/friendly-error";
 import { isStoreApp } from "../utils/is-store-app";
 import { foldersActor } from "../machines/folders-machine";
@@ -23,6 +24,7 @@ import {
 import { VALID_FOR_LABEL, type ValidFor } from "../machines/sharing/invite-link-machine";
 import { friendChoices, type FriendChoice } from "../machines/sharing/add-friend-machine";
 import { confirmAction } from "./confirm";
+import { modalDialog } from "./modal-dialog";
 import { openAddFriend } from "./add-friend-sheet";
 import { renderJoinSheet } from "./join-sheet";
 import { toast } from "./toast";
@@ -208,62 +210,99 @@ async function endRow(folder: FolderSummary, endsAt: number) {
   if (ok) inviteLink.endLink(folder.id, { endsAt });
 }
 
-/** The album's links that still work, newest first, each with its end time, Send (where there is a share menu), Copy and End. */
-function linkList(
-  folder: FolderSummary,
-  myName: string,
-  view: InviteLinkView,
-  live: InviteLinkSummary[],
-  now: number,
-) {
-  if (live.length === 0) return null;
-  return html`<h3 class="ui-label mb-1">${t("invite.live_invite_links")}</h3>
-    <ul class="mb-4 divide-y divide-line">
-      ${repeat(
-        live,
-        (l) => l.endsAt,
-        (l) => {
-          const end = linkEndText(l.endsAt, now);
-          return html`<li
-            class="flex flex-wrap items-center justify-between gap-2 py-2"
-            data-link-row
-            data-ends-at=${l.endsAt}
-          >
-            <span class="min-w-[12rem] flex-1 text-sm text-fg">
-              ${linkName(l, now) ? html`<span class="block">${linkName(l, now)}</span>` : null}
-              ${t("invite.works_until", { end })}
-            </span>
-            <span class="flex shrink-0 gap-2">
-              ${
-                canShareInvite()
-                  ? html`<button
-                    class="ui-btn-ghost"
-                    aria-label=${copy("invite.send_the_link_that_works_until", { end })}
-                    @click=${() => void shareRowLink(folder, myName, l.endsAt)}
-                  >
-                    ${t("invite.send")}
-                  </button>`
-                  : null
-              }
-              <button
-                class="ui-btn-ghost"
-                aria-label=${copy("invite.copy_the_link_that_works_until", { end })}
-                @click=${() => void copyRowLink(folder, myName, l.endsAt)}
-              >
-                ${t("invite.copy")}
-              </button>
-              <button
-                class="ui-btn-ghost"
-                ?disabled=${view.state === "endingLink" && view.endingEndsAt === l.endsAt}
-                aria-label=${copy("invite.end_the_link_that_works_until", { end })}
-                @click=${() => void endRow(folder, l.endsAt)}
-              >
-                ${t("invite.turn_off")}
-              </button>
-            </span>
-          </li>`;
-        },
-      )}
+/** A button that is only text, for what is rarely wanted. */
+const QUIET_BUTTON =
+  "ui-focus min-h-touch rounded-control px-2 text-sm font-medium disabled:opacity-50";
+
+interface LinkRowOptions {
+  link: InviteLinkSummary;
+  myName: string;
+  view: InviteLinkView;
+  now: number;
+  /** The one live link, which the main button already sends. */
+  only: boolean;
+}
+
+/** One live link: which one it is, and turning it off. With several links each row also sends or copies its own. */
+function linkRow(folder: FolderSummary, options: LinkRowOptions) {
+  const { link, myName, view, now, only } = options;
+  const { endsAt } = link;
+  const end = linkEndText(endsAt, now);
+  const name = linkName(link, now);
+  function send() {
+    void shareRowLink(folder, myName, endsAt);
+  }
+  function copyLink() {
+    void copyRowLink(folder, myName, endsAt);
+  }
+  function turnOffLink() {
+    void endRow(folder, endsAt);
+  }
+  const sendButton = canShareInvite()
+    ? html`<button
+        class="ui-btn-ghost"
+        aria-label=${copy("invite.send_the_link_that_works_until", { end })}
+        @click=${send}
+      >
+        ${t("invite.send")}
+      </button>`
+    : nothing;
+  const copyButton = html`<button
+    class="ui-btn-ghost"
+    aria-label=${copy("invite.copy_the_link_that_works_until", { end })}
+    @click=${copyLink}
+  >
+    ${t("invite.copy")}
+  </button>`;
+  const nameLine = name ? html`<span class="block">${name}</span>` : nothing;
+  const sendButtons = only ? nothing : html`${sendButton}${copyButton}`;
+  const isEnding = view.state === "endingLink" && view.endingEndsAt === endsAt;
+  return html`<li
+    class="flex flex-wrap items-center justify-between gap-2 py-2"
+    data-link-row
+    data-ends-at=${endsAt}
+  >
+    <span class="min-w-0 flex-1 text-sm text-fg">
+      ${nameLine}
+      <span class="text-muted">${t("invite.works_until", { end })}</span>
+    </span>
+    <span class="flex shrink-0 gap-2">
+      ${sendButtons}
+      <button
+        class="${QUIET_BUTTON} text-danger-fg"
+        ?disabled=${isEnding}
+        aria-label=${copy("invite.end_the_link_that_works_until", { end })}
+        @click=${turnOffLink}
+      >
+        ${t("invite.end_link")}
+      </button>
+    </span>
+  </li>`;
+}
+
+interface LinkListOptions {
+  links: InviteLinkSummary[];
+  myName: string;
+  view: InviteLinkView;
+  now: number;
+}
+
+/** The album's links that still work, newest first. One link the main button sends needs no heading and no buttons of its own to send it. */
+function linkList(folder: FolderSummary, options: LinkListOptions) {
+  const { links, myName, view, now } = options;
+  if (links.length === 0) return nothing;
+  const only = links.length === 1 && isSendable(links[0]);
+  const heading = only
+    ? nothing
+    : html`<h4 class="ui-label mt-4 mb-1">${t("invite.live_invite_links")}</h4>`;
+  const rows = repeat(
+    links,
+    ({ endsAt }) => endsAt,
+    (link) => linkRow(folder, { link, myName, view, now, only }),
+  );
+  return html`${heading}
+    <ul class="mt-2 divide-y divide-line">
+      ${rows}
     </ul>`;
 }
 
@@ -329,18 +368,23 @@ export function waitingLine(waitingFor: string[] | undefined): string | null {
   return copy("invite.waiting_for_friends");
 }
 
+/** The page's button that opens the invite sheet. */
+function inviteButton(): HTMLElement | undefined {
+  return document.querySelector<HTMLElement>("[data-invite-open]") ?? undefined;
+}
+
 interface DeclinedRowOptions {
   folderId: string;
   name: string | undefined;
 }
 
-/** One friend who declined, with Clear. The row leaves with its button, so focus moves to the card's heading. */
+/** One friend who declined, with Clear. The row leaves with its button, so focus moves to the Invite button. */
 function declinedRow(identity: string, options: DeclinedRowOptions) {
   const { folderId, name } = options;
   const shown = name ?? t("invite.someone_you_invited");
   const label = name ? copy("invite.clear_name_s_declined_invite", { name }) : nothing;
   function clear() {
-    document.querySelector<HTMLElement>("[data-invite-heading]")?.focus();
+    inviteButton()?.focus();
     void gateway.clearDeclinedFriend(folderId, identity);
   }
   return html`<li
@@ -422,221 +466,281 @@ function invitedList(
   </div>`;
 }
 
-/** Invite surface: pick how long the link works, then one tap sends it (share
- * sheet, or copy where there is none). The link itself is never drawn; the QR,
- * for someone standing next to you, only after a tap and only once a link is made.
- * Only the Admin has a link; members are told who to ask. */
-export function invitePanel(
-  folder: FolderSummary,
-  myName: string,
-  admin: string,
-  qrShown: boolean,
-  onShowQr: () => void,
-  memberIdentities: string[] = [],
-  friends: Record<string, string> = {},
-  busy = false,
-  takeBackError: string | null = null,
+const inviteModal = modalDialog(inviteButton);
+
+type MainButton = "ui-btn-primary" | "ui-btn-ghost";
+
+interface InviteSectionOptions {
+  myName: string;
+  admin: string;
+  shown: boolean;
+  qrShown: boolean;
+  memberIdentities: string[];
+  friends: Record<string, string>;
+  busy: boolean;
+  takeBackError: ReturnType<typeof peopleViewModel>["takeBackError"];
   /** The page's one primary button, unless someone waits for an answer there. */
-  mainButton: MainButton = "ui-btn-primary",
-) {
-  if (folder.role !== "creator" || !folder.invite) {
-    return html`
-      <section class="ui-card p-5">
-        <h2 class="ui-label mb-1">${t("invite.invite_people")}</h2>
-        <p class="text-sm text-fg">
-          ${t("invite.ask_for_the_invite_link", { admin, name: folder.name })}
-        </p>
-      </section>
-    `;
-  }
-  return watch(inviteLinkActor, (snapshot) => {
-    const view = inviteLinkViewOf(snapshot);
-    const made =
-      view.folderId === folder.id &&
-      view.expiresAt !== undefined &&
-      view.code === (folder.invite?.code ?? "")
-        ? view
-        : null;
-    return invitePanelBody(
-      folder,
-      myName,
-      view,
-      made?.expiresAt ?? null,
-      qrShown,
-      onShowQr,
-      memberIdentities,
-      friends,
-      busy,
-      takeBackError,
-      mainButton,
-    );
-  });
+  mainButton: MainButton;
+}
+
+/** The album page's way in for new people: one button that opens the invite sheet, and who is invited but not in yet. */
+export function inviteSection(folder: FolderSummary, options: InviteSectionOptions) {
+  const { myName, admin, shown, qrShown, memberIdentities, friends, busy, takeBackError } = options;
+  if (folder.role !== "creator" || !folder.invite) return askAdminCard(folder, { admin });
+  const waiting = waitingLine(folder.waitingFor);
+  const waitingText = waiting
+    ? html`<p class="text-sm text-muted" role="status">${waiting}</p>`
+    : nothing;
+  const invited = invitedList(folder, memberIdentities, friends, busy, takeBackError);
+  const hasInvited = waiting !== null || invited !== nothing;
+  const card = hasInvited
+    ? html`<section class="ui-card mt-4 p-5">${waitingText} ${invited}</section>`
+    : nothing;
+  const sheet = shown
+    ? html`<dialog
+        class="ui-sheet-dialog"
+        aria-label=${copy("invite.invite_people")}
+        ${ref(inviteModal)}
+      >
+        <div class="justus-sheet ui-sheet">
+          ${invitePanel(folder, { myName, admin, qrShown, memberIdentities, friends })}
+        </div>
+      </dialog>`
+    : nothing;
+  return html`<button
+      class="${options.mainButton} w-full sm:w-auto"
+      data-invite-open
+      aria-haspopup="dialog"
+      @click=${people.openInvite}
+    >
+      ${t("invite.invite_people")}
+    </button>
+    ${card} ${sheet}`;
+}
+
+interface AskAdminOptions {
+  admin: string;
+}
+
+function askAdminCard({ name }: FolderSummary, { admin }: AskAdminOptions) {
+  return html`
+    <section class="ui-card p-5">
+      <h2 class="ui-label mb-1">${t("invite.invite_people")}</h2>
+      <p class="text-sm text-fg">${t("invite.ask_for_the_invite_link", { admin, name })}</p>
+    </section>
+  `;
+}
+
+interface InvitePanelOptions {
+  myName: string;
+  admin: string;
+  qrShown: boolean;
+  memberIdentities?: string[];
+  friends?: Record<string, string>;
+}
+
+/** The invite sheet's content: one tap sends the link (share sheet, or copy where there is none). The link
+ * itself is never drawn; the QR, for someone standing next to you, only after a tap and only once a link is made.
+ * Only the Admin has a link; members are told who to ask. */
+export function invitePanel(folder: FolderSummary, options: InvitePanelOptions) {
+  if (folder.role !== "creator" || !folder.invite) return askAdminCard(folder, options);
+  return watch(inviteLinkActor, (snapshot) =>
+    invitePanelBody(folder, { ...options, view: inviteLinkViewOf(snapshot) }),
+  );
+}
+
+interface ShownLinkOptions {
+  view: InviteLinkView;
+  myName: string;
+}
+
+/** The link the QR code shows: the one the main button sends, or the one just made that the album does not list yet. */
+function shownLink(folder: FolderSummary, options: ShownLinkOptions) {
+  const { view, myName } = options;
+  const isMadeHere = view.folderId === folder.id && view.code === (folder.invite?.code ?? "");
+  const listed = (folder.invite?.links ?? []).find(isSendable)?.endsAt;
+  const endsAt = listed ?? (isMadeHere ? view.expiresAt : undefined);
+  if (endsAt === undefined || isFromBeforeRemove(folder, endsAt)) return undefined;
+  return inviteLinkFor(folder, myName, endsAt) ?? undefined;
 }
 
 function linkBlockedFor(folder: FolderSummary, view: InviteLinkView) {
   return view.state === "turningOff" || folder.invite?.code === view.offCode;
 }
 
-type MainButton = "ui-btn-primary" | "ui-btn-ghost";
-
 interface InviteButtonsOptions {
   myName: string;
   blocked: boolean;
-  mainButton: MainButton;
 }
 
 function inviteButtons(folder: FolderSummary, options: InviteButtonsOptions) {
-  const { myName, blocked, mainButton } = options;
+  const { myName, blocked } = options;
   function copyClick() {
     void copyMadeLink(folder, { myName, another: false });
   }
-  return html`<div class="flex flex-wrap gap-2">
-    ${
-      canShareInvite()
-        ? html`<button
-              class=${mainButton}
-              ?disabled=${blocked}
-              @click=${() => void shareInvite(folder, myName)}
-            >
-              ${t("invite.send_invite_link")}
-            </button>
-            <button class="ui-btn-ghost" ?disabled=${blocked} @click=${copyClick}>
-              ${t("invite.copy_link")}
-            </button>`
-        : html`<button class=${mainButton} ?disabled=${blocked} @click=${copyClick}>
-            ${t("invite.copy_invite_link")}
-          </button>`
-    }
-  </div>`;
+  function shareClick() {
+    void shareInvite(folder, myName);
+  }
+  if (!canShareInvite()) {
+    return html`<button class="ui-btn-primary w-full" ?disabled=${blocked} @click=${copyClick}>
+      ${t("invite.copy_invite_link")}
+    </button>`;
+  }
+  return html`<button class="ui-btn-primary w-full" ?disabled=${blocked} @click=${shareClick}>
+      ${t("invite.send_invite_link")}
+    </button>
+    <button class="ui-btn-ghost w-full" ?disabled=${blocked} @click=${copyClick}>
+      ${t("invite.copy_link")}
+    </button>`;
 }
 
-function invitePanelBody(
-  folder: FolderSummary,
-  myName: string,
-  view: InviteLinkView,
-  expiresAt: number | null,
-  qrShown: boolean,
-  onShowQr: () => void,
-  memberIdentities: string[],
-  friends: Record<string, string>,
-  busy: boolean,
-  takeBackError: string | null,
-  mainButton: MainButton,
-) {
-  // A friend who already holds an invite is listed under Invited, not offered again.
-  const taken = [...memberIdentities, ...(folder.invitedFriends ?? []).map((f) => f.identity)];
+/** Closes the invite sheet and opens Add a friend; focus comes back to the page's Invite button. */
+function addFriendInstead(folder: FolderSummary, options: AddFriendOptions) {
+  const opener = inviteButton();
+  people.closeInvite();
+  if (!opener) return;
+  openAddFriend(
+    opener,
+    { folderId: folder.id, albumName: folder.name },
+    options.friends,
+    options.taken,
+  );
+}
+
+interface AddFriendOptions {
+  friends: Record<string, string>;
+  /** In the album already, or invited. */
+  taken: string[];
+}
+
+function friendPart(folder: FolderSummary, options: AddFriendOptions) {
+  const { friends, taken } = options;
   const choices = friendChoices(
     Object.entries(friends).map(([identity, name]) => ({ identity, name })),
     taken,
   );
-  const waiting = waitingLine(folder.waitingFor);
-  const link =
-    expiresAt === null || isFromBeforeRemove(folder, expiresAt)
-      ? null
-      : inviteLinkFor(folder, myName, expiresAt);
+  if (choices.length === 0) return nothing;
+  function open() {
+    addFriendInstead(folder, options);
+  }
+  return html`<button class="ui-btn-ghost mt-4 w-full" @click=${open}>
+      ${t("invite.add_a_friend")}
+    </button>
+    <p class="mt-1 text-sm text-muted">${friendNamesLine(choices)}</p>
+    <h4 class="ui-label mt-4">${t("invite.or_send_a_link")}</h4>`;
+}
+
+const LINK_TIMES: ValidFor[] = ["10m", "1h", "1d", "7d"];
+
+/** How long the next link works. It says nothing about links already made, so it stands beside the button that makes one. */
+function linkTimePicker({ validFor }: InviteLinkView) {
+  function pick(event: Event) {
+    const select = event.currentTarget;
+    if (!(select instanceof HTMLSelectElement)) return;
+    const picked = LINK_TIMES.find((time) => time === select.value);
+    if (picked) inviteLink.chooseLinkTime(picked);
+  }
+  function choice(time: ValidFor) {
+    const isPicked = time === validFor;
+    const label = VALID_FOR_LABEL[time];
+    return html`<option value=${time} .selected=${live(isPicked)}>${label}</option>`;
+  }
+  const choices = LINK_TIMES.map(choice);
+  return html`<label class="flex items-center gap-2 text-sm text-fg">
+    ${t("invite.link_works_for")}
+    <select class="ui-input w-auto py-1" @change=${pick}>
+      ${choices}
+    </select>
+  </label>`;
+}
+
+interface QrPartOptions {
+  qrShown: boolean;
+}
+
+function qrPart(link: string | undefined, { qrShown }: QrPartOptions) {
+  if (link === undefined) return nothing;
+  if (qrShown) {
+    return html`<div class="mt-2">${qrCode(link)}</div>
+      <p class="text-center text-xs text-muted">${t("invite.they_scan_this_with_their")}</p>`;
+  }
+  return html`<button class="ui-btn-ghost w-full" @click=${people.showQr}>
+    ${t("invite.with_them_now_show_a")}
+  </button>`;
+}
+
+interface InvitePanelBodyOptions extends InvitePanelOptions {
+  view: InviteLinkView;
+}
+
+function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions) {
+  const { view, myName, qrShown, memberIdentities = [], friends = {} } = options;
+  // A friend who already holds an invite is listed on the page, not offered again.
+  const taken = [...memberIdentities, ...(folder.invitedFriends ?? []).map((f) => f.identity)];
   // Until the album shows its new code, a fresh link would carry the one just turned off.
   const linksOff = view.offFolderId === folder.id;
-  const linkBlocked = linkBlockedFor(folder, view);
+  const blocked = linkBlockedFor(folder, view);
   const now = Date.now();
-  const liveLinks = (folder.invite?.links ?? []).filter((l) => l.endsAt > now);
-  const hasSendable = liveLinks.some(isSendable);
+  const links = (folder.invite?.links ?? []).filter((l) => l.endsAt > now);
+  const hasSendable = links.some(isSendable);
+  function makeAnother() {
+    void copyMadeLink(folder, { myName, another: true });
+  }
+  function turnAllOff() {
+    void turnOff(folder);
+  }
+  const picker = linkTimePicker(view);
+  const pickerFirst = hasSendable ? nothing : html`<div class="mt-4">${picker}</div>`;
+  const newLink = hasSendable
+    ? html`<div
+        class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4"
+      >
+        ${picker}
+        <button class="ui-btn-ghost" ?disabled=${blocked} @click=${makeAnother}>
+          ${t("invite.make_a_new_link")}
+        </button>
+      </div>`
+    : nothing;
+  const offLine = linksOff
+    ? html`<p class="mt-2 text-sm text-fg" role="status">
+        ${t("invite.links_turned_off_links_you")}
+      </p>`
+    : nothing;
+  const allOff = linksOff
+    ? nothing
+    : html`<button
+        class="${QUIET_BUTTON} -mx-2 mt-2 block text-danger-fg"
+        ?disabled=${view.state === "turningOff"}
+        @click=${turnAllOff}
+      >
+        ${t("invite.turn_off_links_you_sent_2")}
+      </button>`;
+  const chatLine = blocked
+    ? nothing
+    : html`<p class="mt-2 text-sm text-muted">${t("invite.send_it_in_any_chat")}</p>`;
+  const link = shownLink(folder, { view, myName });
   return html`
-    <section class="ui-card p-5">
-      <h2 class="ui-label ui-focus mb-1" data-invite-heading tabindex="-1">
-        ${t("invite.invite_people")}
-      </h2>
-      ${
-        linksOff
-          ? html`<p class="mb-4 text-sm text-fg" role="status">
-              ${t("invite.links_turned_off_links_you")}
-            </p>`
-          : null
-      }
-      ${
-        choices.length === 0
-          ? null
-          : html`<button
-                class="ui-btn-ghost mb-1"
-                @click=${(e: Event) =>
-                  openAddFriend(
-                    e.currentTarget as HTMLElement,
-                    { folderId: folder.id, albumName: folder.name },
-                    friends,
-                    taken,
-                  )}
-              >
-                ${t("invite.add_a_friend")}
-              </button>
-              <p class="mb-4 text-sm text-muted">${friendNamesLine(choices)}</p>
-              <h3 class="ui-label mb-1">${t("invite.or_send_a_link")}</h3>`
-      }
-      ${waiting ? html`<p class="mb-4 text-sm text-muted" role="status">${waiting}</p>` : null}
-      <p class="mb-4 text-sm text-fg">
-        ${t("invite.send_the_link_to_people", { name: folder.name })}
-      </p>
-      ${linkList(folder, myName, view, liveLinks, now)}
-      <label class="mb-4 flex items-center gap-2 text-sm text-fg">
-        ${t("invite.link_works_for")}
-        <select
-          class="ui-input w-auto py-1"
-          @change=${(e: Event) =>
-            inviteLink.chooseLinkTime((e.currentTarget as HTMLSelectElement).value as ValidFor)}
-        >
-          ${(Object.keys(VALID_FOR_LABEL) as ValidFor[]).map(
-            (key) =>
-              html`<option value=${key} .selected=${live(view.validFor === key)}>
-                ${VALID_FOR_LABEL[key]}
-              </option>`,
-          )}
-        </select>
-      </label>
-      ${
-        hasSendable
-          ? html`<button
-              class="ui-btn-ghost"
-              ?disabled=${linkBlocked}
-              @click=${() => void copyMadeLink(folder, { myName, another: true })}
-            >
-              ${t("invite.make_a_new_link")}
-            </button>`
-          : inviteButtons(folder, { myName, blocked: linkBlocked, mainButton })
-      }
-      ${
-        linkBlocked
-          ? null
-          : html`<p class="mt-2 text-sm text-muted">
-              ${t("invite.send_it_in_any_chat")}
-            </p>`
-      }
-      ${
-        link === null
-          ? null
-          : qrShown
-            ? html`<div class="mt-4">${qrCode(link)}</div>
-                <p class="mt-2 text-center text-xs text-muted">
-                  ${t("invite.they_scan_this_with_their")}
-                </p>`
-            : html`<button
-                class="mt-3 text-sm text-muted underline underline-offset-2 hover:text-fg"
-                @click=${onShowQr}
-              >
-                ${t("invite.with_them_now_show_a")}
-              </button>`
-      }
-      ${invitedList(folder, memberIdentities, friends, busy, takeBackError)}
-      ${
-        linksOff
-          ? null
-          : html`<button
-              class="mt-3 block text-sm text-muted underline underline-offset-2 hover:text-fg"
-              ?disabled=${view.state === "turningOff"}
-              @click=${() => void turnOff(folder)}
-            >
-              ${t("invite.turn_off_links_you_sent_2")}
-            </button>`
-      }
-      <p class="mt-4 text-xs text-muted">${t("invite.both_of_you_need_justus")}</p>
-    </section>
+    <h3 class="text-base font-semibold text-fg">${t("invite.invite_people")}</h3>
+    ${offLine} ${friendPart(folder, { friends, taken })}
+    <p class="mt-2 text-sm text-muted">
+      ${t("invite.send_the_link_to_people", { name: folder.name })}
+    </p>
+    ${pickerFirst}
+    <div class="mt-4 flex flex-col gap-2">
+      ${inviteButtons(folder, { myName, blocked })} ${qrPart(link, { qrShown })}
+    </div>
+    ${chatLine} ${linkList(folder, { links, myName, view, now })} ${newLink} ${allOff}
+    <p class="mt-2 text-xs text-muted">${t("invite.both_of_you_need_justus")}</p>
+    <div class="mt-4 flex justify-end">
+      <button
+        class="ui-btn-ghost"
+        data-dismiss
+        autofocus
+        @click=${people.closeInvite}
+      >
+        ${t("invite.close")}
+      </button>
+    </div>
   `;
 }
 
