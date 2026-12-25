@@ -66,12 +66,61 @@ export function buildInviteLink(invite: JoinInvite & LinkHints): string {
   return `${INVITE_PAGE}#${params.toString()}`;
 }
 
+/** The packed page-link form, unpadded base64url. Layout: docs/site/public/join/join.js. */
+const PACKED_RUN = /^[A-Za-z0-9_-]+/;
+const PACKED_HEAD = 69;
+
+function base64UrlBytes(run: string): Uint8Array | undefined {
+  if (run.length % 4 === 1) return undefined;
+  const padded = run
+    .replace(/-/g, "+")
+    .replace(/_/g, "/")
+    .padEnd(Math.ceil(run.length / 4) * 4, "=");
+  try {
+    return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+  } catch {
+    return undefined;
+  }
+}
+
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function parsePacked(fragment: string): ParsedInvite {
+  const bytes = base64UrlBytes(PACKED_RUN.exec(fragment)?.[0] ?? "");
+  if (!bytes) return { kind: "garbled" };
+  const isWholeVersionOne = bytes.length >= PACKED_HEAD && bytes[0] === 1;
+  if (!isWholeVersionOne) return { kind: "garbled" };
+  const end = new DataView(bytes.buffer).getUint32(65);
+  const names = bytes.subarray(PACKED_HEAD);
+  const nul = names.indexOf(0);
+  // Bad UTF-8 decodes to U+FFFD rather than rejecting the invite.
+  const album = cleanPeerText(
+    new TextDecoder().decode(nul === -1 ? names : names.subarray(0, nul)),
+    MAX_LINK_NAME,
+  );
+  return {
+    kind: "invite",
+    invite: {
+      code: hex(bytes.subarray(1, 33)),
+      owner: hex(bytes.subarray(33, 65)),
+      ...(end === 0 ? {} : { expiresAt: end * 1000 }),
+      ...(album === "" ? {} : { linkAlbum: album }),
+    },
+  };
+}
+
 /** Finds an invite link anywhere in the text: the https page link or `justus://join?`. Old-style links are `old`; bare keys are garbled. */
 export function parseInviteLink(text: string): ParsedInvite {
-  const match = PAGE_LINK.exec(text) ?? LINK.exec(text);
+  const page = PAGE_LINK.exec(text);
+  const match = page ?? LINK.exec(text);
   if (!match) {
     return OLD_LINK.test(text) ? { kind: "old" } : { kind: "garbled" };
   }
+  // A page link without i= carries the packed form; the justus:// link never does.
+  const hasKeyParam = new URLSearchParams(match[1]).has("i");
+  if (page !== null && !hasKeyParam) return parsePacked(match[1]);
   const params = new URLSearchParams(match[1]);
   const code = params.get("i");
   const owner = params.get("o");

@@ -1,0 +1,28 @@
+@keyframes tab-leave {
+  to {
+    transform: translateX(var(--tab-slide));
+  }
+}
+
+@keyframes tab-enter {
+  from {
+    transform: translateX(calc(-1 * var(--tab-slide)));
+  }
+}
+
+html[data-vt-page="left"] {
+  --tab-slide: -100%;
+}
+
+html[data-vt-page="right"] {
+  --tab-slide: 100%;
+}
+
+html:is([data-vt-page="left"], [data-vt-page="right"])::view-transition-old(root),
+html:is([data-vt-page="left"], [data-vt-page="right"])::view-transition-new(root) {
+  animation: tab-leave var(--duration-normal) var(--easing-standard) both;
+}
+
+html:is([data-vt-page="left"], [data-vt-page="right"])::view-transition-new(root) {
+  animation-name: tab-enter;
+}

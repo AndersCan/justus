@@ -7,7 +7,6 @@ import { gateway } from "../gateway";
 import { inviteLink } from "../machines/sharing/invite-link";
 import {
   checkCodeLine,
-  friendNamesLine,
   inviteSection,
   invitePanel,
   joinSheet,
@@ -179,27 +178,6 @@ describe("invite card send hint", () => {
     const host = mount("creator");
     expect(host.textContent).not.toContain(LINE);
     expect(copyButton(host)!.disabled).toBe(true);
-  });
-});
-
-describe("friendNamesLine", () => {
-  const names = (...n: string[]) => friendNamesLine(n.map((name) => ({ identity: name, name })));
-  test.each([
-    [["Ben"], "From your friends: Ben. They get the invite in Justus, no link needed."],
-    [
-      ["Ben", "Kari"],
-      "From your friends: Ben or Kari. They get the invite in Justus, no link needed.",
-    ],
-    [
-      ["Ånna", "Kari", "ole"],
-      "From your friends: Ånna, Kari or ole. They get the invite in Justus, no link needed.",
-    ],
-    [
-      ["A", "B", "C", "D", "E"],
-      "From your friends: A, B, C or 2 more. They get the invite in Justus, no link needed.",
-    ],
-  ])("%j", (list, text) => {
-    expect(names(...list)).toBe(text);
   });
 });
 
@@ -378,8 +356,7 @@ describe("invited friends list", () => {
     const host = mountInvited("creator", [{ identity: "k", role: "reader" }], {
       friends: { k: "Kari" },
     });
-    expect(host.textContent).not.toContain("From your friends");
-    expect(host.textContent).not.toContain("Add a friend");
+    expect(host.textContent?.includes("Invite from friends list")).toBe(false);
     expect(host.textContent).toContain("Kari");
   });
 
@@ -469,10 +446,9 @@ describe("invited friends list", () => {
     expect(host.querySelector("[data-declined-friend]")).toBeNull();
   });
 
-  test("a declined friend is offered under Add a friend again", () => {
+  test("a declined friend is offered from the friends list again", () => {
     const host = mountDeclined(["k"], { friends: { k: "Kari" }, shown: true });
-    expect(host.textContent).toContain("From your friends: Kari.");
-    expect(host.textContent).toContain("Add a friend");
+    expect(host.textContent?.includes("Invite from friends list")).toBe(true);
   });
 
   test("Clear takes the friend off the declined list and leaves focus on the Invite button", () => {

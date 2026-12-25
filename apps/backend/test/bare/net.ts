@@ -26,6 +26,7 @@ import type { WiredNode, WiredWorld } from "../contracts/wired.contract.ts";
 import {
   albumKeyIn,
   eventually,
+  recordAnswers,
   type Net,
   type Peer,
   type PhotoChanged,
@@ -88,6 +89,7 @@ export async function bareNet(root: string): Promise<Net> {
       }),
       opts.legacy,
     );
+    const answers = recordAnswers(network, { drives, events });
     if (opts.isProtocol6) {
       const { start } = network;
       network.start = (...args: Parameters<typeof start>) => {
@@ -125,6 +127,8 @@ export async function bareNet(root: string): Promise<Net> {
       drives,
       changes,
       events,
+      answers,
+      loseConnections: (identity) => network.servingChanged(identity),
       async stop() {
         if (stopped) return;
         stopped = true;

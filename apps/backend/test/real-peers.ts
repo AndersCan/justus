@@ -20,6 +20,7 @@ import {
   albumKeyIn,
   albumKeysIn,
   eventually,
+  recordAnswers,
   type Net,
   type Peer,
   type PhotoChanged,
@@ -136,6 +137,7 @@ export async function realNet(): Promise<Net> {
       }),
       opts.legacy,
     );
+    const answers = recordAnswers(network, { drives, events });
     if (opts.isProtocol6) {
       const { start } = network;
       network.start = (...args: Parameters<typeof start>) => {
@@ -182,6 +184,8 @@ export async function realNet(): Promise<Net> {
       drives,
       changes,
       events,
+      answers,
+      loseConnections: (identity) => network.servingChanged(identity),
       albumKeyOf: (driveKey) => albumKeyOn({ storageDir: dir }, driveKey),
       async stop() {
         if (stopped) return;

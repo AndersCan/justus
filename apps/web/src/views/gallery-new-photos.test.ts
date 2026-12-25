@@ -201,7 +201,7 @@ describe("the album's new photos line after the visit", () => {
 describe("the album's new photos line counts this album only", () => {
   it("leaves out new photos of another album", async () => {
     await ready();
-    seen.albumsListed([{ albumId: "f2", photoIds: ["y"] }]);
+    seen.albumsListed([{ albumId: "f2", photoIds: ["y"] }], { settled: true });
     const elsewhere = { ...by("z", ada), folderId: "f2" };
     expect(await line([by("a", ada), by("e", ada), elsewhere])).toBe("New from Ada: 1 photo");
   });

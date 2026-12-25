@@ -185,10 +185,11 @@ test("the picture follows the finger with the next one beside it, and glides to 
   const { middle } = await frameOf(page);
   const y = middle - 40;
   const lift = await drag(page, { from: { x: 320, y }, to: { x: 120, y } });
-  expect(await pulledBy(page)).toBe(200);
+  // The first 10 px tell a drag from a tap, and the picture does not make up for them.
+  expect(await pulledBy(page)).toBe(190);
   const next = await page.locator('[data-slide="1"]').boundingBox();
   // The next one lies 16 px beside it, on the screen already.
-  expect(next?.x).toBe(390 + 16 - 200);
+  expect(next?.x).toBe(390 + 16 - 190);
   // Records where the next one is in every frame after the finger lets go.
   const glide = page.evaluate(async () => {
     const places: number[] = [];
@@ -261,7 +262,7 @@ test("a drag down takes the picture along and closes it", async ({ page }) => {
   await openIt(page);
   const lift = await drag(page, { from: { x: 60, y: 300 }, to: { x: 60, y: 560 } });
   const slide = await page.locator('[data-slide="0"]').boundingBox();
-  expect(slide?.y).toBe(260);
+  expect(slide?.y).toBe(250);
   await lift();
   await expect(page.locator("[data-lightbox]")).toHaveCount(0);
 });

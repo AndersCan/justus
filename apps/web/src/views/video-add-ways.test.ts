@@ -12,7 +12,7 @@ import { foldersActor } from "../machines/folders-machine";
 import { gallery } from "../machines/gallery-machine";
 import { open } from "../machines/router-machine";
 import { statusRegion } from "./announce";
-import { albumAddRow, galleryView } from "./gallery";
+import { albumAddButtons, albumAddRow, galleryView } from "./gallery";
 import { pickerInput } from "./photo-picker";
 import { toast } from "./toast";
 import { followVideoRows } from "./video-add-changes";
@@ -133,7 +133,11 @@ describe("in an album on a phone", () => {
   const beach: PickedMediaItem = { kind: "photo", path: "/beach.jpg", name: "beach.jpg" };
 
   function drawAlbum(album: object) {
-    render(html`${albumAddRow({ ...page, folders: [album] } as never, album as never)}`, host);
+    const shown = { ...page, folders: [album] } as never;
+    render(
+      html`${albumAddButtons(shown, album as never)}${albumAddRow(shown, album as never)}`,
+      host,
+    );
     return host.querySelector("wa-button");
   }
   async function pickOnPhone(items: PickedMediaItem[]) {

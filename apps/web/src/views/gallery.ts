@@ -465,22 +465,6 @@ function sortControl(sort: PhotoSort) {
   </div>`;
 }
 
-/** Whether this page can add here, so its add row is there to carry the sort. */
-function hasAddRow(page: PhotosPage, scope: PhotoScope): boolean {
-  if (scope.kind !== "album") return false;
-  const album = page.folders.find((folder) => folder.id === scope.id);
-  if (album === undefined || album.notice?.kind === "removed") return false;
-  return planAdd(album.id, page.folders, page.status).kind === "direct";
-}
-
-/** The sort at the end of the add row, once there is something to sort. */
-function sortBesideAdd(page: PhotosPage, scope: PhotoScope) {
-  return watch(galleryActor, (s) => {
-    const photos = photosInScope(shownPhotos(s.context), scope);
-    return photos.length === 0 ? nothing : sortControl(page.sort);
-  });
-}
-
 /** The first heading on the sort's line: as tall as the sort, and as wide as its words, so it drops below where they do not fit. */
 const BESIDE_SORT = "min-h-9 w-max max-w-full items-center";
 
@@ -489,24 +473,30 @@ interface PhotoTimelineOptions {
   density: Density;
   members?: readonly SyncMember[];
   scope: PhotoScope["kind"];
-  /** The sort floats at the right of the first heading. */
-  isBesideSort: boolean;
 }
+
+/** An album's sort is in its menu, so nothing shares the first heading's line. "Recently added" on top
+ * says what anyone sees, so only a screen reader still gets it there. Elsewhere the sort floats at its right. */
+function firstHeadingClass(scope: PhotoScope["kind"], label: string): string {
+  if (scope !== "album") return `${HEADING} ${BESIDE_SORT}`;
+  return label === "Recently added" ? "sr-only" : LATER_HEADING;
+}
+
+const HEADING = "mb-2 flex gap-2 text-sm font-semibold text-fg outline-none";
+const LATER_HEADING = `${HEADING} items-baseline`;
 
 /** The timeline, newest first: by date added ("Recently added", then months)
  * or by date taken (months). */
 function photoTimeline(photos: Photo[], options: PhotoTimelineOptions) {
-  const { sort, density, members, scope, isBesideSort } = options;
+  const { sort, density, members, scope } = options;
   const ordered = sortPhotos(photos, sort);
-  const headingClass = (index: number) =>
-    index === 0 && isBesideSort ? BESIDE_SORT : "items-baseline";
   return repeat(
     groupPhotos(ordered, sort),
     (group) => group.label,
     (group, index) => html`
       <div class="mt-6 first:mt-0">
         <h2
-          class="mb-2 flex gap-2 text-sm font-semibold text-fg outline-none ${headingClass(index)}"
+          class=${index === 0 ? firstHeadingClass(scope, group.label) : LATER_HEADING}
           data-motion-key=${"group:" + group.label}
           data-photo-group=${group.label}
           tabindex="-1"
@@ -542,8 +532,6 @@ interface ScopePhotosView {
   density: Density;
   empty: () => unknown;
   members?: readonly SyncMember[];
-  /** The add row above already shows the sort. */
-  sortShownAbove?: boolean;
 }
 
 /** A scope's photos, read straight from the actor so tiles and their
@@ -567,28 +555,15 @@ export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
 
 function sortedPhotos(photos: Photo[], view: ScopePhotosView) {
   const members = view.members !== undefined && showsAdderDots(photos) ? view.members : undefined;
-  const isBesideSort = view.sortShownAbove !== true;
   const { sort, density } = view;
   const scope = view.scope.kind;
-  const timeline = photoTimeline(photos, { sort, density, members, scope, isBesideSort });
-  if (!isBesideSort) return timeline;
+  const timeline = photoTimeline(photos, { sort, density, members, scope });
+  if (scope === "album") return timeline;
   // Floats, so it shares the first heading's line and takes its own only where the two do not fit.
   return html`<div class="flow-root">
     <div class="float-right">${sortControl(sort)}</div>
     <div>${timeline}</div>
   </div>`;
-}
-
-/** "Only you so far". For the Admin it opens People, where inviting is. */
-function onlyYouText(status: SyncStatus) {
-  const { folder } = status;
-  const text = t("gallery.only_you_so_far_invite");
-  if (folder.role !== "creator") return text;
-  return html`<a
-    class="ui-focus py-1 underline underline-offset-2 hover:text-fg"
-    href="/sharing/${encodeURIComponent(folder.id)}"
-    >${text}</a
-  >`;
 }
 
 interface PresenceLineOptions {
@@ -597,11 +572,11 @@ interface PresenceLineOptions {
   clock: PresenceClock;
 }
 
-/** Who this phone reaches now, for a screen reader; People shows it. Someone alone in the album reads that. */
+/** Who this phone reaches now, or that nobody else is in yet, for a screen reader; the faces on People show it. */
 export function presenceLine(status: SyncStatus, options: PresenceLineOptions) {
   const { connectingTo, clock } = options;
   if (status.members.length <= 1) {
-    return html`<p class="text-sm text-muted">${onlyYouText(status)}</p>`;
+    return html`<p class="sr-only">${t("gallery.only_you_so_far_invite")}</p>`;
   }
   // Members first, self at index 0 (always "connected" to itself).
   const others = status.members.slice(1);
@@ -736,8 +711,15 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
   return html`<div class="mt-2" role="status" data-ask-line>${line}</div>${button}`;
 }
 
-/** The album's add row: the picker and the camera.
- * Or, when this device can't add here, why not. */
+/** Add and, on a phone, the camera, on the line of the way back. Nothing where this device can't add. */
+export function albumAddButtons(page: PhotosPage, album: FolderSummary) {
+  if (album.notice?.kind === "removed") return nothing;
+  if (planAdd(album.id, page.folders, page.status).kind !== "direct") return nothing;
+  return html`${pickerInput(album.id)} ${cameraButton(page, album)}
+  ${addButton(page, () => void startAdd(album.id))}`;
+}
+
+/** What is being added to the album, or when this device can't add here, why not. */
 export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   // The status region is the same element in every state, so the removed line is announced as it arrives.
   const removed = album.notice?.kind === "removed";
@@ -768,14 +750,7 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
       })}
     </p>`;
   }
-  const row = html`<div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-    ${pickerInput(album.id)}
-    <div class="flex min-w-0 max-w-full gap-2">
-      ${cameraButton(page, album)} ${addButton(page, () => void startAdd(album.id))}
-    </div>
-    ${sortBesideAdd(page, { kind: "album", id: album.id })}
-  </div>`;
-  return html`${row}${addProgress({ batch: page.batch, albums: [album] })}`;
+  return addProgress({ batch: page.batch, albums: [album] });
 }
 
 /** Shown over the page while photos are dragged onto it. */
@@ -877,21 +852,21 @@ function photoTabs(active: PhotoTab) {
 interface PageHeaderOptions {
   /** The tabs, or in an album the way back. Without it the title shows. */
   line: TemplateResult | undefined;
-  /** What can be done with the album on screen; nothing elsewhere. */
-  menu: TemplateResult | typeof nothing;
+  /** What an open album has at the end of the line; its own title follows below. */
+  tools?: unknown;
 }
 
 /** One line with Refresh. What leads it stands in for the title, which only a screen reader still gets. */
 function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
-  const { line } = options;
+  const { line, tools } = options;
   const title = line ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
   // The album's own title follows close under its way back.
-  const space = options.menu === nothing ? "" : "-mb-3";
+  const space = tools === undefined ? "" : "-mb-3";
   return html`<div class="relative flex items-center justify-between gap-3 ${space}">
     <h1 class=${title}>${t("gallery.photos")}</h1>
     ${line}
-    <div class="flex shrink-0 items-center">
-      ${refreshButton({ disabled: page.fatal })} ${options.menu}
+    <div class="flex shrink-0 items-center gap-1">
+      ${refreshButton({ disabled: page.fatal })} ${tools}
     </div>
   </div>`;
 }
@@ -1204,6 +1179,12 @@ function loadErrorBanner(page: PhotosPage) {
   );
 }
 
+/** The photo on the album's card, so Back can bring it from its place here to there. */
+function coverKey(album: FolderSummary, photos: Photo[]): string {
+  const cover = albumCards([album], photos)[0]?.cover;
+  return cover ? photoKey(cover) : "";
+}
+
 function photosBody(page: PhotosPage, scope: PhotoScope) {
   const { state } = page;
   const album =
@@ -1221,18 +1202,18 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
           density: page.density,
           empty: () => scopeEmptyState(page, scope, album),
           members: dotMembers(scope, page.status),
-          sortShownAbove: hasAddRow(page, scope),
         });
   const line = scope.kind === "album" ? allAlbumsLink() : tabsOnceUseful(page, scope.kind);
   const status = page.status ?? undefined;
   const isReading = album !== null && status?.folder.id === album.id;
-  const menu = isReading ? albumMenu(status) : nothing;
-  const header = pageHeader(page, { line, menu });
+  const menu = isReading ? albumMenu(status, { sort: page.sort }) : nothing;
+  const tools = album === null ? undefined : html`${albumAddButtons(page, album)} ${menu}`;
+  const header = pageHeader(page, { line, tools });
   return html`
     <div
       class="space-y-5"
       ${photoAnchor(photoSettle(scope, page))}
-      data-vt=${scope.kind === "album" && album ? "album" : nothing}
+      data-album-page=${album === null ? nothing : coverKey(album, page.photos)}
       @dragenter=${drop.enter}
       @dragover=${drop.over}
       @dragleave=${drop.leave}
@@ -1282,6 +1263,7 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
           cover
             ? html`<img
                 class="h-full w-full object-cover transition duration-200 group-hover:brightness-90"
+                data-album-cover=${photoKey(cover)}
                 src="${cover.thumbUrl ?? cover.url}"
                 alt=""
                 referrerpolicy="no-referrer"
@@ -1344,7 +1326,7 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${dropOverlay(page, scope)} ${pageHeader(page, { line: tabsOnceUseful(page, "album"), menu: nothing })}
+      ${dropOverlay(page, scope)} ${pageHeader(page, { line: tabsOnceUseful(page, "album") })}
       ${waitingForAdmin()} ${pendingAsks()} ${options.notices}
       ${whoJoinedNotices(page.folders, !page.foldersSettled)}
       ${page.foldersError === null ? null : loadErrorBanner(page)}

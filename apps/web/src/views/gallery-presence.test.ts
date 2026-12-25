@@ -73,21 +73,9 @@ describe("presenceLine alone: Only you so far", () => {
     return host;
   }
 
-  test("a solo Admin's Only you so far links to People", () => {
-    const host = drawAlone(aloneIn("creator"));
-    const link = host.querySelector('a[href="/sharing/f1"]');
-    expect(link?.textContent?.trim()).toBe("Only you so far");
-  });
-
-  test("a solo member sees the same text with no link", () => {
-    const host = drawAlone(aloneIn("member"));
-    expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe("Only you so far");
-    expect(host.querySelector("a")).toBeNull();
-  });
-
-  test("a solo reader sees the same text with no link", () => {
-    const host = drawAlone(aloneIn("reader"));
-    expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe("Only you so far");
-    expect(host.querySelector("a")).toBeNull();
+  test.each(["creator", "member", "reader"])("a solo %s hears it, and it takes no room", (role) => {
+    const line = drawAlone(aloneIn(role)).querySelector("p");
+    expect(line?.textContent?.replace(/\s+/g, " ").trim()).toBe("Only you so far");
+    expect(line?.className).toBe("sr-only");
   });
 });

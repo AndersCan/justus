@@ -229,3 +229,27 @@ describe("album transition", () => {
     }
   });
 });
+
+test("Members opened from another tab slides in and starts at its top", () => {
+  open("/sharing");
+  const bar = document.createElement("nav");
+  bar.dataset.tabBar = "";
+  document.body.append(bar);
+  let slides = 0;
+  Object.assign(document, {
+    startViewTransition: (apply: () => void) => {
+      slides += 1;
+      apply();
+      return { ready: Promise.resolve(), finished: Promise.resolve(), skipTransition: () => {} };
+    },
+  });
+
+  window.scrollTo(0, 500);
+  open("/sharing/a1");
+  expect(slides).toBe(1);
+  expect(currentPage()?.route).toBe("album");
+  expect(window.scrollY).toBe(0);
+
+  Reflect.deleteProperty(document, "startViewTransition");
+  bar.remove();
+});

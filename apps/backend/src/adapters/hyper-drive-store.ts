@@ -1073,12 +1073,19 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
 
       /** Closing a Hyperdrive closes the store it was built on: give it a session of its own, never the root. */
       async function makeOwn(): Promise<Entry> {
-        const raw = placedCores.openDrive(namespace ? store : store.session(), {
+        const ownStore = namespace ? store : store.session();
+        const raw = placedCores.openDrive(ownStore, {
           key,
           isOwn: true,
           albumKey: options?.albumKey,
         });
-        await raw.ready();
+        const [readyErr] = await settled(raw.ready());
+        if (readyErr) {
+          // Hyperdrive's own close does nothing after a failed open: its index core stays locked, and the next open of this drive waits forever.
+          await raw.db.close().catch(() => {});
+          await ownStore.close().catch(() => {});
+          throw readyErr;
+        }
         await sweepOpenWrite(raw).then(
           (blocks) => compactor.cleared(blocks * BLOCK_BYTES),
           (e: unknown) => {

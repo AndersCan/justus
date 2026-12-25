@@ -13,17 +13,41 @@ afterEach(async () => {
   for (const net of nets.splice(0)) await net.destroy();
 });
 
-interface ReopensOptions {
+interface RemovedOptions {
+  /** The removed person's identity. */
   identity: string;
+  /** The keys of the album's drives. */
+  drives: readonly string[];
 }
 
-/** How many times this phone has stopped giving the drives to `options.identity` (a Remove does it). */
-function reopensFor(peer: Peer, options: ReopensOptions): number {
-  let count = 0;
-  for (const event of peer.events) {
-    if (event.event === "serving.changed" && event.fields.identity === options.identity) count += 1;
+/** Where in this phone's log the oldest connection to them that is still open begins. */
+function openSince(peer: Peer, options: RemovedOptions): number | undefined {
+  const opened = new Map<unknown, number>();
+  const theirs = new Set<unknown>();
+  for (const [index, { event, fields }] of peer.events.entries()) {
+    if (event === "conn.open") opened.set(fields.conn, index);
+    if (event === "conn.close") theirs.delete(fields.conn);
+    if (event === "identity.proven" && fields.identity === options.identity.slice(0, 8)) {
+      theirs.add(fields.conn);
+    }
   }
-  return count;
+  const starts = [...theirs].map((conn) => opened.get(conn) ?? 0);
+  return starts.length > 0 ? Math.min(...starts) : undefined;
+}
+
+/**
+ * What this phone does with the album's drives for someone it is connected to. "gives" lasts as long as a
+ * connection that ever got one is open. How often "serving.changed" was logged does not say this: a connection
+ * lost by itself around the Remove is refused when it comes back, and nothing is logged (#1694).
+ */
+function servingOf(peer: Peer, options: RemovedOptions): "gives" | "refuses" | "not asked" {
+  const since = openSince(peer, options);
+  if (since === undefined) return "not asked";
+  const answers = peer.answers.filter(({ identity, drive, at }) => {
+    return identity === options.identity && options.drives.includes(drive ?? "") && at > since;
+  });
+  if (answers.length === 0) return "not asked";
+  return answers.some(({ isServed }) => isServed) ? "gives" : "refuses";
 }
 
 /** Long enough for a photo to come from a phone next to it. */
@@ -121,37 +145,55 @@ async function tripAndSide() {
   };
 }
 
-it("after a Remove, the old keys open no photo the removed phone never opened", async () => {
-  const album = await tripAndSide();
-  const { ada, cy, ben, folderId, benKey, adasOnBen, adasOnCy, cysOnBen, one, two, cys } = album;
-  const benId = (ben.store.identity() ?? "").slice(0, 8);
-  const adaBefore = reopensFor(ada, { identity: benId });
-  const cyBefore = reopensFor(cy, { identity: benId });
+/** Removes Ben and asks for each photo with the keys he kept, also when a phone goes on giving him the album. */
+async function removeAndAsk(album: Awaited<ReturnType<typeof tripAndSide>>) {
+  const { ada, cy, ben, folderId, benKey, adasOnBen, cysOnBen, one, two, cys } = album;
+  const removed = { identity: ben.store.identity() ?? "", drives: [adasOnBen.key, cysOnBen.key] };
   await ok(ada.store.removeMember(folderId, benKey));
   // Ben's own photo leaves with him.
   for (const peer of [ada, cy]) await untilLists(peer, ["cy.jpg", "one.jpg", "two.jpg"]);
   await album.reachesBen(cy);
-  // Both phones must have stopped giving Ben the drives before he is asked; the lists alone do not say so.
-  function stoppedGiving(): string {
-    return [
-      reopensFor(ada, { identity: benId }) > adaBefore,
-      reopensFor(cy, { identity: benId }) > cyBefore,
-    ].join();
+  // The lists alone do not say that both phones stopped giving Ben the drives.
+  function serving() {
+    return { ada: servingOf(ada, removed), cy: servingOf(cy, removed) };
   }
-  await eventually(
-    () => Promise.resolve(stoppedGiving()),
-    (r) => r === "true,true",
-    "Ada and Cy to stop giving Ben the album",
-    60_000,
-  );
+  const end = Date.now() + 60_000;
+  while (Object.values(serving()).some((each) => each !== "refuses") && Date.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const phones = serving();
+  return {
+    phones,
+    neverOpened: [
+      await ask(adasOnBen, two.photo),
+      await ask(adasOnBen, two.thumb),
+      await ask(cysOnBen, cys.photo),
+      await ask(cysOnBen, cys.thumb),
+    ],
+    opened: [await ask(adasOnBen, one.photo), await ask(adasOnBen, one.thumb)],
+  };
+}
 
-  for (const path of [two.photo, two.thumb]) expect(await ask(adasOnBen, path)).toBe("timedOut");
-  for (const path of [cys.photo, cys.thumb]) expect(await ask(cysOnBen, path)).toBe("timedOut");
-  // What he opened before stays on his phone.
-  for (const path of [one.photo, one.thumb]) expect(await ask(adasOnBen, path)).toBe("here");
+/** Both phones refuse Ben, he gets nothing new, and what he opened before stays on his phone. */
+const REFUSED_BY_BOTH = {
+  phones: { ada: "refuses", cy: "refuses" },
+  neverOpened: ["timedOut", "timedOut", "timedOut", "timedOut"],
+  opened: ["here", "here"],
+};
+
+it("after a Remove, the old keys open no photo the removed phone never opened", async () => {
+  const album = await tripAndSide();
+  expect(await removeAndAsk(album)).toEqual(REFUSED_BY_BOTH);
   // Who stays still gets everything.
-  expect(await ask(adasOnCy, one.photo)).toBe("here");
-}, 120_000);
+  expect(await ask(album.adasOnCy, album.one.photo)).toBe("here");
+}, 150_000);
+
+it("a removed phone that lost its connections just before the Remove is refused when it is back", async () => {
+  const album = await tripAndSide();
+  const { ada, cy, ben } = album;
+  for (const peer of [ada, cy]) peer.loseConnections(ben.store.identity() ?? "");
+  expect(await removeAndAsk(album)).toEqual(REFUSED_BY_BOTH);
+}, 150_000);
 
 /** Ben is removed while Cy's phone is off. Cy's, back first, still gives him drives until it hears. */
 async function removedWhileCyIsOff() {

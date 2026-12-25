@@ -22,7 +22,7 @@ import {
   type InviteLinkView,
 } from "../machines/sharing/invite-link";
 import { VALID_FOR_LABEL, type ValidFor } from "../machines/sharing/invite-link-machine";
-import { friendChoices, type FriendChoice } from "../machines/sharing/add-friend-machine";
+import { friendChoices } from "../machines/sharing/add-friend-machine";
 import { confirmAction } from "./confirm";
 import { modalDialog } from "./modal-dialog";
 import { openAddFriend } from "./add-friend-sheet";
@@ -347,20 +347,6 @@ export function checkCodeLine(code: string | undefined, ownerName: string) {
     <p class="mt-1 break-words text-sm font-semibold text-fg">${code}</p>`;
 }
 
-/** "From your friends: A, B or C. They get the invite in Justus, no link needed." Up to three names, then "or N more". */
-export function friendNamesLine(choices: FriendChoice[]): string {
-  const names = choices.map((c) => c.name);
-  const shown =
-    names.length <= 3
-      ? names
-      : [...names.slice(0, 3), copy("invite.more", { count: names.length - 3 })];
-  const list =
-    shown.length === 1
-      ? shown[0]
-      : copy("invite.or", { others: shown.slice(0, -1).join(", "), last: shown[shown.length - 1] });
-  return copy("invite.from_your_friends_they_get", { list });
-}
-
 /** Shown to the Admin while friend invites wait for a friend to open Justus; null when none wait. */
 export function waitingLine(waitingFor: string[] | undefined): string | null {
   if (!waitingFor || waitingFor.length === 0) return null;
@@ -581,7 +567,7 @@ function inviteButtons(folder: FolderSummary, options: InviteButtonsOptions) {
     </button>`;
 }
 
-/** Closes the invite sheet and opens Add a friend; focus comes back to the page's Invite button. */
+/** Closes the invite sheet and opens the friend picker; focus comes back to the page's Invite button. */
 function addFriendInstead(folder: FolderSummary, options: AddFriendOptions) {
   const opener = inviteButton();
   people.closeInvite();
@@ -613,7 +599,6 @@ function friendPart(folder: FolderSummary, options: AddFriendOptions) {
   return html`<button class="ui-btn-ghost mt-4 w-full" @click=${open}>
       ${t("invite.add_a_friend")}
     </button>
-    <p class="mt-1 text-sm text-muted">${friendNamesLine(choices)}</p>
     <h4 class="ui-label mt-4">${t("invite.or_send_a_link")}</h4>`;
 }
 
@@ -642,16 +627,24 @@ function linkTimePicker({ validFor }: InviteLinkView) {
 }
 
 interface QrPartOptions {
+  folder: FolderSummary;
+  myName: string;
+  blocked: boolean;
   qrShown: boolean;
 }
 
-function qrPart(link: string | undefined, { qrShown }: QrPartOptions) {
-  if (link === undefined) return nothing;
-  if (qrShown) {
+/** The QR code once a link exists. Before that, the button makes one the same way Send does, then the code shows. */
+function qrPart(link: string | undefined, options: QrPartOptions) {
+  const { folder, myName, blocked, qrShown } = options;
+  if (qrShown && link !== undefined) {
     return html`<div class="mt-2">${qrCode(link)}</div>
       <p class="text-center text-xs text-muted">${t("invite.they_scan_this_with_their")}</p>`;
   }
-  return html`<button class="ui-btn-ghost w-full" @click=${people.showQr}>
+  function showQr() {
+    people.showQr();
+    if (link === undefined) void madeLink(folder, myName);
+  }
+  return html`<button class="ui-btn-ghost w-full" ?disabled=${blocked} @click=${showQr}>
     ${t("invite.with_them_now_show_a")}
   </button>`;
 }
@@ -702,7 +695,7 @@ function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions)
       </button>`;
   const chatLine = blocked
     ? nothing
-    : html`<p class="mt-2 text-sm text-muted">${t("invite.send_it_in_any_chat")}</p>`;
+    : html`<p class="text-sm text-muted">${t("invite.send_it_in_any_chat")}</p>`;
   const link = shownLink(folder, { view, myName });
   return html`
     <h3 class="text-base font-semibold text-fg">${t("invite.invite_people")}</h3>
@@ -712,9 +705,9 @@ function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions)
     </p>
     ${pickerFirst}
     <div class="mt-4 flex flex-col gap-2">
-      ${inviteButtons(folder, { myName, blocked })} ${qrPart(link, { qrShown })}
+      ${inviteButtons(folder, { myName, blocked })} ${chatLine} ${qrPart(link, { folder, myName, blocked, qrShown })}
     </div>
-    ${chatLine} ${linkList(folder, { links, myName, view, now })} ${newLink} ${allOff}
+    ${linkList(folder, { links, myName, view, now })} ${newLink} ${allOff}
     <p class="mt-2 text-xs text-muted">${t("invite.both_of_you_need_justus")}</p>
     <div class="mt-4 flex justify-end">
       <button

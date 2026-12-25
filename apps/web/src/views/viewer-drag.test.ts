@@ -105,13 +105,22 @@ describe("a drag to the side", () => {
   test("moves the picture with the finger, and the browser leaves the touch alone", () => {
     const { press, move, place } = phone();
     press(START);
-    const isPrevented = move({ x: 140, y: 405 });
+    const isPrevented = move({ x: 130, y: 405 });
     expect({ isPrevented, ...place() }).toEqual({
       isPrevented: true,
       x: "-60px",
       y: "0px",
       isDragged: true,
     });
+  });
+
+  test("starts from its place: the way that made it a drag is not made up for", () => {
+    const { press, move, place } = phone();
+    press(START);
+    move({ x: 189, y: 400, after: 16 });
+    const first = place().x;
+    move({ x: 180, y: 400, after: 16 });
+    expect([first, place().x]).toEqual(["-1px", "-10px"]);
   });
 
   test.each<[string, Point, string[]]>([
@@ -164,7 +173,7 @@ describe("a drag while the picture still glides", () => {
     move({ x: 188, y: 400, after: 16 });
     const first = place().x;
     move({ x: 80, y: 400, after: 16 });
-    expect([first, place().x]).toEqual(["88px", "-20px"]);
+    expect([first, place().x]).toEqual(["98px", "-10px"]);
   });
 
   test("goes on to the next one when flicked", () => {
@@ -190,7 +199,7 @@ describe("a drag down", () => {
   test("moves the picture down, and the page shows through more and more", () => {
     const { press, move, place } = phone();
     press(START);
-    move({ x: 210, y: 611 });
+    move({ x: 210, y: 621 });
     const viewer = document.querySelector<HTMLElement>("[data-lightbox]");
     expect({ ...place(), away: viewer?.style.getPropertyValue("--drag-away") }).toEqual({
       x: "0px",
@@ -290,7 +299,7 @@ describe("a drag whose element leaves the page", () => {
     const followed = place().x;
     lift({ x: 60, y: 400 });
     expect({ followed, done, place: place() }).toEqual({
-      followed: "-140px",
+      followed: "-130px",
       done: ["step 1"],
       place: AT_REST,
     });

@@ -235,3 +235,86 @@ describe("ownerShown", () => {
     expect(parseInviteLink(link ?? "")).toEqual({ kind: "invite", invite: { code: A, owner: B } });
   });
 });
+
+const PAGE = "https://anderscan.github.io/justus/join/#";
+const FIXED = `${PAGE}Aaqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqu7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7txP7MAR2FyZGVuAFRvbQ`;
+
+interface PackOptions {
+  end?: number;
+  version?: number;
+  /** Keeps only this many bytes, for a link cut short. */
+  cut?: number;
+}
+
+/** A packed link, built here because the app only reads this form. */
+function packLink(names: string | Uint8Array = "", options: PackOptions = {}): string {
+  const endBytes = Buffer.alloc(4);
+  endBytes.writeUInt32BE(options.end ?? 0);
+  const nameBytes = typeof names === "string" ? Buffer.from(names) : names;
+  const bytes = Buffer.concat([
+    Buffer.from([options.version ?? 1]),
+    Buffer.alloc(32, 0xaa),
+    Buffer.alloc(32, 0xbb),
+    endBytes,
+    nameBytes,
+  ]);
+  return PAGE + bytes.subarray(0, options.cut ?? bytes.length).toString("base64url");
+}
+
+describe("the packed invite link", () => {
+  test("reads the fixed link", () => {
+    expect(parseInviteLink(FIXED)).toEqual({
+      kind: "invite",
+      invite: { code: A, owner: B, expiresAt: 1_900_000_000_000, linkAlbum: "Garden" },
+    });
+  });
+
+  test("with end 0 has no expiry", () => {
+    expect(parseInviteLink(packLink("Garden\0Tom"))).toEqual({
+      kind: "invite",
+      invite: { code: A, owner: B, linkAlbum: "Garden" },
+    });
+  });
+
+  test("reads an album with non-ASCII and symbols", () => {
+    expect(parseInviteLink(packLink("Ünï & #1 🌴\0Åse"))).toEqual({
+      kind: "invite",
+      invite: { code: A, owner: B, linkAlbum: "Ünï & #1 🌴" },
+    });
+  });
+
+  test("with both names empty or missing has no album", () => {
+    const invite = { kind: "invite", invite: { code: A, owner: B } };
+    expect(parseInviteLink(packLink("\0"))).toEqual(invite);
+    expect(parseInviteLink(packLink(""))).toEqual(invite);
+  });
+
+  test("is found before a full stop, a bracket and more text", () => {
+    expect(parseInviteLink(`See ${FIXED}.) and more text`)).toEqual(parseInviteLink(FIXED));
+  });
+
+  test("cut inside the owner key is garbled", () => {
+    expect(parseInviteLink(packLink("Garden\0Tom", { cut: 60 }))).toEqual({ kind: "garbled" });
+  });
+
+  test("cut inside the names is still the same invite", () => {
+    expect(parseInviteLink(packLink("Garden\0Tom", { cut: 72 }))).toMatchObject({
+      kind: "invite",
+      invite: { code: A, owner: B },
+    });
+  });
+
+  test("version 2 and random words are garbled, without a throw", () => {
+    expect(parseInviteLink(packLink("Garden\0Tom", { version: 2 }))).toEqual({ kind: "garbled" });
+    expect(() => parseInviteLink(`${PAGE}hello-world`)).not.toThrow();
+    expect(parseInviteLink(`${PAGE}hello-world`)).toEqual({ kind: "garbled" });
+    expect(parseInviteLink("hello-world")).toEqual({ kind: "garbled" });
+  });
+
+  test("names that are not valid UTF-8 are still an invite", () => {
+    expect(parseInviteLink(packLink(Uint8Array.from([0xff, 0xfe, 0x00, 0x41])))).toMatchObject({
+      kind: "invite",
+      invite: { code: A, owner: B },
+    });
+  });
+});

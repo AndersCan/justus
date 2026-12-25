@@ -4,6 +4,7 @@
  * Portable: no vitest or `node:*` imports, so esbuild can bundle it for Bare. A
  * runtime supplies a {@link Net} and a {@link Check}.
  */
+import type { MayServe, PeerNetwork } from "../src/ports/peer-network.ts";
 import type { PhotoStore, PhotoStoreDeps } from "../src/photo-store.ts";
 import type { P2pEvent } from "../src/p2p-log.ts";
 import type { DriveStore } from "../src/ports/drive-store.ts";
@@ -11,6 +12,45 @@ import { PEER_PROTOCOL } from "../src/versions.ts";
 
 export type PhotoChanged = Parameters<PhotoStoreDeps["onChanged"]>[0];
 export type SyncStatus = Awaited<ReturnType<PhotoStore["status"]>>;
+
+/** What a phone answered when a connection asked for a drive's core. */
+export interface ServeAnswer {
+  /** Whose proven identity asked; undefined without a proof. */
+  identity: string | undefined;
+  drive: string | undefined;
+  isServed: boolean;
+  /** How many events the phone had logged by then: the answer's place among `Peer.events`. */
+  at: number;
+}
+
+interface RecordAnswersOptions {
+  drives: Pick<DriveStore, "driveOfCore">;
+  /** The phone's log, for each answer's place in it. */
+  events: readonly P2pEvent[];
+}
+
+/** Keeps every answer the phone behind `network` gives on who gets which drive. Call before its store starts. */
+export function recordAnswers(
+  network: Pick<PeerNetwork, "start">,
+  options: RecordAnswersOptions,
+): ServeAnswer[] {
+  const { drives, events } = options;
+  const answers: ServeAnswer[] = [];
+  const { start } = network;
+  function recorded(rule: MayServe): MayServe {
+    return (ask) => {
+      const isServed = rule(ask);
+      const drive = drives.driveOfCore(ask.discoveryKey);
+      answers.push({ identity: ask.identity, drive, isServed, at: events.length });
+      return isServed;
+    };
+  }
+  network.start = (...args: Parameters<typeof start>) => {
+    const [identity, onEvent, protocol, rule] = args;
+    start(identity, onEvent, protocol, rule && recorded(rule));
+  };
+  return answers;
+}
 
 export type Peer = {
   name: string;
@@ -21,6 +61,10 @@ export type Peer = {
   changes: PhotoChanged[];
   /** Every structured p2p event this device logged (`src/p2p-log.ts`). */
   events: P2pEvent[];
+  /** Every answer this phone gave on who gets which drive. */
+  answers: ServeAnswer[];
+  /** Closes the connections to this identity as a lost network does: nothing is logged about serving. */
+  loseConnections(identity: string): void;
   /** Closes the store, keeping its storage (a device going offline). */
   stop(): Promise<void>;
   /** The album key this phone saved for a drive (read from its saved state), undefined for a plain album. */

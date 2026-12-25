@@ -1,0 +1,22 @@
+import type { AppPage } from "../machines/router-machine";
+
+/** The bottom tabs, left to right. */
+export type NavRoute = "gallery" | "sharing" | "settings";
+
+export const NAV_ORDER: readonly NavRoute[] = ["gallery", "sharing", "settings"];
+
+/** Sub-pages that light up their section's nav item. */
+const NAV_SECTION: Partial<Record<AppPage["route"], NavRoute>> = {
+  mine: "gallery",
+  photoAlbums: "gallery",
+  photoAlbum: "gallery",
+  sharingJoin: "sharing",
+  album: "gallery",
+  help: "settings",
+  welcome: "gallery",
+};
+
+/** The tab a page belongs to: the item it lights up in the bottom bar. */
+export function sectionOf(page: AppPage | undefined): string | undefined {
+  return page ? (NAV_SECTION[page.route] ?? page.route) : undefined;
+}

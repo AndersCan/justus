@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { dragKind, goesOn, pullBehind, resisted, speedOf } from "./swipe";
+import { dragKind, glideEasing, goesOn, pullBehind, resisted, speedOf } from "./swipe";
 
 describe("what a drag does", () => {
   test.each([
@@ -66,5 +66,22 @@ describe("letting go", () => {
     ["no travel springs back", { travel: 0, speed: 1 }, false],
   ])("%s", (_name, release, isOn) => {
     expect(goesOn({ ...release, limit: 130 })).toBe(isOn);
+  });
+});
+
+describe("the glide after letting go", () => {
+  test.each([
+    ["starts at the finger's speed", { distance: 300, speed: 2, duration: 300 }, 2],
+    ["starts faster for a harder flick", { distance: 100, speed: 2, duration: 300 }, 6],
+    ["does not crawl after a slow finger", { distance: 300, speed: 0.1, duration: 300 }, 1.5],
+    ["nor after one that moved back", { distance: 300, speed: -2, duration: 300 }, 1.5],
+    ["has a curve with nowhere to go", { distance: 0, speed: 2, duration: 300 }, 1.5],
+    ["has a curve without motion", { distance: 300, speed: 2, duration: 0 }, 1.5],
+  ])("%s", (_name, glide, slope) => {
+    const [leave, rise, land, end] = glideEasing(glide)
+      .match(/[\d.]+/g)!
+      .map(Number);
+    expect(rise / leave).toBeCloseTo(slope, 1);
+    expect(Math.max(leave, rise, land, end)).toBeLessThanOrEqual(1);
   });
 });

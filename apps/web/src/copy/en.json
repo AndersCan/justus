@@ -944,6 +944,20 @@
     "who": "The album's Admin",
     "screen": ""
   },
+  "add_friend_sheet.add_nobody_yet_as_viewers": {
+    "text": "Add, can only look",
+    "status": "approved",
+    "where": "Album › People › Add a friend, before anyone is ticked",
+    "who": "The album's Admin",
+    "screen": ""
+  },
+  "add_friend_sheet.add_nobody_yet_as_collaborators": {
+    "text": "Add, can add photos and videos",
+    "status": "approved",
+    "where": "Album › People › Add a friend, before anyone is ticked",
+    "who": "The album's Admin",
+    "screen": ""
+  },
   "add_friend_sheet.asked_to_join_as_viewers": {
     "text": "Asked {names} to join. They can only look.",
     "status": "approved",
@@ -3612,7 +3626,7 @@
     "screen": ""
   },
   "intro_cards.share_an_album_with_a": {
-    "text": "Send an invite link or show a QR code. Nobody sees a photo until you accept them.",
+    "text": "Send an invite link. Nobody sees a photo until you accept them. Photos only arrive when you both have Justus open.",
     "status": "approved",
     "where": "Welcome › Intro cards › text",
     "who": "New people, once, at first launch",
@@ -3686,27 +3700,6 @@
     "status": "approved",
     "where": "Invite & join › text",
     "who": "People joining by a link",
-    "screen": ""
-  },
-  "invite.more": {
-    "text": "{count} more",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.or": {
-    "text": "{others} or {last}",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.from_your_friends_they_get": {
-    "text": "From your friends: {list}. They get the invite in Justus, no link needed.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
   "invite.waiting_for_friends": {
@@ -3808,7 +3801,7 @@
     "screen": ""
   },
   "invite.add_a_friend": {
-    "text": "Add a friend",
+    "text": "Invite from friends list",
     "status": "approved",
     "where": "Invite & join › button",
     "who": "Admins sending invites; people joining by a link",

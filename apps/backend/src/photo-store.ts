@@ -12426,8 +12426,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     async cancelAsk(code) {
       await readyPromise;
+      // An accepted ask with `replaces` is a move the phone already follows: dropping it would lose the album's move.
       const found = state.asks.find(
-        (a) => a.code === code && (a.status === "waiting" || a.status === "linkOff"),
+        (a) =>
+          a.code === code &&
+          (a.status === "waiting" ||
+            a.status === "linkOff" ||
+            (a.status === "accepted" && a.replaces === undefined)),
       );
       if (!found) return err(PhotoError.NOT_FOUND, `No open request for ${code}`);
       if (found.status === "linkOff") {
@@ -12437,11 +12442,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         deps.onChanged({ cause: "ask", code });
         return ok({ ok: true });
       }
-      state.asks = state.asks.filter((a) => a !== found);
-      saveState();
-      leaveTopic(hex(inviteTopic(code, crypto)));
-      await pruneJoinRequests();
-      deps.onChanged({ cause: "ask", code });
+      // A join in flight would add the album after the cancel: it is refused until the join ends.
+      if (completing.has(code)) {
+        return err(PhotoError.NOT_FOUND, `Request ${code} is still being joined`);
+      }
+      await dropEndedAsk(found);
       return ok({ ok: true });
     },
 

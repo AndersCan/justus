@@ -30,6 +30,8 @@ import { albumGridView, emptyState, galleryView } from "./views/gallery";
 import { lightboxView } from "./views/lightbox";
 import { albumView } from "./views/album";
 import "./views/album-transition.css";
+import "./views/page-transition.css";
+import "./views/tab-slide.css";
 import "./views/lightbox.css";
 import "./views/ask-toast";
 import { sharingView, waitingForYou } from "./views/sharing";
@@ -45,6 +47,7 @@ import { listenForSharedPhotos } from "./views/shared-in";
 import { startWebLogCapture } from "./log-capture";
 import { wordmark } from "./views/wordmark";
 import { statusRegion } from "./views/announce";
+import { NAV_ORDER, type NavRoute, sectionOf } from "./views/nav-section";
 import { pullSpinner, startPullToRefresh } from "./views/pull-to-refresh";
 import { startPresenceAnnouncements } from "./views/presence-changes";
 import { isAppStart } from "./utils/app-start";
@@ -137,19 +140,6 @@ document.head.appendChild(motionStyle);
 
 const renderRoot = document.getElementById("render-root");
 
-type NavRoute = "gallery" | "sharing" | "settings";
-
-/** Sub-pages that light up their section's nav item. */
-const NAV_SECTION: Partial<Record<AppPage["route"], NavRoute>> = {
-  mine: "gallery",
-  photoAlbums: "gallery",
-  photoAlbum: "gallery",
-  sharingJoin: "sharing",
-  album: "gallery",
-  help: "settings",
-  welcome: "gallery",
-};
-
 const icon = (paths: string) =>
   html`<svg
     width="22"
@@ -166,34 +156,30 @@ const icon = (paths: string) =>
   </svg>`;
 
 /** `opens` is the page a tap leads to, `route` the section it lights up for. */
-const NAV: {
-  route: NavRoute;
-  opens: "photoAlbums" | "sharing" | "settings";
-  label: string;
-  paths: string;
-}[] = [
-  {
-    route: "gallery",
+const NAV_ITEMS: Record<
+  NavRoute,
+  { opens: "photoAlbums" | "sharing" | "settings"; label: string; paths: string }
+> = {
+  gallery: {
     opens: "photoAlbums",
     label: copy("app.photos"),
     paths:
       '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="m21 15-5-5L5 21"/>',
   },
-  {
-    route: "sharing",
+  sharing: {
     opens: "sharing",
     label: copy("app.sharing"),
     paths:
       '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.4c1.8.8 3 2.7 3 5.6"/>',
   },
-  {
-    route: "settings",
+  settings: {
     opens: "settings",
     label: copy("app.settings"),
     paths:
       '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   },
-];
+};
+const NAV = NAV_ORDER.map((route) => ({ route, ...NAV_ITEMS[route] }));
 
 function navLink(
   page: AppPage | undefined,
@@ -201,7 +187,7 @@ function navLink(
   layout: "rail" | "tab",
   waiting: number,
 ) {
-  const section = page ? (NAV_SECTION[page.route] ?? page.route) : undefined;
+  const section = sectionOf(page);
   const active = section === item.route;
   const badge = item.route === "sharing" && waiting > 0 ? waiting : 0;
   const base =
@@ -263,6 +249,7 @@ function mainContent() {
 
 const sideRail = (page: AppPage | undefined) => html`<aside
   class="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface px-3 py-5 md:flex"
+  data-side-rail
 >
   <span class="px-3 pb-5">${wordmark("h-8 w-auto")}</span>
   <nav class="flex flex-col gap-1" aria-label=${copy("app.main")}>${navLinks(page, "rail")}</nav>
@@ -270,6 +257,7 @@ const sideRail = (page: AppPage | undefined) => html`<aside
 
 const bottomTabs = (page: AppPage | undefined) => html`<nav
   class="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+  data-tab-bar
   aria-label=${copy("app.main")}
 >
   ${navLinks(page, "tab")}
