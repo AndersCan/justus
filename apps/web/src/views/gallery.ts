@@ -113,7 +113,7 @@ async function newAlbum() {
 /** The way out of an album, at the top where the tabs are on the other pages. */
 export function allAlbumsLink() {
   return html`<a
-    class="ui-focus inline-flex min-h-11 items-center text-sm text-muted hover:text-fg"
+    class="ui-focus -mb-4 inline-flex min-h-11 items-center text-sm text-muted hover:text-fg"
     href="/albums"
     @click=${(e: MouseEvent) => {
       if (!ownLink(e)) return;
