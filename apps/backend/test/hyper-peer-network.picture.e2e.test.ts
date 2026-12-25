@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
 import { openPicture } from "../src/adapters/peer-picture.ts";
+import type { IdentityProof } from "../src/ports/drive-store.ts";
 import type { PeerEvent } from "../src/ports/peer-network.ts";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -18,7 +19,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Bytes that start with the JPEG magic FF D8 FF. */
 function jpeg(fill: number): Uint8Array {
-  return Uint8Array.from([0xff, 0xd8, 0xff, ...new Array(40).fill(fill)]);
+  return Uint8Array.from([0xff, 0xd8, 0xff, ...Array.from({ length: 40 }, () => fill)]);
 }
 
 type Network = ReturnType<typeof createHyperPeerNetwork>;
@@ -64,7 +65,7 @@ async function phone(
   });
   cleanups.push(() => net.close());
   const result: Phone = { net, drives, events: [], provenAt: new Map() };
-  net.start(ownIdentity, (event) => {
+  net.start(ownIdentity, (event: PeerEvent) => {
     result.events.push(event);
     if (event.type !== "proven") return;
     result.provenAt.set(event.conn, Date.now());
@@ -104,11 +105,11 @@ it("hands each picture on once its sender is proven, even when the two proofs fi
   const left = await phone(bootstrap, {
     picture: jpeg(1),
     identity: (drives) => ({
-      signAsIdentity: async (message) => {
+      signAsIdentity: async (message: Uint8Array) => {
         await sleep(800);
         return drives.signAsIdentity(message);
       },
-      verifyIdentity: (proof) => drives.verifyIdentity(proof),
+      verifyIdentity: (proof: IdentityProof) => drives.verifyIdentity(proof),
       holdAsks: (conn) => drives.holdAsks(conn),
     }),
   });
@@ -136,7 +137,7 @@ it("a peer whose proof is refused never has its picture handed on, and gets none
   // Stayed refuses left's proof with a plain false, so left is never proven on stayed's side.
   const stayed = await phone(bootstrap, {
     identity: (drives) => ({
-      signAsIdentity: (message) => drives.signAsIdentity(message),
+      signAsIdentity: (message: Uint8Array) => drives.signAsIdentity(message),
       verifyIdentity: () => false,
       holdAsks: (conn) => drives.holdAsks(conn),
     }),
@@ -147,7 +148,10 @@ it("a peer whose proof is refused never has its picture handed on, and gets none
     timeout: 15_000,
     interval: 50,
   });
-  await vi.waitFor(() => expect(stayed.net.connectionCount()).toBe(0), { timeout: 15_000, interval: 50 });
+  await vi.waitFor(() => expect(stayed.net.connectionCount()).toBe(0), {
+    timeout: 15_000,
+    interval: 50,
+  });
 
   expect(stayed.net.sendPicture(connOf(stayed), jpeg(2))).toBe(false);
   await sleep(1_000);
@@ -163,7 +167,7 @@ it("a peer whose proof never comes back never has its picture handed on, and get
     picture: jpeg(1),
     identity: (drives) => ({
       signAsIdentity: () => new Promise<never>(() => {}),
-      verifyIdentity: (proof) => drives.verifyIdentity(proof),
+      verifyIdentity: (proof: IdentityProof) => drives.verifyIdentity(proof),
       holdAsks: (conn) => drives.holdAsks(conn),
     }),
   });
@@ -192,7 +196,8 @@ it("sendPicture on a closed connection returns false", async () => {
 
   stayed.net.drop(conn);
   await vi.waitFor(
-    () => expect(stayed.events.some((e) => e.type === "disconnected" && e.conn === conn)).toBe(true),
+    () =>
+      expect(stayed.events.some((e) => e.type === "disconnected" && e.conn === conn)).toBe(true),
     { timeout: 10_000, interval: 50 },
   );
   expect(stayed.net.sendPicture(conn, jpeg(2))).toBe(false);

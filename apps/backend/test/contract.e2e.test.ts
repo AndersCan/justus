@@ -88,10 +88,15 @@ describe("backend -> web contract, from real backend output", () => {
         // The plugin already asserts (checkContract): surface its message.
         expect(err?.message ?? null, name).toBeNull();
         expect(checkPhotoResult(name, result), name).toBeNull();
-          // The staged route is named by a digest of the picked file's temp path: fixed here, so the fixture is stable.
+        // The staged route is named by a digest of the picked file's temp path: fixed here, so the fixture is stable.
         const stable =
           name === "photos.readStaged"
-            ? { picture: (result as { picture: string }).picture.replace(/[0-9a-f]{32}\.jpg$/, "0".repeat(32) + ".jpg") }
+            ? {
+                picture: (result as { picture: string }).picture.replace(
+                  /[0-9a-f]{32}\.jpg$/,
+                  "0".repeat(32) + ".jpg",
+                ),
+              }
             : result;
         (captured[name] ??= []).push(stable);
         return result as any;

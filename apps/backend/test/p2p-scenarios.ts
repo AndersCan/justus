@@ -43,6 +43,7 @@ export type Net = {
       offerReachMs?: number;
       enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
+      pictures?: boolean;
     },
   ): Promise<Peer>;
   destroy(): Promise<void>;
