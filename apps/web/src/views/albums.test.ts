@@ -272,7 +272,10 @@ describe("pending asks", () => {
   test("a waiting ask with only the link's album name shows that name", async () => {
     const host = document.createElement("div");
     render(sharingView(), host);
-    await load(["a"], [{ ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: "Lisbon trip" }]);
+    await load(
+      ["a"],
+      [{ ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: "Lisbon trip" } as never],
+    );
     const row = host.querySelector("button[aria-label*='Lisbon trip']");
     expect(row?.getAttribute("aria-label")).toBe(
       "Waiting for the person who invited you to accept: Lisbon trip",
@@ -283,7 +286,7 @@ describe("pending asks", () => {
   test("a waiting ask with both names shows the Admin's", async () => {
     const host = document.createElement("div");
     render(sharingView(), host);
-    await load(["a"], [{ ...ask("waiting"), linkAlbum: "Lisbon trip" }]);
+    await load(["a"], [{ ...ask("waiting"), linkAlbum: "Lisbon trip" } as never]);
     expect(host.querySelector("button[aria-label$=': Summer trip']")).not.toBeNull();
     expect(host.textContent).not.toContain("Lisbon trip");
   });

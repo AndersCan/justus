@@ -208,7 +208,9 @@ describe("renderJoinSheet", () => {
       expect(div.querySelector("h3")?.textContent).toBe(
         copy("invite.waiting_to_join", { album: invite.album }),
       );
-      expect(div.querySelector("[data-link-named-other]")?.textContent).toContain("Grandma's photos");
+      expect(div.querySelector("[data-link-named-other]")?.textContent).toContain(
+        "Grandma's photos",
+      );
     });
 
     test("without a mismatch the buttons are as before, with Close focused", () => {
@@ -321,7 +323,10 @@ describe("renderJoinSheet when the owner's name is not known", () => {
     const div = document.createElement("div");
     const unnamedInvite = { ...invite, album: "", ownerName: "" };
     render(
-      renderJoinSheet({ state: "waitingForAdminToAccept", invite: unnamedInvite, error: "" }, actions),
+      renderJoinSheet(
+        { state: "waitingForAdminToAccept", invite: unnamedInvite, error: "" },
+        actions,
+      ),
       div,
     );
     expect(div.querySelector("h3")?.textContent).toBe(

@@ -522,7 +522,9 @@ describe("declined twice", () => {
   });
 
   test("a stored ask marked declinedEarlier reads twice when its No arrives with no sheet open", async () => {
-    const s = await waitingSetup({ asked: () => ({ ...linked("waiting"), declinedEarlier: true }) });
+    const s = await waitingSetup({
+      asked: () => ({ ...linked("waiting"), declinedEarlier: true }),
+    });
     await s.send("closeWaiting");
     await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
     expect(s.actor.state.name).toBe("declinedTwiceByAdmin");
@@ -2119,14 +2121,18 @@ describe("names come only from the Admin's phone", () => {
   test("a request closed and reopened from a row with no Admin name keeps the link's album name", async () => {
     const s = await waitingSetup();
     await s.send("closeWaiting");
-    await s.send("reopenRequest", { ask: { ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: HINTS.album } });
+    await s.send("reopenRequest", {
+      ask: { ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: HINTS.album },
+    });
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
     expect(payload(s)).toEqual(UNNAMED);
   });
 
   test("after a restart, a waiting row with no Admin name reopens with the link's album name", async () => {
     const s = setup();
-    await s.send("reopenRequest", { ask: { ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: HINTS.album } });
+    await s.send("reopenRequest", {
+      ask: { ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: HINTS.album },
+    });
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
     expect(payload(s)).toEqual(UNNAMED);
   });
