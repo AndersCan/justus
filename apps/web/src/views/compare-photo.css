@@ -1,0 +1,23 @@
+/* Both versions fill the same box, so they line up although one has fewer pixels. */
+[data-compare-stage] {
+  position: relative;
+  height: 58vh;
+  touch-action: pan-x pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+[data-compare-stage] img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-touch-callout: none;
+}
+
+/* Hidden by opacity, never taken off the page: a picture decoded again would make the flip blink. */
+[data-compare-stage] img[data-hidden] {
+  opacity: 0;
+}

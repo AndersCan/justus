@@ -64,6 +64,7 @@ export const KID_MODE_EVENTS = {
   "photos.setName": "refused",
   "photos.setPicture": "refused",
   "photos.readStaged": "refused",
+  "photos.discardStaged": "refused",
   "photos.makeMember": "refused",
   "photos.makeViewer": "refused",
   "photos.removeMember": "refused",

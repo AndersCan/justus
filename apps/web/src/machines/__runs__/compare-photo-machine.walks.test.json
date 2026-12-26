@@ -1,0 +1,80 @@
+{
+  "comparePhoto": [
+    {
+      "name": "a photo is picked, held to see the original, then the page is left",
+      "end": "noPhotoPicked",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PICK_STARTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_LOADED",
+          "payload": {
+            "photo": {
+              "original": {
+                "url": "data:original",
+                "bytes": 4000000,
+                "hasHdr": true,
+                "kind": "HEIC"
+              },
+              "small": {
+                "url": "data:copy",
+                "bytes": 800000,
+                "hasHdr": false,
+                "kind": "JPEG"
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "VERSION_SHOWN",
+          "payload": {
+            "isOriginal": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "VERSION_SHOWN",
+          "payload": {
+            "isOriginal": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PAGE_LEFT",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "the photo cannot be opened, and the next try closes the picker",
+      "end": "noPhotoPicked",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PICK_STARTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "LOAD_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PICK_STARTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "NOTHING_PICKED",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

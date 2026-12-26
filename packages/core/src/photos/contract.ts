@@ -417,6 +417,7 @@ export const photoResultSchemas = {
   "photos.pictures": s.object({ own: s.optional(s.string), people: s.array(profilePictureSchema) }),
   "photos.setPicture": s.object({}),
   "photos.readStaged": s.object({ picture: s.string }),
+  "photos.discardStaged": s.object({}),
   "photos.requests": s.object({
     requests: s.array(joinRequestSchema),
     declined: s.array(declinedAskSchema),

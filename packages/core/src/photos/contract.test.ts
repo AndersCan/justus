@@ -353,6 +353,10 @@ describe("profile picture calls", () => {
       "photos.readStaged contract violation: result.picture: missing required field",
     );
   });
+
+  it("accepts an empty discardStaged result", () => {
+    expect(checkPhotoResult("photos.discardStaged", {})).toBeNull();
+  });
 });
 
 describe("deleted push", () => {

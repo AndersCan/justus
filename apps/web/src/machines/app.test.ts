@@ -60,7 +60,7 @@ test("fuzzing finds exactly the fifteen wires between the app's machines", async
     "sync → reach",
     "sync → requests",
   ]);
-  expect(machine?.regions).toHaveLength(29);
+  expect(machine?.regions).toHaveLength(30);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
