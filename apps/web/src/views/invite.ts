@@ -1,11 +1,12 @@
 import { html, nothing } from "lit-html";
+import { keyed } from "lit-html/directives/keyed.js";
 import { live } from "lit-html/directives/live.js";
 import { ref } from "lit-html/directives/ref.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import type { FolderSummary, InvitedFriend, InviteLinkSummary, SyncStatus } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { join, joinActor, joinViewOf } from "../machines/sharing/join-request";
-import { people, type peopleViewModel } from "../machines/people-machine";
+import { people, peopleActor, type peopleViewModel } from "../machines/people-machine";
 import { friendlyError } from "../utils/friendly-error";
 import { isStoreApp } from "../utils/is-store-app";
 import { foldersActor } from "../machines/folders-machine";
@@ -136,6 +137,24 @@ export async function shareInvite(folder: FolderSummary, myName: string) {
   if (made) await sendInviteMessage(folder, made.link);
 }
 
+interface CopyResult {
+  isCopied: boolean;
+  /** The end time of the link; names the link. */
+  endsAt: number;
+}
+
+/** Says how a copy ended. A refused one shows the link as text in the invite sheet; trying again would be refused again. */
+function tellCopyResult({ isCopied, endsAt }: CopyResult) {
+  if (isCopied) {
+    people.linkCopied();
+    toast(copy("invite.invite_link_copied"));
+    return;
+  }
+  people.linkNotCopied(endsAt);
+  const { inviteShown } = peopleActor.snapshot().context;
+  if (!inviteShown) toast(copy("invite.couldn_t_copy_the_invite_2"));
+}
+
 /** Shares the invite message, or copies the link where there is no menu or it failed. */
 async function sendInviteMessage(folder: FolderSummary, link: string) {
   const text = copy("invite.ask_to_join_my_justus", { name: folder.name, link });
@@ -177,9 +196,9 @@ async function copyMadeLink(folder: FolderSummary, options: CopyMadeLinkOptions)
   try {
     // The write starts inside the tap, before the end time is saved.
     const pending = madeLink(folder, options.myName, options.another);
-    const ok = await copyWhenReady(pending.then((made) => made?.link ?? null));
-    if (!(await pending)) return;
-    toast(ok ? copy("invite.invite_link_copied") : copy("invite.couldn_t_copy_the_invite_2"));
+    const isCopied = await copyWhenReady(pending.then((made) => made?.link ?? null));
+    const made = await pending;
+    if (made) tellCopyResult({ isCopied, endsAt: made.expiresAt });
   } finally {
     copyWaiting = false;
   }
@@ -194,11 +213,7 @@ async function shareRowLink(folder: FolderSummary, myName: string, endsAt: numbe
 /** A row's own link: no save, the end time is already kept. */
 async function copyRowLink(folder: FolderSummary, myName: string, endsAt: number) {
   const link = inviteLinkFor(folder, myName, endsAt);
-  toast(
-    link !== null && (await copyText(link))
-      ? copy("invite.invite_link_copied")
-      : copy("invite.couldn_t_copy_the_invite_2"),
-  );
+  if (link !== null) tellCopyResult({ isCopied: await copyText(link), endsAt });
 }
 
 async function endRow(folder: FolderSummary, endsAt: number) {
@@ -460,6 +475,7 @@ interface InviteSectionOptions {
   admin: string;
   shown: boolean;
   qrShown: boolean;
+  uncopiedEndsAt?: number;
   memberIdentities: string[];
   friends: Record<string, string>;
   busy: boolean;
@@ -468,8 +484,8 @@ interface InviteSectionOptions {
 
 /** Who is invited but not in yet, and the invite sheet. */
 export function inviteSection(folder: FolderSummary, options: InviteSectionOptions) {
-  const { myName, admin, shown, qrShown, memberIdentities, friends, busy, takeBackError } = options;
-  if (folder.role !== "creator" || !folder.invite) return askAdminCard(folder, { admin });
+  const { shown, memberIdentities, friends, busy, takeBackError } = options;
+  if (folder.role !== "creator" || !folder.invite) return askAdminCard(folder, options);
   const waiting = waitingLine(folder.waitingFor);
   const waitingText = waiting
     ? html`<p class="text-sm text-muted" role="status">${waiting}</p>`
@@ -486,7 +502,7 @@ export function inviteSection(folder: FolderSummary, options: InviteSectionOptio
         ${ref(inviteModal)}
       >
         <div class="justus-sheet ui-sheet">
-          ${invitePanel(folder, { myName, admin, qrShown, memberIdentities, friends })}
+          ${invitePanel(folder, options)}
         </div>
       </dialog>`
     : nothing;
@@ -510,12 +526,14 @@ interface InvitePanelOptions {
   myName: string;
   admin: string;
   qrShown: boolean;
+  /** The end time of the link the phone refused to copy. */
+  uncopiedEndsAt?: number;
   memberIdentities?: string[];
   friends?: Record<string, string>;
 }
 
 /** The invite sheet's content: one tap sends the link (share sheet, or copy where there is none). The link
- * itself is never drawn; the QR, for someone standing next to you, only after a tap and only once a link is made.
+ * itself is drawn only after the phone refused to copy it; the QR, for someone standing next to you, only after a tap and only once a link is made.
  * Only the Admin has a link; members are told who to ask. */
 export function invitePanel(folder: FolderSummary, options: InvitePanelOptions) {
   if (folder.role !== "creator" || !folder.invite) return askAdminCard(folder, options);
@@ -537,6 +555,33 @@ function shownLink(folder: FolderSummary, options: ShownLinkOptions) {
   const endsAt = listed ?? (isMadeHere ? view.expiresAt : undefined);
   if (endsAt === undefined || isFromBeforeRemove(folder, endsAt)) return undefined;
   return inviteLinkFor(folder, myName, endsAt) ?? undefined;
+}
+
+interface UncopiedLinkOptions extends ShownLinkOptions {
+  uncopiedEndsAt: number | undefined;
+}
+
+/** Called before the line is on the page. */
+function bringIntoView(line: Element | undefined) {
+  if (line) requestAnimationFrame(() => line.scrollIntoView({ block: "nearest" }));
+}
+
+/** The link the phone refused to copy, as text one long press selects whole; nothing once that link no longer works. */
+function uncopiedLink(folder: FolderSummary, options: UncopiedLinkOptions) {
+  const { view, myName, uncopiedEndsAt } = options;
+  if (uncopiedEndsAt === undefined || uncopiedEndsAt <= Date.now()) return nothing;
+  const isListed = (folder.invite?.links ?? []).some(({ endsAt }) => endsAt === uncopiedEndsAt);
+  const isMadeHere = view.folderId === folder.id && view.code === (folder.invite?.code ?? "");
+  if (!isListed && !(isMadeHere && view.expiresAt === uncopiedEndsAt)) return nothing;
+  const link = inviteLinkFor(folder, myName, uncopiedEndsAt);
+  // Another link's refusal is a new line: it comes into view and is announced again.
+  return keyed(
+    uncopiedEndsAt,
+    html`<div class="rounded-xl border border-line p-3" data-uncopied-link ${ref(bringIntoView)}>
+      <p class="text-sm text-danger-fg" role="alert">${t("logs.couldn_t_copy_select_and")}</p>
+      <p class="mt-2 select-all break-all text-sm text-fg">${link}</p>
+    </div>`,
+  );
 }
 
 function linkBlockedFor(folder: FolderSummary, view: InviteLinkView) {
@@ -696,7 +741,7 @@ interface InvitePanelBodyOptions extends InvitePanelOptions {
 }
 
 function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions) {
-  const { view, myName, qrShown, memberIdentities = [], friends = {} } = options;
+  const { view, myName, qrShown, uncopiedEndsAt, memberIdentities = [], friends = {} } = options;
   // A friend who already holds an invite is listed on the page, not offered again.
   const taken = [...memberIdentities, ...(folder.invitedFriends ?? []).map((f) => f.identity)];
   // Until the album shows its new code, a fresh link would carry the one just turned off.
@@ -724,9 +769,11 @@ function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions)
       >
         ${t("invite.turn_off_links_you_sent_2")}
       </button>`;
+  // Under the buttons: the link itself when the phone refused to copy it, then where to send it.
   const chatLine = blocked
     ? nothing
-    : html`<p class="text-sm text-muted">${t("invite.send_it_in_any_chat")}</p>`;
+    : html`${uncopiedLink(folder, { view, myName, uncopiedEndsAt })}
+        <p class="text-sm text-muted">${t("invite.send_it_in_any_chat")}</p>`;
   const link = shownLink(folder, { view, myName });
   return html`
     <h3 class="text-base font-semibold text-fg">${t("invite.invite_people")}</h3>

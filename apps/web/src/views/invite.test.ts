@@ -282,7 +282,13 @@ describe("invited friends list", () => {
   }));
   vi.mock("../machines/people-machine", async (orig) => ({
     ...(await orig<object>()),
-    people: { takeBackInvite: takeBack, openInvite, closeInvite, showQr: vi.fn() },
+    people: {
+      takeBackInvite: takeBack,
+      openInvite,
+      closeInvite,
+      showQr: vi.fn(),
+      linkCopied: vi.fn(),
+    },
   }));
 
   const mountInvited = (

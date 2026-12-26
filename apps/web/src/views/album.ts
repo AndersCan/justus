@@ -951,6 +951,7 @@ function albumBody(
           admin: adminName(status),
           shown: vm.inviteShown,
           qrShown: vm.qrShown,
+          uncopiedEndsAt: vm.uncopiedEndsAt,
           memberIdentities: status.members.flatMap((m) => (m.identity ? [m.identity] : [])),
           friends,
           busy: vm.busy,

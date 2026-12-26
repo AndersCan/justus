@@ -117,6 +117,10 @@ const showQr = event("SHOW_QR")();
 const openInvite = event("OPEN_INVITE")();
 /** The Admin closes the sheet with the invite links. */
 const closeInvite = event("CLOSE_INVITE")();
+/** The phone refused to copy an invite link; `endsAt` names the link. */
+const linkNotCopied = event("LINK_NOT_COPIED")<{ endsAt: number }>();
+/** An invite link was copied. */
+const linkCopied = event("LINK_COPIED")();
 
 /** The sheet was just opened, so the latest join requests are worth fetching. */
 const sheetOpened = event("SHEET_OPENED")();
@@ -141,6 +145,8 @@ type PeopleContext = {
   error: string | null;
   qrShown: boolean;
   inviteShown: boolean;
+  /** The end time of the link the invite sheet shows as text, because the phone refused to copy it. */
+  uncopiedEndsAt?: number;
 };
 const nameOf = stateNameOf(PEOPLE_STATES);
 
@@ -198,6 +204,7 @@ export function peopleViewModel(
     busy: peopleBusy(s),
     qrShown: s.context.qrShown,
     inviteShown: s.context.inviteShown,
+    uncopiedEndsAt: s.context.uncopiedEndsAt,
     error:
       fatalErrorOf(s)?.message ?? (state === "couldNotTakeBackInvite" ? null : s.context.error),
     takeBackError: state === "couldNotTakeBackInvite" ? s.context.error : null,
@@ -227,6 +234,8 @@ export const peopleMachine = machine("people", {
         showQr,
         openInvite,
         closeInvite,
+        linkNotCopied,
+        linkCopied,
         putAskAway,
       ],
       internal: [
@@ -267,6 +276,21 @@ export const peopleMachine = machine("people", {
       initial: peopleSheetClosed,
       context: { pending: null, error: null, qrShown: false, inviteShown: false } as PeopleContext,
       setup: (m) => {
+        m.any()
+          /** The invite sheet shows the link as text until it is copied or the sheet opens again. */
+          .on(linkNotCopied, {
+            handler: (e, { context }) => {
+              context.set({ ...context.get(), uncopiedEndsAt: e.payload.endsAt });
+              return {};
+            },
+          })
+          /** The link is copied, so the text is not needed any more. */
+          .on(linkCopied, {
+            handler: (_e, { context }) => {
+              context.set({ ...context.get(), uncopiedEndsAt: undefined });
+              return {};
+            },
+          });
         m.state(peopleSheetClosed)
           /** Opening the sheet clears any old error and asks for the latest join requests. */
           .on(openSheet, {
@@ -463,7 +487,11 @@ export const peopleMachine = machine("people", {
             /** The Admin opens the invite links; a change that is still saving goes on. */
             .on(openInvite, {
               handler: (_e, opts) => {
-                opts.context.set({ ...opts.context.get(), inviteShown: true });
+                opts.context.set({
+                  ...opts.context.get(),
+                  inviteShown: true,
+                  uncopiedEndsAt: undefined,
+                });
                 return {};
               },
             })
@@ -709,6 +737,8 @@ export const people = {
   showQr: () => peopleActor.send(showQr.create()),
   openInvite: () => peopleActor.send(openInvite.create()),
   closeInvite: () => peopleActor.send(closeInvite.create()),
+  linkNotCopied: (endsAt: number) => peopleActor.send(linkNotCopied.create({ endsAt })),
+  linkCopied: () => peopleActor.send(linkCopied.create()),
   takeBackInvite: (folderId: string, identity: string, name: string) =>
     peopleActor.send(takeBackInvite.create({ folderId, identity, name })),
   remove: (folderId: string, memberKey: string) =>

@@ -55,6 +55,20 @@ describe("people machine", () => {
     expect(peopleActor.snapshot().context).toMatchObject({ inviteShown: false, qrShown: false });
   });
 
+  test("a link that was not copied is kept until one is copied or the invite sheet opens again", () => {
+    const uncopied = () => peopleActor.snapshot().context.uncopiedEndsAt;
+    people.open();
+    people.openInvite();
+    people.linkNotCopied(1000);
+    expect(uncopied()).toBe(1000);
+    people.linkCopied();
+    expect(uncopied()).toBeUndefined();
+    people.linkNotCopied(2000);
+    people.closeInvite();
+    people.openInvite();
+    expect(uncopied()).toBeUndefined();
+  });
+
   test("leaving the page closes the invite sheet, so it is not open on the next visit", () => {
     people.open();
     people.openInvite();
