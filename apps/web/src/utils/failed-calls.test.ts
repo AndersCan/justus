@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { CoreError } from "@ekrooh/bare/core";
+import { CoreError, type Either } from "@ekrooh/bare/core";
 import { createFailedCalls, invokeRecorded } from "./failed-calls";
 
 function clock(start = 1000) {
@@ -43,7 +43,7 @@ test("re-recording a message refreshes it so it is not the next to go", () => {
 test("a failed tuple is recorded and returned unchanged", async () => {
   const failed = createFailedCalls(clock().now);
   const error = new CoreError("NOPE", "no such photo");
-  const result = [error, null] as const;
+  const result: Either<CoreError, null> = [error, null];
   const out = await invokeRecorded({
     failed,
     envelope: { pluginId: "justus.photos", event: "get" },
@@ -55,7 +55,7 @@ test("a failed tuple is recorded and returned unchanged", async () => {
 
 test("a success is not recorded", async () => {
   const failed = createFailedCalls(clock().now);
-  const result = [undefined, 42] as const;
+  const result: Either<CoreError, number> = [null, 42];
   const out = await invokeRecorded({
     failed,
     envelope: { pluginId: "p", event: "e" },

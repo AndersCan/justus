@@ -16,7 +16,7 @@ it("the details are closed and show the report in a selectable block", () => {
   render(errorDetails("HTTP 409", options), host);
   expect({
     open: host.querySelector("details")?.open,
-    summary: host.querySelector("summary")?.textContent,
+    summary: host.querySelector("summary")?.textContent?.trim(),
     report: host.querySelector("pre")?.textContent,
   }).toEqual({
     open: false,

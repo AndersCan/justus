@@ -114,7 +114,7 @@ test("with both lists failed, one banner shows the photos' reason and Retry read
   await vi.waitFor(() => {
     for (const host of hosts) {
       expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
-      expect(host.querySelector('[role="alert"]')!.getAttribute("title")).toBe("disk full");
+      expect(host.querySelector('[role="alert"] pre')!.textContent).toContain("Error: disk full");
     }
   });
   const reads = hoisted.gateway.folders.mock.calls.length;

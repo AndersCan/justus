@@ -272,7 +272,7 @@ describe("decidingToAsk", () => {
   ])("a send that %s goes back to decidingToAsk with an error", async (_n, port) => {
     const s = await waitingSetup({ port });
     expect(s.actor.state.name).toBe("decidingToAsk");
-    expect(error(s)).toBe(SEND_FAILED);
+    expect(s.actor.snapshot().context).toMatchObject({ error: SEND_FAILED, detail: "x" });
     expect(payload(s)).toEqual(UNNAMED);
   });
 
