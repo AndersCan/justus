@@ -241,6 +241,8 @@ export type AskSummary = {
   albumName: string;
   /** From the Admin's phone; "" until it answered. Never from the link. */
   ownerName: string;
+  /** The album's name as the link gave it, unproven; shown only until the Admin's phone sends its own. Kept on this phone only. */
+  linkAlbum?: string;
   /** When this device asked (ms epoch). */
   askedAt: number;
   /** "linkOff": the Admin's phone said this link no longer works. */
