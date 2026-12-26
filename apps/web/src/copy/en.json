@@ -686,7 +686,7 @@
     "screen": ""
   },
   "people.someone_not_in_your_friends": {
-    "text": "Someone not in your friends typed a friend's name. Ask which six words their phone shows. Decline if they differ.",
+    "text": "Someone not in your friends typed a friend's name. Call your friend and ask for their ID. Decline if it differs.",
     "status": "approved",
     "where": "Album › Join requests › text",
     "who": "Album members",
@@ -1540,14 +1540,14 @@
     "screen": ""
   },
   "album.check_code": {
-    "text": "Six words on the phone that asked",
+    "text": "ID of the phone that asked",
     "status": "approved",
     "where": "Album › Join requests › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.ask_for_the_words": {
-    "text": "Unsure this is {name}? Ask them for the six words.",
+    "text": "Unsure this is {name}? Call them and ask for their ID.",
     "status": "approved",
     "where": "Album › Join requests › text",
     "who": "Admins answering requests",
@@ -2604,7 +2604,7 @@
     "screen": ""
   },
   "friend_sheet.same_words_on_name": {
-    "text": "Ask {name} to tap your name and read out “Your public words”. Not the same as above? Then it isn't {name}.",
+    "text": "Ask {name} to open Settings and read out “Your ID”. Not the same? Then it isn't {name}.",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
@@ -2618,28 +2618,21 @@
     "screen": ""
   },
   "friend_sheet.same_words_on_their_phone": {
-    "text": "Ask them to tap your name and read out “Your public words”. Not the same as above? Then it isn't who you think.",
+    "text": "Ask them to open Settings and read out “Your ID”. Not the same? Then it isn't who you think.",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
     "screen": ""
   },
   "friend_sheet.words_of": {
-    "text": "{name}'s public words",
+    "text": "{name}'s ID",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
     "screen": ""
   },
   "friend_sheet.their_words": {
-    "text": "Their public words",
-    "status": "approved",
-    "where": "Friends › sheet › text",
-    "who": "People checking a friend is really them",
-    "screen": ""
-  },
-  "friend_sheet.your_words": {
-    "text": "Your public words",
+    "text": "Their ID",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
@@ -3346,7 +3339,7 @@
     "screen": ""
   },
   "help.to_check_open_the_album": {
-    "text": "To check, open the album and tap People. A green dot by a name means they're connected now. An empty ring means they're not.",
+    "text": "To check, open the album and tap People. A green dot means they're connected, an empty ring that they're not.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3605,14 +3598,14 @@
     "screen": ""
   },
   "intro_cards.your_six_words": {
-    "text": "You can pick any name you want. The only thing that identifies you is six randomly chosen words.",
+    "text": "You can pick any name you want. The only thing that identifies you is your ID: six randomly chosen words.",
     "status": "approved",
     "where": "Welcome › Intro cards › text",
     "who": "New people, once, at first launch",
     "screen": ""
   },
   "intro_cards.what_words_are_for": {
-    "text": "Friends use them to check it's you.",
+    "text": "Friends use it to check it's you.",
     "status": "approved",
     "where": "Welcome › Intro cards › text",
     "who": "New people, once, at first launch",
@@ -3689,7 +3682,7 @@
     "screen": ""
   },
   "invite.may_ask_you_for_these": {
-    "text": "If {owner} asks, read out these six words so they know it's you:",
+    "text": "If {owner} asks, read out your ID so they know it's you:",
     "status": "approved",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -4918,6 +4911,20 @@
     "status": "approved",
     "where": "Settings › heading",
     "who": "Everyone who opens Settings",
+    "screen": "settings"
+  },
+  "settings.your_id": {
+    "text": "Your ID",
+    "status": "approved",
+    "where": "Settings › Profile › text",
+    "who": "Everyone, in Settings; the label also on the intro",
+    "screen": "settings"
+  },
+  "settings.your_id_is_for": {
+    "text": "Anyone can use any name. People use your ID to check it's really you.",
+    "status": "approved",
+    "where": "Settings › Profile › text",
+    "who": "Everyone, in Settings; the label also on the intro",
     "screen": "settings"
   },
   "settings.your_name_is_shown_to": {

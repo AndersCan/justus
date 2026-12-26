@@ -71,6 +71,25 @@ function pictureRow(name: string) {
   );
 }
 
+/** Reads this phone's ID once; without an answer the Profile card stays without it until Settings opens again. */
+export async function refreshOwnId(load = gateway.friends.ownWords) {
+  if (friendsActor.snapshot().context.ownId !== undefined) return;
+  const [, result] = await load();
+  if (result?.words) friends.ownIdRead(result.words);
+}
+
+function ownIdBlock() {
+  return watch(friendsActor, ({ context: { ownId } }) =>
+    ownId === undefined
+      ? nothing
+      : html`<div class="mt-5 border-t border-line pt-4" data-own-id>
+          <h3 class="ui-label mb-1">${t("settings.your_id")}</h3>
+          <p class="select-text break-words text-lg font-semibold text-fg" data-own-words>${ownId}</p>
+          <p class="mt-1 text-sm text-fg">${t("settings.your_id_is_for")}</p>
+        </div>`,
+  );
+}
+
 function profileSection(view: FoldersViewModel) {
   const saving = view.state === "savingName";
   /** Until the stored name loads the field stays off: a typed name must not be replaced by it. */
@@ -102,6 +121,7 @@ function profileSection(view: FoldersViewModel) {
           ${saving ? copy("settings.saving") : copy("settings.save")}
         </button>
       </form>
+      ${ownIdBlock()}
     </section>
   `;
 }
@@ -323,6 +343,7 @@ export function settingsView() {
     if (isKidModeOn(kid)) {
       return html`<div class="max-w-2xl space-y-5">${heading()} ${kidModeSwitch}</div>`;
     }
+    void refreshOwnId();
     return watch(foldersActor, (fs) =>
       watch(syncActor, (ss) =>
         bindingsBody({

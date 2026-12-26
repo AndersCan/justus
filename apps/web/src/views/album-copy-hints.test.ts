@@ -94,7 +94,7 @@ describe("album join request copy hints", () => {
     const host = await show([ask("a", "maple river stone")]);
     const row = host.querySelector<HTMLElement>('li[data-motion-key^="request:"]');
     const hint = row?.querySelector('[data-copy-id="album.ask_for_the_words"]');
-    expect(hint?.textContent).toBe("Unsure this is Ben? Ask them for the six words.");
+    expect(hint?.textContent).toBe("Unsure this is Ben? Call them and ask for their ID.");
   });
 
   test("a name clash shows the friends warning and no ask for the words", async () => {

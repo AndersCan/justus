@@ -617,8 +617,8 @@ describe("album join requests", () => {
       { ...ask("b", true, "lamp ocean tiger"), requesterName: "Ben" },
     ]);
     const rows = [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"]')];
-    expect(flat(rows[0]!)).toContain("Six words on the phone that asked maple river stone");
-    expect(flat(rows[1]!)).toContain("Six words on the phone that asked lamp ocean tiger");
+    expect(flat(rows[0]!)).toContain("ID of the phone that asked maple river stone");
+    expect(flat(rows[1]!)).toContain("ID of the phone that asked lamp ocean tiger");
     expect(flat(rows[0]!)).toContain(copy("album.ask_for_the_words", { name: "Ben" }));
     expect(flat(rows[1]!)).toContain(copy("album.ask_for_the_words", { name: "Ben" }));
     expect(rows[0]!.querySelector(".text-lg")?.textContent?.trim()).toBe("maple river stone");
@@ -653,8 +653,8 @@ describe("album join requests", () => {
     expect(text).toContain("Dad");
     expect(text).toContain("· Friend");
     expect(text).toContain("Ben");
-    expect(text).toContain("Six words on the phone that asked maple river stone");
-    expect(text).not.toContain("· Six words on the phone that asked");
+    expect(text).toContain("ID of the phone that asked maple river stone");
+    expect(text).not.toContain("· ID of the phone that asked");
     expect(text).not.toContain("Then it's");
     expect(text).not.toContain("wants to join");
     render(requestIdentity(row, html`wants to join Trip`), host);
@@ -760,11 +760,9 @@ describe("album join requests", () => {
     ]);
     await vi.waitFor(() => expect(host.textContent).toContain("Not your friend Dad"));
     const rows = [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"]')];
-    const rowB = rows.find((r) =>
-      flat(r).includes("Six words on the phone that asked lamp ocean tiger"),
-    )!;
+    const rowB = rows.find((r) => flat(r).includes("ID of the phone that asked lamp ocean tiger"))!;
     const rowA = rows.find((r) =>
-      flat(r).includes("Six words on the phone that asked maple river stone"),
+      flat(r).includes("ID of the phone that asked maple river stone"),
     )!;
     expect(rowB.textContent).toContain("Not your friend Dad");
     expect(rowA.textContent).not.toContain("Not your friend");
@@ -783,7 +781,7 @@ describe("album join requests", () => {
 
   test("without codes there is no six words text", async () => {
     const host = await show([ask("nils", true)]);
-    expect(host.textContent).not.toContain("Six words");
+    expect(host.textContent).not.toContain("ID of the phone");
     expect(host.textContent).not.toContain("same words");
     expect(host.textContent).not.toContain("Not sure who it is?");
   });
@@ -1460,8 +1458,8 @@ describe("album join requests", () => {
     expect(flat(dialog)).toContain("nils");
     expect(flat(dialog)).toContain("ola");
     expect(flat(dialog)).toContain("Asked");
-    expect(flat(dialog)).toContain("Six words on the phone that asked maple river stone");
-    expect(flat(dialog)).toContain("Six words on the phone that asked lamp ocean tiger");
+    expect(flat(dialog)).toContain("ID of the phone that asked maple river stone");
+    expect(flat(dialog)).toContain("ID of the phone that asked lamp ocean tiger");
     expect(flat(dialog)).not.toContain("Then it's");
     expect([...dialog.querySelectorAll(".text-lg")].map((x) => x.textContent?.trim())).toEqual([
       "maple river stone",

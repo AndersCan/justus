@@ -106,7 +106,7 @@ describe("the card about having no account", () => {
 
   test("shows the phone's six words and what they are for", () => {
     expect(boxLines("a b c d e f")).toEqual([
-      copy("friend_sheet.your_words"),
+      copy("settings.your_id"),
       "a b c d e f",
       copy("intro_cards.what_words_are_for"),
     ]);

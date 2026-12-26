@@ -20,6 +20,7 @@ vi.mock("../gateway", () => {
         },
       },
     ]),
+    ownWords: vi.fn(async () => [null, { words: "maple river stone goat unit zoo" }]),
     add: vi.fn(),
     remove: vi.fn(),
   };
@@ -40,6 +41,21 @@ test("Settings page: tapping a friend opens the sheet with the words", async () 
       "early steel produce clap ocean lamp",
     ),
   );
+});
+
+test("Settings: the Profile card shows this phone's ID and what it is for", async () => {
+  const { settingsView } = await import("./settings");
+  const { copy } = await import("../copy/copy");
+  const host = document.createElement("div");
+  document.body.append(host);
+  render(settingsView(), host);
+  await vi.waitFor(() => expect(host.querySelector("[data-own-id]")).not.toBeNull());
+  const lines = [...(host.querySelector("[data-own-id]")?.children ?? [])];
+  expect(lines.map((line) => line.textContent?.trim())).toEqual([
+    copy("settings.your_id"),
+    "maple river stone goat unit zoo",
+    copy("settings.your_id_is_for"),
+  ]);
 });
 
 test("Settings: the Help row links to the help page and shows a chevron", async () => {

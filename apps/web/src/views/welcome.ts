@@ -174,7 +174,7 @@ let touchStartX = 0;
 function ownWordsBox(words: string) {
   return html`<div data-words-box>
     <div class="mt-4 rounded-xl border border-line p-4">
-      <p class="text-sm text-fg">${t("friend_sheet.your_words")}</p>
+      <p class="text-sm text-fg">${t("settings.your_id")}</p>
       <p class="mt-1 break-words text-lg font-semibold text-fg" data-own-words>${words}</p>
     </div>
     <p class="mt-4 text-sm text-fg">${t("intro_cards.what_words_are_for")}</p>

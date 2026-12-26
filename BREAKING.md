@@ -20,6 +20,7 @@ checks this.
 `PEER_PROTOCOL` stays 7: no file on a drive changes, and photos keep syncing with older versions.
 
 - **Profile pictures travel sealed on a new channel** (`justus/picture/v2` replaces `justus/picture`; each phone sends an X-Wing public key made at every app start, kept in memory only, and pictures are sealed to it and bound to the connection). Who: an updated phone and one on an older version send each other no profile picture, no change and no removal; each keeps the last one it has. Do: update Justus on both.
+- **The six words are called your ID, and your own is in Settings** (a person's sheet shows only that person's; the words are the same as before). Who: two people who compare while one is on v1.3.0 or older: the older app has no ID in Settings and shows "Your words" on the other person's sheet, and it tells the updated person to look on a sheet that no longer has them. Do: update Justus on both phones, or read out "Your words" on the older one and "Your ID" in Settings on the newer one.
 
 ## Protocol 6 (v0.6.0)
 

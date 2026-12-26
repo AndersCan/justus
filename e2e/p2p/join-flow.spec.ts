@@ -822,7 +822,6 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   const aWords = a.locator("[data-friend-words]");
   await expect(aWords).toHaveText(/^[a-z]+( [a-z]+){5}$/, { timeout: 30_000 });
   const wordsOfB = (await aWords.innerText()).trim();
-  const wordsOfA = (await a.locator("[data-own-words]").innerText()).trim();
   await a
     .getByRole("button", { name: copyText("friend_sheet.add_to_friends"), exact: true })
     .click();
@@ -848,8 +847,14 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   await b
     .getByText(copyText("friend_sheet.check_its_name", { name: "" }).trim(), { exact: false })
     .click();
-  await expect(b.locator("[data-own-words]")).toHaveText(wordsOfB);
-  await expect(b.locator("[data-friend-words]")).toHaveText(wordsOfA);
+  const bWords = b.locator("[data-friend-words]");
+  await expect(bWords).toHaveText(/^[a-z]+( [a-z]+){5}$/, { timeout: 30_000 });
+  const wordsOfA = (await bWords.innerText()).trim();
+  // Each phone's Settings shows the ID the other phone has for it.
+  await b.goto("/settings");
+  await expect(b.locator("[data-own-id] [data-own-words]")).toHaveText(wordsOfB);
+  await a.goto("/settings");
+  await expect(a.locator("[data-own-id] [data-own-words]")).toHaveText(wordsOfA);
 
   await a.reload();
   await openPeopleOf(a, { name: FRIEND_ALBUM });
