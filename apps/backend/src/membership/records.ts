@@ -390,7 +390,9 @@ export function validLinkProtocol(value: unknown): number | undefined {
 }
 
 export function sealedAskBytes(ask: Omit<SealedAsk, "v">): Uint8Array {
-  return Buffer.from(JSON.stringify({ v: 1, ...ask }));
+  // Only the sealed fields: the link's album name stays on this phone.
+  const { key, identity, invite, linkEnd } = ask;
+  return Buffer.from(JSON.stringify({ v: 1, key, identity, invite, linkEnd }));
 }
 
 /** The ask in opened bytes, or undefined unless version 1 with three 64-hex fields. */

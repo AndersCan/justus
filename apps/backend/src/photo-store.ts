@@ -8360,7 +8360,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       owner: a.owner,
       albumName: a.names?.album ?? "",
       ownerName: a.names?.owner ?? "",
-      ...(a.linkAlbum && !a.names?.album ? { linkAlbum: a.linkAlbum } : {}),
+      ...(a.linkAlbum ? { linkAlbum: a.linkAlbum } : {}),
       askedAt: a.askedAt,
       status,
       ...(a.status === "accepted" ? { accepted } : {}),
@@ -8437,9 +8437,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(replaces ? { replaces, replacedKey: runtimes.get(replaces)?.record.shareKey } : {}),
         ...(end === undefined ? {} : { linkEnd: end }),
         ...(linkProtocol === undefined ? {} : { linkProtocol }),
+        // Kept even once the Admin's phone sent its own name: the screen compares the two.
+        ...(linkAlbum === "" ? {} : { linkAlbum }),
       };
-      // The Admin's own album name, once it comes, replaces the link's.
-      if (linkAlbum !== "" && !names?.album) filed.linkAlbum = linkAlbum;
       const asksBefore = state.asks;
       state.asks = [...asksBefore.filter((a) => a.code !== code), filed];
       const isSaved = saveState();
@@ -8923,7 +8923,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const names = { album: arrival.albumName, owner: arrival.ownerName };
       if (ask.names?.album === names.album && ask.names.owner === names.owner) return;
       ask.names = names;
-      if (names.album !== "") delete ask.linkAlbum;
       if (names.album !== "") {
         // A link-off row of the same owner and album is the dead link this ask replaces.
         state.asks = state.asks.filter(
