@@ -35,6 +35,8 @@ export type AskSummary = {
   why?: LinkOffWhy;
   /** The end time of the link this ask was made with, when it named one. */
   linkEnd?: number;
+  /** The album's name as the link gave it; shown until the Admin's phone sends its own. */
+  linkAlbum?: string;
   whoMustUpdate?: "you";
   /** Set once the Admin accepted, while the album is not on this phone yet. */
   accepted?: "gettingAlbum" | "cannotOpen";
