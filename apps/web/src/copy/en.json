@@ -3402,7 +3402,7 @@
     "screen": ""
   },
   "help.no_justus_shares_photos_between": {
-    "text": "No. Justus shares photos and videos between phones, but it isn't made to keep a copy of your whole library. Keep your own backup too.",
+    "text": "No. Justus shares photos and videos between phones. It isn't made to hold your whole library. Keep your own backup too.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3423,7 +3423,7 @@
     "screen": ""
   },
   "help.removing_someone_moves_the_album": {
-    "text": "They keep the photos and videos they have and see they're no longer in the album. Each phone in the album stops sending to them once it hears of it.",
+    "text": "They keep the photos and videos they have and see they're no longer in the album. Each phone stops sending to them once it hears of it.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3605,7 +3605,7 @@
     "screen": ""
   },
   "intro_cards.what_words_are_for": {
-    "text": "Friends use it to check it's you.",
+    "text": "Friends use it to check it's you. Find it in Settings.",
     "status": "approved",
     "where": "Welcome › Intro cards › text",
     "who": "New people, once, at first launch",
