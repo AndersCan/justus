@@ -156,9 +156,9 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
    is for the first version, or to see them in App Store Connect before you submit. A version that is live
    or in review takes no changes: between releases there is nothing for `listing-ios` to write to.
 
-   Only the `listing` lane sets the age rating, from
-   `metadata/app_rating_config.json` (user-generated content: yes, the rest no).
-   It also sets manual release; `submit-ios` sets it back to automatic. Run the `availability` lane once (workflow input `lane`):
+   Both also set the age rating from `metadata/app_rating_config.json` (user-generated content
+   and parental controls, which is Kid mode: yes, the rest no).
+   The `listing` lane also sets manual release; `submit-ios` sets it back to automatic. Run the `availability` lane once (workflow input `lane`):
    Free price and every territory except France and China. It fails if
    availability was already set differently, so check App Store Connect first.
    Still manual: App Privacy, copyright, and the review contact (A7).
