@@ -33,9 +33,8 @@ import { photoViewer } from "#design/components/photo-viewer.ts";
 import { knownAdminName } from "./invite";
 import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
 import { viewerDrag } from "./viewer-drag";
-import { FullPhotoState, FullPhotoView, neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
-import { fullPhotoEvents, fullPhotoMachine } from "../machines/photo/full-photo-machine";
-import { isFullPhotoState } from "../machines/photo/is-full-photo-state";
+import { type FullPhotoView, neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
+import { fullPhotoActor, fullPhotoViewOf, tellFullPhoto } from "./full-photo";
 import { isHeldHere, isHolderConnected } from "../utils/video-words";
 import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
@@ -501,59 +500,6 @@ function focusTile(key: string): void {
   tile.focus({ preventScroll: box.bottom > 0 && box.top < window.innerHeight });
 }
 
-/** The full copy of the open photo: one machine, told what the viewer shows. Its 500 ms wait and retries run here. */
-function createFullPhotoActor() {
-  const actor = fullPhotoMachine.create();
-  let waitTimer: ReturnType<typeof setTimeout> | undefined;
-  let shownKey = "";
-  let shownRetries = 0;
-  actor.on("change", {
-    fn: (s) => {
-      const at = s.path[0];
-      const { id, retries } = s.context;
-      const key = `${at}|${id}|${retries}`;
-      if (key === shownKey) return;
-      shownKey = key;
-      clearTimeout(waitTimer);
-      if (at === "gettingFull" && id !== undefined) {
-        waitTimer = setTimeout(() => actor.send(fullPhotoEvents.waited.create({ id })), 500);
-      }
-      if (retries > shownRetries) queueMicrotask(() => retryOpenPhoto(document));
-      shownRetries = retries;
-    },
-  });
-  return actor;
-}
-const fullPhotoActor = createFullPhotoActor();
-const fullPhotoCallbacks = {
-  drawn: (id: string) => fullPhotoActor.send(fullPhotoEvents.drawn.create({ id })),
-  failed: (id: string) => fullPhotoActor.send(fullPhotoEvents.failed.create({ id })),
-};
-function fullPhotoStateOf(name: string | undefined): FullPhotoState {
-  return isFullPhotoState(name) ? name : "nothingOpen";
-}
-
-let fullShownConnected = false;
-/** Tells the machine that the open photo was opened or closed, or that a phone holding it connected. */
-interface TellFullPhotoOptions {
-  changed: boolean;
-}
-function tellFullPhoto(photo: Photo | undefined, options: TellFullPhotoOptions): void {
-  const { changed } = options;
-  const open = photo !== undefined && !isVideoPhoto(photo) ? photo : undefined;
-  const connected = open !== undefined && isHolderConnected(open);
-  if (changed) {
-    if (open !== undefined) {
-      fullPhotoActor.send(fullPhotoEvents.photoOpened.create({ id: photoKey(open), isHere: isHeldHere(open) }));
-    } else {
-      fullPhotoActor.send(fullPhotoEvents.closed.create());
-    }
-  } else if (connected && !fullShownConnected) {
-    fullPhotoActor.send(fullPhotoEvents.holderConnected.create());
-  }
-  fullShownConnected = connected;
-}
-
 // The viewer is a dialog: focus goes to Close on open and back to the photo's tile on close.
 let shownKey: string | undefined;
 lightboxActor.on("change", {
@@ -612,11 +558,7 @@ export function lightboxView() {
               isHidden: s.path[0] === "showingPhotoAlone",
               isKidMode: isKidModeOn(kid),
               now: pc.context.now,
-              fullPhoto: {
-                state: fullPhotoStateOf(fp.path[0]),
-                id: fp.context.id ?? "",
-                ...fullPhotoCallbacks,
-              },
+              fullPhoto: fullPhotoViewOf(fp),
             });
             const sheet = when(s.path[0] === "showingDetails", () =>
               detailsSheetFor({
