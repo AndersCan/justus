@@ -3290,7 +3290,7 @@
     "screen": ""
   },
   "help.no_when_you_add_a": {
-    "text": "No. Justus makes a smaller JPEG for the album, up to 2560 pixels on its longest side. That is plenty for any phone screen, but it is not the original.",
+    "text": "No. Justus makes a smaller JPEG for the album, up to 2560 pixels on its longest side. Plenty for any phone screen, but not the original.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3437,7 +3437,7 @@
     "screen": ""
   },
   "help.the_admin_chooses_when_they": {
-    "text": "The Admin chooses when they accept someone. Someone who can only look sees everything in the album and can't add to it. Someone who can add photos and videos can add their own too.",
+    "text": "The Admin chooses when they accept someone. Someone who can only look sees everything but can't add. Someone who can add photos and videos can add their own too.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
