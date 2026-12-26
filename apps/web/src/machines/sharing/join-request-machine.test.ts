@@ -811,26 +811,45 @@ describe("answers with no sheet open", () => {
     expect(s.actor.snapshot().payload).toEqual({ folderId: "f9" });
   });
 
-  test("albumClosed after an accept clears the line; in any other state it changes nothing", async () => {
+  test("moving on after an accept clears the line; in any other state it changes nothing", async () => {
     const s = setup();
     await s.send("openLink", { text: LINK });
-    await s.send("albumClosed");
+    await s.send("joinerMovedOn");
     expect(s.actor.state.name).toBe("decidingToAsk");
     await s.send("askToJoin");
     await s.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f9" });
-    await s.send("albumClosed");
+    await s.send("joinerMovedOn");
     expect(s.actor.state.name).toBe("noInviteOpen");
   });
 
-  test("photoOpened after an accept clears the line; in any other state it changes nothing", async () => {
-    const s = setup();
-    await s.send("openLink", { text: LINK });
-    await s.send("photoOpened");
-    expect(s.actor.state.name).toBe("decidingToAsk");
-    await s.send("askToJoin");
-    await s.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f9" });
-    await s.send("photoOpened");
-    expect(s.actor.state.name).toBe("noInviteOpen");
+  test("the line goes by itself 10 seconds after the accept", async () => {
+    const joiner = setup();
+    await joiner.send("openLink", { text: LINK });
+    await joiner.send("askToJoin");
+    await joiner.send("requestAnswered", accepted);
+    joiner.clock.advance(9_999);
+    await joiner.actor.settled();
+    const beforeTimer = joiner.actor.state.name;
+    joiner.clock.advance(1);
+    await joiner.actor.settled();
+    expect({ beforeTimer, afterTimer: joiner.actor.state.name }).toEqual({
+      beforeTimer: "joinedAlbum",
+      afterTimer: "noInviteOpen",
+    });
+  });
+
+  test("moving on ends the line, and its timer never fires later", async () => {
+    const joiner = setup();
+    await joiner.send("openLink", { text: LINK });
+    await joiner.send("askToJoin");
+    await joiner.send("requestAnswered", accepted);
+    await joiner.send("joinerMovedOn");
+    joiner.clock.advance(10_000);
+    await joiner.actor.settled();
+    expect({ state: joiner.actor.state.name, outputs: joiner.outputs.map((o) => o.type) }).toEqual({
+      state: "noInviteOpen",
+      outputs: ["openAlbum"],
+    });
   });
 
   test("an answer with no row while the line shows keeps the line's album", async () => {

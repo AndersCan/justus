@@ -1,5 +1,6 @@
 import { Actor, event, state, machine } from "@mantaq/core";
 import type { Clock } from "@mantaq/core";
+import { withTimeout } from "@mantaq/sugar";
 import { runInvoke } from "../actor-utils";
 import { ownerShown, parseInviteLink } from "../../utils/invite-link";
 import type { JoinInvite } from "../../utils/invite-link";
@@ -174,6 +175,8 @@ const stoppedStates = [
 ] as const;
 /** The Admin accepted this phone just now; the app opens the album and says so. Not final: this screen machine takes the next link. */
 const joinedAlbum = state("joinedAlbum")<{ folderId: string }>();
+/** How long the quiet "You're now in" line stays under the album title. */
+const JOINED_LINE_MS = 10_000;
 /** A link to an album this phone is already in: the app opens it. */
 const alreadyInAlbum = state("alreadyInAlbum")<{ folderId: string }>();
 
@@ -217,10 +220,10 @@ export const openLink = event("openLink")<{ text: string }>();
 export const reopenRequest = event("reopenRequest")<{ ask: AskSummary }>();
 /** The joiner taps "Ask to join" under the paste box. */
 export const askWithPastedLink = event("askWithPastedLink")<{ text: string }>();
-/** The joiner left the album page the accept opened, so the line saying they were let in goes. */
-export const albumClosed = event("albumClosed")();
-/** The joiner opened a photo on the album page the accept opened: they have had their first look, so the line saying they were let in goes. */
-export const photoOpened = event("photoOpened")();
+/** The joiner moved on from the album page the accept opened: they left it, or opened a photo on it. The line saying they were let in goes. */
+export const joinerMovedOn = event("joinerMovedOn")();
+/** The line saying they were let in has been up for its time: it goes by itself. */
+const joinedLineRanOut = event("joinedLineRanOut")();
 /** The joiner changed the text in the paste box. */
 export const linkEdited = event("linkEdited")();
 /** The joiner taps "Ask to join". */
@@ -410,8 +413,7 @@ export const joinRequestMachine = machine("joinRequest", {
         openLink,
         askWithPastedLink,
         linkEdited,
-        albumClosed,
-        photoOpened,
+        joinerMovedOn,
         reopenRequest,
         askToJoin,
         notNow,
@@ -424,7 +426,7 @@ export const joinRequestMachine = machine("joinRequest", {
         requestAnswered,
         requestChanged,
       ],
-      internal: [requestSent, requestFailed, linkChecked, screenChosen],
+      internal: [requestSent, requestFailed, linkChecked, screenChosen, joinedLineRanOut],
       outputs: [openAlbum, dismissDeclinedAsk, cancelAsk],
       states: [
         choosingWhichScreenToShow,
@@ -573,13 +575,20 @@ export const joinRequestMachine = machine("joinRequest", {
             });
         }
         m.state(joinedAlbum)
-          /** The joiner moved on from the album: the line is done. */
-          .on(albumClosed, {
+          /** The joiner left the album or looked at a photo: the line is done. */
+          .on(joinerMovedOn, {
             to: [noInviteOpen],
             handler: () => ({ state: noInviteOpen }),
           })
-          /** The joiner looked at a photo: the line is done. */
-          .on(photoOpened, {
+          /** The line runs out by itself after 10 seconds on the clock. */
+          .effect({
+            name: "joinedLine",
+            sends: [joinedLineRanOut],
+            fn: (input) =>
+              withTimeout(JOINED_LINE_MS, { input, event: () => joinedLineRanOut.create() }),
+          })
+          /** The 10 seconds ran out: the line is done. */
+          .on(joinedLineRanOut, {
             to: [noInviteOpen],
             handler: () => ({ state: noInviteOpen }),
           });

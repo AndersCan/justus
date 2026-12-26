@@ -17,7 +17,7 @@ import {
   viewerLine,
 } from "./gallery";
 import { joinActor } from "../machines/sharing/join-request";
-import { albumClosed, requestAnswered } from "../machines/sharing/join-request-machine";
+import { joinerMovedOn, requestAnswered } from "../machines/sharing/join-request-machine";
 import { focusOnArrival } from "./arrival-focus";
 import type { PhotoScope } from "../utils/photo-scope";
 
@@ -634,7 +634,7 @@ describe("albumHeader line for a joined album", () => {
     joinActor.send(requestAnswered.create({ code: "c", answer: "accepted", folderId }));
   };
   afterEach(() => {
-    joinActor.send(albumClosed.create());
+    joinActor.send(joinerMovedOn.create());
   });
 
   test("says the person is now in the album they were just let into", () => {
@@ -663,7 +663,7 @@ describe("albumHeader line for a joined album", () => {
 
   test("says nothing once the person moved on", () => {
     accept("f1");
-    joinActor.send(albumClosed.create());
+    joinActor.send(joinerMovedOn.create());
     expect(draw(album)).not.toContain("You're now in");
   });
 
