@@ -31,7 +31,6 @@ import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-
 import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
-import { friendlyError } from "../utils/friendly-error";
 import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
 import { countItems, itemsText } from "../utils/items-text";
@@ -587,6 +586,9 @@ function requestRow(
 ) {
   const accept = (role: "reader" | "member") => () =>
     requests.respond(r.folderId, r.requesterKey, true, role, r.requesterIdentity);
+  const notAnswered = copy("gallery.ask_put_away_failed", {
+    name: r.requesterName || copy("requests.them"),
+  });
   return html`<li class="ui-request-card" data-motion-key=${requestKey(r)}>
     ${requestIdentity(r, t("album.wants_to_join", { folderName: r.folderName }))}
     ${checkSentence(r)}
@@ -626,7 +628,7 @@ function requestRow(
             </button>
           </div>`
     }
-    ${failure ? html`<div class="mt-2">${errorBanner(failure, () => requests.retry())}</div>` : null}
+    ${failure ? html`<div class="mt-2">${errorBanner(failure, { whatFailed: notAnswered, onRetry: () => requests.retry() })}</div>` : null}
   </li>`;
 }
 
@@ -779,9 +781,12 @@ function keptDeclineLine(options: KeptDeclineLineOptions) {
 }
 
 function membersSection(vm: PeopleVm, id: string) {
+  const notChanged = vm.isRemoveFailed
+    ? copy("error.couldn_t_remove_them")
+    : copy("error.couldn_t_change_what_they_can_do");
   return html`<section class="ui-card p-5" data-motion-key="section:members">
     <h2 class="ui-label">${t("album.members")}</h2>
-    ${vm.error ? html`<p class="mb-2 text-xs text-danger-fg" role="alert">${friendlyError(vm.error)}</p>` : null}
+    ${errorBanner(vm.error, { whatFailed: notChanged })}
     <ul
       class="divide-y divide-line"
       ${gridMotion({ keys: vm.people.map((p) => p.key), settle: id })}
@@ -972,11 +977,11 @@ function albumBody(
       role: waitingLabel,
       action: peoplePageButton(status.folder, { isAlone }),
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
-      problem: html`${errorBanner(
-        pageError,
-        state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
-        fatal ? () => window.location.reload() : undefined,
-      )}`,
+      problem: html`${errorBanner(pageError, {
+        whatFailed: copy("error.couldn_t_open_that_album"),
+        onRetry: state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
+        onReload: fatal ? () => window.location.reload() : undefined,
+      })}`,
       requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, reqVm, friends)}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
       invite: html`<div data-motion-key="section:invite">
         ${inviteSection(status.folder, {

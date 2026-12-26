@@ -272,7 +272,7 @@ describe("decidingToAsk", () => {
   ])("a send that %s goes back to decidingToAsk with an error", async (_n, port) => {
     const s = await waitingSetup({ port });
     expect(s.actor.state.name).toBe("decidingToAsk");
-    expect(error(s)).toBe(SEND_FAILED);
+    expect(s.actor.snapshot().context).toMatchObject({ error: SEND_FAILED, detail: "x" });
     expect(payload(s)).toEqual(UNNAMED);
   });
 
@@ -1766,7 +1766,7 @@ describe("joiner design", () => {
       requestChanged: changes,
       requestAnswered: answers,
       linkChecked: [{ turnedOff: false }, { turnedOff: true }],
-      requestFailed: [{ message: SEND_FAILED }],
+      requestFailed: [{ message: SEND_FAILED, detail: "x" }],
     },
   };
   // 8000 fuzz runs take seconds; a busy machine needs more than the default 5 s.

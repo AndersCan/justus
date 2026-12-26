@@ -24,7 +24,6 @@ import { toast } from "./toast";
 import { errorBanner } from "./error-banner";
 import { buildInviteLink, type JoinInvite } from "../utils/invite-link";
 import { keepOnPhone } from "../utils/device-prefs";
-import { friendlyError } from "../utils/friendly-error";
 import { INTRO_CARDS } from "./intro-cards";
 import { wordmark } from "./wordmark";
 
@@ -295,7 +294,7 @@ function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
           @input=${(e: Event) => onboarding.editName((e.currentTarget as HTMLInputElement).value)}
         />
       </div>
-      ${vm.error ? html`<p class="text-xs text-danger-fg" role="alert">${friendlyError(vm.error)}</p>` : null}
+      ${errorBanner(vm.error, { whatFailed: copy("friends.couldn_t_save_try_again") })}
       <div class="flex justify-between gap-3">
         <button class="ui-btn-ghost" type="button" @click=${() => onboarding.back()}>
           ${t("welcome.back")}
@@ -391,11 +390,12 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
         const vm = foldersViewModel(s);
         const busy = !vm.settled;
         return html`
-          ${errorBanner(
-            vm.state === "couldNotLoadAlbums" || vm.fatal ? vm.error : null,
-            vm.state === "couldNotLoadAlbums" && !vm.fatal ? () => folders.retry() : undefined,
-            vm.fatal ? () => window.location.reload() : undefined,
-          )}
+          ${errorBanner(vm.state === "couldNotLoadAlbums" || vm.fatal ? vm.error : null, {
+            whatFailed: copy("error.couldn_t_load_your_albums"),
+            onRetry:
+              vm.state === "couldNotLoadAlbums" && !vm.fatal ? () => folders.retry() : undefined,
+            onReload: vm.fatal ? () => window.location.reload() : undefined,
+          })}
           <form
             class="ui-card space-y-3 p-5"
             @submit=${(e: SubmitEvent) => {
@@ -426,7 +426,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
             >
               ${createLabel(vm.state)}
             </wa-button>
-            ${vm.state === "couldNotCreateAlbum" && vm.error ? html`<p class="text-xs text-danger-fg" role="alert">${friendlyError(vm.error)}</p>` : null}
+            ${errorBanner(vm.state === "couldNotCreateAlbum" ? vm.error : null, { whatFailed: copy("album_from_album.could_not_make") })}
           </form>
         `;
       })}

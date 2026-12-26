@@ -1,12 +1,19 @@
 import { copyEditConfig } from "./config.ts";
 import { copyEditsPlugin } from "./copy-edits-plugin.ts";
 import { defineConfig } from "vite-plus";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import UnoCSS from "unocss/vite";
+
+// The version people see in the stores is the Android app's, not this package's.
+const storeVersion: string = JSON.parse(
+  readFileSync(new URL("../android/package.json", import.meta.url), "utf8"),
+).version;
 
 export default defineConfig({
   root: ".",
   base: "/",
+  define: { __JUSTUS_VERSION__: JSON.stringify(storeVersion) },
   plugins: [
     UnoCSS(fileURLToPath(new URL("./uno.config.ts", import.meta.url))),
     // Dev only: `pnpm dev:copy` sets VITE_COPY_EDIT=1; the plugin is serve-only, so builds never contain it.

@@ -109,7 +109,7 @@ describe("Start sharing screen", () => {
     render(chooseStep(), host);
     await vi.waitFor(() => expect(host.querySelectorAll(".ui-error-banner")).toHaveLength(1));
     const banner = host.querySelector(".ui-error-banner")!;
-    expect(banner.textContent).toContain("Something went wrong. Try again.");
+    expect(banner.textContent).toContain("Couldn't load your albums. Try again.");
     expect(host.querySelector(".text-danger-fg")).toBeNull();
     expect(host.querySelector("[data-create-album]")!.hasAttribute("disabled")).toBe(true);
     vi.mocked(gateway.folders).mockResolvedValueOnce([
@@ -121,7 +121,7 @@ describe("Start sharing screen", () => {
     expect(host.querySelector("[data-create-album]")!.hasAttribute("disabled")).toBe(false);
   });
 
-  test("a failed Create shows the red line under Create and no banner", async () => {
+  test("a failed Create shows its error under Create and none above the form", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     vi.mocked(gateway.folders).mockResolvedValueOnce([
@@ -133,9 +133,9 @@ describe("Start sharing screen", () => {
     vi.mocked(gateway.createFolder).mockResolvedValueOnce([new Error("disk full"), null] as never);
     render(chooseStep(), host);
     folders.create("Trip");
-    await vi.waitFor(() => expect(host.querySelector(".text-danger-fg")).not.toBeNull());
-    expect(host.querySelector(".text-danger-fg")!.textContent).toBe("This phone is out of space.");
-    expect(host.querySelector(".ui-error-banner")).toBeNull();
+    await vi.waitFor(() => expect(host.querySelectorAll(".ui-error-banner")).toHaveLength(1));
+    const underCreate = host.querySelector("[data-create-album] ~ .ui-error-banner");
+    expect(underCreate?.textContent).toContain("This phone is out of space.");
   });
 
   test("a failed name save elsewhere leaves no red line under Create", async () => {

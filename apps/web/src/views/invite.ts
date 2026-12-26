@@ -8,6 +8,7 @@ import { watch } from "@mantaq/lit";
 import { join, joinActor, joinViewOf } from "../machines/sharing/join-request";
 import { people, peopleActor, type peopleViewModel } from "../machines/people-machine";
 import { friendlyError } from "../utils/friendly-error";
+import { errorDetails } from "./error-details";
 import { isStoreApp } from "../utils/is-store-app";
 import { foldersActor } from "../machines/folders-machine";
 import { syncActor } from "../machines/sync-machine";
@@ -461,8 +462,9 @@ function invitedList(
     ${
       takeBackError
         ? html`<p class="mt-2 text-xs text-danger-fg" role="alert">
-            ${copy("invite.couldn_t_take_back_the_invite")} ${friendlyError(takeBackError)}
-          </p>`
+            ${copy("invite.couldn_t_take_back_the_invite")} ${friendlyError(takeBackError, "")}
+            </p>
+            ${errorDetails(takeBackError)}`
         : null
     }
   </div>`;

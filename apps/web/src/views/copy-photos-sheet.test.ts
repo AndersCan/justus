@@ -185,5 +185,13 @@ test.each([
   [{ ...none, alreadyThere: 1, videosThere: 1 }, ["Already in Family."]],
 ])("says what happened: %j", (tally, said) => {
   sayWhatWasCopied({ name: "Family", ...tally });
-  expect(hoisted.toast.mock.calls.flat()).toEqual(said);
+  expect(hoisted.toast.mock.calls.map(([line]) => line)).toEqual(said);
+});
+
+test("a failed copy names what failed and offers its details", () => {
+  const failures = [{ message: "drive core closed while fetching", isVideo: false }];
+  sayWhatWasCopied({ name: "Family", ...none, failures });
+  expect(hoisted.toast).toHaveBeenCalledExactlyOnceWith("Couldn't add that. Try again.", {
+    action: { label: "Copy details", run: expect.any(Function) },
+  });
 });

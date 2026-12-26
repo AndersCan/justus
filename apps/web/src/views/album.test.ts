@@ -1279,9 +1279,7 @@ describe("album join requests", () => {
       .find((b) => name(b) === "Accept, can only look")!
       .click();
     await vi.waitFor(() =>
-      expect(card("nils").textContent).toContain(
-        "Couldn't connect. Check your internet and try again.",
-      ),
+      expect(card("nils").textContent).toContain("Couldn't answer nils. Try again."),
     );
     expect(card("nils").querySelector("[role=alert]")).not.toBeNull();
     expect(card("ola").querySelector("[role=alert]")).toBeNull();
@@ -1434,7 +1432,7 @@ describe("album join requests", () => {
     button(host, "Accept 2, can only look")!.click();
     await vi.waitFor(() => expect(button(host, "Retry")).toBeDefined());
     expect(host.querySelector("[role=alert]")?.textContent).toContain(
-      "Couldn't connect. Check your internet and try again.",
+      "Couldn't answer ola. Try again.",
     );
     expect(toast).not.toHaveBeenCalled();
     button(host, "Retry")!.click();

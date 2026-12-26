@@ -2,23 +2,29 @@ import { describe, expect, it } from "vite-plus/test";
 import { copy } from "../copy/copy";
 import { friendlyError } from "./friendly-error";
 
+const WHAT = "Couldn't load your photos. Try again.";
+
 describe("friendlyError", () => {
   it("translates backend validation into plain words", () => {
-    expect(friendlyError("Share key must be a 64-char hex key")).toBe(
+    expect(friendlyError("Share key must be a 64-char hex key", WHAT)).toBe(
       "That invite link doesn't look right. Check you copied all of it.",
     );
-    expect(friendlyError("Readers cannot add photos")).toBe("You can't add to this album yet.");
-    expect(friendlyError("Only the creator can respond to requests")).toMatch(/^Only the Admin/);
+    expect(friendlyError("Readers cannot add photos", WHAT)).toBe(
+      "You can't add to this album yet.",
+    );
+    expect(friendlyError("Only the creator can respond to requests", WHAT)).toMatch(
+      /^Only the Admin/,
+    );
   });
 
   it("says an album is changing while someone is being removed", () => {
-    expect(friendlyError("The album is being changed")).toBe(
+    expect(friendlyError("The album is being changed", WHAT)).toBe(
       "This album is being updated. Try again in a moment.",
     );
   });
 
   it("keeps the update line", () => {
-    expect(friendlyError("Update Justus to open your albums.")).toBe(
+    expect(friendlyError("Update Justus to open your albums.", WHAT)).toBe(
       "Update Justus to open your albums.",
     );
   });
@@ -31,7 +37,9 @@ describe("friendlyError", () => {
       "join returned no status",
       "Drive key must be a 64-char hex key",
     ]) {
-      expect(friendlyError(raw)).not.toMatch(/hex|creator|reader|Internal|returned|EIO|object/i);
+      expect(friendlyError(raw, WHAT)).not.toMatch(
+        /hex|creator|reader|Internal|returned|EIO|object/i,
+      );
     }
   });
 
@@ -47,23 +55,28 @@ describe("friendlyError", () => {
       ["Requester key must be a 64-char hex key", /doesn't look right/],
       ["Failed to fetch", /^Couldn't reach Justus/],
       ["HTTP 500", /^Couldn't reach Justus/],
+      ["session login rejected", /^Couldn't reach Justus/],
     ];
-    for (const [raw, expected] of cases) expect(friendlyError(raw)).toMatch(expected);
+    for (const [raw, expected] of cases) expect(friendlyError(raw, WHAT)).toMatch(expected);
   });
 
   it("keeps messages that are already written for people", () => {
     const own = "That invite link doesn't look right. Check you copied all of it.";
-    expect(friendlyError(own)).toBe(own);
+    expect(friendlyError(own, WHAT)).toBe(own);
   });
 
-  it("falls back to a generic sentence", () => {
-    expect(friendlyError("ECONNRESET 0xdeadbeef")).toBe("Something went wrong. Try again.");
+  it("does not blame the internet when the app itself is slow to answer", () => {
+    expect(friendlyError("invoke timeout for INVOKE_REQUEST (abc)", WHAT)).toBe(WHAT);
+  });
+
+  it("says what failed when the message is not known", () => {
+    expect(friendlyError("ECONNRESET 0xdeadbeef", WHAT)).toBe(WHAT);
   });
 });
 
 describe("blank name on Welcome", () => {
   it("shows the approved name prompt, not a generic failure", () => {
     const raw = copy("onboarding.enter_a_name_to_continue");
-    expect(friendlyError(raw)).toBe("Type a name to continue.");
+    expect(friendlyError(raw, WHAT)).toBe("Type a name to continue.");
   });
 });

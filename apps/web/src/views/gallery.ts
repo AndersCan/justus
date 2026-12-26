@@ -819,6 +819,7 @@ function openAlbumAction(folders: FolderSummary[]) {
       >`;
 }
 
+/** What stands where the photos would; nothing under a load error, which does not know there are none. */
 export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: FolderSummary | null) {
   if (album?.notice?.kind === "removed") {
     return emptyState(copy("gallery.removed_empty_title"), {
@@ -826,6 +827,7 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
       actions: nothing,
     });
   }
+  if (page.error) return null;
   if (album) {
     const canAdd = !page.isKidMode && addTargets([album]).length > 0;
     return emptyState(copy("gallery.no_photos_in_this_album"), {
@@ -1238,16 +1240,18 @@ function loadingGrid() {
 /** Why the photos or the album list did not load, with Retry, or Reload when the photos actor is dead. */
 function loadErrorBanner(page: PhotosPage) {
   const failed = page.state === "couldNotLoadPhotos" || page.foldersError !== null;
-  return errorBanner(
-    page.error ?? page.foldersError,
-    failed && !page.fatal
-      ? () => {
-          gallery.retry();
-          folders.retry();
-        }
-      : undefined,
-    page.fatal ? () => window.location.reload() : undefined,
-  );
+  function retryBoth() {
+    gallery.retry();
+    folders.retry();
+  }
+  return errorBanner(page.error ?? page.foldersError, {
+    whatFailed:
+      page.error === null
+        ? copy("error.couldn_t_load_your_albums")
+        : copy("error.couldn_t_load_your_photos"),
+    onRetry: failed && !page.fatal ? retryBoth : undefined,
+    onReload: page.fatal ? () => window.location.reload() : undefined,
+  });
 }
 
 /** The photo on the album's card, so Back can bring it from its place here to there. */

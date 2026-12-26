@@ -157,7 +157,15 @@ describe("renderJoinSheet", () => {
   test("a failed Ask again shows its error on the declined sheet", () => {
     const div = document.createElement("div");
     render(renderJoinSheet({ state: "declinedByAdmin", invite, error: "Nope." }, actions), div);
-    expect(div.querySelector('[role="alert"]')?.textContent).toBe("Nope.");
+    expect(div.querySelector('[role="alert"]')?.textContent?.trim()).toBe("Nope.");
+    expect(div.querySelector("details")).toBeNull();
+  });
+
+  test("a send that failed shows the raw message under Details", () => {
+    const div = document.createElement("div");
+    const view = { state: "decidingToAsk", invite, error: "Nope.", detail: "socket gone" } as const;
+    render(renderJoinSheet(view, actions), div);
+    expect(div.querySelector("details pre")?.textContent).toContain("Error: socket gone");
   });
 
   test("waiting backs out with Close, never Cancel request", () => {

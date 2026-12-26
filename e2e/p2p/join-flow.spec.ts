@@ -401,10 +401,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
 
   const card = a.locator("li", { hasText: copyText("album.wants_to_join", { folderName: album }) });
-  await expect(card.getByRole("alert")).toContainText(
-    copyText("error.something_went_wrong_try_again"),
-    { timeout: 5_000 },
-  );
+  await expect(card.getByRole("alert")).toContainText("Couldn't answer", { timeout: 5_000 });
   await expect(a.locator("[data-member-key]")).toHaveCount(1);
   expect(b.url()).not.toMatch(/\/albums\//);
   // A phone.

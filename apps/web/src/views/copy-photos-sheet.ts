@@ -6,6 +6,7 @@ import type { Photo } from "@justus/core";
 import { copy, t } from "../copy/copy";
 import { foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendlyError } from "../utils/friendly-error";
+import { copyDetailsAction } from "./error-details";
 import { itemsText, type ItemCount } from "../utils/items-text";
 import { modalDialog } from "./modal-dialog";
 import { albumsOf, shareSheetPanel, type ShareSheetView } from "./share-to-album";
@@ -85,8 +86,14 @@ export function sayWhatWasCopied(ended: CopyTally & { name: string }) {
   const unprepared = failures.filter(({ message }) => /small copy/.test(message));
   const others = failures.filter(({ message }) => !/small copy/.test(message));
   if (unprepared.length > 0) toast(addItAgainText(unprepared));
-  const reasons = new Set(others.map(({ message }) => friendlyError(message)));
-  for (const reason of reasons) toast(reason);
+  const notCopied = copy("error.couldn_t_add_that_photo");
+  // One toast per reason: the first raw message stands for the others with the same reason.
+  const rawByReason = new Map<string, string>();
+  for (const { message } of others) {
+    const reason = friendlyError(message, notCopied);
+    if (!rawByReason.has(reason)) rawByReason.set(reason, message);
+  }
+  for (const [reason, raw] of rawByReason) toast(reason, { action: copyDetailsAction(raw) });
 }
 
 onOutput(copyPhotosActor, (output) => {

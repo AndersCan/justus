@@ -207,6 +207,7 @@ export function peopleViewModel(
     uncopiedEndsAt: s.context.uncopiedEndsAt,
     error:
       fatalErrorOf(s)?.message ?? (state === "couldNotTakeBackInvite" ? null : s.context.error),
+    isRemoveFailed: state === "couldNotRemoveMember",
     takeBackError: state === "couldNotTakeBackInvite" ? s.context.error : null,
     isAdmin: deps.status?.folder.role === "creator",
     folder: deps.status?.folder ?? null,

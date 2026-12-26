@@ -262,7 +262,7 @@ const linkChecked = event("linkChecked")<{ turnedOff: boolean }>();
 /** The request was sent. */
 const requestSent = event("requestSent")();
 /** The request could not be sent. */
-const requestFailed = event("requestFailed")<{ message: string }>();
+const requestFailed = event("requestFailed")<{ message: string; detail: string }>();
 
 /** Asks the app to show the album: the joiner is already in, or was just accepted. */
 const openAlbum = event("openAlbum")<{ folderId: string }>();
@@ -307,6 +307,8 @@ function hasEnded(invite: JoinInvite, now: number): boolean {
 
 type JoinContext = {
   error: string;
+  /** The raw message behind `error`, for its Details; "" when the line is not a failure. */
+  detail: string;
   /** Asks this phone sent, by invite code, written when the machine hears each went out. */
   asks: Readonly<Record<string, AskSummary>>;
 };
@@ -341,7 +343,11 @@ export const joinRequestMachine = machine("joinRequest", {
       context.set({ ...context.get(), asks });
     }
     function setError(context: JoinContextHandle, error: string) {
-      context.set({ ...context.get(), error });
+      context.set({ ...context.get(), error, detail: "" });
+    }
+    /** The ask did not go out: the line to show and the raw message behind it. */
+    function setSendError(context: JoinContextHandle, failed: { message: string; detail: string }) {
+      context.set({ ...context.get(), error: failed.message, detail: failed.detail });
     }
     /** The link's invite with the names this phone heard from the Admin's phone, "" when none. */
     function screenOf(invite: JoinInvite, context: JoinContextHandle): JoinScreen {
@@ -453,7 +459,7 @@ export const joinRequestMachine = machine("joinRequest", {
       ],
       initial: noInviteOpen,
       clock,
-      context: { error: "", asks: {} } as JoinContext,
+      context: { error: "", detail: "", asks: {} } as JoinContext,
       setup: (m) => {
         const openLinkFrom = [showingLinkProblem, showingHowToCopy, joinedAlbum, alreadyInAlbum];
         for (const from of [noInviteOpen, ...openLinkFrom]) {
@@ -781,7 +787,7 @@ export const joinRequestMachine = machine("joinRequest", {
             signal,
             () => port.ask(current.payload as JoinInvite),
             () => emit(requestSent.create()),
-            () => emit(requestFailed.create({ message: SEND_FAILED })),
+            (detail) => emit(requestFailed.create({ message: SEND_FAILED, detail })),
           );
         m.state(sendingRequest)
           /** The request is handed to the phone's sharing layer. */
@@ -807,7 +813,7 @@ export const joinRequestMachine = machine("joinRequest", {
           .on(requestFailed, {
             to: [decidingToAsk],
             handler: (e, { actor, context }) => {
-              setError(context, e.payload.message);
+              setSendError(context, e.payload);
               return { state: decidingToAsk.create(actor.snapshot().payload as JoinScreen) };
             },
           });
@@ -840,7 +846,7 @@ export const joinRequestMachine = machine("joinRequest", {
           .on(requestFailed, {
             to: [declinedByAdmin],
             handler: (e, { actor, context }) => {
-              setError(context, e.payload.message);
+              setSendError(context, e.payload);
               return { state: declinedByAdmin.create(actor.snapshot().payload as JoinScreen) };
             },
           });

@@ -3,7 +3,7 @@ import { copy } from "../copy/copy"; /**
  * string, e.g. "Share key must be a 64-char hex key") into a sentence a
  * non-technical user can act on. Code words (key, hex, creator, reader,
  * drive) never reach the screen; the raw text stays available for the
- * diagnostics log and as the banner's tooltip.
+ * diagnostics log and under the error's Details.
  */
 
 const RULES: [RegExp, string][] = [
@@ -34,7 +34,7 @@ const RULES: [RegExp, string][] = [
   ],
   [/disk full/i, copy("error.this_phone_is_out_of")],
   [/^The album (is being changed|has moved on)/i, copy("error.this_album_is_changing")],
-  [/failed to fetch|^HTTP \d{3}/i, copy("error.couldn_t_reach_justus_on")],
+  [/failed to fetch|^HTTP \d{3}|session login rejected/i, copy("error.couldn_t_reach_justus_on")],
   [/network|unreachable|timed? ?out/i, copy("error.couldn_t_connect_check_your")],
   [/^Update Justus to open your albums/i, copy("error.update_justus_to_open_your")],
 ];
@@ -46,8 +46,11 @@ const ALREADY_FRIENDLY = new Set([
   copy("error.that_invite_link_doesn_t"),
 ]);
 
-export function friendlyError(raw: string): string {
+/** `whatFailed` is shown when no rule knows the message, so a person always learns what did not happen. */
+export function friendlyError(raw: string, whatFailed: string): string {
   if (ALREADY_FRIENDLY.has(raw)) return raw;
+  // The app's own backend was slow to answer: no fault of the internet, so say only what failed.
+  if (/^invoke timeout/.test(raw)) return whatFailed;
   for (const [pattern, text] of RULES) if (pattern.test(raw)) return text;
-  return copy("error.something_went_wrong_try_again");
+  return whatFailed;
 }

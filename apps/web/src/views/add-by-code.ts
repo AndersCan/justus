@@ -4,6 +4,7 @@ import { copy, t } from "../copy/copy";
 import { people } from "../machines/people-machine";
 import { phoneAdded, sync, syncActor, type syncViewModel } from "../machines/sync-machine";
 import { friendlyError } from "../utils/friendly-error";
+import { errorDetails } from "./error-details";
 import { toast } from "./toast";
 
 type SyncVm = ReturnType<typeof syncViewModel>;
@@ -39,8 +40,9 @@ function bringIntoView(line: Element | undefined) {
 
 /** What went wrong and, when only an invite link helps, the button for it. That the person is in already is no fault. */
 function problemLine(problem: string) {
-  const text = friendlyError(problem);
-  const look = text === copy("error.they_can_already_add_photos") ? "text-fg" : "text-danger-fg";
+  const text = friendlyError(problem, copy("error.couldn_t_add_this_phone"));
+  const isInAlready = text === copy("error.they_can_already_add_photos");
+  const look = isInAlready ? "text-fg" : "text-danger-fg";
   const inviteButton = html`<button
     class="ui-btn-ghost mt-2 w-full sm:w-auto"
     type="button"
@@ -52,7 +54,7 @@ function problemLine(problem: string) {
   const nextStep = text === copy("error.couldn_t_add_this_phone") ? inviteButton : nothing;
   return html`<div class="scroll-mb-28" ${ref(bringIntoView)}>
     <p class="mt-2 text-sm ${look}" role="alert">${text}</p>
-    ${nextStep}
+    ${isInAlready ? nothing : errorDetails(problem)} ${nextStep}
   </div>`;
 }
 

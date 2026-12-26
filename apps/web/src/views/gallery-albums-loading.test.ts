@@ -6,7 +6,6 @@ import { gallery, galleryActor } from "../machines/gallery-machine";
 import { photoAdd } from "../machines/photo-add-machine";
 import { albumGridView, galleryView } from "./gallery";
 import { copy } from "../copy/copy";
-import { friendlyError } from "../utils/friendly-error";
 
 const hoisted = vi.hoisted(() => ({
   gateway: {
@@ -89,7 +88,7 @@ test("a failed list says so and Retry reads it again", async () => {
     for (const host of hosts) {
       expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
       expect(host.querySelector('[role="alert"]')!.textContent).toContain(
-        friendlyError("invoke timeout for x"),
+        copy("error.couldn_t_load_your_albums"),
       );
       expect(retryButton(host)).toBeDefined();
       expect(host.querySelector("[data-loading-tiles]")).toBeNull();
@@ -114,7 +113,8 @@ test("with both lists failed, one banner shows the photos' reason and Retry read
   await vi.waitFor(() => {
     for (const host of hosts) {
       expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
-      expect(host.querySelector('[role="alert"]')!.getAttribute("title")).toBe("disk full");
+      expect(host.querySelector('[role="alert"] pre')!.textContent).toContain("Error: disk full");
+      expect(host.textContent).not.toContain(copy("gallery.no_photos_yet"));
     }
   });
   const reads = hoisted.gateway.folders.mock.calls.length;

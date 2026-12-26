@@ -35,6 +35,7 @@ import { listAllPhotos } from "./photo-list/list-all-photos";
 import { getTransport } from "./transport";
 import { workletBase } from "./utils/peer";
 import { encodePhoto } from "./utils/encode-photo";
+import { failedCalls, invokeRecorded } from "./utils/failed-calls";
 
 export const transport = getTransport();
 
@@ -51,9 +52,14 @@ transport.subscribe((message) => messenger.handleIncoming(message.header));
 export const bus = guardBus(createPluginBus(messenger), { isKidMode: isRefusingChanges });
 
 /** `bus.invoke` with every `justus.photos` result checked against the shared
- * backend/web contract (see `contract-guard.ts`). */
+ * backend/web contract (see `contract-guard.ts`), and every failure remembered
+ * so its error screen can show the call (see `utils/failed-calls.ts`). */
 async function invoke<R>(envelope: InvokeEnvelope<string, Record<string, unknown>, R>) {
-  return guardResult(envelope, await bus.invoke(envelope));
+  return invokeRecorded({
+    failed: failedCalls,
+    envelope,
+    run: async (call) => guardResult(call, await bus.invoke(call)),
+  });
 }
 
 /** The Viewer whose ask to add photos is put away, and the exact ask on screen. */
