@@ -1,10 +1,10 @@
 /** What a removed person with every old key gets, asked for by a changed app: Ada deletes the album. */
 import { afterEach, expect, it } from "vite-plus/test";
-import { changedApp, closeChangedApps } from "./changed-app.ts";
-import { ok } from "./p2p-old-drives.helpers.ts";
-import { eventually } from "./real-peers.ts";
-import { closeAlbums } from "./video-album.ts";
-import { pause, removedCy } from "./p2p-remove-attacker.helpers.ts";
+import { changedApp, closeChangedApps } from "../changed-app.ts";
+import { ok } from "../p2p-old-drives.helpers.ts";
+import { eventually } from "../real-peers.ts";
+import { closeAlbums } from "../video-album.ts";
+import { pause, removedCy } from "./removed-cy.ts";
 
 afterEach(async () => {
   await closeChangedApps();
@@ -22,7 +22,7 @@ it.each([
     await Promise.all([ben.stop(), dee.stop()]);
     const app = await changedApp({ net, cores, isSilent });
     await eventually(
-      async () => app.connections(),
+      () => Promise.resolve(app.connections()),
       (n) => n > 0,
       "connected",
       60_000,
