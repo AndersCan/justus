@@ -463,7 +463,7 @@ function photosOf(inst: HubInstance, options: PhotosOfOptions): { name: string; 
   return readdirSync(dir).map((name) => ({ name, bytes: readFileSync(join(dir, name)) }));
 }
 
-test("a link holder with an edited link who opens, asks, waits, is declined, asks again and cancels sees the link's album only in the warning beside the real one, never the key, the photo or the member list", async ({
+test("a link holder with an edited link who opens, asks, waits, is declined, asks again and cancels sees the link's album until Ada's phone names the real one, then only in the warning, and never the inviter's name from the link, the key, the photo or the member list", async ({
   instancePages,
   instances,
 }) => {
@@ -554,7 +554,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   hash.set("n", hintAlbum);
   hash.set("a", hintOwner);
   const edited = `${link.split("#")[0]}#${hash.toString()}`;
-  await watchNames(b, { names: [P1, hintAlbum, hintOwner] });
+  await watchNames(b, { names: [P1, hintOwner] });
 
   // Opens the tapped link and does not ask.
   await b.goto("/");
@@ -564,6 +564,8 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   );
   const sheet = b.getByRole("dialog", { name: pattern("invite.ask_to_join") });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
+  // Ada's phone has said nothing yet, so the question names the album as the link does.
+  await expect(sheet).toContainText(hintAlbum);
   await staysClean(b, { inst: bInst, secrets, step: "opened the link" });
   expect(await photoSeen(b), "photo name on screen: opened the link").toBe(false);
   await sheet.getByRole("button", { name: words("invite.not_now"), exact: true }).click();
@@ -581,6 +583,9 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await expect(waiting.locator("[data-link-named-other]")).toContainText(
     words("invite.link_named_other_album", { linkAlbum: hintAlbum, album, owner: adaName }),
   );
+  expect(await photoSeen(b), "photo name on screen: asked").toBe(false);
+  // The real name is here: from now on the link's name may only stand in the warning.
+  await watchNames(b, { names: [hintAlbum] });
   await expect(
     waiting.getByRole("button", { name: words("invite.cancel_request"), exact: true }),
   ).toHaveClass(/ui-btn-primary/);

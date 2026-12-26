@@ -66,13 +66,13 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
   const code = Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(
     "",
   );
-  const link = `justus://join?i=${code}&o=${"b".repeat(64)}&n=Cancel%20test&a=Nils`;
+  const link = `justus://join?i=${code}&o=${"b".repeat(64)}&n=Weekend%20away&a=Nils`;
   async function ask() {
     await page.goto("/join");
     await page.getByLabel(copyText("albums.invite_link")).fill(link);
     await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
     return page.getByRole("dialog", {
-      name: words("invite.waiting_to_join", { album: "Cancel test" }),
+      name: words("invite.waiting_to_join", { album: "Weekend away" }),
     });
   }
   const waiting = await ask();
@@ -83,7 +83,7 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
   const accepting = words("albums.waiting_for_to_accept", {
     owner: words("invite_link.the_person_who_invited_you"),
   });
-  const row = page.getByRole("button", { name: `${accepting}: Cancel test` });
+  const row = page.getByRole("button", { name: `${accepting}: Weekend away` });
   await expect(row).toHaveCount(0);
   await page.reload();
   await expect(row).toHaveCount(0);
