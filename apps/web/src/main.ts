@@ -38,7 +38,12 @@ import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
 import { helpView } from "./views/help";
 import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
-import { welcomeView, hasSeenWelcome, readLockForOnboarding } from "./views/welcome";
+import {
+  welcomeView,
+  hasSeenWelcome,
+  readLockForOnboarding,
+  readOwnWordsForOnboarding,
+} from "./views/welcome";
 import { afterTerms, navAllowedByTerms, termsView } from "./views/terms";
 import { pictures } from "./machines/pictures-machine";
 import { prefsActor } from "./machines/prefs-machine";
@@ -85,6 +90,7 @@ if (!hasSeenWelcome()) {
   join.welcomeStarted();
   open("/welcome", { replace: true });
   void readLockForOnboarding();
+  void readOwnWordsForOnboarding();
 } else if (addressInvite !== undefined) {
   open("/join", { replace: true }); // the invite leaves the address bar; a reload does not re-ask
 }

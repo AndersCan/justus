@@ -82,6 +82,16 @@ describe("justus.friends plugin", () => {
       expect(onA.yours).not.toBe(onA.theirs);
     });
 
+    test("a phone reads its own words, the ones others see for it", async () => {
+      const [, own] = await invoke(as(A), "friends.ownWords", {});
+      const [, seen] = await invoke(as(B), "friends.words", { identity: A });
+      expect((own as { words: string }).words).toBe((seen as { words: FriendWords }).words.theirs);
+    });
+
+    test("no own words before the own identity is known", async () => {
+      expect(await invoke(as(undefined), "friends.ownWords", {})).toEqual([null, {}]);
+    });
+
     test("uppercase identity gives the same words", async () => {
       const [, lower] = await invoke(as(A), "friends.words", { identity: B });
       const [, upper] = await invoke(as(A), "friends.words", { identity: B.toUpperCase() });

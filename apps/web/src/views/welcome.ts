@@ -127,6 +127,20 @@ export async function readLockForOnboarding(load = gateway.lock.status) {
   onboarding.lockReadGaveUp();
 }
 
+const OWN_WORDS_ATTEMPTS = 3;
+
+/** Reads this phone's six words for the intro. A phone busy with its first start can miss the call, so it is asked again. */
+export async function readOwnWordsForOnboarding(load = gateway.friends.ownWords) {
+  for (let attempt = 1; attempt <= OWN_WORDS_ATTEMPTS; attempt++) {
+    const [, result] = await load();
+    if (result?.words) {
+      onboarding.ownWordsRead(result.words);
+      return;
+    }
+  }
+  console.warn("[welcome] own words unreadable");
+}
+
 /** Tells the intro which invite link is held: an invited person skips the card about deciding who joins, and gets the link back on the last step. */
 function keepHeldInvite() {
   const { state, invite } = joinViewOf(joinActor.snapshot());
@@ -156,12 +170,31 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
 
 let touchStartX = 0;
 
-export function cardsStep(card: number, cardCount: number) {
+/** This phone's six words under the card's text, and what they are for. */
+function ownWordsBox(words: string) {
+  return html`<div data-words-box>
+    <div class="mt-4 rounded-xl border border-line p-4">
+      <p class="text-sm text-fg">${t("friend_sheet.your_words")}</p>
+      <p class="mt-1 break-words text-lg font-semibold text-fg" data-own-words>${words}</p>
+    </div>
+    <p class="mt-4 text-sm text-fg">${t("intro_cards.what_words_are_for")}</p>
+  </div>`;
+}
+
+interface CardsStepOptions {
+  cardCount: number;
+  /** This phone's six words, once read. */
+  ownWords?: string;
+}
+
+/** One intro card. With more than one, each is as tall as the tallest, so Next stays in one place. */
+export function cardsStep(card: number, options: CardsStepOptions) {
+  const { cardCount, ownWords } = options;
   const c = INTRO_CARDS[card];
   const last = card === cardCount - 1;
   return html`
     <div
-      class="ui-card mx-auto max-w-md p-8 text-center"
+      class="ui-card mx-auto flex max-w-md flex-col p-8 text-center ${cardCount > 1 ? "[@media(min-height:660px)]:min-h-[28rem]" : ""}"
       @touchstart=${(e: TouchEvent) => (touchStartX = e.changedTouches[0].clientX)}
       @touchend=${(e: TouchEvent) => {
         const dx = e.changedTouches[0].clientX - touchStartX;
@@ -176,9 +209,10 @@ export function cardsStep(card: number, cardCount: number) {
       }
       <h1 class="mt-4 text-xl font-bold text-fg">${c.title}</h1>
       <p class="mt-2 text-sm text-fg">${c.body}</p>
+      ${c.hasOwnWords && ownWords ? ownWordsBox(ownWords) : null}
       ${
         cardCount > 1
-          ? html`<div class="mt-6 flex justify-center gap-2" role="presentation">
+          ? html`<div class="mt-auto flex justify-center gap-2 pt-6" role="presentation">
               ${INTRO_CARDS.slice(0, cardCount).map(
                 (_, i) =>
                   html`<span
@@ -412,17 +446,13 @@ export function welcomeView() {
               ${t("welcome.something_went_wrong_reload_the")}
             </p>`;
           }
-          // The first card carries the logo itself, so the header would double it.
           // md+: the rail already shows the wordmark; one coral dot per screen.
-          const header =
-            vm.state === "showingIntroCards" && vm.card === 0
-              ? null
-              : html`<h1 class="flex justify-center md:hidden">
-                  ${wordmark("h-14 w-auto", true)}
-                </h1>`;
+          const header = html`<h1 class="flex justify-center md:hidden">
+            ${wordmark("h-14 w-auto", true)}
+          </h1>`;
           const step =
             vm.state === "showingIntroCards"
-              ? cardsStep(vm.card, vm.cardCount)
+              ? cardsStep(vm.card, { cardCount: vm.cardCount, ownWords: vm.ownWords })
               : vm.state === "choosingCreateOrJoin"
                 ? chooseStep({ invite: vm.invite })
                 : vm.state === "offeringAppLock" || vm.state === "turningOnAppLock"

@@ -243,6 +243,7 @@ export const gateway = {
     rename: (identity: string, name: string) => invoke(friendEvents.rename(identity, name)),
     remove: (identity: string) => invoke(friendEvents.remove(identity)),
     words: (identity: string) => invoke(friendEvents.words(identity)),
+    ownWords: () => invoke(friendEvents.ownWords()),
   },
   blocks: {
     list: () => invoke(blockEvents.list()),

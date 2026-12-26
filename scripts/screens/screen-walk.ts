@@ -18,6 +18,7 @@ export interface Screen {
 export const screenWalk: readonly Screen[] = [
   { name: "welcome-card-1", phone: "new", endsOn: /^\/welcome$/, open: openWelcome },
   { name: "welcome-card-2", phone: "new", endsOn: /^\/welcome$/, open: openWelcomeCardTwo },
+  { name: "welcome-card-3", phone: "new", endsOn: /^\/welcome$/, open: openWelcomeCardThree },
   { name: "welcome-name", phone: "new", endsOn: /^\/welcome$/, open: openWelcomeName },
   { name: "welcome-start", phone: "new", endsOn: /^\/welcome$/, open: openWelcomeStart },
   { name: "photos-all", phone: "seeded", endsOn: /^\/$/, open: openPhotos },
@@ -51,8 +52,14 @@ async function openWelcomeCardTwo(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Back" }).waitFor();
 }
 
-async function openWelcomeName(page: Page): Promise<void> {
+async function openWelcomeCardThree(page: Page): Promise<void> {
   await openWelcomeCardTwo(page);
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).waitFor();
+}
+
+async function openWelcomeName(page: Page): Promise<void> {
+  await openWelcomeCardThree(page);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Your name").waitFor();
 }

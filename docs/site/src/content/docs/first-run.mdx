@@ -7,7 +7,7 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 | What the person sees                                                                      | What they do                                  | State                             |
 | ----------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------- |
-| Two intro cards (No server in the middle, You decide who joins)                           | Reads them, or taps Skip on the first         | `onboarding.showingIntroCards`    |
+| Three intro cards (who gets your photos, no accounts, who joins)                          | Reads them, or taps Skip on the first         | `onboarding.showingIntroCards`    |
 | "What should we call you?"                                                                | Types a name                                  | `onboarding.askingForName`        |
 | The name is being saved                                                                   | Waits                                         | `onboarding.savingName`           |
 | "Lock Justus?" with Enable and Not now (only on a phone with a screen lock, App lock off) | Taps Enable, or Not now                       | `onboarding.offeringAppLock`      |
@@ -16,7 +16,7 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 Back on the name step returns to the card the person left.
 
-A person who came from an invite link sees only the first card: the card about deciding who joins is not for them. Skip is gone, and the button says Continue. On "Start sharing" their invite comes first: after Not now, "Ask to join" there opens it again.
+A person who came from an invite link sees only the first card: they meet their six words when they ask to join, and someone else decides who joins. Skip is gone, and the button says Continue. On "Start sharing" their invite comes first: after Not now, "Ask to join" there opens it again.
 
 **When it goes wrong.** The name could not be saved: the person is back on the name step with the message, still in `onboarding.askingForName`. App lock could not be turned on: the person is back on "Lock Justus?" with the error, still in `onboarding.offeringAppLock`.
 

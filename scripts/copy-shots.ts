@@ -44,12 +44,12 @@ const scenarios: Record<string, Scenario> = {
     at: /\/welcome$/,
     open: (page) => welcomeStep(page, { taps: 1 }),
   },
-  "welcome-name": { fresh: true, at: /\/welcome$/, open: (page) => welcomeStep(page, { taps: 2 }) },
+  "welcome-name": { fresh: true, at: /\/welcome$/, open: (page) => welcomeStep(page, { taps: 3 }) },
   "welcome-start": {
     fresh: true,
     at: /\/welcome$/,
     open: async (page) => {
-      await welcomeStep(page, { taps: 2 });
+      await welcomeStep(page, { taps: 3 });
       await page.getByLabel("Your name").fill("Sam");
       await page.locator("button.ui-btn-primary[type=submit]").click();
       await page.locator('[data-copy-id="welcome.start_sharing"]').waitFor({ timeout: 10_000 });

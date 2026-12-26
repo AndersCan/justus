@@ -49,6 +49,7 @@ export function onboardingViewModel(s: Snapshot<OnboardingContext>, userName: st
     // Never prefill from the stored name: it is a generated default, not the person's choice.
     draftName: s.context.draftName ?? "",
     invite: s.context.invite,
+    ownWords: s.context.ownWords,
   };
 }
 
@@ -73,7 +74,7 @@ const next = event("NEXT")();
 const back = event("BACK")();
 /** The person skips the intro cards. */
 const skip = event("SKIP")();
-/** The person came from an invite link, so the card about deciding who joins is not for them. The link is kept for the last step. */
+/** The person came from an invite link, so the cards after the first are not for them. The link is kept for the last step. */
 const inviteHeld = event("INVITE_HELD")<{ invite: JoinInvite }>();
 /** The person types in the name field. */
 const editName = event("EDIT_NAME")<{ name: string }>();
@@ -89,6 +90,8 @@ const lockStatusRead = event("LOCK_STATUS_READ")<{ status: LockStatus }>();
 const lockReadStarted = event("LOCK_READ_STARTED")();
 /** The lock status could not be read; the App lock offer is skipped. */
 const lockReadGaveUp = event("LOCK_READ_GAVE_UP")();
+/** The phone's own six words were read, for the card about having no account. */
+const ownWordsRead = event("OWN_WORDS_READ")<{ words: string }>();
 /** The person taps Enable on "Lock Justus?". */
 const turnOnAppLock = event("TURN_ON_APP_LOCK")();
 /** The person taps Not now on "Lock Justus?". */
@@ -112,6 +115,8 @@ type OnboardingContext = {
   lockPending: boolean;
   /** The invite link opened during the first run, so the last step can open it again after Not now. */
   invite: JoinInvite | undefined;
+  /** This phone's six words; the card shows without them until they are read. */
+  ownWords: string | undefined;
 };
 
 const initialContext: OnboardingContext = {
@@ -123,6 +128,7 @@ const initialContext: OnboardingContext = {
   lock: undefined,
   lockPending: false,
   invite: undefined,
+  ownWords: undefined,
 };
 
 /** Where the person's name is saved; the real gateway unless a test or the inspector supplies one. */
@@ -148,6 +154,7 @@ export const onboardingMachine = machine("onboarding", {
         lockStatusRead,
         lockReadStarted,
         lockReadGaveUp,
+        ownWordsRead,
         turnOnAppLock,
         skipAppLock,
       ],
@@ -191,6 +198,13 @@ export const onboardingMachine = machine("onboarding", {
               return {};
             },
           })
+          /** The six words are kept in any state; they never move the person. */
+          .on(ownWordsRead, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), ownWords: e.payload.words });
+              return {};
+            },
+          })
           /** An invite link that arrives while the name is saved or App lock is offered is kept too. */
           .on(inviteHeld, {
             handler: (e, opts) => {
@@ -223,7 +237,7 @@ export const onboardingMachine = machine("onboarding", {
             to: [askingForName],
             handler: () => ({ state: askingForName }),
           })
-          /** An invited person has one card: before the first card is left, the decide-who-joins card is dropped. */
+          /** An invited person has one card: before the first card is left, the other cards are dropped. */
           .on(inviteHeld, {
             to: [showingIntroCards],
             handler: (e, opts) => {
@@ -239,7 +253,7 @@ export const onboardingMachine = machine("onboarding", {
             to: [showingIntroCards],
             handler: () => ({ state: showingIntroCards }),
           })
-          /** An invite that arrives after Skip, before the first card was left, drops the second card. */
+          /** An invite that arrives after Skip, before the first card was left, drops the other cards. */
           .on(inviteHeld, {
             to: [askingForName],
             handler: (e, opts) => {
@@ -419,6 +433,7 @@ export const onboarding = {
   lockStatusRead: (status: LockStatus) => onboardingActor.send(lockStatusRead.create({ status })),
   lockReadStarted: () => onboardingActor.send(lockReadStarted.create()),
   lockReadGaveUp: () => onboardingActor.send(lockReadGaveUp.create()),
+  ownWordsRead: (words: string) => onboardingActor.send(ownWordsRead.create({ words })),
   turnOnAppLock: () => onboardingActor.send(turnOnAppLock.create()),
   skipAppLock: () => onboardingActor.send(skipAppLock.create()),
 };

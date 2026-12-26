@@ -36,6 +36,12 @@ export const friendSpecs = {
     args: {} as { identity: string },
     result: {} as { words?: FriendWords },
   },
+  ownWords: {
+    pluginId: "justus.friends",
+    name: "friends.ownWords",
+    args: {} as Record<string, never>,
+    result: {} as { words?: string },
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const friendEvents = {
@@ -53,5 +59,9 @@ export const friendEvents = {
   },
   words(identity: string) {
     return invokeEvent(friendSpecs.words, { identity }, null, FRIENDS_TIMEOUT_MS);
+  },
+  /** This phone's own six words; none until its identity has been read. */
+  ownWords() {
+    return invokeEvent(friendSpecs.ownWords, {}, null, FRIENDS_TIMEOUT_MS);
   },
 };

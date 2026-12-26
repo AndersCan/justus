@@ -38,7 +38,7 @@ describe("onboarding machine", () => {
     expect(onboarding.state()).toBe("askingForName");
   });
 
-  test("there are two intro cards", () => expect(INTRO_CARD_COUNT).toBe(2));
+  test("there are three intro cards", () => expect(INTRO_CARD_COUNT).toBe(3));
 
   test("back from the profile returns to the card the person left from", () => {
     onboarding.back();
@@ -417,6 +417,18 @@ describe("showsAppNav", () => {
   );
 });
 
+describe("the phone's own words", () => {
+  test("are kept in any step and move nobody", () => {
+    const actor = onboardingMachine.create({});
+    actor.send({ type: "OWN_WORDS_READ", payload: { words: "a b c d e f" } } as never);
+    expect(onboardingViewModel(actor.snapshot(), "")).toMatchObject({
+      state: "showingIntroCards",
+      card: 0,
+      ownWords: "a b c d e f",
+    });
+  });
+});
+
 describe("onboarding for an invited person", () => {
   const build = () => onboardingMachine.create({});
   const send = (a: ReturnType<typeof build>, type: string, payload?: unknown) =>
@@ -442,7 +454,7 @@ describe("onboarding for an invited person", () => {
     expect(view(actor).state).toBe("askingForName");
   });
 
-  test("Back from the name step returns to card 0 when the invite dropped the second card", () => {
+  test("Back from the name step returns to card 0 when the invite dropped the other cards", () => {
     const actor = build();
     send(actor, "INVITE_HELD", { invite });
     send(actor, "NEXT");
@@ -450,14 +462,14 @@ describe("onboarding for an invited person", () => {
     expect(view(actor)).toMatchObject({ state: "showingIntroCards", card: 0 });
   });
 
-  test("an invite on the second card leaves both cards and is kept", () => {
+  test("an invite on the second card leaves every card and is kept", () => {
     const actor = build();
     send(actor, "NEXT");
     send(actor, "INVITE_HELD", { invite });
     expect(view(actor)).toMatchObject({
       state: "showingIntroCards",
       card: 1,
-      cardCount: 2,
+      cardCount: 3,
       invite,
     });
   });

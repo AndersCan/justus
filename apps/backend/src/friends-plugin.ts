@@ -46,6 +46,10 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         const theirs = checkCode(args.identity, deps.crypto);
         return [null, { words: { theirs, yours: checkCode(own, deps.crypto) } }];
       },
+      ownWords: async () => {
+        const own = deps.ownIdentity();
+        return [null, own === undefined ? {} : { words: checkCode(own, deps.crypto) }];
+      },
     },
   });
 }
