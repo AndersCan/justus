@@ -3,6 +3,9 @@ import { CoreError, definePlugin, ok } from "@ekrooh/bare/core";
 import { checkPhotoResult, photoSpecs } from "@justus/core";
 import { PhotoError, type PhotoStore } from "./photo-store";
 
+/** A pick of one photo stages the original, its shared copy and its thumbnail. */
+const MOST_STAGED_FILES = 3;
+
 /** The refusal for a photo that came without its shareable copy. */
 function refusedUnshared(): [CoreError, null] {
   return [
@@ -106,6 +109,12 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       pictures: () => deps.store.pictures().then(ok, errResult),
       setPicture: (args) => deps.store.setPicture(args.picture),
       readStaged: (args) => deps.store.readStaged(args.path),
+      discardStaged: (args) => {
+        const sent: unknown[] = Array.isArray(args.paths) ? args.paths : [];
+        const paths = sent.filter((path) => typeof path === "string");
+        for (const path of paths.slice(0, MOST_STAGED_FILES)) deps.store.discardStaged(path);
+        return ok({});
+      },
       requests: async () => {
         try {
           return [null, await deps.store.requests()];

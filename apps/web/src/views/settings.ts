@@ -294,7 +294,15 @@ export function friendsSection(
 function advancedSection() {
   return html`<details class="text-xs text-muted">
     <summary class="ui-label cursor-pointer select-none">${t("settings.advanced")}</summary>
-    <div class="mt-3">${logsPanel()}</div>
+    <div class="mt-3 space-y-5">
+      ${listRow({
+        title: t("compare_photo.compare_photo_quality"),
+        subtitle: t("compare_photo.what_it_shows"),
+        href: pathFor("comparePhoto"),
+        chevron: true,
+      })}
+      ${logsPanel()}
+    </div>
   </details>`;
 }
 

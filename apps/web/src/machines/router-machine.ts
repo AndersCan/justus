@@ -18,6 +18,7 @@ export const ROUTES = {
   album: "/sharing/:id",
   help: "/help",
   settings: "/settings",
+  comparePhoto: "/settings/compare",
   welcome: "/welcome",
 } as const;
 

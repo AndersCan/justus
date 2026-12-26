@@ -1,0 +1,25 @@
+/* Both versions fill the same box, so they line up although one has fewer pixels. The box has the photo's own shape, up to a height that leaves the switch on screen. */
+[data-compare-stage] {
+  position: relative;
+  width: 100%;
+  max-height: 50vh;
+  aspect-ratio: var(--photo-shape);
+  touch-action: pan-x pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+[data-compare-stage] img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-touch-callout: none;
+}
+
+/* Hidden by opacity, never taken off the page: a picture decoded again would make the flip blink. */
+[data-compare-stage] img[data-hidden] {
+  opacity: 0;
+}

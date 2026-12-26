@@ -31,6 +31,10 @@ How the app works inside. Nothing here is a journey; the journey pages link to t
 
 <Machine src="apps/web/src/machines/photo/full-photo-machine.ts" />
 
+- **Compare photo quality**: Settings › Advanced, one photo against the smaller copy an album gets. `comparePhoto.noPhotoPicked`, then `comparePhoto.loadingPhoto`, then `comparePhoto.comparing` or `comparePhoto.couldNotLoadPhoto`.
+
+<Machine src="apps/web/src/machines/compare-photo-machine.ts" />
+
 - **App lock**: the lock switch in Settings, `appLock.showingLockSwitch`, then `appLock.savingLockChoice`.
 
 <Machine src="apps/web/src/machines/app-lock-machine.ts" />

@@ -146,6 +146,8 @@ export const gateway = {
   setPicture: (picture?: string) => invoke(photoEvents.photos.setPicture(picture)),
   /** A loopback URL for a photo just picked on the phone, for the crop sheet. */
   readStaged: (path: string) => invoke(photoEvents.photos.readStaged(path)),
+  /** Deletes photos the phone's picker staged, once the page has looked at them. */
+  discardStaged: (paths: string[]) => invoke(photoEvents.photos.discardStaged(paths)),
   requests: () => invoke(photoEvents.photos.requests()),
   respond: (
     folderId: string,

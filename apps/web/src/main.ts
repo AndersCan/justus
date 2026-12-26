@@ -36,6 +36,7 @@ import "./views/lightbox.css";
 import "./views/ask-toast";
 import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
+import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
 import { helpView } from "./views/help";
 import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
 import {
@@ -350,6 +351,7 @@ render(
   `,
   renderRoot!,
 );
+releaseOnLeave();
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);
 
@@ -374,6 +376,7 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "album") return albumView(page.params.id);
   if (page.route === "sharing" || page.route === "sharingJoin") return sharingView();
   if (page.route === "help") return helpView();
+  if (page.route === "comparePhoto") return comparePhotoView();
   if (page.route === "welcome") return welcomeView();
   return settingsView();
 }

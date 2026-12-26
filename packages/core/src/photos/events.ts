@@ -224,6 +224,14 @@ export const photoSpecs = {
     args: {} as { path: string },
     result: {} as { picture: string },
   },
+  /** Deletes photos the phone's picker staged (at most three paths), once the page is done
+   * looking at them. Only files inside the import roots are touched. */
+  discardStaged: {
+    pluginId: "justus.photos",
+    name: "photos.discardStaged",
+    args: {} as { paths: string[] },
+    result: {} as Record<string, never>,
+  },
   requests: {
     pluginId: "justus.photos",
     name: "photos.requests",
@@ -559,6 +567,11 @@ export const photoEvents = {
       path: string,
     ): InvokeEnvelope<"photos.readStaged", { path: string }, { picture: string }> {
       return invokeEvent(photoSpecs.readStaged, { path }, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+    },
+    discardStaged(
+      paths: string[],
+    ): InvokeEnvelope<"photos.discardStaged", { paths: string[] }, Record<string, never>> {
+      return invokeEvent(photoSpecs.discardStaged, { paths }, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     requests(): InvokeEnvelope<
       "photos.requests",

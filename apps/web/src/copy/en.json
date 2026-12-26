@@ -4976,6 +4976,118 @@
     "who": "Everyone who opens Settings",
     "screen": "settings"
   },
+  "compare_photo.compare_photo_quality": {
+    "text": "Compare photo quality",
+    "status": "approved",
+    "where": "Compare photo quality › heading and link",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.what_it_shows": {
+    "text": "The original and the copy an album gets",
+    "status": "approved",
+    "where": "Compare photo quality › link text",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.choose_a_photo": {
+    "text": "Choose a photo",
+    "status": "approved",
+    "where": "Compare photo quality › button",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.getting_the_photo": {
+    "text": "Getting the photo",
+    "status": "approved",
+    "where": "Compare photo quality › button while the photo is read",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.couldn_t_open": {
+    "text": "Couldn't open the photo. Try again.",
+    "status": "approved",
+    "where": "Compare photo quality › error",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.hold": {
+    "text": "Hold the photo to switch.",
+    "status": "approved",
+    "where": "Compare photo quality › text under the photo",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.original": {
+    "text": "Original",
+    "status": "approved",
+    "where": "Compare photo quality › switch and table",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.album_copy": {
+    "text": "Album copy",
+    "status": "approved",
+    "where": "Compare photo quality › switch and table",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.pixels": {
+    "text": "Pixels",
+    "status": "approved",
+    "where": "Compare photo quality › table",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.file_size": {
+    "text": "File size",
+    "status": "approved",
+    "where": "Compare photo quality › table",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.file_type": {
+    "text": "File type",
+    "status": "approved",
+    "where": "Compare photo quality › table",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.hdr": {
+    "text": "HDR",
+    "status": "approved",
+    "where": "Compare photo quality › table",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.yes": {
+    "text": "Yes",
+    "status": "approved",
+    "where": "Compare photo quality › table",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.no": {
+    "text": "No",
+    "status": "approved",
+    "where": "Compare photo quality › table",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.other_type": {
+    "text": "Other",
+    "status": "approved",
+    "where": "Compare photo quality › table",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
+  "compare_photo.can_t_show": {
+    "text": "This phone can't show the original photo.",
+    "status": "approved",
+    "where": "Compare photo quality › text in place of the photo",
+    "who": "People who open Compare photo quality from Settings › Advanced",
+    "screen": ""
+  },
   "settings.advanced": {
     "text": "Advanced",
     "status": "approved",

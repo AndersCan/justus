@@ -13,6 +13,7 @@ const NAV_SECTION: Partial<Record<AppPage["route"], NavRoute>> = {
   sharingJoin: "sharing",
   album: "gallery",
   help: "settings",
+  comparePhoto: "settings",
   welcome: "gallery",
 };
 

@@ -3,6 +3,7 @@ export * from "./photos/events";
 export * from "./photos/contract";
 export * from "./photos/exif-date";
 export * from "./photos/renditions";
+export * from "./photos/hdr-gain-map";
 export * from "./logging/types";
 export * from "./logging/events";
 export * from "./media/events";
