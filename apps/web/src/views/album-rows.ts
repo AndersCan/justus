@@ -27,7 +27,8 @@ export function roleAndCount(folder: FolderSummary): string {
 }
 
 /** The Archived section: only when something is archived; the count adds the Admin's waiting requests. */
-export function archivedSection(archived: FolderSummary[], settled: boolean) {
+export function archivedSection(archived: FolderSummary[], canChange: boolean) {
+  const unavailable = !canChange;
   if (archived.length === 0) return null;
   return watch(requestsActor, (q) => {
     const ids = new Set(archived.map((f) => f.id));
@@ -54,7 +55,7 @@ export function archivedSection(archived: FolderSummary[], settled: boolean) {
                   <button
                     class="ui-btn-ghost shrink-0"
                     aria-label=${copy("albums.restore", { name: f.name })}
-                    ?disabled=${!settled}
+                    ?disabled=${unavailable}
                     @click=${() => folders.restore(f.id, f.name)}
                   >
                     ${t("albums.restore_2")}

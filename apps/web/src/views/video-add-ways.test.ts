@@ -128,7 +128,7 @@ describe("videos in an album", () => {
 });
 
 describe("in an album on a phone", () => {
-  const page = { folders: [summer], batch: null, busy: false, settled: true, status: null };
+  const page = { folders: [summer], batch: null, busy: false, canAdd: true, status: null };
   const party: PickedMediaItem = { kind: "video", ...phoneClip("party") };
   const beach: PickedMediaItem = { kind: "photo", path: "/beach.jpg", name: "beach.jpg" };
 

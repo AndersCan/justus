@@ -611,6 +611,7 @@ describe("gallery last synced and view model", () => {
     expect(galleryViewModel(h.actor.snapshot(), null)).toEqual({
       state: "photosNotLoaded",
       busy: false,
+      canAdd: false,
       settled: false,
       error: null,
       fatal: false,
@@ -631,5 +632,46 @@ describe("gallery last synced and view model", () => {
     const vm = galleryViewModel(h.actor.snapshot(), null);
     expect(vm.state).toBe("removingPhoto");
     expect(vm.busy).toBe(true);
+  });
+});
+
+describe("gallery canAdd", () => {
+  function canAddOf(harness: ReturnType<typeof build>) {
+    return galleryViewModel(harness.actor.snapshot(), null).canAdd;
+  }
+
+  test("canAdd is true while photos show", async () => {
+    const harness = build();
+    await ready(harness);
+    expect(canAddOf(harness)).toBe(true);
+  });
+
+  test("canAdd is true while a reload is in flight", async () => {
+    let listCalls = 0;
+    const harness = build({
+      list: () => {
+        listCalls += 1;
+        return listCalls === 1 ? Promise.resolve([null, { photos: [] }]) : new Promise(() => {});
+      },
+    });
+    await ready(harness);
+    harness.send("LOAD");
+    await vi.waitFor(() => expect(harness.stateOf()).toBe("loadingPhotos"));
+    expect(canAddOf(harness)).toBe(true);
+  });
+
+  test("canAdd is false while a photo is being added", async () => {
+    const harness = build({ add: () => new Promise(() => {}) });
+    await ready(harness);
+    harness.send("ADD_MANY", { sources: [path("beach.jpg")], folderId: "f1" });
+    await vi.waitFor(() => expect(harness.stateOf()).toBe("addingPhotos"));
+    expect(canAddOf(harness)).toBe(false);
+  });
+
+  test("canAdd is false after a failed load", async () => {
+    const harness = build({ list: async () => [new Error("no data"), null] });
+    harness.send("LOAD");
+    await vi.waitFor(() => expect(harness.stateOf()).toBe("couldNotLoadPhotos"));
+    expect(canAddOf(harness)).toBe(false);
   });
 });

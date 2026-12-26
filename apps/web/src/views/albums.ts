@@ -175,8 +175,12 @@ type FoldersViewModel = ReturnType<typeof foldersViewModel>;
 function youLeftNotice(view: FoldersViewModel) {
   const left = view.youLeft;
   if (!left) return null;
-  return noticeRow("left:" + left.folderId, youLeftText(left.name), left.name, !view.settled, () =>
-    folders.dismissYouLeft(),
+  return noticeRow(
+    "left:" + left.folderId,
+    youLeftText(left.name),
+    left.name,
+    !view.canChange,
+    () => folders.dismissYouLeft(),
   );
 }
 
@@ -187,7 +191,7 @@ function deletedNotices(view: FoldersViewModel) {
     newestFirst,
     (d) => d.id,
     (d) =>
-      noticeRow("notice:" + d.id, deletedNoticeText(d), d.name, !view.settled, () =>
+      noticeRow("notice:" + d.id, deletedNoticeText(d), d.name, !view.canChange, () =>
         folders.dismissNotice(d.id, d.name),
       ),
   );
@@ -336,7 +340,7 @@ export function applyPrimaryButtons(scope: ParentNode) {
 }
 
 /** The paste box, its buttons and the problem line. One template for every join state. The first-paint classes are static, so lit never rewrites what `applyPrimaryButtons` sets. */
-function joinForm(settled: boolean, busy: boolean) {
+function joinForm(joinable: boolean, busy: boolean) {
   return watch(joinActor, (s) => {
     const { state, error } = joinViewOf(s);
     const checking = state === "checkingPastedLink";
@@ -387,7 +391,7 @@ function joinForm(settled: boolean, busy: boolean) {
             class="ui-btn-ghost hidden flex-1"
             data-join-continue
             type="submit"
-            ?disabled=${busy || !settled}
+            ?disabled=${busy || !joinable}
             aria-disabled=${checking ? "true" : "false"}
           >
             ${checking ? t("albums.checking_the_link") : t("albums.ask_to_join")}
@@ -509,12 +513,14 @@ export function joinPanel() {
 export function joinBox() {
   return watch(syncActor, (s) => {
     const syncVm = syncViewModel(s);
+    // The join path does not use the sync machine, so "Ask to join" stays on while the album check runs.
+    const joinable = syncVm.settled || syncVm.state === "checkingAlbum";
     return html`<div data-join-box>
       <p class="mb-3 text-sm text-fg">
         <span data-paste-step>${t("albums.your_friend_sends_the_invite")}</span>
         ${t("albums.your_friend_sees_your_name")}
       </p>
-      ${joinForm(syncVm.settled, syncVm.busy)}
+      ${joinForm(joinable, syncVm.busy)}
     </div>`;
   });
 }

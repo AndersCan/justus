@@ -66,6 +66,9 @@ export function galleryViewModel(s: Snapshot<GalleryContext>, status: SyncStatus
     busy: state === "addingPhotos" || state === "removingPhoto",
     /** The photos are shown and nothing is in flight: fine, or the last remove failed. */
     settled: state === "showingPhotos" || state === "couldNotRemovePhoto",
+    /** Photos can be picked: settled, or a reload is in flight; photos picked during a reload are queued. */
+    canAdd:
+      state === "showingPhotos" || state === "couldNotRemovePhoto" || state === "loadingPhotos",
     // A failed delete is told by the full view; the reason stays in context.
     error: state === "couldNotRemovePhoto" ? null : (fatal?.message ?? s.context.error),
     fatal: fatal !== null,

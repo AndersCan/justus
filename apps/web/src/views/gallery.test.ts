@@ -320,14 +320,14 @@ describe("albumHeader after Create album", () => {
 });
 
 describe("albumHeader when people left", () => {
-  const draw = (album: Record<string, unknown>, foldersSettled = false) => {
+  const draw = (album: Record<string, unknown>, foldersCanChange = false) => {
     const host = document.createElement("div");
     const page = {
       status: null,
       folders: [album],
       requests: [],
       photos: [],
-      foldersSettled,
+      foldersCanChange,
     };
     render(albumHeader(page as never, album as never), host);
     return host;
@@ -348,7 +348,7 @@ describe("albumHeader when people left", () => {
     expect(draw(base).textContent).not.toContain("left this album");
   });
 
-  test("Dismiss is off until the album list is settled", () => {
+  test("Dismiss is off while the album list cannot be changed", () => {
     const album = { ...base, whoLeft: ["Ben"] };
     const sel = "[aria-label='Dismiss notice about Trip']";
     expect(draw(album, false).querySelector<HTMLButtonElement>(sel)?.disabled).toBe(true);
@@ -676,14 +676,14 @@ describe("albumHeader line for a joined album", () => {
 });
 
 describe("albumHeader when people joined", () => {
-  const draw = (album: Record<string, unknown>, foldersSettled = false) => {
+  const draw = (album: Record<string, unknown>, foldersCanChange = false) => {
     const host = document.createElement("div");
     const page = {
       status: null,
       folders: [album],
       requests: [],
       photos: [],
-      foldersSettled,
+      foldersCanChange,
     };
     render(albumHeader(page as never, album as never), host);
     return host;
@@ -719,7 +719,7 @@ describe("albumHeader when people joined", () => {
     send.mockRestore();
   });
 
-  test("the Admin line's Dismiss is off until the album list is settled", () => {
+  test("the Admin line's Dismiss is off while the album list cannot be changed", () => {
     const album = { ...base, adminChanged: { fromName: "Ada", toName: "Ben" } };
     expect(draw(album, false).querySelector<HTMLButtonElement>(sel)?.disabled).toBe(true);
     expect(draw(album, true).querySelector<HTMLButtonElement>(sel)?.disabled).toBe(false);
@@ -729,7 +729,7 @@ describe("albumHeader when people joined", () => {
     expect(draw(base).textContent).not.toContain("joined this album");
   });
 
-  test("Dismiss is off until the album list is settled", () => {
+  test("Dismiss is off while the album list cannot be changed", () => {
     const album = { ...base, whoJoined: ["Cy"] };
     expect(draw(album, false).querySelector<HTMLButtonElement>(sel)?.disabled).toBe(true);
     expect(draw(album, true).querySelector<HTMLButtonElement>(sel)?.disabled).toBe(false);

@@ -80,6 +80,14 @@ export function foldersViewModel(s: Snapshot<FoldersContext>) {
       state === "couldNotOpenAlbum" ||
       state === "couldNotSaveName" ||
       state === "couldNotChangeAlbum",
+    /** The albums can be changed: settled, or a reload is in flight; the change is made from what is listed. */
+    canChange:
+      state === "showingAlbums" ||
+      state === "couldNotCreateAlbum" ||
+      state === "couldNotOpenAlbum" ||
+      state === "couldNotSaveName" ||
+      state === "couldNotChangeAlbum" ||
+      state === "loadingAlbums",
     error: fatal?.message ?? s.context.error,
     fatal: fatal !== null,
   };
@@ -863,7 +871,7 @@ export const foldersMachine = machine("folders", {
             sends: [loaded, albumChangeFailed],
             fn: (args) => runChange(port, args),
           });
-        for (const at of settledStates) {
+        for (const at of actableStates) {
           m.state(at)
             /** The person dismisses the deleted-album notice; the screen shows it is busy. */
             .on(dismissDeletedNotice, {
@@ -878,7 +886,7 @@ export const foldersMachine = machine("folders", {
             sends: [loaded, albumChangeFailed],
             fn: (args) => runChange(port, args),
           });
-        for (const at of settledStates) {
+        for (const at of actableStates) {
           m.state(at)
             /** The Admin dismisses the line naming who left; the screen shows it is busy. */
             .on(dismissWhoLeft, {
@@ -893,7 +901,7 @@ export const foldersMachine = machine("folders", {
             sends: [loaded, albumChangeFailed],
             fn: (args) => runChange(port, args),
           });
-        for (const at of settledStates) {
+        for (const at of actableStates) {
           m.state(at)
             /** A member dismisses the line naming who joined; the screen shows it is busy. */
             .on(dismissWhoJoined, {
@@ -908,7 +916,7 @@ export const foldersMachine = machine("folders", {
             sends: [loaded, albumChangeFailed],
             fn: (args) => runChange(port, args),
           });
-        for (const at of settledStates) {
+        for (const at of actableStates) {
           m.state(at)
             /** A member dismisses the line naming who handed the album to whom; the screen shows it is busy. */
             .on(dismissAdminChanged, {
@@ -923,7 +931,7 @@ export const foldersMachine = machine("folders", {
             sends: [loaded, albumChangeFailed],
             fn: (args) => runChange(port, args),
           });
-        for (const at of settledStates) {
+        for (const at of actableStates) {
           m.state(at)
             /** A Viewer asks to add photos; the screen shows it is busy. */
             .on(askToAddPhotos, {

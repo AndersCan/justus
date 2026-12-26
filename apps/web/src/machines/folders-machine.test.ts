@@ -421,6 +421,7 @@ describe("folders single owner", () => {
       activeFolderId: null,
       state: "albumsNotLoaded",
       busy: false,
+      canChange: false,
       settled: false,
       error: null,
       fatal: false,
@@ -751,5 +752,41 @@ describe("actions sent while a known list reloads", () => {
     expect(path(actor)).toBe(inFlight);
     await vi.waitFor(() => expect((gw as any)[call]).toHaveBeenCalled());
     answer([null, { folders: [], activeFolderId: null }]);
+  });
+
+  test.each([
+    ["DISMISS_DELETED_NOTICE", "dismissAlbumNotice"],
+    ["DISMISS_WHO_LEFT", "dismissWhoLeft"],
+    ["DISMISS_WHO_JOINED", "dismissWhoJoined"],
+    ["DISMISS_ADMIN_CHANGED", "dismissAdminChanged"],
+    ["ASK_TO_ADD_PHOTOS", "askToAddPhotos"],
+  ])("%s sent while a known list reloads reaches the phone's storage", async (type, call) => {
+    const list = [null, { folders: [folder("f1", "Trip")], activeFolderId: "f1" }];
+    const listed = vi
+      .fn()
+      .mockResolvedValueOnce(list)
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue(list);
+    const change = ok();
+    const gw = { folders: listed, [call]: change };
+    const actor = foldersMachine.create({ gateway: gw as any });
+    send(actor, "REFRESH");
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    send(actor, "REFRESH");
+    expect(path(actor)).toBe("loadingAlbums");
+    expect(foldersViewModel(actor.snapshot()).canChange).toBe(true);
+    send(actor, type, { folderId: "f1", name: "Trip" });
+    expect(foldersViewModel(actor.snapshot()).canChange).toBe(false);
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(change.mock.calls[0]?.[0]).toBe("f1");
+  });
+
+  test("nothing can be changed after a failed load", async () => {
+    const gw = { folders: vi.fn().mockResolvedValue([new Error("no data"), null]) };
+    const actor = foldersMachine.create({ gateway: gw as any });
+    send(actor, "REFRESH");
+    await vi.waitFor(() => expect(path(actor)).toBe("couldNotLoadAlbums"));
+    expect(foldersViewModel(actor.snapshot()).canChange).toBe(false);
   });
 });
