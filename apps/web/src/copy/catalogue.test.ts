@@ -35,6 +35,9 @@ const NOT_COPY = [
   /^joined line: could not clear$/,
   /^refresh: a list did not load$/,
   /^canvas unavailable$/,
+  // The report under an error's Details: read by us, so the same in every language.
+  /^\[invite link\]$/,
+  /^(Error|Call|Time|Justus|Phone): \{\w+\}$/,
   /^gridMotion/,
   /^Internal error/,
   /^(January|February|March|April|May|June|July|August|September|October|November|December)$/,
