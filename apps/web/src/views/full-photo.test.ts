@@ -114,7 +114,7 @@ describe("the retry after a failure", () => {
       calls += 1;
     });
     tell(photo("a", { holders: heldBy("Ben", { connected: false }) }), { changed: true });
-    actor.send(fullPhotoEvents.failed.create({ id: "/a" }));
+    actor.send(fullPhotoEvents.requestLost.create({ id: "/a" }));
     expect(stateOf(actor)).toBe("requestFailed");
 
     tell(photo("a", { holders: heldBy("Ben", { connected: true }) }), { changed: false });

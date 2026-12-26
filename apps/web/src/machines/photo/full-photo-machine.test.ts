@@ -50,20 +50,20 @@ describe("full-photo machine", () => {
   test("failed moves a waiting or small-copy photo to requestFailed", () => {
     const actor = start();
     actor.send(fullPhotoEvents.photoOpened.create({ id: "a", isHere: false }));
-    actor.send(fullPhotoEvents.failed.create({ id: "a" }));
+    actor.send(fullPhotoEvents.requestLost.create({ id: "a" }));
     expect(stateOf(actor)).toBe("requestFailed");
 
     const small = start();
     small.send(fullPhotoEvents.photoOpened.create({ id: "a", isHere: false }));
     small.send(fullPhotoEvents.waited.create({ id: "a" }));
-    small.send(fullPhotoEvents.failed.create({ id: "a" }));
+    small.send(fullPhotoEvents.requestLost.create({ id: "a" }));
     expect(stateOf(small)).toBe("requestFailed");
   });
 
   test("a failed photo that is drawn later is full", () => {
     const actor = start();
     actor.send(fullPhotoEvents.photoOpened.create({ id: "a", isHere: false }));
-    actor.send(fullPhotoEvents.failed.create({ id: "a" }));
+    actor.send(fullPhotoEvents.requestLost.create({ id: "a" }));
     actor.send(fullPhotoEvents.drawn.create({ id: "a" }));
     expect(stateOf(actor)).toBe("full");
   });
@@ -73,19 +73,19 @@ describe("full-photo machine", () => {
     actor.send(fullPhotoEvents.photoOpened.create({ id: "a", isHere: false }));
     actor.send(fullPhotoEvents.waited.create({ id: "b" }));
     expect(stateOf(actor)).toBe("gettingFull");
-    actor.send(fullPhotoEvents.failed.create({ id: "b" }));
+    actor.send(fullPhotoEvents.requestLost.create({ id: "b" }));
     expect(stateOf(actor)).toBe("gettingFull");
     actor.send(fullPhotoEvents.waited.create({ id: "a" }));
     actor.send(fullPhotoEvents.drawn.create({ id: "b" }));
     expect(stateOf(actor)).toBe("showingSmallCopy");
-    actor.send(fullPhotoEvents.failed.create({ id: "b" }));
+    actor.send(fullPhotoEvents.requestLost.create({ id: "b" }));
     expect(stateOf(actor)).toBe("showingSmallCopy");
   });
 
   test("a holder connecting after a failure asks again once, counting the retry", () => {
     const actor = start();
     actor.send(fullPhotoEvents.photoOpened.create({ id: "a", isHere: false }));
-    actor.send(fullPhotoEvents.failed.create({ id: "a" }));
+    actor.send(fullPhotoEvents.requestLost.create({ id: "a" }));
     actor.send(fullPhotoEvents.holderConnected.create());
     expect(stateOf(actor)).toBe("gettingFull");
     expect(ctxOf(actor).retries).toBe(1);
@@ -102,7 +102,7 @@ describe("full-photo machine", () => {
   test("opening another photo resets the state and the retries", () => {
     const actor = start();
     actor.send(fullPhotoEvents.photoOpened.create({ id: "a", isHere: false }));
-    actor.send(fullPhotoEvents.failed.create({ id: "a" }));
+    actor.send(fullPhotoEvents.requestLost.create({ id: "a" }));
     actor.send(fullPhotoEvents.holderConnected.create());
     actor.send(fullPhotoEvents.photoOpened.create({ id: "b", isHere: true }));
     expect(stateOf(actor)).toBe("full");

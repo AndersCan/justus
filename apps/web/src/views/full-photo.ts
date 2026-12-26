@@ -81,6 +81,6 @@ function fullPhotoStateOf(name: string | undefined): FullPhotoState {
 /** The open photo's full copy, as the viewer draws it and reports back. */
 export const openFullPhoto: FullPhotoView = {
   drawn: (id) => fullPhotoActor.send(fullPhotoEvents.drawn.create({ id })),
-  failed: (id) => fullPhotoActor.send(fullPhotoEvents.failed.create({ id })),
+  failed: (id) => fullPhotoActor.send(fullPhotoEvents.requestLost.create({ id })),
   withState: (draw) => watch(fullPhotoActor, (s) => draw(fullPhotoStateOf(s.path[0]))),
 };

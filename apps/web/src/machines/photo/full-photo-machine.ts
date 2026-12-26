@@ -16,7 +16,7 @@ const photoOpened = event("PHOTO_OPENED")<{ id: string; isHere: boolean }>();
 /** The full copy of a photo was drawn. */
 const drawn = event("DRAWN")<{ id: string }>();
 /** The full copy of a photo could not be loaded. */
-const failed = event("FAILED")<{ id: string }>();
+const requestLost = event("REQUEST_LOST")<{ id: string }>();
 /** The first 500 ms of waiting for the full copy are over. */
 const waited = event("WAITED")<{ id: string }>();
 /** A phone that has the full copy connected. */
@@ -62,7 +62,7 @@ export function isFullPhotoState(value: unknown): value is FullPhotoState {
 export const fullPhotoMachine = machine("fullPhoto", {
   create: () => {
     return Actor({
-      inputs: [photoOpened, drawn, failed, waited, holderConnected, closed],
+      inputs: [photoOpened, drawn, requestLost, waited, holderConnected, closed],
       internal: [],
       outputs: [],
       states: allStates,
@@ -70,54 +70,66 @@ export const fullPhotoMachine = machine("fullPhoto", {
       context: startingContext,
       setup: (m) => {
         for (const at of allStates) {
-          m.state(at).on(photoOpened, {
-            to: [full, gettingFull],
-            handler: (e, options) => {
-              options.context.set({ id: e.payload.id, retries: 0 });
-              return { state: e.payload.isHere ? full : gettingFull };
-            },
-          });
-          m.state(at).on(closed, {
-            to: [nothingOpen],
-            handler: (_e, options) => {
-              options.context.set({ id: undefined, retries: 0 });
-              return { state: nothingOpen };
-            },
-          });
+          m.state(at)
+            /** A photo opens: full at once when this phone has it, else its full copy is asked for. */
+            .on(photoOpened, {
+              to: [full, gettingFull],
+              handler: (e, options) => {
+                options.context.set({ id: e.payload.id, retries: 0 });
+                return { state: e.payload.isHere ? full : gettingFull };
+              },
+            });
+          m.state(at)
+            /** The viewer closed, or a video opened: nothing is tracked. */
+            .on(closed, {
+              to: [nothingOpen],
+              handler: (_e, options) => {
+                options.context.set({ id: undefined, retries: 0 });
+                return { state: nothingOpen };
+              },
+            });
         }
         for (const at of [full, gettingFull, showingSmallCopy, requestFailed]) {
-          m.state(at).on(drawn, {
-            to: [full],
-            handler: (e, options) => {
-              if (e.payload.id !== options.context.get().id) return {};
-              return { state: full };
-            },
-          });
+          m.state(at)
+            /** The full photo is on screen. One for an earlier photo is ignored. */
+            .on(drawn, {
+              to: [full],
+              handler: (e, options) => {
+                if (e.payload.id !== options.context.get().id) return {};
+                return { state: full };
+              },
+            });
         }
         for (const at of [gettingFull, showingSmallCopy]) {
-          m.state(at).on(failed, {
-            to: [requestFailed],
+          m.state(at)
+            /** The full copy did not come: the label says why. One for an earlier photo is ignored. */
+            .on(requestLost, {
+              to: [requestFailed],
+              handler: (e, options) => {
+                if (e.payload.id !== options.context.get().id) return {};
+                return { state: requestFailed };
+              },
+            });
+        }
+        m.state(gettingFull)
+          /** Half a second passed and the full photo is not here: the label shows. One for an earlier photo is ignored. */
+          .on(waited, {
+            to: [showingSmallCopy],
             handler: (e, options) => {
               if (e.payload.id !== options.context.get().id) return {};
-              return { state: requestFailed };
+              return { state: showingSmallCopy };
             },
           });
-        }
-        m.state(gettingFull).on(waited, {
-          to: [showingSmallCopy],
-          handler: (e, options) => {
-            if (e.payload.id !== options.context.get().id) return {};
-            return { state: showingSmallCopy };
-          },
-        });
-        m.state(requestFailed).on(holderConnected, {
-          to: [gettingFull],
-          handler: (_e, options) => {
-            const c = options.context.get();
-            options.context.set({ ...c, retries: c.retries + 1 });
-            return { state: gettingFull };
-          },
-        });
+        m.state(requestFailed)
+          /** A phone with the full photo connected: it is asked for again. */
+          .on(holderConnected, {
+            to: [gettingFull],
+            handler: (_e, options) => {
+              const c = options.context.get();
+              options.context.set({ ...c, retries: c.retries + 1 });
+              return { state: gettingFull };
+            },
+          });
       },
     });
   },
@@ -126,7 +138,7 @@ export const fullPhotoMachine = machine("fullPhoto", {
 export const fullPhotoEvents = {
   photoOpened,
   drawn,
-  failed,
+  requestLost,
   waited,
   holderConnected,
   closed,

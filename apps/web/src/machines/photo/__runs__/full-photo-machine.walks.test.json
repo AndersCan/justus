@@ -42,7 +42,7 @@
         },
         {
           "kind": "event",
-          "event": "FAILED",
+          "event": "REQUEST_LOST",
           "payload": {
             "id": "beach"
           }
