@@ -60,14 +60,26 @@ function picture(file: ComparedFile, options: PictureOptions) {
   />`;
 }
 
+function shapeOf(file: ComparedFile): string {
+  const { width, height } = file.size ?? { width: 1, height: 1 };
+  return `--photo-shape:${width / height}`;
+}
+
+/** This web view cannot draw the original, so there is nothing to switch to. */
+function albumCopyAlone(photo: ComparedPhoto) {
+  const shape = shapeOf(photo.small);
+  const small = picture(photo.small, { alt: copy("compare_photo.album_copy"), isShown: true });
+  return html`<div data-compare-stage style=${shape}>${small}</div>
+    <p class="text-sm text-fg">${t("compare_photo.can_t_show")}</p>`;
+}
+
 interface VersionOptions {
   isOriginalShown: boolean;
 }
 
 function stage(photo: ComparedPhoto, options: VersionOptions) {
   const { isOriginalShown } = options;
-  const { width, height } = photo.original.size ?? { width: 1, height: 1 };
-  const shape = `--photo-shape: ${width} / ${height}`;
+  const shape = shapeOf(photo.original);
   const small = picture(photo.small, {
     alt: copy("compare_photo.album_copy"),
     isShown: !isOriginalShown,
@@ -139,7 +151,7 @@ function versionSwitch(options: VersionOptions) {
 }
 
 function pixels(file: ComparedFile): string {
-  return file.size ? `${file.size.width} × ${file.size.height}` : "–";
+  return file.size ? `${file.size.width} × ${file.size.height}` : "";
 }
 
 function fileSize(file: ComparedFile): string {
@@ -228,10 +240,9 @@ function pickButton(isLoading: boolean) {
 
 function comparison(context: ComparePhotoContext) {
   const { photo } = context;
-  if (!photo) return html`<p class="text-sm text-fg">${t("compare_photo.not_added")}</p>`;
-  if (photo.original.size) return html`${stage(photo, context)} ${facts(photo)}`;
-  return html`<p class="text-sm text-fg">${t("compare_photo.can_t_show")}</p>
-    ${facts(photo)}`;
+  if (!photo) return nothing;
+  const pictures = photo.original.size ? stage(photo, context) : albumCopyAlone(photo);
+  return html`${pictures} ${facts(photo)}`;
 }
 
 function failure() {
@@ -250,7 +261,7 @@ export function comparePhotoView() {
       <h1 class="text-2xl font-semibold tracking-tight text-fg">
         ${t("compare_photo.compare_photo_quality")}
       </h1>
-      ${comparison(snapshot.context)} ${problem} ${picker}
+      ${picker} ${problem} ${comparison(snapshot.context)}
     </div>`;
   });
 }

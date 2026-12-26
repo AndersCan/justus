@@ -4990,13 +4990,6 @@
     "who": "People who open Compare photo quality from Settings › Advanced",
     "screen": ""
   },
-  "compare_photo.not_added": {
-    "text": "The photo isn't added to an album.",
-    "status": "approved",
-    "where": "Compare photo quality › text",
-    "who": "People who open Compare photo quality from Settings › Advanced",
-    "screen": ""
-  },
   "compare_photo.choose_a_photo": {
     "text": "Choose a photo",
     "status": "approved",

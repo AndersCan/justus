@@ -86,9 +86,11 @@ test("the table names what differs", () => {
   ]);
 });
 
-test("an original this phone cannot show leaves the table and says so", () => {
+test("an original this phone cannot show leaves the album copy, with nothing to switch to", () => {
   compare({ ...photo, original: { ...photo.original, size: undefined } });
-  expect(host.querySelector("[data-compare-stage]")).toBeNull();
+  touch("pointerdown");
+  expect(inView()).toEqual(["data:copy"]);
+  expect(host.querySelector("[role=radio]")).toBeNull();
   expect(host.textContent).toContain("This phone can't show the original photo.");
   expect(host.querySelector("[data-compare-facts]")).not.toBeNull();
 });
