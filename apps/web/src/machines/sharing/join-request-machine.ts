@@ -339,18 +339,14 @@ export const joinRequestMachine = machine("joinRequest", {
     function setError(context: JoinContextHandle, error: string) {
       context.set({ ...context.get(), error });
     }
-    /** The album name each opened link carried, so a reopened request can still be compared with the real name. */
-    const linkAlbums = new Map<string, string>();
     /** The link's invite with the names this phone heard from the Admin's phone, "" when none. */
     function screenOf(invite: JoinInvite, context: JoinContextHandle): JoinScreen {
       const ask = asked(invite.code, context);
-      if (invite.linkAlbum !== undefined) linkAlbums.set(invite.code, invite.linkAlbum);
       return { ...invite, album: ask?.albumName ?? "", ownerName: ask?.ownerName ?? "" };
     }
-    /** A stored ask as a screen, with the album name its link carried. */
+    /** A stored ask as a screen, with the album name its link carried (saved on the ask). */
     function rowInvite(row: AskSummary): JoinScreen {
-      const linkAlbum = linkAlbums.get(row.code);
-      return { ...inviteOf(row), ...(linkAlbum === undefined ? {} : { linkAlbum }) };
+      return inviteOf(row);
     }
     /** A waiting screen's payload: the stored ask's names once it has any, else the screen's own. */
     function withHeard(invite: JoinScreen, context: JoinContextHandle): JoinScreen {
@@ -1043,6 +1039,7 @@ function askOf(invite: JoinInvite, askedAt: number): AskSummary {
     askedAt,
     status: "waiting",
     ...(invite.expiresAt === undefined ? {} : { linkEnd: invite.expiresAt }),
+    ...(invite.linkAlbum === undefined ? {} : { linkAlbum: invite.linkAlbum }),
   };
 }
 
@@ -1053,5 +1050,6 @@ function inviteOf(row: AskSummary): JoinScreen {
     album: row.albumName,
     ownerName: row.ownerName,
     ...(row.linkEnd === undefined ? {} : { expiresAt: row.linkEnd }),
+    ...(row.linkAlbum === undefined ? {} : { linkAlbum: row.linkAlbum }),
   };
 }

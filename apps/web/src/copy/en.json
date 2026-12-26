@@ -4017,6 +4017,20 @@
     "who": "People joining by a link",
     "screen": ""
   },
+  "invite.waiting_to_join": {
+    "text": "Waiting to join “{album}”",
+    "status": "approved",
+    "where": "Invite & join › text",
+    "who": "People joining by a link",
+    "screen": ""
+  },
+  "invite.keep_justus_open_until_accepts": {
+    "text": "Keep Justus open until {owner} accepts.",
+    "status": "approved",
+    "where": "Invite & join › text",
+    "who": "People joining by a link",
+    "screen": ""
+  },
   "invite.update_justus_to_join": {
     "text": "Update Justus to join “{album}”",
     "status": "approved",
