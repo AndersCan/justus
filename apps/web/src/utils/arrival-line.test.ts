@@ -2,19 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 import type { DownloadSpeed } from "@justus/core";
 import { arrivalLine, type ArrivalLine, type SpeedLead } from "./arrival-line";
 
-const members = [
-  { key: "a", name: "Ada" },
-  { key: "b", name: "Ben" },
-  { key: "c", name: "Cara" },
-];
-const ben = { key: "b", name: "Ben" };
-
 function speed(over: Partial<DownloadSpeed> = {}): DownloadSpeed {
   return {
     folderId: "f1",
     bytesPerSecond: 32_000_000,
-    from: ["a"],
-    isLocal: false,
     isDone: false,
     ...over,
   };
@@ -24,26 +15,18 @@ function line(wait: object, over: Partial<DownloadSpeed> | undefined, albumId = 
   return arrivalLine(wait, {
     speed: over === undefined ? undefined : speed(over),
     albumId,
-    members,
   });
 }
 
 const wait = { kind: "wait", wait: { coming: 12 } };
+const ben = { key: "b", name: "Ben" };
+
 interface SpeedRowOptions {
-  onWifi?: boolean;
-  from?: string;
   megabytes?: string;
 }
 
-function speedRow(lead: SpeedLead, options: SpeedRowOptions = {}) {
-  return {
-    kind: "speed",
-    lead,
-    megabytes: "32",
-    onWifi: false,
-    from: "Ada",
-    ...options,
-  };
+function speedRow(lead: SpeedLead, options: SpeedRowOptions = {}): ArrivalLine {
+  return { kind: "speed", lead, megabytes: "32", ...options };
 }
 
 describe("arrivalLine", () => {
@@ -80,31 +63,6 @@ describe("arrivalLine", () => {
   it("keeps today's row with no speed", () => {
     expect(line({ coming: 12 }, undefined)).toEqual(wait);
   });
-  it("names nobody when two phones send", () => {
-    expect(line({}, { from: ["a", "c"] })).toEqual(
-      speedRow({ kind: "downloading" }, { from: undefined }),
-    );
-  });
-  it("names nobody when a phone nobody knows sends too", () => {
-    expect(line({}, { from: ["a", "zz"] })).toEqual(
-      speedRow({ kind: "downloading" }, { from: undefined }),
-    );
-  });
-  it("names no sender when none is known", () => {
-    expect(line({}, { from: ["zz"] })).toEqual(
-      speedRow({ kind: "downloading" }, { from: undefined }),
-    );
-  });
-  it("shows WiFi when every sender is on the same local network", () => {
-    expect(line({}, { isLocal: true })).toEqual(
-      speedRow({ kind: "downloading" }, { onWifi: true }),
-    );
-  });
-  it("omits WiFi when the senders are not local", () => {
-    expect(line({}, { isLocal: false })).toEqual(
-      speedRow({ kind: "downloading" }, { onWifi: false }),
-    );
-  });
   it("shows the number with one decimal below 10", () => {
     expect(line({}, { bytesPerSecond: 1_200_000 })).toEqual(
       speedRow({ kind: "downloading" }, { megabytes: "1.2" }),
@@ -127,12 +85,12 @@ describe("arrivalLine", () => {
     ["says when all is saved", 12, true, { kind: "allSaved" }],
   ] as const)("%s", (_name, here, isDone, lead) => {
     const saved = { here, total: 12 };
-    const shown = arrivalLine({}, { speed: speed({ isDone }), albumId: "f1", members, saved });
+    const shown = arrivalLine({}, { speed: speed({ isDone }), albumId: "f1", saved });
     expect(shown).toEqual(speedRow(lead));
   });
   it("prefers the saved count to the photos coming", () => {
     const saved = { here: 3, total: 12 };
-    const shown = arrivalLine({ coming: 2 }, { speed: speed(), albumId: "f1", members, saved });
+    const shown = arrivalLine({ coming: 2 }, { speed: speed(), albumId: "f1", saved });
     expect(shown).toEqual(speedRow({ kind: "saved", saved }));
   });
 });

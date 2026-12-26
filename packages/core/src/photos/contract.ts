@@ -327,8 +327,6 @@ export const declinedAskSchema = s.object({
 export const downloadSpeedSchema = s.object({
   folderId: s.string,
   bytesPerSecond: s.number,
-  from: s.array(s.string),
-  isLocal: s.boolean,
   isDone: s.boolean,
 });
 

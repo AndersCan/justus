@@ -18,9 +18,11 @@ describe("photo contract", () => {
   });
 
   it("accepts a download speed and names a bad field", () => {
-    const speed = { folderId: "f", bytesPerSecond: 1, from: ["m"], isLocal: true, isDone: false };
+    const speed = { folderId: "f", bytesPerSecond: 1, isDone: false };
     expect(checkDownloadSpeed(speed)).toBeNull();
-    expect(checkDownloadSpeed({ ...speed, from: "m" })).toContain("args.from");
+    expect(checkDownloadSpeed({ ...speed, isDone: "no" })).toEqual(
+      "photos.speed contract violation: args.isDone: expected boolean, got string",
+    );
   });
 
   it("accepts the real backend fixture", () => {

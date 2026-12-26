@@ -153,11 +153,15 @@ function isFalseEntry(file: DriveFile): boolean {
 }
 
 /** Told each block of a file that arrives, by the drive it came in: set per drive handle, checkouts included. */
-const blockListeners = new WeakMap<object, (bytes: number, from: unknown) => void>();
+const blockListeners = new WeakMap<object, (bytes: number) => void>();
 
-/** From now on the blocks that arrive for `raw` (a drive, or a checkout of it) are reported to `onBlock`. */
-export function listenBlocks(raw: object, onBlock: (bytes: number, from: unknown) => void): void {
-  blockListeners.set(raw, onBlock);
+interface ListenBlocksOptions {
+  onBlock: (bytes: number) => void;
+}
+
+/** From now on the blocks that arrive for `raw` (a drive, or a checkout of it) are reported to `options.onBlock`. */
+export function listenBlocks(raw: object, options: ListenBlocksOptions): void {
+  blockListeners.set(raw, options.onBlock);
 }
 
 /**
@@ -180,7 +184,7 @@ async function findBlob(raw: any, path: string, timeoutMs: number): Promise<Foun
   const left = Math.max(0, timeoutMs - (Date.now() - started));
   const blobs = await blobsWithin(raw, left);
   if (!blobs) return { kind: "timedOut" };
-  watchBlocks(blobs.core, blockListeners.get(raw));
+  watchBlocks(blobs.core, { onBlock: blockListeners.get(raw) });
   if (blob && hasWrongBlock(blobs.core, blob)) return { kind: "missing" };
   return { kind: "found", metadata: node.value.metadata ?? {}, blob, blobs };
 }

@@ -246,7 +246,7 @@ describe("handleMessage speed", () => {
         args,
       },
     }) as unknown as WireMessage;
-  const live = { folderId: "f1", bytesPerSecond: 500, from: [], isLocal: true, isDone: false };
+  const live = { folderId: "f1", bytesPerSecond: 500, isDone: false };
   const shownAlbum = (id: string) =>
     vi.spyOn(syncActor, "snapshot").mockReturnValue({
       context: { status: { folder: { id } } },

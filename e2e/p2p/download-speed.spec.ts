@@ -11,12 +11,12 @@ const ALBUM = "Speed trip";
 /** Noise photos of this side stay several MB each, so the run is over the 5 MB a speed needs. */
 const SIDE = 1600;
 const FILES = ["speed-1.png", "speed-2.png", "speed-3.png", "speed-4.png"];
-const SPEED = /^\s*(\d of \d saved|All saved) · \d+(\.\d)? MB\/s on WiFi from Ada's phone\s*$/;
+const SPEED = /^\s*(\d of \d saved|All saved) · \d+(\.\d)? MB\/s\s*$/;
 const LATER_FILES = FILES.slice(1);
 
 test.afterEach(() => resumeAll());
 
-test("Ben's album row counts what is saved with the speed from Ada's phone, and Ada never sees one", async ({
+test("Ben's album row counts what is saved with the speed, and Ada never sees one", async ({
   instancePages,
 }) => {
   test.setTimeout(600_000);

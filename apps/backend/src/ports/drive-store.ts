@@ -189,8 +189,6 @@ export interface StoredDrive {
 export type FileBytes = {
   driveKey: string;
   bytes: number;
-  peerKey: string;
-  host: string | undefined;
 };
 
 export type DriveStore = {

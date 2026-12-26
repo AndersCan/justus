@@ -5,7 +5,7 @@ import { ARRIVING_EXPIRY_MS, downloadSpeedMachine, shownSpeed } from "./download
 
 const make = recordRuns(downloadSpeedMachine);
 
-const speed = { folderId: "trip", bytesPerSecond: 2_000_000, from: ["ben"], isLocal: true };
+const speed = { folderId: "trip", bytesPerSecond: 2_000_000 };
 
 test("photos start arriving, the line shows the speed, they stop and the line goes away", async () => {
   const clock = VirtualClock();

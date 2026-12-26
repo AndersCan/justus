@@ -2883,20 +2883,6 @@
     "who": "Everyone in an album while photos arrive",
     "screen": ""
   },
-  "gallery.speed_on_wifi": {
-    "text": "on WiFi",
-    "status": "approved",
-    "where": "Album › Photos › text",
-    "who": "Everyone in an album while photos arrive",
-    "screen": ""
-  },
-  "gallery.speed_from": {
-    "text": "from {name}'s phone",
-    "status": "approved",
-    "where": "Album › Photos › text",
-    "who": "Everyone in an album while photos arrive",
-    "screen": ""
-  },
   "gallery.connected_now": {
     "text": "{connected} connected now",
     "status": "approved",

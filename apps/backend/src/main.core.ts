@@ -189,8 +189,7 @@ const store: PhotoStore = createPhotoStore({
 
 // Reports how fast each album's photos arrive, from the bytes the drive store reads.
 const downloadSpeed = createDownloadSpeed({
-  sourceOf: store.downloadSource,
-  mayBeLocal: () => !store.isOnMobileData(),
+  albumOf: store.albumOfDrive,
   onSpeed: pushSpeed,
   now: Date.now,
   schedule: (task, ms) => {
