@@ -215,8 +215,8 @@ describe("joinSheet waiting screen", () => {
   });
   test("opens with the waiting title, then the keep-open line", () => {
     const shown = text([]);
-    const title = copy("invite.waiting_for_to_let_you_in", { owner: "Anna" });
-    const line = copy("invite.keep_justus_open_until", { owner: "Anna" });
+    const title = copy("invite.waiting_to_join", { album: "Lisbon" });
+    const line = copy("invite.keep_justus_open_until_accepts", { owner: "Anna" });
     expect(shown.indexOf(title)).toBeGreaterThanOrEqual(0);
     expect(shown.indexOf(title)).toBeLessThan(shown.indexOf(line));
   });
@@ -647,7 +647,7 @@ describe("joinSheet update screen", () => {
     const host = document.createElement("div");
     render(joinSheet(), host);
     const text = host.textContent?.replace(/\s+/g, " ") ?? "";
-    expect(text).toContain(copy("invite.keep_justus_open_until", { owner: "Anna" }));
+    expect(text).toContain(copy("invite.keep_justus_open_until_accepts", { owner: "Anna" }));
     expect(text).not.toContain("Update Justus to join");
   });
 });
