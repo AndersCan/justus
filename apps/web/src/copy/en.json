@@ -342,6 +342,13 @@
     "who": "Everyone adding photos",
     "screen": ""
   },
+  "add_photos.stopped": {
+    "text": "Stopped. {summary}",
+    "status": "approved",
+    "where": "Toasts › Adding photos › text",
+    "who": "Everyone who stops adding photos",
+    "screen": ""
+  },
   "add_photos.already_there": {
     "text": "{lead} · {duplicates} already there",
     "status": "approved",
@@ -2661,13 +2668,6 @@
   },
   "gallery.you_can_add_photos_to": {
     "text": "You can add photos and videos to “{name}” once {owner} accepts you",
-    "status": "approved",
-    "where": "Photos › toast",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
-  "gallery.still_adding_the_last_photos": {
-    "text": "Still adding. Try again in a moment",
     "status": "approved",
     "where": "Photos › toast",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -6045,6 +6045,20 @@
     "status": "approved",
     "where": "Photos › the row of the photos being added",
     "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "add_progress.stop": {
+    "text": "Stop adding",
+    "status": "approved",
+    "where": "Photos › button",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "add_progress.waiting_for_album": {
+    "text": "Waiting for {album}",
+    "status": "approved",
+    "where": "Photos › the row of the photos being added",
+    "who": "Everyone who adds photos to an album while photos go into another",
     "screen": ""
   },
   "video_add.waiting": {

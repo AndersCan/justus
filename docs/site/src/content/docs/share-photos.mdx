@@ -5,20 +5,20 @@ description: "A member adds photos to an album and decides who sees them."
 
 import Machine from "@mantaq/inspect/astro/Machine.astro";
 
-| What the person sees                                                                                                                | What they do                | State                                       |
-| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------- |
-| An open album's photos                                                                                                              | Taps "Add photos or videos" | `gallery.showingPhotos`                     |
-| "Adding 3 of 14" and a row for the photos while they are added; afterwards a summary of added, already there and failed, with Retry | Waits, or retries           | `gallery.addingPhotos`                      |
-| Other phones reload the grid when photos arrive                                                                                     | Nothing                     | `gallery.loadingPhotos`                     |
-| Nobody in the album can be reached for a while                                                                                      | Waits                       | `reach.waitingBeforeWifiHint`               |
-| "Can't reach anyone in this album yet. If you're on mobile data, try WiFi."                                                         | Switches to WiFi            | `reach.showingWifiHint`                     |
-| Photos shared from another app: a sheet "Add 3 photos to" with her albums                                                           | Taps an album               | `sharedPhotos.choosingAlbumForSharedPhotos` |
-| The album, "Adding 1 of 3"                                                                                                          | Waits                       | `sharedPhotos.addingSharedPhotos`           |
-| A spinner above the page while photos, albums, requests and sync status are read again                                              | Pulls to refresh            | `listRefresh.refreshing`                    |
-| The photos leave the inbox, whether they went in or she closed the sheet                                                            | Nothing                     | `sharedPhotos.clearingSharedPhotos`         |
-| The page as it was                                                                                                                  | Taps Not now                | `sharedPhotos.noSharedPhotos`               |
-| A photo full screen (see [Internals](../internals/))                                                                                | Taps a photo                | `lightbox.showingPhoto`                     |
-| Only the photo, its controls hidden                                                                                                 | Taps the photo              | `lightbox.showingPhotoAlone`                |
+| What the person sees                                                                                                                | What they do                 | State                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------- |
+| An open album's photos                                                                                                              | Taps "Add photos or videos"  | `gallery.showingPhotos`                     |
+| "Adding 3 of 14" and a row for the photos while they are added; afterwards a summary of added, already there and failed, with Retry | Waits, taps Stop, or retries | `photoAdd.addingPhotos`                     |
+| Other phones reload the grid when photos arrive                                                                                     | Nothing                      | `gallery.loadingPhotos`                     |
+| Nobody in the album can be reached for a while                                                                                      | Waits                        | `reach.waitingBeforeWifiHint`               |
+| "Can't reach anyone in this album yet. If you're on mobile data, try WiFi."                                                         | Switches to WiFi             | `reach.showingWifiHint`                     |
+| Photos shared from another app: a sheet "Add 3 photos to" with her albums                                                           | Taps an album                | `sharedPhotos.choosingAlbumForSharedPhotos` |
+| The album, "Adding 1 of 3"                                                                                                          | Waits                        | `sharedPhotos.addingSharedPhotos`           |
+| A spinner above the page while photos, albums, requests and sync status are read again                                              | Pulls to refresh             | `listRefresh.refreshing`                    |
+| The photos leave the inbox, whether they went in or she closed the sheet                                                            | Nothing                      | `sharedPhotos.clearingSharedPhotos`         |
+| The page as it was                                                                                                                  | Taps Not now                 | `sharedPhotos.noSharedPhotos`               |
+| A photo full screen (see [Internals](../internals/))                                                                                | Taps a photo                 | `lightbox.showingPhoto`                     |
+| Only the photo, its controls hidden                                                                                                 | Taps the photo               | `lightbox.showingPhotoAlone`                |
 
 **When it goes wrong.**
 
@@ -27,7 +27,11 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 | Photos could not be loaded   | `gallery.couldNotLoadPhotos`  |
 | A photo could not be removed | `gallery.couldNotRemovePhoto` |
 
+**Adding photos.** Adding has its own state machine. A person can add at any time: while the album is still downloading, while other photos are going in (they join the count), or for another album, which waits its turn. Stop ends an add; the photos already in stay.
+
 <Machine src="apps/web/src/machines/gallery-machine.ts" />
+
+<Machine src="apps/web/src/machines/photo-add-machine.ts" />
 
 <Machine src="apps/web/src/machines/refresh-machine.ts" />
 

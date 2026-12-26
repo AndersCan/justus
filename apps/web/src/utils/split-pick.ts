@@ -1,5 +1,5 @@
 import type { PickedMediaItem, PickedVideoItem } from "@justus/core";
-import type { AddSource } from "../machines/gallery-machine";
+import type { AddSource } from "../machines/photo-add-machine";
 
 /** One pick by kind, each in picked order. */
 export interface SplitPick {

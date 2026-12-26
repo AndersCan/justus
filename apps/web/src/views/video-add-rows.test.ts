@@ -35,7 +35,7 @@ function start(port: Partial<AddVideoPort> = {}) {
   useAddVideo(addVideo);
   followVideoRows(addVideo);
   render(
-    html`<button data-add-photos>Add</button>${addProgress({ batch: null, albums: [{ id: "home", name: "Home" }] })}`,
+    html`<button data-add-photos>Add</button>${addProgress({ albums: [{ id: "home", name: "Home" }] })}`,
     host,
   );
   return actor;
@@ -202,7 +202,7 @@ describe("a large video", () => {
 
 describe("videos being added", () => {
   it("draws nothing while videos are off", () => {
-    render(html`${addProgress({ batch: null, albums: [{ id: "home", name: "Home" }] })}`, host);
+    render(html`${addProgress({ albums: [{ id: "home", name: "Home" }] })}`, host);
     expect(document.body.textContent).toBe("");
   });
 

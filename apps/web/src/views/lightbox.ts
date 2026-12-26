@@ -315,13 +315,16 @@ function isHeld(photo: Photo): boolean {
 }
 
 /**
- * The album takes one delete at a time, and none while photos are added: a window that closes meanwhile waits, so
- * its photo is not left hidden. A photo picked again before then keeps its place, and nothing is sent.
+ * The album takes one delete at a time. A window that closes meanwhile waits, so its photo is not left hidden.
+ * A photo picked again before then keeps its place, and nothing is sent. Photos being added do not hold a delete back.
  */
 function removeWhenFree(photo: Photo) {
-  const busy = () =>
-    ["removingPhoto", "addingPhotos"].includes(gallery.state()) ||
-    galleryActor.snapshot().context.pendingRemove !== null;
+  function busy() {
+    return (
+      !["showingPhotos", "couldNotRemovePhoto", "loadingPhotos"].includes(gallery.state()) ||
+      galleryActor.snapshot().context.pendingRemove !== null
+    );
+  }
   if (!busy()) {
     gallery.remove(photo.id, photo.folderId);
     return;

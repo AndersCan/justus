@@ -1,17 +1,19 @@
 import { addTargets } from "../../utils/photo-scope";
 import type { foldersMachine } from "../folders-machine";
-import type { galleryMachine } from "../gallery-machine";
+import { isAdding as isPhotoAdding, type PhotoAddActor } from "../photo-add-machine";
 import type { addVideoMachine } from "./add-video-machine";
 
 type AddVideoActor = ReturnType<typeof addVideoMachine.create>;
 type FoldersActor = ReturnType<typeof foldersMachine.create>;
-type GalleryActor = ReturnType<typeof galleryMachine.create>;
 
-/** No video starts while the gallery adds photos. Answers a function that stops listening. */
-export function wireAddVideoToGallery(addVideo: AddVideoActor, gallery: GalleryActor): () => void {
+/** No video starts while photos are added. Answers a function that stops listening. */
+export function wireAddVideoToPhotoAdd(
+  addVideo: AddVideoActor,
+  photoAdd: PhotoAddActor,
+): () => void {
   let wasAdding = false;
   function act() {
-    const isAdding = gallery.snapshot().context.batch?.running === true;
+    const isAdding = isPhotoAdding(photoAdd.snapshot());
     if (isAdding === wasAdding) {
       return;
     }
@@ -19,7 +21,7 @@ export function wireAddVideoToGallery(addVideo: AddVideoActor, gallery: GalleryA
     addVideo.send({ type: isAdding ? "PHOTOS_STARTED" : "PHOTOS_ENDED" });
   }
   act();
-  return gallery.on("change", { fn: act });
+  return photoAdd.on("change", { fn: act });
 }
 
 /** Leaving an album, being removed from it, becoming a Viewer, or its deletion ends the videos picked for it. */

@@ -156,14 +156,6 @@ describe("the live sheet's actions", () => {
     expect(mocks.open).not.toHaveBeenCalled();
   });
 
-  test("a refused add does not tell the machine or navigate", () => {
-    mocks.addableAlbum.mockReturnValue("f1");
-    mocks.addPicked.mockReturnValue(false);
-    addToAlbum("f1");
-    expect(mocks.addStarted).not.toHaveBeenCalled();
-    expect(mocks.open).not.toHaveBeenCalled();
-  });
-
   test("a taken add sends every photo of every batch, then opens the album", () => {
     mocks.addableAlbum.mockReturnValue("f1");
     mocks.addPicked.mockReturnValue(true);

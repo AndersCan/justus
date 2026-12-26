@@ -316,7 +316,52 @@
                 "path": "/p.jpg"
               }
             ],
-            "folderId": "f1"
+            "folderId": "f1",
+            "via": "library"
+          },
+          "actor": {
+            "region": "photoAdd"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTOS_STARTED",
+          "payload": {},
+          "actor": {
+            "region": "addVideo"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_WENT_IN",
+          "payload": {
+            "folderId": "f1",
+            "item": {
+              "id": "p2",
+              "folderId": "f1"
+            },
+            "photo": {
+              "id": "p2",
+              "folderId": "f1"
+            },
+            "duplicate": false
+          },
+          "actor": {
+            "region": "photoAdd"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_ADDED",
+          "payload": {
+            "item": {
+              "id": "p2",
+              "folderId": "f1"
+            },
+            "photo": {
+              "id": "p2",
+              "folderId": "f1"
+            }
           },
           "actor": {
             "region": "gallery"
@@ -324,7 +369,17 @@
         },
         {
           "kind": "event",
-          "event": "PHOTOS_STARTED",
+          "event": "MEMBERS_CHANGED",
+          "payload": {
+            "someoneNotConnected": true
+          },
+          "actor": {
+            "region": "presenceClock"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTOS_ENDED",
           "payload": {},
           "actor": {
             "region": "addVideo"

@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import type { VideoRow, VideoRowState } from "../add-video/video-rows";
-import type { AddBatch } from "../machines/gallery-machine";
+import type { AddBatch } from "../machines/photo-add-machine";
 import { joinProgress } from "./join-progress";
 
 function video(id: string, state: VideoRowState): VideoRow {
@@ -8,7 +8,19 @@ function video(id: string, state: VideoRowState): VideoRow {
 }
 
 function photos(batch: Partial<AddBatch>): AddBatch {
-  return { total: 3, done: 3, added: 3, duplicates: 0, failed: [], running: false, ...batch };
+  return {
+    total: 3,
+    done: 3,
+    added: 3,
+    duplicates: 0,
+    failed: [],
+    waiting: [],
+    addedIds: [],
+    stopped: false,
+    running: false,
+    vias: ["library"],
+    ...batch,
+  };
 }
 
 const failure = { source: { kind: "path" as const, path: "/a.jpg" }, message: "boom" };

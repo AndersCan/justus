@@ -108,21 +108,19 @@ function later() {
 
 describe("a photo picked again while its delete is held", () => {
   const held = (id: string) => ({ id, folderId: "f1" });
-  const file = new File(["x"], "beach.jpg", { type: "image/jpeg" });
+  // A phone's pick carries the photo; a browser upload answers with an id only.
   const picks = [
-    ["from a phone's picker or a share", { kind: "path", path: "/beach.jpg", name: "beach.jpg" }],
-    ["in a browser", { kind: "file", file }],
+    ["from a phone's picker or a share", { photo: photo("p1") }],
+    ["in a browser", {}],
   ] as const;
+  const pickedAs = (id: string) => ({ item: held(id), photo: photo(id) });
 
-  test.each(picks)("%s, it shows again and its delete is taken back", async (_name, source) => {
-    const h = build({
-      add: async () => [null, photo("p1")],
-      upload: async () => [null, { id: "p1" }],
-    });
+  test.each(picks)("%s, it shows again and its delete is taken back", async (_name, pick) => {
+    const h = build();
     await ready(h);
     h.send("HOLD_REMOVE", held("p1"));
     h.send("HOLD_REMOVE", held("p2"));
-    h.send("ADD_MANY", { sources: [source], folderId: "f1" });
+    h.send("PHOTO_ADDED", { item: held("p1"), ...pick });
     await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
     expect(h.shown()).toEqual(["p1"]);
     expect(h.actor.snapshot().context.heldRemoves).toEqual([held("p2")]);
@@ -131,13 +129,13 @@ describe("a photo picked again while its delete is held", () => {
 
   test("a delete that waits for the album's list is not sent", async () => {
     const list = later();
-    const h = build({ add: async () => [null, photo("p1")] });
+    const h = build();
     await ready(h);
     h.port.list.mockReturnValueOnce(list.answer);
     h.send("LOAD");
     h.send("HOLD_REMOVE", held("p1"));
     h.send("REMOVE", held("p1"));
-    h.send("ADD_MANY", { sources: [picks[0][1]], folderId: "f1" });
+    h.send("PHOTO_ADDED", pickedAs("p1"));
     list.land({ photos: [photo("p1"), photo("p2")] });
     await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
     expect(h.shown()).toEqual(["p1", "p2"]);
@@ -152,30 +150,32 @@ describe("a photo picked again while its delete is held", () => {
     h.send("LOAD");
     h.send("HOLD_REMOVE", held("p1"));
     h.send("REMOVE", held("p1"));
-    h.send("ADD_MANY", { sources: [picks[0][1]], folderId: "f1" });
+    h.send("PHOTO_ADDED", pickedAs("p9"));
+    // The list is read again after the delete, for the photo this one lacks.
+    h.port.list.mockResolvedValue([null, { photos: [photo("p9"), photo("p2")] }]);
     list.land({ photos: [photo("p1"), photo("p2")] });
     await vi.waitFor(() => expect(h.port.remove).toHaveBeenCalledWith("p1", "f1"));
     await vi.waitFor(() => expect(h.shown()).toEqual(["p9", "p2"]));
   });
 
   const answers = [
-    ["is done", [null, undefined], ["p9", "p2"]],
-    ["fails", [new Error("not allowed"), null], ["p9", "p1", "p2"]],
+    ["is done", [null, undefined], ["p9", "p2"], "showingPhotos"],
+    ["fails", [new Error("not allowed"), null], ["p9", "p1", "p2"], "couldNotRemovePhoto"],
   ] as const;
   test.each(answers)(
-    "a pick while the delete runs is added once that %s",
-    async (_name, answer, shown) => {
+    "a pick while the delete runs is shown once that %s",
+    async (_name, answer, shown, end) => {
       let finish: (value: [unknown, unknown]) => void = () => {};
       const h = build({ remove: () => new Promise((resolve) => (finish = resolve)) });
       await ready(h);
       h.send("HOLD_REMOVE", held("p1"));
       h.send("REMOVE", held("p1"));
-      h.send("ADD_MANY", { sources: [picks[0][1]], folderId: "f1" });
-      expect(h.port.add).not.toHaveBeenCalled();
+      h.send("PHOTO_ADDED", pickedAs("p9"));
+      expect(h.port.remove).toHaveBeenCalledTimes(1);
       finish([...answer]);
       await vi.waitFor(() => expect(h.shown()).toEqual(shown));
-      expect(h.port.add).toHaveBeenCalledTimes(1);
-      await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+      expect(h.port.remove).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(h.stateOf()).toBe(end));
     },
   );
 });

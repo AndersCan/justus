@@ -3,7 +3,8 @@ import { bus, gateway } from "../gateway";
 import { isRefusingChanges } from "../kid-mode/refusing";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor, isBeingRemoved } from "../machines/gallery-machine";
-import { wireAddVideoToFolders, wireAddVideoToGallery } from "../machines/video/wire-add-video";
+import { photoAddActor } from "../machines/photo-add-machine";
+import { wireAddVideoToFolders, wireAddVideoToPhotoAdd } from "../machines/video/wire-add-video";
 import { workletBase } from "../utils/peer";
 import { addTargets } from "../utils/photo-scope";
 import { browserVideoEncoder, clearVideoLeftovers, openVideoFile } from "../video-encoder";
@@ -58,7 +59,7 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
     wait,
     log,
   });
-  wireAddVideoToGallery(addVideo.actor, galleryActor);
+  wireAddVideoToPhotoAdd(addVideo.actor, photoAddActor);
   wireAddVideoToFolders(addVideo.actor, foldersActor);
   return addVideo;
 }

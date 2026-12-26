@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor } from "../machines/gallery-machine";
+import { batchOf as batchOfAlbum, photoAdd, photoAddActor } from "../machines/photo-add-machine";
 import { open } from "../machines/router-machine";
 import { albumGridView, galleryView } from "./gallery";
 import { copy } from "../copy/copy";
@@ -13,14 +14,20 @@ const hoisted = vi.hoisted(() => ({
 vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 vi.mock("./toast", () => ({ toast: hoisted.toast }));
 
+const batchOf = (folderId = "f1") => batchOfAlbum(photoAddActor.snapshot(), folderId);
+
+afterEach(() => {
+  for (const id of ["f1", "f9"]) photoAdd.dismiss(id);
+});
+
 test("a failed batch on the All page with no album she can add to shows no progress bar or alert", async () => {
   hoisted.gateway.list.mockResolvedValue([null, { photos: [] }]);
   gallery.load();
   await vi.waitFor(() => expect(galleryActor.snapshot().path[0]).toBe("showingPhotos"));
   open("/photos");
   hoisted.gateway.add.mockResolvedValueOnce([{ message: "boom" }, null]);
-  gallery.addMany([{ kind: "path", path: "/a.jpg", name: "a.jpg" }], "f1");
-  await vi.waitFor(() => expect(galleryActor.snapshot().context.batch?.running).toBe(false));
+  photoAdd.addMany([{ kind: "path", path: "/a.jpg", name: "a.jpg" }], "f1", "library");
+  await vi.waitFor(() => expect(batchOf()?.running).toBe(false));
   const host = document.createElement("div");
   const { render } = await import("lit-html");
   render(galleryView({ kind: "all" } as never), host);
@@ -41,9 +48,9 @@ test.each(["/", "/mine", "/albums"])(
     open(path);
     hoisted.gateway.add.mockReset();
     hoisted.gateway.add.mockResolvedValueOnce([{ message: "boom" }, null]);
-    gallery.addMany([{ kind: "path", path: "/a.jpg", name: "a.jpg" }], "f1");
+    photoAdd.addMany([{ kind: "path", path: "/a.jpg", name: "a.jpg" }], "f1", "library");
     await vi.waitFor(() => expect(hoisted.toast).toHaveBeenCalledTimes(1));
-    gallery.dismissBatch();
+    photoAdd.dismiss("f1");
   },
 );
 
@@ -54,12 +61,13 @@ test("a clean batch ending on All toasts with Open Summer, which goes to the alb
     null,
     { id: "p", name: "p.jpg", folderId: "f1", url: "u", thumbUrl: "t", addedAt: 1 },
   ]);
-  gallery.addMany(
+  photoAdd.addMany(
     [
       { kind: "path", path: "/a.jpg", name: "a.jpg" },
       { kind: "path", path: "/b.jpg", name: "b.jpg" },
     ],
     "f1",
+    "library",
   );
   await vi.waitFor(() => expect(hoisted.toast).toHaveBeenCalledTimes(1));
   const options = hoisted.toast.mock.calls[0][1];
@@ -109,6 +117,6 @@ test("a failed batch for an album she can only view still toasts on All", async 
   open("/");
   hoisted.gateway.add.mockReset();
   hoisted.gateway.add.mockResolvedValueOnce([{ message: "boom" }, null]);
-  gallery.addMany([{ kind: "path", path: "/d.jpg", name: "d.jpg" }], "f9");
+  photoAdd.addMany([{ kind: "path", path: "/d.jpg", name: "d.jpg" }], "f9", "library");
   await vi.waitFor(() => expect(hoisted.toast).toHaveBeenCalledTimes(1));
 });

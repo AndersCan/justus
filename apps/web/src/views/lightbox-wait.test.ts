@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import { deleteFromLightbox } from "./lightbox";
 import { toast } from "./toast";
 import { galleryActor, gallery } from "../machines/gallery-machine";
+import { photoAdd, photoAddActor, wirePhotoAddToGallery } from "../machines/photo-add-machine";
+
+wirePhotoAddToGallery(photoAddActor, galleryActor);
 import type { Photo } from "@justus/core";
 
 const hoisted = vi.hoisted(() => ({
@@ -49,10 +52,7 @@ const closeToast = async () => {
 };
 const queueAdd = () => {
   hoisted.gateway.add.mockResolvedValue([null, { photo: photo("c") }]);
-  galleryActor.send({
-    type: "ADD_MANY",
-    payload: { sources: [{ kind: "path", path: "/c.jpg", name: "c.jpg" }] },
-  } as never);
+  photoAdd.addMany([{ kind: "path", path: "/c.jpg", name: "c.jpg" }], undefined, "library");
 };
 
 describe("a delete confirmed during a reload, next to queued photos", () => {
@@ -111,10 +111,9 @@ describe("a delete confirmed during a reload, next to an upload", () => {
     hoisted.gateway.remove.mockReset();
     const land = await reloadHeld();
     hoisted.gateway.upload.mockResolvedValue([null, { id: "u1" }]);
-    galleryActor.send({
-      type: "ADD_MANY",
-      payload: { sources: [{ kind: "file", file: new Blob(["x"]), name: "u.jpg" }] },
-    } as never);
+    photoAdd.addMany([{ kind: "file", file: new File(["x"], "u.jpg") }], undefined, "library");
+    await vi.waitFor(() => expect(hoisted.gateway.upload).toHaveBeenCalled());
+    gallery.load();
     hoisted.gateway.remove.mockResolvedValue([new Error("nope"), null]);
     await deleteFromLightbox(b);
     await closeToast();

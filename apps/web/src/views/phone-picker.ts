@@ -2,7 +2,7 @@ import { isVideoEncoderFailure, MAX_PICK } from "@justus/core";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { copy } from "../copy/copy";
 import { gateway } from "../gateway";
-import type { AddSource } from "../machines/gallery-machine";
+import type { AddSource } from "../machines/photo-add-machine";
 import { type SplitPick, splitPick } from "../utils/split-pick";
 import { toast } from "./toast";
 
@@ -22,7 +22,7 @@ export async function pickOnPhone(folderId: string): Promise<SplitPick> {
   }
   const [failure, result] = await (addVideo ? addVideo.whileReading(folderId, pick) : pick());
   if (result && isVideoEncoderFailure(result) && result.error === "busy") {
-    toast(copy("gallery.still_adding_the_last_photos"));
+    toast(copy("video_add.reading"));
     return NOTHING;
   }
   if (failure || !result || isVideoEncoderFailure(result)) {

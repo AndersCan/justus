@@ -32,7 +32,8 @@ import { joinRequestMachine } from "./sharing/join-request-machine";
 import { wireAsksToJoin } from "./sharing/join-request";
 import { syncMachine } from "./sync-machine";
 import { addVideoMachine } from "./video/add-video-machine";
-import { wireAddVideoToFolders, wireAddVideoToGallery } from "./video/wire-add-video";
+import { photoAddMachine, wirePhotoAddToGallery } from "./photo-add-machine";
+import { wireAddVideoToFolders, wireAddVideoToPhotoAdd } from "./video/wire-add-video";
 
 /** Every machine in the app, wired as the app wires them, so one board draws the whole app.
  * The router is the root; the others sit beside it by name. */
@@ -55,7 +56,11 @@ export const justusMachine = machine("justus", {
     wirePeopleToRequests(people, { refresh: () => requests.send(refresh.create()) });
     wireAsksToJoin(folders, join);
     const addVideo = addVideoMachine.create({ clock });
-    wireAddVideoToGallery(addVideo, gallery);
+    const photoAdd = photoAddMachine.create({
+      photosNow: () => gallery.snapshot().context.photos,
+    });
+    wirePhotoAddToGallery(photoAdd, gallery);
+    wireAddVideoToPhotoAdd(addVideo, photoAdd);
     wireAddVideoToFolders(addVideo, folders);
     return {
       actor: routerMachine.create(),
@@ -66,6 +71,7 @@ export const justusMachine = machine("justus", {
       report: reportMachine.create({}),
       friends: friendsMachine.create(),
       gallery,
+      photoAdd,
       kidMode: kidModeMachine.create({ clock }),
       lightbox: lightboxMachine.create(),
       logs: logsMachine.create(),

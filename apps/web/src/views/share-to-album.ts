@@ -139,7 +139,7 @@ export function addToAlbum(albumId: string) {
   const { batches, videos } = sharedPhotosViewOf(sharedPhotosActor.snapshot());
   const sources = batches.flatMap((b) => b.photos).map((p) => ({ kind: "path" as const, ...p }));
   const hasPhotos = sources.length > 0;
-  if (hasPhotos && !addPicked(folderId, sources, "shared")) return;
+  if (hasPhotos) addPicked(folderId, sources, "shared");
   sharedPhotos.addStarted(folderId, hasPhotos && videos > 0 ? 2 : 1);
   open("/albums/" + folderId);
   if (videos === 0) return;

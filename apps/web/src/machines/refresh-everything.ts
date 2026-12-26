@@ -52,7 +52,7 @@ function partRefreshed(part: RefreshPart, signal: AbortSignal): Promise<boolean>
 /**
  * Reads the photos, the open album's status, the album list and the join requests again. Resolves once
  * none of them is loading, to an error when one could not be read. A list whose machine is busy, such as
- * photos while some are being added, is left alone: it reads itself again when it is done.
+ * photos while a delete is running, is left alone: it reads itself again when it is done.
  */
 export async function refreshEverything(
   actors: RefreshedActors,

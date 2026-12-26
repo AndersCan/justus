@@ -9,7 +9,7 @@ import { fakeBrowser } from "../add-video/testing-kill-marker";
 import { copy } from "../copy/copy";
 import { gateway } from "../gateway";
 import { foldersActor } from "../machines/folders-machine";
-import { gallery } from "../machines/gallery-machine";
+import { photoAdd } from "../machines/photo-add-machine";
 import { open } from "../machines/router-machine";
 import { statusRegion } from "./announce";
 import { albumAddButtons, albumAddRow, galleryView } from "./gallery";
@@ -44,7 +44,7 @@ beforeEach(() => {
     ...snapshot,
     context: { ...context, folders: [summer] },
   } as never);
-  vi.spyOn(gallery, "addMany").mockImplementation(() => {});
+  vi.spyOn(photoAdd, "addMany").mockImplementation(() => {});
 });
 afterEach(() => {
   render(null, host);
@@ -80,14 +80,14 @@ function paste(files: File[]) {
   return event;
 }
 
-const addedPhotos = () => vi.mocked(gallery.addMany).mock.calls;
+const addedPhotos = () => vi.mocked(photoAdd.addMany).mock.calls;
 
 describe("videos in an album", () => {
   test("one pick of a photo, a video and a text: the photo and the video are added", async () => {
     const fake = start();
     render(pickerInput("summer"), host);
     choose(host.querySelector("input"), [video, photo, text]);
-    expect(addedPhotos()).toEqual([[[{ kind: "file", file: photo }], "summer"]]);
+    expect(addedPhotos()).toEqual([[[{ kind: "file", file: photo }], "summer", "library"]]);
     await settle();
     expect(fake.lines()).toEqual(["party.mp4 shrinking"]);
   });
@@ -114,7 +114,7 @@ describe("videos in an album", () => {
   test("where videos cannot be added, a mixed pick, drop and paste still add the photo", () => {
     open("/albums/summer");
     render(html`${pickerInput("summer")}${galleryView({ kind: "album", id: "summer" })}`, host);
-    const added = [[{ kind: "file", file: photo }], "summer"];
+    const added = [[{ kind: "file", file: photo }], "summer", "library"];
     choose(host.querySelector("input"), [video, photo]);
     expect(addedPhotos()).toEqual([added]);
     drop([video, photo]);
@@ -152,7 +152,7 @@ describe("in an album on a phone", () => {
   test("one button picks a video and a photo together, and the album gets both", async () => {
     const fake = await pickOnPhone([party, beach]);
     expect(addedPhotos()).toEqual([
-      [[{ kind: "path", path: "/beach.jpg", name: "beach.jpg" }], "summer"],
+      [[{ kind: "path", path: "/beach.jpg", name: "beach.jpg" }], "summer", "library"],
     ]);
     expect(fake.rows()).toMatchObject([{ id: "party", folderId: "summer", state: "shrinking" }]);
   });
@@ -190,7 +190,7 @@ describe("what is said and shown", () => {
   function show(addVideo: AddVideo) {
     useAddVideo(addVideo);
     followVideoRows(addVideo);
-    render(html`${statusRegion()}${addProgress({ batch: null, albums: [summer] })}`, host);
+    render(html`${statusRegion()}${addProgress({ albums: [summer] })}`, host);
   }
   const said = () => host.querySelector("[role=status]")?.textContent?.trim();
 

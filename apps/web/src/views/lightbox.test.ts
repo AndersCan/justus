@@ -7,6 +7,9 @@ import { confirmAction } from "./confirm";
 import { toast } from "./toast";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { galleryActor, gallery, galleryViewModel, photoKey } from "../machines/gallery-machine";
+import { photoAdd, photoAddActor, wirePhotoAddToGallery } from "../machines/photo-add-machine";
+
+wirePhotoAddToGallery(photoAddActor, galleryActor);
 import { syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { friendsActor } from "../machines/friends-machine";
@@ -274,7 +277,11 @@ describe("Delete", () => {
   describe("a deleted photo picked again", () => {
     const pickAgain = (id: string) => {
       hoisted.gateway.add.mockResolvedValueOnce([null, photo(id)]);
-      gallery.add(`/${id}.jpg`);
+      photoAdd.addMany(
+        [{ kind: "path", path: `/${id}.jpg`, name: `${id}.jpg` }],
+        undefined,
+        "library",
+      );
     };
     const shown = () =>
       galleryViewModel(galleryActor.snapshot(), null).photos.map((shownPhoto) => shownPhoto.id);
@@ -295,23 +302,28 @@ describe("Delete", () => {
       expect(shown()).toEqual(["a"]);
     });
 
-    it("a window that closes while photos are added sends its delete after them, unless it was picked again", async () => {
+    it("windows that close while photos are added send each delete at once, one after the other; a photo picked again is not sent", async () => {
       await reload([a, b]);
-      hoisted.gateway.remove.mockResolvedValue([null, undefined]);
-      let land: (r: [null, Photo]) => void = () => {};
-      hoisted.gateway.add.mockReturnValueOnce(new Promise((r) => (land = r)));
+      hoisted.gateway.add.mockReturnValueOnce(new Promise(() => {}));
+      let finishA!: (r: [null, undefined]) => void;
+      hoisted.gateway.remove
+        .mockReturnValueOnce(new Promise((r) => (finishA = r)))
+        .mockResolvedValue([null, undefined]);
+      photoAdd.addMany([{ kind: "path", path: "/c.jpg", name: "c.jpg" }], undefined, "library");
       await deleteFromLightbox(a);
       const closeA = vi.mocked(toast).mock.lastCall?.[1]?.onClose;
-      await deleteFromLightbox(b);
-      gallery.add("/a.jpg");
       closeA?.();
-      await closeToast();
-      expect(hoisted.gateway.remove).not.toHaveBeenCalled();
-      land([null, a]);
-      await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalled());
-      await vi.waitFor(() => expect(gallery.state()).toBe("showingPhotos"));
-      expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]);
-      expect(shown()).toEqual(["a"]);
+      await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalledWith("a", undefined));
+      await deleteFromLightbox(b);
+      const closeB = vi.mocked(toast).mock.lastCall?.[1]?.onClose;
+      gallery.photoAdded({ id: b.id, folderId: b.folderId }, b);
+      closeB?.();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(hoisted.gateway.remove.mock.calls).toEqual([["a", undefined]]);
+      finishA([null, undefined]);
+      await vi.waitFor(() => expect(gallery.state()).not.toBe("removingPhoto"));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(hoisted.gateway.remove.mock.calls).toEqual([["a", undefined]]);
     });
   });
 

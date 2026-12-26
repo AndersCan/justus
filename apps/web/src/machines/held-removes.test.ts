@@ -139,9 +139,8 @@ describe("a delete held when the page reloads (#1224)", () => {
     before.send("HOLD_REMOVE", { id: "p1", folderId: "f1" });
 
     const after = pageLoad(store);
-    after.port.add.mockResolvedValue([null, photo("p1")]);
     after.send("LOAD");
-    after.send("ADD_MANY", { sources: [{ kind: "path", path: "/p1.jpg" }], folderId: "f1" });
+    after.send("PHOTO_ADDED", { item: { id: "p1", folderId: "f1" }, photo: photo("p1") });
     await vi.waitFor(() => expect(after.stateOf()).toBe("showingPhotos"));
     expect(after.shown()).toEqual(["p1", "p2"]);
     after.send("HOLD_REMOVE", { id: "p1", folderId: "f1" });

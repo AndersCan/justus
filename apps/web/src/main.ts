@@ -11,6 +11,8 @@ import { keepHeldRemoves } from "./machines/held-removes";
 import { toast } from "./views/toast";
 import { lightboxActor } from "./machines/lightbox-machine";
 import { onboardingActor, onboardingViewModel, showsAppNav } from "./machines/onboarding-machine";
+import { readPhotosWhenAddEnds } from "./machines/paced-reload";
+import { photoAddActor, wirePhotoAddToGallery } from "./machines/photo-add-machine";
 import { requests } from "./machines/requests-machine";
 import { syncActor, sync } from "./machines/sync-machine";
 import { updateBanner, updateLines, updateStoreUrl } from "./views/notices";
@@ -282,6 +284,8 @@ const bottomTabs = (page: AppPage | undefined) => html`<nav
 </nav>`;
 
 startPresenceAnnouncements();
+wirePhotoAddToGallery(photoAddActor, galleryActor);
+readPhotosWhenAddEnds();
 const addVideo = startAddVideo({
   shell: inNativeShell() ? "phone" : "browser",
   album: { addVideo: gateway.addVideo, cancelAddVideo: gateway.cancelAddVideo },

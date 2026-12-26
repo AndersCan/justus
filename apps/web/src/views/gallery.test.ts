@@ -132,12 +132,11 @@ describe("album grid tiles", () => {
     const h = build([]);
     await h.reload([]);
     (h.actor as any).send({
-      type: "ADD_MANY",
-      payload: { sources: [{ kind: "path", path: "/tmp/x.jpg", name: "x.jpg" }], folderId: "f1" },
+      type: "PHOTO_ADDED",
+      payload: { item: { id: "added", folderId: "f1" }, photo: rec("added", 0) },
     });
     await vi.waitFor(() => expect(h.tiles().has("f1/added")).toBe(true));
     const tile = h.tiles().get("f1/added");
-    await vi.waitFor(() => expect(h.actor.snapshot().context.batch?.running).toBe(false));
     await h.reload([rec("added", 0)]);
     expect(h.tiles().size).toBe(1);
     expect(h.tiles().get("f1/added")).toBe(tile);

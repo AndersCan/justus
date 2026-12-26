@@ -22,6 +22,7 @@
   ],
   "share-photos": [
     "apps/web/src/machines/gallery-machine.ts",
+    "apps/web/src/machines/photo-add-machine.ts",
     "apps/web/src/machines/refresh-machine.ts",
     "apps/web/src/machines/reach-hint-machine.ts",
     "apps/web/src/machines/seen-machine.ts",

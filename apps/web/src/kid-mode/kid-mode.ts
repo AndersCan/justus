@@ -4,6 +4,7 @@ import { copy } from "../copy/copy";
 import { gateway } from "../gateway";
 import { copyPhotosActor } from "../machines/copy-photos/copy-photos";
 import { galleryActor } from "../machines/gallery-machine";
+import { isAdding, photoAddActor } from "../machines/photo-add-machine";
 import {
   foundOn,
   isKidModeOn,
@@ -50,7 +51,7 @@ onOutput(kidModeActor, (output) => {
 
 /** Whether photos, videos or a No to someone are still on their way. Kid mode would stop them halfway. */
 function isStillChanging(): boolean {
-  const { batch, heldRemoves, pendingRemove } = galleryActor.snapshot().context;
+  const { heldRemoves, pendingRemove } = galleryActor.snapshot().context;
   const isDeleting = heldRemoves.length > 0 || pendingRemove !== null;
   const isDeclining = requestsActor.snapshot().context.heldDeclines.length > 0;
   const isCopying = copyPhotosActor.snapshot().path[0] === "copyingPhotos";
@@ -58,7 +59,8 @@ function isStillChanging(): boolean {
   const isAddingVideos =
     videos !== undefined &&
     (videos.path[0] !== "nothingToAdd" || videos.context.reading.length > 0);
-  return [batch?.running, isDeleting, isDeclining, isCopying, isAddingVideos].includes(true);
+  const isAddingPhotos = isAdding(photoAddActor.snapshot());
+  return [isAddingPhotos, isDeleting, isDeclining, isCopying, isAddingVideos].includes(true);
 }
 
 export const kidMode = {
