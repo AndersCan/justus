@@ -65,6 +65,10 @@ describe("friendlyError", () => {
     expect(friendlyError(own, WHAT)).toBe(own);
   });
 
+  it("does not blame the internet when the app itself is slow to answer", () => {
+    expect(friendlyError("invoke timeout for INVOKE_REQUEST (abc)", WHAT)).toBe(WHAT);
+  });
+
   it("says what failed when the message is not known", () => {
     expect(friendlyError("ECONNRESET 0xdeadbeef", WHAT)).toBe(WHAT);
   });

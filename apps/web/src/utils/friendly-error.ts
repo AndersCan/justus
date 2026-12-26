@@ -49,6 +49,8 @@ const ALREADY_FRIENDLY = new Set([
 /** `whatFailed` is shown when no rule knows the message, so a person always learns what did not happen. */
 export function friendlyError(raw: string, whatFailed: string): string {
   if (ALREADY_FRIENDLY.has(raw)) return raw;
+  // The app's own backend was slow to answer: no fault of the internet, so say only what failed.
+  if (/^invoke timeout/.test(raw)) return whatFailed;
   for (const [pattern, text] of RULES) if (pattern.test(raw)) return text;
   return whatFailed;
 }
