@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+<sub>2026-12-25</sub>
+
+- _(patch)_
+  Two desktop windows opened at the same moment both start: the one that loses the fixed port starts its backend again on any free port.
+
 ## 0.1.0
 
 <sub>2026-12-24</sub>

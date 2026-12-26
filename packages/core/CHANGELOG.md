@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+<sub>2026-12-25</sub>
+
+- _(minor)_
+  [user]: An album can keep everything on your phone. Turn it on in the album's More options, and every photo and video in it is saved, the ones already there and the new ones, over WiFi unless you allow mobile data.
+- _(minor)_
+  [user]: Videos can be longer than 10 minutes. Justus tells you when one is large. While you add one, it says whether the copy is HD or Full HD. To play a large one, a phone needs this version.
+- _(patch)_
+  Groundwork for Kid mode, not yet shown: its machine, the list of events that may leave the page while it is on, and `lock.confirm`, which asks for the phone's own unlock and changes nothing.
+- _(patch)_
+  [user]: If an invite link comes from a newer Justus than yours, Justus tells you to update as soon as you ask to join.
+
+  Invite links carry the peer protocol of the phone that made them (`v`). An ask keeps it, and is marked `whoMustUpdate: "you"` while this phone's protocol is lower.
+
 ## 0.2.1
 
 <sub>2026-12-25</sub>

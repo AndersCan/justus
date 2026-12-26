@@ -1,5 +1,87 @@
 # Changelog
 
+## 1.3.0
+
+<sub>2026-12-25</sub>
+
+- _(minor)_
+  [user]: Kid mode in Settings: a child can look at photos and videos, but can't add, delete or send anything.
+  [user]: Keep a whole album on your phone: turn it on in the album's menu.
+  [user]: Videos can be longer than 10 minutes. To play a large one, a phone needs this version.
+  [user]: Coming from an invite link, you see the invite first.
+  [user]: Your choices and the people you blocked are no longer lost when the phone fails to read them.
+  [user]: Fixed: joining an album, deleting a photo and a slow start on iPhone.
+- _(minor)_
+  An album can keep everything on your phone. Turn it on in the album's More options, and every photo and video in it is saved, the ones already there and the new ones, over WiFi unless you allow mobile data.
+- _(minor)_
+  Videos can be longer than 10 minutes. Justus tells you when one is large. While you add one, it says whether the copy is HD or Full HD. To play a large one, a phone needs this version.
+- _(patch)_
+  The app no longer fills your phone with old logs. It keeps the newest ones and those from the last crash, and Download gives you all of them.
+- _(patch)_
+  An album now opens after the Admin accepts you, also when you first asked with an old version of Justus. Update both phones.
+
+  A phone's own drive written before there was an album key is made again under the same drive key, if it holds nothing but the phone's name. Other phones forget their copy of it.
+
+- _(patch)_ A long name that ends in an emoji no longer shows a broken character at the end.
+- _(patch)_ A new report is no longer dropped when you have sent many reports before and your phone's clock is behind.
+- _(patch)_
+  When Justus opens without a connection twice in a row, your friends, blocks and settings now still load once the connection is back.
+  A name starting with a letter that is two in capitals, such as "ß", keeps two initials.
+- _(patch)_ Opening another album while reports are loading or being handled now shows that album's own reports.
+- _(patch)_ Pulling past the first or last photo and flicking back no longer makes the photo jump ahead of your finger.
+- _(patch)_
+  An invite link you open before agreeing to the terms now waits until you agree, instead of asking on top of them.
+- _(patch)_
+  If your phone was full while an album was being updated, the album's new photos now reach you once there is space again.
+
+  A phone asks to follow an album to its new key only after it saved that ask. Before, a failed save went unnoticed: the Admin's phone stopped offering the move, and after a restart the phone stayed on the old album.
+
+- _(patch)_
+  A tap on Accept or Decline always counts, also while the list of people asking to join is loading again.
+  The Accept all buttons keep keyboard focus after their sheet closes.
+- _(patch)_ A video that waits until your photos are added now says so, instead of "Waiting for the one before".
+- _(patch)_
+  Before you delete a photo or video, Justus now just says it will be deleted for everyone, without a line about each phone.
+- _(patch)_
+  The line that says who joined an album goes once you have opened that album, so your photos start higher up on your next visit.
+- _(patch)_ When several people ask to join an album, no Accept button stands out more than the others.
+- _(patch)_
+  When you check who someone is, both sets of six words now say whose they are, and what to ask them is easier to read.
+- _(patch)_
+  On the invite sheet, how long a link works now sits with Make a new link, so it no longer looks like it changes the link you already have. The sheet also says when all your friends are already in the album or invited.
+- _(patch)_
+  When you come from an invite link, the invite is now first on the start screen, and you can still ask to join after Not now.
+- _(patch)_
+  Deleting a photo someone else added no longer waits for ever when their phone is off.
+
+  The Admin's delete looks through a member's photo list for at most 3 seconds, and then takes the list as the screen last had it.
+
+- _(patch)_
+  Your choices and the people you blocked are no longer wiped when the phone fails to read them for a moment.
+  A blocked.json or device-prefs.json that stays unreadable or damaged is moved aside instead of overwritten.
+- _(patch)_ On iPhone, Justus no longer gets stuck when it takes a while to start.
+- _(patch)_
+  If you ask to come back to an album and Justus can't open it, the request stays in your list, and you can cancel it.
+
+  An accepted ask that names a kept album with a removed notice is one the person made, not a move this phone follows.
+
+- _(patch)_
+  The join box shows one button: Ask to join for an invite link, else Paste. Pasting something else says at once that it is not an invite link.
+- _(patch)_ The App lock text now fits every phone: you unlock Justus the way you unlock your phone.
+- _(patch)_
+  Groundwork for Kid mode, not yet shown: its machine, the list of events that may leave the page while it is on, and `lock.confirm`, which asks for the phone's own unlock and changes nothing.
+- _(patch)_ Kid mode, a switch in Settings: a child can look at photos and videos, and can't add, delete or send anything.
+- _(patch)_
+  Adding a phone by its code works again for people you already share an album with: they're invited to the album. For anyone else, Justus says to send the invite link.
+
+  `photos.enroll` lists nobody any more. It makes a Viewer of the album a Collaborator, sends the friend invite to a proven identity, and refuses any other code.
+
+- _(patch)_ After someone accepts you, Justus says the album is on its way, or that it could not be opened and what to do.
+- _(patch)_
+  If an invite link comes from a newer Justus than yours, Justus tells you to update as soon as you ask to join.
+
+  Invite links carry the peer protocol of the phone that made them (`v`). An ask keeps it, and is marked `whoMustUpdate: "you"` while this phone's protocol is lower.
+
 ## 1.2.2
 
 <sub>2026-12-25</sub>

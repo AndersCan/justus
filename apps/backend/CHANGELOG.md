@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.4.0
+
+<sub>2026-12-25</sub>
+
+- _(minor)_
+  [user]: An album can keep everything on your phone. Turn it on in the album's More options, and every photo and video in it is saved, the ones already there and the new ones, over WiFi unless you allow mobile data.
+- _(minor)_
+  [user]: Videos can be longer than 10 minutes. Justus tells you when one is large. While you add one, it says whether the copy is HD or Full HD. To play a large one, a phone needs this version.
+- _(patch)_
+  A log line written after one that was cut off is no longer lost, and a saved line without a level no longer breaks the text output of `/__logs`.
+- _(patch)_
+  [user]: The app no longer fills your phone with old logs. It keeps the newest ones and those from the last crash, and Download gives you all of them.
+- _(patch)_
+  [user]: An album now opens after the Admin accepts you, also when you first asked with an old version of Justus. Update both phones.
+
+  A phone's own drive written before there was an album key is made again under the same drive key, if it holds nothing but the phone's name. Other phones forget their copy of it.
+
+- _(patch)_ [user]: A long name that ends in an emoji no longer shows a broken character at the end.
+- _(patch)_ [user]: A new report is no longer dropped when you have sent many reports before and your phone's clock is behind.
+- _(patch)_
+  [user]: If your phone was full while an album was being updated, the album's new photos now reach you once there is space again.
+
+  A phone asks to follow an album to its new key only after it saved that ask. Before, a failed save went unnoticed: the Admin's phone stopped offering the move, and after a restart the phone stayed on the old album.
+
+- _(patch)_
+  Leaving an album right after an earlier version's Admin handed it to this phone is refused, as for every Admin. Before, the leave could run before the phone had read that the album was its own, and nobody was the Admin any more.
+- _(patch)_
+  [user]: Deleting a photo someone else added no longer waits for ever when their phone is off.
+
+  The Admin's delete looks through a member's photo list for at most 3 seconds, and then takes the list as the screen last had it.
+
+- _(patch)_
+  [user]: Your choices and the people you blocked are no longer wiped when the phone fails to read them for a moment.
+  A blocked.json or device-prefs.json that stays unreadable or damaged is moved aside instead of overwritten.
+- _(patch)_
+  [user]: If you ask to come back to an album and Justus can't open it, the request stays in your list, and you can cancel it.
+
+  An accepted ask that names a kept album with a removed notice is one the person made, not a move this phone follows.
+
+- _(patch)_
+  [user]: Adding a phone by its code works again for people you already share an album with: they're invited to the album. For anyone else, Justus says to send the invite link.
+
+  `photos.enroll` lists nobody any more. It makes a Viewer of the album a Collaborator, sends the friend invite to a proven identity, and refuses any other code.
+
+- _(patch)_
+  [user]: If an invite link comes from a newer Justus than yours, Justus tells you to update as soon as you ask to join.
+
+  Invite links carry the peer protocol of the phone that made them (`v`). An ask keeps it, and is marked `whoMustUpdate: "you"` while this phone's protocol is lower.
+
 ## 0.3.1
 
 <sub>2026-12-25</sub>
