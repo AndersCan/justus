@@ -5,6 +5,7 @@ import { when } from "lit-html/directives/when.js";
 import { photoKey, samePhoto } from "../machines/gallery-machine";
 import { isHeldHere, isHolderConnected } from "../utils/video-words";
 import type { StepDirection } from "./viewer-drag";
+import type { FullPhotoState } from "../machines/photo/full-photo-machine";
 import { t } from "../copy/copy";
 import { isVideoPhoto, videoPoster } from "./video-player";
 
@@ -29,14 +30,6 @@ export interface NeighbourOptions {
   sequence: readonly Photo[];
   direction: StepDirection;
 }
-
-/** Where the open photo's full copy stands; the machine is named by its states. */
-export type FullPhotoState =
-  | "nothingOpen"
-  | "full"
-  | "gettingFull"
-  | "showingSmallCopy"
-  | "requestFailed";
 
 export interface FullPhotoView {
   state: FullPhotoState;

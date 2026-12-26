@@ -38,6 +38,15 @@ const requestFailed = state("requestFailed")();
 const startingContext: FullPhotoContext = { id: undefined, retries: 0 };
 const allStates = [nothingOpen, full, gettingFull, showingSmallCopy, requestFailed];
 
+/** Where the open photo's full copy stands; the machine is named by its states. */
+export type FullPhotoState = "nothingOpen" | "full" | "gettingFull" | "showingSmallCopy" | "requestFailed";
+const stateNames: readonly string[] = ["nothingOpen", "full", "gettingFull", "showingSmallCopy", "requestFailed"];
+
+/** Whether a state name read from this machine is one of its states. */
+export function isFullPhotoState(value: unknown): value is FullPhotoState {
+  return typeof value === "string" && stateNames.includes(value);
+}
+
 /** One open photo in the viewer, drawn before any screen: no timer, no DOM. */
 export const fullPhotoMachine = machine("fullPhoto", {
   create: () => {
