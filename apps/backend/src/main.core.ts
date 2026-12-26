@@ -1,10 +1,18 @@
 import { createLoopbackPush, createWorkletRuntime } from "@ekrooh/bare/runtime";
-import { checkPhotoChanged, photoSpecs, SHARED_IN_DIR, type PhotoChanged } from "@justus/core";
+import {
+  checkDownloadSpeed,
+  checkPhotoChanged,
+  type DownloadSpeed,
+  photoSpecs,
+  SHARED_IN_DIR,
+  type PhotoChanged,
+} from "@justus/core";
 import fs from "bare-fs";
 import path from "bare-path";
 import crypto from "bare-crypto";
 import { resolveJustusConfig } from "./config";
 import { createPhotoStore, type PhotoStore } from "./photo-store";
+import { createDownloadSpeed } from "./photos/download-speed";
 import { createPhotosPlugin } from "./photos-plugin";
 import { createLogsPlugin } from "./logs-plugin";
 import { createLockPluginStub } from "./lock-plugin";
@@ -97,6 +105,23 @@ function pushChange(change: PhotoChanged) {
   );
 }
 
+function pushSpeed(speed: DownloadSpeed) {
+  // Dev only, as for `pushChange`.
+  if (config.dev) {
+    const violation = checkDownloadSpeed(speed);
+    if (violation) console.error(violation);
+  }
+  push(
+    {
+      type: "DISPATCH",
+      pluginId: photoSpecs.speed.pluginId,
+      event: photoSpecs.speed.name,
+      args: speed,
+    },
+    null,
+  );
+}
+
 const drives = createHyperDriveStore(path.join(storageDir, "corestore"));
 
 const network = createHyperPeerNetwork({
@@ -161,6 +186,19 @@ const store: PhotoStore = createPhotoStore({
   network,
   peerProtocol: config.peerProtocol,
 });
+
+// Reports how fast each album's photos arrive, from the bytes the drive store reads.
+const downloadSpeed = createDownloadSpeed({
+  sourceOf: store.downloadSource,
+  mayBeLocal: () => !store.isOnMobileData(),
+  onSpeed: pushSpeed,
+  now: Date.now,
+  schedule: (task, ms) => {
+    const timer = setTimeout(task, ms);
+    return () => clearTimeout(timer);
+  },
+});
+drives.onFileBytes(downloadSpeed.add);
 
 runtime.pluginRegistry.register(createPhotosPlugin({ store, checkContract: config.dev }));
 runtime.pluginRegistry.register(createLogsPlugin({ collector: logCollector }));

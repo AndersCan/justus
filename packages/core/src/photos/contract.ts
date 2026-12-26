@@ -12,6 +12,7 @@ import type {
   AskSummary,
   DeclinedAsk,
   DeletedAlbum,
+  DownloadSpeed,
   FolderSummary,
   HolderMember,
   JoinRequest,
@@ -323,6 +324,14 @@ export const declinedAskSchema = s.object({
   linkEnd: s.optional(s.number),
 });
 
+export const downloadSpeedSchema = s.object({
+  folderId: s.string,
+  bytesPerSecond: s.number,
+  from: s.array(s.string),
+  isLocal: s.boolean,
+  isDone: s.boolean,
+});
+
 export const photoChangedSchema = s.object({
   cause: s.oneOf(
     "add",
@@ -454,6 +463,12 @@ export function checkPhotoResult(name: string, value: unknown): string | null {
   return e ? `${name} contract violation: ${e}` : null;
 }
 
+/** Validates a `photos.speed` push payload. */
+export function checkDownloadSpeed(value: unknown): string | null {
+  const violation = downloadSpeedSchema.check(value, "args");
+  return violation ? `photos.speed contract violation: ${violation}` : null;
+}
+
 /** Validates a `photos.changed` push payload. */
 export function checkPhotoChanged(value: unknown): string | null {
   const e = photoChangedSchema.check(value, "args");
@@ -477,4 +492,5 @@ export type _ContractChecks = [
   Assert<Equal<T<typeof joinRequestSchema>, JoinRequest>>,
   Assert<Equal<T<typeof declinedAskSchema>, DeclinedAsk>>,
   Assert<Equal<T<typeof photoChangedSchema>, PhotoChanged>>,
+  Assert<Equal<T<typeof downloadSpeedSchema>, DownloadSpeed>>,
 ];

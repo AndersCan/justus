@@ -152,6 +152,14 @@ function isFalseEntry(file: DriveFile): boolean {
   return !file.isOwn && !hasOurShape(file.blob);
 }
 
+/** Told each block of a file that arrives, by the drive it came in: set per drive handle, checkouts included. */
+const blockListeners = new WeakMap<object, (bytes: number, from: unknown) => void>();
+
+/** From now on the blocks that arrive for `raw` (a drive, or a checkout of it) are reported to `onBlock`. */
+export function listenBlocks(raw: object, onBlock: (bytes: number, from: unknown) => void): void {
+  blockListeners.set(raw, onBlock);
+}
+
 /**
  * Finds the entry and its blobs. Entry and blobs share one time budget. A file of another phone whose
  * blocks are not as our writers make them is "missing": its stated size does not limit what a fetch brings.
@@ -172,7 +180,7 @@ async function findBlob(raw: any, path: string, timeoutMs: number): Promise<Foun
   const left = Math.max(0, timeoutMs - (Date.now() - started));
   const blobs = await blobsWithin(raw, left);
   if (!blobs) return { kind: "timedOut" };
-  watchBlocks(blobs.core);
+  watchBlocks(blobs.core, blockListeners.get(raw));
   if (blob && hasWrongBlock(blobs.core, blob)) return { kind: "missing" };
   return { kind: "found", metadata: node.value.metadata ?? {}, blob, blobs };
 }

@@ -16,7 +16,8 @@ import { friendOffer } from "./machines/sharing/friend-offer";
 import { join } from "./machines/sharing/join-request";
 import { gallery } from "./machines/gallery-machine";
 import { folders } from "./machines/folders-machine";
-import { sync } from "./machines/sync-machine";
+import { sync, syncActor } from "./machines/sync-machine";
+import { downloadSpeedActor, shownSpeed } from "./machines/download-speed-machine";
 
 const push = (args: unknown) =>
   ({
@@ -232,5 +233,59 @@ describe("handleMessage dropped", () => {
     expect(droppedOf({ cause: "dropped", folderId: "f1" })).toBeUndefined();
     expect(droppedOf({ cause: "dropped", dropped })).toBeUndefined();
     expect(droppedOf({ cause: "dropped", folderId: "f1", dropped: null })).toBeUndefined();
+  });
+});
+
+describe("handleMessage speed", () => {
+  const speedPush = (args: unknown) =>
+    ({
+      header: {
+        type: "DISPATCH",
+        pluginId: photoSpecs.speed.pluginId,
+        event: photoSpecs.speed.name,
+        args,
+      },
+    }) as unknown as WireMessage;
+  const live = { folderId: "f1", bytesPerSecond: 500, from: [], isLocal: true, isDone: false };
+  const shownAlbum = (id: string) =>
+    vi.spyOn(syncActor, "snapshot").mockReturnValue({
+      context: { status: { folder: { id } } },
+    } as unknown as ReturnType<typeof syncActor.snapshot>);
+
+  it("routes a speed for the shown album to the download speed machine", () => {
+    const album = shownAlbum("f1");
+    const gallerySpy = vi.spyOn(gallery, "load").mockImplementation(() => {});
+    const syncSpy = vi.spyOn(sync, "refresh").mockImplementation(() => {});
+    // Earlier tests leave their spies in place, with their calls.
+    gallerySpy.mockClear();
+    syncSpy.mockClear();
+    handleMessage(speedPush(live));
+    expect(shownSpeed(downloadSpeedActor.snapshot())?.bytesPerSecond).toBe(500);
+    expect(gallerySpy).not.toHaveBeenCalled();
+    expect(syncSpy).not.toHaveBeenCalled();
+    album.mockRestore();
+    gallerySpy.mockRestore();
+    syncSpy.mockRestore();
+  });
+
+  it("refuses a malformed speed", () => {
+    const album = shownAlbum("f1");
+    const seen = vi.spyOn(downloadSpeedActor, "send");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    handleMessage(speedPush({ folderId: "f1" }));
+    expect(seen).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalled();
+    album.mockRestore();
+    seen.mockRestore();
+    error.mockRestore();
+  });
+
+  it("ignores a speed for another album", () => {
+    const album = shownAlbum("f2");
+    const seen = vi.spyOn(downloadSpeedActor, "send");
+    handleMessage(speedPush(live));
+    expect(seen).not.toHaveBeenCalled();
+    album.mockRestore();
+    seen.mockRestore();
   });
 });

@@ -17,7 +17,8 @@
     "apps/backend/src/members/admission-machine.ts",
     "apps/backend/src/albums/person-in-album-machine.ts",
     "apps/backend/src/membership/membership-machine.ts",
-    "apps/web/src/machines/sync-machine.ts"
+    "apps/web/src/machines/sync-machine.ts",
+    "apps/web/src/machines/download-speed-machine.ts"
   ],
   "share-photos": [
     "apps/web/src/machines/gallery-machine.ts",

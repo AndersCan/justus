@@ -16,7 +16,10 @@ type CoreSession = {
 export interface BlobCore {
   /** True when this phone writes the drive. */
   writable: boolean;
-  on(event: "download", listener: (index: number, byteLength: number) => void): unknown;
+  on(
+    event: "download",
+    listener: (index: number, byteLength: number, from: unknown) => void,
+  ): unknown;
   clear(start: number, end: number): Promise<unknown>;
   session(options: object): CoreSession;
 }
@@ -53,14 +56,35 @@ function oddBlocksOf(core: BlobCore): Map<number, number> {
  * From now on the size of each block that arrives is checked; one above BLOCK_BYTES is deleted at once.
  * Not on a drive this phone writes: its blocks can be the only copy.
  */
-export function watchBlocks(core: BlobCore): void {
+export function watchBlocks(
+  core: BlobCore,
+  onBlock?: (bytes: number, from: unknown) => void,
+): void {
   if (core.writable || oddBlocks.has(core)) return;
   const odd = oddBlocksOf(core);
-  core.on("download", (index, byteLength) => {
+  core.on("download", (index, byteLength, from) => {
+    if (onBlock && reportsBlocks(core)) onBlock(byteLength, from);
     if (byteLength === BLOCK_BYTES) return;
     odd.set(index, byteLength);
     if (byteLength > BLOCK_BYTES) core.clear(index, index + 1).catch(() => {});
   });
+}
+
+/**
+ * Hypercore emits "download" on every session of a core, and the sessions of one core share the inner
+ * `core.core`. The first session that is open reports; the others report only once it is closed.
+ */
+const reporterOf = new WeakMap<object, BlobCore & { closed?: boolean }>();
+
+function reportsBlocks(core: BlobCore): boolean {
+  const session = core as BlobCore & { core?: object; closed?: boolean };
+  const inner = session.core;
+  if (!inner) return true;
+  const reporter = reporterOf.get(inner);
+  if (reporter === core) return true;
+  if (reporter && !reporter.closed) return false;
+  reporterOf.set(inner, session);
+  return true;
 }
 
 /** True when a block of this file was seen that no writer makes at its place. */

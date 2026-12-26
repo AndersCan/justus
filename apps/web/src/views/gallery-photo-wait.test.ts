@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vite-plus/test";
 import { render } from "lit-html";
-import { albumHeader, photoWaitLine } from "./gallery";
+import type { ArrivalLine } from "../utils/arrival-line";
+import { albumHeader, arrivalRow, photoWaitLine } from "./gallery";
 
 vi.mock("../gateway", () => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
@@ -14,6 +15,46 @@ const text = (w: Parameters<typeof photoWaitLine>[0]) => {
   render(photoWaitLine(w), el);
   return el;
 };
+
+function row(line: Parameters<typeof arrivalRow>[0]) {
+  const host = document.createElement("div");
+  render(arrivalRow(line), host);
+  return host.textContent?.replace(/\s+/g, " ").trim();
+}
+
+type SpeedLine = Extract<ArrivalLine, { kind: "speed" }>;
+
+function speedLine(over: Partial<SpeedLine> = {}): SpeedLine {
+  return {
+    kind: "speed",
+    lead: { kind: "coming", count: 12 },
+    megabytes: "32",
+    onWifi: true,
+    from: "Ada",
+    ...over,
+  };
+}
+
+describe("arrivalRow speed line", () => {
+  it.each<[string, Partial<SpeedLine>]>([
+    ["12 photos coming · 32 MB/s on WiFi from Ada's phone", {}],
+    ["Downloading · 32 MB/s on WiFi from Ada's phone", { lead: { kind: "downloading" } }],
+    ["Downloaded · 32 MB/s on WiFi from Ada's phone", { lead: { kind: "downloaded" } }],
+    [
+      "3 of 12 saved · 32 MB/s on WiFi from Ada's phone",
+      { lead: { kind: "saved", saved: { here: 3, total: 12 } } },
+    ],
+    ["All saved · 32 MB/s on WiFi from Ada's phone", { lead: { kind: "allSaved" } }],
+    ["12 photos coming · 1.2 MB/s from Ada's phone", { onWifi: false, megabytes: "1.2" }],
+    ["12 photos coming · 32 MB/s on WiFi", { from: undefined }],
+    ["12 photos coming · 32 MB/s", { from: undefined, onWifi: false }],
+  ])("reads %s", (reads, over) => {
+    expect(row(speedLine(over))).toBe(reads);
+  });
+  it("passes today's wait line through", () => {
+    expect(row({ kind: "wait", wait: { coming: 2 } })).toBe("2 photos coming");
+  });
+});
 
 describe("photoWaitLine", () => {
   it("names the one phone that lacks photos", () => {

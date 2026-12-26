@@ -1,0 +1,34 @@
+{
+  "downloadSpeed": [
+    {
+      "name": "photos start arriving, the line shows the speed, they stop and the line goes away",
+      "end": "nothingArriving",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SPEED_SEEN",
+          "payload": {
+            "speed": {
+              "folderId": "trip",
+              "bytesPerSecond": 2000000,
+              "from": [
+                "ben"
+              ],
+              "isLocal": true,
+              "isDone": false
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
+        },
+        {
+          "kind": "event",
+          "event": "SPEED_TOO_OLD",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

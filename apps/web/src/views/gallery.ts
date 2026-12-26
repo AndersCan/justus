@@ -8,7 +8,14 @@ import { kidModeActor } from "../kid-mode/kid-mode";
 import { isKidModeOn } from "../machines/kid-mode-machine";
 import { isRefusingChanges } from "../kid-mode/refusing";
 import { onOutput } from "@mantaq/sugar";
-import type { FolderSummary, JoinRequest, Photo, SyncMember, SyncStatus } from "@justus/core";
+import type {
+  DownloadSpeed,
+  FolderSummary,
+  JoinRequest,
+  Photo,
+  SyncMember,
+  SyncStatus,
+} from "@justus/core";
 import {
   gallery,
   galleryActor,
@@ -34,6 +41,8 @@ import { unreachableMember } from "../utils/reach-hint";
 import { currentPage, open } from "../machines/router-machine";
 import { countItems, itemsText } from "../utils/items-text";
 import { photoWait, type PhotoWait } from "../utils/photo-wait";
+import { arrivalLine, type ArrivalLine, type SpeedLead } from "../utils/arrival-line";
+import { downloadSpeedActor, shownSpeed } from "../machines/download-speed-machine";
 import { dotMembers, showsAdderDots, tileAdder, type TileAdder } from "../utils/adder-dot";
 import { memberColor } from "../utils/palette";
 import { newPhotosFrom } from "../utils/new-photos-from";
@@ -80,7 +89,7 @@ import { adminName, knownAdminName, waitingForAdmin } from "./invite";
 import { goneAlbumNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
-import { albumMenu } from "./album-menu";
+import { albumMenu, countSaved } from "./album-menu";
 import { peopleLink } from "./album-people-link";
 import { avatarBadge } from "./avatar";
 import { allAlbumsLink } from "./back-links";
@@ -1072,7 +1081,11 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
       ${slot} ${album.notice === undefined && status ? stillToDropLine(status) : null}
       ${albumAddRow(page, album)}
-      ${watch(seenActor, (s) => albumStatusBlock({ seen: s.context, page, album, status }))}
+      ${watch(seenActor, (s) =>
+        watch(downloadSpeedActor, (d) =>
+          albumStatusBlock({ seen: s.context, page, album, status, speed: shownSpeed(d) }),
+        ),
+      )}
     </div>
   `;
 }
@@ -1138,15 +1151,23 @@ interface AlbumStatusInput {
   page: PhotosPage;
   album: FolderSummary;
   status: SyncStatus | undefined;
+  speed: DownloadSpeed | undefined;
 }
 
 /** The album's status block for this visit: its new-photos line and the photos-coming row. */
 function albumStatusBlock(input: AlbumStatusInput) {
-  const { seen, page, album, status } = input;
+  const { seen, page, album, status, speed } = input;
+  const photos = photosInScope(page.photos, { kind: "album", id: album.id });
+  const saved = album.keepAll ? countSaved(photos, album.keepAll) : undefined;
   const wait =
     album.notice === undefined && status
-      ? photoWaitLine(
-          photoWait(photosInScope(page.photos, { kind: "album", id: album.id }), status.members),
+      ? arrivalRow(
+          arrivalLine(photoWait(photos, status.members), {
+            speed,
+            albumId: album.id,
+            members: status.members,
+            ...(saved ? { saved } : {}),
+          }),
         )
       : undefined;
   return photoStatus({
@@ -1154,6 +1175,32 @@ function albumStatusBlock(input: AlbumStatusInput) {
     line: newPhotosLine({ seen, photos: page.photos, albumId: album.id }),
     wait,
   });
+}
+
+function speedLeadText(lead: SpeedLead) {
+  switch (lead.kind) {
+    case "saved":
+      return t("gallery.saved_count", { here: lead.saved.here, total: lead.saved.total });
+    case "allSaved":
+      return t("keep_all.all_saved");
+    case "coming":
+      return t("gallery.photos_coming", { count: lead.count });
+    case "downloading":
+      return t("gallery.downloading");
+    case "downloaded":
+      return t("gallery.downloaded");
+  }
+}
+
+/** The status row under who is connected: today's photos-waiting line, or how fast photos arrive. The speed row is one line; a long name is what gets cut. */
+export function arrivalRow(line: ArrivalLine) {
+  if (line.kind === "wait") return photoWaitLine(line.wait);
+  const onWifi = line.onWifi ? html` ${t("gallery.speed_on_wifi")}` : nothing;
+  const from =
+    line.from === undefined ? nothing : html` ${t("gallery.speed_from", { name: line.from })}`;
+  return html`<p class="text-sm text-muted truncate" data-photo-wait data-speed>
+    ${speedLeadText(line.lead)}<span aria-hidden="true"> · </span><span class="font-medium text-fg tabular-nums">${t("gallery.speed", { megabytes: line.megabytes })}</span>${onWifi}${from}
+  </p>`;
 }
 
 /** A status row's content; once it has shown, an empty slot of the same height in its place. */

@@ -1,6 +1,6 @@
 import type { WireMessage } from "@ekrooh/bare/core";
 import { photoSpecs, type LinkOffWhy } from "@justus/core";
-import { guardPush } from "./contract-guard";
+import { guardPush, guardSpeed } from "./contract-guard";
 import { flags } from "./machines/flags-machine";
 import { folders } from "./machines/folders-machine";
 import { gallery } from "./machines/gallery-machine";
@@ -9,7 +9,8 @@ import { friendOffer } from "./machines/sharing/friend-offer";
 import { pictures } from "./machines/pictures-machine";
 import { join } from "./machines/sharing/join-request";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
-import { sync } from "./machines/sync-machine";
+import { sync, syncActor } from "./machines/sync-machine";
+import { downloadSpeed } from "./machines/download-speed-machine";
 import { droppedToast, type DroppedIn } from "./views/dropped-toast";
 import { deletedNote, type DeletedIn } from "./views/deleted-note";
 import { roleToast, type RoleChangeIn } from "./views/role-toast";
@@ -80,6 +81,16 @@ export function droppedOf(args: unknown): DroppedIn | undefined {
  * invoke failures log. */
 export function handleMessage(msg: WireMessage) {
   const h = msg.header;
+  const speed = photoSpecs.speed;
+  const isSpeedPush =
+    h.type === "DISPATCH" && h.pluginId === speed.pluginId && h.event === speed.name;
+  if (isSpeedPush) {
+    if (!guardSpeed(h.args)) return;
+    // Only the album the sync shows: a speed for another album is not on screen.
+    if (h.args.folderId !== syncActor.snapshot().context.status?.folder.id) return;
+    downloadSpeed.seen(h.args);
+    return;
+  }
   const changed = photoSpecs.changed;
   if (h.type === "DISPATCH" && h.pluginId === changed.pluginId && h.event === changed.name) {
     // A malformed push is reported by field, not acted on.

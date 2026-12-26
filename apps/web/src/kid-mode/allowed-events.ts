@@ -92,8 +92,9 @@ export const KID_MODE_EVENTS = {
   "photos.dismissDeclinedAsk": "refused",
   "photos.cancelAsk": "refused",
   "photos.linkTurnedOff": "refused",
-  // Only the backend sends this one.
+  // Only the backend sends these.
   "photos.changed": "refused",
+  "photos.speed": "refused",
   "lock.setEnabled": "refused",
   "share.send": "refused",
   "share.send_logs": "refused",

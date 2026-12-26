@@ -14,6 +14,7 @@ import type {
   Photo,
   ChangedRole,
   PhotoChanged,
+  DownloadSpeed,
   Role,
   SyncStatus,
   Flag,
@@ -424,6 +425,12 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.changed",
     args: {} as PhotoChanged,
+    result: {} as never,
+  },
+  speed: {
+    pluginId: "justus.photos",
+    name: "photos.speed",
+    args: {} as DownloadSpeed,
     result: {} as never,
   },
 } as const satisfies Record<string, EventSpec<any, any>>;
