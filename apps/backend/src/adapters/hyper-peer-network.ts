@@ -8,7 +8,10 @@ import { greetPeer } from "./peer-identity";
 import { provePeer } from "./peer-proof";
 import { openVersion } from "./peer-version";
 import { openPicture } from "./peer-picture";
+import { XWING_SEED_BYTES, type XwingKeyPair, xwingKeyPair } from "./x-wing";
 import { PEER_PROTOCOL } from "../versions";
+import { Either } from "@mantaq/utils";
+import crypto from "hypercore-crypto";
 import Hyperswarm from "hyperswarm";
 import { emptyAddressLog, watchAddresses } from "./address-log";
 
@@ -122,6 +125,10 @@ export interface PausableNetwork {
   resume(): Promise<void>;
 }
 
+function randomBytes(length: number): Uint8Array {
+  return new Uint8Array(crypto.randomBytes(length));
+}
+
 export function createHyperPeerNetwork(deps: {
   bootstrap?: string[];
   /** Replicates the drive store over a connection (the store adapter's `replicate`). */
@@ -170,6 +177,12 @@ export function createHyperPeerNetwork(deps: {
       heldPicture?: { picture: Uint8Array | undefined };
     }
   >();
+  /** The key other phones seal their picture to: new at each start, in memory only. */
+  let pictureKeys: ReturnType<typeof xwingKeyPair> | undefined;
+  function pictureKeyPair(): XwingKeyPair | undefined {
+    pictureKeys ??= xwingKeyPair(randomBytes(XWING_SEED_BYTES));
+    return Either.getRight(pictureKeys);
+  }
   let connSeq = 0;
   let ownIdentity = "";
   let ownProtocol = PEER_PROTOCOL;
@@ -306,8 +319,19 @@ export function createHyperPeerNetwork(deps: {
       log("error", { where: "identity.greet", conn: connId, err: errText(e) });
     }
     try {
+      const keyPair = pictureKeyPair();
+      if (!keyPair) throw new Error("no key pair for pictures");
+      let hasLoggedIgnored = false;
       const channel = (deps.openPicture ?? openPicture)({
         conn,
+        keyPair,
+        random: randomBytes,
+        onIgnored(bytes) {
+          // Once per connection: the peer decides how many it sends.
+          if (hasLoggedIgnored) return;
+          hasLoggedIgnored = true;
+          log("picture.ignored", { conn: connId, bytes: bytes.length });
+        },
         onPicture(picture) {
           const c = conns.get(connId);
           if (!c) return;
