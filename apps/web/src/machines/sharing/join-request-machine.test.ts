@@ -166,6 +166,11 @@ function ask(status: AskSummary["status"]): AskSummary {
   };
 }
 
+/** A request made through a link that named the album: the row keeps the link's album name. */
+function linked(status: AskSummary["status"]): AskSummary {
+  return { ...ask(status), linkAlbum: HINTS.album };
+}
+
 describe("checkingLink", () => {
   const portWith = (checkLink: JoinPort["checkLink"]) => {
     const asks: JoinInvite[] = [];
@@ -517,7 +522,7 @@ describe("declined twice", () => {
   });
 
   test("a stored ask marked declinedEarlier reads twice when its No arrives with no sheet open", async () => {
-    const s = await waitingSetup({ asked: () => ({ ...ask("waiting"), declinedEarlier: true }) });
+    const s = await waitingSetup({ asked: () => ({ ...linked("waiting"), declinedEarlier: true }) });
     await s.send("closeWaiting");
     await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
     expect(s.actor.state.name).toBe("declinedTwiceByAdmin");
@@ -705,7 +710,7 @@ describe("link states", () => {
 });
 
 describe("answers with no sheet open", () => {
-  const found = (code: string) => (code === INVITE.code ? ask("waiting") : undefined);
+  const found = (code: string) => (code === INVITE.code ? linked("waiting") : undefined);
   const accepted = { code: INVITE.code, answer: "accepted", folderId: "f9" };
   const declinedAnswer = { code: INVITE.code, answer: "declined" };
 
@@ -1438,7 +1443,7 @@ test("Maya: asks in time, the link ends, Nils accepts", async () => {
 
 describe("stopped links", () => {
   const linkOff = { code: INVITE.code, answer: "linkOff" };
-  const found = (code: string) => (code === INVITE.code ? ask("waiting") : undefined);
+  const found = (code: string) => (code === INVITE.code ? linked("waiting") : undefined);
   const SCREENS = [
     ["expired", "linkExpired"],
     ["turnedOff", "linkTurnedOffByAdmin"],
@@ -2107,17 +2112,17 @@ describe("names come only from the Admin's phone", () => {
   test("a request reopened after the sheet closed still has the link's album name", async () => {
     const s = await waitingSetup();
     await s.send("closeWaiting");
-    await s.send("reopenRequest", { ask: ask("waiting") });
+    await s.send("reopenRequest", { ask: linked("waiting") });
     expect(payload(s)).toEqual(NAMED);
   });
 
   test("the waiting screen takes the names of the stored ask", async () => {
-    const s = await waitingSetup({ asked: () => ask("waiting") });
+    const s = await waitingSetup({ asked: () => linked("waiting") });
     expect(payload(s)).toEqual(NAMED);
   });
 
   test("a pasted request takes the names of the stored ask", async () => {
-    const s = setup({ asked: () => ask("waiting") });
+    const s = setup({ asked: () => linked("waiting") });
     await s.send("askWithPastedLink", { text: LINK });
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
     expect(payload(s)).toEqual(NAMED);
@@ -2196,7 +2201,7 @@ describe("the link's album name after a decline that arrives with no sheet open"
       ask: async (i) => (asks.push(i), [undefined, {}]),
       checkLink: async () => [undefined, { turnedOff: false }],
     };
-    const s = await waitingSetup({ port, asked: () => ask("waiting") });
+    const s = await waitingSetup({ port, asked: () => linked("waiting") });
     await s.send("closeWaiting");
     await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
     expect(s.actor.state.name).toBe("declinedByAdmin");
@@ -2209,10 +2214,10 @@ describe("the link's album name after a decline that arrives with no sheet open"
 
 describe("the link's album name when the same invite is opened again", () => {
   test("a later link without a name does not erase the earlier one", async () => {
-    const s = setup({ asked: () => ask("waiting") });
+    const s = setup({ asked: () => linked("waiting") });
     await s.send("openLink", { text: LINK });
     await s.send("openLink", { text: writeInviteLink({ ...INVITE, album: "", ownerName: "" }) });
-    await s.send("reopenRequest", { ask: ask("declined") });
+    await s.send("reopenRequest", { ask: linked("declined") });
     expect(payload(s)).toEqual(NAMED);
   });
 
@@ -2222,7 +2227,7 @@ describe("the link's album name when the same invite is opened again", () => {
       ask: async (i) => (asks.push(i), [undefined, {}]),
       checkLink: async () => [undefined, { turnedOff: false }],
     };
-    const s = await waitingSetup({ port, asked: () => ask("waiting") });
+    const s = await waitingSetup({ port, asked: () => linked("waiting") });
     await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
     await s.send("askAgain");
     expect(asks.at(-1)).toMatchObject({ linkAlbum: HINTS.album });
