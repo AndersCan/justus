@@ -540,42 +540,49 @@
   },
   "error.couldn_t_load_your_photos": {
     "text": "Couldn't load your photos. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Error messages › text",
     "who": "When the photo list does not load",
     "screen": ""
   },
   "error.couldn_t_load_your_albums": {
     "text": "Couldn't load your albums. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Error messages › text",
     "who": "When the album list does not load",
     "screen": ""
   },
-  "error.couldn_t_change_person": {
-    "text": "Couldn't change that. Try again.",
-    "status": "draft",
+  "error.couldn_t_remove_them": {
+    "text": "Couldn't remove them. Try again.",
+    "status": "approved",
     "where": "Error messages › text",
-    "who": "Admin, when removing a person or changing what they can do fails",
+    "who": "Admin, when removing a person fails",
+    "screen": ""
+  },
+  "error.couldn_t_change_what_they_can_do": {
+    "text": "Couldn't change what they can do. Try again.",
+    "status": "approved",
+    "where": "Error messages › text",
+    "who": "Admin, when changing what a person can do fails",
     "screen": ""
   },
   "error_details.details": {
     "text": "Details",
-    "status": "draft",
+    "status": "approved",
     "where": "Error messages › Details toggle",
     "who": "Anyone reporting a problem",
     "screen": ""
   },
   "error_details.copy_details": {
     "text": "Copy details",
-    "status": "draft",
+    "status": "approved",
     "where": "Error messages › Details › button, and on toasts",
     "who": "Anyone reporting a problem",
     "screen": ""
   },
   "error_details.copied": {
     "text": "Details copied.",
-    "status": "draft",
+    "status": "approved",
     "where": "Error messages › Details › toast",
     "who": "Anyone reporting a problem",
     "screen": ""

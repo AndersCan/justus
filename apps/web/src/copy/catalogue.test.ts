@@ -36,7 +36,7 @@ const NOT_COPY = [
   /^refresh: a list did not load$/,
   /^canvas unavailable$/,
   // The report under an error's Details: read by us, so the same in every language.
-  /^\[invite link\]$/,
+  /^\[(invite link|path)\]$/,
   /^(Error|Call|Time|Justus|Phone): \{\w+\}$/,
   /^gridMotion/,
   /^Internal error/,

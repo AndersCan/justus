@@ -62,11 +62,19 @@ test("IPv4 and IPv6 addresses are replaced", () => {
   expect(errorText("peer fe80::1ff:fe23:4567:890a done")).toBe("Error: peer [address] done");
 });
 
-test("home and app sandbox paths keep only the file name", () => {
-  expect(errorText("read /Users/anna/Pictures/IMG_01.jpg")).toBe("Error: read IMG_01.jpg");
-  expect(errorText("read /home/anna/docs/a.png failed")).toBe("Error: read a.png failed");
-  expect(errorText("at /var/mobile/Containers/Data/x/tmp/clip.mov")).toBe("Error: at clip.mov");
-  expect(errorText("at /data/user/0/app/files/pic.jpg")).toBe("Error: at pic.jpg");
+test("paths on the phone are replaced whole, spaces and names included", () => {
+  expect(errorText("read /Users/anna/Pictures/Anna Berg.jpg")).toBe("Error: read [path]");
+  expect(errorText("/home/anna/docs/a.png is not on this device")).toBe(
+    "Error: [path] is not on this device",
+  );
+  expect(errorText("at /private/var/mobile/Containers/Data/x/Family Trip/clip.mov")).toBe(
+    "Error: at [path]",
+  );
+  expect(errorText("at /data/user/0/app/files/pic failed")).toBe("Error: at [path] failed");
+});
+
+test("a padded base64 key with + and / is replaced", () => {
+  expect(errorText(`key ${"Ab3+".repeat(8)}Qm9/${"Zz9a".repeat(2)}=`)).toBe("Error: key [key]");
 });
 
 test("a bare home folder does not show the user name", () => {
@@ -75,5 +83,5 @@ test("a bare home folder does not show the user name", () => {
 
 test("multi-line raw text is redacted as a whole", () => {
   const report = errorReport({ raw: "first line\n/home/anna/a.jpg", ...base });
-  expect(report.split("\n").slice(0, 3)).toEqual(["Error: first line", "a.jpg", "Justus: 1.3.0"]);
+  expect(report.split("\n").slice(0, 3)).toEqual(["Error: first line", "[path]", "Justus: 1.3.0"]);
 });

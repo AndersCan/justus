@@ -819,6 +819,7 @@ function openAlbumAction(folders: FolderSummary[]) {
       >`;
 }
 
+/** What stands where the photos would; nothing under a load error, which does not know there are none. */
 export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: FolderSummary | null) {
   if (album?.notice?.kind === "removed") {
     return emptyState(copy("gallery.removed_empty_title"), {
@@ -826,6 +827,7 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
       actions: nothing,
     });
   }
+  if (page.error) return null;
   if (album) {
     const canAdd = !page.isKidMode && addTargets([album]).length > 0;
     return emptyState(copy("gallery.no_photos_in_this_album"), {

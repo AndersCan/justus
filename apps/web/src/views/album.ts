@@ -782,9 +782,12 @@ function keptDeclineLine(options: KeptDeclineLineOptions) {
 }
 
 function membersSection(vm: PeopleVm, id: string) {
+  const notChanged = vm.isRemoveFailed
+    ? copy("error.couldn_t_remove_them")
+    : copy("error.couldn_t_change_what_they_can_do");
   return html`<section class="ui-card p-5" data-motion-key="section:members">
     <h2 class="ui-label">${t("album.members")}</h2>
-    ${errorLine(vm.error, copy("error.couldn_t_change_person"))}
+    ${errorLine(vm.error, notChanged)}
     <ul
       class="divide-y divide-line"
       ${gridMotion({ keys: vm.people.map((p) => p.key), settle: id })}

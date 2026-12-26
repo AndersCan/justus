@@ -290,6 +290,14 @@ describe("people factory", () => {
     send(actor, "REMOVE_MEMBER", { folderId: "f", memberKey: "k" });
     await vi.waitFor(() => expect(actor.snapshot().path[0]).toBe("couldNotRemoveMember"));
     expect(outputs).not.toContain("MEMBER_REMOVED");
+    expect(
+      peopleViewModel(actor.snapshot(), {
+        status: null,
+        requests: [],
+        friends: {},
+        presence: { now: 0 },
+      }).isRemoveFailed,
+    ).toBe(true);
   });
 
   test("a failed Viewer change tells nobody", async () => {
@@ -301,6 +309,14 @@ describe("people factory", () => {
     send(actor, "MAKE_VIEWER", { folderId: "f", memberKey: "k" });
     await vi.waitFor(() => expect(actor.snapshot().path[0]).toBe("couldNotMakeViewer"));
     expect(outputs).not.toContain("MEMBER_MADE_VIEWER");
+    expect(
+      peopleViewModel(actor.snapshot(), {
+        status: null,
+        requests: [],
+        friends: {},
+        presence: { now: 0 },
+      }).isRemoveFailed,
+    ).toBe(false);
   });
 
   test("removed returns to the open sheet", async () => {
