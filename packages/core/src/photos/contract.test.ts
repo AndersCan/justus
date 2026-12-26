@@ -1,14 +1,26 @@
 import { describe, expect, it } from "vite-plus/test";
 import fixture from "../../fixtures/backend-payloads.json";
-import { checkPhotoChanged, checkPhotoResult, photoResultSchemas } from "./contract";
+import {
+  checkDownloadSpeed,
+  checkPhotoChanged,
+  checkPhotoResult,
+  photoResultSchemas,
+} from "./contract";
 import { photoSpecs } from "./events";
 
 describe("photo contract", () => {
-  it("has a result schema for every invoke spec (and none for the push)", () => {
+  it("has a result schema for every invoke spec (and none for the pushes)", () => {
+    const pushes: string[] = [photoSpecs.changed.name, photoSpecs.speed.name];
     const invokes = Object.values(photoSpecs)
       .map((spec) => spec.name)
-      .filter((name) => name !== photoSpecs.changed.name);
+      .filter((name) => !pushes.includes(name));
     expect(Object.keys(photoResultSchemas).sort()).toEqual(invokes.sort());
+  });
+
+  it("accepts a download speed and names a bad field", () => {
+    const speed = { folderId: "f", bytesPerSecond: 1, from: ["m"], isLocal: true, isDone: false };
+    expect(checkDownloadSpeed(speed)).toBeNull();
+    expect(checkDownloadSpeed({ ...speed, from: "m" })).toContain("args.from");
   });
 
   it("accepts the real backend fixture", () => {

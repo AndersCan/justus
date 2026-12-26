@@ -2857,35 +2857,35 @@
   },
   "gallery.downloading": {
     "text": "Downloading",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album while photos arrive",
     "screen": ""
   },
   "gallery.downloaded": {
     "text": "Done",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album while photos arrive",
     "screen": ""
   },
   "gallery.speed": {
     "text": "{megabytes} MB/s",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album while photos arrive",
     "screen": ""
   },
   "gallery.speed_on_wifi": {
     "text": "on WiFi",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album while photos arrive",
     "screen": ""
   },
   "gallery.speed_from": {
     "text": "from {name}",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album while photos arrive",
     "screen": ""

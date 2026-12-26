@@ -115,6 +115,33 @@ describe("downloadSource", () => {
     await pair.joinerStore.close();
   });
 
+  it("names the sender's member of the right album when two people share two albums", async () => {
+    const pair = await albumWithBen();
+    const [createError, created] = await pair.adminStore.createFolder("Second");
+    expect(createError).toBeNull();
+    const { id: secondId, shareKey } = created!.folder;
+    await pair.adminStore.setActive(secondId);
+    await joinThroughAsk(pair.adminStore, secondId, pair.joinerStore, shareKey);
+    const joinerSecondId = (await pair.joinerStore.folders()).folders.find(
+      (folder) => folder.shareKey === shareKey,
+    )!.id;
+    for (const folderId of [pair.joinerFolderId, joinerSecondId]) {
+      await pair.joinerStore.setActive(folderId);
+      await untilConnected(pair.joinerStore, { name: "Ada" });
+      const { members }: { members: Member[] } = await pair.joinerStore.status();
+      const { folderDrive } = keysOf(pair.joinerStore, folderId);
+      const found = pair.joinerStore.downloadSource({
+        driveKey: folderDrive,
+        peerKey: keysOf(pair.adminStore, pair.folderId).swarmKey,
+      });
+      expect(found?.folderId).toBe(folderId);
+      expect(members.find((member) => member.key === found?.memberKey)?.name).toBe("Ada");
+    }
+
+    await pair.adminStore.close();
+    await pair.joinerStore.close();
+  });
+
   it("an unknown connection key gives the album without a member", async () => {
     const pair = await albumWithBen();
     const admin = keysOf(pair.adminStore, pair.folderId);
