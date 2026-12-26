@@ -125,7 +125,10 @@ describe("join singleton", () => {
     await settle();
     join.askToJoin();
     await settle();
-    expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, INVITE.owner, {});
+    expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, {
+      owner: INVITE.owner,
+      link: { linkAlbum: "Holiday" },
+    });
     expect(view().state).toBe("waitingForAdminToAccept");
   });
 
@@ -136,7 +139,10 @@ describe("join singleton", () => {
     await settle();
     join.askToJoin();
     await settle();
-    expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, INVITE.owner, { linkEnd: endsAt });
+    expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, {
+      owner: INVITE.owner,
+      link: { linkEnd: endsAt },
+    });
   });
 
   test("asking through a link from a newer Justus passes its protocol, and the sheet says to update", async () => {
@@ -160,7 +166,7 @@ describe("join singleton", () => {
     join.askToJoin();
     await settle();
     expect(mocks.ask.mock.calls).toEqual([
-      [INVITE.code, INVITE.owner, { linkEnd: undefined, linkProtocol: 8 }],
+      [INVITE.code, { owner: INVITE.owner, link: { linkProtocol: 8, linkAlbum: "Holiday" } }],
     ]);
     expect(view().state).toBe("waitingForYouToUpdate");
   });

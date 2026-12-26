@@ -209,7 +209,8 @@ function pendingAskLabel(ask: AskSummary): string {
 
 export function askRow(ask: AskSummary) {
   const title =
-    albumShown(ask.albumName, { linkAlbum: ask.linkAlbum }) || copy("albums.album_you_asked_to_join");
+    albumShown(ask.albumName, { linkAlbum: ask.linkAlbum }) ||
+    copy("albums.album_you_asked_to_join");
   const label =
     ask.status === "declined"
       ? copy("albums.not_accepted")

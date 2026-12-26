@@ -271,9 +271,12 @@ describe("ownerShown", () => {
     expect(ownerShown(name, at)).toBe(shown);
   });
 
-  test("a web address round-trips to the invite alone", () => {
+  test("a web address round-trips to the invite and the album's name, never the inviter's", () => {
     const link = inviteLinkFromAddress("/join", `?i=${A}&o=${B}&n=Holiday&a=Mallory`);
-    expect(parseInviteLink(link ?? "")).toEqual({ kind: "invite", invite: { code: A, owner: B } });
+    expect(parseInviteLink(link ?? "")).toEqual({
+      kind: "invite",
+      invite: { code: A, owner: B, linkAlbum: "Holiday" },
+    });
   });
 });
 
