@@ -21,9 +21,9 @@ describe("intro cards", () => {
     expect(INTRO_CARDS[0]?.body).toBe(copy("intro_cards.your_photos_go_straight_from"));
   });
 
-  test("second card says that only the six words identify you", () => {
+  test("second card says that only the ID identifies you", () => {
     expect(INTRO_CARDS[1]?.body).toBe(
-      "You can pick any name you want. The only thing that identifies you is six randomly chosen words.",
+      "You can pick any name you want. The only thing that identifies you is your ID: six randomly chosen words.",
     );
   });
 

@@ -42,7 +42,7 @@ Layout (single column, mobile-first):
 
 3. **Intro cards** (swipeable, skippable, one idea each; replaces the three-bullet list):
    1. **No servers.** The only card for a person who came from an invite link. Photos go from your phone to the phones of the people you share with.
-   2. **No accounts.** Your six words are what identifies you: a name can be typed by anyone.
+   2. **No accounts.** Your ID, six random words, is what identifies you: a name can be typed by anyone. Settings shows it too.
    3. **You decide who joins.** The link alone shows no photos; the Admin accepts each person who asks to join.
 
    The rest live in Help ("What is Justus?", "Do I need WiFi?", "Is Justus a backup?").

@@ -224,7 +224,7 @@ interface WordsTarget {
   words: FriendWords | undefined;
 }
 
-/** The person's six words, which their phone shows as its own, and yours for them to check. */
+/** The person's ID, which their own phone shows in Settings. */
 function wordsBlock(target: WordsTarget) {
   const { name, words } = target;
   if (!words) return null;
@@ -273,9 +273,7 @@ function wordsText(name: string, options: WordsTextOptions) {
           ? t("friend_sheet.same_words_on_their_phone")
           : t("friend_sheet.same_words_on_name", { name })
       }
-    </p>
-    <p class="mt-5 text-sm font-medium text-fg">${t("friend_sheet.your_words")}</p>
-    <p class="mt-1 break-words text-base text-fg" data-own-words>${words.yours}</p>`;
+    </p>`;
 }
 
 /** The name this person joined the album with, when the sheet's title is another one. */

@@ -39,26 +39,26 @@ Plain, calm, brief. Like a helpful friend reading over your shoulder: says the o
 
 Use the word on the left, for that thing only. New words need the owner.
 
-| Say                                       | For                                                            | Never                                          |
-| ----------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------- |
-| album                                     | a set of shared photos                                         | folder, gallery, group, collection             |
-| people                                    | everyone in an album; the screen that lists them is **People** | members, devices, peers, users                 |
-| friend                                    | someone saved under Friends                                    | contact                                        |
-| Admin                                     | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"     |
-| can add photos and videos / can only look | what a person may do                                           | Collaborator, Viewer, role, access, permission |
-| invite link                               | what you send to let someone ask                               | invite, share link, code, access code          |
-| ask to join                               | what the person does with the link                             | request, apply, enroll                         |
-| accept / decline                          | the Admin's answer                                             | approve, let in, put away, reject              |
-| add                                       | put photos or videos into an album                             | upload, share, send, sync                      |
-| delete                                    | a photo or an album, gone for everyone                         | remove, drop, take back                        |
-| remove                                    | a person, by the Admin                                         | kick, delete, drop                             |
-| leave                                     | go out of an album yourself                                    | exit, drop off                                 |
-| turn off                                  | an invite link                                                 | end, take back, revoke, replace                |
-| phone                                     | what Justus runs on                                            | device                                         |
-| connected / not connected                 | whether two phones reach each other now                        | online, reachable, nearby, phone off, syncing  |
-| WiFi                                      | wireless internet                                              | Wi-Fi, wireless                                |
-| public words                              | the six words that identify a phone, which friends compare     | code, check code, fingerprint, password        |
-| small copy                                | what a phone has before the full photo arrives                 | preview                                        |
+| Say                                       | For                                                            | Never                                                          |
+| ----------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- |
+| album                                     | a set of shared photos                                         | folder, gallery, group, collection                             |
+| people                                    | everyone in an album; the screen that lists them is **People** | members, devices, peers, users                                 |
+| friend                                    | someone saved under Friends                                    | contact                                                        |
+| Admin                                     | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"                     |
+| can add photos and videos / can only look | what a person may do                                           | Collaborator, Viewer, role, access, permission                 |
+| invite link                               | what you send to let someone ask                               | invite, share link, code, access code                          |
+| ask to join                               | what the person does with the link                             | request, apply, enroll                                         |
+| accept / decline                          | the Admin's answer                                             | approve, let in, put away, reject                              |
+| add                                       | put photos or videos into an album                             | upload, share, send, sync                                      |
+| delete                                    | a photo or an album, gone for everyone                         | remove, drop, take back                                        |
+| remove                                    | a person, by the Admin                                         | kick, delete, drop                                             |
+| leave                                     | go out of an album yourself                                    | exit, drop off                                                 |
+| turn off                                  | an invite link                                                 | end, take back, revoke, replace                                |
+| phone                                     | what Justus runs on                                            | device                                                         |
+| connected / not connected                 | whether two phones reach each other now                        | online, reachable, nearby, phone off, syncing                  |
+| WiFi                                      | wireless internet                                              | Wi-Fi, wireless                                                |
+| ID                                        | the six words that identify a phone: "Your ID", "Ben's ID"     | public words, six words (as its name), code, account, password |
+| small copy                                | what a phone has before the full photo arrives                 | preview                                                        |
 
 ## Set phrases
 

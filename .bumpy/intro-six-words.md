@@ -5,4 +5,4 @@
 "@justus/web": patch
 ---
 
-[user]: The intro now says that there are no accounts, and shows the six words that identify you.
+[user]: You now have an ID: six words that show friends it's really you. See yours in Settings, and check a friend's by tapping their name.
