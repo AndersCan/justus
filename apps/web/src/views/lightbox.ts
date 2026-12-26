@@ -35,7 +35,6 @@ import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
 import { viewerDrag } from "./viewer-drag";
 import { type FullPhotoView, neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
 import { fullPhotoActor, fullPhotoViewOf, tellFullPhoto } from "./full-photo";
-import { isHeldHere, isHolderConnected } from "../utils/video-words";
 import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
