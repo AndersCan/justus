@@ -49,7 +49,7 @@ test("asking through a link from a newer Justus says to update, also after a rel
   await page.getByLabel(copyText("albums.invite_link")).fill(link);
   await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   const sheet = page.getByRole("dialog", {
-    name: copyText("invite.update_justus_to_join_unnamed"),
+    name: words("invite.update_justus_to_join", { album: "Trip" }),
   });
   await expect(sheet).toBeVisible({ timeout: 15_000 });
   await sheet.getByRole("button", { name: copyText("invite.close") }).click();
