@@ -425,7 +425,7 @@ export type DownloadSpeed = {
   folderId: string;
   /** While bytes arrive: over the last few seconds. When done: over the whole run. */
   bytesPerSecond: number;
-  /** Member keys of the phones that send. A phone whose member is not known is left out. */
+  /** The phones that send, most bytes first: each its member key, or its connection key while its member is not known. */
   from: string[];
   /** True when every phone that sends is on the same local network as this one. */
   isLocal: boolean;

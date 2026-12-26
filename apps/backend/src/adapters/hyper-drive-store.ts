@@ -8,6 +8,7 @@ import {
   eachWithin,
   fetchFile,
   hasFile,
+  listenBlocks,
   localBytes,
   openRange,
   noAnswerWithin,
@@ -37,6 +38,7 @@ import type {
   DownloadResult,
   DriveEntry,
   DriveStore,
+  FileBytes,
   IdentityProof,
   IdentitySignature,
   ListOptions,
@@ -67,6 +69,10 @@ export type HyperDriveStore = DriveStore & {
   replicate(conn: unknown, mayOffer?: (discoveryKey: string) => boolean): unknown;
   /** Keeps the cores a peer asks for before `replicate` waiting instead of refused. Call `answer` once, after `replicate`. */
   holdAsks(conn: { destroy(): void }): { answer(): void };
+  /**
+   * Told each block of a photo or video file that arrives from another phone. One listener; not on the port: only the composition root uses it.
+   */
+  onFileBytes(listener: (arrival: FileBytes) => void): void;
 };
 
 interface AcquireOptions {
@@ -222,12 +228,20 @@ interface ReadBudget {
 const COMPACT_MIN_BYTES = 64 * 1024 * 1024;
 const COMPACT_IDLE_MS = 30_000;
 
+/** The part this file reads of the peer hypercore says a block came from. */
+type BlockSender = {
+  remotePublicKey?: Uint8Array;
+  stream?: { rawStream?: { remoteHost?: string } };
+};
+
 interface WrapOptions {
   readOnly?: boolean;
   /** Told how many bytes of files were deleted from this device. */
   onCleared?: (bytes: number) => void;
   /** Told when files are read or written. */
   onUsed?: () => void;
+  /** Told each block of a file that arrives from another phone. */
+  onFileBytes?: (arrival: FileBytes) => void;
 }
 
 /** Folders a photo's files and thumbnails are stored in. */
@@ -254,6 +268,22 @@ interface EveryFile {
 
 function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(): Promise<void> } {
   const readOnly = wrapOpts.readOnly === true;
+  /** Whatever this or the listener throws stays here, out of hypercore. The address can change during a connection, so each block reads it. */
+  function onBlock(bytes: number, from: unknown): void {
+    try {
+      const { remotePublicKey, stream } = from as BlockSender;
+      if (!remotePublicKey) return;
+      wrapOpts.onFileBytes?.({
+        driveKey: toHex(raw.key),
+        bytes,
+        peerKey: toHex(remotePublicKey),
+        host: stream?.rawStream?.remoteHost,
+      });
+    } catch {
+      // A listener's failure is its own: the download goes on.
+    }
+  }
+  listenBlocks(raw, onBlock);
   /** The live download of the file index that `keepOnly` runs, and the block it starts from. */
   let liveIndex: { from: number; range: { destroy(): void } } | undefined;
   let growthWatched = false;
@@ -361,6 +391,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     const known = behind.get(version);
     if (known) return known;
     const checkout = raw.checkout(version);
+    listenBlocks(checkout, onBlock);
     const ready = checkout.ready().then(() => checkout);
     ready.catch(() => behind.delete(version));
     behind.set(version, ready);
@@ -867,6 +898,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   });
   /** The one cache: every open, own or remote, goes through the drive's key. A second Hyperdrive on a held core waits forever. */
   const byKey = new Map<string, Promise<Entry>>();
+  let fileBytesListener: ((arrival: FileBytes) => void) | undefined;
   const placedCores = createPlacedCores();
   /** Nothing opens, and no peer is answered, before it is known which files on the disk are whose. */
   const started = corestore.ready().then(() => placedCores.placeStored(corestore.storage));
@@ -964,7 +996,10 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
       await release(live);
       return [e instanceof Error ? e : new Error(String(e)), null];
     }
-    const copy = wrap(checkout, { readOnly: true }).drive;
+    const copy = wrap(checkout, {
+      readOnly: true,
+      onFileBytes: (arrival) => fileBytesListener?.(arrival),
+    }).drive;
     copies.set(copy, { raw: checkout, live });
     return [null, copy];
   }
@@ -980,6 +1015,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     const { drive, closeReads } = wrap(raw, {
       onCleared: (bytes) => compactor.cleared(bytes),
       onUsed: () => compactor.used(),
+      onFileBytes: (arrival) => fileBytesListener?.(arrival),
     });
     return { raw, drive, refs: 0, albumKey: options.albumKey, closeReads };
   }
@@ -1059,6 +1095,9 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
       return corestore.replicate(conn as never);
     },
     holdAsks,
+    onFileBytes(listener) {
+      fileBytesListener = listener;
+    },
     ready: () => started,
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
     driveOfCore: placedCores.driveOfCore,

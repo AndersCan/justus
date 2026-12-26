@@ -1,5 +1,11 @@
 import { CoreError, type Either, type InvokeEnvelope } from "@ekrooh/bare/core";
-import { checkPhotoChanged, checkPhotoResult, photoSpecs } from "@justus/core";
+import {
+  type DownloadSpeed,
+  checkDownloadSpeed,
+  checkPhotoChanged,
+  checkPhotoResult,
+  photoSpecs,
+} from "@justus/core";
 
 /** Validates a successful `justus.photos` invoke result against the shared
  * contract. A mismatch is logged with the offending field's path and turned
@@ -19,6 +25,13 @@ export function guardResult<R>(
 /** Validates a `photos.changed` push; logs and returns false on a mismatch. */
 export function guardPush(args: unknown): boolean {
   const message = checkPhotoChanged(args);
+  if (message) console.error(message);
+  return message === null;
+}
+
+/** Validates a `photos.speed` push; logs and returns false on a mismatch. */
+export function guardSpeed(args: unknown): args is DownloadSpeed {
+  const message = checkDownloadSpeed(args);
   if (message) console.error(message);
   return message === null;
 }

@@ -353,6 +353,7 @@ import {
   type NamedMember,
   createPresence,
   learnDevices,
+  memberForPeerKey,
   memberPresence,
   parseLastSeen,
   peerConnected,
@@ -742,6 +743,11 @@ export type AddOptions = {
   takenAt?: string;
 };
 
+export interface DownloadSourceOptions {
+  driveKey: string;
+  peerKey: string;
+}
+
 export type PhotoStoreDeps = {
   /** Whether videos can be added; `VIDEO_SWITCH` unless a test says otherwise. */
   videoSwitch?: VideoSwitch;
@@ -928,6 +934,12 @@ export interface PhotoStore {
   setKeepAll(change: KeepAllChange): Promise<EitherResult<{ ok: boolean }>>;
   /** Whether this phone is on mobile data now. Until the first call no album is fetched in full. */
   setNetwork(status: NetworkStatus): Promise<EitherResult<{ ok: boolean }>>;
+  /** The running album holding this drive key (any state), and the member whose phone has this connection key; `memberKey` is left out when unknown. Undefined when no album holds the drive. */
+  downloadSource(
+    options: DownloadSourceOptions,
+  ): { folderId: string; memberKey?: string } | undefined;
+  /** True only when the page said this phone is on mobile data. */
+  isOnMobileData(): boolean;
   /** Admin only: removes the album and its photos from every phone. */
   deleteAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   /** Member or Viewer: takes the album off this phone. A Member's own drive keeps telling the Admin until the Admin's list drops it. */
@@ -12556,6 +12568,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return ok({ ok: true });
     },
 
+    downloadSource(options) {
+      for (const [folderId, runtime] of runtimes) {
+        const holds =
+          runtime.folderDrive.key === options.driveKey ||
+          runtime.selfDrive.key === options.driveKey ||
+          runtime.memberDrives.has(options.driveKey) ||
+          (runtime.pastAdmins ?? []).some((drive) => drive.key === options.driveKey);
+        if (!holds) continue;
+        const memberKey = memberForPeerKey(presence, { peerKey: options.peerKey });
+        return memberKey === undefined ? { folderId } : { folderId, memberKey };
+      }
+      return undefined;
+    },
+
+    isOnMobileData() {
+      return onMobileData === true;
+    },
+
     async deleteAlbum(folderId) {
       await readyPromise;
       const rt = runtimes.get(folderId);
@@ -12906,6 +12936,8 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     restoreAlbum: refuse,
     setKeepAll: refuse,
     setNetwork: refuse,
+    downloadSource: () => undefined,
+    isOnMobileData: () => false,
     deleteAlbum: refuse,
     leaveAlbum: refuse,
     dismissAdminChanged: refuse,

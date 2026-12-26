@@ -185,6 +185,14 @@ export interface StoredDrive {
   isOwn: boolean;
 }
 
+/** A block of a photo or video file that arrived from another phone. `bytes` is the stored size of the block. */
+export type FileBytes = {
+  driveKey: string;
+  bytes: number;
+  peerKey: string;
+  host: string | undefined;
+};
+
 export type DriveStore = {
   ready(): Promise<void>;
   /**

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vite-plus/test";
 import { render } from "lit-html";
-import { albumHeader, photoWaitLine } from "./gallery";
+import { albumHeader, arrivalRow, photoWaitLine } from "./gallery";
 
 vi.mock("../gateway", () => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
@@ -14,6 +14,54 @@ const text = (w: Parameters<typeof photoWaitLine>[0]) => {
   render(photoWaitLine(w), el);
   return el;
 };
+
+function row(line: Parameters<typeof arrivalRow>[0]) {
+  const host = document.createElement("div");
+  render(arrivalRow(line), host);
+  return host.textContent?.replace(/\s+/g, " ").trim();
+}
+
+function speedLine(over: object) {
+  return {
+    kind: "speed",
+    lead: "coming",
+    coming: 12,
+    megabytes: "32",
+    onWifi: true,
+    from: "Ada",
+    ...over,
+  };
+}
+
+describe("arrivalRow speed line", () => {
+  it("shows photos coming with speed, WiFi and sender", () => {
+    expect(row(speedLine({}) as never)).toBe("12 photos coming · 32 MB/s on WiFi from Ada");
+  });
+  it("shows Downloading", () => {
+    expect(row(speedLine({ lead: "downloading", coming: undefined }) as never)).toBe(
+      "Downloading · 32 MB/s on WiFi from Ada",
+    );
+  });
+  it("shows Done", () => {
+    expect(row(speedLine({ lead: "done", coming: undefined }) as never)).toBe(
+      "Done · 32 MB/s on WiFi from Ada",
+    );
+  });
+  it("shows the internet speed with a name", () => {
+    expect(row(speedLine({ onWifi: false, megabytes: "1.2" }) as never)).toBe(
+      "12 photos coming · 1.2 MB/s from Ada",
+    );
+  });
+  it("names no sender when none is known", () => {
+    expect(row(speedLine({ from: undefined }) as never)).toBe("12 photos coming · 32 MB/s on WiFi");
+    expect(row(speedLine({ from: undefined, onWifi: false }) as never)).toBe(
+      "12 photos coming · 32 MB/s",
+    );
+  });
+  it("passes today's wait line through", () => {
+    expect(row({ kind: "wait", wait: { coming: 2 } } as never)).toBe("2 photos coming");
+  });
+});
 
 describe("photoWaitLine", () => {
   it("names the one phone that lacks photos", () => {

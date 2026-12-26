@@ -7,6 +7,7 @@ import { friendsMachine } from "./friends-machine";
 import { galleryMachine } from "./gallery-machine";
 import { lightboxMachine } from "./lightbox-machine";
 import { kidModeMachine } from "./kid-mode-machine";
+import { downloadSpeedMachine } from "./download-speed-machine";
 import { logsMachine } from "./logs-machine";
 import { onboardingMachine, wireOnboardingToFolders } from "./onboarding-machine";
 import { peopleMachine, wirePeopleToRequests } from "./people-machine";
@@ -72,6 +73,7 @@ export const justusMachine = machine("justus", {
       pictures: picturesMachine.create(),
       prefs: prefsMachine.create(),
       presenceClock,
+      downloadSpeed: downloadSpeedMachine.create({ clock }),
       reach,
       seen: seenMachine.create({}),
       sharedPhotos: sharedPhotosMachine.create({}),
