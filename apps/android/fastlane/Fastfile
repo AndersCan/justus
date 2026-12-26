@@ -125,6 +125,22 @@ platform :android do
     )
   end
 
+  desc "Change the note of a build that is already in production to the one in the changelog. Options: version_code, version_name"
+  lane :note do |options|
+    code = options[:version_code].to_i
+    write_release_note(code: code, version_name: options[:version_name])
+    upload_to_play_store(
+      track: "production",
+      version_code: code,
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: false,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
   desc "Raise the staged production rollout. Options: rollout (e.g. 0.5, 1)"
   lane :rollout do |options|
     upload_to_play_store(
