@@ -1401,6 +1401,7 @@
         "picture": "http://localhost:0/picked-picture/00000000000000000000000000000000.jpg"
       }
     ],
+    "photos.discardStaged": [{}],
     "photos.list": [
       {
         "photos": [

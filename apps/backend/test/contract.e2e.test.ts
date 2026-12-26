@@ -128,6 +128,7 @@ describe("backend -> web contract, from real backend output", () => {
       folderId: folder.id,
     });
     await a("photos.readStaged", { path: picture });
+    await a("photos.discardStaged", { paths: [picture, thumb] });
     await a("photos.list", { all: true });
     await a("photos.status");
     await a("photos.folders");
