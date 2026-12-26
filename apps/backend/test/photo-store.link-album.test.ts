@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createPhotoStore } from "./photo-store.ts";
-import { MAX_PEER_NAME, peerName } from "./membership/records.ts";
-import { FakeLoopbackServer, fakeStoreDeps, restarted } from "../test/fakes/fake-store-deps.ts";
+import { join } from "node:path";
+import { createPhotoStore } from "../src/photo-store.ts";
+import { MAX_PEER_NAME, peerName } from "../src/membership/records.ts";
+import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
 
 const code = "a".repeat(64);
 const owner = "b".repeat(64);
@@ -78,5 +79,55 @@ describe("the album name from an invite link on a saved ask", () => {
     const [, again] = await store.ask({ code, owner });
     expect(again?.ask.linkAlbum).toBe("Holiday");
     await store.close();
+  });
+
+  it("is kept with the names the Admin's phone sent, also after a restart", async () => {
+    const deps = fakeStoreDeps({ server: new FakeLoopbackServer() });
+    const first = open(deps);
+    await first.ready();
+    await first.ask({ code, owner, linkAlbum: "Holiday" });
+    await first.close();
+    const saved = JSON.parse(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
+    saved.asks[0].names = { album: "Trip", owner: "Admin" };
+    deps.fs.writeFileSync(join(deps.storageDir, "justus.json"), JSON.stringify(saved));
+    const second = open(restarted(deps));
+    await second.ready();
+    const ask = (await second.folders()).asks[0];
+    expect(ask?.albumName).toBe("Trip");
+    expect(ask?.linkAlbum).toBe("Holiday");
+    await second.close();
+  });
+
+  it("is kept after a decline, and Ask again keeps it", async () => {
+    const deps = fakeStoreDeps({ server: new FakeLoopbackServer() });
+    const first = open(deps);
+    await first.ready();
+    await first.ask({ code, owner, linkAlbum: "Holiday" });
+    await first.close();
+    const saved = JSON.parse(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
+    saved.asks[0].status = "declined";
+    deps.fs.writeFileSync(join(deps.storageDir, "justus.json"), JSON.stringify(saved));
+    const second = open(restarted(deps));
+    await second.ready();
+    expect((await second.folders()).asks[0]?.linkAlbum).toBe("Holiday");
+    const [, again] = await second.ask({ code, owner });
+    expect(again?.ask.linkAlbum).toBe("Holiday");
+    await second.close();
+  });
+
+  it("a new link's name replaces the saved one on Ask again after a decline", async () => {
+    const deps = fakeStoreDeps({ server: new FakeLoopbackServer() });
+    const first = open(deps);
+    await first.ready();
+    await first.ask({ code, owner, linkAlbum: "Holiday" });
+    await first.close();
+    const saved = JSON.parse(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
+    saved.asks[0].status = "declined";
+    deps.fs.writeFileSync(join(deps.storageDir, "justus.json"), JSON.stringify(saved));
+    const second = open(restarted(deps));
+    await second.ready();
+    const [, again] = await second.ask({ code, owner, linkAlbum: "Summer" });
+    expect(again?.ask.linkAlbum).toBe("Summer");
+    await second.close();
   });
 });
