@@ -21,7 +21,7 @@ it("the details are closed and show the report in a selectable block", () => {
   }).toEqual({
     open: false,
     summary: "Details",
-    report: "Error: HTTP 409\nJustus: 1.3.0\nPhone: Phone/1",
+    report: "Error: HTTP 409\nJustus: 1.3.0\nBrowser: Phone/1",
   });
 });
 
@@ -53,7 +53,7 @@ it("the call and time of a remembered failure are shown", () => {
       "Call: justus.photos/list",
       "Time: 2026-12-26T12:30:05.000Z",
       "Justus: 1.3.0",
-      "Phone: Phone/1",
+      "Browser: Phone/1",
     ].join("\n"),
   );
 });

@@ -38,6 +38,6 @@ export function errorReport(input: ErrorReportInput): string {
   const lines = [`Error: ${message}`];
   if (input.call !== undefined) lines.push(`Call: ${input.call}`);
   if (input.at !== undefined) lines.push(`Time: ${new Date(input.at).toISOString()}`);
-  lines.push(`Justus: ${input.version}`, `Phone: ${input.userAgent}`);
+  lines.push(`Justus: ${input.version}`, `Browser: ${input.userAgent}`);
   return lines.join("\n");
 }

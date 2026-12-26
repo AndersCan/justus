@@ -41,7 +41,6 @@ import { roleLabel } from "./album-rows";
 import { backToAlbum } from "./back-links";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
-import { errorLine } from "./error-details";
 import { adminName, copyText, inviteSection } from "./invite";
 import { albumNotice } from "./notices";
 import { peoplePageButton } from "./people-page-button";
@@ -787,7 +786,7 @@ function membersSection(vm: PeopleVm, id: string) {
     : copy("error.couldn_t_change_what_they_can_do");
   return html`<section class="ui-card p-5" data-motion-key="section:members">
     <h2 class="ui-label">${t("album.members")}</h2>
-    ${errorLine(vm.error, notChanged)}
+    ${errorBanner(vm.error, { whatFailed: notChanged })}
     <ul
       class="divide-y divide-line"
       ${gridMotion({ keys: vm.people.map((p) => p.key), settle: id })}

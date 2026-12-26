@@ -22,7 +22,6 @@ import { JOIN_STATES, join, joinActor, joinViewOf } from "../machines/sharing/jo
 import { isLockStatus } from "./app-lock";
 import { toast } from "./toast";
 import { errorBanner } from "./error-banner";
-import { errorLine } from "./error-details";
 import { buildInviteLink, type JoinInvite } from "../utils/invite-link";
 import { keepOnPhone } from "../utils/device-prefs";
 import { INTRO_CARDS } from "./intro-cards";
@@ -295,7 +294,7 @@ function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
           @input=${(e: Event) => onboarding.editName((e.currentTarget as HTMLInputElement).value)}
         />
       </div>
-      ${errorLine(vm.error, copy("friends.couldn_t_save_try_again"))}
+      ${errorBanner(vm.error, { whatFailed: copy("friends.couldn_t_save_try_again") })}
       <div class="flex justify-between gap-3">
         <button class="ui-btn-ghost" type="button" @click=${() => onboarding.back()}>
           ${t("welcome.back")}
@@ -427,7 +426,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
             >
               ${createLabel(vm.state)}
             </wa-button>
-            ${errorLine(vm.state === "couldNotCreateAlbum" ? vm.error : null, copy("album_from_album.could_not_make"))}
+            ${errorBanner(vm.state === "couldNotCreateAlbum" ? vm.error : null, { whatFailed: copy("album_from_album.could_not_make") })}
           </form>
         `;
       })}

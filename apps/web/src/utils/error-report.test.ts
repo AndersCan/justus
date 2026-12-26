@@ -20,14 +20,14 @@ test("the report has the error, call, time, version and phone lines", () => {
       "Call: justus.photos/list",
       "Time: 2026-12-26T12:30:05.000Z",
       "Justus: 1.3.0",
-      "Phone: Mozilla/5.0 (Linux; Android 14)",
+      "Browser: Mozilla/5.0 (Linux; Android 14)",
     ].join("\n"),
   );
 });
 
 test("call and time lines are left out when absent", () => {
   expect(errorReport({ raw: "HTTP 409", ...base })).toBe(
-    "Error: HTTP 409\nJustus: 1.3.0\nPhone: Mozilla/5.0 (Linux; Android 14)",
+    "Error: HTTP 409\nJustus: 1.3.0\nBrowser: Mozilla/5.0 (Linux; Android 14)",
   );
 });
 

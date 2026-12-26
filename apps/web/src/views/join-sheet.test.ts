@@ -157,7 +157,7 @@ describe("renderJoinSheet", () => {
   test("a failed Ask again shows its error on the declined sheet", () => {
     const div = document.createElement("div");
     render(renderJoinSheet({ state: "declinedByAdmin", invite, error: "Nope." }, actions), div);
-    expect(div.querySelector('[role="alert"]')?.textContent).toBe("Nope.");
+    expect(div.querySelector('[role="alert"]')?.textContent?.trim()).toBe("Nope.");
     expect(div.querySelector("details")).toBeNull();
   });
 

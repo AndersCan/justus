@@ -1,9 +1,8 @@
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, type TemplateResult } from "lit-html";
 import { copy, t } from "../copy/copy";
 import { appVersion } from "../utils/app-version";
 import { errorReport } from "../utils/error-report";
 import { failedCalls, type FailedCalls } from "../utils/failed-calls";
-import { friendlyError } from "../utils/friendly-error";
 import { toast } from "./toast";
 
 export interface ErrorDetailsOptions {
@@ -63,11 +62,4 @@ export function errorDetails(raw: string, options: ErrorDetailsOptions = {}): Te
       ${t("error_details.copy_details")}
     </button>
   </details>`;
-}
-
-/** A red line under the control that failed, with its Details; nothing without an error. */
-export function errorLine(raw: string | null, whatFailed: string) {
-  if (!raw) return nothing;
-  return html`<p class="text-xs text-danger-fg" role="alert">${friendlyError(raw, whatFailed)}</p>
-    ${errorDetails(raw)}`;
 }

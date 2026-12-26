@@ -167,8 +167,9 @@ function keepCard(card: KeepCard): TemplateResult {
 /** What stopped the ask, with the raw text under Details when something failed. */
 function errorLine({ error, detail }: JoinView) {
   if (!error) return null;
-  return html`<p class="mt-2 text-xs text-danger-fg" role="alert">${error}</p>
-    ${detail ? errorDetails(detail) : null}`;
+  return html`<div class="ui-error-banner mt-3" role="alert">
+    ${error} ${detail ? errorDetails(detail) : null}
+  </div>`;
 }
 
 export function renderJoinSheet(
