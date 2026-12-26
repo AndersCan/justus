@@ -176,7 +176,7 @@ async function askToJoin(b: Page, options: AskToJoinOptions) {
   await b.getByLabel(copyText("albums.invite_link")).fill(options.link);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
+    b.getByRole("dialog", { name: pattern("invite.waiting_to_join") }),
   ).toBeVisible({ timeout: 20_000 });
   await expect(b.locator("img")).toHaveCount(0);
 }
@@ -213,7 +213,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   await expect(a).toHaveURL(/\/sharing\/[^/]+$/);
   await expect(asked).toHaveCount(0);
   const codeSpan = b
-    .getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") })
+    .getByRole("dialog", { name: pattern("invite.waiting_to_join") })
     .getByText(/^[a-z]+( [a-z]+){5}$/);
   await expect(codeSpan).toBeVisible({ timeout: 20_000 });
   const code = must((await codeSpan.textContent()) ?? undefined, { what: "invite code text" });
@@ -631,7 +631,7 @@ test("B asks from the first-run screen, closes the waiting sheet, A accepts, B o
   await b.getByRole("button", { name: copyText("albums.paste_from_clipboard") }).click();
   await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
-  const waiting = b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
+  const waiting = b.getByRole("dialog", { name: pattern("invite.waiting_to_join") });
   await expect(waiting).toBeVisible({ timeout: 20_000 });
   await waiting
     .getByRole("button", { name: copyText("add_friend_sheet.close") })
@@ -864,7 +864,7 @@ test("B asks by link, A declines, B taps Ask again, A sees Declined earlier and 
   await expect(b.locator("img")).toHaveCount(0);
   await b.getByRole("button", { name: copyText("invite.ask_again"), exact: true }).click();
   await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
+    b.getByRole("dialog", { name: pattern("invite.waiting_to_join") }),
   ).toBeVisible({ timeout: 20_000 });
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: REASK_ALBUM })),
@@ -902,7 +902,7 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
     timeout: 60_000,
   });
   await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
+    b.getByRole("dialog", { name: pattern("invite.waiting_to_join") }),
   ).toBeVisible();
   await a.getByRole("button", { name: words("album.decline"), exact: true }).click();
 
@@ -1063,7 +1063,7 @@ test("B reloads while waiting, A declines, B sees the decline on Photos", async 
   const link = await copyInviteLink(a);
   await askToJoin(b, { link, _album: RELOAD_ALBUM });
   await b
-    .getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") })
+    .getByRole("dialog", { name: pattern("invite.waiting_to_join") })
     .getByRole("button", { name: copyText("add_friend_sheet.close") })
     .first()
     .click();
