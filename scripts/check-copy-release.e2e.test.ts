@@ -7,6 +7,7 @@ import {
   draftIds,
   IMAGES_DIR,
   screenshotFiles,
+  SHOTS_MANIFEST,
   STORE_SHOTS,
   unsafeListDir,
 } from "./check-copy-release.ts";
@@ -28,7 +29,9 @@ test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", ()
   for (const key of Object.keys(file)) (key.includes("/") ? pathKeys : phoneKeys).push(key);
   expect(phoneKeys).toEqual(STORE_SHOTS);
   // Every other key names a checked-in large-screen PNG by its path.
-  const checkedIn = screenshotFiles(IMAGES_DIR);
+  const checkedIn = screenshotFiles(IMAGES_DIR).filter(
+    (name) => !name.startsWith("phoneScreenshots/"),
+  );
   pathKeys.sort();
   checkedIn.sort();
   expect(pathKeys).toEqual(checkedIn);
@@ -48,9 +51,11 @@ test("the app and store gates never print the release-note section error", () =>
 
 test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {
   const catalogue = JSON.parse(fs.readFileSync("apps/web/src/copy/en.json", "utf8"));
-  // Every checked-in screenshot is approved; a text is a draft from its change until the owner approves it.
+  const manifest = JSON.parse(fs.readFileSync(SHOTS_MANIFEST, "utf8"));
+  // A text or screenshot is a draft from its change until the owner approves it.
   const storeDrafts = draftIds(catalogue, { prefix: "store." });
-  const store = storeDrafts.length > 0 ? 1 : 0;
+  const shotDrafts = Object.keys(manifest).filter((name) => manifest[name].approved !== true);
+  const store = storeDrafts.length + shotDrafts.length > 0 ? 1 : 0;
   const app = draftIds(catalogue).length > storeDrafts.length ? 1 : 0;
   expect([run().status, run("nope").status, run("app").status, run("store").status]).toEqual([
     2,
@@ -67,6 +72,7 @@ test("unsafeListDir reads the checked-in images, and none for a missing folder",
   }
   expect(folders.sort()).toEqual([
     "chromebookScreenshots",
+    "phoneScreenshots",
     "sevenInchScreenshots",
     "tenInchScreenshots",
   ]);

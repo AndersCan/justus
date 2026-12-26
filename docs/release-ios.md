@@ -136,7 +136,7 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
 1. Render them: `pnpm store:render` (design checked out at `../design`) draws
    the images in `store-listing.json` into `store-listing/out/app-store/`.
    The screens framed in them come from `store-listing/captures/ios/`.
-2. Copy the five PNGs into the committed folder and commit them:
+2. Copy the eight PNGs into the committed folder and commit them:
 
    ```bash
    cp store-listing/out/app-store/*.png apps/ios/fastlane/screenshots/en-US/
@@ -149,21 +149,21 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
    after merging. Locally, the same lane runs from `apps/ios` with
    `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH` set.
 
-   The lane checks there are exactly the five PNGs at 1320×2868; otherwise it
+   The lane checks there are exactly the eight PNGs at 1320×2868; otherwise it
    uploads the text and leaves the screenshots alone.
 
    `submit-ios` uploads the same text and screenshots with every release (Part B), so this step
    is for the first version, or to see them in App Store Connect before you submit. A version that is live
    or in review takes no changes: between releases there is nothing for `listing-ios` to write to.
 
-   Only the `listing` lane sets the age rating, from
-   `metadata/app_rating_config.json` (user-generated content: yes, the rest no).
-   It also sets manual release; `submit-ios` sets it back to automatic. Run the `availability` lane once (workflow input `lane`):
+   Both also set the age rating from `metadata/app_rating_config.json` (user-generated content
+   and parental controls, which is Kid mode: yes, the rest no).
+   The `listing` lane also sets manual release; `submit-ios` sets it back to automatic. Run the `availability` lane once (workflow input `lane`):
    Free price and every territory except France and China. It fails if
    availability was already set differently, so check App Store Connect first.
    Still manual: App Privacy, copyright, and the review contact (A7).
 
-LIMITATION(#1436): 04_app_lock.png is rendered with an iOS subline (Face ID, Touch ID or passcode) by editing store-listing.json locally; captions don't support per-platform text yet, so a plain re-render brings back the Android wording.
+Both stores get the same captions, so a caption names nothing that only one phone has (#1436).
 
 ### A9. Submit
 

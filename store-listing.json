@@ -32,14 +32,35 @@
       "subline": "They ask to join with your link or QR code. Nobody sees a photo until you say yes."
     },
     {
-      "id": "04_app_lock",
+      "id": "04_album",
+      "layout": "device-below",
+      "capture": "album",
+      "headline": "Everyone adds their own",
+      "subline": "You choose who can add photos and videos, and who can only look."
+    },
+    {
+      "id": "05_invite",
+      "layout": "device-below",
+      "capture": "invite",
+      "headline": "Invite with a QR code",
+      "subline": "Or send a link. They install Justus and ask to join. Nobody needs an account."
+    },
+    {
+      "id": "06_keep",
+      "layout": "device-below",
+      "capture": "keep",
+      "headline": "See it all, even offline",
+      "subline": "Videos normally download when you play them. Turn this on to save the whole album ahead."
+    },
+    {
+      "id": "07_app_lock",
       "layout": "device-below",
       "capture": "settings",
       "headline": "Only you can open Justus",
-      "subline": "Lock the app with your fingerprint, face or PIN. Your family's photos stay yours."
+      "subline": "Lock the app the way you lock your phone. Your family's photos stay yours."
     },
     {
-      "id": "05_help",
+      "id": "08_help",
       "layout": "headline-below",
       "capture": "help",
       "headline": "Help in plain words",
@@ -59,7 +80,7 @@
     "travelling": ["assets/sample-photos/vacation.jpg", "assets/sample-photos/happy-dog.jpg"],
     "arrived": "assets/sample-photos/swing.jpg",
     "request": {
-      "title": "Ben asks to join",
+      "title": "Ben wants to join",
       "accept": "Accept",
       "decline": "Decline"
     }

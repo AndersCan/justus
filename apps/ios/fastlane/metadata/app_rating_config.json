@@ -19,7 +19,7 @@
   "healthOrWellnessTopics": false,
   "lootBox": false,
   "messagingAndChat": false,
-  "parentalControls": false,
+  "parentalControls": true,
   "sharedLocation": false,
   "socialMedia": false,
   "socialMediaAgeRestricted": false,

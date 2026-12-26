@@ -8,10 +8,19 @@
   "03_you_decide": {
     "approved": true
   },
-  "04_app_lock": {
+  "04_album": {
     "approved": true
   },
-  "05_help": {
+  "05_invite": {
+    "approved": true
+  },
+  "06_keep": {
+    "approved": true
+  },
+  "07_app_lock": {
+    "approved": true
+  },
+  "08_help": {
     "approved": true
   },
   "sevenInchScreenshots/01_album.png": {

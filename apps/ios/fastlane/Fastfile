@@ -12,10 +12,12 @@ COPY_GATE_SCRIPT = File.expand_path("../../../scripts/check-copy-release.ts", __
 BUNDLE_ID = ENV.fetch("JUSTUS_BUNDLE_ID", "no.cankode.justus")
 # Listing text per language, the category, the copyright and the note to the reviewer.
 METADATA_DIR = File.expand_path("metadata", __dir__)
+# The answers to Apple's age rating questions.
+AGE_RATING = File.join(METADATA_DIR, "app_rating_config.json")
 # deliver reads screenshots per language. Committed; `pnpm store:render` output is copied here by hand.
 SHOTS_DIR = File.expand_path("screenshots/en-US", __dir__)
 # The image ids in store-listing.json, in store order; design's `npm run store -- render` draws them.
-SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_app_lock 05_help].freeze
+SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_album 05_invite 06_keep 07_app_lock 08_help].freeze
 # 6.9-inch iPhone, the one size App Store Connect requires; it scales them down for smaller phones.
 SCREENSHOT_SIZE = [1320, 2868].freeze
 # App Store storefronts Justus is not offered in (France: encryption paperwork; mainland China: owner's choice).
@@ -169,6 +171,7 @@ platform :ios do
       app_version: version,
       build_number: build_number,
       metadata_path: METADATA_DIR,
+      app_rating_config_path: AGE_RATING,
       release_notes: notes,
       screenshots_path: File.dirname(SHOTS_DIR),
       overwrite_screenshots: true,
@@ -182,7 +185,7 @@ platform :ios do
     )
   end
 
-  desc "Upload the listing text from fastlane/metadata and the committed screenshots from fastlane/screenshots (no build, no review)"
+  desc "Upload the listing text from fastlane/metadata and the committed screenshots from fastlane/screenshots (no build, no review)."
   lane :listing do
     problem = screenshot_problem(SHOTS_DIR)
     UI.important("Skipping screenshots: #{problem}. App Store Connect keeps its current ones.") if problem
@@ -196,7 +199,7 @@ platform :ios do
       submit_for_review: false,
       automatic_release: false,
       run_precheck_before_submit: false,
-      app_rating_config_path: File.expand_path("metadata/app_rating_config.json", __dir__),
+      app_rating_config_path: AGE_RATING,
       force: true # no HTML preview to confirm in CI
     )
   end

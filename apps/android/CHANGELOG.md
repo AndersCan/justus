@@ -5,11 +5,11 @@
 <sub>2026-12-25</sub>
 
 - _(minor)_
-  [user]: Kid mode in Settings: a child can look at photos and videos, but can't add, delete or send anything.
-  [user]: Keep a whole album on your phone: turn it on in the album's menu.
-  [user]: Videos can be longer than 10 minutes. To play a large one, a phone needs this version.
-  [user]: Coming from an invite link, you see the invite first.
-  [user]: Your choices and the people you blocked are no longer lost when the phone fails to read them.
+  [user]: Kid mode in Settings: a child can look, but not add, delete or send anything.
+  [user]: Videos download when you play them. Now you can save a whole album ahead, to see it offline: turn it on in the album's menu.
+  [user]: Videos can be longer than 10 minutes. A large one needs this version to play.
+  [user]: From an invite link, you see the invite first.
+  [user]: Your choices and blocked people are no longer lost when the phone fails to read them.
   [user]: Fixed: joining an album, deleting a photo and a slow start on iPhone.
 - _(minor)_
   An album can keep everything on your phone. Turn it on in the album's More options, and every photo and video in it is saved, the ones already there and the new ones, over WiFi unless you allow mobile data.
