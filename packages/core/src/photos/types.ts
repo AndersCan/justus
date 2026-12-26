@@ -420,6 +420,18 @@ export type DeletedPhotos = { albumName: string; photos: DeletedPhoto[] };
 /** For cause "dropped": phones that no longer hold a photo this phone deleted. */
 export type DroppedPhoto = { people: PhotoMember[] };
 
+/** Backend → web push payload for the `photos.speed` dispatch: how fast one album's photos and videos arrive on this phone. Sent at most once a second while bytes arrive, and once more when they stop. */
+export type DownloadSpeed = {
+  folderId: string;
+  /** While bytes arrive: over the last few seconds. When done: over the whole run. */
+  bytesPerSecond: number;
+  /** Member keys of the phones that send. A phone whose member is not known is left out. */
+  from: string[];
+  /** True when every phone that sends is on the same local network as this one. */
+  isLocal: boolean;
+  isDone: boolean;
+};
+
 /** Backend → web push payload for the `photos.changed` dispatch. */
 export type PhotoChanged = {
   cause: PhotoChangedCause;
