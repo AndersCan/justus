@@ -2116,6 +2116,21 @@ describe("names come only from the Admin's phone", () => {
     expect(payload(s)).toEqual(NAMED);
   });
 
+  test("a request closed and reopened from a row with no Admin name keeps the link's album name", async () => {
+    const s = await waitingSetup();
+    await s.send("closeWaiting");
+    await s.send("reopenRequest", { ask: { ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: HINTS.album } });
+    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(payload(s)).toEqual(UNNAMED);
+  });
+
+  test("after a restart, a waiting row with no Admin name reopens with the link's album name", async () => {
+    const s = setup();
+    await s.send("reopenRequest", { ask: { ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: HINTS.album } });
+    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(payload(s)).toEqual(UNNAMED);
+  });
+
   test("the waiting screen takes the names of the stored ask", async () => {
     const s = await waitingSetup({ asked: () => linked("waiting") });
     expect(payload(s)).toEqual(NAMED);
