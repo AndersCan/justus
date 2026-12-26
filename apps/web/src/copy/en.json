@@ -4206,6 +4206,27 @@
     "who": "Everyone in the album",
     "screen": ""
   },
+  "lightbox.small_copy_getting": {
+    "text": "Small copy. Getting the full photo…",
+    "status": "approved",
+    "where": "Photo detail › open photo › label over the picture, while its full copy is asked for",
+    "who": "Everyone in the album",
+    "screen": ""
+  },
+  "lightbox.small_copy_waiting": {
+    "text": "Small copy. The full photo comes when a phone that has it is connected.",
+    "status": "approved",
+    "where": "Photo detail › open photo › label over the picture, when nobody connected has the full copy",
+    "who": "Everyone in the album",
+    "screen": ""
+  },
+  "lightbox.small_copy_waiting_name": {
+    "text": "Small copy. The full photo comes when {name}'s phone is connected.",
+    "status": "approved",
+    "where": "Photo detail › open photo › label over the picture, when one other person has the full copy",
+    "who": "Everyone in the album",
+    "screen": ""
+  },
   "lightbox.video_slow": {
     "text": "This video is slow to load. Justus keeps trying.",
     "status": "approved",

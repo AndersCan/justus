@@ -140,8 +140,8 @@ function smallCopyLabel(photo: Photo, view: FullPhotoView | undefined): Template
   const text = smallCopyText(photo, view.state);
   return html`<p
     role="status"
+    class="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+4rem)] mx-auto w-max max-w-[90%] rounded-2xl bg-black/70 px-3 py-1 text-center text-sm text-white"
     data-small-copy
-    class="pointer-events-none absolute inset-x-0 top-1/2 mx-auto w-max max-w-[90%] -translate-y-1/2 rounded-full bg-black/70 px-3 py-1 text-center text-sm text-white"
   >${text}</p>`;
 }
 
@@ -155,7 +155,7 @@ function smallCopyText(photo: Photo, state: FullPhotoState): TemplateResult {
   if (known.length !== 1 || only.name === "") {
     return t("lightbox.small_copy_waiting");
   }
-  return t("lightbox.small_copy_waiting_name", { name: `${only.name}'s` });
+  return t("lightbox.small_copy_waiting_name", { name: only.name });
 }
 
 /**
