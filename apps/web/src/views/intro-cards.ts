@@ -48,11 +48,19 @@ export const INTRO_CARDS: {
   icon: TemplateResult | string;
   title: TemplateResult | string;
   body: TemplateResult | string;
+  /** The card also shows this phone's six words. */
+  hasOwnWords?: boolean;
 }[] = [
   {
     icon: phoneToPhone(),
     title: copy("intro_cards.no_server_in_the_middle"),
     body: copy("intro_cards.your_photos_go_straight_from"),
+  },
+  {
+    icon: "👋",
+    title: copy("intro_cards.no_accounts"),
+    body: copy("intro_cards.your_six_words"),
+    hasOwnWords: true,
   },
   {
     icon: "✉️",

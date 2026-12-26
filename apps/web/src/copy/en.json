@@ -2604,7 +2604,7 @@
     "screen": ""
   },
   "friend_sheet.same_words_on_name": {
-    "text": "Ask {name} to tap your name and read out “Your words”. Not the same as above? Then it isn't {name}.",
+    "text": "Ask {name} to tap your name and read out “Your public words”. Not the same as above? Then it isn't {name}.",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
@@ -2618,28 +2618,28 @@
     "screen": ""
   },
   "friend_sheet.same_words_on_their_phone": {
-    "text": "Ask them to tap your name and read out “Your words”. Not the same as above? Then it isn't who you think.",
+    "text": "Ask them to tap your name and read out “Your public words”. Not the same as above? Then it isn't who you think.",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
     "screen": ""
   },
   "friend_sheet.words_of": {
-    "text": "{name}'s words",
+    "text": "{name}'s public words",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
     "screen": ""
   },
   "friend_sheet.their_words": {
-    "text": "Their words",
+    "text": "Their public words",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
     "screen": ""
   },
   "friend_sheet.your_words": {
-    "text": "Your words",
+    "text": "Your public words",
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
@@ -3332,7 +3332,7 @@
     "screen": ""
   },
   "help.no_when_you_add_a": {
-    "text": "No. Justus makes a smaller JPEG for the album, up to 2560 pixels on its longest side. That is plenty for any phone screen, but it is not the original.",
+    "text": "No. Justus makes a smaller JPEG for the album, up to 2560 pixels on its longest side. Plenty for any phone screen, but not the original.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3353,7 +3353,7 @@
     "screen": ""
   },
   "help.photos_only_travel_while_both": {
-    "text": "Photos and videos only travel while both phones have Justus open and can reach each other. If your friend's phone is off or Justus is closed, what they added shows up the next time you both have Justus open.",
+    "text": "Photos and videos only travel while both phones have Justus open and can reach each other. Otherwise they show up the next time you both do.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3409,7 +3409,7 @@
     "screen": ""
   },
   "help.if_the_lost_phone_belonged": {
-    "text": "If the lost phone was the Admin's, nobody new can be accepted. Everyone already in the album keeps their photos and videos and keeps getting new ones. To add someone, use “New album with these people” in the album's menu.",
+    "text": "If the lost phone was the Admin's, nobody new can be accepted. Everyone in the album keeps their photos and videos and gets new ones. To add someone, use “New album with these people” in the album's menu.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3437,7 +3437,7 @@
     "screen": ""
   },
   "help.only_the_people_in_the": {
-    "text": "Only the people in the album. An invite link alone shows no photos or videos: the Admin has to accept the person first. Then they see the whole album, also what was added before.",
+    "text": "Only the people in the album. An invite link alone shows no photos: the Admin has to accept the person first. Then they see everything, also what came before.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3479,7 +3479,7 @@
     "screen": ""
   },
   "help.the_admin_chooses_when_they": {
-    "text": "The Admin chooses when they accept someone. Someone who can only look sees everything in the album and can't add to it. Someone who can add photos and videos can add their own too.",
+    "text": "The Admin chooses when they accept someone. Someone who can only look sees everything but can't add. Someone who can add photos and videos can add their own too.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3507,7 +3507,7 @@
     "screen": ""
   },
   "help.whoever_added_a_photo_can": {
-    "text": "Whoever added it can delete it, and so can the Admin. People who can add photos and videos can't delete other people's, and people who can only look can't delete anything.",
+    "text": "The Admin and whoever added it can delete it. People who can add photos and videos can't delete other people's, and people who can only look can't delete anything.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3563,7 +3563,7 @@
     "screen": ""
   },
   "help.when_does_a_video_come_answer": {
-    "text": "When you play it, from the phone of someone who has it. You both need Justus open. Once you have played all of it, it stays on your phone. Photos come by themselves.",
+    "text": "When you play it, from the phone of someone who has it. You both need Justus open. Played to the end, it stays on your phone. Photos come by themselves.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3606,6 +3606,27 @@
   },
   "intro_cards.your_photos_go_straight_from": {
     "text": "Photos go from your phone to theirs. Nobody else gets a copy, not even us. No account needed.",
+    "status": "approved",
+    "where": "Welcome › Intro cards › text",
+    "who": "New people, once, at first launch",
+    "screen": ""
+  },
+  "intro_cards.no_accounts": {
+    "text": "There are no accounts",
+    "status": "approved",
+    "where": "Welcome › Intro cards › text",
+    "who": "New people, once, at first launch",
+    "screen": ""
+  },
+  "intro_cards.your_six_words": {
+    "text": "You can pick any name you want. The only thing that identifies you is six randomly chosen words.",
+    "status": "approved",
+    "where": "Welcome › Intro cards › text",
+    "who": "New people, once, at first launch",
+    "screen": ""
+  },
+  "intro_cards.what_words_are_for": {
+    "text": "Friends use them to check it's you.",
     "status": "approved",
     "where": "Welcome › Intro cards › text",
     "who": "New people, once, at first launch",

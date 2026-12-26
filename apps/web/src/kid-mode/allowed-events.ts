@@ -109,6 +109,7 @@ export const KID_MODE_EVENTS = {
   "friends.rename": "refused",
   "friends.remove": "refused",
   "friends.words": "refused",
+  "friends.ownWords": "refused",
   "blocks.add": "refused",
   "blocks.remove": "refused",
   "logs.view": "refused",

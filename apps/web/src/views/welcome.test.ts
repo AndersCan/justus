@@ -16,6 +16,7 @@ import {
   leavesWelcomeForSavedProfile,
   markWelcomeSeen,
   readLockForOnboarding,
+  readOwnWordsForOnboarding,
 } from "./welcome";
 
 function fakeStorage(): Storage {
@@ -50,6 +51,25 @@ describe("welcome seen flag", () => {
     // No localStorage global in this environment — the non-browser branch must
     // still resolve to "seen" rather than throwing or looping on welcome.
     expect(hasSeenWelcome()).toBe(true);
+  });
+});
+
+describe("readOwnWordsForOnboarding", () => {
+  it("asks again until the phone knows its words", async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce([new Error("invoke timeout"), null])
+      .mockResolvedValueOnce([null, {}])
+      .mockResolvedValue([null, { words: "a b c d e f" }]);
+    await readOwnWordsForOnboarding(load);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(onboardingActor.snapshot().context.ownWords).toBe("a b c d e f");
+  });
+
+  it("gives up after three tries, and the card stays without words", async () => {
+    const load = vi.fn().mockResolvedValue([null, {}]);
+    await readOwnWordsForOnboarding(load);
+    expect(load).toHaveBeenCalledTimes(3);
   });
 });
 

@@ -88,11 +88,31 @@ describe("an invited person's welcome", () => {
   test("the single card shows no Skip, no dots and Continue", () => {
     const box = document.createElement("div");
     document.body.append(box);
-    render(cardsStep(0, 1), box);
+    render(cardsStep(0, { cardCount: 1 }), box);
     const labels = [...box.querySelectorAll("button")].map((b) => b.textContent?.trim());
     expect(labels).toContain(copy("welcome.continue"));
     expect(labels).not.toContain(t("welcome.skip"));
     expect(box.querySelectorAll("span.rounded-full")).toHaveLength(0);
     expect(box.querySelectorAll("p.sr-only")).toHaveLength(0);
+  });
+});
+
+describe("the card about having no account", () => {
+  function boxLines(ownWords?: string) {
+    const box = document.createElement("div");
+    render(cardsStep(1, { cardCount: 3, ownWords }), box);
+    return [...box.querySelectorAll("[data-words-box] p")].map((p) => p.textContent?.trim());
+  }
+
+  test("shows the phone's six words and what they are for", () => {
+    expect(boxLines("a b c d e f")).toEqual([
+      copy("friend_sheet.your_words"),
+      "a b c d e f",
+      copy("intro_cards.what_words_are_for"),
+    ]);
+  });
+
+  test("shows no empty box before the words are read", () => {
+    expect(boxLines()).toEqual([]);
   });
 });

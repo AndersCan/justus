@@ -45,12 +45,18 @@ test("the intro saves the name and moves on to the choice", async ({ page }) => 
   expect(await page.evaluate(() => localStorage.getItem("justus:welcome-seen"))).toBe("1");
 });
 
-test("two cards, no Skip on the last, Back returns to the card left", async ({ page }) => {
+test("three cards, no Skip on the last, Back returns to the card left", async ({ page }) => {
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: copyText("intro_cards.no_server_in_the_middle") }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: copyText("welcome.skip") })).toBeVisible();
+  await page.getByRole("button", { name: copyText("welcome.next") }).click();
+  await expect(
+    page.getByRole("heading", { name: copyText("intro_cards.no_accounts") }),
+  ).toBeVisible();
+  // The phone's real six words, read from the worklet.
+  await expect(page.locator("[data-own-words]")).toHaveText(/([a-z]+ ){5}[a-z]+\s*$/);
   await page.getByRole("button", { name: copyText("welcome.next") }).click();
   await expect(
     page.getByRole("heading", { name: copyText("intro_cards.you_decide_who_joins") }),
@@ -64,6 +70,7 @@ test("two cards, no Skip on the last, Back returns to the card left", async ({ p
     page.getByRole("heading", { name: copyText("intro_cards.you_decide_who_joins") }),
   ).toBeVisible();
 
+  await page.getByRole("button", { name: copyText("welcome.back") }).click();
   await page.getByRole("button", { name: copyText("welcome.back") }).click();
   await expect(
     page.getByRole("heading", { name: copyText("intro_cards.no_server_in_the_middle") }),
