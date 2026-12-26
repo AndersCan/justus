@@ -43,6 +43,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("the Add button while the photo list reloads", () => {
+  function isOff(page: object) {
+    const host = document.createElement("div");
+    render(albumAddButtons({ ...reloading, ...page } as never, holiday as never), host);
+    return host.querySelector("[data-add-photos]")?.hasAttribute("disabled");
+  }
+  const reloading = {
+    status: null,
+    folders: [holiday],
+    requests: [],
+    photos: [],
+    batch: null,
+    busy: false,
+    settled: false,
+    canAdd: true,
+  };
+
+  test("it stays on, so it does not blink with every photo that arrives", () => {
+    expect(isOff({})).toBe(false);
+  });
+
+  test("it is off while photos are being added, and when the list could not load", () => {
+    expect(isOff({ batch: { ...base, running: true } })).toBe(true);
+    expect(isOff({ canAdd: false })).toBe(true);
+  });
+});
+
 describe("add row progress", () => {
   test("idle: the button shows Add and says what it adds, no progress", () => {
     const host = rowFor(holiday, null);

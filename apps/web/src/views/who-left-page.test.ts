@@ -4,10 +4,11 @@ import { render } from "lit-html";
 import { folders, foldersActor } from "../machines/folders-machine";
 import { galleryView } from "./gallery";
 
-const mock = vi.hoisted(() => ({ folders: vi.fn() }));
+const mock = vi.hoisted(() => ({ folders: vi.fn(), dismissWhoLeft: vi.fn() }));
 vi.mock("../gateway", () => ({
   gateway: {
     folders: mock.folders,
+    dismissWhoLeft: mock.dismissWhoLeft,
     requests: vi.fn().mockResolvedValue([null, []]),
     status: vi.fn().mockResolvedValue([null, null]),
     logs: { view: vi.fn(), clear: vi.fn() },
@@ -33,7 +34,7 @@ const list = (whoLeft?: string[]) => [
   },
 ];
 
-test("the album page's who-left Dismiss is on once the list loads, off while it reloads, gone when nobody left", async () => {
+test("the album page's who-left Dismiss is on once the list loads, works while it reloads, gone when nobody left", async () => {
   const host = document.createElement("div");
   render(galleryView({ kind: "album", id: "w" }), host);
   const sel = "[aria-label='Dismiss notice about Trip']";
@@ -44,12 +45,15 @@ test("the album page's who-left Dismiss is on once the list loads, off while it 
   expect(host.textContent).toContain("Ben left this album.");
   expect(host.querySelector<HTMLButtonElement>(sel)!.disabled).toBe(false);
 
-  let finish = (_: unknown) => {};
-  mock.folders.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  mock.folders.mockReturnValueOnce(new Promise(() => {}));
   folders.refresh();
-  await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>(sel)!.disabled).toBe(true));
+  await vi.waitFor(() => expect(folders.state()).toBe("loadingAlbums"));
+  expect(host.querySelector<HTMLButtonElement>(sel)!.disabled).toBe(false);
 
-  finish(list());
+  mock.folders.mockResolvedValue(list());
+  mock.dismissWhoLeft.mockResolvedValue([null, { ok: true }]);
+  host.querySelector<HTMLButtonElement>(sel)!.click();
+  await vi.waitFor(() => expect(mock.dismissWhoLeft).toHaveBeenCalledTimes(1));
   await foldersActor.settled();
   await vi.waitFor(() => expect(host.querySelector(sel)).toBeNull());
   expect(host.querySelector("[aria-label^='Dismiss notice']")).toBeNull();

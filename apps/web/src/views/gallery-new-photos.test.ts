@@ -62,7 +62,7 @@ const line = async (list: unknown[]) => {
 };
 
 function gridOptions() {
-  return { seenNow: seenActor.snapshot().context, archived: [], settled: true, notices: html`` };
+  return { seenNow: seenActor.snapshot().context, archived: [], canChange: true, notices: html`` };
 }
 
 describe("the album's new photos line", () => {

@@ -28,7 +28,7 @@ const status = {
 interface DrawOver {
   album?: object;
   status?: unknown;
-  foldersSettled?: boolean;
+  foldersCanChange?: boolean;
   host?: HTMLElement;
 }
 function draw(over: DrawOver = {}) {
@@ -37,7 +37,7 @@ function draw(over: DrawOver = {}) {
   const page = {
     status: over.status === undefined ? status : over.status,
     folders: [shown],
-    foldersSettled: over.foldersSettled ?? true,
+    foldersCanChange: over.foldersCanChange ?? true,
   };
   render(albumAddRow(page as never, shown as never), host);
   return host;
@@ -80,7 +80,7 @@ describe("album page: a Viewer asks to add photos and videos", () => {
   });
 
   test("the button waits while the albums are busy", () => {
-    expect(ask(draw({ foldersSettled: false }))?.disabled).toBe(true);
+    expect(ask(draw({ foldersCanChange: false }))?.disabled).toBe(true);
   });
 
   test("once asked, a line replaces the button", () => {
@@ -111,7 +111,7 @@ describe("album page: a Viewer asks to add photos and videos", () => {
   });
 
   test("ask again waits while the albums are busy", () => {
-    const host = draw({ album: { askedToAdd: 5, askPutAway: true }, foldersSettled: false });
+    const host = draw({ album: { askedToAdd: 5, askPutAway: true }, foldersCanChange: false });
     expect(host.querySelector<HTMLButtonElement>("[data-ask-again]")?.disabled).toBe(true);
   });
 

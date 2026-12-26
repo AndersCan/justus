@@ -252,12 +252,12 @@ galleryActor.on("change", {
 
 /** What the Photos page knows of the album list. */
 function albumListOf(f: Parameters<typeof foldersViewModel>[0]) {
-  const { state, settled, folders, error } = foldersViewModel(f);
+  const { state, canChange, folders, error } = foldersViewModel(f);
   return {
     folders,
     /** The album list has not arrived yet; a failed or busy list is not loading. */
     foldersLoading: state === "albumsNotLoaded" || state === "loadingAlbums",
-    foldersSettled: settled,
+    foldersCanChange: canChange,
     /** Why no album is known; null unless the list failed with none to show. */
     foldersError: folders.length === 0 && state === "couldNotLoadAlbums" ? error : null,
   };
@@ -623,7 +623,7 @@ export function emptyState(title: string, options: EmptyStateOptions) {
 
 /** The only way in, for photos and videos alike. */
 function addButton(page: PhotosPage, press: () => void) {
-  const isBusy = page.busy || !page.settled || (page.batch?.running ?? false);
+  const isBusy = page.busy || !page.canAdd || (page.batch?.running ?? false);
   return withReading(
     (reading) => html`<wa-button
       variant="brand"
@@ -640,11 +640,12 @@ function addButton(page: PhotosPage, press: () => void) {
 /** Native shell only: snap a photo straight into the album. */
 function cameraButton(page: PhotosPage, album: FolderSummary) {
   if (!inNativeShell()) return null;
+  const isBusy = page.busy || !page.canAdd || (page.batch?.running ?? false);
   return html`<button
     class="ui-btn-ghost inline-flex shrink-0 items-center"
     aria-label=${copy("gallery.take_a_photo_for", { name: album.name })}
     title=${copy("gallery.take_a_photo_for", { name: album.name })}
-    ?disabled=${page.busy || !page.settled || (page.batch?.running ?? false)}
+    ?disabled=${isBusy}
     @click=${() => void startAdd(album.id, "camera")}
   >
     <svg
@@ -682,7 +683,7 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
   // The backend refuses an ask on an album with a notice.
   if (album.notice !== undefined) return null;
   const who = midSentenceAdmin(page, album);
-  const busy = !page.foldersSettled;
+  const busy = !page.foldersCanChange;
   const putAway = album.askPutAway === true;
   const asked = album.askedToAdd !== undefined;
   // One template for every state: the status region is never swapped out, so its text is announced.
@@ -1067,8 +1068,8 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
           ? joinedNotice(album.name)
           : null,
       )}
-      ${adminChangedNotice(album, !page.foldersSettled)}
-      ${whoJoinedNotice(album, !page.foldersSettled)} ${whoLeftNotice(album, !page.foldersSettled)}
+      ${adminChangedNotice(album, !page.foldersCanChange)}
+      ${whoJoinedNotice(album, !page.foldersCanChange)} ${whoLeftNotice(album, !page.foldersCanChange)}
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
       ${slot} ${album.notice === undefined && status ? stillToDropLine(status) : null}
       ${albumAddRow(page, album)}
@@ -1214,7 +1215,7 @@ function pageNotices(page: PhotosPage, options: PageNoticesOptions) {
   if (page.isKidMode) return nothing;
   const asks = options.scope === "album" ? nothing : pendingAsks();
   const joined =
-    options.scope === "all" ? whoJoinedNotices(page.folders, !page.foldersSettled) : nothing;
+    options.scope === "all" ? whoJoinedNotices(page.folders, !page.foldersCanChange) : nothing;
   return html`${waitingForAdmin()} ${asks} ${options.goneAlbums ?? nothing} ${joined}`;
 }
 
@@ -1356,7 +1357,7 @@ interface AlbumGridOptions {
   seenNow: SeenContext;
   archived: FolderSummary[];
   /** The archived list is read: no more albums will turn up. */
-  settled: boolean;
+  canChange: boolean;
   /** What happened to albums that are gone. */
   notices: TemplateResult | typeof nothing;
 }
@@ -1399,7 +1400,7 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
               ${page.isKidMode ? nothing : newAlbumTile()}
             </ul>`
       }
-      ${page.isKidMode ? nothing : archivedSection(options.archived, options.settled)}
+      ${page.isKidMode ? nothing : archivedSection(options.archived, options.canChange)}
     </div>
   `;
 }
@@ -1410,9 +1411,9 @@ export function albumGridView() {
     watch(seenActor, (s) =>
       watch(foldersActor, (f) => {
         const lists = foldersViewModel(f);
-        const { archived, settled } = lists;
+        const { archived, canChange } = lists;
         const notices = goneAlbumNotices(lists);
-        return albumGridBody(page, { seenNow: s.context, archived, settled, notices });
+        return albumGridBody(page, { seenNow: s.context, archived, canChange, notices });
       }),
     ),
   );

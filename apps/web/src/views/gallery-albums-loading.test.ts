@@ -172,7 +172,7 @@ test("a failed re-read keeps the albums already known and adds no banner", async
   for (const host of hosts) expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
-test("an album notice can be dismissed only once the album list is settled", async () => {
+test("an album notice can still be dismissed while the album list reloads", async () => {
   const left = { id: "f1", name: "Trip", role: "creator", members: 1, whoLeft: ["Ben"] };
   hoisted.gateway.folders.mockResolvedValueOnce([null, { folders: [left], activeFolderId: "f1" }]);
   folders.refresh();
@@ -181,7 +181,8 @@ test("an album notice can be dismissed only once the album list is settled", asy
   await vi.waitFor(() => expect(dismiss()?.disabled).toBe(false));
   holdAlbumList();
   folders.refresh();
-  await vi.waitFor(() => expect(dismiss()?.disabled).toBe(true));
+  await vi.waitFor(() => expect(folders.state()).toBe("loadingAlbums"));
+  expect(dismiss()?.disabled).toBe(false);
 });
 
 test("a photo list that fails while a pick waits to be added shows its reason without Retry", async () => {
