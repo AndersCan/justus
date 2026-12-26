@@ -56,7 +56,11 @@ test("a failed tuple is recorded and returned unchanged", async () => {
 test("a success is not recorded", async () => {
   const failed = createFailedCalls(clock().now);
   const result = [undefined, 42] as const;
-  const out = await invokeRecorded({ failed, envelope: { pluginId: "p", event: "e" }, run: () => Promise.resolve(result) });
+  const out = await invokeRecorded({
+    failed,
+    envelope: { pluginId: "p", event: "e" },
+    run: () => Promise.resolve(result),
+  });
   expect(out).toBe(result);
   expect(failed.find("42")).toBeUndefined();
 });

@@ -1766,7 +1766,7 @@ describe("joiner design", () => {
       requestChanged: changes,
       requestAnswered: answers,
       linkChecked: [{ turnedOff: false }, { turnedOff: true }],
-      requestFailed: [{ message: SEND_FAILED }],
+      requestFailed: [{ message: SEND_FAILED, detail: "x" }],
     },
   };
   // 8000 fuzz runs take seconds; a busy machine needs more than the default 5 s.

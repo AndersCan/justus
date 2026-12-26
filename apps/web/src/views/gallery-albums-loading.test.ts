@@ -89,7 +89,7 @@ test("a failed list says so and Retry reads it again", async () => {
     for (const host of hosts) {
       expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
       expect(host.querySelector('[role="alert"]')!.textContent).toContain(
-        friendlyError("invoke timeout for x"),
+        friendlyError("invoke timeout for x", ""),
       );
       expect(retryButton(host)).toBeDefined();
       expect(host.querySelector("[data-loading-tiles]")).toBeNull();

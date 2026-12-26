@@ -538,11 +538,25 @@
     "who": "Anyone when an action fails",
     "screen": ""
   },
-  "error.something_went_wrong_try_again": {
-    "text": "Something went wrong. Try again.",
-    "status": "approved",
+  "error.couldn_t_load_your_photos": {
+    "text": "Couldn't load your photos. Try again.",
+    "status": "draft",
     "where": "Error messages › text",
-    "who": "Anyone when an action fails",
+    "who": "When the photo list does not load",
+    "screen": ""
+  },
+  "error.couldn_t_load_your_albums": {
+    "text": "Couldn't load your albums. Try again.",
+    "status": "draft",
+    "where": "Error messages › text",
+    "who": "When the album list does not load",
+    "screen": ""
+  },
+  "error.couldn_t_change_person": {
+    "text": "Couldn't change that. Try again.",
+    "status": "draft",
+    "where": "Error messages › text",
+    "who": "Admin, when removing a person or changing what they can do fails",
     "screen": ""
   },
   "error_details.details": {
@@ -552,22 +566,15 @@
     "who": "Anyone reporting a problem",
     "screen": ""
   },
-  "error_details.copy": {
-    "text": "Copy",
+  "error_details.copy_details": {
+    "text": "Copy details",
     "status": "draft",
-    "where": "Error messages › Details › button",
+    "where": "Error messages › Details › button, and on toasts",
     "who": "Anyone reporting a problem",
     "screen": ""
   },
   "error_details.copied": {
     "text": "Details copied.",
-    "status": "draft",
-    "where": "Error messages › Details › toast",
-    "who": "Anyone reporting a problem",
-    "screen": ""
-  },
-  "error_details.couldn_t_copy": {
-    "text": "Couldn't copy. Select the text and copy it yourself.",
     "status": "draft",
     "where": "Error messages › Details › toast",
     "who": "Anyone reporting a problem",
@@ -812,28 +819,28 @@
     "screen": ""
   },
   "link_kind.10_minute": {
-    "text": "10\u2011minute",
+    "text": "10‑minute",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_hour": {
-    "text": "1\u2011hour",
+    "text": "1‑hour",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_day": {
-    "text": "1\u2011day",
+    "text": "1‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.7_day": {
-    "text": "7\u2011day",
+    "text": "7‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",

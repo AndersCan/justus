@@ -325,18 +325,19 @@ function bindingsBody(options: SettingsBody) {
     <div class="max-w-2xl space-y-5">
       ${heading()}
 
-      ${errorBanner(
-        error || foldersVm.error,
-        (state === "couldNotCheckAlbum" || foldersVm.state === "couldNotLoadAlbums") &&
+      ${errorBanner(error || foldersVm.error, {
+        whatFailed: copy("error.couldn_t_load_your_albums"),
+        onRetry:
+          (state === "couldNotCheckAlbum" || foldersVm.state === "couldNotLoadAlbums") &&
           !fatal &&
           !foldersVm.fatal
-          ? () => {
-              sync.retry();
-              folders.retry();
-            }
-          : undefined,
-        fatal || foldersVm.fatal ? () => window.location.reload() : undefined,
-      )}
+            ? () => {
+                sync.retry();
+                folders.retry();
+              }
+            : undefined,
+        onReload: fatal || foldersVm.fatal ? () => window.location.reload() : undefined,
+      })}
       ${profileSection(foldersVm)} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
       ${blockedSection()} ${helpSection()} ${advancedSection()}
     </div>

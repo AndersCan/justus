@@ -109,7 +109,7 @@ describe("Start sharing screen", () => {
     render(chooseStep(), host);
     await vi.waitFor(() => expect(host.querySelectorAll(".ui-error-banner")).toHaveLength(1));
     const banner = host.querySelector(".ui-error-banner")!;
-    expect(banner.textContent).toContain("Something went wrong. Try again.");
+    expect(banner.textContent).toContain("Couldn't load your albums. Try again.");
     expect(host.querySelector(".text-danger-fg")).toBeNull();
     expect(host.querySelector("[data-create-album]")!.hasAttribute("disabled")).toBe(true);
     vi.mocked(gateway.folders).mockResolvedValueOnce([

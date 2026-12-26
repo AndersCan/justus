@@ -4,6 +4,7 @@ import type { AskChoice, JoinView } from "../machines/sharing/join-request";
 import { EXPIRED_LINK, expiredBody } from "../machines/sharing/join-request-machine";
 import type { KeepAllChoice } from "@justus/core";
 import { copy, t } from "../copy/copy";
+import { errorDetails } from "./error-details";
 import { albumShown, linkNamedOtherAlbum, ownerShown } from "../utils/invite-link";
 import { modalDialog } from "./modal-dialog";
 import { inNativeShell } from "./photo-picker";
@@ -163,12 +164,19 @@ function keepCard(card: KeepCard): TemplateResult {
 
 /** The joiner's screens: ask, waiting, not accepted. Draws from the view alone, so it can be previewed.
  * No photos or counts: names come only from the Admin's phone. */
+/** What stopped the ask, with the raw text under Details when something failed. */
+function errorLine({ error, detail }: JoinView) {
+  if (!error) return null;
+  return html`<p class="mt-2 text-xs text-danger-fg" role="alert">${error}</p>
+    ${detail ? errorDetails(detail) : null}`;
+}
+
 export function renderJoinSheet(
   view: JoinView,
   actions: JoinSheetActions,
   lines: JoinSheetLines = {},
 ): TemplateResult | null {
-  const { state, invite, error } = view;
+  const { state, invite } = view;
   const drawsNoSheet = NO_SHEET_STATES.includes(state);
   if (drawsNoSheet || !invite) return null;
   const name = invite.ownerName;
@@ -246,7 +254,7 @@ export function renderJoinSheet(
             isFirst: false,
           })}
         </fieldset>
-        ${error ? html`<p class="mt-2 text-xs text-danger-fg" role="alert">${error}</p>` : null}
+        ${errorLine(view)}
         <div class="mt-4 flex justify-end gap-2">
           <button
             class="ui-btn-ghost"
@@ -403,7 +411,7 @@ export function renderJoinSheet(
     title,
     html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
       <p class="mt-3 text-sm text-fg">${t("invite.nothing_was_shared_with_you")}</p>
-      ${error ? html`<p class="mt-2 text-xs text-danger-fg" role="alert">${error}</p>` : null}
+      ${errorLine(view)}
       <div class="mt-4 flex justify-end gap-2">
         <button
           class="ui-btn-ghost"

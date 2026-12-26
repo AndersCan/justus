@@ -69,6 +69,8 @@ export type JoinView = {
   state: (typeof JOIN_STATES)[number];
   invite: JoinScreen | null;
   error: string;
+  /** The raw message behind `error`, when something failed. */
+  detail?: string;
 };
 
 /** What the join screens draw, as a pure function of the actor snapshot. */
@@ -86,6 +88,7 @@ export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
         ? null
         : (snapshot.payload as JoinScreen),
     error: (snapshot.context as { error: string }).error,
+    detail: (snapshot.context as { detail?: string }).detail,
   };
 }
 

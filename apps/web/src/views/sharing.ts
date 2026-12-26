@@ -2,7 +2,7 @@ import type { AskSummary, FolderSummary, JoinRequest } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
-import { t } from "../copy/copy";
+import { copy, t } from "../copy/copy";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
 import { requestsActor } from "../machines/requests-machine";
@@ -98,7 +98,11 @@ function albumsError(view: FoldersView) {
   const canRetry = view.state === "couldNotLoadAlbums" && !view.fatal;
   const retry = canRetry ? () => folders.retry() : undefined;
   const reload = view.fatal ? () => window.location.reload() : undefined;
-  return errorBanner(view.error, retry, reload);
+  return errorBanner(view.error, {
+    whatFailed: copy("error.couldn_t_load_your_albums"),
+    onRetry: retry,
+    onReload: reload,
+  });
 }
 
 function sharingSections(options: WaitingSection) {
