@@ -18,7 +18,7 @@ const drawn = event("DRAWN")<{ id: string }>();
 /** The full copy of a photo could not be loaded. */
 const failed = event("FAILED")<{ id: string }>();
 /** The first 500 ms of waiting for the full copy are over. */
-const waited = event("WAITED")();
+const waited = event("WAITED")<{ id: string }>();
 /** A phone that has the full copy connected. */
 const holderConnected = event("HOLDER_CONNECTED")();
 /** The photo was closed. */
@@ -37,7 +37,6 @@ const requestFailed = state("requestFailed")();
 
 const startingContext: FullPhotoContext = { id: undefined, retries: 0 };
 const allStates = [nothingOpen, full, gettingFull, showingSmallCopy, requestFailed];
-const waitingStates = [gettingFull, showingSmallCopy, requestFailed];
 
 /** One open photo in the viewer, drawn before any screen: no timer, no DOM. */
 export const fullPhotoMachine = machine("fullPhoto", {
@@ -86,7 +85,10 @@ export const fullPhotoMachine = machine("fullPhoto", {
         }
         m.state(gettingFull).on(waited, {
           to: [showingSmallCopy],
-          handler: () => ({ state: showingSmallCopy }),
+          handler: (e, options) => {
+            if (e.payload.id !== options.context.get().id) return {};
+            return { state: showingSmallCopy };
+          },
         });
         m.state(requestFailed).on(holderConnected, {
           to: [gettingFull],
@@ -96,12 +98,6 @@ export const fullPhotoMachine = machine("fullPhoto", {
             return { state: gettingFull };
           },
         });
-        for (const at of waitingStates) {
-          m.state(at).on(holderConnected, {
-            to: [],
-            handler: () => ({}),
-          });
-        }
       },
     });
   },
