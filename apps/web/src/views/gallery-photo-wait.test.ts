@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vite-plus/test";
 import { render } from "lit-html";
+import type { ArrivalLine } from "../utils/arrival-line";
 import { albumHeader, arrivalRow, photoWaitLine } from "./gallery";
 
 vi.mock("../gateway", () => ({
@@ -21,11 +22,12 @@ function row(line: Parameters<typeof arrivalRow>[0]) {
   return host.textContent?.replace(/\s+/g, " ").trim();
 }
 
-function speedLine(over: object) {
+type SpeedLine = Extract<ArrivalLine, { kind: "speed" }>;
+
+function speedLine(over: Partial<SpeedLine> = {}): SpeedLine {
   return {
     kind: "speed",
-    lead: "coming",
-    coming: 12,
+    lead: { kind: "coming", count: 12 },
     megabytes: "32",
     onWifi: true,
     from: "Ada",
@@ -34,32 +36,23 @@ function speedLine(over: object) {
 }
 
 describe("arrivalRow speed line", () => {
-  it("shows photos coming with speed, WiFi and sender", () => {
-    expect(row(speedLine({}) as never)).toBe("12 photos coming · 32 MB/s on WiFi from Ada");
-  });
-  it("shows Downloading", () => {
-    expect(row(speedLine({ lead: "downloading", coming: undefined }) as never)).toBe(
-      "Downloading · 32 MB/s on WiFi from Ada",
-    );
-  });
-  it("shows Done", () => {
-    expect(row(speedLine({ lead: "done", coming: undefined }) as never)).toBe(
-      "Done · 32 MB/s on WiFi from Ada",
-    );
-  });
-  it("shows the internet speed with a name", () => {
-    expect(row(speedLine({ onWifi: false, megabytes: "1.2" }) as never)).toBe(
-      "12 photos coming · 1.2 MB/s from Ada",
-    );
-  });
-  it("names no sender when none is known", () => {
-    expect(row(speedLine({ from: undefined }) as never)).toBe("12 photos coming · 32 MB/s on WiFi");
-    expect(row(speedLine({ from: undefined, onWifi: false }) as never)).toBe(
-      "12 photos coming · 32 MB/s",
-    );
+  it.each<[string, Partial<SpeedLine>]>([
+    ["12 photos coming · 32 MB/s on WiFi from Ada's phone", {}],
+    ["Downloading · 32 MB/s on WiFi from Ada's phone", { lead: { kind: "downloading" } }],
+    ["Downloaded · 32 MB/s on WiFi from Ada's phone", { lead: { kind: "downloaded" } }],
+    [
+      "3 of 12 saved · 32 MB/s on WiFi from Ada's phone",
+      { lead: { kind: "saved", saved: { here: 3, total: 12 } } },
+    ],
+    ["All saved · 32 MB/s on WiFi from Ada's phone", { lead: { kind: "allSaved" } }],
+    ["12 photos coming · 1.2 MB/s from Ada's phone", { onWifi: false, megabytes: "1.2" }],
+    ["12 photos coming · 32 MB/s on WiFi", { from: undefined }],
+    ["12 photos coming · 32 MB/s", { from: undefined, onWifi: false }],
+  ])("reads %s", (reads, over) => {
+    expect(row(speedLine(over))).toBe(reads);
   });
   it("passes today's wait line through", () => {
-    expect(row({ kind: "wait", wait: { coming: 2 } } as never)).toBe("2 photos coming");
+    expect(row({ kind: "wait", wait: { coming: 2 } })).toBe("2 photos coming");
   });
 });
 

@@ -49,7 +49,7 @@ test("a newer live speed replaces the shown one and restarts the 5 s wait", () =
   expect(shownSpeed(actor.snapshot())).toBeUndefined();
 });
 
-test("a done speed shows, then goes away after 30 s", () => {
+test("a done speed shows, then goes away after ten minutes", () => {
   const { clock, actor, push } = make();
   push(speed(true, { bytesPerSecond: 700 }));
   clock.advance(ARRIVED_EXPIRY_MS - 1_000);

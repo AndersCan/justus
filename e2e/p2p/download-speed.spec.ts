@@ -1,5 +1,5 @@
 /**
- * Ben keeps everything in Ada's album and his row shows the live speed, then Done; Ada's page never shows a speed.
+ * Ben downloads all of Ada's album: his row counts what is saved, with the live speed, until all is; Ada's page never shows a speed.
  */
 import { openAlbum } from "../album-pages.ts";
 import { askToJoin, copyInviteLink, createAlbum, resumeAll, setName, skipIntro } from "./steps.ts";
@@ -11,12 +11,12 @@ const ALBUM = "Speed trip";
 /** Noise photos of this side stay several MB each, so the run is over the 5 MB a speed needs. */
 const SIDE = 1600;
 const FILES = ["speed-1.png", "speed-2.png", "speed-3.png", "speed-4.png"];
-const SPEED = /\d+(\.\d)? MB\/s on WiFi from Ada/;
+const SPEED = /^\s*(\d of \d saved|All saved) · \d+(\.\d)? MB\/s on WiFi from Ada's phone\s*$/;
 const LATER_FILES = FILES.slice(1);
 
 test.afterEach(() => resumeAll());
 
-test("Ben's album row shows the live download speed from Ada, then Done, and Ada never sees one", async ({
+test("Ben's album row counts what is saved with the speed from Ada's phone, and Ada never sees one", async ({
   instancePages,
 }) => {
   test.setTimeout(600_000);
@@ -37,13 +37,11 @@ test("Ben's album row shows the live download speed from Ada, then Done, and Ada
   await b.getByRole("menuitemcheckbox", { name: copyText("keep_all.title") }).click();
   await b.keyboard.press("Escape");
 
-  // Ada's page counts every mutation that shows a speed row; the count must stay 0.
+  // Notes on Ada's page whether a speed row ever showed.
   await a.evaluate(() => {
-    document.body.dataset.adaSpeed = "0";
+    const seen = document.body.dataset;
     new MutationObserver(() => {
-      if (document.querySelector("[data-speed]")) {
-        document.body.dataset.adaSpeed = String(Number(document.body.dataset.adaSpeed) + 1);
-      }
+      if (document.querySelector("[data-speed]") && !seen.speedShown) seen.speedShown = "yes";
     }).observe(document.body, {
       subtree: true,
       childList: true,
@@ -60,19 +58,17 @@ test("Ben's album row shows the live download speed from Ada, then Done, and Ada
   await a.setInputFiles("input[type=file]", laterPictures);
 
   const speed = b.locator("[data-speed]");
-  const row = b.locator("[data-photo-wait]");
   await expect(speed, "Ben's live speed shows").toBeVisible({ timeout: 120_000 });
   await expect(speed).toHaveText(SPEED);
-  await expect(speed).toHaveText(/Downloading/);
   const box = await speed.boundingBox();
   expect(box?.height ?? 99, "the speed row is one line").toBeLessThanOrEqual(24);
 
-  await expect(row, "Ben's row goes to Done").toHaveText(/Done/, { timeout: 180_000 });
-  await expect(row).toHaveText(/^\s*Done/);
+  await expect(speed, "Ben's row says that all came").toHaveText(/All saved · \d/, {
+    timeout: 180_000,
+  });
 
-  const adaSpeedSeen = await a.evaluate(() => document.body.dataset.adaSpeed ?? "0");
-  expect(adaSpeedSeen, "Ada's page never shows a speed").toBe("0");
-  await expect(a.locator("[data-speed]")).toHaveCount(0);
+  const adaSaw = await a.evaluate(() => document.body.dataset.speedShown);
+  expect(adaSaw, "Ada's page never shows a speed").toBeUndefined();
   const viewButtons = FILES.map((name) =>
     b.getByRole("button", { name: copyText("gallery.view", { name }) }),
   );

@@ -2855,6 +2855,13 @@
     "who": "Everyone in an album, under who is connected",
     "screen": ""
   },
+  "gallery.saved_count": {
+    "text": "{here} of {total} saved",
+    "status": "approved",
+    "where": "Album › Photos › text",
+    "who": "Everyone who downloads all of an album, while photos arrive",
+    "screen": ""
+  },
   "gallery.downloading": {
     "text": "Downloading",
     "status": "approved",
@@ -2863,7 +2870,7 @@
     "screen": ""
   },
   "gallery.downloaded": {
-    "text": "Done",
+    "text": "Downloaded",
     "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album while photos arrive",
@@ -2884,7 +2891,7 @@
     "screen": ""
   },
   "gallery.speed_from": {
-    "text": "from {name}",
+    "text": "from {name}'s phone",
     "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album while photos arrive",

@@ -20,8 +20,8 @@ export interface DownloadSpeedOptions {
 
 /** The wait after the last speed while photos arrive. The backend pushes at least once a second, so a longer silence means it stopped. */
 export const ARRIVING_EXPIRY_MS = 5_000;
-/** The wait after the last speed once photos have arrived, so the person has time to read it. */
-export const ARRIVED_EXPIRY_MS = 30_000;
+/** The wait once photos have arrived: long enough that a person who looked away still sees that all came. */
+export const ARRIVED_EXPIRY_MS = 10 * 60_000;
 
 /** Nothing is arriving: no line shows. */
 const nothingArriving = state("nothingArriving")();
