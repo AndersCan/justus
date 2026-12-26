@@ -545,6 +545,34 @@
     "who": "Anyone when an action fails",
     "screen": ""
   },
+  "error_details.details": {
+    "text": "Details",
+    "status": "draft",
+    "where": "Error messages › Details toggle",
+    "who": "Anyone reporting a problem",
+    "screen": ""
+  },
+  "error_details.copy": {
+    "text": "Copy",
+    "status": "draft",
+    "where": "Error messages › Details › button",
+    "who": "Anyone reporting a problem",
+    "screen": ""
+  },
+  "error_details.copied": {
+    "text": "Details copied.",
+    "status": "draft",
+    "where": "Error messages › Details › toast",
+    "who": "Anyone reporting a problem",
+    "screen": ""
+  },
+  "error_details.couldn_t_copy": {
+    "text": "Couldn't copy. Select the text and copy it yourself.",
+    "status": "draft",
+    "where": "Error messages › Details › toast",
+    "who": "Anyone reporting a problem",
+    "screen": ""
+  },
   "holders.can_t_tell_who_has": {
     "text": "Can't tell who has this photo yet",
     "status": "approved",
