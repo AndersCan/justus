@@ -205,9 +205,9 @@ describe("inviteLinkFromAddress", () => {
   const code = "a".repeat(64);
   const owner = "b".repeat(64);
   const search = `?i=${code}&o=${owner}&n=Garden&a=Tom`;
-  const link = buildInviteLink({ code, owner, album: "", ownerName: "" });
+  const link = buildInviteLink({ code, owner, album: "Garden", ownerName: "" });
 
-  test("reads /join?... as the link a phone app hands over", () => {
+  test("reads /join?... as the link a phone app hands over, with the album's name and not the inviter's", () => {
     expect(inviteLinkFromAddress("/join", search)).toBe(link);
   });
   test("ignores case and a trailing slash in the path", () => {

@@ -161,12 +161,12 @@ export function parseInviteLink(text: string): ParsedInvite {
   };
 }
 
-/** The invite link a web address carries: `/join?i=…&o=…` reads as the https invite link the app hands out. Anything else: undefined. */
+/** The invite link a web address carries: `/join?i=…&o=…` reads as the https invite link the app hands out, album name included, without the inviter's name. Anything else: undefined. */
 export function inviteLinkFromAddress(pathname: string, search: string): string | undefined {
   if (pathname.toLowerCase().replace(/\/$/, "") !== "/join") return undefined;
   if (!search.startsWith("?")) return undefined;
   const parsed = parseInviteLink(`justus://join${search}`);
   return parsed.kind === "invite"
-    ? buildInviteLink({ ...parsed.invite, album: "", ownerName: "" })
+    ? buildInviteLink({ ...parsed.invite, album: parsed.invite.linkAlbum ?? "", ownerName: "" })
     : undefined;
 }
