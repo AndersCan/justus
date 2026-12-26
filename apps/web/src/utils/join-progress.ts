@@ -1,5 +1,5 @@
 import { hasEnded, type VideoRow } from "../add-video/video-rows";
-import type { AddBatch } from "../machines/gallery-machine";
+import type { AddBatch } from "../machines/photo-add-machine";
 
 interface JoinOptions {
   /** The photos added to these albums, when there are any. */

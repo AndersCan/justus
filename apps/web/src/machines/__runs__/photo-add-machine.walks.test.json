@@ -1,0 +1,376 @@
+{
+  "photoAdd": [
+    {
+      "name": "Anna picks a photo for another album, and it waits its turn",
+      "end": "noPhotosToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "ADD_MANY",
+          "payload": {
+            "sources": [
+              {
+                "kind": "path",
+                "path": "/beach.jpg",
+                "name": "beach.jpg"
+              }
+            ],
+            "folderId": "trip",
+            "via": "library"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ADD_MANY",
+          "payload": {
+            "sources": [
+              {
+                "kind": "path",
+                "path": "/rose.jpg",
+                "name": "rose.jpg"
+              }
+            ],
+            "folderId": "garden",
+            "via": "library"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_WENT_IN",
+          "payload": {
+            "folderId": "trip",
+            "item": {
+              "id": "beach",
+              "folderId": "trip"
+            },
+            "photo": {
+              "id": "beach",
+              "folderId": "trip",
+              "url": "/photos/beach",
+              "name": "beach.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "m1",
+                "name": "Anna"
+              }
+            },
+            "duplicate": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_WENT_IN",
+          "payload": {
+            "folderId": "garden",
+            "item": {
+              "id": "rose",
+              "folderId": "garden"
+            },
+            "photo": {
+              "id": "rose",
+              "folderId": "garden",
+              "url": "/photos/rose",
+              "name": "rose.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "m1",
+                "name": "Anna"
+              }
+            },
+            "duplicate": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anna picks more while the first photo goes in, and they join the count",
+      "end": "noPhotosToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "ADD_MANY",
+          "payload": {
+            "sources": [
+              {
+                "kind": "path",
+                "path": "/beach.jpg",
+                "name": "beach.jpg"
+              }
+            ],
+            "folderId": "trip",
+            "via": "library"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ADD_MANY",
+          "payload": {
+            "sources": [
+              {
+                "kind": "path",
+                "path": "/picnic.jpg",
+                "name": "picnic.jpg"
+              }
+            ],
+            "folderId": "trip",
+            "via": "library"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_WENT_IN",
+          "payload": {
+            "folderId": "trip",
+            "item": {
+              "id": "beach",
+              "folderId": "trip"
+            },
+            "photo": {
+              "id": "beach",
+              "folderId": "trip",
+              "url": "/photos/beach",
+              "name": "beach.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "m1",
+                "name": "Anna"
+              }
+            },
+            "duplicate": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_WENT_IN",
+          "payload": {
+            "folderId": "trip",
+            "item": {
+              "id": "picnic",
+              "folderId": "trip"
+            },
+            "photo": {
+              "id": "picnic",
+              "folderId": "trip",
+              "url": "/photos/picnic",
+              "name": "picnic.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "m1",
+                "name": "Anna"
+              }
+            },
+            "duplicate": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anna picks two photos, both go in, and the summary shows",
+      "end": "noPhotosToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "ADD_MANY",
+          "payload": {
+            "sources": [
+              {
+                "kind": "path",
+                "path": "/beach.jpg",
+                "name": "beach.jpg"
+              },
+              {
+                "kind": "path",
+                "path": "/picnic.jpg",
+                "name": "picnic.jpg"
+              }
+            ],
+            "folderId": "trip",
+            "via": "library"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_WENT_IN",
+          "payload": {
+            "folderId": "trip",
+            "item": {
+              "id": "picnic",
+              "folderId": "trip"
+            },
+            "photo": {
+              "id": "picnic",
+              "folderId": "trip",
+              "url": "/photos/picnic",
+              "name": "picnic.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "m1",
+                "name": "Anna"
+              }
+            },
+            "duplicate": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_WENT_IN",
+          "payload": {
+            "folderId": "trip",
+            "item": {
+              "id": "beach",
+              "folderId": "trip"
+            },
+            "photo": {
+              "id": "beach",
+              "folderId": "trip",
+              "url": "/photos/beach",
+              "name": "beach.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "m1",
+                "name": "Anna"
+              }
+            },
+            "duplicate": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anna presses Stop: the photo on its way still goes in, the rest stay out",
+      "end": "noPhotosToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "ADD_MANY",
+          "payload": {
+            "sources": [
+              {
+                "kind": "path",
+                "path": "/wrong.jpg",
+                "name": "wrong.jpg"
+              },
+              {
+                "kind": "path",
+                "path": "/beach.jpg",
+                "name": "beach.jpg"
+              }
+            ],
+            "folderId": "trip",
+            "via": "library"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "STOP",
+          "payload": {
+            "folderId": "trip"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_WENT_IN",
+          "payload": {
+            "folderId": "trip",
+            "item": {
+              "id": "beach",
+              "folderId": "trip"
+            },
+            "photo": {
+              "id": "beach",
+              "folderId": "trip",
+              "url": "/photos/beach",
+              "name": "beach.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "m1",
+                "name": "Anna"
+              }
+            },
+            "duplicate": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "one photo fails, and Retry adds it",
+      "end": "noPhotosToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "ADD_MANY",
+          "payload": {
+            "sources": [
+              {
+                "kind": "path",
+                "path": "/beach.jpg",
+                "name": "beach.jpg"
+              }
+            ],
+            "folderId": "trip",
+            "via": "library"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_FAILED",
+          "payload": {
+            "folderId": "trip",
+            "source": {
+              "kind": "path",
+              "path": "/beach.jpg",
+              "name": "beach.jpg"
+            },
+            "message": "no space"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "RETRY_FAILED",
+          "payload": {
+            "folderId": "trip"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_WENT_IN",
+          "payload": {
+            "folderId": "trip",
+            "item": {
+              "id": "beach",
+              "folderId": "trip"
+            },
+            "photo": {
+              "id": "beach",
+              "folderId": "trip",
+              "url": "/photos/beach",
+              "name": "beach.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "m1",
+                "name": "Anna"
+              }
+            },
+            "duplicate": false
+          }
+        }
+      ]
+    }
+  ]
+}

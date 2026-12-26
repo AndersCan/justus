@@ -3,6 +3,7 @@ import { render } from "lit-html";
 import { beforeAll, expect, test, vi } from "vite-plus/test";
 import { folders, foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor } from "../machines/gallery-machine";
+import { photoAdd } from "../machines/photo-add-machine";
 import { albumGridView, galleryView } from "./gallery";
 import { copy } from "../copy/copy";
 import { friendlyError } from "../utils/friendly-error";
@@ -185,16 +186,16 @@ test("an album notice can still be dismissed while the album list reloads", asyn
   expect(dismiss()?.disabled).toBe(false);
 });
 
-test("a photo list that fails while a pick waits to be added shows its reason without Retry", async () => {
+test("a photo list that fails while a pick waits to be added shows its reason with Retry", async () => {
   let failList: (result: unknown) => void = () => {};
   hoisted.gateway.list.mockReturnValueOnce(new Promise((done) => (failList = done)));
   hoisted.gateway.add.mockReturnValueOnce(new Promise(() => {}));
   gallery.load();
-  gallery.addMany([{ kind: "path", path: "/a.jpg", name: "a.jpg" }], "f1");
+  photoAdd.addMany([{ kind: "path", path: "/a.jpg", name: "a.jpg" }], "f1", "library");
   failList([new Error("disk full"), null]);
-  await galleryAt("addingPhotos");
+  await galleryAt("couldNotLoadPhotos");
   await vi.waitFor(() => expect(all.querySelector('[role="alert"]')).not.toBeNull());
-  expect(retryButton(all)).toBeUndefined();
+  expect(retryButton(all)).toBeDefined();
   expect(all.textContent).not.toContain(copy("error_banner.reload_app"));
 });
 

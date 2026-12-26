@@ -1,18 +1,20 @@
 import { expect, test } from "vite-plus/test";
 import { foldersMachine } from "../folders-machine";
-import { galleryMachine } from "../gallery-machine";
+import { photoAddMachine } from "../photo-add-machine";
 import { addVideoMachine } from "./add-video-machine";
-import { wireAddVideoToFolders, wireAddVideoToGallery } from "./wire-add-video";
+import { wireAddVideoToFolders, wireAddVideoToPhotoAdd } from "./wire-add-video";
 
 const video = { id: "a", name: "a.mov", folderId: "home" };
 
 test("photos picked with a video are added first", () => {
   const addVideo = addVideoMachine.create({});
-  const gallery = galleryMachine.create();
-  wireAddVideoToGallery(addVideo, gallery);
-  gallery.send({
+  const photoAdd = photoAddMachine.create({
+    gateway: { upload: () => new Promise(() => {}), add: () => new Promise(() => {}) } as never,
+  });
+  wireAddVideoToPhotoAdd(addVideo, photoAdd);
+  photoAdd.send({
     type: "ADD_MANY",
-    payload: { sources: [{ kind: "path", path: "/p.jpg" }], folderId: "home" },
+    payload: { sources: [{ kind: "path", path: "/p.jpg" }], folderId: "home", via: "library" },
   } as never);
   addVideo.send({ type: "VIDEOS_PICKED", payload: { videos: [video] } });
   expect(addVideo.state.name).toBe("waitingForPhotos");

@@ -16,12 +16,28 @@
             "photos": [
               {
                 "id": "p1",
+                "url": "blob:p1",
                 "name": "beach.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               },
               {
                 "id": "p2",
+                "url": "blob:p2",
                 "name": "picnic.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               }
             ]
@@ -37,21 +53,7 @@
         },
         {
           "kind": "event",
-          "event": "ADD_MANY",
-          "payload": {
-            "sources": [
-              {
-                "kind": "path",
-                "path": "/beach.jpg",
-                "name": "beach.jpg"
-              }
-            ],
-            "folderId": "trip"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "ITEM_ADDED",
+          "event": "PHOTO_ADDED",
           "payload": {
             "item": {
               "id": "p1",
@@ -59,16 +61,18 @@
             },
             "photo": {
               "id": "p1",
+              "url": "blob:p1",
               "name": "beach.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "m",
+                "name": "M"
+              },
               "folderId": "trip"
-            },
-            "duplicate": true
+            }
           }
-        },
-        {
-          "kind": "event",
-          "event": "BATCH_DONE",
-          "payload": {}
         }
       ]
     },
@@ -88,12 +92,28 @@
             "photos": [
               {
                 "id": "p1",
+                "url": "blob:p1",
                 "name": "beach.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               },
               {
                 "id": "p2",
+                "url": "blob:p2",
                 "name": "picnic.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               }
             ]
@@ -134,12 +154,28 @@
             "photos": [
               {
                 "id": "p1",
+                "url": "blob:p1",
                 "name": "beach.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               },
               {
                 "id": "p2",
+                "url": "blob:p2",
                 "name": "picnic.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               }
             ]
@@ -163,12 +199,28 @@
             "photos": [
               {
                 "id": "p1",
+                "url": "blob:p1",
                 "name": "beach.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               },
               {
                 "id": "p2",
+                "url": "blob:p2",
                 "name": "picnic.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               }
             ]
@@ -209,12 +261,28 @@
             "photos": [
               {
                 "id": "p1",
+                "url": "blob:p1",
                 "name": "beach.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               },
               {
                 "id": "p2",
+                "url": "blob:p2",
                 "name": "picnic.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "m",
+                  "name": "M"
+                },
                 "folderId": "trip"
               }
             ]

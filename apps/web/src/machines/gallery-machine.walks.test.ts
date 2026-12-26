@@ -4,8 +4,18 @@ import { galleryMachine, galleryViewModel } from "./gallery-machine";
 
 const make = recordRuns(galleryMachine);
 
-const beach = { id: "p1", name: "beach.jpg", folderId: "trip" };
-const picnic = { id: "p2", name: "picnic.jpg", folderId: "trip" };
+const member = { key: "m", name: "M" };
+const beach = {
+  id: "p1",
+  url: "blob:p1",
+  name: "beach.jpg",
+  mime: "image/jpeg",
+  size: 1,
+  addedAt: 0,
+  member,
+  folderId: "trip",
+};
+const picnic = { ...beach, id: "p2", url: "blob:p2", name: "picnic.jpg" };
 
 test("Anna opens Trip and sees its photos", async () => {
   const actor = make.create();
@@ -73,10 +83,7 @@ test("Anna deletes a photo and picks it again while Undo shows, and the photo st
   const deleted = { id: beach.id, folderId: beach.folderId };
   actor.send({ type: "HOLD_REMOVE", payload: deleted });
   expect(galleryViewModel(actor.snapshot(), null).photos).toEqual([picnic]);
-  const sources = [{ kind: "path" as const, path: "/beach.jpg", name: beach.name }];
-  actor.send({ type: "ADD_MANY", payload: { sources, folderId: beach.folderId } });
-  actor.inject({ type: "ITEM_ADDED", payload: { item: deleted, photo: beach, duplicate: true } });
-  actor.inject({ type: "BATCH_DONE" });
+  actor.send({ type: "PHOTO_ADDED", payload: { item: deleted, photo: beach } });
   await actor.settled();
   const view = galleryViewModel(actor.snapshot(), null);
   expect(view.state).toBe("showingPhotos");

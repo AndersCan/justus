@@ -1,7 +1,7 @@
 import { html } from "lit-html";
 import { createRef, ref } from "lit-html/directives/ref.js";
 import { foldersActor } from "../machines/folders-machine";
-import { gallery, galleryActor, type AddSource } from "../machines/gallery-machine";
+import { type AddSource, photoAdd } from "../machines/photo-add-machine";
 import { syncActor } from "../machines/sync-machine";
 import type { PickOptions } from "../add-video/create-add-video";
 import { currentAddVideo } from "../add-video/current-add-video";
@@ -15,7 +15,7 @@ import { toast } from "./toast";
 
 // Adding photos: check the album can take them (before any picker opens, so a
 // dead end never costs a pick), pick one or many, then hand the batch to the
-// gallery actor, which adds them one by one with progress.
+// photo-add machine, which adds them one by one with progress.
 //
 // In the native shell (Android/iOS WebView) the file input is dead (those
 // hosts have no onShowFileChooser), so the host picks (`justus.media`) and
@@ -25,11 +25,6 @@ const fileInputRef = createRef<HTMLInputElement>();
 export function inNativeShell(): boolean {
   return typeof window !== "undefined" && (window as { BareShell?: boolean }).BareShell === true;
 }
-/** How the running batch was picked, for the "Take another" follow-up. */
-let batchVia: "library" | "camera" | "shared" = "library";
-
-export const pickedVia = () => batchVia;
-
 const foldersNow = () => foldersActor.snapshot().context.folders;
 
 /** The album, if photos can go into it; otherwise tells the user why not. */
@@ -110,23 +105,14 @@ export function addFiles(folderId: string, files: { images: File[]; videos: File
   return true;
 }
 
-/** Whether the last photos are still going in; then it says so. */
-function isAddingPhotos(): boolean {
-  if (!galleryActor.snapshot().context.batch?.running) return false;
-  toast(copy("gallery.still_adding_the_last_photos"));
-  return true;
-}
-
-/** Picked photos → the gallery actor's batch for the album on screen. */
+/** Picked photos → the photo-add machine's batch for the album. Answers false when there are none. */
 export function addPicked(
   folderId: string,
   sources: AddSource[],
   via: "library" | "camera" | "shared",
 ): boolean {
   if (sources.length === 0) return false;
-  if (isAddingPhotos()) return false;
-  batchVia = via;
-  gallery.addMany(sources, folderId);
+  photoAdd.addMany(sources, folderId, via);
   return true;
 }
 
@@ -137,7 +123,7 @@ export async function startAdd(
   onAdding?: () => void,
 ) {
   const folderId = addableAlbum(albumId);
-  if (!folderId || isAddingPhotos()) return;
+  if (!folderId) return;
   if (via === "camera") {
     const shot = await takePhoto();
     if (shot && addPicked(folderId, [shot], via)) onAdding?.();

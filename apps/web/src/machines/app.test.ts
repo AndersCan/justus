@@ -35,7 +35,7 @@ test("the factory returns every machine the app has, the router as its actor", (
   expect(made.actor.snapshot().context).toHaveProperty("page");
 });
 
-test("fuzzing finds exactly the fifteen wires between the app's machines", async () => {
+test("fuzzing finds exactly the sixteen wires between the app's machines", async () => {
   const loaded = await inspectFile(join(here, "app.ts"));
   const machine = loaded.machines.find((m) => m.id === "justus");
   expect(machine).toBeDefined();
@@ -47,7 +47,6 @@ test("fuzzing finds exactly the fifteen wires between the app's machines", async
     "folders → addVideo",
     "folders → join",
     "folders → sync",
-    "gallery → addVideo",
     "gallery → presenceClock",
     "listRefresh → folders",
     "listRefresh → gallery",
@@ -55,12 +54,14 @@ test("fuzzing finds exactly the fifteen wires between the app's machines", async
     "listRefresh → sync",
     "onboarding → folders",
     "people → requests",
+    "photoAdd → addVideo",
+    "photoAdd → gallery",
     "sync → folders",
     "sync → presenceClock",
     "sync → reach",
     "sync → requests",
   ]);
-  expect(machine?.regions).toHaveLength(30);
+  expect(machine?.regions).toHaveLength(31);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
@@ -124,11 +125,22 @@ test("a saved name, an opened album, a sync status, a waiting request, an open s
     },
   } as never);
   made.people.send({ type: "OPEN" } as never);
-  made.gallery.send({
+  made.photoAdd.send({
     type: "ADD_MANY",
-    payload: { sources: [{ kind: "path", path: "/p.jpg" }], folderId: "f1" },
+    payload: { sources: [{ kind: "path", path: "/p.jpg" }], folderId: "f1", via: "library" },
   } as never);
   expect(made.addVideo.snapshot().context.photosAdding).toBe(true);
+  made.photoAdd.inject({
+    type: "PHOTO_WENT_IN",
+    payload: {
+      folderId: "f1",
+      item: { id: "p2", folderId: "f1" },
+      photo: { id: "p2", folderId: "f1" },
+      duplicate: false,
+    },
+  } as never);
+  expect(made.gallery.snapshot().context.photos.map(({ id }) => id)).toEqual(["p2", "p1"]);
+  expect(made.addVideo.snapshot().context.photosAdding).toBe(false);
   made.folders.send({ type: "REFRESH" });
   made.folders.inject({
     type: "ALBUMS_LOADED",
@@ -175,7 +187,10 @@ test("the whole-app walk names who sent each of its messages, in order", async (
     ["sync", "MEMBERS_SEEN", "requests"],
     ["gallery", "MEMBERS_CHANGED", "presenceClock"],
     ["people", "REFRESH", "requests"],
-    ["gallery", "PHOTOS_STARTED", "addVideo"],
+    ["photoAdd", "PHOTOS_STARTED", "addVideo"],
+    ["photoAdd", "PHOTO_ADDED", "gallery"],
+    ["gallery", "MEMBERS_CHANGED", "presenceClock"],
+    ["photoAdd", "PHOTOS_ENDED", "addVideo"],
     ["folders", "requestChanged", "join"],
     ["folders", "ADD_RIGHT_LOST", "addVideo"],
   ]);

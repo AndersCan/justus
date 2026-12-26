@@ -2,26 +2,37 @@ import { describe, expect, test, vi } from "vite-plus/test";
 import { galleryMachine, galleryViewModel, gallery, galleryActor } from "./gallery-machine";
 
 const hoisted = vi.hoisted(() => ({
-  gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
+  gateway: { list: vi.fn(), remove: vi.fn() },
 }));
 vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 
-const photo = (id: string, name = "beach.jpg", folderId = "f1") => ({ id, name, folderId });
-const path = (name: string) => ({ kind: "path" as const, path: `/tmp/${name}`, name });
+interface PhotoOptions {
+  name?: string;
+  folderId?: string;
+}
+
+function photo(id: string, options: PhotoOptions = {}) {
+  return {
+    id,
+    url: `blob:${id}`,
+    name: options.name ?? "beach.jpg",
+    mime: "image/jpeg",
+    size: 1,
+    addedAt: 0,
+    member: { key: "m", name: "M" },
+    folderId: options.folderId ?? "f1",
+  };
+}
 
 type Ok = Promise<[unknown, unknown]>;
 type Fakes = Partial<{
   list: () => Ok;
-  add: (...args: any[]) => Ok;
-  upload: (...args: any[]) => Ok;
   remove: (...args: any[]) => Ok;
 }>;
 
 function build(fakes: Fakes = {}) {
   const port = {
     list: vi.fn(fakes.list ?? (async () => [null, { photos: [] }])),
-    add: vi.fn(fakes.add ?? (async () => [null, photo("p1")])),
-    upload: vi.fn(fakes.upload ?? (async () => [null, { id: "u1" }])),
     remove: vi.fn(fakes.remove ?? (async () => [null, undefined])),
   };
   const actor = galleryMachine.create({ gateway: port as any });
@@ -36,43 +47,23 @@ async function ready(h: ReturnType<typeof build>) {
   await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
 }
 
-const finished = (h: ReturnType<typeof build>) =>
-  vi.waitFor(() => expect(h.ctx().batch?.running).toBe(false));
+const idsOf = (h: ReturnType<typeof build>) => h.ctx().photos.map((p: { id: string }) => p.id);
+
+/** A photo this phone added, as PHOTO_ADDED carries it. */
+const added = (id: string) => ({ item: { id, folderId: "f1" }, photo: photo(id) });
+
+/** An answer the test gives when it wants to. */
+function later() {
+  let land: (answer: [unknown, unknown]) => void = () => {};
+  const answer: Ok = new Promise((resolve) => (land = resolve));
+  return { answer, land: (value: unknown) => land([null, value]) };
+}
 
 describe("gallery factory", () => {
   test("load puts the listed photos in context", async () => {
     const h = build({ list: async () => [null, { photos: [photo("p1")] }] });
     await ready(h);
     expect(h.ctx().photos).toEqual([photo("p1")]);
-  });
-
-  test("a successful add puts the photo first", async () => {
-    const h = build({ list: async () => [null, { photos: [photo("p0")] }] });
-    await ready(h);
-    h.send("ADD_MANY", { sources: [path("beach.jpg")], folderId: "f1" });
-    await finished(h);
-    expect(h.stateOf()).toBe("showingPhotos");
-    expect(h.ctx().photos.map((p: { id: string }) => p.id)).toEqual(["p1", "p0"]);
-  });
-
-  test("photos picked while the list is reloading are added once it lands", async () => {
-    let land!: () => void;
-    const h = build();
-    await ready(h);
-    h.port.list.mockImplementationOnce(
-      () =>
-        new Promise<[unknown, unknown]>(
-          (resolve) => (land = () => resolve([null, { photos: [] }])),
-        ),
-    );
-    h.send("LOAD");
-    await vi.waitFor(() => expect(h.stateOf()).toBe("loadingPhotos"));
-    h.send("ADD_MANY", { sources: [path("beach.jpg")], folderId: "f1" });
-    expect(h.ctx().batch?.running).toBe(true);
-    land();
-    await finished(h);
-    expect(h.ctx().batch?.added).toBe(1);
-    expect(h.ctx().photos.map((p: { id: string }) => p.id)).toContain("p1");
   });
 
   test("a push during a reload loads the list once more", async () => {
@@ -95,200 +86,12 @@ describe("gallery factory", () => {
     expect(h.stateOf()).toBe("showingPhotos");
   });
 
-  test("an add failure is recorded on the batch and returns to ready", async () => {
-    const h = build({ add: async () => [new Error("upload rejected"), null] });
-    await ready(h);
-    h.send("ADD_MANY", { sources: [path("beach.jpg")], folderId: "f1" });
-    await finished(h);
-    expect(h.stateOf()).toBe("showingPhotos");
-    expect(h.ctx().batch?.failed[0]?.message).toMatch(/rejected/i);
-    expect(h.ctx().photos).toEqual([]);
-  });
-
-  test("a rejected add is a failure, not a crash", async () => {
-    const h = build({ add: () => Promise.reject(new Error("offline")) });
-    await ready(h);
-    h.send("ADD_MANY", { sources: [path("a.jpg")], folderId: "f1" });
-    await finished(h);
-    expect(h.ctx().batch?.failed[0]?.message).toBe("offline");
-  });
-
-  test("a host's shared copies travel with the add; its original is never the photo", async () => {
-    const h = build();
-    await ready(h);
-    h.send("ADD_MANY", {
-      sources: [
-        {
-          kind: "path",
-          path: "/tmp/d.jpg",
-          thumb: "/tmp/t.jpg",
-          original: "/tmp/o.heic",
-          takenAt: "2026-07-01T12:00:00",
-          name: "IMG_1.HEIC",
-        },
-      ],
-      folderId: "f1",
-    });
-    await finished(h);
-    expect(h.port.add).toHaveBeenCalledWith("/tmp/d.jpg", "IMG_1.HEIC", "f1", {
-      thumb: "/tmp/t.jpg",
-      original: "/tmp/o.heic",
-      takenAt: "2026-07-01T12:00:00",
-    });
-  });
-
-  test("a batch adds the last picked first, so the first picked is newest", async () => {
-    let n = 0;
-    const h = build({ add: async () => [null, photo(`p${++n}`, `${n}.jpg`)] });
-    await ready(h);
-    h.send("ADD_MANY", {
-      sources: [path("1.jpg"), path("2.jpg"), path("3.jpg")],
-      folderId: "f1",
-    });
-    await finished(h);
-    expect(h.port.add.mock.calls.map((c) => c[0])).toEqual([
-      "/tmp/3.jpg",
-      "/tmp/2.jpg",
-      "/tmp/1.jpg",
-    ]);
-    expect(h.port.add).toHaveBeenCalledWith("/tmp/1.jpg", "1.jpg", "f1", {});
-    expect(h.ctx().batch).toMatchObject({ total: 3, done: 3, added: 3, duplicates: 0 });
-    // 1.jpg was added last, so it got id p3 and sits first (newest).
-    expect(h.ctx().photos.map((p: { id: string }) => p.id)).toEqual(["p3", "p2", "p1"]);
-  });
-
-  test("one failure doesn't stop the batch, and Retry re-adds only the failed", async () => {
-    const h = build();
-    h.port.add
-      .mockResolvedValueOnce([null, photo("p1")])
-      .mockResolvedValueOnce([new Error("too big"), null])
-      .mockResolvedValueOnce([null, photo("p3")]);
-    await ready(h);
-    h.send("ADD_MANY", {
-      sources: [path("1.jpg"), path("2.jpg"), path("3.jpg")],
-      folderId: "f1",
-    });
-    await finished(h);
-    expect(h.ctx().batch).toMatchObject({ done: 3, added: 2 });
-    expect(h.ctx().batch?.failed.map((f: { source: unknown }) => f.source)).toEqual([
-      path("2.jpg"),
-    ]);
-
-    h.port.add.mockResolvedValueOnce([null, photo("p2")]);
-    h.send("RETRY_FAILED");
-    await vi.waitFor(() => expect(h.ctx().batch).toMatchObject({ running: false, added: 1 }));
-    expect(h.port.add).toHaveBeenLastCalledWith("/tmp/2.jpg", "2.jpg", "f1", {});
-    expect(h.ctx().batch?.failed).toEqual([]);
-  });
-
-  test("failures stay in picked order, and Retry adds them last picked first", async () => {
-    const h = build();
-    // Added in order 4, 3, 2, 1: 4.jpg succeeds, the other three fail.
-    h.port.add
-      .mockResolvedValueOnce([null, photo("p4")])
-      .mockResolvedValueOnce([new Error("x"), null])
-      .mockResolvedValueOnce([new Error("x"), null])
-      .mockResolvedValueOnce([new Error("x"), null]);
-    await ready(h);
-    h.send("ADD_MANY", {
-      sources: [path("1.jpg"), path("2.jpg"), path("3.jpg"), path("4.jpg")],
-      folderId: "f1",
-    });
-    await finished(h);
-    expect(h.ctx().batch?.failed.map((f: { source: unknown }) => f.source)).toEqual([
-      path("1.jpg"),
-      path("2.jpg"),
-      path("3.jpg"),
-    ]);
-    h.port.add.mockClear();
-    h.port.add.mockResolvedValue([null, photo("pr")]);
-    h.send("RETRY_FAILED");
-    await vi.waitFor(() => expect(h.ctx().batch).toMatchObject({ running: false }));
-    expect(h.port.add.mock.calls.map((c) => c[0])).toEqual([
-      "/tmp/3.jpg",
-      "/tmp/2.jpg",
-      "/tmp/1.jpg",
-    ]);
-  });
-
-  test("retrying with nothing failed does nothing", async () => {
-    const h = build();
-    await ready(h);
-    h.send("RETRY_FAILED");
-    expect(h.stateOf()).toBe("showingPhotos");
-    expect(h.ctx().batch).toBeNull();
-  });
-
-  test("dismiss closes a finished summary and keeps the photos", async () => {
-    const h = build();
-    await ready(h);
-    h.send("ADD_MANY", { sources: [path("a.jpg")], folderId: "f1" });
-    await finished(h);
-    h.send("DISMISS_BATCH");
-    expect(h.ctx().batch).toBeNull();
-    expect(h.ctx().photos).toHaveLength(1);
-  });
-
-  test("dismiss does not close a batch that is still running", async () => {
-    const h = build({ add: () => new Promise(() => {}) });
-    await ready(h);
-    h.send("ADD_MANY", { sources: [path("a.jpg")], folderId: "f1" });
-    h.send("DISMISS_BATCH");
-    expect(h.ctx().batch?.running).toBe(true);
-  });
-
-  test("a photo the album already holds counts as a duplicate", async () => {
-    const h = build({
-      list: async () => [null, { photos: [photo("p1")] }],
-      add: async () => [null, photo("p1")],
-    });
-    await ready(h);
-    h.send("ADD_MANY", { sources: [path("again.jpg")], folderId: "f1" });
-    await finished(h);
-    expect(h.ctx().batch).toMatchObject({ added: 0, duplicates: 1 });
-    expect(h.ctx().photos).toHaveLength(1);
-  });
-
-  test("a push during a batch reloads once the batch ends", async () => {
-    let release!: () => void;
-    const h = build({
-      add: () => new Promise((resolve) => (release = () => resolve([null, photo("p1")]))),
-    });
-    await ready(h);
-    h.send("ADD_MANY", { sources: [path("a.jpg")], folderId: "f1" });
-    h.send("LOAD");
-    h.port.list.mockClear().mockResolvedValue([null, { photos: [photo("p1"), photo("p2")] }]);
-    release();
-    await vi.waitFor(() => expect(h.ctx().photos).toHaveLength(2));
-    expect(h.port.list).toHaveBeenCalledTimes(1);
-    expect(h.stateOf()).toBe("showingPhotos");
-  });
-
-  test("browser uploads reload the gallery once the batch ends", async () => {
-    const h = build();
-    await ready(h);
-    h.port.list.mockClear().mockResolvedValue([null, { photos: [photo("u1")] }]);
-    const file = new File(["x"], "pick.png", { type: "image/png" });
-    h.send("ADD_MANY", { sources: [{ kind: "file", file }], folderId: "f1" });
-    await vi.waitFor(() => expect(h.ctx().photos.map((p: { id: string }) => p.id)).toEqual(["u1"]));
-    expect(h.port.upload).toHaveBeenCalledWith(file, "f1");
-    expect(h.port.list).toHaveBeenCalledTimes(1);
-    expect(h.ctx().batch).toMatchObject({ running: false, added: 1 });
-  });
-
-  test("the add summary survives a reload", async () => {
-    const h = build();
-    await ready(h);
-    h.send("ADD_MANY", { sources: [path("a.jpg")], folderId: "f1" });
-    await finished(h);
-    h.send("LOAD");
-    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
-    expect(h.ctx().batch).toMatchObject({ running: false, added: 1 });
-  });
-
   test("remove drops the photo from its own album only", async () => {
     const h = build({
-      list: async () => [null, { photos: [photo("p1"), photo("p1", "x.jpg", "f2")] }],
+      list: async () => [
+        null,
+        { photos: [photo("p1"), photo("p1", { name: "x.jpg", folderId: "f2" })] },
+      ],
     });
     await ready(h);
     h.send("REMOVE", { id: "p1", folderId: "f1" });
@@ -375,34 +178,11 @@ describe("gallery factory", () => {
 
     test.each([
       ["LOAD", undefined, "loadingPhotos"],
-      ["ADD_MANY", { sources: [path("a.jpg")], folderId: "f1" }, "addingPhotos"],
       ["REMOVE", { id: "p1", folderId: "f1" }, "removingPhoto"],
     ] as const)("%s enters the same state as from ready", async (type, payload, next) => {
       const h = await failed();
       h.send(type, payload);
       expect(h.stateOf()).toBe(next);
-    });
-
-    test("RETRY_FAILED re-adds the photos that failed", async () => {
-      const h = build({
-        list: async () => [null, { photos: [photo("p1")] }],
-        add: async () => [new Error("disk full"), null],
-        remove: async () => [new Error("not allowed"), null],
-      });
-      await ready(h);
-      h.send("ADD_MANY", { sources: [path("a.jpg")], folderId: "f1" });
-      await finished(h);
-      h.send("REMOVE", { id: "p1", folderId: "f1" });
-      await vi.waitFor(() => expect(h.stateOf()).toBe("couldNotRemovePhoto"));
-      h.send("RETRY_FAILED");
-      expect(h.stateOf()).toBe("addingPhotos");
-    });
-
-    test("DISMISS_BATCH closes the add summary and stays", async () => {
-      const h = await failed();
-      h.send("DISMISS_BATCH");
-      expect(h.stateOf()).toBe("couldNotRemovePhoto");
-      expect(h.ctx().batch).toBeNull();
     });
   });
 
@@ -432,6 +212,135 @@ describe("gallery factory", () => {
   });
 });
 
+describe("a photo added (PHOTO_ADDED)", () => {
+  const listed = async () => [null, { photos: [photo("p1"), photo("p2")] }] as [unknown, unknown];
+
+  test("while photos show, it is on top once", async () => {
+    const h = build({ list: listed });
+    await ready(h);
+    h.send("PHOTO_ADDED", added("p9"));
+    h.send("PHOTO_ADDED", added("p9"));
+    expect(h.stateOf()).toBe("showingPhotos");
+    expect(idsOf(h)).toEqual(["p9", "p1", "p2"]);
+  });
+
+  test("during a list read, it is on top once", async () => {
+    const list = later();
+    const h = build({ list: listed });
+    await ready(h);
+    h.port.list.mockReturnValueOnce(list.answer);
+    h.send("LOAD");
+    await vi.waitFor(() => expect(h.stateOf()).toBe("loadingPhotos"));
+    h.send("PHOTO_ADDED", added("p9"));
+    h.send("PHOTO_ADDED", added("p9"));
+    expect(idsOf(h)).toEqual(["p9", "p1", "p2"]);
+    list.land({ photos: [photo("p9"), photo("p1"), photo("p2")] });
+    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    expect(idsOf(h)).toEqual(["p9", "p1", "p2"]);
+  });
+
+  test("during a delete, it is on top once", async () => {
+    let finish: (value: [unknown, unknown]) => void = () => {};
+    const h = build({
+      list: listed,
+      remove: () => new Promise((resolve) => (finish = resolve)),
+    });
+    await ready(h);
+    h.send("REMOVE", { id: "p1", folderId: "f1" });
+    await vi.waitFor(() => expect(h.stateOf()).toBe("removingPhoto"));
+    h.send("PHOTO_ADDED", added("p9"));
+    h.send("PHOTO_ADDED", added("p9"));
+    expect(idsOf(h)).toEqual(["p9", "p1", "p2"]);
+    finish([null, undefined]);
+    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    expect(idsOf(h)).toEqual(["p9", "p2"]);
+  });
+
+  test("after a failed load, it is on top once", async () => {
+    const h = build({ list: async () => [new Error("no data"), null] });
+    h.send("LOAD");
+    await vi.waitFor(() => expect(h.stateOf()).toBe("couldNotLoadPhotos"));
+    h.send("PHOTO_ADDED", added("p9"));
+    h.send("PHOTO_ADDED", added("p9"));
+    expect(h.stateOf()).toBe("couldNotLoadPhotos");
+    expect(idsOf(h)).toEqual(["p9"]);
+  });
+
+  test("during a list read the list lacks, it stays on screen at every snapshot", async () => {
+    const list = later();
+    const h = build({ list: listed });
+    await ready(h);
+    h.port.list
+      .mockReturnValueOnce(list.answer)
+      .mockResolvedValue([null, { photos: [photo("p9"), photo("p1"), photo("p2")] }]);
+    h.send("LOAD");
+    await vi.waitFor(() => expect(h.stateOf()).toBe("loadingPhotos"));
+    const before = h.port.list.mock.calls.length;
+    const seen: string[][] = [];
+    h.actor.on("change", { fn: () => void seen.push(idsOf(h)) });
+    h.send("PHOTO_ADDED", added("p9"));
+    list.land({ photos: [photo("p1"), photo("p2")] });
+    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    expect(seen.length).toBeGreaterThan(0);
+    // From the moment it shows it is never gone again.
+    const sinceShown = seen.slice(seen.findIndex((ids) => ids.includes("p9")));
+    for (const ids of sinceShown) expect(ids).toContain("p9");
+    expect(h.port.list).toHaveBeenCalledTimes(before + 1);
+    expect(idsOf(h)).toEqual(["p9", "p1", "p2"]);
+  });
+
+  test("during a list read that already holds it, it is shown once and the list is not read again", async () => {
+    const list = later();
+    const h = build({ list: listed });
+    await ready(h);
+    h.port.list.mockReturnValueOnce(list.answer);
+    h.send("LOAD");
+    await vi.waitFor(() => expect(h.stateOf()).toBe("loadingPhotos"));
+    const before = h.port.list.mock.calls.length;
+    h.send("PHOTO_ADDED", added("p9"));
+    list.land({ photos: [photo("p9"), photo("p1"), photo("p2")] });
+    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    expect(idsOf(h)).toEqual(["p9", "p1", "p2"]);
+    expect(h.port.list).toHaveBeenCalledTimes(before);
+  });
+
+  test("two photos added during a list read keep newest first", async () => {
+    const list = later();
+    const h = build({ list: listed });
+    await ready(h);
+    h.port.list
+      .mockReturnValueOnce(list.answer)
+      .mockResolvedValue([null, { photos: [photo("p9"), photo("p8"), photo("p1"), photo("p2")] }]);
+    h.send("LOAD");
+    await vi.waitFor(() => expect(h.stateOf()).toBe("loadingPhotos"));
+    h.send("PHOTO_ADDED", added("p8"));
+    h.send("PHOTO_ADDED", added("p9"));
+    list.land({ photos: [photo("p1"), photo("p2")] });
+    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    expect(idsOf(h)).toEqual(["p9", "p8", "p1", "p2"]);
+  });
+
+  test("for the photo whose delete is being sent, it does not cancel that delete", async () => {
+    let finish: (value: [unknown, unknown]) => void = () => {};
+    const h = build({
+      list: listed,
+      remove: () => new Promise((resolve) => (finish = resolve)),
+    });
+    await ready(h);
+    h.send("HOLD_REMOVE", { id: "p1", folderId: "f1" });
+    h.send("REMOVE", { id: "p1", folderId: "f1" });
+    await vi.waitFor(() => expect(h.stateOf()).toBe("removingPhoto"));
+    h.send("PHOTO_ADDED", added("p1"));
+    expect(h.ctx().pendingRemove).toEqual({ id: "p1", folderId: "f1" });
+    expect(h.ctx().heldRemoves).toEqual([{ id: "p1", folderId: "f1" }]);
+    finish([null, undefined]);
+    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    expect(h.port.remove).toHaveBeenCalledTimes(1);
+    expect(h.port.remove).toHaveBeenCalledWith("p1", "f1");
+    expect(idsOf(h)).toEqual(["p2"]);
+  });
+});
+
 describe("a delete confirmed while the list is loading", () => {
   test("runs once the list lands and drops the photo", async () => {
     let land!: () => void;
@@ -451,7 +360,7 @@ describe("a delete confirmed while the list is loading", () => {
     land();
     await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
     expect(h.port.remove).toHaveBeenCalledWith("p1", "f1");
-    expect(h.ctx().photos.map((p: { id: string }) => p.id)).toEqual(["p2"]);
+    expect(idsOf(h)).toEqual(["p2"]);
   });
 
   test("a list that fails says the delete did not happen", async () => {
@@ -469,7 +378,7 @@ describe("a delete confirmed while the list is loading", () => {
     h.send("REMOVE", { id: "p1", folderId: "f1" });
     await vi.waitFor(() => expect(h.stateOf()).toBe("couldNotRemovePhoto"));
     expect(h.port.remove).not.toHaveBeenCalled();
-    expect(h.ctx().photos.map((p: { id: string }) => p.id)).toEqual(["p1"]);
+    expect(idsOf(h)).toEqual(["p1"]);
   });
 });
 
@@ -494,7 +403,7 @@ describe("a delete waiting on a load, with other work", () => {
     h.send("REMOVE", { id: "p1", folderId: "f1" });
     g.lands.shift()!();
     await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
-    expect(h.ctx().photos.map((p: { id: string }) => p.id)).toEqual(["p2"]);
+    expect(idsOf(h)).toEqual(["p2"]);
   });
 
   test("a sync during the load still reloads after the delete", async () => {
@@ -509,31 +418,20 @@ describe("a delete waiting on a load, with other work", () => {
     await vi.waitFor(() => expect(h.stateOf()).toBe("loadingPhotos"));
   });
 
-  test("a delete queued next to an add runs after the add", async () => {
-    const g = gated(() => [[photo("p1")]]);
-    const h = build({ list: g.list, add: async () => [null, photo("p9")] });
-    await ready(h);
-    h.send("LOAD");
-    h.send("ADD_MANY", { sources: [path("a.jpg")], folderId: "f1" });
-    h.send("REMOVE", { id: "p1", folderId: "f1" });
-    g.lands.shift()!();
-    await vi.waitFor(() => expect(h.port.remove).toHaveBeenCalledWith("p1", "f1"));
-    expect(h.port.add).toHaveBeenCalled();
-  });
-
-  test("a delete queued next to an upload reloads after it", async () => {
-    const g = gated(() => [[photo("p1")]]);
+  test("many LOADs during one read lead to one more read", async () => {
+    const g = gated(() => [[photo("p1"), photo("p2")]]);
     const h = build({ list: g.list });
     await ready(h);
     h.send("LOAD");
-    h.send("ADD_MANY", {
-      sources: [{ kind: "file", file: new Blob(["x"]), name: "a.jpg" }],
-      folderId: "f1",
-    });
-    h.send("REMOVE", { id: "p1", folderId: "f1" });
+    const before = h.port.list.mock.calls.length;
+    h.send("LOAD");
+    h.send("LOAD");
+    h.send("LOAD");
     g.lands.shift()!();
-    await vi.waitFor(() => expect(h.port.remove).toHaveBeenCalledWith("p1", "f1"));
     await vi.waitFor(() => expect(h.stateOf()).toBe("loadingPhotos"));
+    g.lands.shift()?.();
+    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    expect(h.port.list).toHaveBeenCalledTimes(before + 1);
   });
 
   test("a second delete during the load does not replace the first", async () => {
@@ -549,25 +447,12 @@ describe("a delete waiting on a load, with other work", () => {
   });
 });
 
-describe("gallery idle reset", () => {
-  test("a batch finishing keeps the error from a failed load", async () => {
-    const h = build();
-    h.port.list.mockResolvedValueOnce([new Error("no data"), null]);
-    h.send("LOAD");
-    h.send("ADD_MANY", { sources: [path("beach.jpg")], folderId: "f1" });
-    await finished(h);
-    await vi.waitFor(() => expect(h.stateOf()).not.toBe("addingPhotos"));
-    expect(h.ctx().error).toMatch(/no data/);
-  });
-});
-
 const single = () => galleryActor.snapshot().context;
 
 describe("gallery singleton", () => {
-  test("holds photos, add summary and error in its context", async () => {
+  test("holds photos and error in its context", async () => {
     expect(gallery.state()).toBe("photosNotLoaded");
     expect(single().photos).toEqual([]);
-    expect(single().batch).toBeNull();
     expect(single().error).toBeNull();
 
     hoisted.gateway.list.mockResolvedValueOnce([null, { photos: [photo("p0")] }]);
@@ -575,14 +460,8 @@ describe("gallery singleton", () => {
     await vi.waitFor(() => expect(gallery.state()).toBe("showingPhotos"));
     expect(single().photos).toEqual([photo("p0")]);
 
-    hoisted.gateway.add.mockResolvedValueOnce([null, photo("p1")]);
-    gallery.add("/tmp/a.jpg", "a.jpg", "f1");
-    await vi.waitFor(() => expect(single().batch?.running).toBe(false));
-    expect(single().batch?.added).toBe(1);
+    gallery.photoAdded({ id: "p1", folderId: "f1" }, photo("p1"));
     expect(single().photos.map((p) => p.id)).toEqual(["p1", "p0"]);
-
-    gallery.dismissBatch();
-    expect(single().batch).toBeNull();
 
     hoisted.gateway.list.mockResolvedValueOnce([new Error("no data"), null]);
     gallery.load();
@@ -660,12 +539,15 @@ describe("gallery canAdd", () => {
     expect(canAddOf(harness)).toBe(true);
   });
 
-  test("canAdd is false while a photo is being added", async () => {
-    const harness = build({ add: () => new Promise(() => {}) });
+  test("canAdd is true while a delete runs", async () => {
+    const harness = build({
+      list: async () => [null, { photos: [photo("p1")] }],
+      remove: () => new Promise(() => {}),
+    });
     await ready(harness);
-    harness.send("ADD_MANY", { sources: [path("beach.jpg")], folderId: "f1" });
-    await vi.waitFor(() => expect(harness.stateOf()).toBe("addingPhotos"));
-    expect(canAddOf(harness)).toBe(false);
+    harness.send("REMOVE", { id: "p1", folderId: "f1" });
+    await vi.waitFor(() => expect(harness.stateOf()).toBe("removingPhoto"));
+    expect(canAddOf(harness)).toBe(true);
   });
 
   test("canAdd is false after a failed load", async () => {

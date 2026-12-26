@@ -8,9 +8,13 @@ interface AddRow {
   title?: string;
   /** What is happening to it, or how it ended. */
   text: string;
+  /** A screen reader says the text when it appears. */
+  isTextStatus?: boolean;
   picture: unknown;
   /** Unset while it waits, and once it has ended. */
   progress?: { value: number; max: number };
+  /** Names the bar for a screen reader, when the title would not read well. */
+  barName?: string;
   /** Not everything went in. */
   hasFailed: boolean;
   /** A screen reader says it at once. Videos are announced elsewhere. */
@@ -44,12 +48,12 @@ export function addRow(row: AddRow) {
           title === undefined
             ? html`<p id=${titleId(id)} class="text-sm text-fg [overflow-wrap:anywhere]">${row.text}</p>`
             : html`<p id=${titleId(id)} class="truncate text-sm font-medium text-fg">${title}</p>
-                <p class="text-sm text-muted [overflow-wrap:anywhere]">${row.text}</p>`
+                <p class="text-sm text-muted [overflow-wrap:anywhere]" role=${row.isTextStatus ? "status" : nothing}>${row.text}</p>`
         }
       </div>
       ${row.action ?? nothing}${hasFailed ? nothing : dismissButton(row)}
     </div>
-    ${progress ? progressBar(title ?? row.text, progress) : nothing}${row.more ?? nothing}${hasFailed ? failedButtons(row) : nothing}
+    ${progress ? progressBar(row.barName ?? copy("video_add.adding_name", { name: title ?? row.text }), progress) : nothing}${row.more ?? nothing}${hasFailed ? failedButtons(row) : nothing}
   </div></li>`;
 }
 
@@ -84,18 +88,18 @@ function failedButtons(row: AddRow) {
   return html`<div class="mt-2 flex justify-end gap-2">${dismissButton(row)}${retryButton}</div>`;
 }
 
-function progressBar(title: string, progress: { value: number; max: number }) {
+function progressBar(name: string, progress: { value: number; max: number }) {
   const { value, max } = progress;
   return html`<div
     class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
     role="progressbar"
-    aria-label=${copy("video_add.adding_name", { name: title })}
+    aria-label=${name}
     aria-valuemin="0"
     aria-valuemax=${max}
     aria-valuenow=${value}
   >
     <div
-      class="h-full rounded-full bg-accent transition-all duration-300"
+      class="h-full rounded-full bg-accent transition-[width] duration-150 ease-linear motion-reduce:transition-none"
       style="width: ${Math.round((value / max) * 100)}%"
     ></div>
   </div>`;

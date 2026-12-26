@@ -62,6 +62,7 @@ import { holdAnchor, photoAnchor } from "./photo-anchor";
 import { errorBanner } from "./error-banner";
 import { startAlbum } from "./start-album";
 import { addProgress, isAddingVideos, withReading } from "./add-progress";
+import { albumName } from "./album-name";
 import { batchSummary, imageFiles, planAdd } from "../utils/add-photos";
 import { toast } from "./toast";
 import {
@@ -70,7 +71,6 @@ import {
   refuseOtherFiles,
   addFiles,
   inNativeShell,
-  pickedVia,
   pickerInput,
   startAdd,
   addLabel,
@@ -101,6 +101,7 @@ import "./joined-read";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
+import { batchEnded, photoAdd, photoAddActor } from "../machines/photo-add-machine";
 
 import { copy, t } from "../copy/copy";
 /**
@@ -114,10 +115,6 @@ import { copy, t } from "../copy/copy";
  * stages the files where the worklet can import them. In a browser the
  * chosen files are posted to the worklet's `POST /photos` route.
  */
-const foldersNow = () => foldersActor.snapshot().context.folders;
-
-const albumName = (folderId?: string) =>
-  foldersNow().find((f) => f.id === folderId)?.name ?? copy("gallery.the_album");
 
 /** "New album" from Photos: name it in a sheet, then open it, ready for photos. */
 async function newAlbum() {
@@ -214,49 +211,64 @@ if (typeof document !== "undefined" && !inNativeShell()) {
 const DUPLICATES_TOAST_MS = 10_000;
 /** A batch this small that ends on its own album page needs no toast (#661). */
 const QUIET_BATCH_BELOW = 5;
+/** Closes the line an album's last add ended with. */
+const closeAddedToast = new Map<string, () => void>();
 
 // When a batch ends, say what happened wherever she is (a batch with
 // duplicates stays up longer); one with failures keeps its card in the add
 // row (with Retry) until dismissed.
-let wasRunning = false;
-galleryActor.on("change", {
-  fn: (snapshot) => {
-    const batch = snapshot.context.batch;
-    const finished = wasRunning && batch !== null && !batch.running;
-    wasRunning = batch?.running ?? false;
-    if (!finished) return;
-    if (pickedVia() === "shared") sharedPhotos.addEnded(batch.failed.length);
-    const failed = batch.failed.length > 0;
-    const camera = pickedVia() === "camera";
-    const scope = routeScope();
-    const onAlbum = scope?.kind === "album" && scope.id === batch.folderId;
-    const folderId = batch.folderId as string;
-    const album = albumName(batch.folderId);
-    if (failed && onAlbum) return;
-    const takeAnother =
-      camera && !failed && scope
-        ? { label: copy("gallery.take_another"), run: () => void startAdd(folderId, "camera") }
-        : undefined;
-    const action =
-      takeAnother ??
-      (onAlbum
-        ? { label: copy("gallery.dismiss"), run: () => {} }
-        : {
-            label: copy("add_photos.open_album", { album }),
-            run: () => open(`/albums/${folderId}`),
-          });
-    // The photos keep their row while videos of the same pick still go in, so the row says it.
-    const staysInRow = !failed && isAddingVideos(folderId);
-    if (staysInRow && onAlbum && !camera) return;
-    const quiet = onAlbum && !camera && batch.duplicates === 0 && batch.total < QUIET_BATCH_BELOW;
-    if (!quiet) {
-      toast(batchSummary(batch, album), {
+onOutput(photoAddActor, (e) => {
+  if (!batchEnded.is(e)) return;
+  const batch = e.payload.batch;
+  if (batch.vias.includes("shared")) sharedPhotos.addEnded(batch.failed.length);
+  const failed = batch.failed.length > 0;
+  const camera = batch.vias.every((via) => via === "camera");
+  const scope = routeScope();
+  const onAlbum = scope?.kind === "album" && scope.id === batch.folderId;
+  const folderId = batch.folderId as string;
+  const album = albumName(batch.folderId);
+  // A stopped batch that added, duplicated or failed nothing has nothing to say.
+  const nothingHappened = batch.stopped && batch.added === 0 && batch.duplicates === 0 && !failed;
+  if (nothingHappened) {
+    photoAdd.dismiss(folderId);
+    return;
+  }
+  if (failed && onAlbum) return;
+  const takeAnother =
+    camera && !failed && scope
+      ? { label: copy("gallery.take_another"), run: () => void startAdd(folderId, "camera") }
+      : undefined;
+  const action =
+    takeAnother ??
+    (onAlbum
+      ? { label: copy("gallery.dismiss"), run: () => {} }
+      : {
+          label: copy("add_photos.open_album", { album }),
+          run: () => open(`/albums/${folderId}`),
+        });
+  // The photos keep their row while videos of the same pick still go in, so the row says it.
+  const staysInRow = !failed && isAddingVideos(folderId);
+  if (staysInRow && onAlbum && !camera) return;
+  // A stopped batch always says how many went in.
+  const quiet =
+    !batch.stopped &&
+    onAlbum &&
+    !camera &&
+    batch.duplicates === 0 &&
+    batch.total < QUIET_BATCH_BELOW;
+  if (!quiet) {
+    const summary = batchSummary(batch, album);
+    // One pick after another: the newest line is enough.
+    closeAddedToast.get(folderId)?.();
+    closeAddedToast.set(
+      folderId,
+      toast(batch.stopped ? copy("add_photos.stopped", { summary }) : summary, {
         action,
         ...(batch.duplicates > 0 ? { duration: DUPLICATES_TOAST_MS } : {}),
-      });
-    }
-    if (!failed && !staysInRow) gallery.dismissBatch();
-  },
+      }),
+    );
+  }
+  if (!failed && !staysInRow) photoAdd.dismiss(folderId);
 });
 
 /** What the Photos page knows of the album list. */
@@ -291,7 +303,6 @@ function photosPageOf(
     ...galleryViewModel(g, status),
     ...albums,
     status,
-    batch: g.context.batch,
     requests,
     ...prefs,
   };
@@ -632,12 +643,11 @@ export function emptyState(title: string, options: EmptyStateOptions) {
 
 /** The only way in, for photos and videos alike. */
 function addButton(page: PhotosPage, press: () => void) {
-  const isBusy = page.busy || !page.canAdd || (page.batch?.running ?? false);
   return withReading(
     (reading) => html`<wa-button
       variant="brand"
       class="min-w-0 max-w-full"
-      ?disabled=${isBusy || reading.length > 0}
+      ?disabled=${!page.canAdd || reading.length > 0}
       data-add-photos
       @click=${press}
     >
@@ -649,12 +659,11 @@ function addButton(page: PhotosPage, press: () => void) {
 /** Native shell only: snap a photo straight into the album. */
 function cameraButton(page: PhotosPage, album: FolderSummary) {
   if (!inNativeShell()) return null;
-  const isBusy = page.busy || !page.canAdd || (page.batch?.running ?? false);
   return html`<button
     class="ui-btn-ghost inline-flex shrink-0 items-center"
     aria-label=${copy("gallery.take_a_photo_for", { name: album.name })}
     title=${copy("gallery.take_a_photo_for", { name: album.name })}
-    ?disabled=${isBusy}
+    ?disabled=${!page.canAdd}
     @click=${() => void startAdd(album.id, "camera")}
   >
     <svg
@@ -757,7 +766,7 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
   if (plan.kind === "viewer") {
     // A video still going in when the right to add was lost says here how it ended.
     const ask = askToAdd(page, album) ?? html`<p class="text-sm text-muted">${viewerLine()}</p>`;
-    return html`${ask} ${addProgress({ batch: page.batch, albums: [album] })}`;
+    return html`${ask} ${addProgress({ albums: [album] })}`;
   }
   if (plan.kind === "pending") {
     return html`<p class="text-sm text-muted">
@@ -769,7 +778,7 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
       })}
     </p>`;
   }
-  return addProgress({ batch: page.batch, albums: [album] });
+  return addProgress({ albums: [album] });
 }
 
 /** Shown over the page while photos are dragged onto it. */

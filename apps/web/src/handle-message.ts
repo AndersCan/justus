@@ -3,6 +3,7 @@ import { photoSpecs, type LinkOffWhy } from "@justus/core";
 import { guardPush, guardSpeed } from "./contract-guard";
 import { flags } from "./machines/flags-machine";
 import { folders } from "./machines/folders-machine";
+import { photoList } from "./machines/paced-reload";
 import { gallery } from "./machines/gallery-machine";
 import { requests } from "./machines/requests-machine";
 import { friendOffer } from "./machines/sharing/friend-offer";
@@ -111,7 +112,7 @@ export function handleMessage(msg: WireMessage) {
       flags.refresh();
     }
     if (changeCause(h) === "holders") {
-      gallery.load();
+      photoList.changed();
       sync.refresh();
       return;
     }
@@ -129,7 +130,7 @@ export function handleMessage(msg: WireMessage) {
       return;
     }
     gallery.synced(Date.now());
-    gallery.load();
+    photoList.changed();
     sync.refresh();
     folders.refresh();
     requests.refresh();
