@@ -172,6 +172,8 @@ export const photoSpecs = {
       linkEnd?: number;
       /** The peer protocol of the phone that made the link, when the link names one. */
       linkProtocol?: number;
+      /** The album's name as the link gave it. Kept on this phone only. */
+      linkAlbum?: string;
     },
     result: {} as { ask: AskSummary },
   },
@@ -496,7 +498,7 @@ export const photoEvents = {
     ask(
       code: string,
       owner: string,
-      link: { linkEnd?: number; linkProtocol?: number } = {},
+      link: { linkEnd?: number; linkProtocol?: number; linkAlbum?: string } = {},
     ): InvokeEnvelope<
       "photos.ask",
       { code: string; owner: string; linkEnd?: number; linkProtocol?: number },

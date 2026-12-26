@@ -1202,3 +1202,12 @@ describe("keyring fields", () => {
     expect(parseFolderKeyId(text)).toBeUndefined();
   });
 });
+
+describe("sealedAskBytes", () => {
+  test("never carries the album name from the link", () => {
+    const ask = { key: "1".repeat(64), identity: "2".repeat(64), invite: "3".repeat(64) };
+    const withName = { ...ask, linkAlbum: "Holiday" };
+    expect(parseSealedAsk(sealedAskBytes(withName))).toEqual({ v: 1, ...ask });
+    expect(new TextDecoder().decode(sealedAskBytes(withName))).not.toContain("Holiday");
+  });
+});
