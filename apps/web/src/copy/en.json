@@ -4213,15 +4213,22 @@
     "who": "Everyone in the album",
     "screen": ""
   },
+  "lightbox.small_copy_failed": {
+    "text": "Small copy. Couldn't get the full photo.",
+    "status": "approved",
+    "where": "Photo detail › open photo › label over the picture, when a connected phone could not give the full copy",
+    "who": "Everyone in the album",
+    "screen": ""
+  },
   "lightbox.small_copy_waiting": {
-    "text": "Small copy. The full photo comes when a phone that has it is connected.",
+    "text": "Small copy. No phone with the full photo is connected.",
     "status": "approved",
     "where": "Photo detail › open photo › label over the picture, when nobody connected has the full copy",
     "who": "Everyone in the album",
     "screen": ""
   },
   "lightbox.small_copy_waiting_name": {
-    "text": "Small copy. The full photo comes when {name}'s phone is connected.",
+    "text": "Small copy. {name}'s phone isn't connected.",
     "status": "approved",
     "where": "Photo detail › open photo › label over the picture, when one other person has the full copy",
     "who": "Everyone in the album",

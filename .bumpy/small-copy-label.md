@@ -2,4 +2,4 @@
 "@justus/web": patch
 ---
 
-[user]: When an open photo is only its small copy here, the photo now says so after half a second, and says whose phone it waits for.
+[user]: A photo that is only a small copy on your phone now says so when you open it, and whether the full photo is on its way.

@@ -91,8 +91,7 @@ interface FullCalls {
 
 function fullView(state: FullPhotoState, calls: FullCalls): FullPhotoView {
   return {
-    state,
-    id: "/open",
+    withState: (draw) => draw(state),
     drawn: (id: string) => {
       calls.drawn.push(id);
     },
@@ -154,14 +153,25 @@ describe("the small-copy label on the open photo", () => {
     expect(labelOf(host, "0")?.textContent?.trim()).toBe("Small copy. Getting the full photo…");
   });
 
-  test("says the full photo comes when a phone is connected, when nobody connected has it", () => {
+  test("says no phone with the full photo is connected, when no one person is known", () => {
     const calls: FullCalls = { drawn: [], failed: [] };
     const host = showFull(photo("open", { holders: heldBy({ connected: false, name: "" }) }), {
       sequence: [],
       fullPhoto: fullView("showingSmallCopy", calls),
     });
     expect(labelOf(host, "0")?.textContent?.trim()).toBe(
-      "Small copy. The full photo comes when a phone that has it is connected.",
+      "Small copy. No phone with the full photo is connected.",
+    );
+  });
+
+  test("says it couldn't get the full photo when a connected phone was asked and the request failed", () => {
+    const calls: FullCalls = { drawn: [], failed: [] };
+    const host = showFull(photo("open", { holders: heldBy({ connected: true, name: "Ben" }) }), {
+      sequence: [],
+      fullPhoto: fullView("requestFailed", calls),
+    });
+    expect(labelOf(host, "0")?.textContent?.trim()).toBe(
+      "Small copy. Couldn't get the full photo.",
     );
   });
 
@@ -172,7 +182,7 @@ describe("the small-copy label on the open photo", () => {
       fullPhoto: fullView("requestFailed", calls),
     });
     expect(labelOf(host, "0")?.textContent?.trim()).toBe(
-      "Small copy. The full photo comes when Ben's phone is connected.",
+      "Small copy. Ben's phone isn't connected.",
     );
   });
 

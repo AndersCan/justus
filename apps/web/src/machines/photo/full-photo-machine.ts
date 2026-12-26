@@ -39,8 +39,19 @@ const startingContext: FullPhotoContext = { id: undefined, retries: 0 };
 const allStates = [nothingOpen, full, gettingFull, showingSmallCopy, requestFailed];
 
 /** Where the open photo's full copy stands; the machine is named by its states. */
-export type FullPhotoState = "nothingOpen" | "full" | "gettingFull" | "showingSmallCopy" | "requestFailed";
-const stateNames: readonly string[] = ["nothingOpen", "full", "gettingFull", "showingSmallCopy", "requestFailed"];
+export type FullPhotoState =
+  | "nothingOpen"
+  | "full"
+  | "gettingFull"
+  | "showingSmallCopy"
+  | "requestFailed";
+const stateNames: readonly string[] = [
+  "nothingOpen",
+  "full",
+  "gettingFull",
+  "showingSmallCopy",
+  "requestFailed",
+];
 
 /** Whether a state name read from this machine is one of its states. */
 export function isFullPhotoState(value: unknown): value is FullPhotoState {

@@ -1,7 +1,7 @@
+import { watch } from "@mantaq/lit";
 import type { Photo } from "@justus/core";
 import { photoKey } from "../machines/gallery-machine";
 import {
-  type FullPhotoContext,
   type FullPhotoState,
   fullPhotoEvents,
   fullPhotoMachine,
@@ -59,7 +59,9 @@ export function createTellFullPhoto(actor: ReturnType<typeof createFullPhotoActo
     const connected = open !== undefined && isHolderConnected(open);
     if (changed) {
       if (open !== undefined) {
-        actor.send(fullPhotoEvents.photoOpened.create({ id: photoKey(open), isHere: isHeldHere(open) }));
+        actor.send(
+          fullPhotoEvents.photoOpened.create({ id: photoKey(open), isHere: isHeldHere(open) }),
+        );
       } else {
         actor.send(fullPhotoEvents.closed.create());
       }
@@ -72,25 +74,13 @@ export function createTellFullPhoto(actor: ReturnType<typeof createFullPhotoActo
 
 export const tellFullPhoto = createTellFullPhoto(fullPhotoActor);
 
-/** The actor the lightbox watches. */
-export { fullPhotoActor };
-
-/** The part of a machine snapshot the viewer reads. */
-export interface FullPhotoSnapshot {
-  path: readonly string[];
-  context: FullPhotoContext;
-}
-
 function fullPhotoStateOf(name: string | undefined): FullPhotoState {
   return isFullPhotoState(name) ? name : "nothingOpen";
 }
 
-/** The view of the open photo's full copy for one snapshot, with the callbacks that report back to the machine. */
-export function fullPhotoViewOf(snapshot: FullPhotoSnapshot): FullPhotoView {
-  return {
-    state: fullPhotoStateOf(snapshot.path[0]),
-    id: snapshot.context.id ?? "",
-    drawn: (id: string) => fullPhotoActor.send(fullPhotoEvents.drawn.create({ id })),
-    failed: (id: string) => fullPhotoActor.send(fullPhotoEvents.failed.create({ id })),
-  };
-}
+/** The open photo's full copy, as the viewer draws it and reports back. */
+export const openFullPhoto: FullPhotoView = {
+  drawn: (id) => fullPhotoActor.send(fullPhotoEvents.drawn.create({ id })),
+  failed: (id) => fullPhotoActor.send(fullPhotoEvents.failed.create({ id })),
+  withState: (draw) => watch(fullPhotoActor, (s) => draw(fullPhotoStateOf(s.path[0]))),
+};

@@ -33,8 +33,8 @@ import { photoViewer } from "#design/components/photo-viewer.ts";
 import { knownAdminName } from "./invite";
 import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
 import { viewerDrag } from "./viewer-drag";
-import { type FullPhotoView, neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
-import { fullPhotoActor, fullPhotoViewOf, tellFullPhoto } from "./full-photo";
+import { neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
+import { openFullPhoto, tellFullPhoto } from "./full-photo";
 import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
@@ -343,8 +343,6 @@ interface LightboxBodyOptions {
   isHidden: boolean;
   isKidMode: boolean;
   now: number;
-  /** Where the open photo's full copy stands. */
-  fullPhoto: FullPhotoView;
 }
 
 /** What a person can do with the open photo: its details, and copy, report or delete behind the dots. */
@@ -429,7 +427,7 @@ function viewerActions(photo: Photo) {
 }
 
 function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
-  const { people, sequence, isHidden, isKidMode, now, fullPhoto } = options;
+  const { people, sequence, isHidden, isKidMode, now } = options;
   const actions = isKidMode ? nothing : viewerActions(photo);
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
   const info = html`
@@ -462,7 +460,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         isLinuxComputer: isLinuxComputer(navigator.userAgent),
       })
     : undefined;
-  const picture = viewerSlides(photo, { sequence, player, fullPhoto });
+  const picture = viewerSlides(photo, { sequence, player, fullPhoto: openFullPhoto });
   const controls = isHidden ? "hidden" : "shown";
   return html`
     <div
@@ -548,27 +546,24 @@ export function lightboxView() {
     if (!photo) return null;
     return watch(syncActor, (sync) =>
       watch(kidModeActor, (kid) =>
-        watch(presenceClockActor, (pc) =>
-          watch(fullPhotoActor, (fp) => {
-            const people = peopleIn(sync.context.status, photo.folderId, pc.context);
-            const body = lightboxBody(photo, {
-              people,
-              sequence: openSequence(),
-              isHidden: s.path[0] === "showingPhotoAlone",
-              isKidMode: isKidModeOn(kid),
+        watch(presenceClockActor, (pc) => {
+          const people = peopleIn(sync.context.status, photo.folderId, pc.context);
+          const body = lightboxBody(photo, {
+            people,
+            sequence: openSequence(),
+            isHidden: s.path[0] === "showingPhotoAlone",
+            isKidMode: isKidModeOn(kid),
+            now: pc.context.now,
+          });
+          const sheet = when(s.path[0] === "showingDetails", () =>
+            detailsSheetFor({
+              photo,
               now: pc.context.now,
-              fullPhoto: fullPhotoViewOf(fp),
-            });
-            const sheet = when(s.path[0] === "showingDetails", () =>
-              detailsSheetFor({
-                photo,
-                now: pc.context.now,
-                status: sync.context.status ?? undefined,
-              }),
-            );
-            return html`${body}${sheet}`;
-          }),
-        ),
+              status: sync.context.status ?? undefined,
+            }),
+          );
+          return html`${body}${sheet}`;
+        }),
       ),
     );
   });

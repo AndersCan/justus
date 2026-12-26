@@ -32,11 +32,10 @@ export interface NeighbourOptions {
 }
 
 export interface FullPhotoView {
-  state: FullPhotoState;
-  /** The open photo's id, as the machine knows it. */
-  id: string;
   drawn: (id: string) => void;
   failed: (id: string) => void;
+  /** Draws with the state as it is now, and again when it changes. Only the label redraws: a new viewer body would stop a video. */
+  withState: (draw: (state: FullPhotoState) => unknown) => unknown;
 }
 
 export interface ViewerSlidesOptions {
@@ -87,13 +86,20 @@ interface ContentOptions extends ViewerSlidesOptions {
 function content(photo: Photo, options: ContentOptions) {
   const { place, player } = options;
   if (!isVideoPhoto(photo)) {
-    return photoLayers(photo, place === 0, options.fullPhoto);
+    return photoLayers(photo, { isOpen: place === 0, fullPhoto: options.fullPhoto });
   }
   return place === 0 ? player : videoPoster(photo);
 }
 
+interface PhotoLayersOptions {
+  isOpen: boolean;
+  /** Undefined when nothing tracks the full copy. */
+  fullPhoto: FullPhotoView | undefined;
+}
+
 /** The grid's thumbnail lies under the photo until the photo paints. */
-function photoLayers(photo: Photo, isOpen: boolean, fullPhoto: FullPhotoView | undefined): TemplateResult {
+function photoLayers(photo: Photo, options: PhotoLayersOptions): TemplateResult {
+  const { isOpen, fullPhoto } = options;
   const alt = isOpen ? photo.name : "";
   const isInFull = isOpen || isLoadedAhead(photo);
   const watched = isOpen ? fullPhoto : undefined;
@@ -107,30 +113,35 @@ function photoLayers(photo: Photo, isOpen: boolean, fullPhoto: FullPhotoView | u
       referrerpolicy="no-referrer"
       draggable="false"
       ?data-open-photo=${isOpen}
-      @load=${watched === undefined ? undefined : (e: Event) => drewFull(e, watched)}
-      @error=${watched === undefined ? undefined : (e: Event) => failedFull(e, watched)}
+      @load=${watched === undefined ? undefined : (e: Event) => drewFull(e, { id: photoKey(photo), view: watched })}
+      @error=${watched === undefined ? undefined : (e: Event) => failedFull(e, { id: photoKey(photo), view: watched })}
     />`,
-  )}${smallCopyLabel(photo, watched)}`;
+  )}${watched?.withState((now) => smallCopyLabel(photo, now)) ?? nothing}`;
 }
 
-function drewFull(event: Event, view: FullPhotoView): void {
+interface OpenPicture {
+  id: string;
+  view: FullPhotoView;
+}
+
+function drewFull(event: Event, { id, view }: OpenPicture): void {
   const image = event.currentTarget;
   if (image instanceof HTMLImageElement) image.hidden = false;
-  view.drawn(view.id);
+  view.drawn(id);
 }
 
 /** The small copy stays under the label when the full copy fails: the broken image is hidden, not drawn. */
-function failedFull(event: Event, view: FullPhotoView): void {
+function failedFull(event: Event, { id, view }: OpenPicture): void {
   const image = event.currentTarget;
   if (image instanceof HTMLImageElement) image.hidden = true;
-  view.failed(view.id);
+  view.failed(id);
 }
 
 /** Says why the open photo shows its small copy, when it does. Never for a video, a photo held here, or a neighbour. */
-function smallCopyLabel(photo: Photo, view: FullPhotoView | undefined): TemplateResult | typeof nothing {
-  if (view === undefined || isHeldHere(photo)) return nothing;
-  if (view.state !== "showingSmallCopy" && view.state !== "requestFailed") return nothing;
-  const text = smallCopyText(photo, view.state);
+function smallCopyLabel(photo: Photo, now: FullPhotoState): TemplateResult | typeof nothing {
+  if (isHeldHere(photo)) return nothing;
+  if (now !== "showingSmallCopy" && now !== "requestFailed") return nothing;
+  const text = smallCopyText(photo, now);
   return html`<p
     role="status"
     class="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+4rem)] mx-auto w-max max-w-[90%] rounded-2xl bg-black/70 px-3 py-1 text-center text-sm text-white"
@@ -139,8 +150,10 @@ function smallCopyLabel(photo: Photo, view: FullPhotoView | undefined): Template
 }
 
 function smallCopyText(photo: Photo, state: FullPhotoState): TemplateResult {
-  if (state === "showingSmallCopy" && isHolderConnected(photo)) {
-    return t("lightbox.small_copy_getting");
+  if (isHolderConnected(photo)) {
+    return state === "requestFailed"
+      ? t("lightbox.small_copy_failed")
+      : t("lightbox.small_copy_getting");
   }
   const { holders } = photo;
   const known = holders?.kind === "inAlbum" ? [...holders.others, ...holders.quiet] : [];

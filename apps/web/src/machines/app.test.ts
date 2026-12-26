@@ -12,7 +12,10 @@ import { reopenRequest } from "./sharing/join-request-machine";
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Drawn before the app uses them (docs/adr/0005); the change that wires them in removes this. */
-const notWiredYet = [join(here, "video", "player-machine.ts"), join(here, "photo", "full-photo-machine.ts")];
+const notWiredYet = [
+  join(here, "video", "player-machine.ts"),
+  join(here, "photo", "full-photo-machine.ts"),
+];
 
 function machineFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
