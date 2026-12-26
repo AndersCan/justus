@@ -106,7 +106,9 @@ test("an invite link opened before the welcome asks once the name is saved", asy
   ).toHaveCount(0);
   await page.getByLabel(copyText("settings.your_name")).fill("Joe");
   await page.getByRole("button", { name: copyText("welcome.continue") }).click();
-  const question = page.getByRole("dialog", { name: copyText("invite.ask_to_join", { album: "Garden" }) });
+  const question = page.getByRole("dialog", {
+    name: copyText("invite.ask_to_join", { album: "Garden" }),
+  });
   await expect(question).toBeVisible({ timeout: 20_000 });
   // The inviter's name typed into the link is never shown; the album name is.
   await expect(page.getByText(/Tom/)).toHaveCount(0);

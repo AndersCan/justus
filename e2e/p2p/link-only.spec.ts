@@ -862,9 +862,9 @@ test("a removed person never gets a later photo, even while connected to a Colla
   await b.getByLabel(words("albums.invite_link")).fill(link);
   await b.getByRole("button", { name: words("albums.ask_to_join"), exact: true }).click();
   // The Admin's phone does not answer an ask through a link from before the Remove, so B's waits.
-  await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_to_join") }),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
+    timeout: 30_000,
+  });
   await staysClean(b, { inst: bInst, secrets, step: "old link" });
   expect(await photoSeen(b), "later photo name on screen: old link").toBe(false);
   await a

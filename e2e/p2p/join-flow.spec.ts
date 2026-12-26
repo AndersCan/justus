@@ -175,9 +175,9 @@ async function askToJoin(b: Page, options: AskToJoinOptions) {
   await b.goto("/join");
   await b.getByLabel(copyText("albums.invite_link")).fill(options.link);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
-  await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_to_join") }),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(b.locator("img")).toHaveCount(0);
 }
 
@@ -863,9 +863,9 @@ test("B asks by link, A declines, B taps Ask again, A sees Declined earlier and 
   );
   await expect(b.locator("img")).toHaveCount(0);
   await b.getByRole("button", { name: copyText("invite.ask_again"), exact: true }).click();
-  await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_to_join") }),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: REASK_ALBUM })),
   ).toBeVisible({ timeout: 60_000 });
@@ -901,9 +901,7 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
   await expect(a.getByRole("listitem").filter({ hasText: wantsToJoin })).toBeVisible({
     timeout: 60_000,
   });
-  await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_to_join") }),
-  ).toBeVisible();
+  await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible();
   await a.getByRole("button", { name: words("album.decline"), exact: true }).click();
 
   await expect(b.getByRole("button", { name: words("invite.ask_again"), exact: true })).toBeVisible(

@@ -39,9 +39,9 @@ async function askToJoin(b: Page, options: AskToJoinOptions) {
   await b.goto("/join");
   await b.getByLabel(copyText("albums.invite_link")).fill(link);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
-  await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_to_join") }),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 test("Back from the invite page shows Sharing after Ben adds photos", async ({
