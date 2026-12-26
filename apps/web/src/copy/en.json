@@ -1127,7 +1127,7 @@
     "screen": ""
   },
   "keep_all.title": {
-    "text": "Keep everything on this phone",
+    "text": "Download all",
     "status": "approved",
     "where": "Album › More options",
     "who": "Everyone, when they open an album's More options",
@@ -1163,6 +1163,13 @@
   },
   "keep_all.mobile_data": {
     "text": "Use mobile data too",
+    "status": "approved",
+    "where": "Album › More options",
+    "who": "People who keep everything in this album, on a phone",
+    "screen": ""
+  },
+  "keep_all.big_videos": {
+    "text": "Videos over 100 MB too",
     "status": "approved",
     "where": "Album › More options",
     "who": "People who keep everything in this album, on a phone",
@@ -3982,6 +3989,48 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
+  "join_keep.legend": {
+    "text": "On this phone",
+    "status": "approved",
+    "where": "Invite & join › ask sheet",
+    "who": "People joining by a link",
+    "screen": ""
+  },
+  "join_keep.download_all": {
+    "text": "Download all",
+    "status": "approved",
+    "where": "Invite & join › ask sheet",
+    "who": "People joining by a link",
+    "screen": ""
+  },
+  "join_keep.download_all_line": {
+    "text": "Photos, and videos up to 100 MB, saved on this phone.",
+    "status": "approved",
+    "where": "Invite & join › ask sheet",
+    "who": "People joining by a link",
+    "screen": ""
+  },
+  "join_keep.download_all_big_line": {
+    "text": "Photos and videos in full, saved on this phone.",
+    "status": "approved",
+    "where": "Invite & join › ask sheet",
+    "who": "People joining by a link",
+    "screen": ""
+  },
+  "join_keep.data_saver": {
+    "text": "Data saver",
+    "status": "approved",
+    "where": "Invite & join › ask sheet",
+    "who": "People joining by a link",
+    "screen": ""
+  },
+  "join_keep.data_saver_line": {
+    "text": "Small copies. The full photo comes when you open it.",
+    "status": "approved",
+    "where": "Invite & join › ask sheet",
+    "who": "People joining by a link",
+    "screen": ""
+  },
   "invite.will_see_your_name_and": {
     "text": "{owner} will see your name and can accept or decline. You'll see the album if they accept.",
     "status": "approved",
@@ -5173,7 +5222,7 @@
     "screen": ""
   },
   "store.full_description": {
-    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Your photos and videos go straight from your phone to theirs.\n\nSharing is simple\n1. Make an album. Add photos and videos, or take new photos.\n2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and ask to join.\n3. You say yes, and they see the whole album, older photos too.\n\nYou stay in charge\n• Make an album, and only you can let people in.\n• You choose who can add, and who can only look.\n• You can remove someone whenever you like.\n• Nobody needs an account.\n\nWhat you share stays yours\n• Photos and videos travel directly between phones over encrypted connections. No server receives them.\n• They stay on the phones in your album, not in a cloud.\n• Only what you add is shared, not your whole gallery.\n• You can lock Justus the way you lock your phone.\n• In Kid mode, children can look, but not add, delete or send anything.\n• No tracking and no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. If a phone is off, they come when it is back.\n• Videos are made smaller for the album. Your original stays as it is.\n• Videos download when you play them. To save the whole album ahead, turn on “Keep everything on this phone” in its menu. It saves while Justus is open, over WiFi unless you allow mobile data.\n• Justus is not a backup. If every phone in the album loses a photo, it is gone. Keep your own copy too.",
+    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Your photos and videos go straight from your phone to theirs.\n\nSharing is simple\n1. Make an album. Add photos and videos, or take new photos.\n2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and ask to join.\n3. You say yes, and they see the whole album, older photos too.\n\nYou stay in charge\n• Make an album, and only you can let people in.\n• You choose who can add, and who can only look.\n• You can remove someone whenever you like.\n• Nobody needs an account.\n\nWhat you share stays yours\n• Photos and videos travel directly between phones over encrypted connections. No server receives them.\n• They stay on the phones in your album, not in a cloud.\n• Only what you add is shared, not your whole gallery.\n• You can lock Justus the way you lock your phone.\n• In Kid mode, children can look, but not add, delete or send anything.\n• No tracking and no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. If a phone is off, they come when it is back.\n• Videos are made smaller for the album. Your original stays as it is.\n• When you join an album, choose “Download all” to have it on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.\n• Justus is not a backup. If every phone in the album loses a photo, it is gone. Keep your own copy too.",
     "status": "approved",
     "where": "Play Store and App Store listing › Full description",
     "who": "Everyone who finds Justus on Google Play",

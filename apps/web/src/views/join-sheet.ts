@@ -1,16 +1,18 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
-import type { JoinView } from "../machines/sharing/join-request";
+import type { AskChoice, JoinView } from "../machines/sharing/join-request";
 import { EXPIRED_LINK, expiredBody } from "../machines/sharing/join-request-machine";
+import type { KeepAllChoice } from "@justus/core";
 import { copy, t } from "../copy/copy";
 import { albumShown, linkNamedOtherAlbum, ownerShown } from "../utils/invite-link";
 import { modalDialog } from "./modal-dialog";
+import { inNativeShell } from "./photo-picker";
 
 export type JoinSheetActions = {
   dismissExpired(): void;
   closeStoppedLink(): void;
   notNow(): void;
-  askToJoin(): void;
+  askToJoin(choice: AskChoice): void;
   cancelRequest(): void;
   closeWaiting(): void;
   dismissDecline(): void;
@@ -88,8 +90,76 @@ const NO_SHEET_STATES: readonly JoinView["state"][] = [
   "joinedAlbum",
   "alreadyInAlbum",
   "checkingPastedLink",
-  "sendingPastedRequest",
 ];
+
+const DATA_SAVER = "saver";
+
+interface KeepCard {
+  value: string;
+  title: TemplateResult;
+  line: TemplateResult;
+  isFirst: boolean;
+  /** Settings that count only while this card is picked. */
+  switches?: TemplateResult;
+}
+
+/** What the cards and switches in the sheet say. */
+function keepChoiceIn(sheetBody: Element | null): KeepAllChoice {
+  function isTicked(selector: string): boolean {
+    return sheetBody?.querySelector<HTMLInputElement>(selector)?.checked === true;
+  }
+  if (isTicked(`input[value=${DATA_SAVER}]`)) return false;
+  const mobileData = isTicked("[data-keep-mobile]");
+  return isTicked("[data-keep-big-videos]") ? { mobileData } : { mobileData, skipsBigVideos: true };
+}
+
+const switchRow =
+  "flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-medium text-fg";
+
+/** Gone while Data saver is picked: nothing downloads by itself then. A computer has no mobile data to allow. */
+function downloadSwitches(): TemplateResult {
+  const mobileSwitch = inNativeShell()
+    ? html`<label class=${switchRow}>
+        <span class="min-w-0 break-words">${t("keep_all.mobile_data")}</span>
+        <input class="h-5 w-5 shrink-0" type="checkbox" data-keep-mobile />
+      </label>`
+    : nothing;
+  return html`<div class="px-4 pb-1 group-has-[[value=saver]:checked]:hidden">
+    <label class=${switchRow}>
+      <span class="min-w-0 break-words">${t("keep_all.big_videos")}</span>
+      <input class="h-5 w-5 shrink-0" type="checkbox" data-keep-big-videos />
+    </label>
+    ${mobileSwitch}
+  </div>`;
+}
+
+/** Names the limit until the switch for big videos is ticked. */
+function downloadLine(): TemplateResult {
+  return html`<span class="group-has-[[data-keep-big-videos]:checked]:hidden"
+      >${t("join_keep.download_all_line")}</span
+    ><span class="hidden group-has-[[data-keep-big-videos]:checked]:inline"
+      >${t("join_keep.download_all_big_line")}</span
+    >`;
+}
+
+function keepCard(card: KeepCard): TemplateResult {
+  return html`<div
+    class="rounded-control bg-subtle text-fg ring-1 ring-line has-[[type=radio]:checked]:bg-accent/10 has-[[type=radio]:checked]:ring-accent has-[[type=radio]:focus-visible]:ring-2 has-[:disabled]:opacity-50"
+  >
+    <label class="block cursor-pointer px-4 py-3 text-left">
+      <input
+        class="sr-only"
+        type="radio"
+        name="join-keep"
+        value=${card.value}
+        ?checked=${card.isFirst}
+      />
+      <span class="block font-medium text-sm">${card.title}</span>
+      <span class="block text-xs text-muted">${card.line}</span>
+    </label>
+    ${card.switches}
+  </div>`;
+}
 
 /** The joiner's screens: ask, waiting, not accepted. Draws from the view alone, so it can be previewed.
  * No photos or counts: names come only from the Admin's phone. */
@@ -160,6 +230,22 @@ export function renderJoinSheet(
       title,
       html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
         <p class="mt-3 text-sm text-fg">${t("invite.will_see_your_name_and", { owner: Owner })}</p>
+        <fieldset class="group mx-0 mt-4 grid min-w-0 gap-2 p-0" ?disabled=${sending}>
+          <legend class="sr-only">${t("join_keep.legend")}</legend>
+          ${keepCard({
+            value: "all",
+            title: t("join_keep.download_all"),
+            line: downloadLine(),
+            isFirst: true,
+            switches: downloadSwitches(),
+          })}
+          ${keepCard({
+            value: DATA_SAVER,
+            title: t("join_keep.data_saver"),
+            line: t("join_keep.data_saver_line"),
+            isFirst: false,
+          })}
+        </fieldset>
         ${error ? html`<p class="mt-2 text-xs text-danger-fg" role="alert">${error}</p>` : null}
         <div class="mt-4 flex justify-end gap-2">
           <button
@@ -171,7 +257,14 @@ export function renderJoinSheet(
           >
             ${t("invite.not_now")}
           </button>
-          <button class="ui-btn-primary" ?disabled=${sending} @click=${() => actions.askToJoin()}>
+          <button
+            class="ui-btn-primary"
+            ?disabled=${sending}
+            @click=${(event: Event) => {
+              const dialog = (event.currentTarget as HTMLElement).closest("dialog");
+              actions.askToJoin({ keepAll: keepChoiceIn(dialog) });
+            }}
+          >
             ${askLabel}
           </button>
         </div>`,

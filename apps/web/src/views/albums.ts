@@ -52,9 +52,11 @@ async function pasteKey(input: HTMLInputElement) {
     }
     input.value = text;
     input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste" }));
-    // Paste is hidden now: the next step gets the focus.
+    // Paste is hidden now: the next step gets the focus, and starts by itself.
     if (hasInviteLink(text)) {
-      input.form?.querySelector<HTMLElement>("[data-join-continue]")?.focus();
+      const next = input.form?.querySelector<HTMLButtonElement>("[data-join-continue]");
+      next?.focus();
+      if (next?.disabled === false) askWithBox(input);
     }
   } catch {
     toast(copy("albums.couldn_t_read_the_clipboard"));
@@ -338,7 +340,6 @@ function joinForm(settled: boolean, busy: boolean) {
   return watch(joinActor, (s) => {
     const { state, error } = joinViewOf(s);
     const checking = state === "checkingPastedLink";
-    const pasting = checking || state === "sendingPastedRequest";
     const steps = state === "showingHowToCopy" ? copySteps() : nothing;
     const problem =
       state === "showingLinkProblem"
@@ -362,7 +363,7 @@ function joinForm(settled: boolean, busy: boolean) {
             autocapitalize="none"
             autocomplete="off"
             autocorrect="off"
-            ?readonly=${pasting}
+            ?readonly=${checking}
             @input=${linkTyped}
             @keydown=${linkKeyPressed}
           />
@@ -387,15 +388,9 @@ function joinForm(settled: boolean, busy: boolean) {
             data-join-continue
             type="submit"
             ?disabled=${busy || !settled}
-            aria-disabled=${pasting ? "true" : "false"}
+            aria-disabled=${checking ? "true" : "false"}
           >
-            ${
-              checking
-                ? t("albums.checking_the_link")
-                : pasting
-                  ? t("invite.asking")
-                  : t("albums.ask_to_join")
-            }
+            ${checking ? t("albums.checking_the_link") : t("albums.ask_to_join")}
           </button>
         </div>
       </form>

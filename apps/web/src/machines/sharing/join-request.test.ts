@@ -123,11 +123,12 @@ describe("join singleton", () => {
     mocks.ask.mockResolvedValue([null, {}]);
     join.openLink(LINK);
     await settle();
-    join.askToJoin();
+    join.askToJoin({ keepAll: false });
     await settle();
     expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, {
       owner: INVITE.owner,
       link: { linkAlbum: "Holiday" },
+      keepAll: false,
     });
     expect(view().state).toBe("waitingForAdminToAccept");
   });
@@ -137,11 +138,12 @@ describe("join singleton", () => {
     mocks.ask.mockResolvedValue([null, {}]);
     join.openLink(buildInviteLink({ ...INVITE, album: "", ownerName: "", expiresAt: endsAt }));
     await settle();
-    join.askToJoin();
+    join.askToJoin({ keepAll: false });
     await settle();
     expect(mocks.ask).toHaveBeenCalledWith(INVITE.code, {
       owner: INVITE.owner,
       link: { linkEnd: endsAt },
+      keepAll: false,
     });
   });
 
@@ -163,10 +165,13 @@ describe("join singleton", () => {
       buildInviteLink({ ...INVITE, album: "Holiday", ownerName: "Mallory", protocol: 8 }),
     );
     await settle();
-    join.askToJoin();
+    join.askToJoin({ keepAll: false });
     await settle();
     expect(mocks.ask.mock.calls).toEqual([
-      [INVITE.code, { owner: INVITE.owner, link: { linkProtocol: 8, linkAlbum: "Holiday" } }],
+      [
+        INVITE.code,
+        { owner: INVITE.owner, link: { linkProtocol: 8, linkAlbum: "Holiday" }, keepAll: false },
+      ],
     ]);
     expect(view().state).toBe("waitingForYouToUpdate");
   });
@@ -195,7 +200,7 @@ describe("join singleton", () => {
     mocks.ask.mockResolvedValue([new Error("offline"), null]);
     join.openLink(LINK);
     await settle();
-    join.askToJoin();
+    join.askToJoin({ keepAll: false });
     await settle();
     expect(view().state).toBe("decidingToAsk");
     expect(view().error).not.toBe("");
@@ -206,7 +211,7 @@ describe("join singleton", () => {
     mocks.ask.mockResolvedValue([null, {}]);
     join.openLink(LINK);
     await settle();
-    join.askToJoin();
+    join.askToJoin({ keepAll: false });
     await settle();
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
@@ -293,7 +298,7 @@ describe("join singleton", () => {
     mocks.cancelAsk.mockResolvedValue([null, { ok: true }]);
     join.openLink(LINK);
     await settle();
-    join.askToJoin();
+    join.askToJoin({ keepAll: false });
     await settle();
     expect(view().state).toBe("waitingForAdminToAccept");
     mocks.refresh.mockClear();
@@ -315,7 +320,7 @@ describe("join singleton", () => {
     mocks.ask.mockResolvedValue([null, {}]);
     join.openLink(LINK);
     await settle();
-    join.askToJoin();
+    join.askToJoin({ keepAll: false });
     await settle();
     join.requestAnswered({ code: INVITE.code, answer: "accepted", folderId: "f7" });
     await settle();
@@ -326,7 +331,7 @@ describe("join singleton", () => {
     mocks.ask.mockResolvedValue([null, {}]);
     join.openLink(LINK);
     await settle();
-    join.askToJoin();
+    join.askToJoin({ keepAll: false });
     await settle();
     join.requestAnswered({ code: INVITE.code, answer: "declined" });
     await settle();
@@ -388,7 +393,7 @@ describe("wireAsksToJoin", () => {
     mocks.ask.mockResolvedValue([null, {}]);
     join.openLink(LINK);
     await settle();
-    join.askToJoin();
+    join.askToJoin({ keepAll: false });
     await settle();
   };
 

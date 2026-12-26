@@ -393,7 +393,10 @@ describe("joining on Sharing", () => {
     mock.ask.mockReturnValue(send.promise);
     const input = submit(host, goodLink);
     expect(input.value).toBe(goodLink);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingPastedRequest"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("decidingToAsk"));
+    expect(input.value).toBe(goodLink);
+    join.askToJoin({ keepAll: false });
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
     expect(input.value).toBe(goodLink);
     send.resolve([undefined, {}]);
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
@@ -446,7 +449,7 @@ describe("joining on Sharing", () => {
     await load([]);
   });
 
-  test("the button reads Ask to join, Checking the link…, Asking…; box and buttons lock", async () => {
+  test("the button reads Ask to join, then Checking the link… while checking, never Asking…; box locks while checking", async () => {
     const host = document.createElement("div");
     render(joinPanel(), host);
     const check = deferred<[unknown, unknown]>();
@@ -465,9 +468,13 @@ describe("joining on Sharing", () => {
     expect(paste().disabled).toBe(false);
     expect(input.readOnly).toBe(true);
     check.resolve([undefined, { turnedOff: false }]);
-    await vi.waitFor(() => expect(button().textContent).toContain("Asking…"));
-    expect(button().getAttribute("aria-disabled")).toBe("true");
-    expect(button().disabled).toBe(false);
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("decidingToAsk"));
+    expect(button().textContent).toContain("Ask to join");
+    expect(button().textContent).not.toContain("Asking");
+    expect(input.readOnly).toBe(false);
+    join.askToJoin({ keepAll: false });
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
+    expect(button().textContent).not.toContain("Asking");
     send.resolve([undefined, {}]);
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
     expect(input.readOnly).toBe(false);
@@ -586,25 +593,27 @@ describe("joining on Sharing", () => {
     host.remove();
   });
 
-  test("a request that could not be sent keeps Ask to join, so it can be tried again", async () => {
+  test("a request that could not be sent goes back to the question with the box kept, so it can be tried again", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     render(joinPanel(), host);
     mock.linkTurnedOff.mockResolvedValue([undefined, { turnedOff: false }]);
-    mock.ask.mockResolvedValue([new Error("no"), undefined]);
-    const input = host.querySelector<HTMLInputElement>("input")!;
-    input.value = goodLink;
-    input.dispatchEvent(new Event("input"));
-    submit(host, goodLink);
-    await vi.waitFor(() =>
-      expect(host.querySelector("[role=alert]")?.textContent).toBe(
-        copy("join_request.couldn_t_send_your_request"),
-      ),
-    );
-    const next = host.querySelector("[data-join-continue]")!;
-    expect(next.classList.contains("hidden")).toBe(false);
-    expect(next.className).toContain("ui-btn-primary");
-    join.linkEdited();
+    const fail = deferred<[unknown, unknown]>();
+    mock.ask.mockClear();
+    mock.ask.mockReturnValueOnce(fail.promise);
+    mock.ask.mockResolvedValueOnce([undefined, {}]);
+    const input = submit(host, goodLink);
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("decidingToAsk"));
+    join.askToJoin({ keepAll: false });
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
+    fail.resolve([new Error("no"), undefined]);
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("decidingToAsk"));
+    expect(input.value).toBe(goodLink);
+    join.askToJoin({ keepAll: false });
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    expect(mock.ask).toHaveBeenCalledTimes(2);
+    expect(input.value).toBe("");
+    join.closeWaiting();
     host.remove();
   });
 
@@ -637,6 +646,12 @@ describe("Photos page wiring", () => {
 });
 
 describe("join card", () => {
+  const goodLink = buildInviteLink({
+    code: "a".repeat(64),
+    owner: "b".repeat(64),
+    album: "Trip",
+    ownerName: "Nils",
+  });
   test("has the invite input, a Paste button and an Ask to join button", async () => {
     const host = document.createElement("div");
     render(joinPanel(), host);
@@ -692,6 +707,58 @@ describe("join card", () => {
     input.value = "h";
     input.dispatchEvent(new Event("input"));
     await vi.waitFor(() => expect(host.querySelectorAll("[data-copy-steps] li")).toHaveLength(0));
+    vi.unstubAllGlobals();
+  });
+
+  test("Paste with an invite link copied starts the check, with no second tap", async () => {
+    const { sync, syncActor } = await import("../machines/sync-machine");
+    vi.stubGlobal("navigator", { clipboard: { readText: () => Promise.resolve(goodLink) } });
+    mock.linkTurnedOff.mockClear();
+    mock.linkTurnedOff.mockResolvedValue([undefined, { turnedOff: false }]);
+    const host = document.createElement("div");
+    render(joinPanel(), host);
+    mock.status.mockResolvedValue([null, { name: "Me", members: [] }]);
+    sync.refresh();
+    await vi.waitFor(() => expect(syncActor.snapshot().path[0]).toBe("showingAlbum"));
+    await syncActor.settled();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLButtonElement>("button[type='submit']")?.disabled).toBe(false),
+    );
+    host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("decidingToAsk"));
+    expect(mock.linkTurnedOff).toHaveBeenCalledTimes(1);
+    expect(host.querySelector<HTMLInputElement>("input[aria-label='Invite link']")!.value).toBe(
+      goodLink,
+    );
+    join.notNow();
+    vi.unstubAllGlobals();
+  });
+
+  test("Paste with other text copied shows today's line and starts no check", async () => {
+    vi.stubGlobal("navigator", {
+      clipboard: { readText: () => Promise.resolve("hello there") },
+    });
+    mock.linkTurnedOff.mockClear();
+    const host = document.createElement("div");
+    render(joinPanel(), host);
+    host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
+    await vi.waitFor(() => expect(host.querySelector("[role=alert]")).not.toBeNull());
+    expect(joinActor.snapshot().path[0]).toBe("showingLinkProblem");
+    expect(mock.linkTurnedOff).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  test("Paste only fills the box while Ask to join is disabled", async () => {
+    vi.stubGlobal("navigator", { clipboard: { readText: () => Promise.resolve(goodLink) } });
+    mock.linkTurnedOff.mockClear();
+    const host = document.createElement("div");
+    render(joinPanel(), host);
+    const input = host.querySelector<HTMLInputElement>("input[aria-label='Invite link']")!;
+    host.querySelector<HTMLButtonElement>("[data-join-continue]")!.disabled = true;
+    host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
+    await vi.waitFor(() => expect(input.value).toBe(goodLink));
+    expect(joinActor.snapshot().path[0]).not.toBe("checkingPastedLink");
+    expect(mock.linkTurnedOff).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 

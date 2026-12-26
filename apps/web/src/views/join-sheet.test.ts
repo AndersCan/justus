@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import { copy } from "../copy/copy";
 import type { JoinView } from "../machines/sharing/join-request";
@@ -35,7 +35,6 @@ const noSheet: JoinView["state"][] = [
   "showingWelcome",
   "holdingInviteUntilWelcomeEnds",
   "checkingPastedLink",
-  "sendingPastedRequest",
 ];
 const labels: [JoinView["state"], string][] = [
   ["checkingLink", copy("join_request.checking_the_link")],
@@ -510,4 +509,98 @@ describe("after the Admin accepted", () => {
       expect(div.textContent).not.toContain("six words");
     },
   );
+});
+
+describe("renderJoinSheet keep-everything choice", () => {
+  const askView = (error: string, state: JoinView["state"] = "decidingToAsk") => ({
+    state,
+    invite,
+    error,
+  });
+  const mount = (view: JoinView) => {
+    const ask = vi.fn();
+    const div = document.createElement("div");
+    render(renderJoinSheet(view, { ...actions, askToJoin: ask }), div);
+    return { div, ask };
+  };
+  const radios = (div: HTMLElement) => [
+    ...div.querySelectorAll<HTMLInputElement>('input[name="join-keep"]'),
+  ];
+  const askButton = (div: HTMLElement) =>
+    div.querySelector<HTMLButtonElement>("button.ui-btn-primary");
+  const choose = (div: HTMLElement, value: string) => {
+    const radio = radios(div).find((r) => r.value === value);
+    if (radio) radio.checked = true;
+  };
+
+  test("two cards, Download all first and checked", () => {
+    const { div } = mount(askView(""));
+    const cards = [...div.querySelectorAll("fieldset label:has(input[type=radio])")].map((c) =>
+      c.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    expect(cards).toEqual([
+      `${copy("join_keep.download_all")} ${copy("join_keep.download_all_line")}${copy("join_keep.download_all_big_line")}`,
+      `${copy("join_keep.data_saver")} ${copy("join_keep.data_saver_line")}`,
+    ]);
+    expect(radios(div).map((r) => r.checked)).toEqual([true, false]);
+  });
+
+  test("asking with the default downloads all but big videos, on WiFi", () => {
+    const { div, ask } = mount(askView(""));
+    askButton(div)?.click();
+    expect(ask).toHaveBeenCalledWith({ keepAll: { mobileData: false, skipsBigVideos: true } });
+  });
+
+  const tick = (div: HTMLElement, selector: string) => {
+    const box = div.querySelector<HTMLInputElement>(selector);
+    if (box) box.checked = true;
+  };
+
+  test("Data saver sends no download", () => {
+    const { div, ask } = mount(askView(""));
+    choose(div, "saver");
+    tick(div, "[data-keep-big-videos]");
+    askButton(div)?.click();
+    expect(ask).toHaveBeenCalledWith({ keepAll: false });
+  });
+
+  test("the switch for big videos takes the limit away", () => {
+    const { div, ask } = mount(askView(""));
+    tick(div, "[data-keep-big-videos]");
+    askButton(div)?.click();
+    expect(ask).toHaveBeenCalledWith({ keepAll: { mobileData: false } });
+  });
+
+  describe("on a phone", () => {
+    beforeEach(() => void Object.assign(window, { BareShell: true }));
+    afterEach(() => void Reflect.deleteProperty(window, "BareShell"));
+
+    test("mobile data can be allowed, with and without big videos", () => {
+      const { div, ask } = mount(askView(""));
+      tick(div, "[data-keep-mobile]");
+      askButton(div)?.click();
+      expect(ask).toHaveBeenLastCalledWith({ keepAll: { mobileData: true, skipsBigVideos: true } });
+      tick(div, "[data-keep-big-videos]");
+      askButton(div)?.click();
+      expect(ask).toHaveBeenLastCalledWith({ keepAll: { mobileData: true } });
+    });
+  });
+
+  test("a computer has no mobile data to allow", () => {
+    expect(mount(askView("")).div.querySelector("[data-keep-mobile]")).toBeNull();
+  });
+
+  test("the choice survives a redraw with an error", () => {
+    const { div, ask } = mount(askView(""));
+    choose(div, "saver");
+    render(renderJoinSheet(askView("Something went wrong"), { ...actions, askToJoin: ask }), div);
+    expect(radios(div).map((r) => r.checked)).toEqual([false, true]);
+    askButton(div)?.click();
+    expect(ask).toHaveBeenCalledWith({ keepAll: false });
+  });
+
+  test("the cards are disabled while sending", () => {
+    const { div } = mount(askView("", "sendingRequest"));
+    expect(div.querySelector<HTMLFieldSetElement>("fieldset")?.disabled).toBe(true);
+  });
 });

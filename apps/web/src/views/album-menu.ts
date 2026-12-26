@@ -1,4 +1,4 @@
-import type { FolderSummary, KeepAll, Photo } from "@justus/core";
+import { BIG_VIDEO_BYTES, type FolderSummary, type KeepAll, type Photo } from "@justus/core";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
@@ -232,19 +232,34 @@ function sortItems(sort: PhotoSort): MenuItem[] {
 
 const KEEP_ALL = "keepAll";
 const KEEP_MOBILE_DATA = "keepMobileData";
+const KEEP_BIG_VIDEOS = "keepBigVideos";
 
 interface SavedCount {
   here: number;
   total: number;
 }
 
-/** How many of the album's photos and videos this phone has in full. */
-export function countSaved(photos: readonly Pick<Photo, "mine" | "holders">[]): SavedCount {
-  const saved = photos.filter((photo) => photo.mine === true || photo.holders?.here === true);
-  return { here: saved.length, total: photos.length };
+type CountedPhoto = Pick<Photo, "mine" | "holders"> & Partial<Pick<Photo, "video" | "size">>;
+
+function isInFullHere(photo: CountedPhoto): boolean {
+  return photo.mine === true || photo.holders?.here === true;
 }
 
-/** What the line under "Keep everything on this phone" says while it is on. */
+/** How many of the album's photos and videos this phone has in full; big videos it leaves out are not counted. */
+export function countSaved(photos: readonly CountedPhoto[], keepAll?: KeepAll): SavedCount {
+  const skipsBigVideos = keepAll?.skipsBigVideos === true;
+  const saved = photos.filter(isInFullHere);
+  const leftOut = photos.filter(
+    (photo) =>
+      skipsBigVideos &&
+      photo.video !== undefined &&
+      (photo.size ?? 0) > BIG_VIDEO_BYTES &&
+      !isInFullHere(photo),
+  );
+  return { here: saved.length, total: photos.length - leftOut.length };
+}
+
+/** What the line under "Download all" says while it is on. */
 export function savedText(keepAll: KeepAll, saved: SavedCount): string | undefined {
   const { here, total } = saved;
   if (total === 0) return undefined;
@@ -273,14 +288,21 @@ export function keepItems(folder: FolderSummary, options: KeepItemsOptions): Men
     isChosen: keepAll !== undefined,
     isApart: true,
   };
-  if (!keepAll || !isPhone) return [everything];
+  if (!keepAll) return [everything];
+  const bigVideos: MenuItem = {
+    value: KEEP_BIG_VIDEOS,
+    label: copy("keep_all.big_videos"),
+    danger: false,
+    isChosen: keepAll.skipsBigVideos !== true,
+  };
+  if (!isPhone) return [everything, bigVideos];
   const mobileData: MenuItem = {
     value: KEEP_MOBILE_DATA,
     label: copy("keep_all.mobile_data"),
     danger: false,
     isChosen: keepAll.mobileData,
   };
-  return [everything, mobileData];
+  return [everything, bigVideos, mobileData];
 }
 
 async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
@@ -295,7 +317,19 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     return;
   }
   if (value === KEEP_MOBILE_DATA && keepAll) {
-    folders.setKeepAll({ folderId: id, isOn: true, mobileData: !keepAll.mobileData }, name);
+    const { skipsBigVideos } = keepAll;
+    folders.setKeepAll(
+      { folderId: id, isOn: true, mobileData: !keepAll.mobileData, skipsBigVideos },
+      name,
+    );
+    return;
+  }
+  if (value === KEEP_BIG_VIDEOS && keepAll) {
+    const skipsBigVideos = keepAll.skipsBigVideos === true ? undefined : true;
+    folders.setKeepAll(
+      { folderId: id, isOn: true, mobileData: keepAll.mobileData, skipsBigVideos },
+      name,
+    );
     return;
   }
   if (value === "copyPhotos") {
@@ -449,7 +483,7 @@ export function albumMenu(status: Status, options: AlbumMenuView) {
               blocked: bs.context.blocked,
               busy: !menuReady(foldersViewModel(fs)),
               own: ownPhotosToCopy(photos, { folderId: id }),
-              saved: settled || hasPhotos ? countSaved(inAlbum) : undefined,
+              saved: settled || hasPhotos ? countSaved(inAlbum, status.folder.keepAll) : undefined,
             });
           }),
         ),

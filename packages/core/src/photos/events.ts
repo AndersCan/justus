@@ -8,6 +8,8 @@ import type {
   DeletedAlbum,
   FolderSummary,
   JoinRequest,
+  KeepAllChoice,
+  KeepAllSetting,
   OfferSummary,
   Photo,
   ChangedRole,
@@ -82,7 +84,7 @@ export type ListArgs = ListOptions & { all?: boolean };
 export type ListResult = { photos: Photo[]; next?: number; listId?: string };
 
 /** `isOn: false` stops the fetching; what is already on this phone stays. */
-export type KeepAllChange = { folderId: string; isOn: boolean; mobileData: boolean };
+export type KeepAllChange = KeepAllSetting & { folderId: string; isOn: boolean };
 
 export const photoSpecs = {
   list: {
@@ -174,6 +176,8 @@ export const photoSpecs = {
       linkProtocol?: number;
       /** The album's name as the link gave it. Kept on this phone only. */
       linkAlbum?: string;
+      /** What to download of the album once it is accepted. `false` clears an earlier choice; missing keeps it. */
+      keepAll?: KeepAllChoice;
     },
     result: {} as { ask: AskSummary },
   },
@@ -498,10 +502,22 @@ export const photoEvents = {
     ask(
       code: string,
       owner: string,
-      link: { linkEnd?: number; linkProtocol?: number; linkAlbum?: string } = {},
+      link: {
+        linkEnd?: number;
+        linkProtocol?: number;
+        linkAlbum?: string;
+        keepAll?: KeepAllChoice;
+      } = {},
     ): InvokeEnvelope<
       "photos.ask",
-      { code: string; owner: string; linkEnd?: number; linkProtocol?: number },
+      {
+        code: string;
+        owner: string;
+        linkEnd?: number;
+        linkProtocol?: number;
+        linkAlbum?: string;
+        keepAll?: KeepAllChoice;
+      },
       { ask: AskSummary }
     > {
       return invokeEvent(photoSpecs.ask, { code, owner, ...link }, null, PHOTOS_SHORT_TIMEOUT_MS);

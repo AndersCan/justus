@@ -4,6 +4,7 @@ import { createDriver } from "@mantaq/inspect/drive";
 import { expectNoDesignErrors, inspect, missedReach } from "@mantaq/inspect";
 import { recordRuns } from "@mantaq/inspect/record";
 import type { VizJson, VizRun } from "@mantaq/viz";
+import type { KeepAllChoice } from "@justus/core";
 import { describe, expect, test } from "vite-plus/test";
 import { buildInviteLink as writeInviteLink } from "../../utils/invite-link";
 import type { JoinInvite, LinkHints } from "../../utils/invite-link";
@@ -284,6 +285,25 @@ describe("decidingToAsk", () => {
     await s.send("askToJoin");
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
     expect(error(s)).toBe("");
+  });
+});
+
+describe("ask with the keep-everything choice", () => {
+  test("keepAll reaches the port", async () => {
+    const seen: (JoinInvite & { keepAll?: KeepAllChoice })[] = [];
+    const s = setup({ port: { ask: async (i) => (seen.push(i), [undefined, {}]) } });
+    await s.send("openLink", { text: LINK });
+    await s.send("askToJoin", { keepAll: { mobileData: true } });
+    expect(seen[0]?.keepAll).toEqual({ mobileData: true });
+  });
+
+  test("Ask again from declined sends no choice", async () => {
+    const seen: (JoinInvite & { keepAll?: KeepAllChoice })[] = [];
+    const s = setup({ port: { ask: async (i) => (seen.push(i), [undefined, {}]) } });
+    await s.send("reopenRequest", { ask: ask("declined") });
+    await s.send("askAgain");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toHaveProperty("keepAll");
   });
 });
 
@@ -1020,44 +1040,53 @@ describe("askWithPastedLink", () => {
   }
   const paste = (s: Setup, text = LINK) =>
     s.actor.send({ type: "askWithPastedLink", payload: { text } } as never);
+  /** Taps "Ask to join" in the question without waiting for the send, which a held port keeps open. */
+  function tapAsk(sheet: Setup) {
+    sheet.actor.send({ type: "askToJoin", payload: { keepAll: false } } as never);
+  }
 
-  test("a new link is checked, sent and waited on with no question between", async () => {
+  test("a new link is checked, asked about, then sent once the person chooses", async () => {
     const { port, asks, release } = heldPort();
     const s = setup({ port });
-    const seen: string[] = [];
-    s.actor.on("change", { fn: (snap) => seen.push(snap.path[0] as string) });
     paste(s);
     await tick();
     expect(s.actor.state.name).toBe("checkingPastedLink");
     release.check();
     await tick();
-    expect(s.actor.state.name).toBe("sendingPastedRequest");
+    expect(s.actor.state.name).toBe("decidingToAsk");
+    expect(asks).toEqual([]);
+    tapAsk(s);
+    await tick();
     release.send();
     await tick();
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
-    expect(seen).not.toContain("decidingToAsk");
-    expect(seen).not.toContain("checkingLink");
-    expect(asks).toEqual([UNNAMED]);
+    expect(asks).toEqual([{ ...UNNAMED, keepAll: false }]);
     expect(error(s)).toBe("");
   });
 
-  test.each(["checkingPastedLink", "sendingPastedRequest"])(
+  test.each(["checkingPastedLink", "sendingRequest"])(
     "a second tap during %s sends nothing more",
     async (during) => {
       const { port, asks, release } = heldPort();
       const s = setup({ port });
       paste(s);
       await tick();
-      if (during === "sendingPastedRequest") {
+      if (during === "sendingRequest") {
         release.check();
+        await tick();
+        tapAsk(s);
         await tick();
       }
       expect(s.actor.state.name).toBe(during);
       paste(s);
       await tick();
       expect(s.actor.state.name).toBe(during);
-      release.check();
-      await tick();
+      if (during === "checkingPastedLink") {
+        release.check();
+        await tick();
+        tapAsk(s);
+        await tick();
+      }
       release.send();
       await tick();
       expect(asks).toHaveLength(1);
@@ -1088,11 +1117,13 @@ describe("askWithPastedLink", () => {
     expect(sheet.actor.state.name).toBe("checkingPastedLink");
     release.check();
     await tick();
+    tapAsk(sheet);
+    await tick();
     release.send();
     await tick();
     expect({ state: sheet.actor.state.name, asks }).toEqual({
       state: "waitingForAdminToAccept",
-      asks: [UNNAMED],
+      asks: [{ ...UNNAMED, keepAll: false }],
     });
   });
 
@@ -1192,18 +1223,23 @@ describe("askWithPastedLink", () => {
     expect(s.outputs).toEqual([]);
   });
 
-  test("a failed send says so under the box, and the next tap sends again", async () => {
+  test("a failed send says so on the question, and the next tap sends again", async () => {
     let calls = 0;
     const s = setup({
       port: { ask: async () => (++calls === 1 ? [{ code: "X" }, null] : [undefined, {}]) },
     });
     await s.send("askWithPastedLink", { text: LINK });
-    expect(s.actor.state.name).toBe("showingLinkProblem");
-    expect(error(s)).toBe(SEND_FAILED);
-    await s.send("askWithPastedLink", { text: LINK });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
-    expect(calls).toBe(2);
-    expect(error(s)).toBe("");
+    await s.send("askToJoin", { keepAll: false });
+    expect({ state: s.actor.state.name, error: error(s) }).toEqual({
+      state: "decidingToAsk",
+      error: SEND_FAILED,
+    });
+    await s.send("askToJoin", { keepAll: false });
+    expect({ state: s.actor.state.name, calls, error: error(s) }).toEqual({
+      state: "waitingForAdminToAccept",
+      calls: 2,
+      error: "",
+    });
   });
 
   test.each(["own", "member"] as const)("a link to an album already %s opens it", async (kind) => {
@@ -1235,15 +1271,17 @@ describe("askWithPastedLink", () => {
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
   });
 
-  test.each(["checkingPastedLink", "sendingPastedRequest"])(
+  test.each(["checkingPastedLink", "sendingRequest"])(
     "an accept for another request during %s opens that album",
     async (during) => {
       const { port, release } = heldPort();
       const s = setup({ port });
       paste(s);
       await tick();
-      if (during === "sendingPastedRequest") {
+      if (during === "sendingRequest") {
         release.check();
+        await tick();
+        tapAsk(s);
         await tick();
       }
       expect(s.actor.state.name).toBe(during);
@@ -1625,7 +1663,7 @@ describe("joiner design", () => {
         name: "Maya opens Nils's link and asks",
         steps: [
           { kind: "event" as const, event: "openLink", payload: { text: LINK } },
-          { kind: "event" as const, event: "askToJoin", payload: null },
+          { kind: "event" as const, event: "askToJoin", payload: { keepAll: false } },
         ],
       },
       {
@@ -1637,7 +1675,7 @@ describe("joiner design", () => {
         steps: [
           { kind: "event" as const, event: "openLink", payload: { text: LINK } },
           { kind: "event" as const, event: "linkChecked", payload: { turnedOff: false } },
-          { kind: "event" as const, event: "askToJoin", payload: null },
+          { kind: "event" as const, event: "askToJoin", payload: { keepAll: false } },
           {
             kind: "event" as const,
             event: "requestAnswered",
@@ -1661,7 +1699,7 @@ describe("joiner design", () => {
         steps: [
           { kind: "event" as const, event: "openLink", payload: { text: LINK } },
           { kind: "event" as const, event: "linkChecked", payload: { turnedOff: false } },
-          { kind: "event" as const, event: "askToJoin", payload: undefined },
+          { kind: "event" as const, event: "askToJoin", payload: { keepAll: false } },
           { kind: "event" as const, event: "requestSent", payload: undefined },
           {
             kind: "event" as const,
@@ -1683,6 +1721,7 @@ describe("joiner design", () => {
       },
     ] as VizRun[],
     payloads: {
+      askToJoin: [{ keepAll: false }, { keepAll: { mobileData: true } }],
       askWithPastedLink: [
         { text: LINK },
         { text: "nope" },
@@ -2015,8 +2054,9 @@ describe("pasted link: branches the review found untested", () => {
       },
     });
     await s.send("askWithPastedLink", { text: LINK });
+    await s.send("askToJoin", { keepAll: false });
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
-    expect(asks).toEqual([UNNAMED]);
+    expect(asks).toEqual([{ ...UNNAMED, keepAll: false }]);
   });
 
   test("a check answer without turnedOff true still sends", async () => {
@@ -2028,6 +2068,7 @@ describe("pasted link: branches the review found untested", () => {
       },
     });
     await s.send("askWithPastedLink", { text: LINK });
+    await s.send("askToJoin", { keepAll: false });
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
     expect(asks).toHaveLength(1);
   });
@@ -2038,6 +2079,7 @@ describe("pasted link: branches the review found untested", () => {
         code === INVITE.code ? { ...ask("waiting"), whoMustUpdate: "you" } : undefined,
     });
     await s.send("askWithPastedLink", { text: LINK });
+    await s.send("askToJoin", { keepAll: false });
     expect(s.actor.state.name).toBe("waitingForYouToUpdate");
   });
 
@@ -2060,8 +2102,11 @@ describe("pasted link: branches the review found untested", () => {
     await s.send("askWithPastedLink", { text: LINK });
     expect(s.actor.state.name).toBe("alreadyInAlbum");
     await s.send("askWithPastedLink", { text: buildInviteLink(other) });
+    await s.send("askToJoin", { keepAll: false });
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
-    expect(asks).toEqual([{ ...other, album: "", ownerName: "", linkAlbum: HINTS.album }]);
+    expect(asks).toEqual([
+      { ...other, album: "", ownerName: "", linkAlbum: HINTS.album, keepAll: false },
+    ]);
   });
 
   test("a garbled tapped link during the pasted check keeps the check", async () => {
@@ -2145,8 +2190,9 @@ describe("names come only from the Admin's phone", () => {
   test("a pasted request takes the names of the stored ask", async () => {
     const s = setup({ asked: () => linked("waiting") });
     await s.send("askWithPastedLink", { text: LINK });
+    await s.send("askToJoin", { keepAll: false });
     expect(s.actor.state.name).toBe("waitingForAdminToAccept");
-    expect(payload(s)).toEqual(NAMED);
+    expect(payload(s)).toEqual({ ...NAMED, keepAll: false });
   });
 
   test("the waiting screen with no stored names stays unnamed", async () => {
@@ -2296,6 +2342,7 @@ describe("asks the machine sent", () => {
   test("a pasted link's ask is answered after the waiting screen closed", async () => {
     const session = setup();
     await session.send("askWithPastedLink", { text: LINK });
+    await session.send("askToJoin", { keepAll: false });
     await session.send("closeWaiting");
     await session.send("requestAnswered", { code: INVITE.code, answer: "declined" });
     expect(session.actor.state.name).toBe("declinedByAdmin");

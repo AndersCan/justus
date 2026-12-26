@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "../hub/fixtures.ts";
 import {
+  askFromBox,
   askToJoin,
   copyInviteLink,
   createAlbum,
@@ -109,7 +110,7 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
 
   await b.goto("/join");
   await b.getByLabel(copyText("albums.invite_link")).fill(linkB);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  await askFromBox(b);
   // 60 s: the ask travels to Ada's phone, which reads and refuses it.
   const ended = b.getByRole("dialog", { name: pattern("join_request.owner_turned_off_this_link") });
   await expect(ended).toBeVisible({ timeout: 60_000 });
@@ -125,7 +126,7 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   await ended.getByRole("button", { name: words("invite.close") }).click();
   await b.goto("/join");
   await b.getByLabel(copyText("albums.invite_link")).fill(linkA);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  await askFromBox(b);
   await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
     timeout: 20_000,
   });

@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { closeDetails, openDetails } from "./steps.ts";
+import { askFromBox, closeDetails, confirmAskToJoin, openDetails } from "./steps.ts";
 
 declare global {
   interface Window {
@@ -174,7 +174,7 @@ async function copyLinkOnPage(a: Page): Promise<string> {
 async function askToJoin(b: Page, options: AskToJoinOptions) {
   await b.goto("/join");
   await b.getByLabel(copyText("albums.invite_link")).fill(options.link);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  await askFromBox(b);
   await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
     timeout: 20_000,
   });
@@ -256,6 +256,34 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   await expect(b.getByText(copyText("gallery.connected_now", { connected: 1 }))).toBeVisible({
     timeout: 30_000,
   });
+});
+
+test("B asks with Download all, A accepts, B's album is kept in full without the big videos", async ({
+  instancePages,
+}) => {
+  test.setTimeout(150_000);
+  const [a, b] = instancePages;
+  await skipIntro([a, b]);
+  await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 11 });
+  const link = await copyInviteLink(a);
+  await a.getByRole("link", { name: copyText("app.photos"), exact: true }).click();
+  await b.goto("/join");
+  await b.getByLabel(copyText("albums.invite_link")).fill(link);
+  await askFromBox(b, { card: "join_keep.download_all" });
+  const asked = a.locator(".justus-toast", {
+    hasText: copyText("album.wants_to_join", { folderName: ALBUM }),
+  });
+  await expect(asked).toBeVisible({ timeout: 60_000 });
+  await asked.getByRole("button", { name: copyText("ask_toast.review") }).click();
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
+  await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+  await b.getByRole("button", { name: copyText("album.more_options") }).click();
+  await expect(b.getByRole("menuitemcheckbox", { name: copyText("keep_all.title") })).toBeChecked();
+  await expect(
+    b.getByRole("menuitemcheckbox", { name: copyText("keep_all.big_videos") }),
+  ).not.toBeChecked();
 });
 
 test("A sees B's request on the album page, the line opens the card, Accept lets B in", async ({
@@ -630,7 +658,7 @@ test("B asks from the first-run screen, closes the waiting sheet, A accepts, B o
   await b.evaluate((l) => navigator.clipboard.writeText(l), link);
   await b.getByRole("button", { name: copyText("albums.paste_from_clipboard") }).click();
   await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  await confirmAskToJoin(b);
   const waiting = b.getByRole("dialog", { name: pattern("invite.waiting_to_join") });
   await expect(waiting).toBeVisible({ timeout: 20_000 });
   await waiting

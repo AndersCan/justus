@@ -243,6 +243,7 @@ export const folderSummarySchema = s.object({
   keepAll: s.optional(
     s.object({
       mobileData: s.boolean,
+      skipsBigVideos: s.optional(s.true),
       paused: s.optional(s.oneOf("mobileData", "noSpace")),
     }),
   ),
@@ -264,6 +265,7 @@ export const askSummarySchema = s.object({
   declinedEarlier: s.optional(s.boolean),
   checkCode: s.optional(s.string),
   whoMustUpdate: s.optional(s.oneOf("you")),
+  keepAll: s.optional(s.object({ mobileData: s.boolean, skipsBigVideos: s.optional(s.true) })),
 });
 
 export const offerSummarySchema = s.object({

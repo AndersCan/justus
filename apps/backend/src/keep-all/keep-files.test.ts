@@ -60,6 +60,19 @@ describe("which files to fetch", () => {
     ).toEqual(["lacking", "other-has-it"]);
   });
 
+  test("a video over 100 MB is left out only when asked; a big photo never", () => {
+    const photos = [
+      photo("big-photo", { size: 200_000_000 }),
+      photo("at-limit", { isVideo: true, size: 100_000_000, addedAt: 2 }),
+      photo("big-video", { isVideo: true, size: 100_000_001, addedAt: 1 }),
+    ];
+    function idsWith(skipsBigVideos: boolean) {
+      return filesToKeep(photos, { connected: () => true, skipsBigVideos }).map((file) => file.id);
+    }
+    expect(idsWith(true)).toEqual(["big-photo", "at-limit"]);
+    expect(idsWith(false)).toEqual(["big-photo", "at-limit", "big-video"]);
+  });
+
   test("photos before videos, newest first, then by id", () => {
     expect(
       idsOf([

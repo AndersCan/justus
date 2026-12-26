@@ -138,13 +138,25 @@ export type FolderNotice = {
 /** Who handed an album to whom, as this phone last followed it. "" = a name this phone does not know. */
 export type AdminChange = { fromName: string; toName: string };
 
+/** A video above this counts as big; an album can be kept in full without those. */
+export const BIG_VIDEO_BYTES = 100_000_000;
+
+/** How this phone downloads an album in full by itself. */
+export type KeepAllSetting = {
+  /** Also over a connection the phone pays for by use. */
+  mobileData: boolean;
+  /** Set when videos over `BIG_VIDEO_BYTES` are left out: they come when played. */
+  skipsBigVideos?: true;
+};
+
+/** What a joiner picks for an album: `false` keeps small copies, else how all of it is downloaded. */
+export type KeepAllChoice = false | KeepAllSetting;
+
 /** Why the photos and videos of an album kept on this phone are not being fetched right now. */
 export type KeepAllPause = "mobileData" | "noSpace";
 
 /** This phone fetches every photo and video of the album by itself. */
-export type KeepAll = {
-  /** Also over a connection the phone pays for by use. */
-  mobileData: boolean;
+export type KeepAll = KeepAllSetting & {
   /** Unset while nothing but a missing phone holds it up. */
   paused?: KeepAllPause;
 };
@@ -261,6 +273,8 @@ export type AskSummary = {
   checkCode?: string;
   /** Set while this phone has met the Admin's phone on a newer Justus this session: this phone must update. */
   whoMustUpdate?: "you";
+  /** Set when the person chose to download this album once accepted. */
+  keepAll?: KeepAllSetting;
 };
 
 /** Someone already in an album, as the Admin's phone named them in an invite. */
