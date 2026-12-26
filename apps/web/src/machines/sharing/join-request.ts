@@ -16,8 +16,7 @@ import {
   askAgain,
   askToJoin,
   askWithPastedLink,
-  albumClosed,
-  photoOpened,
+  joinerMovedOn,
   linkEdited,
   cancelRequest,
   closeStoppedLink,
@@ -143,7 +142,7 @@ onOutput(joinActor, (e) => {
 onPageChange((_page, old) => {
   const now = joinedNow(joinActor.snapshot());
   if (now !== undefined && old?.route === "photoAlbum" && old.params.id === now.folderId) {
-    joinActor.send(albumClosed.create());
+    joinActor.send(joinerMovedOn.create());
   }
 });
 
@@ -154,7 +153,7 @@ lightboxActor.on("change", {
     const now = joinedNow(joinActor.snapshot());
     const page = currentPage();
     if (now !== undefined && page?.route === "photoAlbum" && page.params.id === now.folderId) {
-      joinActor.send(photoOpened.create());
+      joinActor.send(joinerMovedOn.create());
     }
   },
 });

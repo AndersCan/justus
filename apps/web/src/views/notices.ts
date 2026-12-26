@@ -71,12 +71,9 @@ export function albumNotice(notice: FolderSummary["notice"], albumName: string) 
   </p>`;
 }
 
-/** One line in the notice look, drawn on the album the person was just let into. */
+/** One quiet line under the title, on the album the person was just let into. No box: it is not a notice that needs an answer. */
 export function joinedNotice(albumName: string) {
-  return html`<p
-    class="rounded-xl bg-subtle px-4 py-2.5 text-sm text-fg ring-1 ring-trust-amber/40"
-    role="status"
-  >
+  return html`<p class="text-sm text-muted" role="status">
     ${joinedText(albumName)}
   </p>`;
 }
