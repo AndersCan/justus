@@ -3,8 +3,10 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
 import { when } from "lit-html/directives/when.js";
 import { photoKey, samePhoto } from "../machines/gallery-machine";
-import { isHeldHere } from "../utils/video-words";
+import { isHeldHere, isHolderConnected } from "../utils/video-words";
 import type { StepDirection } from "./viewer-drag";
+import type { FullPhotoState } from "../machines/photo/full-photo-machine";
+import { t } from "../copy/copy";
 import { isVideoPhoto, videoPoster } from "./video-player";
 
 /** The open photo or video with the ones beside it, each in its own place, so a finger can pull a neighbour in. */
@@ -29,10 +31,19 @@ export interface NeighbourOptions {
   direction: StepDirection;
 }
 
+export interface FullPhotoView {
+  drawn: (id: string) => void;
+  failed: (id: string) => void;
+  /** Draws with the state as it is now, and again when it changes. Only the label redraws: a new viewer body would stop a video. */
+  withState: (draw: (state: FullPhotoState) => unknown) => unknown;
+}
+
 export interface ViewerSlidesOptions {
   sequence: readonly Photo[];
   /** The player, when the open one is a video. */
   player: TemplateResult | undefined;
+  /** The open photo's full copy, when the viewer tracks it. */
+  fullPhoto?: FullPhotoView;
 }
 
 function slidesAround(photo: Photo, options: ViewerSlidesOptions): Slide[] {
@@ -75,15 +86,23 @@ interface ContentOptions extends ViewerSlidesOptions {
 function content(photo: Photo, options: ContentOptions) {
   const { place, player } = options;
   if (!isVideoPhoto(photo)) {
-    return photoLayers(photo, place === 0);
+    return photoLayers(photo, { isOpen: place === 0, fullPhoto: options.fullPhoto });
   }
   return place === 0 ? player : videoPoster(photo);
 }
 
+interface PhotoLayersOptions {
+  isOpen: boolean;
+  /** Undefined when nothing tracks the full copy. */
+  fullPhoto: FullPhotoView | undefined;
+}
+
 /** The grid's thumbnail lies under the photo until the photo paints. */
-function photoLayers(photo: Photo, isOpen: boolean): TemplateResult {
+function photoLayers(photo: Photo, options: PhotoLayersOptions): TemplateResult {
+  const { isOpen, fullPhoto } = options;
   const alt = isOpen ? photo.name : "";
   const isInFull = isOpen || isLoadedAhead(photo);
+  const watched = isOpen ? fullPhoto : undefined;
   return html`${thumbnail(photo.thumbUrl)}${when(
     isInFull,
     () => html`<img
@@ -94,8 +113,55 @@ function photoLayers(photo: Photo, isOpen: boolean): TemplateResult {
       referrerpolicy="no-referrer"
       draggable="false"
       ?data-open-photo=${isOpen}
+      @load=${watched === undefined ? undefined : (e: Event) => drewFull(e, { id: photoKey(photo), view: watched })}
+      @error=${watched === undefined ? undefined : (e: Event) => failedFull(e, { id: photoKey(photo), view: watched })}
     />`,
-  )}`;
+  )}${watched?.withState((now) => smallCopyLabel(photo, now)) ?? nothing}`;
+}
+
+interface OpenPicture {
+  id: string;
+  view: FullPhotoView;
+}
+
+function drewFull(event: Event, { id, view }: OpenPicture): void {
+  const image = event.currentTarget;
+  if (image instanceof HTMLImageElement) image.hidden = false;
+  view.drawn(id);
+}
+
+/** The small copy stays under the label when the full copy fails: the broken image is hidden, not drawn. */
+function failedFull(event: Event, { id, view }: OpenPicture): void {
+  const image = event.currentTarget;
+  if (image instanceof HTMLImageElement) image.hidden = true;
+  view.failed(id);
+}
+
+/** Says why the open photo shows its small copy, when it does. Never for a video, a photo held here, or a neighbour. */
+function smallCopyLabel(photo: Photo, now: FullPhotoState): TemplateResult | typeof nothing {
+  if (isHeldHere(photo)) return nothing;
+  if (now !== "showingSmallCopy" && now !== "requestFailed") return nothing;
+  const text = smallCopyText(photo, now);
+  return html`<p
+    role="status"
+    class="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+4rem)] mx-auto w-max max-w-[90%] rounded-2xl bg-black/70 px-3 py-1 text-center text-sm text-white"
+    data-small-copy
+  >${text}</p>`;
+}
+
+function smallCopyText(photo: Photo, state: FullPhotoState): TemplateResult {
+  if (isHolderConnected(photo)) {
+    return state === "requestFailed"
+      ? t("lightbox.small_copy_failed")
+      : t("lightbox.small_copy_getting");
+  }
+  const { holders } = photo;
+  const known = holders?.kind === "inAlbum" ? [...holders.others, ...holders.quiet] : [];
+  const [only] = known;
+  if (known.length !== 1 || only.name === "") {
+    return t("lightbox.small_copy_waiting");
+  }
+  return t("lightbox.small_copy_waiting_name", { name: only.name });
 }
 
 /**

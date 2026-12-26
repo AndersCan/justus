@@ -34,6 +34,7 @@ import { knownAdminName } from "./invite";
 import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
 import { viewerDrag } from "./viewer-drag";
 import { neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
+import { openFullPhoto, tellFullPhoto } from "./full-photo";
 import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
@@ -459,7 +460,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         isLinuxComputer: isLinuxComputer(navigator.userAgent),
       })
     : undefined;
-  const picture = viewerSlides(photo, { sequence, player });
+  const picture = viewerSlides(photo, { sequence, player, fullPhoto: openFullPhoto });
   const controls = isHidden ? "hidden" : "shown";
   return html`
     <div
@@ -510,6 +511,7 @@ lightboxActor.on("change", {
     }
     const nextKey = photo ? photoKey(photo) : undefined;
     if (nextKey !== undefined && nextKey !== key) queueMicrotask(() => retryOpenPhoto(document));
+    tellFullPhoto(photo, { changed: nextKey !== key });
     // An open photo that closes or gives way to another leaves the page unzoomed.
     const photoLeft = key !== undefined && nextKey !== key;
     if (photoLeft) resetPageZoom(window.visualViewport ?? undefined, { doc: document });

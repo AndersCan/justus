@@ -51,9 +51,9 @@ function holdersText(photo: Photo, now: number) {
   return keyed(text, line);
 }
 
-/** What the bar says of a photo or video that is not on this phone yet; nothing once it is. */
+/** What the bar says of a video that is not on this phone yet; nothing once it is. A photo says so in the label over the picture. */
 export function notHereYet(photo: Photo, now: number) {
-  if (photo.holders === undefined || isHeldHere(photo)) {
+  if (photo.video === undefined || photo.holders === undefined || isHeldHere(photo)) {
     return nothing;
   }
   return html`<p class="mt-0.5 text-xs text-fg" data-not-here>${whoHasIt(photo, now)}</p>`;

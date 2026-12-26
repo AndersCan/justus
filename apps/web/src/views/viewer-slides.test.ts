@@ -2,7 +2,8 @@
 import type { Photo } from "@justus/core";
 import { render } from "lit-html";
 import { describe, expect, test } from "vite-plus/test";
-import { viewerSlides } from "./viewer-slides";
+import type { FullPhotoState } from "../machines/photo/full-photo-machine";
+import { type FullPhotoView, viewerSlides } from "./viewer-slides";
 
 const HERE: Photo["holders"] = {
   kind: "inAlbum",
@@ -80,5 +81,166 @@ describe("the photo beside the open one", () => {
     show(next, [open, next], host);
     expect(picturesAt(host, "0")).toEqual(["/small/next", "/full/next"]);
     expect(host.querySelector('[data-slide="0"] img')).toBe(small);
+  });
+});
+
+interface FullCalls {
+  drawn: string[];
+  failed: string[];
+}
+
+function fullView(state: FullPhotoState, calls: FullCalls): FullPhotoView {
+  return {
+    withState: (draw) => draw(state),
+    drawn: (id: string) => {
+      calls.drawn.push(id);
+    },
+    failed: (id: string) => {
+      calls.failed.push(id);
+    },
+  };
+}
+
+interface ShowFullOptions {
+  sequence: Photo[];
+  fullPhoto: FullPhotoView;
+}
+
+function showFull(openPhoto: Photo, options: ShowFullOptions) {
+  const host = document.createElement("div");
+  render(
+    viewerSlides(openPhoto, {
+      sequence: options.sequence,
+      player: undefined,
+      fullPhoto: options.fullPhoto,
+    }),
+    host,
+  );
+  return host;
+}
+
+function labelOf(host: HTMLElement, place: string) {
+  return host.querySelector(`[data-slide="${place}"] [data-small-copy]`) ?? undefined;
+}
+
+interface HeldByOptions {
+  connected: boolean;
+  name: string;
+}
+
+function heldBy(options: HeldByOptions): Photo["holders"] {
+  return {
+    kind: "inAlbum",
+    here: false,
+    previewHere: false,
+    others: [{ key: options.name, name: options.name, connected: options.connected }],
+    quiet: [],
+    unsure: [],
+    waiting: [],
+    previews: [],
+    former: [],
+    left: [],
+  };
+}
+
+describe("the small-copy label on the open photo", () => {
+  test("says the connected holder is getting the full photo", () => {
+    const calls: FullCalls = { drawn: [], failed: [] };
+    const host = showFull(photo("open", { holders: heldBy({ connected: true, name: "Ben" }) }), {
+      sequence: [],
+      fullPhoto: fullView("showingSmallCopy", calls),
+    });
+    expect(labelOf(host, "0")?.textContent?.trim()).toBe("Small copy. Getting the full photo…");
+  });
+
+  test("says no phone with the full photo is connected, when no one person is known", () => {
+    const calls: FullCalls = { drawn: [], failed: [] };
+    const host = showFull(photo("open", { holders: heldBy({ connected: false, name: "" }) }), {
+      sequence: [],
+      fullPhoto: fullView("showingSmallCopy", calls),
+    });
+    expect(labelOf(host, "0")?.textContent?.trim()).toBe(
+      "Small copy. No phone with the full photo is connected.",
+    );
+  });
+
+  test("says it couldn't get the full photo when a connected phone was asked and the request failed", () => {
+    const calls: FullCalls = { drawn: [], failed: [] };
+    const host = showFull(photo("open", { holders: heldBy({ connected: true, name: "Ben" }) }), {
+      sequence: [],
+      fullPhoto: fullView("requestFailed", calls),
+    });
+    expect(labelOf(host, "0")?.textContent?.trim()).toBe(
+      "Small copy. Couldn't get the full photo.",
+    );
+  });
+
+  test("names the one other person whose phone has the full photo", () => {
+    const calls: FullCalls = { drawn: [], failed: [] };
+    const host = showFull(photo("open", { holders: heldBy({ connected: false, name: "Ben" }) }), {
+      sequence: [],
+      fullPhoto: fullView("requestFailed", calls),
+    });
+    expect(labelOf(host, "0")?.textContent?.trim()).toBe(
+      "Small copy. Ben's phone isn't connected.",
+    );
+  });
+
+  test("is not shown when the photo is held here, for a video, or in the gettingFull and full states", () => {
+    const calls: FullCalls = { drawn: [], failed: [] };
+    const sequence: Photo[] = [];
+    const held = showFull(photo("open", { mine: true }), {
+      sequence,
+      fullPhoto: fullView("showingSmallCopy", calls),
+    });
+    const video = showFull(
+      photo("open", {
+        holders: heldBy({ connected: false, name: "Ben" }),
+        video: { codec: "h264", quality: "default", durationMs: 1, width: 1, height: 1 },
+      }),
+      { sequence, fullPhoto: fullView("showingSmallCopy", calls) },
+    );
+    const getting = showFull(
+      photo("open", { holders: heldBy({ connected: false, name: "Ben" }) }),
+      {
+        sequence,
+        fullPhoto: fullView("gettingFull", calls),
+      },
+    );
+    const full = showFull(photo("open", { holders: heldBy({ connected: false, name: "Ben" }) }), {
+      sequence,
+      fullPhoto: fullView("full", calls),
+    });
+    expect([held, video, getting, full].map((host) => labelOf(host, "0"))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  test("hides the broken image after an error and shows it again after a later load", () => {
+    const calls: FullCalls = { drawn: [], failed: [] };
+    const host = showFull(photo("open", { holders: heldBy({ connected: false, name: "Ben" }) }), {
+      sequence: [],
+      fullPhoto: fullView("showingSmallCopy", calls),
+    });
+    const image = host.querySelector<HTMLImageElement>('[data-slide="0"] img[data-open-photo]');
+    if (image === null) throw new Error("no open image");
+    image.dispatchEvent(new Event("error"));
+    expect([image.hidden, calls.failed]).toEqual([true, ["/open"]]);
+    image.dispatchEvent(new Event("load"));
+    expect([image.hidden, calls.drawn]).toEqual([false, ["/open"]]);
+  });
+
+  test("neighbour slides have no label", () => {
+    const calls: FullCalls = { drawn: [], failed: [] };
+    const open = photo("open", { holders: heldBy({ connected: false, name: "Ben" }) });
+    const next = photo("next", { holders: heldBy({ connected: false, name: "Ben" }) });
+    const host = showFull(open, {
+      sequence: [open, next],
+      fullPhoto: fullView("showingSmallCopy", calls),
+    });
+    expect([labelOf(host, "0") !== undefined, labelOf(host, "1")]).toEqual([true, undefined]);
   });
 });

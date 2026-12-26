@@ -1,0 +1,63 @@
+{
+  "fullPhoto": [
+    {
+      "name": "Anna opens Ben's photo, sees the small copy, then the full photo",
+      "end": "full",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PHOTO_OPENED",
+          "payload": {
+            "id": "beach",
+            "isHere": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "WAITED",
+          "payload": {
+            "id": "beach"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "DRAWN",
+          "payload": {
+            "id": "beach"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben's phone goes away, comes back, and the photo is asked for again",
+      "end": "nothingOpen",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PHOTO_OPENED",
+          "payload": {
+            "id": "beach",
+            "isHere": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REQUEST_LOST",
+          "payload": {
+            "id": "beach"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "HOLDER_CONNECTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLOSED",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

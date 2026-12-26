@@ -50,14 +50,18 @@ const video = {
 
 describe("what the bar says", () => {
   const bar = (p: Photo) => draw(notHereYet(p, 0)).textContent?.trim();
-  it("says where a photo or video is while it is not on this phone", () => {
-    const away = photo(h({ here: false, others: [m("Ada")] }));
-    expect(bar(away)).toBe("On Ada's phone. Arriving on yours…");
-    expect(bar({ ...away, video })).toBe("On Ada's phone. Downloads to yours when you play it.");
+  it("says where a video is while it is not on this phone", () => {
+    const away = { ...photo(h({ here: false, others: [m("Ada")] })), video };
+    expect(bar(away)).toBe("On Ada's phone. Downloads to yours when you play it.");
+  });
+  it("says nothing of a photo: the label over the picture does", () => {
+    expect(bar(photo(h({ here: false, others: [m("Ada")] })))).toBe("");
   });
   it("says nothing once it is here, when you added it, or when nobody has told", () => {
-    const mine = { ...photo(h({ here: false })), mine: true };
-    expect([photo(h({})), mine, photo(undefined)].map(bar)).toEqual(["", "", ""]);
+    const mine = { ...photo(h({ here: false })), mine: true, video };
+    const here = { ...photo(h({})), video };
+    const unknown = { ...photo(undefined), video };
+    expect([here, mine, unknown].map(bar)).toEqual(["", "", ""]);
   });
 });
 

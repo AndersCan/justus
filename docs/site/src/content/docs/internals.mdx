@@ -27,6 +27,10 @@ How the app works inside. Nothing here is a journey; the journey pages link to t
 
 <Machine src="apps/web/src/machines/lightbox-machine.ts" />
 
+- **Full photo**: whether the open photo is drawn in full, `fullPhoto.full`, still on its way, `fullPhoto.gettingFull`, or only a small copy with a label, `fullPhoto.showingSmallCopy` and `fullPhoto.requestFailed`.
+
+<Machine src="apps/web/src/machines/photo/full-photo-machine.ts" />
+
 - **App lock**: the lock switch in Settings, `appLock.showingLockSwitch`, then `appLock.savingLockChoice`.
 
 <Machine src="apps/web/src/machines/app-lock-machine.ts" />
