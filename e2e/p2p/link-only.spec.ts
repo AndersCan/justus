@@ -562,7 +562,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
     (l) => window.dispatchEvent(new CustomEvent("justus:invite", { detail: l })),
     edited,
   );
-  const sheet = b.getByRole("dialog", { name: words("invite.ask_to_join_unnamed") });
+  const sheet = b.getByRole("dialog", { name: pattern("invite.ask_to_join") });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
   await staysClean(b, { inst: bInst, secrets, step: "opened the link" });
   expect(await photoSeen(b), "photo name on screen: opened the link").toBe(false);
@@ -575,7 +575,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
     timeout: 60_000,
   });
   const waiting = b.getByRole("dialog", {
-    name: words("invite.waiting_for_to_let_you_in", { owner: adaName }),
+    name: pattern("invite.waiting_to_join"),
   });
   await expect(waiting).toContainText(album, { timeout: 60_000 });
   await expect(waiting.locator("[data-link-named-other]")).toContainText(
@@ -863,7 +863,7 @@ test("a removed person never gets a later photo, even while connected to a Colla
   await b.getByRole("button", { name: words("albums.ask_to_join"), exact: true }).click();
   // The Admin's phone does not answer an ask through a link from before the Remove, so B's waits.
   await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
+    b.getByRole("dialog", { name: pattern("invite.waiting_to_join") }),
   ).toBeVisible({ timeout: 30_000 });
   await staysClean(b, { inst: bInst, secrets, step: "old link" });
   expect(await photoSeen(b), "later photo name on screen: old link").toBe(false);
