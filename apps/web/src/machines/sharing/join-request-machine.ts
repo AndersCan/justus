@@ -67,24 +67,48 @@ export const expiredBody = (owner: string) =>
   copy("join_request.ask_for_a_new_one", { owner: ownerShown(owner, "mid") });
 export const SEND_FAILED = copy("join_request.couldn_t_send_your_request");
 
+interface OwnerNames {
+  /** The name as a sentence starts. */
+  start: string;
+  /** The name inside a sentence. */
+  mid: string;
+}
+
+function turnedOffLine(owner: OwnerNames): string {
+  const turnedOff = copy("join_request.owner_turned_off_this_link", { owner: owner.start });
+  const askForNew = copy("join_request.ask_owner_for_a_new_link", { owner: owner.mid });
+  return `${turnedOff} ${askForNew}`;
+}
+
+function replacedLine(owner: OwnerNames): string {
+  const turnedOff = copy("join_request.owner_turned_off_this_link", { owner: owner.start });
+  const askForTheNew = copy("join_request.ask_owner_for_the_new_link", { owner: owner.mid });
+  return `${turnedOff} ${askForTheNew}`;
+}
+
+function albumDeletedLine(owner: OwnerNames): string {
+  const deleted = copy("join_request.owner_deleted_this_album", { owner: owner.start });
+  const nothingToJoin = copy("join_request.nothing_to_join_any_more");
+  return `${deleted} ${nothingToJoin}`;
+}
+
+const STOPPED_LINES = new Map<LinkOffWhy | undefined, (owner: OwnerNames) => string>([
+  ["turnedOff", turnedOffLine],
+  ["ended", turnedOffLine],
+  ["replaced", replacedLine],
+  ["albumDeleted", albumDeletedLine],
+]);
+
 /** The one line under the paste box for a link that stopped working: what happened, then what to do. */
 export function stoppedLine(why: LinkOffWhy | undefined, ownerName: string): string {
-  const Owner = ownerShown(ownerName, "start");
-  const owner = ownerShown(ownerName, "mid");
-  switch (why) {
-    case "turnedOff":
-      return `${copy("join_request.owner_turned_off_this_link", { owner: Owner })} ${copy("join_request.ask_owner_for_a_new_link", { owner })}`;
-    case "ended":
-      return `${copy("join_request.owner_ended_this_link", { owner: Owner })} ${copy("join_request.ask_owner_for_a_new_link", { owner })}`;
-    case "replaced":
-      return `${copy("join_request.owner_replaced_this_link", { owner: Owner })} ${copy("join_request.ask_owner_for_the_new_link", { owner })}`;
-    case "albumDeleted":
-      return `${copy("join_request.owner_deleted_this_album", { owner: Owner })} ${copy("join_request.nothing_to_join_any_more")}`;
-    case "expired":
-      return `${EXPIRED_LINK} ${expiredBody(ownerName)}`;
-    default:
-      return `${copy("join_request.this_invite_link_no_longer")} ${expiredBody(ownerName)}`;
+  const line = STOPPED_LINES.get(why);
+  if (line) {
+    return line({ start: ownerShown(ownerName, "start"), mid: ownerShown(ownerName, "mid") });
   }
+  const stopped =
+    why === "expired" ? EXPIRED_LINK : copy("join_request.this_invite_link_no_longer");
+  const askForNew = expiredBody(ownerName);
+  return `${stopped} ${askForNew}`;
 }
 
 /** No invite is open. */

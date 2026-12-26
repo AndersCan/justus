@@ -299,7 +299,7 @@ function logsBody(ctx: {
             @click=${() => void copyAll(visible)}
             ?disabled=${visible.length === 0}
           >
-            ${t("logs.copy")}
+            ${t("invite.copy")}
           </button>
           <button
             class="ui-btn-ghost"

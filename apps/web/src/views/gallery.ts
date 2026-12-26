@@ -1324,18 +1324,17 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
       </div>
       <p class="mt-2 truncate text-sm font-medium text-fg">${folder.name}</p>
       <p class="text-xs text-muted" data-album-items>
-        ${albumItems}
-        ${
-          folder.pending
-            ? html` ·
-                <span class="font-semibold text-warn-fg"
-                  >${t("gallery.waiting_for_approval_2")}</span
-                >`
-            : html` ${peopleCount(folder)}`
-        }
+        ${albumItems} ${albumNote(folder)}
       </p>
     </a>
   </li>`;
+}
+
+/** What stands after the count of photos: the answer still to come, or the people. */
+function albumNote(folder: FolderSummary) {
+  if (!folder.pending) return peopleCount(folder);
+  return html`·
+    <span class="font-semibold text-warn-fg">${t("member.waiting_for_admin")}</span>`;
 }
 
 function newAlbumTile() {

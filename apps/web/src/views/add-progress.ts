@@ -93,7 +93,7 @@ function photosRow(photos: PhotosBeingAdded, joined: JoinedProgress) {
     ...(batch.running ? { progress: { value: batch.done, max: batch.total } } : {}),
     dismiss: canDismiss ? closePhotos : undefined,
     retry: hasFailed
-      ? { label: copy("gallery.retry"), press: () => gallery.retryFailed() }
+      ? { label: copy("error_banner.retry"), press: () => gallery.retryFailed() }
       : undefined,
   });
 

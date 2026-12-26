@@ -25,14 +25,14 @@ function confirmFor(flag: Flag, options: ActOnOptions) {
     return {
       title: copy("reports_sheet.remove_photo_confirm_title"),
       detail: copy("reports_sheet.remove_photo_confirm_detail"),
-      confirmLabel: copy("reports_sheet.remove_confirm"),
+      confirmLabel: copy("settings_friends.remove"),
       tone: "danger" as const,
     };
   }
   return {
     title: copy("reports_sheet.remove_member_confirm_title", { name: flag.about.name }),
     detail: copy("reports_sheet.remove_member_confirm_detail"),
-    confirmLabel: copy("reports_sheet.remove_confirm"),
+    confirmLabel: copy("settings_friends.remove"),
     tone: "danger" as const,
   };
 }
@@ -122,7 +122,7 @@ function reportRow(flag: Flag) {
         data-report-dismiss
         @click=${onReportAction}
       >
-        ${copy("reports_sheet.dismiss")}
+        ${copy("gallery.dismiss")}
       </button>
     </div>
   </li>`;
@@ -165,7 +165,7 @@ export function reportsSheet() {
       ${reportsBody()}
       <div class="mt-4 flex justify-end gap-2">
         <button class="ui-btn-ghost" type="button" data-dismiss @click=${closeSheet}>
-          ${copy("reports_sheet.close")}
+          ${copy("invite.close")}
         </button>
       </div>
     </div>

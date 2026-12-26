@@ -39,7 +39,7 @@ test("Ben starts a new album with the people of Ada's, and Ada joins it", async 
   });
   await expect(sheet.getByRole("checkbox", { name: "Ada" })).toBeChecked();
   await sheet.getByLabel(copyText("start_album.album_name")).fill(NEW_ALBUM);
-  await sheet.getByRole("button", { name: copyText("album_from_album.create") }).click();
+  await sheet.getByRole("button", { name: copyText("start_album.create_album") }).click();
   await expect(ben.getByRole("heading", { name: NEW_ALBUM })).toBeVisible();
   await expect(
     ben.getByText(copyText("album_from_album.asked", { names: "Ada", album: NEW_ALBUM })),

@@ -136,7 +136,7 @@ async function slowUploads(page: Page): Promise<void> {
 }
 
 test("a cancel leaves nothing in the album, while shrinking and while saving", async ({ page }) => {
-  for (const state of [SHRINKING, copyText("video_add.saving")]) {
+  for (const state of [SHRINKING, copyText("settings.saving")]) {
     if (state !== SHRINKING) {
       await slowUploads(page);
     }

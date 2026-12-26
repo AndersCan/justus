@@ -480,7 +480,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         closeLabel: copy("lightbox.close"),
         onClose: () => closeLightbox(),
         previous: { label: copy("lightbox.previous_photo"), onClick: () => step(-1) },
-        next: { label: copy("lightbox.next_photo"), onClick: () => step(1) },
+        next: { label: copy("welcome.next"), onClick: () => step(1) },
         info,
         onPhotoTap: tapPhoto,
       })}

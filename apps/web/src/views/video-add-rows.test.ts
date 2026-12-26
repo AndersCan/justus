@@ -81,7 +81,7 @@ const threePicked = {
 
 function cancelButtonOf(index: number) {
   const cancel = [...(rows()[index]?.querySelectorAll("button") ?? [])].find(
-    ({ textContent }) => textContent.trim() === copy("video_add.cancel"),
+    ({ textContent }) => textContent.trim() === copy("invite.cancel"),
   );
   if (cancel === undefined) {
     throw new Error(`row ${index} has no Cancel`);

@@ -78,7 +78,7 @@ function failedButtons(row: AddRow) {
         aria-label=${retry.label}
         @click=${() => retry.press()}
       >
-        ${t("gallery.retry")}
+        ${t("error_banner.retry")}
       </button>`
     : nothing;
   return html`<div class="mt-2 flex justify-end gap-2">${dismissButton(row)}${retryButton}</div>`;

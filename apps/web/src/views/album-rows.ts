@@ -10,7 +10,7 @@ import { gridMotion } from "./grid-motion";
 
 /** Shared by the Sharing tab and Photos > Albums: album labels and the Archived list. */
 export function roleLabel(role: FolderSummary["role"], pending = false): string {
-  if (pending) return copy("gallery.waiting_for_approval_2");
+  if (pending) return copy("member.waiting_for_admin");
   if (role === "creator") return copy("albums.admin");
   if (role === "member") return copy("member.role_collaborator");
   return copy("albums.viewer");

@@ -206,20 +206,20 @@ function navLink(
     : layout === "rail"
       ? "text-muted hover:bg-subtle hover:text-fg"
       : "text-muted";
+  const badgeDot =
+    badge > 0
+      ? html`<span
+          class="absolute -right-2 -top-1 rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-on-fill"
+          aria-label=${copy("tabs.waiting", { badge })}
+          >${badge}</span
+        >`
+      : nothing;
   return html`<a
     class="${base} ${tone}"
     href="${pathFor(item.opens)}"
     aria-current=${active ? "page" : undefined}
     ><span class="relative inline-flex"
-      >${icon(item.paths)}${
-        badge
-          ? html`<span
-              class="absolute -right-2 -top-1 rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-on-fill"
-              aria-label=${copy("app.waiting_for_you", { badge })}
-              >${badge}</span
-            >`
-          : null
-      }</span
+      >${icon(item.paths)}${badgeDot}</span
     ><span>${item.label}</span></a
   >`;
 }

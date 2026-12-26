@@ -119,7 +119,7 @@ function appearanceSection() {
 
 function helpSection() {
   return listRow({
-    title: t("settings.help"),
+    title: t("help.help"),
     subtitle: t("settings.how_peer_to_peer_works"),
     href: pathFor("help"),
     chevron: true,
