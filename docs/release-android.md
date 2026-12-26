@@ -259,7 +259,8 @@ from what `pnpm bumpy version` gives on the base branch.
    fastlane rollout rollout:1                                 # 100%
    ```
    To halt a bad rollout, use Play Console → Production → _Halt rollout_.
-5. **Release notes:** automatic (step 2), from the `[user]:` lines in bump files. `fastlane promote` keeps the internal release's notes. Edit them in Play Console only if needed.
+5. **Release notes:** automatic (step 2), from the `[user]:` lines in bump files. `fastlane promote` keeps the internal release's notes. To change the note of a build that is already in production,
+   change its section in the changelog and run `promote-android` with action `note`.
 
 ### When an ekrooh release lands
 

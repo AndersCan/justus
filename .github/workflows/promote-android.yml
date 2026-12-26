@@ -1,17 +1,20 @@
 name: promote-android
 
 # Promotes an already uploaded Android build to the production track, or
-# raises a staged production rollout. Builds nothing. Runbook: docs/release-android.md
+# raises a staged production rollout, or changes the note of a build in production. Builds nothing. Runbook: docs/release-android.md
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "promote: send version_code to production. rollout: change the production rollout"
+        description: "promote: send version_code to production. rollout: change the production rollout. note: change the note of version_code to the one in the changelog"
         type: choice
-        options: [promote, rollout]
+        options: [promote, rollout, note]
         default: promote
       version_code:
-        description: "versionCode already on the internal track (required for promote)"
+        description: "versionCode already on the internal track, or in production for note (required for both)"
+        type: string
+      version_name:
+        description: "Version whose changelog has the note, e.g. 1.2.3 (required for note)"
         type: string
       rollout:
         description: "Share of users who get the release: 0.1 = 10%, 0.5 = 50%, 1 = 100% (completes it)"
@@ -52,6 +55,7 @@ jobs:
     env:
       ACTION: ${{ inputs.action }}
       VERSION_CODE: ${{ inputs.version_code }}
+      VERSION_NAME: ${{ inputs.version_name }}
       ROLLOUT: ${{ inputs.rollout }}
       # Path only. The key is written by a step that runs after validation.
       SUPPLY_JSON_KEY: ${{ github.workspace }}/../play-service-account.json
@@ -68,9 +72,9 @@ jobs:
       - name: Validate inputs
         run: |
           case "$ACTION" in
-            promote)
+            promote | note)
               if [ -z "$VERSION_CODE" ]; then
-                echo "::error::version_code is required for promote"
+                echo "::error::version_code is required for $ACTION"
                 exit 1
               fi
               if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
@@ -80,10 +84,14 @@ jobs:
               ;;
             rollout) ;;
             *)
-              echo "::error::action must be promote or rollout, got '$ACTION'"
+              echo "::error::action must be promote, rollout or note, got '$ACTION'"
               exit 1
               ;;
           esac
+          if [ "$ACTION" = note ] && ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version_name must look like 1.2.3 for note, got '$VERSION_NAME'"
+            exit 1
+          fi
           case "$ROLLOUT" in
             0.1 | 0.5 | 1) ;;
             *)
@@ -99,6 +107,10 @@ jobs:
         if: ${{ inputs.action == 'promote' }}
         working-directory: .
         run: node scripts/check-copy-release.ts app
+      - name: Gate on a release note that fits
+        if: ${{ inputs.action == 'note' }}
+        working-directory: .
+        run: node scripts/check-copy-release.ts note "$VERSION_NAME"
       - name: Write Play key
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -109,3 +121,6 @@ jobs:
       - name: Change production rollout
         if: ${{ inputs.action == 'rollout' }}
         run: bundle exec fastlane rollout rollout:"$ROLLOUT"
+      - name: Change the release note
+        if: ${{ inputs.action == 'note' }}
+        run: bundle exec fastlane note version_code:"$VERSION_CODE" version_name:"$VERSION_NAME"
