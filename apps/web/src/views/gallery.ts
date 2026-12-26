@@ -1166,7 +1166,6 @@ function albumStatusBlock(input: AlbumStatusInput) {
           arrivalLine(photoWait(photos, status.members), {
             speed,
             albumId: album.id,
-            members: status.members,
             ...(saved ? { saved } : {}),
           }),
         )
@@ -1196,11 +1195,8 @@ function speedLeadText(lead: SpeedLead) {
 /** The status row under who is connected: today's photos-waiting line, or how fast photos arrive. The speed row is one line; a long name is what gets cut. */
 export function arrivalRow(line: ArrivalLine) {
   if (line.kind === "wait") return photoWaitLine(line.wait);
-  const onWifi = line.onWifi ? html` ${t("gallery.speed_on_wifi")}` : nothing;
-  const from =
-    line.from === undefined ? nothing : html` ${t("gallery.speed_from", { name: line.from })}`;
   return html`<p class="text-sm text-muted truncate" data-photo-wait data-speed>
-    ${speedLeadText(line.lead)}<span aria-hidden="true"> · </span><span class="font-medium text-fg tabular-nums">${t("gallery.speed", { megabytes: line.megabytes })}</span>${onWifi}${from}
+    ${speedLeadText(line.lead)}<span aria-hidden="true"> · </span><span class="font-medium text-fg tabular-nums">${t("gallery.speed", { megabytes: line.megabytes })}</span>
   </p>`;
 }
 

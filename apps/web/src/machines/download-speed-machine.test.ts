@@ -15,7 +15,7 @@ interface SpeedOptions {
 
 function speed(isDone: boolean, options: SpeedOptions = {}): DownloadSpeed {
   const { bytesPerSecond = 1000 } = options;
-  return { folderId: "f1", bytesPerSecond, from: [], isLocal: true, isDone };
+  return { folderId: "f1", bytesPerSecond, isDone };
 }
 
 function make() {

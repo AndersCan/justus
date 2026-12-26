@@ -228,12 +228,6 @@ interface ReadBudget {
 const COMPACT_MIN_BYTES = 64 * 1024 * 1024;
 const COMPACT_IDLE_MS = 30_000;
 
-/** The part this file reads of the peer hypercore says a block came from. */
-type BlockSender = {
-  remotePublicKey?: Uint8Array;
-  stream?: { rawStream?: { remoteHost?: string } };
-};
-
 interface WrapOptions {
   readOnly?: boolean;
   /** Told how many bytes of files were deleted from this device. */
@@ -268,22 +262,15 @@ interface EveryFile {
 
 function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(): Promise<void> } {
   const readOnly = wrapOpts.readOnly === true;
-  /** Whatever this or the listener throws stays here, out of hypercore. The address can change during a connection, so each block reads it. */
-  function onBlock(bytes: number, from: unknown): void {
+  /** Whatever this or the listener throws stays here, out of hypercore. */
+  function onBlock(bytes: number): void {
     try {
-      const { remotePublicKey, stream } = from as BlockSender;
-      if (!remotePublicKey) return;
-      wrapOpts.onFileBytes?.({
-        driveKey: toHex(raw.key),
-        bytes,
-        peerKey: toHex(remotePublicKey),
-        host: stream?.rawStream?.remoteHost,
-      });
+      wrapOpts.onFileBytes?.({ driveKey: toHex(raw.key), bytes });
     } catch {
       // A listener's failure is its own: the download goes on.
     }
   }
-  listenBlocks(raw, onBlock);
+  listenBlocks(raw, { onBlock });
   /** The live download of the file index that `keepOnly` runs, and the block it starts from. */
   let liveIndex: { from: number; range: { destroy(): void } } | undefined;
   let growthWatched = false;
@@ -391,7 +378,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     const known = behind.get(version);
     if (known) return known;
     const checkout = raw.checkout(version);
-    listenBlocks(checkout, onBlock);
+    listenBlocks(checkout, { onBlock });
     const ready = checkout.ready().then(() => checkout);
     ready.catch(() => behind.delete(version));
     behind.set(version, ready);

@@ -11,10 +11,6 @@
             "speed": {
               "folderId": "trip",
               "bytesPerSecond": 2000000,
-              "from": [
-                "ben"
-              ],
-              "isLocal": true,
               "isDone": false
             }
           }

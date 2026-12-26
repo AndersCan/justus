@@ -29,25 +29,18 @@ function speedLine(over: Partial<SpeedLine> = {}): SpeedLine {
     kind: "speed",
     lead: { kind: "coming", count: 12 },
     megabytes: "32",
-    onWifi: true,
-    from: "Ada",
     ...over,
   };
 }
 
 describe("arrivalRow speed line", () => {
   it.each<[string, Partial<SpeedLine>]>([
-    ["12 photos coming · 32 MB/s on WiFi from Ada's phone", {}],
-    ["Downloading · 32 MB/s on WiFi from Ada's phone", { lead: { kind: "downloading" } }],
-    ["Downloaded · 32 MB/s on WiFi from Ada's phone", { lead: { kind: "downloaded" } }],
-    [
-      "3 of 12 saved · 32 MB/s on WiFi from Ada's phone",
-      { lead: { kind: "saved", saved: { here: 3, total: 12 } } },
-    ],
-    ["All saved · 32 MB/s on WiFi from Ada's phone", { lead: { kind: "allSaved" } }],
-    ["12 photos coming · 1.2 MB/s from Ada's phone", { onWifi: false, megabytes: "1.2" }],
-    ["12 photos coming · 32 MB/s on WiFi", { from: undefined }],
-    ["12 photos coming · 32 MB/s", { from: undefined, onWifi: false }],
+    ["12 photos coming · 32 MB/s", {}],
+    ["Downloading · 32 MB/s", { lead: { kind: "downloading" } }],
+    ["Downloaded · 32 MB/s", { lead: { kind: "downloaded" } }],
+    ["3 of 12 saved · 32 MB/s", { lead: { kind: "saved", saved: { here: 3, total: 12 } } }],
+    ["All saved · 32 MB/s", { lead: { kind: "allSaved" } }],
+    ["12 photos coming · 1.2 MB/s", { megabytes: "1.2" }],
   ])("reads %s", (reads, over) => {
     expect(row(speedLine(over))).toBe(reads);
   });

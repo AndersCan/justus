@@ -100,7 +100,7 @@ function total(seen: FileBytes[]): number {
 }
 
 describe("file bytes from other phones", () => {
-  it("reports every block of a downloaded file with the drive key and the phone it came from", async () => {
+  it("reports every block of a downloaded file with the drive key", async () => {
     const { storeA, keyA } = await startWithFile();
     const storeB = createHyperDriveStore(makeDir("fb-b-"));
     closers.push(() => storeB.close());
@@ -116,7 +116,6 @@ describe("file bytes from other phones", () => {
 
     expect(total(seen)).toBe(FILE.length);
     expect(seen.every((arrival) => arrival.driveKey === keyA)).toBe(true);
-    expect(seen.every((arrival) => /^[0-9a-f]{64}$/.test(arrival.peerKey))).toBe(true);
     expect(spyA.seen).toHaveLength(0);
   });
 

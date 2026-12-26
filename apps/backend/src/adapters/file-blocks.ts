@@ -52,18 +52,19 @@ function oddBlocksOf(core: BlobCore): Map<number, number> {
   return odd;
 }
 
+interface WatchBlocksOptions {
+  onBlock?: (bytes: number) => void;
+}
+
 /**
  * From now on the size of each block that arrives is checked; one above BLOCK_BYTES is deleted at once.
  * Not on a drive this phone writes: its blocks can be the only copy.
  */
-export function watchBlocks(
-  core: BlobCore,
-  onBlock?: (bytes: number, from: unknown) => void,
-): void {
+export function watchBlocks(core: BlobCore, options: WatchBlocksOptions): void {
   if (core.writable || oddBlocks.has(core)) return;
   const odd = oddBlocksOf(core);
-  core.on("download", (index, byteLength, from) => {
-    if (onBlock && reportsBlocks(core)) onBlock(byteLength, from);
+  core.on("download", (index, byteLength) => {
+    if (options.onBlock && reportsBlocks(core)) options.onBlock(byteLength);
     if (byteLength === BLOCK_BYTES) return;
     odd.set(index, byteLength);
     if (byteLength > BLOCK_BYTES) core.clear(index, index + 1).catch(() => {});
