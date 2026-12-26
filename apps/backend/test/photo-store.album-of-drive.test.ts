@@ -22,20 +22,6 @@ interface Pair {
   joinerFolderId: string;
 }
 
-interface MustOptions {
-  what: string;
-}
-
-/** Returns the value, or throws when a test set-up step came back empty. */
-function must<T>(value: T | undefined, options: MustOptions): T {
-  if (value === undefined) throw new Error(`${options.what} is missing`);
-  return value;
-}
-
-interface DrivesOfOptions {
-  folderId: string;
-}
-
 /** Ada's album, with Ben joined as a member; both phones have it active. */
 async function albumWithBen(): Promise<Pair> {
   const hub = createFakeHub();
@@ -48,24 +34,20 @@ async function albumWithBen(): Promise<Pair> {
 
   const [createError, created] = await adminStore.createFolder("Trip");
   expect(createError).toBeNull();
-  const { id: folderId, shareKey } = must(created, { what: "created album" }).folder;
+  const { id: folderId, shareKey } = created!.folder;
   expect((await adminStore.setActive(folderId))[0]).toBeNull();
   await joinThroughAsk(adminStore, folderId, joinerStore, shareKey);
-  const joinerFolderId = must(
-    (await joinerStore.folders()).folders.find((f) => f.shareKey === shareKey),
-    { what: "joined album" },
-  ).id;
+  const joinerFolderId = (await joinerStore.folders()).folders.find(
+    (f) => f.shareKey === shareKey,
+  )!.id;
   expect((await joinerStore.setActive(joinerFolderId))[0]).toBeNull();
   return { adminStore, joinerStore, admin, joiner, folderId, joinerFolderId };
 }
 
 /** The folder drive and self drive keys of the album `folderId` on one phone. */
-function drivesOf(store: PhotoStore, options: DrivesOfOptions) {
+function drivesOf(store: PhotoStore, folderId: string) {
   const debug = store.debugState() as unknown as Debug;
-  const folder = must(
-    debug.folders.find((f) => f.id === options.folderId),
-    { what: "album" },
-  );
+  const folder = debug.folders.find((f) => f.id === folderId)!;
   return { folderDrive: folder.folderDrive.key, selfDrive: folder.selfDrive.key };
 }
 
@@ -74,7 +56,7 @@ const UNKNOWN_DRIVE = "f".repeat(64);
 describe("albumOfDrive", () => {
   it("finds the album for the Admin's drive on the joiner's phone", async () => {
     const pair = await albumWithBen();
-    const admin = drivesOf(pair.adminStore, { folderId: pair.folderId });
+    const admin = drivesOf(pair.adminStore, pair.folderId);
 
     expect(pair.joinerStore.albumOfDrive(admin.folderDrive)).toBe(pair.joinerFolderId);
 
@@ -84,7 +66,7 @@ describe("albumOfDrive", () => {
 
   it("finds the album for a member's drive on the Admin's phone", async () => {
     const pair = await albumWithBen();
-    const joiner = drivesOf(pair.joinerStore, { folderId: pair.joinerFolderId });
+    const joiner = drivesOf(pair.joinerStore, pair.joinerFolderId);
 
     expect(pair.adminStore.albumOfDrive(joiner.selfDrive)).toBe(pair.folderId);
 
@@ -96,17 +78,16 @@ describe("albumOfDrive", () => {
     const pair = await albumWithBen();
     const [createError, created] = await pair.adminStore.createFolder("Second");
     expect(createError).toBeNull();
-    const { id: secondId, shareKey } = must(created, { what: "second album" }).folder;
+    const { id: secondId, shareKey } = created!.folder;
     await pair.adminStore.setActive(secondId);
     await joinThroughAsk(pair.adminStore, secondId, pair.joinerStore, shareKey);
-    const joinerSecondId = must(
-      (await pair.joinerStore.folders()).folders.find((f) => f.shareKey === shareKey),
-      { what: "second joined album" },
-    ).id;
+    const joinerSecondId = (await pair.joinerStore.folders()).folders.find(
+      (f) => f.shareKey === shareKey,
+    )!.id;
     await pair.joinerStore.setActive(joinerSecondId);
 
-    const firstDrive = drivesOf(pair.adminStore, { folderId: pair.folderId }).folderDrive;
-    const secondDrive = drivesOf(pair.adminStore, { folderId: secondId }).folderDrive;
+    const firstDrive = drivesOf(pair.adminStore, pair.folderId).folderDrive;
+    const secondDrive = drivesOf(pair.adminStore, secondId).folderDrive;
     expect(pair.joinerStore.albumOfDrive(firstDrive)).toBe(pair.joinerFolderId);
     expect(pair.joinerStore.albumOfDrive(secondDrive)).toBe(joinerSecondId);
 
