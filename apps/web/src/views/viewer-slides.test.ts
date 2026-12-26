@@ -202,10 +202,10 @@ describe("the small-copy label on the open photo", () => {
       fullPhoto: fullView("full", calls),
     });
     expect([held, video, getting, full].map((host) => labelOf(host, "0"))).toEqual([
-      null,
-      null,
-      null,
-      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
     ]);
   });
 
