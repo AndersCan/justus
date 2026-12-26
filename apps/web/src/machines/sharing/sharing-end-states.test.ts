@@ -50,7 +50,6 @@ const NO_SHEET: Record<string, string> = {
   showingWelcome: "the welcome is on screen",
   holdingInviteUntilWelcomeEnds: "the welcome is on screen; the question opens when it ends",
   checkingPastedLink: "the paste box button reads Checking the link…",
-  sendingPastedRequest: "the paste box button reads Asking…",
   showingLinkProblem: "the paste box shows the problem line",
   showingHowToCopy: "the paste box shows steps for copying the link",
   alreadyInAlbum: "the album this phone is already in opens",

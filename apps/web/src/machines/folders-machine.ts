@@ -351,8 +351,8 @@ function runChange(
   };
   function run(change: AlbumChange) {
     if (change.kind !== "keepAll") return calls[change.kind](change.folderId);
-    const { folderId, isOn, mobileData } = change;
-    return port.setKeepAll({ folderId, isOn, mobileData });
+    const { folderId, isOn, mobileData, skipsBigVideos } = change;
+    return port.setKeepAll({ folderId, isOn, mobileData, skipsBigVideos });
   }
   let code: string | undefined;
   const fail = (message: string) => emit(albumChangeFailed.create({ message, code }));

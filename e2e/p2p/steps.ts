@@ -68,14 +68,37 @@ export async function copyInviteLink(a: Page): Promise<string> {
   return link;
 }
 
+export type KeepCardId = "join_keep.download_all" | "join_keep.data_saver";
+
 export interface AskToJoinOptions {
   link: string;
+  /** The card to pick in the dialog before sending; Data saver when missing. */
+  card?: KeepCardId;
+}
+
+export interface ConfirmAskToJoinOptions {
+  /** The card to pick before sending; Data saver when missing, so that photos come only when opened. */
+  card?: KeepCardId;
+}
+
+/** Sends from the question dialog, which Paste opens by itself. */
+export async function confirmAskToJoin(b: Page, options: ConfirmAskToJoinOptions = {}) {
+  const dialog = b.getByRole("dialog", { name: pattern("invite.ask_to_join") });
+  await expect(dialog).toBeVisible({ timeout: 20_000 });
+  await dialog.getByText(words(options.card ?? "join_keep.data_saver"), { exact: true }).click();
+  await dialog.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+}
+
+/** On /join with a link typed in the box: its button opens the question dialog, which sends. */
+export async function askFromBox(b: Page, options: ConfirmAskToJoinOptions = {}) {
+  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  await confirmAskToJoin(b, options);
 }
 
 export async function askToJoin(b: Page, options: AskToJoinOptions) {
   await b.goto("/join");
   await b.getByLabel(copyText("albums.invite_link")).fill(options.link);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  await askFromBox(b, { card: options.card });
   await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
     timeout: 20_000,
   });

@@ -3,7 +3,7 @@ import { onOutput } from "@mantaq/sugar";
 import { gateway } from "../../gateway";
 import { currentPage, onPageChange, open } from "../router-machine";
 import { classifyInvite } from "../../utils/classify-invite";
-import type { AskSummary } from "@justus/core";
+import type { AskSummary, KeepAllChoice } from "@justus/core";
 import { folders, foldersActor } from "../folders-machine";
 import { lightboxActor } from "../lightbox-machine";
 import {
@@ -46,7 +46,6 @@ export const JOIN_STATES = [
   "holdingInviteUntilWelcomeEnds",
   "sendingRequest",
   "sendingRequestAgain",
-  "sendingPastedRequest",
   "waitingForAdminToAccept",
   "waitingForYouToUpdate",
   "gettingAcceptedAlbum",
@@ -60,6 +59,11 @@ export const JOIN_STATES = [
   "albumDeletedByAdmin",
   "linkStoppedForUnknownReason",
 ] as const;
+
+/** What the person chose in the join sheet to download of the album. */
+export interface AskChoice {
+  keepAll: KeepAllChoice;
+}
 
 /** What the join screens draw: which screen, whose album, and any error. */
 export type JoinView = {
@@ -111,6 +115,7 @@ export const joinActor = joinRequestMachine.create({
           linkProtocol: invite.protocol,
           linkAlbum: invite.linkAlbum,
         },
+        ...(invite.keepAll === undefined ? {} : { keepAll: invite.keepAll }),
       });
       if (!outcome[0]) folders.refresh();
       return outcome;
@@ -226,7 +231,7 @@ export const join = {
   askWithPastedLink: (text: string) => joinActor.send(askWithPastedLink.create({ text })),
   /** The text in the paste box changed. */
   linkEdited: () => joinActor.send(linkEdited.create()),
-  askToJoin: () => joinActor.send(askToJoin.create()),
+  askToJoin: (choice: AskChoice) => joinActor.send(askToJoin.create(choice)),
   notNow: () => joinActor.send(notNow.create()),
   cancelRequest: () => joinActor.send(cancelRequest.create()),
   closeWaiting: () => joinActor.send(closeWaiting.create()),

@@ -532,16 +532,6 @@
         },
         {
           "kind": "event",
-          "event": "requestSent",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "screenChosen",
-          "payload": {}
-        },
-        {
-          "kind": "event",
           "event": "requestAnswered",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

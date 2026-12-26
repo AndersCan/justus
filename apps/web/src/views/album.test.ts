@@ -2376,7 +2376,7 @@ describe("album menu items", () => {
     expect(items.map(itemLabel)).toEqual([
       "Date added",
       "Date taken",
-      "Keep everything on this phone",
+      "Download all",
       "Copy your photos to another album",
       "Archive",
       "New album with these people",
@@ -2413,7 +2413,7 @@ describe("album menu items", () => {
     }
 
     test("off, it is one line without a count", () => {
-      expect(linesOf(undefined)).toEqual([["Keep everything on this phone", false, undefined]]);
+      expect(linesOf(undefined)).toEqual([["Download all", false, undefined]]);
     });
 
     test.each([
@@ -2422,13 +2422,23 @@ describe("album menu items", () => {
       ["noSpace", "120 of 340 saved. This phone is out of space."],
     ] as const)("on and paused by %s, it says %s", (paused, hint) => {
       expect(linesOf({ mobileData: false, paused })).toEqual([
-        ["Keep everything on this phone", true, hint],
+        ["Download all", true, hint],
+        ["Videos over 100 MB too", true, undefined],
         ["Use mobile data too", false, undefined],
       ]);
     });
 
     test("a computer has no mobile data to allow", () => {
-      expect(linesOf({ mobileData: false }, { isPhone: false })).toHaveLength(1);
+      expect(linesOf({ mobileData: false }, { isPhone: false })).toHaveLength(2);
+    });
+
+    test("big videos left out: the line is not ticked, and they are not counted as missing", () => {
+      const keepAll = { mobileData: false, skipsBigVideos: true } as const;
+      expect(linesOf(keepAll)[1]).toEqual(["Videos over 100 MB too", false, undefined]);
+      const video = { codec: "h264" } as unknown as Photo["video"];
+      const photos = [{ mine: true }, { video, size: 100_000_001 }, { video, size: 100_000_000 }];
+      expect(countSaved(photos, keepAll)).toEqual({ here: 1, total: 2 });
+      expect(countSaved(photos, { mobileData: false })).toEqual({ here: 1, total: 3 });
     });
 
     test("all here, and an album with nothing in it", () => {
@@ -2454,7 +2464,7 @@ describe("album menu items", () => {
         const host = document.createElement("div");
         render(shownMenu(), host);
         const labels = [...host.querySelectorAll("wa-dropdown-item")].map(itemLabel);
-        expect(labels).not.toContain("Keep everything on this phone");
+        expect(labels).not.toContain("Download all");
       }
     });
   });
@@ -2468,7 +2478,7 @@ describe("album menu items", () => {
     expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual([
       "Date added",
       "Date taken",
-      "Keep everything on this phone",
+      "Download all",
       "Copy your photos to another album",
       "Archive",
     ]);

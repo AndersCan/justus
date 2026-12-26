@@ -14,7 +14,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import type { HubInstance } from "../hub/registry-reader.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps.ts";
+import { askFromBox, askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps.ts";
 
 declare global {
   interface Window {
@@ -865,7 +865,7 @@ test("a removed person never gets a later photo, even while connected to a Colla
   // Uses the old link again.
   await b.goto("/join");
   await b.getByLabel(words("albums.invite_link")).fill(link);
-  await b.getByRole("button", { name: words("albums.ask_to_join"), exact: true }).click();
+  await askFromBox(b);
   // The Admin's phone does not answer an ask through a link from before the Remove, so B's waits.
   await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
     timeout: 30_000,

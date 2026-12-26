@@ -166,10 +166,11 @@ export async function joinThroughAsk(
   folderId: string,
   joiner: PhotoStore,
   shareKey: string,
+  choice: { keepAll?: { mobileData: boolean; skipsBigVideos?: true } } = {},
 ): Promise<string> {
   const code = (await admin.folders()).folders.find((f) => f.id === folderId)!.invite!.code;
   const owner = (admin.debugState() as { identityDrive: string }).identityDrive;
-  const asked = await joiner.ask({ code, owner });
+  const asked = await joiner.ask({ code, owner, ...choice });
   if (asked[0]) throw asked[0];
 
   const joinerIdentity = joiner.identity();

@@ -14,7 +14,7 @@ import { openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { copyInviteLink, pattern, skipIntro } from "./steps.ts";
+import { askFromBox, copyInviteLink, pattern, skipIntro } from "./steps.ts";
 
 // Counts the sync pushes ("add") a page has received. Call before any goto.
 function addPushes(page: Page) {
@@ -38,7 +38,7 @@ async function askToJoin(b: Page, options: AskToJoinOptions) {
   const { link } = options;
   await b.goto("/join");
   await b.getByLabel(copyText("albums.invite_link")).fill(link);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  await askFromBox(b);
   await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
     timeout: 20_000,
   });

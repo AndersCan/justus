@@ -26,6 +26,7 @@ import {
   type KeepAllChange,
   type NetworkStatus,
   networkEvents,
+  type KeepAllChoice,
 } from "@justus/core";
 import { guardResult } from "./contract-guard";
 import { guardBus, kidModeRefusal } from "./kid-mode/guard-bus";
@@ -61,6 +62,8 @@ export interface AskOptions {
   owner: string;
   /** What the link carried: its end time, its protocol and its album name. */
   link?: { linkEnd?: number; linkProtocol?: number; linkAlbum?: string };
+  /** What to download of the album once accepted; missing keeps an earlier choice. */
+  keepAll?: KeepAllChoice;
 }
 
 export interface PutAskAwayOptions {
@@ -125,7 +128,12 @@ export const gateway = {
   folders: () => invoke(photoEvents.photos.folders()),
   /** Asks the album's Admin to let this phone in, from a link's code, owner and name hints. */
   ask: (code: string, options: AskOptions) =>
-    invoke(photoEvents.photos.ask(code, options.owner, options.link)),
+    invoke(
+      photoEvents.photos.ask(code, options.owner, {
+        ...options.link,
+        ...(options.keepAll === undefined ? {} : { keepAll: options.keepAll }),
+      }),
+    ),
   /** Whether the link's owner turned it off, read from the owner's phone within a few seconds. */
   linkTurnedOff: (code: string, owner: string) =>
     invoke(photoEvents.photos.linkTurnedOff(code, owner)),

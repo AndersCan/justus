@@ -3,7 +3,7 @@ import type { Clock } from "@mantaq/core";
 import { runInvoke } from "../actor-utils";
 import { ownerShown, parseInviteLink } from "../../utils/invite-link";
 import type { JoinInvite } from "../../utils/invite-link";
-import type { LinkOffWhy } from "@justus/core";
+import type { KeepAllChoice, LinkOffWhy } from "@justus/core";
 
 import { copy } from "../../copy/copy";
 /**
@@ -56,7 +56,8 @@ export function requestStep(
 
 /** Sends the request; resolves `[error, result]` like the gateway. */
 export type JoinPort = {
-  ask(invite: JoinInvite): Promise<[unknown, unknown]>;
+  /** `keepAll` is set only when the person chose in the sheet; missing keeps an earlier choice. */
+  ask(invite: JoinInvite & { keepAll?: KeepAllChoice }): Promise<[unknown, unknown]>;
   /** Reads whether the owner turned this link off; `[error, { turnedOff }]`. */
   checkLink?(invite: JoinInvite): Promise<[unknown, unknown]>;
 };
@@ -127,14 +128,12 @@ const showingHowToCopy = state("showingHowToCopy")();
 const checkingLink = state("checkingLink")<JoinScreen>();
 /** The paste box's button reads "Checking the link…": the owner's phone is asked whether the link was turned off, for at most a few seconds. No sheet; nothing is sent. */
 const checkingPastedLink = state("checkingPastedLink")<JoinScreen>();
-/** The paste box's button reads "Asking…" while the request is handed over. No sheet. */
-const sendingPastedRequest = state("sendingPastedRequest")<JoinScreen>();
 /** The declined request goes out again; the declined screen stays. */
 const sendingRequestAgain = state("sendingRequestAgain")<JoinScreen>();
 /** "Ask to join <album>?" is on screen. No photos, no counts. */
 const decidingToAsk = state("decidingToAsk")<JoinScreen>();
 /** The request is being sent; the buttons are disabled. */
-const sendingRequest = state("sendingRequest")<JoinScreen>();
+const sendingRequest = state("sendingRequest")<JoinScreen & { keepAll?: KeepAllChoice }>();
 /** "Waiting for <owner> to accept." Shown with no timer until an answer comes. */
 const waitingForAdminToAccept = state("waitingForAdminToAccept")<JoinScreen>();
 /** This phone's Justus is older than the Admin's: "Update Justus to join <album>". The request stays and goes out once both match. */
@@ -225,7 +224,7 @@ export const photoOpened = event("photoOpened")();
 /** The joiner changed the text in the paste box. */
 export const linkEdited = event("linkEdited")();
 /** The joiner taps "Ask to join". */
-export const askToJoin = event("askToJoin")();
+export const askToJoin = event("askToJoin")<{ keepAll: KeepAllChoice }>();
 /** The joiner taps "Not now". */
 export const notNow = event("notNow")();
 /** The joiner closes the waiting screen; the request stays. */
@@ -441,7 +440,6 @@ export const joinRequestMachine = machine("joinRequest", {
         decidingToAsk,
         sendingRequest,
         sendingRequestAgain,
-        sendingPastedRequest,
         waitingForAdminToAccept,
         waitingForYouToUpdate,
         gettingAcceptedAlbum,
@@ -536,7 +534,7 @@ export const joinRequestMachine = machine("joinRequest", {
           alreadyInAlbum,
         ]) {
           m.state(from)
-            /** "Ask to join" under the paste box: no dialog; problems show under the box. Dropped while a check or send runs. */
+            /** "Ask to join" under the paste box, or Paste with an invite link: problems show under the box, a good link opens the question. Dropped while a check runs. */
             .on(askWithPastedLink, {
               to: [showingHowToCopy, choosingWhichScreenToShow],
               handler: (e, { context }) => {
@@ -662,7 +660,6 @@ export const joinRequestMachine = machine("joinRequest", {
           decidingToAsk,
           sendingRequest,
           sendingRequestAgain,
-          sendingPastedRequest,
           linkExpired,
           ...stoppedStates,
         ]) {
@@ -726,10 +723,10 @@ export const joinRequestMachine = machine("joinRequest", {
             sends: [linkChecked],
             fn: checkFn,
           })
-          /** Off or ended: the link is refused under the box. Anything else: the request goes out. */
+          /** Off or ended: the link is refused under the box. Anything else: the question, where the person chooses what this phone keeps. */
           .on(linkChecked, {
-            to: [showingLinkProblem, sendingPastedRequest],
-            handler: (e, { actor, context }) => {
+            to: [choosingWhichScreenToShow, decidingToAsk],
+            handler: (e, { actor }) => {
               const invite = actor.snapshot().payload as JoinScreen;
               const why = e.payload.turnedOff
                 ? "turnedOff"
@@ -737,44 +734,21 @@ export const joinRequestMachine = machine("joinRequest", {
                   ? "expired"
                   : undefined;
               if (why !== undefined) {
-                setError(context, stoppedLine(why, invite.ownerName));
-                return { state: showingLinkProblem };
+                return choose({ kind: "linkProblem", error: stoppedLine(why, invite.ownerName) });
               }
-              return { state: sendingPastedRequest.create(invite) };
-            },
-          });
-        m.state(sendingPastedRequest)
-          /** The request is on its way: "Waiting for <Admin>". */
-          .on(requestSent, {
-            to: [choosingWhichScreenToShow],
-            handler: (_e, { actor, context }) => {
-              const invite = actor.snapshot().payload as JoinScreen;
-              remember(context, askOf(invite, clock.now()));
-              return choose({
-                kind: "pending",
-                step: requestStep(asked(invite.code, context)),
-                invite: withHeard(invite, context),
-              });
-            },
-          })
-          /** The send failed: the box keeps the link and says so under it. */
-          .on(requestFailed, {
-            to: [showingLinkProblem],
-            handler: (e, { context }) => {
-              setError(context, e.payload.message);
-              return { state: showingLinkProblem };
+              return { state: decidingToAsk.create(invite) };
             },
           });
         m.state(decidingToAsk)
           /** "Ask to join": the request goes out and the buttons lock. */
           .on(askToJoin, {
             to: [sendingRequest, linkExpired],
-            handler: (_e, { actor, context }) => {
+            handler: (e, { actor, context }) => {
               setError(context, "");
               const invite = actor.snapshot().payload as JoinScreen;
               // The link may have ended while the question was open.
               if (hasEnded(invite, clock.now())) return { state: linkExpired.create(invite) };
-              return { state: sendingRequest.create(invite) };
+              return { state: sendingRequest.create({ ...invite, keepAll: e.payload.keepAll }) };
             },
           })
           /** "Not now": nothing was sent. */
@@ -860,13 +834,6 @@ export const joinRequestMachine = machine("joinRequest", {
               setError(context, e.payload.message);
               return { state: declinedByAdmin.create(actor.snapshot().payload as JoinScreen) };
             },
-          });
-        m.state(sendingPastedRequest)
-          /** The request from the paste box is handed to the phone's sharing layer. */
-          .effect({
-            name: "sendPastedRequest",
-            sends: [requestSent, requestFailed],
-            fn: sendFn,
           });
 
         for (const from of pendingStates) {

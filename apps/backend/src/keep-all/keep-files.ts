@@ -1,7 +1,7 @@
 /**
  * Fetches every photo and video of an album this phone keeps in full, one file at a time. Ports only: no photo-store.
  */
-import type { KeepAllPause, PhotoHolders } from "@justus/core";
+import { BIG_VIDEO_BYTES, type KeepAllPause, type PhotoHolders } from "@justus/core";
 import type { Drive, RangeStream } from "../ports/drive-store";
 import type { NotSent } from "../video/fetch-room";
 import type { GalleryLog } from "../photos/gallery";
@@ -34,12 +34,15 @@ export interface FileToKeep {
 export interface FilesToKeepOptions {
   /** Whether a phone, by its drive key in the album, is connected now. */
   connected: (driveKey: string) => boolean;
+  /** Leaves out videos over `BIG_VIDEO_BYTES`. */
+  skipsBigVideos?: boolean;
 }
 
 /**
  * The files this phone still has to fetch and can fetch now.
  * - `holders` undefined, or its kind not "inAlbum" -> left out.
  * - `holders.here` -> left out.
+ * - `skipsBigVideos` and a video over `BIG_VIDEO_BYTES` -> left out.
  * - neither the adder (`driveKey`) nor anyone in `holders.others` is connected -> left out.
  * - order: photos before videos; within each, newest `addedAt` first, then `id` ascending.
  */
@@ -55,6 +58,10 @@ export function filesToKeep(
 
 function canFetchNow(photo: KeepablePhoto, options: FilesToKeepOptions): boolean {
   const { holders } = photo;
+  const isBigVideo = photo.isVideo && photo.size > BIG_VIDEO_BYTES;
+  if (isBigVideo && options.skipsBigVideos === true) {
+    return false;
+  }
   if (holders === undefined || holders.kind !== "inAlbum" || holders.here) {
     return false;
   }

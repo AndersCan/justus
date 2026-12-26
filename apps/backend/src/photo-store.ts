@@ -401,6 +401,8 @@ import type {
   DeletedAlbum,
   FolderSummary,
   KeepAllChange,
+  KeepAllChoice,
+  KeepAllSetting,
   KeepAllPause,
   NetworkStatus,
   DeclinedAsk,
@@ -686,7 +688,7 @@ type FolderRecord = {
   /** Viewer only: when this phone asked the Admin to let it add photos (ms epoch). */
   askedToAdd?: number;
   /** This phone fetches every photo and video of the album by itself. Never written to a drive. */
-  keepAll?: { mobileData: boolean };
+  keepAll?: KeepAllSetting;
   /** Viewer only: the `askedAt` of this phone's ask that the Admin put away for now, as read from the Admin's drive. Unset otherwise. */
   askPutAway?: number;
   /** Admin: the asks to add photos put away for now, Viewer key → that ask's `askedAt`. */
@@ -853,6 +855,8 @@ export interface PhotoStore {
     linkProtocol?: number;
     /** The album's name as the link gave it. Kept on this phone only. */
     linkAlbum?: string;
+    /** What the person chose to download of the album once it is accepted. */
+    keepAll?: KeepAllChoice;
   }): Promise<EitherResult<{ ask: AskSummary }>>;
   createFolder(name: string): Promise<EitherResult<{ folder: FolderSummary }>>;
   setActive(folderId: string): Promise<EitherResult<SyncStatus>>;
@@ -1945,6 +1949,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const linkEnd = validLinkEnd(a.linkEnd);
       const linkProtocol = validLinkProtocol(a.linkProtocol);
       const linkAlbum = peerName(a.linkAlbum, "");
+      const askedKeepAll = readKeepAll(a.keepAll);
       // Asks saved before peer protocol 5 kept the link's flat albumName/ownerName; dropped,
       // the Admin's phone sends the real ones on the next connection.
       const names =
@@ -1977,6 +1982,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(linkEnd === undefined ? {} : { linkEnd }),
         ...(linkProtocol === undefined ? {} : { linkProtocol }),
         ...(linkAlbum === "" ? {} : { linkAlbum }),
+        ...(askedKeepAll ? { keepAll: askedKeepAll } : {}),
         ...(typeof a.sealedFor === "string" && isHexKey(a.sealedFor)
           ? { sealedFor: a.sealedFor }
           : {}),
@@ -5626,7 +5632,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     void keepAllIn(
       rt,
-      filesToKeep(kept, { connected: (k) => memberPresence(presence, k).connected }),
+      filesToKeep(kept, {
+        connected: (k) => memberPresence(presence, k).connected,
+        skipsBigVideos: rt.record.keepAll?.skipsBigVideos === true,
+      }),
       driveByKey,
     );
     return photos;
@@ -8368,6 +8377,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ...(a.linkEnd === undefined ? {} : { linkEnd: a.linkEnd }),
       ...(a.closed ? { closed: true } : {}),
       ...(a.declinedEarlier ? { declinedEarlier: true } : {}),
+      ...(a.keepAll ? { keepAll: a.keepAll } : {}),
       checkCode: checkCode(ownDrive.key, crypto),
       ...(status === "waiting" && (versionGaps.has(a.owner) || isLinkNewer(a))
         ? { whoMustUpdate: "you" as const }
@@ -8416,7 +8426,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     owner: string,
     names: { album: string; owner: string } | undefined,
     replaces?: string,
-    link: { linkEnd?: number; linkProtocol?: number; linkAlbum?: string } = {},
+    link: {
+      linkEnd?: number;
+      linkProtocol?: number;
+      linkAlbum?: string;
+      keepAll?: KeepAllChoice;
+    } = {},
   ): Promise<EitherResult<{ ask: AskSummary }>> {
     try {
       await serveAskTopic(code);
@@ -8427,10 +8442,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const linkAlbum = peerName(link.linkAlbum, "") || before?.linkAlbum || "";
       // The Admin's phone already named this album: the link's name must not stand in for it again.
       const heardNames = names ?? (before?.owner === owner ? before.names : undefined);
+      // Absent: asking again keeps the earlier choice.
+      const keepAll = link.keepAll ?? before?.keepAll;
       // `askIsFiled` tells two asks through the same code apart by their time.
       const now = Math.max(Date.now(), (before?.askedAt ?? 0) + 1);
       const ask = newInviteAsk({ code, owner, now });
-      const filed = {
+      const filed: typeof ask & { keepAll?: AskSummary["keepAll"] } = {
         ...ask,
         ...(before?.status === "declined" && before.linkEnd === end
           ? { declinedEarlier: true }
@@ -8442,6 +8459,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Kept even once the Admin's phone sent its own name: the screen compares the two.
         ...(linkAlbum === "" ? {} : { linkAlbum }),
       };
+      const keepsAll = readKeepAll(keepAll);
+      if (keepsAll) filed.keepAll = keepsAll;
       const asksBefore = state.asks;
       state.asks = [...asksBefore.filter((a) => a.code !== code), filed];
       const isSaved = saveState();
@@ -9356,6 +9375,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         replaces: ask.replaces,
         adminDrive: ask.adminDrive,
         note: ask.note,
+        keepAll: ask.keepAll,
         ...(ask.keyring && albumKeys ? { keyring: ask.keyring, albumKeys } : {}),
       });
       if (joined[0]) {
@@ -11198,6 +11218,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     albumKeys?: AlbumKey[];
     /** The text of the "in" note that came with the accept. */
     note?: string;
+    /** The ask chose to download all of the album, and whether mobile data may be used. */
+    keepAll?: AskSummary["keepAll"];
   }
 
   /** Joins the album with `key`. `via` is set when the Admin accepted an ask: the
@@ -11476,6 +11498,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         createdAt: old?.record.createdAt ?? Date.now(),
         ...(old?.record.lifecycle ? { lifecycle: old.record.lifecycle } : {}),
         ...(old?.record.keepAll ? { keepAll: old.record.keepAll } : {}),
+        ...(!old && via?.keepAll ? { keepAll: via.keepAll } : {}),
         ...(old
           ? old.record.joinedUpTo === undefined
             ? {}
@@ -12500,18 +12523,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return changeLifecycle(rt, "restore");
     },
 
-    async setKeepAll({ folderId, isOn, mobileData }) {
+    async setKeepAll({ folderId, isOn, mobileData, skipsBigVideos }) {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
       for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
         if (!target) continue;
-        if (isOn) target.keepAll = { mobileData };
+        if (isOn) target.keepAll = readKeepAll({ mobileData, skipsBigVideos });
         else delete target.keepAll;
       }
       rt.keepAllPaused = undefined;
       saveState();
-      log("keepAll.set", { folder: short(folderId), isOn, mobileData });
+      log("keepAll.set", {
+        folder: short(folderId),
+        isOn,
+        mobileData,
+        skipsBigVideos: skipsBigVideos === true,
+      });
       deps.onChanged({ cause: "enroll", folderId });
       return ok({ ok: true });
     },

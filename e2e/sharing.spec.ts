@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { copyText } from "./copy.js";
-import { words } from "./p2p/steps.js";
+import { askFromBox, pattern, words } from "./p2p/steps.js";
 
 test("an expired invite link says so under the box and sends nothing", async ({ page }) => {
   await page.goto("/join");
@@ -47,7 +47,7 @@ test("asking through a link from a newer Justus says to update, also after a rel
   const link = `https://anderscan.github.io/justus/join/#i=${code}&o=${"b".repeat(64)}&v=999&n=Trip&a=Nils`;
   await page.goto("/join");
   await page.getByLabel(copyText("albums.invite_link")).fill(link);
-  await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  await askFromBox(page);
   const sheet = page.getByRole("dialog", {
     name: words("invite.update_justus_to_join", { album: "Trip" }),
   });
@@ -70,7 +70,7 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
   async function ask() {
     await page.goto("/join");
     await page.getByLabel(copyText("albums.invite_link")).fill(link);
-    await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+    await askFromBox(page);
     return page.getByRole("dialog", {
       name: words("invite.waiting_to_join", { album: "Weekend away" }),
     });
@@ -118,8 +118,10 @@ test("a friend's link: Paste shows how to copy it, then fills the box", async ({
   await paste.click();
   await expect(page.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
   await expect(page.locator("[data-copy-steps] li")).toHaveCount(0);
-  await expect(ask).toHaveClass(/\bui-btn-primary\b/);
   await expect(paste, "the link is in the box").toBeHidden();
-  await expect(ask).toBeFocused();
+  // Paste checks the link first, for up to 5 s when the other phone does not answer.
+  await expect(page.getByRole("dialog", { name: pattern("invite.ask_to_join") })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page.getByText(words("albums.your_friend_sends_the_invite"))).toBeHidden();
 });
