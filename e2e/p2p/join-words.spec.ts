@@ -32,7 +32,7 @@ test("B reads Ada's name while waiting, and Ada reads how to check B's six words
   await askToJoin(b, { link });
 
   const dialog = b.getByRole("dialog", {
-    name: words("invite.waiting_for_to_let_you_in", { owner: "Ada" }),
+    name: words("invite.waiting_to_join", { album }),
   });
   await expect(
     dialog.getByText(words("invite.may_ask_you_for_these", { owner: "Ada" })),
@@ -57,7 +57,7 @@ test("B reads Ada's name while waiting, and Ada reads how to check B's six words
 
   await row.click();
   await b
-    .getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") })
+    .getByRole("dialog", { name: pattern("invite.waiting_to_join") })
     .getByRole("button", { name: words("invite.cancel_request"), exact: true })
     .click();
   await expect(row).toHaveCount(0);
