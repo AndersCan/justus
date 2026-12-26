@@ -203,6 +203,14 @@ describe("renderJoinSheet", () => {
       expect(div.querySelector("[autofocus]")?.textContent?.trim()).toBe("Cancel request");
     });
 
+    test("the waiting title shows the Admin's name, and the warning still names the link's", () => {
+      const div = drawWith("waitingForAdminToAccept", mismatch);
+      expect(div.querySelector("h3")?.textContent).toBe(
+        copy("invite.waiting_to_join", { album: invite.album }),
+      );
+      expect(div.querySelector("[data-link-named-other]")?.textContent).toContain("Grandma's photos");
+    });
+
     test("without a mismatch the buttons are as before, with Close focused", () => {
       for (const inv of [invite, { ...invite, linkAlbum: " spain 2026 " }]) {
         const div = drawWith("waitingForAdminToAccept", inv);
