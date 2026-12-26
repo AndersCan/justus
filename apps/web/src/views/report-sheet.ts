@@ -147,7 +147,7 @@ export function openReportSheet(input: ReportSheetInput): void {
           </p>
           <div class="mt-4 flex justify-end gap-2">
             <button class="ui-btn-ghost" type="button" data-dismiss @click=${close}>
-              ${copy("report_sheet.cancel")}
+              ${copy("invite.cancel")}
             </button>
             <button
               class="ui-btn-primary"

@@ -74,7 +74,7 @@ export function acceptAllSheetView(
           autofocus
           @click=${() => requests.cancelAcceptAll()}
         >
-          ${t("album.accept_all_sheet_cancel")}
+          ${t("invite.cancel")}
         </button>
         <button class="ui-btn-primary" @click=${() => requests.confirmAcceptAll()}>
           ${text.confirm}

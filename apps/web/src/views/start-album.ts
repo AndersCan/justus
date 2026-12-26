@@ -70,7 +70,7 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<string | undefined>
                 data-dismiss
                 @click=${cancel}
               >
-                ${t("start_album.cancel")}
+                ${t("invite.cancel")}
               </button>
               <wa-button variant="brand" type="submit">${options.confirmLabel}</wa-button>
             </div>

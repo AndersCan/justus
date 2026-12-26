@@ -34,20 +34,15 @@ function stoppedSheet(
 ): { title: string; body: string; askedLine: boolean } | null {
   switch (state) {
     case "linkTurnedOffByAdmin":
+    case "linkEndedByAdmin":
       return {
         title: copy("join_request.owner_turned_off_this_link", { owner: Owner }),
         body: copy("join_request.ask_owner_for_a_new_link", { owner }),
         askedLine: true,
       };
-    case "linkEndedByAdmin":
-      return {
-        title: copy("join_request.owner_ended_this_link", { owner: Owner }),
-        body: copy("join_request.ask_owner_for_a_new_link", { owner }),
-        askedLine: true,
-      };
     case "linkReplacedByAdmin":
       return {
-        title: copy("join_request.owner_replaced_this_link", { owner: Owner }),
+        title: copy("join_request.owner_turned_off_this_link", { owner: Owner }),
         body: copy("join_request.ask_owner_for_the_new_link", { owner }),
         askedLine: true,
       };
@@ -155,6 +150,7 @@ export function renderJoinSheet(
   }
   if (state === "decidingToAsk" || state === "sendingRequest") {
     const sending = state === "sendingRequest";
+    const askLabel = sending ? copy("invite.asking") : copy("albums.ask_to_join");
     const title =
       invite.album === ""
         ? copy("invite.ask_to_join_unnamed")
@@ -175,7 +171,7 @@ export function renderJoinSheet(
             ${t("invite.not_now")}
           </button>
           <button class="ui-btn-primary" ?disabled=${sending} @click=${() => actions.askToJoin()}>
-            ${sending ? copy("invite.asking") : copy("invite.ask_to_join_2")}
+            ${askLabel}
           </button>
         </div>`,
     );

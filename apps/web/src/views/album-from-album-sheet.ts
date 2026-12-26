@@ -93,6 +93,7 @@ interface SheetState {
 
 function sheet({ draft, isMaking, hasFailed }: SheetState): TemplateResult {
   const title = copy("album_from_album.title", { album: draft.from });
+  const createLabel = isMaking ? t("welcome.creating") : t("start_album.create_album");
   return html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(sheetModal)}>
     <form class="justus-sheet ui-sheet" @submit=${submit}>
       <h3 class="break-words text-base font-semibold text-fg">${title}</h3>
@@ -128,10 +129,10 @@ function sheet({ draft, isMaking, hasFailed }: SheetState): TemplateResult {
           ?disabled=${isMaking}
           @click=${() => albumFromAlbum.cancel()}
         >
-          ${t("album_from_album.close")}
+          ${t("invite.close")}
         </button>
         <button type="submit" class="ui-btn-primary" ?disabled=${isMaking}>
-          ${isMaking ? t("album_from_album.creating") : t("album_from_album.create")}
+          ${createLabel}
         </button>
       </div>
     </form>

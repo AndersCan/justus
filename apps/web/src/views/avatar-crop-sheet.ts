@@ -106,6 +106,7 @@ function paint(s: Session): void {
   if (s.closed) return;
   const title = copy("avatar_crop.title");
   const ready = s.photo !== undefined;
+  const saveLabel = s.saving ? copy("settings.saving") : copy("avatar_crop.save");
   render(
     html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(avatarModal)}>
       <div class="justus-sheet ui-sheet">
@@ -169,7 +170,7 @@ function paint(s: Session): void {
             ?disabled=${s.saving}
             @click=${() => close(s)}
           >
-            ${copy("avatar_crop.cancel")}
+            ${copy("invite.cancel")}
           </button>
           <button
             class="ui-btn-primary"
@@ -178,7 +179,7 @@ function paint(s: Session): void {
             ?disabled=${!ready || s.saving}
             @click=${() => save(s)}
           >
-            ${s.saving ? copy("avatar_crop.saving") : copy("avatar_crop.save")}
+            ${saveLabel}
           </button>
         </div>
       </div>

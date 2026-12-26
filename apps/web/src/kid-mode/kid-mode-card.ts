@@ -107,7 +107,7 @@ export function kidModeCard(snapshot: Snapshot<KidModeContext>): TemplateResult 
   const isOn = isKidModeOn(snapshot);
   const look = isOn ? "ui-radio-card-checked" : "ui-radio-card";
   const track = step === "showingSlideToTurnOff" ? slideTrack() : nothing;
-  const word = isOn ? t("kid_mode.on") : t("kid_mode.off");
+  const word = isOn ? t("app_lock.on") : t("app_lock.off");
   const isWaiting = step === "savingKidMode" || step === "pausingBeforeNextTry";
   return html`<section class="ui-card p-5" data-kid-mode-card>
     <h2 class="ui-label mb-3">${t("kid_mode.kid_mode")}</h2>

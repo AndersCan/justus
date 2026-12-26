@@ -111,7 +111,7 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   await b.getByLabel(copyText("albums.invite_link")).fill(linkB);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   // 60 s: the ask travels to Ada's phone, which reads and refuses it.
-  const ended = b.getByRole("dialog", { name: pattern("join_request.owner_ended_this_link") });
+  const ended = b.getByRole("dialog", { name: pattern("join_request.owner_turned_off_this_link") });
   await expect(ended).toBeVisible({ timeout: 60_000 });
   // Ada's phone has answered, so a request that was going to arrive would have by now.
   await a.waitForTimeout(5000);
@@ -187,7 +187,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   await expect(line).toContainText("Declined");
 
   await b.getByRole("button", { name: copyText("invite.ask_again"), exact: true }).click();
-  const ended = b.getByRole("dialog", { name: pattern("join_request.owner_ended_this_link") });
+  const ended = b.getByRole("dialog", { name: pattern("join_request.owner_turned_off_this_link") });
   await expect(ended).toBeVisible({ timeout: 60_000 });
   await expect(ended.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible();
   await expect(ended.getByText(words("join_request.your_request_wasn_t_answered"))).toHaveCount(0);

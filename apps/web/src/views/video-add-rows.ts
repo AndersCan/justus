@@ -90,7 +90,7 @@ function cancelButton(row: VideoRow, addVideo: AddVideo) {
     aria-label=${copy("video_add.cancel_name", { name: row.name })}
     @click=${cancel}
   >
-    ${t("video_add.cancel")}
+    ${t("invite.cancel")}
   </button>`;
 }
 

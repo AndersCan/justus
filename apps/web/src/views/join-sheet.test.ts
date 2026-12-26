@@ -50,8 +50,8 @@ const labels: [JoinView["state"], string][] = [
   ["declinedTwiceByAdmin", copy("invite.didn_t_accept_your_request_twice", { owner })],
   ["linkExpired", EXPIRED_LINK],
   ["linkTurnedOffByAdmin", copy("join_request.owner_turned_off_this_link", { owner })],
-  ["linkEndedByAdmin", copy("join_request.owner_ended_this_link", { owner })],
-  ["linkReplacedByAdmin", copy("join_request.owner_replaced_this_link", { owner })],
+  ["linkEndedByAdmin", copy("join_request.owner_turned_off_this_link", { owner })],
+  ["linkReplacedByAdmin", copy("join_request.owner_turned_off_this_link", { owner })],
   ["albumDeletedByAdmin", copy("join_request.owner_deleted_this_album", { owner })],
   ["linkStoppedForUnknownReason", copy("join_request.this_invite_link_no_longer")],
 ];

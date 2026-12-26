@@ -225,8 +225,13 @@ function avatar(name: string, size: "lg" | "sm" = "lg") {
   >`;
 }
 
+function createLabel(state: ReturnType<typeof foldersViewModel>["state"]): string {
+  return state === "creatingAlbum" ? copy("welcome.creating") : copy("start_album.create_album");
+}
+
 function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
   const isUnnamed = vm.draftName.trim() === "";
+  const continueLabel = vm.saving ? copy("settings.saving") : copy("welcome.continue");
   return html`
     <form
       class="ui-card mx-auto max-w-md space-y-4 p-6"
@@ -262,7 +267,7 @@ function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
           ${t("welcome.back")}
         </button>
         <button class="ui-btn-primary" type="submit" ?disabled=${vm.saving}>
-          ${vm.saving ? copy("welcome.saving") : copy("welcome.continue")}
+          ${continueLabel}
         </button>
       </div>
     </form>
@@ -385,7 +390,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
               type="submit"
               ?disabled=${busy}
             >
-              ${vm.state === "creatingAlbum" ? copy("welcome.creating") : copy("welcome.create_an_album")}
+              ${createLabel(vm.state)}
             </wa-button>
             ${vm.state === "couldNotCreateAlbum" && vm.error ? html`<p class="text-xs text-danger-fg" role="alert">${friendlyError(vm.error)}</p>` : null}
           </form>

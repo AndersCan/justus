@@ -167,20 +167,6 @@
     "who": "People joining by a link",
     "screen": ""
   },
-  "join_request.owner_ended_this_link": {
-    "text": "{owner} turned off this link.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "People joining by a link",
-    "screen": ""
-  },
-  "join_request.owner_replaced_this_link": {
-    "text": "{owner} turned off this link.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "People joining by a link",
-    "screen": ""
-  },
   "join_request.owner_deleted_this_album": {
     "text": "{owner} deleted this album.",
     "status": "approved",
@@ -241,13 +227,6 @@
     "text": "Settings",
     "status": "approved",
     "where": "App shell › text",
-    "who": "Everyone, on every screen",
-    "screen": ""
-  },
-  "app.waiting_for_you": {
-    "text": "{badge} waiting for you",
-    "status": "approved",
-    "where": "App shell › screen reader label",
     "who": "Everyone, on every screen",
     "screen": ""
   },
@@ -398,22 +377,8 @@
     "who": "People setting a profile picture",
     "screen": ""
   },
-  "avatar_crop.cancel": {
-    "text": "Cancel",
-    "status": "approved",
-    "where": "Profile picture › crop sheet › button",
-    "who": "People setting a profile picture",
-    "screen": ""
-  },
   "avatar_crop.save": {
     "text": "Save",
-    "status": "approved",
-    "where": "Profile picture › crop sheet › button",
-    "who": "People setting a profile picture",
-    "screen": ""
-  },
-  "avatar_crop.saving": {
-    "text": "Saving…",
     "status": "approved",
     "where": "Profile picture › crop sheet › button",
     "who": "People setting a profile picture",
@@ -967,27 +932,6 @@
   },
   "album_from_album.what_happens": {
     "text": "You become the Admin. The new album starts empty.",
-    "status": "approved",
-    "where": "Album › ••• › New album with these people",
-    "who": "Anyone in an album with other people",
-    "screen": ""
-  },
-  "album_from_album.create": {
-    "text": "Create album",
-    "status": "approved",
-    "where": "Album › ••• › New album with these people",
-    "who": "Anyone in an album with other people",
-    "screen": ""
-  },
-  "album_from_album.creating": {
-    "text": "Creating…",
-    "status": "approved",
-    "where": "Album › ••• › New album with these people",
-    "who": "Anyone in an album with other people",
-    "screen": ""
-  },
-  "album_from_album.close": {
-    "text": "Close",
     "status": "approved",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
@@ -2200,8 +2144,8 @@
   "albums.ask_to_join": {
     "text": "Ask to join",
     "status": "approved",
-    "where": "Your albums › button; Album › ••• › New album with these people",
-    "who": "Everyone, every time they open Your albums; Anyone in an album with other people",
+    "where": "Your albums › button; Album › ••• › New album with these people; Invite & join › text",
+    "who": "Everyone, every time they open Your albums; Anyone in an album with other people; Admins sending invites; people joining by a link",
     "screen": "welcome-start"
   },
   "albums.checking_the_link": {
@@ -2270,15 +2214,15 @@
   "app_lock.on": {
     "text": "On",
     "status": "approved",
-    "where": "Settings › App lock › text",
-    "who": "People turning on App lock",
+    "where": "Settings › App lock › text; Settings › Kid mode › switch",
+    "who": "People turning on App lock; Parents who hand their phone to a child",
     "screen": ""
   },
   "app_lock.off": {
     "text": "Off",
     "status": "approved",
-    "where": "Settings › App lock › text",
-    "who": "People turning on App lock",
+    "where": "Settings › App lock › text; Settings › Kid mode › switch",
+    "who": "People turning on App lock; Parents who hand their phone to a child",
     "screen": ""
   },
   "kid_mode.kid_mode": {
@@ -2290,20 +2234,6 @@
   },
   "kid_mode.only_look": {
     "text": "Only look at photos and videos",
-    "status": "approved",
-    "where": "Settings › Kid mode › switch",
-    "who": "Parents who hand their phone to a child",
-    "screen": ""
-  },
-  "kid_mode.on": {
-    "text": "On",
-    "status": "approved",
-    "where": "Settings › Kid mode › switch",
-    "who": "Parents who hand their phone to a child",
-    "screen": ""
-  },
-  "kid_mode.off": {
-    "text": "Off",
     "status": "approved",
     "where": "Settings › Kid mode › switch",
     "who": "Parents who hand their phone to a child",
@@ -2382,8 +2312,8 @@
   "error_banner.retry": {
     "text": "Retry",
     "status": "approved",
-    "where": "Error banner › button",
-    "who": "Anyone when something breaks",
+    "where": "Error banner › button; Photos › button",
+    "who": "Anyone when something breaks; Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "reports_sheet.title": {
@@ -2435,20 +2365,6 @@
     "who": "The album's Admin reading reports from members",
     "screen": ""
   },
-  "reports_sheet.dismiss": {
-    "text": "Dismiss",
-    "status": "approved",
-    "where": "Reports sheet › report actions",
-    "who": "The album's Admin reading reports from members",
-    "screen": ""
-  },
-  "reports_sheet.close": {
-    "text": "Close",
-    "status": "approved",
-    "where": "Reports sheet › footer",
-    "who": "The album's Admin reading reports from members",
-    "screen": ""
-  },
   "reports_sheet.remove_photo_confirm_title": {
     "text": "Remove this photo or video from the album?",
     "status": "approved",
@@ -2474,13 +2390,6 @@
     "text": "They lose access to this album. This report is dismissed too.",
     "status": "approved",
     "where": "Reports sheet › confirm remove member",
-    "who": "The album's Admin reading reports from members",
-    "screen": ""
-  },
-  "reports_sheet.remove_confirm": {
-    "text": "Remove",
-    "status": "approved",
-    "where": "Reports sheet › confirm remove",
     "who": "The album's Admin reading reports from members",
     "screen": ""
   },
@@ -2568,13 +2477,6 @@
     "who": "People reporting a photo or a person in an album",
     "screen": ""
   },
-  "report_sheet.cancel": {
-    "text": "Cancel",
-    "status": "approved",
-    "where": "Report › button",
-    "who": "People reporting a photo or a person in an album",
-    "screen": ""
-  },
   "report_sheet.done": {
     "text": "Done",
     "status": "approved",
@@ -2622,13 +2524,6 @@
     "status": "approved",
     "where": "Friends › a saved friend",
     "who": "People looking at a saved friend",
-    "screen": ""
-  },
-  "friend_sheet.close": {
-    "text": "Close",
-    "status": "approved",
-    "where": "Friends › button",
-    "who": "People saving someone as a friend",
     "screen": ""
   },
   "friend_sheet.rename": {
@@ -2727,13 +2622,6 @@
     "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
-    "screen": ""
-  },
-  "friend_sheet.cancel": {
-    "text": "Cancel",
-    "status": "approved",
-    "where": "Friends › button",
-    "who": "People saving someone as a friend",
     "screen": ""
   },
   "friend_sheet.save": {
@@ -3110,15 +2998,8 @@
   "gallery.dismiss": {
     "text": "Dismiss",
     "status": "approved",
-    "where": "Photos › button",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
-  "gallery.retry": {
-    "text": "Retry",
-    "status": "approved",
-    "where": "Photos › button",
-    "who": "Everyone, on the Photos tab and inside an album",
+    "where": "Photos › button; Reports sheet › report actions",
+    "who": "Everyone, on the Photos tab and inside an album; The album's Admin reading reports from members",
     "screen": ""
   },
   "gallery.open_an_album_to_add_2": {
@@ -3315,13 +3196,6 @@
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
-  "gallery.waiting_for_approval_2": {
-    "text": "Waiting for an answer",
-    "status": "approved",
-    "where": "Photos › text; Your albums › text",
-    "who": "Everyone, on the Photos tab and inside an album; Everyone, every time they open Your albums",
     "screen": ""
   },
   "gallery.member": {
@@ -3593,8 +3467,8 @@
   "help.help": {
     "text": "Help",
     "status": "approved",
-    "where": "Help › heading",
-    "who": "People who open Help from Settings",
+    "where": "Help › heading; Settings › text",
+    "who": "People who open Help from Settings; Everyone who opens Settings",
     "screen": "help"
   },
   "help.frequently_asked_questions": {
@@ -3922,8 +3796,8 @@
   "invite.copy": {
     "text": "Copy",
     "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
+    "where": "Invite & join › text; Settings › Advanced › Live logs › button",
+    "who": "Admins sending invites; People troubleshooting, rarely",
     "screen": "album"
   },
   "invite.end_link": {
@@ -3971,8 +3845,8 @@
   "invite.cancel": {
     "text": "Cancel",
     "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
+    "where": "Invite & join › text; Profile picture › crop sheet › button; Report › button; Friends › button; Start an album › button; Album › Join requests › Accept all sheet; Photos › button",
+    "who": "Admins sending invites; People setting a profile picture; People reporting a photo or a person in an album; People saving someone as a friend; People creating an album; Admins answering requests; Everyone who can add to the album",
     "screen": "album"
   },
   "invite.make_and_copy_link": {
@@ -4076,8 +3950,8 @@
   "invite.close": {
     "text": "Close",
     "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins sending invites; people joining by a link",
+    "where": "Invite & join › button; Album › ••• › New album with these people; Reports sheet › footer; Friends › button",
+    "who": "Admins sending invites; people joining by a link; Anyone in an album with other people; The album's Admin reading reports from members; People saving someone as a friend",
     "screen": ""
   },
   "invite.ask_to_join": {
@@ -4119,13 +3993,6 @@
     "text": "Asking…",
     "status": "approved",
     "where": "Invite & join › text, and the paste box button",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.ask_to_join_2": {
-    "text": "Ask to join",
-    "status": "approved",
-    "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
@@ -4465,13 +4332,6 @@
     "who": "Everyone who opens a photo",
     "screen": ""
   },
-  "lightbox.next_photo": {
-    "text": "Next",
-    "status": "approved",
-    "where": "Photo viewer › screen reader label",
-    "who": "Everyone who opens a photo",
-    "screen": ""
-  },
   "lightbox.added": {
     "text": "added {when}",
     "status": "approved",
@@ -4595,13 +4455,6 @@
     "text": "Source",
     "status": "approved",
     "where": "Settings › Advanced › Live logs › text",
-    "who": "People troubleshooting, rarely",
-    "screen": "settings"
-  },
-  "logs.copy": {
-    "text": "Copy",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › button",
     "who": "People troubleshooting, rarely",
     "screen": "settings"
   },
@@ -4930,8 +4783,8 @@
   "settings.saving": {
     "text": "Saving…",
     "status": "approved",
-    "where": "Settings › text",
-    "who": "Everyone who opens Settings",
+    "where": "Settings › text; Profile picture › crop sheet › button; Welcome › text; Photos › text",
+    "who": "Everyone who opens Settings; People setting a profile picture; New people, once, at first launch; Everyone who can add to the album",
     "screen": ""
   },
   "settings.save": {
@@ -4952,13 +4805,6 @@
     "text": "Photo grid",
     "status": "approved",
     "where": "Settings › heading; Settings › Appearance › screen reader label",
-    "who": "Everyone who opens Settings",
-    "screen": "settings"
-  },
-  "settings.help": {
-    "text": "Help",
-    "status": "approved",
-    "where": "Settings › text",
     "who": "Everyone who opens Settings",
     "screen": "settings"
   },
@@ -5018,24 +4864,17 @@
     "who": "People creating an album; Anyone in an album with other people; New people, once, at first launch",
     "screen": ""
   },
-  "start_album.cancel": {
-    "text": "Cancel",
-    "status": "approved",
-    "where": "Start an album › button",
-    "who": "People creating an album",
-    "screen": "start-album"
-  },
   "start_album.create_album": {
     "text": "Create album",
     "status": "approved",
-    "where": "Start an album › text; Photos › text",
-    "who": "People creating an album; Everyone, on the Photos tab and inside an album",
+    "where": "Start an album › text; Photos › text; Album › ••• › New album with these people; Welcome › heading",
+    "who": "People creating an album; Everyone, on the Photos tab and inside an album; Anyone in an album with other people; New people, once, at first launch",
     "screen": ""
   },
   "tabs.waiting": {
     "text": "{badge} waiting for you",
     "status": "approved",
-    "where": "Tab bar › screen reader label",
+    "where": "Tab bar › screen reader label; App shell › screen reader label",
     "who": "Everyone, on every screen",
     "screen": ""
   },
@@ -5182,8 +5021,8 @@
   "welcome.next": {
     "text": "Next",
     "status": "approved",
-    "where": "Welcome › text",
-    "who": "New people, once, at first launch",
+    "where": "Welcome › text; Photo viewer › screen reader label",
+    "who": "New people, once, at first launch; Everyone who opens a photo",
     "screen": ""
   },
   "welcome.what_should_we_call_you": {
@@ -5199,13 +5038,6 @@
     "where": "Welcome › text",
     "who": "New people, once, at first launch",
     "screen": "welcome-name"
-  },
-  "welcome.saving": {
-    "text": "Saving…",
-    "status": "approved",
-    "where": "Welcome › text",
-    "who": "New people, once, at first launch",
-    "screen": ""
   },
   "welcome.lock_justus": {
     "text": "Lock Justus?",
@@ -5235,18 +5067,11 @@
     "who": "New people who came from an invite link and have not asked yet",
     "screen": "welcome-start"
   },
-  "welcome.create_an_album": {
-    "text": "Create album",
-    "status": "approved",
-    "where": "Welcome › heading",
-    "who": "New people, once, at first launch",
-    "screen": "welcome-start"
-  },
   "welcome.creating": {
     "text": "Creating…",
     "status": "approved",
-    "where": "Welcome › text",
-    "who": "New people, once, at first launch",
+    "where": "Welcome › text; Album › ••• › New album with these people",
+    "who": "New people, once, at first launch; Anyone in an album with other people",
     "screen": ""
   },
   "welcome.something_went_wrong_reload_the": {
@@ -5350,8 +5175,8 @@
   "settings_friends.remove": {
     "text": "Remove",
     "status": "approved",
-    "where": "Settings › Friends › button",
-    "who": "People with saved friends",
+    "where": "Settings › Friends › button; Reports sheet › confirm remove",
+    "who": "People with saved friends; The album's Admin reading reports from members",
     "screen": ""
   },
   "settings_friends.remove_label": {
@@ -5571,13 +5396,6 @@
     "who": "Admins answering requests",
     "screen": ""
   },
-  "album.accept_all_sheet_cancel": {
-    "text": "Cancel",
-    "status": "approved",
-    "where": "Album › Join requests › Accept all sheet",
-    "who": "Admins answering requests",
-    "screen": ""
-  },
   "album.accept_all_sheet_title_collaborators": {
     "text": "Accept these {count} people? They can add photos and videos.",
     "status": "approved",
@@ -5756,8 +5574,8 @@
   "member.waiting_for_admin": {
     "text": "Waiting for an answer",
     "status": "approved",
-    "where": "Album › People › text",
-    "who": "Album members, whenever they open an album's people",
+    "where": "Album › People › text; Photos › text; Your albums › text",
+    "who": "Album members, whenever they open an album's people; Everyone, on the Photos tab and inside an album; Everyone, every time they open Your albums",
     "screen": ""
   },
   "album.name_is_in": {
@@ -5893,13 +5711,6 @@
     "who": "People you can block",
     "screen": ""
   },
-  "friend_sheet.unblock": {
-    "text": "Unblock",
-    "status": "approved",
-    "where": "Friend sheet › button",
-    "who": "People you can block",
-    "screen": ""
-  },
   "friend_sheet.report": {
     "text": "Report",
     "status": "approved",
@@ -5931,7 +5742,7 @@
   "settings_blocked.unblock": {
     "text": "Unblock",
     "status": "approved",
-    "where": "Settings › Blocked people › button",
+    "where": "Settings › Blocked people › button; Friend sheet › button",
     "who": "People you can block",
     "screen": ""
   },
@@ -6005,24 +5816,10 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "video_add.saving": {
-    "text": "Saving…",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
   "video_add.added": {
     "text": "Added",
     "status": "approved",
     "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.cancel": {
-    "text": "Cancel",
-    "status": "approved",
-    "where": "Photos › button",
     "who": "Everyone who can add to the album",
     "screen": ""
   },

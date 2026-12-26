@@ -166,13 +166,14 @@ function blockControl(target: FriendTarget) {
   return watch(blocksActor, (snapshot) => {
     const blockedNow = isBlocked(snapshot, target.identity);
     const tone = blockedNow ? "" : "text-danger-fg";
+    const label = blockedNow ? t("settings_blocked.unblock") : t("friend_sheet.block");
     return html`<button
       class="${SHEET_ROW} ${tone}"
       type="button"
       data-friend-block
       @click=${() => toggleBlock(target, blockedNow)}
     >
-      ${blockedNow ? t("friend_sheet.unblock") : t("friend_sheet.block")}
+      ${label}
     </button>`;
   });
 }
@@ -350,7 +351,7 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
         ${albums}
         <div class="mt-4 flex justify-end">
           <button class="ui-btn-ghost" data-dismiss @click=${closeSheet}>
-            ${t("friend_sheet.close")}
+            ${t("invite.close")}
           </button>
         </div>`;
     } else {
@@ -389,7 +390,7 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
             ?disabled=${busy}
             @click=${closeSheet}
           >
-            ${t("friend_sheet.cancel")}
+            ${t("invite.cancel")}
           </button>
           <button
             class="ui-btn-primary"

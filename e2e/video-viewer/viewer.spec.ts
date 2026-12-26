@@ -507,7 +507,7 @@ test.describe("on a phone screen", () => {
       name: copyText("lightbox.previous_photo"),
       exact: true,
     });
-    const next = viewer.getByRole("button", { name: copyText("lightbox.next_photo"), exact: true });
+    const next = viewer.getByRole("button", { name: copyText("welcome.next"), exact: true });
     /** The sizes on the screen, and whether a finger on the place of each meets the picture. */
     async function stepsOnScreen() {
       const steps = [previous, next].map((step) =>
@@ -561,7 +561,7 @@ test.describe("on a phone screen", () => {
     // The clip is 16:9: as high as the screen it is 693 px wide.
     await expect.poll(async () => (await video.boundingBox())?.width).toBeGreaterThan(690);
     await expect(details).toBeHidden();
-    const next = page.getByRole("button", { name: copyText("lightbox.next_photo") });
+    const next = page.getByRole("button", { name: copyText("welcome.next") });
     await expect(next).toBeInViewport({ ratio: 1 });
     expect((await next.boundingBox())?.y).toBeCloseTo(175, -1);
     const close = closeButton(page);
