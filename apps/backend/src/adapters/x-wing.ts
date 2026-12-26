@@ -15,6 +15,8 @@ const NONCE_BYTES = 24;
 const TAG_BYTES = 16;
 const BOX_KEY_BYTES = 32;
 const ENCAPSULATE_RANDOM_BYTES = 64;
+/** Bytes a seal adds to its plaintext: version, KEM ciphertext, nonce and box tag. */
+export const XWING_SEAL_OVERHEAD_BYTES = 1 + CIPHER_TEXT_BYTES + NONCE_BYTES + TAG_BYTES;
 
 /** Fills `length` random bytes. Passed in so no module reaches for a global random source. */
 export type Random = (length: number) => Uint8Array;

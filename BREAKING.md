@@ -15,6 +15,12 @@ checks this.
 - **An album stays with the Admin who made it** (peer messages `handover` and `handoverReady` are gone, and so are the calls `photos.handOver` and `photos.stayAdmin`). Who: an Admin on v0.6.0 or older who hands an album to an updated phone: it gives no answer, so their phone keeps saying "Handing…" and they stay the Admin until they tap Stay Admin. Do: tap Stay Admin, or update Justus: that drops the unfinished handover, and the album stays with them. An album handed over before keeps working.
 - **People check each other with six words** (`checkCode` is six words, not three; `friends.words` answers `{ theirs, yours }`, not four words made from the pair). Who: two people who compare words while one of them is on v0.6.0 or older: a join request shows only the first three of the six there, and the friend sheet shows other words. Do: update Justus on both phones before you compare.
 
+## Unreleased · after v1.3.0 · peer protocol 7
+
+`PEER_PROTOCOL` stays 7: no file on a drive changes, and photos keep syncing with older versions.
+
+- **Profile pictures travel sealed on a new channel** (`justus/picture/v2` replaces `justus/picture`; each phone sends an X-Wing public key made at every app start, kept in memory only, and pictures are sealed to it and bound to the connection). Who: an updated phone and one on an older version send each other no profile picture, no change and no removal; each keeps the last one it has. Do: update Justus on both.
+
 ## Protocol 6 (v0.6.0)
 
 - **Phones publish a post-quantum key for album keys** (`/device.json` on each identity drive gains `xwingKey`: 2432 hex). Who: testers on a protocol-5 build from before this change: their phone does not publish the key, so an updated Admin cannot seal an album key to it. Do: update Justus.
