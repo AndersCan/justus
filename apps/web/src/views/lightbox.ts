@@ -33,7 +33,10 @@ import { photoViewer } from "#design/components/photo-viewer.ts";
 import { knownAdminName } from "./invite";
 import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
 import { viewerDrag } from "./viewer-drag";
-import { neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
+import { FullPhotoState, FullPhotoView, neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
+import { fullPhotoEvents, fullPhotoMachine } from "../machines/photo/full-photo-machine";
+import { isFullPhotoState } from "../machines/photo/is-full-photo-state";
+import { isHeldHere, isHolderConnected } from "../utils/video-words";
 import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
@@ -342,6 +345,8 @@ interface LightboxBodyOptions {
   isHidden: boolean;
   isKidMode: boolean;
   now: number;
+  /** Where the open photo's full copy stands. */
+  fullPhoto: FullPhotoView;
 }
 
 /** What a person can do with the open photo: its details, and copy, report or delete behind the dots. */
@@ -426,7 +431,7 @@ function viewerActions(photo: Photo) {
 }
 
 function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
-  const { people, sequence, isHidden, isKidMode, now } = options;
+  const { people, sequence, isHidden, isKidMode, now, fullPhoto } = options;
   const actions = isKidMode ? nothing : viewerActions(photo);
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
   const info = html`
@@ -459,7 +464,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         isLinuxComputer: isLinuxComputer(navigator.userAgent),
       })
     : undefined;
-  const picture = viewerSlides(photo, { sequence, player });
+  const picture = viewerSlides(photo, { sequence, player, fullPhoto });
   const controls = isHidden ? "hidden" : "shown";
   return html`
     <div
@@ -496,6 +501,59 @@ function focusTile(key: string): void {
   tile.focus({ preventScroll: box.bottom > 0 && box.top < window.innerHeight });
 }
 
+/** The full copy of the open photo: one machine, told what the viewer shows. Its 500 ms wait and retries run here. */
+function createFullPhotoActor() {
+  const actor = fullPhotoMachine.create();
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
+  let shownKey = "";
+  let shownRetries = 0;
+  actor.on("change", {
+    fn: (s) => {
+      const at = s.path[0];
+      const { id, retries } = s.context;
+      const key = `${at}|${id}|${retries}`;
+      if (key === shownKey) return;
+      shownKey = key;
+      clearTimeout(waitTimer);
+      if (at === "gettingFull" && id !== undefined) {
+        waitTimer = setTimeout(() => actor.send(fullPhotoEvents.waited.create({ id })), 500);
+      }
+      if (retries > shownRetries) queueMicrotask(() => retryOpenPhoto(document));
+      shownRetries = retries;
+    },
+  });
+  return actor;
+}
+const fullPhotoActor = createFullPhotoActor();
+const fullPhotoCallbacks = {
+  drawn: (id: string) => fullPhotoActor.send(fullPhotoEvents.drawn.create({ id })),
+  failed: (id: string) => fullPhotoActor.send(fullPhotoEvents.failed.create({ id })),
+};
+function fullPhotoStateOf(name: string | undefined): FullPhotoState {
+  return isFullPhotoState(name) ? name : "nothingOpen";
+}
+
+let fullShownConnected = false;
+/** Tells the machine that the open photo was opened or closed, or that a phone holding it connected. */
+interface TellFullPhotoOptions {
+  changed: boolean;
+}
+function tellFullPhoto(photo: Photo | undefined, options: TellFullPhotoOptions): void {
+  const { changed } = options;
+  const open = photo !== undefined && !isVideoPhoto(photo) ? photo : undefined;
+  const connected = open !== undefined && isHolderConnected(open);
+  if (changed) {
+    if (open !== undefined) {
+      fullPhotoActor.send(fullPhotoEvents.photoOpened.create({ id: photoKey(open), isHere: isHeldHere(open) }));
+    } else {
+      fullPhotoActor.send(fullPhotoEvents.closed.create());
+    }
+  } else if (connected && !fullShownConnected) {
+    fullPhotoActor.send(fullPhotoEvents.holderConnected.create());
+  }
+  fullShownConnected = connected;
+}
+
 // The viewer is a dialog: focus goes to Close on open and back to the photo's tile on close.
 let shownKey: string | undefined;
 lightboxActor.on("change", {
@@ -510,6 +568,7 @@ lightboxActor.on("change", {
     }
     const nextKey = photo ? photoKey(photo) : undefined;
     if (nextKey !== undefined && nextKey !== key) queueMicrotask(() => retryOpenPhoto(document));
+    tellFullPhoto(photo, { changed: nextKey !== key });
     // An open photo that closes or gives way to another leaves the page unzoomed.
     const photoLeft = key !== undefined && nextKey !== key;
     if (photoLeft) resetPageZoom(window.visualViewport ?? undefined, { doc: document });
@@ -544,24 +603,31 @@ export function lightboxView() {
     if (!photo) return null;
     return watch(syncActor, (sync) =>
       watch(kidModeActor, (kid) =>
-        watch(presenceClockActor, (pc) => {
-          const people = peopleIn(sync.context.status, photo.folderId, pc.context);
-          const body = lightboxBody(photo, {
-            people,
-            sequence: openSequence(),
-            isHidden: s.path[0] === "showingPhotoAlone",
-            isKidMode: isKidModeOn(kid),
-            now: pc.context.now,
-          });
-          const sheet = when(s.path[0] === "showingDetails", () =>
-            detailsSheetFor({
-              photo,
+        watch(presenceClockActor, (pc) =>
+          watch(fullPhotoActor, (fp) => {
+            const people = peopleIn(sync.context.status, photo.folderId, pc.context);
+            const body = lightboxBody(photo, {
+              people,
+              sequence: openSequence(),
+              isHidden: s.path[0] === "showingPhotoAlone",
+              isKidMode: isKidModeOn(kid),
               now: pc.context.now,
-              status: sync.context.status ?? undefined,
-            }),
-          );
-          return html`${body}${sheet}`;
-        }),
+              fullPhoto: {
+                state: fullPhotoStateOf(fp.path[0]),
+                id: fp.context.id ?? "",
+                ...fullPhotoCallbacks,
+              },
+            });
+            const sheet = when(s.path[0] === "showingDetails", () =>
+              detailsSheetFor({
+                photo,
+                now: pc.context.now,
+                status: sync.context.status ?? undefined,
+              }),
+            );
+            return html`${body}${sheet}`;
+          }),
+        ),
       ),
     );
   });
