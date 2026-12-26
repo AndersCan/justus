@@ -2,6 +2,7 @@ import { isVideoEncoderFailure } from "@justus/core";
 import { copy } from "../copy/copy";
 import { gateway } from "../gateway";
 import { pictures } from "../machines/pictures-machine";
+import { takePickedPhoto } from "../profile-picture/take-picked-photo";
 import { openAvatarCropSheet } from "./avatar-crop-sheet";
 import { toast } from "./toast";
 
@@ -19,15 +20,7 @@ export async function pickProfilePicture(): Promise<void> {
   }
   const [picked] = result.items;
   if (picked?.kind !== "photo") return;
-  const photo = await stagedPhoto(picked.path);
+  const photo = await takePickedPhoto(picked);
   if (photo) await cropAndSave(photo);
   else toast(copy("avatar_crop.cannot_read"));
-}
-
-/** The bytes of a photo the phone staged at `path`; undefined when they cannot be read. */
-async function stagedPhoto(path: string): Promise<Blob | undefined> {
-  const [error, staged] = await gateway.readStaged(path);
-  if (error || !staged) return undefined;
-  const response = await fetch(staged.picture).catch(() => undefined);
-  return response?.ok ? response.blob() : undefined;
 }
