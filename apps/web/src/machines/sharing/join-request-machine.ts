@@ -840,7 +840,12 @@ export const joinRequestMachine = machine("joinRequest", {
             to: [choosingWhichScreenToShow],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
-              remember(context, { ...askOf(invite, clock.now()), declinedEarlier: true });
+              remember(context, {
+                ...askOf(invite, clock.now()),
+                albumName: invite.album,
+                ownerName: invite.ownerName,
+                declinedEarlier: true,
+              });
               return choose({
                 kind: "pending",
                 step: requestStep(asked(invite.code, context)),

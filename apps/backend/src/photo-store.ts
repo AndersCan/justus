@@ -527,7 +527,7 @@ type AskRecord = Omit<AskSummary, "status" | "albumName" | "ownerName"> & {
   linkEnd?: number;
   /** The peer protocol the link of this ask named: above this phone's, Justus here must be updated before the ask can arrive. */
   linkProtocol?: number;
-  /** The album's name as the link gave it, cleaned. Kept on this phone only; never sent. Dropped once the Admin's phone names the album. */
+  /** The album's name as the link gave it, cleaned. Kept on this phone only; never sent. */
   linkAlbum?: string;
   /** The Admin whose box key the filed ask was sealed to; absent means `owner`. */
   sealedFor?: string;
@@ -8425,6 +8425,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const before = state.asks.find((a) => a.code === code);
       // A new link's name wins; asking again through the same link keeps the saved one.
       const linkAlbum = peerName(link.linkAlbum, "") || before?.linkAlbum || "";
+      // The Admin's phone already named this album: the link's name must not stand in for it again.
+      const heardNames = names ?? (before?.owner === owner ? before.names : undefined);
       // `askIsFiled` tells two asks through the same code apart by their time.
       const now = Math.max(Date.now(), (before?.askedAt ?? 0) + 1);
       const ask = newInviteAsk({ code, owner, now });
@@ -8433,7 +8435,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(before?.status === "declined" && before.linkEnd === end
           ? { declinedEarlier: true }
           : {}),
-        ...(names ? { names } : {}),
+        ...(heardNames ? { names: heardNames } : {}),
         ...(replaces ? { replaces, replacedKey: runtimes.get(replaces)?.record.shareKey } : {}),
         ...(end === undefined ? {} : { linkEnd: end }),
         ...(linkProtocol === undefined ? {} : { linkProtocol }),

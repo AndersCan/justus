@@ -98,7 +98,7 @@ describe("the album name from an invite link on a saved ask", () => {
     await second.close();
   });
 
-  it("is kept after a decline, and Ask again keeps it", async () => {
+  it("is kept with the Admin's names after a decline and when asking again", async () => {
     const deps = fakeStoreDeps({ server: new FakeLoopbackServer() });
     const first = open(deps);
     await first.ready();
@@ -106,12 +106,15 @@ describe("the album name from an invite link on a saved ask", () => {
     await first.close();
     const saved = JSON.parse(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
     saved.asks[0].status = "declined";
+    saved.asks[0].names = { album: "Trip", owner: "Admin" };
     deps.fs.writeFileSync(join(deps.storageDir, "justus.json"), JSON.stringify(saved));
     const second = open(restarted(deps));
     await second.ready();
     expect((await second.folders()).asks[0]?.linkAlbum).toBe("Holiday");
     const [, again] = await second.ask({ code, owner });
     expect(again?.ask.linkAlbum).toBe("Holiday");
+    expect(again?.ask.albumName).toBe("Trip");
+    expect(again?.ask.ownerName).toBe("Admin");
     await second.close();
   });
 
