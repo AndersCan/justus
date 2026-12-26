@@ -307,8 +307,8 @@ function hasEnded(invite: JoinInvite, now: number): boolean {
 
 type JoinContext = {
   error: string;
-  /** The raw message behind `error`, for its Details; none when the line is not a failure. */
-  detail?: string;
+  /** The raw message behind `error`, for its Details; "" when the line is not a failure. */
+  detail: string;
   /** Asks this phone sent, by invite code, written when the machine hears each went out. */
   asks: Readonly<Record<string, AskSummary>>;
 };
@@ -343,7 +343,7 @@ export const joinRequestMachine = machine("joinRequest", {
       context.set({ ...context.get(), asks });
     }
     function setError(context: JoinContextHandle, error: string) {
-      context.set({ ...context.get(), error, detail: undefined });
+      context.set({ ...context.get(), error, detail: "" });
     }
     /** The ask did not go out: the line to show and the raw message behind it. */
     function setSendError(context: JoinContextHandle, failed: { message: string; detail: string }) {
@@ -459,7 +459,7 @@ export const joinRequestMachine = machine("joinRequest", {
       ],
       initial: noInviteOpen,
       clock,
-      context: { error: "", asks: {} } as JoinContext,
+      context: { error: "", detail: "", asks: {} } as JoinContext,
       setup: (m) => {
         const openLinkFrom = [showingLinkProblem, showingHowToCopy, joinedAlbum, alreadyInAlbum];
         for (const from of [noInviteOpen, ...openLinkFrom]) {

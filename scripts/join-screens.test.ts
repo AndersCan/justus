@@ -72,7 +72,7 @@ test("join is drawn within 15.5 screens", async () => {
   expect(screens, `${machine.id}: screens ${screens.toFixed(2)}`).toBeLessThanOrEqual(barScreens);
 }, 120_000);
 
-test("join's Context lists error and asks, and no page", async () => {
+test("join's Context lists error, detail and asks, and no page", async () => {
   const { machines } = await inspectFile(join(root, joinFile), { fuzz: false });
   const [machine] = machines;
   if (machine === undefined) throw new Error(`${joinFile}: no machine`);
@@ -84,7 +84,7 @@ test("join's Context lists error and asks, and no page", async () => {
   const names = [...context.querySelectorAll<HTMLElement>("[data-context-key]")].map(
     (row) => row.dataset.contextKey ?? "",
   );
-  expect(names).toEqual(["error", "asks"]);
+  expect(names).toEqual(["error", "detail", "asks"]);
   const runtime = joinRequestMachine.create().snapshot().context;
   expect(contextKeyDiff(runtime, names)).toEqual({ missing: [], extra: [] });
 }, 120_000);

@@ -88,7 +88,7 @@ export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
         ? null
         : (snapshot.payload as JoinScreen),
     error: (snapshot.context as { error: string }).error,
-    detail: (snapshot.context as { detail?: string }).detail,
+    detail: (snapshot.context as { detail: string }).detail || undefined,
   };
 }
 
