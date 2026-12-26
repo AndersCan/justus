@@ -104,9 +104,13 @@ export const joinActor = joinRequestMachine.create({
   asked: (code) => foldersActor.snapshot().context.asks.find((a) => a.code === code),
   port: {
     ask: async (invite) => {
-      const outcome = await gateway.ask(invite.code, invite.owner, {
-        linkEnd: invite.expiresAt,
-        linkProtocol: invite.protocol,
+      const outcome = await gateway.ask(invite.code, {
+        owner: invite.owner,
+        link: {
+          linkEnd: invite.expiresAt,
+          linkProtocol: invite.protocol,
+          linkAlbum: invite.linkAlbum,
+        },
       });
       if (!outcome[0]) folders.refresh();
       return outcome;

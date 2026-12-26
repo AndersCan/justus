@@ -3,7 +3,7 @@ import { ref } from "lit-html/directives/ref.js";
 import type { JoinView } from "../machines/sharing/join-request";
 import { EXPIRED_LINK, expiredBody } from "../machines/sharing/join-request-machine";
 import { copy, t } from "../copy/copy";
-import { linkNamedOtherAlbum, ownerShown } from "../utils/invite-link";
+import { albumShown, linkNamedOtherAlbum, ownerShown } from "../utils/invite-link";
 import { modalDialog } from "./modal-dialog";
 
 export type JoinSheetActions = {
@@ -151,10 +151,11 @@ export function renderJoinSheet(
   if (state === "decidingToAsk" || state === "sendingRequest") {
     const sending = state === "sendingRequest";
     const askLabel = sending ? copy("invite.asking") : copy("albums.ask_to_join");
+    const shown = albumShown(invite.album, { linkAlbum: invite.linkAlbum });
     const title =
-      invite.album === ""
+      shown === ""
         ? copy("invite.ask_to_join_unnamed")
-        : copy("invite.ask_to_join", { album: invite.album });
+        : copy("invite.ask_to_join", { album: shown });
     return sheet(
       title,
       html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
@@ -178,13 +179,21 @@ export function renderJoinSheet(
   }
   if (state === "waitingForAdminToAccept" || state === "waitingForYouToUpdate") {
     const update = state === "waitingForYouToUpdate";
-    const unnamed = invite.album === "";
+    const shown = albumShown(invite.album, { linkAlbum: invite.linkAlbum });
+    const unnamed = shown === "";
     const title = update
       ? unnamed
         ? copy("invite.update_justus_to_join_unnamed")
-        : copy("invite.update_justus_to_join", { album: invite.album })
-      : copy("invite.waiting_for_to_let_you_in", { owner });
+        : copy("invite.update_justus_to_join", { album: shown })
+      : unnamed
+        ? copy("invite.waiting_for_to_let_you_in", { owner })
+        : copy("invite.waiting_to_join", { album: shown });
     const warn = !update && linkNamedOtherAlbum(invite.linkAlbum, invite.album);
+    const waitingLine = update
+      ? t("invite.request_reaches_after_update", { owner })
+      : unnamed
+        ? t("invite.keep_justus_open_until", { owner })
+        : t("invite.keep_justus_open_until_accepts", { owner });
     const storeUrl = update ? lines.storeUrl : undefined;
     const rowClass = update
       ? "mt-4 flex flex-wrap justify-end gap-2"
@@ -220,13 +229,7 @@ export function renderJoinSheet(
               </div>`
             : null
         }
-        <p id=${WAITING_LINE_ID} class="mt-3 text-sm text-fg">
-          ${
-            update
-              ? t("invite.request_reaches_after_update", { owner })
-              : t("invite.keep_justus_open_until", { owner })
-          }
-        </p>
+        <p id=${WAITING_LINE_ID} class="mt-3 text-sm text-fg">${waitingLine}</p>
         ${lines.checkCode}
         <div class=${rowClass}>
           <button
@@ -251,10 +254,11 @@ export function renderJoinSheet(
   }
   if (state === "gettingAcceptedAlbum" || state === "acceptedButCannotOpen") {
     const failed = state === "acceptedButCannotOpen";
+    const shown = albumShown(invite.album, { linkAlbum: invite.linkAlbum });
     const failedTitle =
-      invite.album === ""
+      shown === ""
         ? copy("invite.couldn_t_join_unnamed")
-        : copy("invite.couldn_t_join", { album: invite.album });
+        : copy("invite.couldn_t_join", { album: shown });
     const title = failed ? failedTitle : copy("invite.accepted", { owner: Owner });
     const line = failed
       ? t("invite.ask_for_a_fresh_start", { owner })

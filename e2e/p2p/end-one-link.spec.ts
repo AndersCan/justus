@@ -126,9 +126,9 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   await b.goto("/join");
   await b.getByLabel(copyText("albums.invite_link")).fill(linkA);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
-  await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });

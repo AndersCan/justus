@@ -13,7 +13,7 @@ test("an expired invite link says so under the box and sends nothing", async ({ 
   );
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
-  await expect(page.getByRole("button", { name: /: Album you asked to join$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /: Trip$/ })).toHaveCount(0);
 });
 
 test("text that is not a link says so once pasted, or on Enter, until you type", async ({
@@ -49,13 +49,13 @@ test("asking through a link from a newer Justus says to update, also after a rel
   await page.getByLabel(copyText("albums.invite_link")).fill(link);
   await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   const sheet = page.getByRole("dialog", {
-    name: copyText("invite.update_justus_to_join_unnamed"),
+    name: words("invite.update_justus_to_join", { album: "Trip" }),
   });
   await expect(sheet).toBeVisible({ timeout: 15_000 });
   await sheet.getByRole("button", { name: copyText("invite.close") }).click();
   await page.reload();
   const row = page.getByRole("button", {
-    name: `${copyText("albums.update_justus_to_send")}: Album you asked to join`,
+    name: `${copyText("albums.update_justus_to_send")}: Trip`,
   });
   await row.click();
   await sheet.getByRole("button", { name: copyText("invite.cancel_request") }).click();
@@ -66,15 +66,13 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
   const code = Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(
     "",
   );
-  const link = `justus://join?i=${code}&o=${"b".repeat(64)}&n=Cancel%20test&a=Nils`;
+  const link = `justus://join?i=${code}&o=${"b".repeat(64)}&n=Weekend%20away&a=Nils`;
   async function ask() {
     await page.goto("/join");
     await page.getByLabel(copyText("albums.invite_link")).fill(link);
     await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
     return page.getByRole("dialog", {
-      name: words("invite.waiting_for_to_let_you_in", {
-        owner: words("invite_link.the_person_who_invited_you"),
-      }),
+      name: words("invite.waiting_to_join", { album: "Weekend away" }),
     });
   }
   const waiting = await ask();
@@ -82,9 +80,10 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
   await expect(page.getByLabel(copyText("albums.invite_link"))).toHaveValue("");
   await waiting.getByRole("button", { name: copyText("invite.cancel_request") }).click();
   await expect(waiting).toBeHidden();
-  const row = page.getByRole("button", {
-    name: `${words("albums.waiting_for_to_accept", { owner: words("invite_link.the_person_who_invited_you") })}: Album you asked to join`,
+  const accepting = words("albums.waiting_for_to_accept", {
+    owner: words("invite_link.the_person_who_invited_you"),
   });
+  const row = page.getByRole("button", { name: `${accepting}: Weekend away` });
   await expect(row).toHaveCount(0);
   await page.reload();
   await expect(row).toHaveCount(0);

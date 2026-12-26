@@ -254,6 +254,7 @@ export const askSummarySchema = s.object({
   owner: s.string,
   albumName: s.string,
   ownerName: s.string,
+  linkAlbum: s.optional(s.string),
   askedAt: s.number,
   status: s.oneOf("waiting", "declined", "linkOff"),
   accepted: s.optional(s.oneOf("gettingAlbum", "cannotOpen")),

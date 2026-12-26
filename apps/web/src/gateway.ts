@@ -56,6 +56,13 @@ async function invoke<R>(envelope: InvokeEnvelope<string, Record<string, unknown
 }
 
 /** The Viewer whose ask to add photos is put away, and the exact ask on screen. */
+export interface AskOptions {
+  /** The album's owner key from the link. */
+  owner: string;
+  /** What the link carried: its end time, its protocol and its album name. */
+  link?: { linkEnd?: number; linkProtocol?: number; linkAlbum?: string };
+}
+
 export interface PutAskAwayOptions {
   memberKey: string;
   askedAt: number;
@@ -117,8 +124,8 @@ export const gateway = {
   status: () => invoke(photoEvents.photos.status()),
   folders: () => invoke(photoEvents.photos.folders()),
   /** Asks the album's Admin to let this phone in, from a link's code, owner and name hints. */
-  ask: (code: string, owner: string, link?: { linkEnd?: number; linkProtocol?: number }) =>
-    invoke(photoEvents.photos.ask(code, owner, link)),
+  ask: (code: string, options: AskOptions) =>
+    invoke(photoEvents.photos.ask(code, options.owner, options.link)),
   /** Whether the link's owner turned it off, read from the owner's phone within a few seconds. */
   linkTurnedOff: (code: string, owner: string) =>
     invoke(photoEvents.photos.linkTurnedOff(code, owner)),

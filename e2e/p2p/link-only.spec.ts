@@ -463,7 +463,7 @@ function photosOf(inst: HubInstance, options: PhotosOfOptions): { name: string; 
   return readdirSync(dir).map((name) => ({ name, bytes: readFileSync(join(dir, name)) }));
 }
 
-test("a link holder with an edited link who opens, asks, waits, is declined, asks again and cancels sees the link's album only in the warning beside the real one, never the key, the photo or the member list", async ({
+test("a link holder with an edited link who opens, asks, waits, is declined, asks again and cancels sees the link's album until Ada's phone names the real one, then only in the warning, and never the inviter's name from the link, the key, the photo or the member list", async ({
   instancePages,
   instances,
 }) => {
@@ -554,7 +554,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   hash.set("n", hintAlbum);
   hash.set("a", hintOwner);
   const edited = `${link.split("#")[0]}#${hash.toString()}`;
-  await watchNames(b, { names: [P1, hintAlbum, hintOwner] });
+  await watchNames(b, { names: [P1, hintOwner] });
 
   // Opens the tapped link and does not ask.
   await b.goto("/");
@@ -562,8 +562,10 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
     (l) => window.dispatchEvent(new CustomEvent("justus:invite", { detail: l })),
     edited,
   );
-  const sheet = b.getByRole("dialog", { name: words("invite.ask_to_join_unnamed") });
+  const sheet = b.getByRole("dialog", { name: pattern("invite.ask_to_join") });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
+  // Ada's phone has said nothing yet, so the question names the album as the link does.
+  await expect(sheet).toContainText(hintAlbum);
   await staysClean(b, { inst: bInst, secrets, step: "opened the link" });
   expect(await photoSeen(b), "photo name on screen: opened the link").toBe(false);
   await sheet.getByRole("button", { name: words("invite.not_now"), exact: true }).click();
@@ -575,12 +577,15 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
     timeout: 60_000,
   });
   const waiting = b.getByRole("dialog", {
-    name: words("invite.waiting_for_to_let_you_in", { owner: adaName }),
+    name: pattern("invite.waiting_to_join"),
   });
   await expect(waiting).toContainText(album, { timeout: 60_000 });
   await expect(waiting.locator("[data-link-named-other]")).toContainText(
     words("invite.link_named_other_album", { linkAlbum: hintAlbum, album, owner: adaName }),
   );
+  expect(await photoSeen(b), "photo name on screen: asked").toBe(false);
+  // The real name is here: from now on the link's name may only stand in the warning.
+  await watchNames(b, { names: [hintAlbum] });
   await expect(
     waiting.getByRole("button", { name: words("invite.cancel_request"), exact: true }),
   ).toHaveClass(/ui-btn-primary/);
@@ -862,9 +867,9 @@ test("a removed person never gets a later photo, even while connected to a Colla
   await b.getByLabel(words("albums.invite_link")).fill(link);
   await b.getByRole("button", { name: words("albums.ask_to_join"), exact: true }).click();
   // The Admin's phone does not answer an ask through a link from before the Remove, so B's waits.
-  await expect(
-    b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeVisible({
+    timeout: 30_000,
+  });
   await staysClean(b, { inst: bInst, secrets, step: "old link" });
   expect(await photoSeen(b), "later photo name on screen: old link").toBe(false);
   await a

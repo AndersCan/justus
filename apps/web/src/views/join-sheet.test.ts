@@ -41,7 +41,7 @@ const labels: [JoinView["state"], string][] = [
   ["checkingLink", copy("join_request.checking_the_link")],
   ["decidingToAsk", copy("invite.ask_to_join", { album: invite.album })],
   ["sendingRequest", copy("invite.ask_to_join", { album: invite.album })],
-  ["waitingForAdminToAccept", copy("invite.waiting_for_to_let_you_in", { owner })],
+  ["waitingForAdminToAccept", copy("invite.waiting_to_join", { album: invite.album })],
   ["waitingForYouToUpdate", copy("invite.update_justus_to_join", { album: invite.album })],
   ["gettingAcceptedAlbum", copy("invite.accepted", { owner })],
   ["acceptedButCannotOpen", copy("invite.couldn_t_join", { album: invite.album })],
@@ -203,6 +203,16 @@ describe("renderJoinSheet", () => {
       expect(div.querySelector("[autofocus]")?.textContent?.trim()).toBe("Cancel request");
     });
 
+    test("the waiting title shows the Admin's name, and the warning still names the link's", () => {
+      const div = drawWith("waitingForAdminToAccept", mismatch);
+      expect(div.querySelector("h3")?.textContent).toBe(
+        copy("invite.waiting_to_join", { album: invite.album }),
+      );
+      expect(div.querySelector("[data-link-named-other]")?.textContent).toContain(
+        "Grandma's photos",
+      );
+    });
+
     test("without a mismatch the buttons are as before, with Close focused", () => {
       for (const inv of [invite, { ...invite, linkAlbum: " spain 2026 " }]) {
         const div = drawWith("waitingForAdminToAccept", inv);
@@ -310,7 +320,16 @@ describe("renderJoinSheet when the owner's name is not known", () => {
   });
 
   test("a mid-sentence line uses the lowercase form", () => {
-    expect(drawFor("waitingForAdminToAccept", "").textContent).toContain(
+    const div = document.createElement("div");
+    const unnamedInvite = { ...invite, album: "", ownerName: "" };
+    render(
+      renderJoinSheet(
+        { state: "waitingForAdminToAccept", invite: unnamedInvite, error: "" },
+        actions,
+      ),
+      div,
+    );
+    expect(div.querySelector("h3")?.textContent).toBe(
       copy("invite.waiting_for_to_let_you_in", {
         owner: copy("invite_link.the_person_who_invited_you"),
       }),
@@ -337,7 +356,7 @@ describe("renderJoinSheet picks the start or mid form for every owner line", () 
     ["albumDeletedByAdmin", `${C} deleted this album`, ""],
     ["declinedByAdmin", `${C} didn't accept.`, ""],
     ["sendingRequestAgain", `${C} didn't accept.`, ""],
-    ["waitingForAdminToAccept", `Keep Justus open until ${P} answers.`, ""],
+    ["waitingForAdminToAccept", `Keep Justus open until ${P} accepts.`, ""],
     ["waitingForYouToUpdate", `goes to ${P} after you update Justus`, ""],
     ["gettingAcceptedAlbum", `${C} accepted.`, "until the album is here."],
     ["acceptedButCannotOpen", "Couldn't join", `Ask ${P} to remove you from the album`],
@@ -354,22 +373,29 @@ describe("renderJoinSheet names", () => {
   const B = "b".repeat(64);
   const parsed = parseInviteLink(`justus://join?i=${A}&o=${B}&n=Holiday&a=Mallory`);
   if (parsed.kind !== "invite") throw new Error("expected invite");
-  /** What the screen holds for an edited link before the Admin's phone has answered. */
-  const unnamed = { ...parsed.invite, album: "", ownerName: "" };
+  /** What the screen holds for an edited link without a name, before the Admin's phone has answered. */
+  const unnamed = { ...parsed.invite, album: "", ownerName: "", linkAlbum: undefined };
   const drawUnnamed = (state: JoinView["state"]) => {
     const div = document.createElement("div");
     render(renderJoinSheet({ state, invite: unnamed, error: "" }, actions), div);
     return div;
   };
 
-  test("an edited link shows no name from the link on the question or the waiting screen", () => {
-    for (const state of ["decidingToAsk", "waitingForAdminToAccept"] as const) {
-      const div = drawUnnamed(state);
-      expect(div.textContent).not.toMatch(/Holiday|Mallory/);
-      expect(div.querySelector("dialog")?.getAttribute("aria-label")).not.toMatch(
-        /Holiday|Mallory/,
-      );
+  test("an edited link shows the album name from the link, never the inviter's name", () => {
+    const named = { ...parsed.invite, album: "", ownerName: "" };
+    function titleAndText(state: JoinView["state"]) {
+      const div = document.createElement("div");
+      render(renderJoinSheet({ state, invite: named, error: "" }, actions), div);
+      return { title: div.querySelector("h3")?.textContent, text: div.textContent ?? "" };
     }
+    const ask = titleAndText("decidingToAsk");
+    const waiting = titleAndText("waitingForAdminToAccept");
+    expect({ ask: ask.title, waiting: waiting.title }).toEqual({
+      ask: copy("invite.ask_to_join", { album: "Holiday" }),
+      waiting: copy("invite.waiting_to_join", { album: "Holiday" }),
+    });
+    expect(ask.text).not.toMatch(/Mallory/);
+    expect(waiting.text).not.toMatch(/Mallory/);
   });
 
   test("the question without an album name says 'this album'", () => {
@@ -395,11 +421,11 @@ describe("renderJoinSheet names", () => {
     );
   });
 
-  test("the waiting body is the keep-open line, album named or not", () => {
+  test("the waiting body is the keep-open line: answers when unnamed, accepts when named", () => {
     const body = (div: HTMLElement) =>
       div.querySelector("[data-copy-id]")?.getAttribute("data-copy-id");
     expect(body(drawUnnamed("waitingForAdminToAccept"))).toBe("invite.keep_justus_open_until");
-    expect(body(draw("waitingForAdminToAccept"))).toBe("invite.keep_justus_open_until");
+    expect(body(draw("waitingForAdminToAccept"))).toBe("invite.keep_justus_open_until_accepts");
   });
 
   test("the dialog is described by its one line", () => {
@@ -409,7 +435,7 @@ describe("renderJoinSheet names", () => {
     };
     expect(
       described(draw("waitingForAdminToAccept"))?.querySelector(
-        '[data-copy-id="invite.keep_justus_open_until"]',
+        '[data-copy-id="invite.keep_justus_open_until_accepts"]',
       ),
     ).toBeTruthy();
     expect(

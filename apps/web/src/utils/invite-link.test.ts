@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
+  albumShown,
   buildInviteLink,
   inviteLinkFromAddress,
   linkNamedOtherAlbum,
@@ -204,9 +205,9 @@ describe("inviteLinkFromAddress", () => {
   const code = "a".repeat(64);
   const owner = "b".repeat(64);
   const search = `?i=${code}&o=${owner}&n=Garden&a=Tom`;
-  const link = buildInviteLink({ code, owner, album: "", ownerName: "" });
+  const link = buildInviteLink({ code, owner, album: "Garden", ownerName: "" });
 
-  test("reads /join?... as the link a phone app hands over", () => {
+  test("reads /join?... as the link a phone app hands over, with the album's name and not the inviter's", () => {
     expect(inviteLinkFromAddress("/join", search)).toBe(link);
   });
   test("ignores case and a trailing slash in the path", () => {
@@ -239,6 +240,25 @@ describe("linkNamedOtherAlbum", () => {
   });
 });
 
+describe("albumShown", () => {
+  test("the Admin's name wins over the link's", () => {
+    expect(albumShown("Lisbon", { linkAlbum: "Old name" })).toBe("Lisbon");
+    expect(albumShown("Lisbon", { linkAlbum: undefined })).toBe("Lisbon");
+  });
+  test("falls back to the link's name when the Admin's is not known", () => {
+    expect(albumShown("", { linkAlbum: "Lisbon trip" })).toBe("Lisbon trip");
+  });
+  test("cleans and caps the link's name", () => {
+    expect(albumShown("", { linkAlbum: "  Lisbon \n   trip  " })).toBe("Lisbon trip");
+    const shown = albumShown("", { linkAlbum: "x".repeat(200) });
+    expect(Array.from(shown)).toHaveLength(80);
+  });
+  test("is empty when neither name is known", () => {
+    expect(albumShown("", { linkAlbum: undefined })).toBe("");
+    expect(albumShown("", { linkAlbum: "   " })).toBe("");
+  });
+});
+
 describe("ownerShown", () => {
   test.each([
     ["Ada", "mid", "Ada"],
@@ -251,9 +271,12 @@ describe("ownerShown", () => {
     expect(ownerShown(name, at)).toBe(shown);
   });
 
-  test("a web address round-trips to the invite alone", () => {
+  test("a web address round-trips to the invite and the album's name, never the inviter's", () => {
     const link = inviteLinkFromAddress("/join", `?i=${A}&o=${B}&n=Holiday&a=Mallory`);
-    expect(parseInviteLink(link ?? "")).toEqual({ kind: "invite", invite: { code: A, owner: B } });
+    expect(parseInviteLink(link ?? "")).toEqual({
+      kind: "invite",
+      invite: { code: A, owner: B, linkAlbum: "Holiday" },
+    });
   });
 });
 

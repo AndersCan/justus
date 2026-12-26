@@ -25,7 +25,7 @@ import { people } from "../machines/people-machine";
 import { currentPage, onPageChange, open, type AppPage } from "../machines/router-machine";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { onStateChange } from "../machines/actor-utils";
-import { ownerShown, parseInviteLink } from "../utils/invite-link";
+import { albumShown, ownerShown, parseInviteLink } from "../utils/invite-link";
 import { deletedNoticeText, noticeRow, youLeftText } from "./notices";
 import { toast } from "./toast";
 import { gateway } from "../gateway";
@@ -208,7 +208,9 @@ function pendingAskLabel(ask: AskSummary): string {
 }
 
 export function askRow(ask: AskSummary) {
-  const title = ask.albumName || copy("albums.album_you_asked_to_join");
+  const title =
+    albumShown(ask.albumName, { linkAlbum: ask.linkAlbum }) ||
+    copy("albums.album_you_asked_to_join");
   const label =
     ask.status === "declined"
       ? copy("albums.not_accepted")
