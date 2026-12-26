@@ -1,7 +1,9 @@
-/* Both versions fill the same box, so they line up although one has fewer pixels. */
+/* Both versions fill the same box, so they line up although one has fewer pixels. The box has the photo's own shape, up to a height that leaves the switch on screen. */
 [data-compare-stage] {
   position: relative;
-  height: 58vh;
+  width: 100%;
+  max-height: 58vh;
+  aspect-ratio: var(--photo-shape);
   touch-action: pan-x pan-y pinch-zoom;
   user-select: none;
   -webkit-user-select: none;

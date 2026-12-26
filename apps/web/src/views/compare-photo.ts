@@ -66,6 +66,8 @@ interface VersionOptions {
 
 function stage(photo: ComparedPhoto, options: VersionOptions) {
   const { isOriginalShown } = options;
+  const { width, height } = photo.original.size ?? { width: 1, height: 1 };
+  const shape = `--photo-shape: ${width} / ${height}`;
   const small = picture(photo.small, {
     alt: copy("compare_photo.album_copy"),
     isShown: !isOriginalShown,
@@ -76,6 +78,7 @@ function stage(photo: ComparedPhoto, options: VersionOptions) {
   });
   return html`<div
       data-compare-stage
+      style=${shape}
       @pointerdown=${startHold}
       @pointerup=${endHold}
       @pointercancel=${endHold}
