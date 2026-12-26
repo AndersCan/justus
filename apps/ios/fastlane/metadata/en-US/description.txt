@@ -23,6 +23,6 @@ What you share stays yours
 
 Good to know
 • Photos arrive while both phones have Justus open and online. If a phone is off, they come when it is back.
-• Videos are made smaller for the album, and arrive when you press play. Your original stays as it is.
-• “Keep everything on this phone” in an album's menu saves every photo and video while Justus is open. Wi-Fi only, unless you allow mobile data.
+• Videos are made smaller for the album. Your original stays as it is.
+• Videos download when you play them. To save the whole album ahead, turn on “Keep everything on this phone” in its menu. It saves while Justus is open, over WiFi unless you allow mobile data.
 • Justus is not a backup. If every phone in the album loses a photo, it is gone. Keep your own copy too.

@@ -49,8 +49,8 @@
       "id": "06_keep",
       "layout": "device-below",
       "capture": "keep",
-      "headline": "Keep the whole album",
-      "subline": "Turn it on, and Justus saves every photo and video in the album on your phone."
+      "headline": "See it all, even offline",
+      "subline": "Videos normally download when you play them. Turn this on to save the whole album ahead."
     },
     {
       "id": "07_app_lock",
