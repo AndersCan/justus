@@ -8,14 +8,18 @@ const TICK_MS = 1000;
 const IDLE_END_MS = 2500;
 /** Bytes are grouped into buckets this wide, so 2000 adds a second stay cheap. */
 const BUCKET_MS = 250;
-/** Live speed waits for this many bytes in one run, so a few small photos show no speed. */
-const MIN_LIVE_BYTES = 1_000_000;
+/** A run shows a speed from this many bytes on: a few small photos are too short to measure. */
+const MIN_LIVE_BYTES = 5_000_000;
 /** The live speed averages over this trailing window. */
 const WINDOW_MS = 3000;
-/** The live speed never divides by less than this, so a short burst cannot report a huge rate. */
-const MIN_WINDOW_MS = 1000;
-/** The done speed divides by at least this, so a tiny instant run cannot report a huge rate. */
-const MIN_RUN_MS = 250;
+/**
+ * The longest wait between two blocks that counts as transfer. A longer one is mostly the other phone having
+ * nothing to send yet, and would make a fast connection look slow. With blocks of 64 KiB this is exact from
+ * about 0.3 MB/s up; the web shows no speed below 0.4 MB/s.
+ */
+const MAX_GAP_MS = 200;
+/** No speed divides by less than this, so a short burst cannot report a huge rate. */
+const MIN_TRANSFER_MS = 250;
 
 /** The album a file belongs to, and the member who sent it when known. */
 export type SpeedSource = { folderId: string; memberKey?: string };
@@ -31,9 +35,16 @@ export type DownloadSpeedDeps = {
 };
 export type DownloadSpeedMeter = { add(arrival: FileBytes): void; stop(): void };
 
-type Bucket = { bucketAt: number; peerKey: string; isLocal: boolean; bytes: number };
+type Bucket = {
+  bucketAt: number;
+  peerKey: string;
+  isLocal: boolean;
+  bytes: number;
+  transferMs: number;
+};
 type Run = {
-  startedAt: number;
+  /** Time spent transferring: the waits between blocks, each up to MAX_GAP_MS. */
+  transferMs: number;
   lastAt: number;
   totalBytes: number;
   /** The last arrival the last live speed covers; undefined until one is sent. */
@@ -68,7 +79,7 @@ export function createDownloadSpeed(deps: DownloadSpeedDeps): DownloadSpeedMeter
 
   function startRun(folderId: string, options: StartRunOptions): Run {
     const run: Run = {
-      startedAt: options.now,
+      transferMs: 0,
       lastAt: options.now,
       totalBytes: 0,
       sentUpTo: undefined,
@@ -92,6 +103,10 @@ export function createDownloadSpeed(deps: DownloadSpeedDeps): DownloadSpeedMeter
     const { peerKey, host } = arrival;
     const isLocal = host !== undefined && isLocalAddress(host);
     if (source.memberKey !== undefined) run.memberOf.set(peerKey, source.memberKey);
+    // The phone's clock was set back: what the window holds is now in the future.
+    if (now < run.lastAt) run.buckets.clear();
+    const transferMs = Math.min(MAX_GAP_MS, Math.max(0, now - run.lastAt));
+    run.transferMs += transferMs;
     run.lastAt = now;
     run.totalBytes += arrival.bytes;
     addTo(run.bytesByPeer, { peerKey, bytes: arrival.bytes });
@@ -99,8 +114,12 @@ export function createDownloadSpeed(deps: DownloadSpeedDeps): DownloadSpeedMeter
     const bucketAt = Math.floor(now / BUCKET_MS) * BUCKET_MS;
     const bucketKey = `${bucketAt}\n${peerKey}\n${isLocal}`;
     const bucket = run.buckets.get(bucketKey);
-    if (bucket) bucket.bytes += arrival.bytes;
-    else run.buckets.set(bucketKey, { bucketAt, peerKey, isLocal, bytes: arrival.bytes });
+    if (bucket) {
+      bucket.bytes += arrival.bytes;
+      bucket.transferMs += transferMs;
+    } else {
+      run.buckets.set(bucketKey, { bucketAt, peerKey, isLocal, bytes: arrival.bytes, transferMs });
+    }
   }
 
   function tick(folderId: string): void {
@@ -114,10 +133,9 @@ export function createDownloadSpeed(deps: DownloadSpeedDeps): DownloadSpeedMeter
     if (now - run.lastAt >= IDLE_END_MS) {
       runs.delete(folderId);
       if (run.sentUpTo !== undefined) {
-        const runMs = Math.max(run.lastAt - run.startedAt, MIN_RUN_MS);
         deps.onSpeed({
           folderId,
-          bytesPerSecond: Math.round((run.totalBytes * 1000) / runMs),
+          bytesPerSecond: speedOf({ bytes: run.totalBytes, transferMs: run.transferMs }),
           from: rankedSenders(run.bytesByPeer, run.memberOf),
           isLocal: deps.mayBeLocal() && run.allLocal,
           isDone: true,
@@ -132,19 +150,20 @@ export function createDownloadSpeed(deps: DownloadSpeedDeps): DownloadSpeedMeter
 
   /** The window ends at the last arrival, not now. */
   function sendLive(folderId: string, run: Run): void {
-    const coveredMs = Math.max(MIN_WINDOW_MS, Math.min(WINDOW_MS, run.lastAt - run.startedAt));
     const windowByPeer = new Map<string, number>();
     let windowBytes = 0;
+    let windowMs = 0;
     let allLocal = true;
     for (const bucket of run.buckets.values()) {
       windowBytes += bucket.bytes;
+      windowMs += bucket.transferMs;
       if (!bucket.isLocal) allLocal = false;
       addTo(windowByPeer, bucket);
     }
     run.sentUpTo = run.lastAt;
     deps.onSpeed({
       folderId,
-      bytesPerSecond: Math.round((windowBytes * 1000) / coveredMs),
+      bytesPerSecond: speedOf({ bytes: windowBytes, transferMs: windowMs }),
       from: rankedSenders(windowByPeer, run.memberOf),
       isLocal: deps.mayBeLocal() && allLocal,
       isDone: false,
@@ -160,6 +179,10 @@ export function createDownloadSpeed(deps: DownloadSpeedDeps): DownloadSpeedMeter
       sourceCache.clear();
     },
   };
+}
+
+function speedOf(part: { bytes: number; transferMs: number }): number {
+  return Math.round((part.bytes * 1000) / Math.max(MIN_TRANSFER_MS, part.transferMs));
 }
 
 function addTo(bytesByPeer: Map<string, number>, part: { peerKey: string; bytes: number }): void {

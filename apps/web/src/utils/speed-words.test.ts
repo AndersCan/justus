@@ -4,8 +4,8 @@ import { speedMegabytes } from "./speed-words";
 describe("speedMegabytes", () => {
   it.each([
     [0, undefined],
-    [99_999, undefined],
-    [100_000, "0.1"],
+    [399_999, undefined],
+    [400_000, "0.4"],
     [1_200_000, "1.2"],
     [9_940_000, "9.9"],
     [9_950_000, "10"],

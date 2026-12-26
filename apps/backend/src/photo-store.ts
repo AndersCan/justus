@@ -353,7 +353,6 @@ import {
   type NamedMember,
   createPresence,
   learnDevices,
-  memberForPeerKey,
   memberPresence,
   parseLastSeen,
   peerConnected,
@@ -12576,7 +12575,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           runtime.memberDrives.has(options.driveKey) ||
           (runtime.pastAdmins ?? []).some((drive) => drive.key === options.driveKey);
         if (!holds) continue;
-        const memberKey = memberForPeerKey(presence, { peerKey: options.peerKey });
+        // One phone has a member key in each album it is in: only this album's counts.
+        const members = [runtime.folderDrive.key, ...runtime.memberDrives.keys()];
+        const memberKey = members.find((key) => presence.peerKeys.get(key) === options.peerKey);
         return memberKey === undefined ? { folderId } : { folderId, memberKey };
       }
       return undefined;

@@ -3,7 +3,6 @@
  * album that holds the drive and the member whose phone has that connection.
  * Two phones: Ada (Admin) and Ben (joined member), as in keep-all.
  */
-import type { SyncMember, SyncStatus } from "@justus/core";
 import { describe, expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
@@ -13,6 +12,8 @@ type Debug = {
   swarmKey: string | null;
   folders: Array<{ id: string; folderDrive: { key: string }; selfDrive: { key: string } }>;
 };
+
+type Member = { key: string; name: string; connected?: boolean };
 
 type PhotoStore = ReturnType<typeof createPhotoStore>;
 
@@ -66,7 +67,7 @@ interface UntilConnectedOptions {
 async function untilConnected(store: PhotoStore, options: UntilConnectedOptions): Promise<void> {
   const { name } = options;
   for (let waited = 0; waited < 4_000; waited += 20) {
-    const { members }: SyncStatus = await store.status();
+    const { members }: { members: Member[] } = await store.status();
     if (members.some((m) => m.name === name && m.connected)) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -89,7 +90,7 @@ describe("downloadSource", () => {
     expect(found).toBeDefined();
     expect(found!.folderId).toBe(pair.joinerFolderId);
     expect(found!.memberKey).toBeDefined();
-    expect(joinerStatus.members.map((m: SyncMember) => m.key)).toContain(found!.memberKey);
+    expect(joinerStatus.members.map((m: Member) => m.key)).toContain(found!.memberKey);
 
     await pair.adminStore.close();
     await pair.joinerStore.close();
@@ -108,7 +109,7 @@ describe("downloadSource", () => {
     expect(found).toBeDefined();
     expect(found!.folderId).toBe(pair.folderId);
     expect(found!.memberKey).toBe(joiner.selfDrive);
-    expect(adminStatus.members.map((m: SyncMember) => m.key)).toContain(found!.memberKey);
+    expect(adminStatus.members.map((m: Member) => m.key)).toContain(found!.memberKey);
 
     await pair.adminStore.close();
     await pair.joinerStore.close();

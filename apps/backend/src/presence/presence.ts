@@ -73,15 +73,8 @@ export function serializeLastSeen(presence: Presence): string {
   return JSON.stringify(Object.fromEntries(presence.lastSeen));
 }
 
-export interface MemberForPeerKeyOptions {
-  peerKey: string;
-}
-
-export function memberForPeerKey(
-  presence: Presence,
-  options: MemberForPeerKeyOptions,
-): string | undefined {
-  for (const [member, key] of presence.peerKeys) if (key === options.peerKey) return member;
+function memberForPeerKey(presence: Presence, peerKey: string): string | undefined {
+  for (const [member, key] of presence.peerKeys) if (key === peerKey) return member;
   return undefined;
 }
 
@@ -90,7 +83,7 @@ export function peerConnected(presence: Presence, options: { peerKey: string; lo
   const n = (presence.connections.get(peerKey) ?? 0) + 1;
   presence.connections.set(peerKey, n);
   if (n !== 1) return;
-  const member = memberForPeerKey(presence, { peerKey });
+  const member = memberForPeerKey(presence, peerKey);
   log("presence.change", {
     swarmkey: short(peerKey),
     member: member === undefined ? undefined : short(member),
@@ -110,7 +103,7 @@ export function peerDisconnected(
     return "still-connected";
   }
   presence.connections.delete(peerKey);
-  const member = memberForPeerKey(presence, { peerKey });
+  const member = memberForPeerKey(presence, peerKey);
   log("presence.change", {
     swarmkey: short(peerKey),
     member: member === undefined ? undefined : short(member),
