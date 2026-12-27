@@ -80,10 +80,25 @@ export function tileTap(photo: Photo, options: { sharing: SharingNow }): TileTap
 }
 
 /**
+ * Whether the tile is a pressed button, for `aria-pressed`:
+ * - own, while photos of its album are picked or prepared -> "true" when picked, else "false"
+ * - any other tile -> nothing, so it is a plain button that opens the photo
+ */
+export function isPicked(
+  photo: Photo,
+  options: { sharing: SharingNow },
+): "true" | "false" | typeof nothing {
+  const { sharing } = options;
+  if (sharing.step === "notSharing" || sharing.folderId !== photo.folderId) return nothing;
+  if (!canShareOut(photo)) return nothing;
+  return sharing.ids.includes(photo.id) ? "true" : "false";
+}
+
+/**
  * The mark over a tile while photos are picked. It never takes a tap (`pointer-events-none`):
  * - not sharing from the photo's album -> nothing
  * - somebody else's photo -> the tile is dimmed
- * - own, picked -> a filled check in the corner, and "selected" for a screen reader
+ * - own, picked -> a filled check in the corner; {@link isPicked} tells a screen reader
  * - own, not picked -> an empty ring in the corner
  */
 export function pickMark(
@@ -102,7 +117,6 @@ export function pickMark(
     return html`<span
       class="pointer-events-none absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-accent text-on-fill"
       data-pick-mark="picked"
-      ><span class="sr-only">${copy("share_photos.selected")}</span
       ><svg
         class="h-4 w-4"
         viewBox="0 0 16 16"

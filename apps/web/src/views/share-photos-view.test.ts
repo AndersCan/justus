@@ -6,6 +6,7 @@ import { sharePhotos, sharePhotosActor } from "../machines/share-photos/share-ph
 import { gateway } from "../gateway";
 import { gallery, galleryActor } from "../machines/gallery-machine";
 import { open as openPage } from "../machines/router-machine";
+import { photoTile } from "./gallery";
 import { tapTile } from "./share-photos-view";
 import { closeLightbox, lightboxView, openLightbox } from "./lightbox";
 
@@ -109,9 +110,28 @@ describe("picking ends or shrinks by itself", () => {
     gallery.photoAdded({ id: "a", folderId: "f1" }, own);
     sharePhotos.pick("f1");
     sharePhotos.toggle("a");
+    // Another album shows a photo with the same id: ids are unique only within an album.
+    gallery.photoAdded({ id: "a", folderId: "f2" }, photo({ folderId: "f2" }));
     gallery.holdRemove("a", "f1");
     expect(sharePhotosActor.snapshot().context.ids).toEqual([]);
     expect(sharePhotosActor.snapshot().path[0]).toBe("pickingPhotos");
+  });
+});
+
+describe("the tile on the album page", () => {
+  test("tells a screen reader whether it is picked, and stops when sharing ends", () => {
+    Object.assign(window, { BareShell: true });
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(photoTile(own, [own], undefined, "album"), host);
+    const tile = host.querySelector("[data-photo-tile]");
+    expect(tile?.hasAttribute("aria-pressed")).toBe(false);
+    sharePhotos.pick("f1");
+    expect(tile?.getAttribute("aria-pressed")).toBe("false");
+    sharePhotos.toggle("a");
+    expect(tile?.getAttribute("aria-pressed")).toBe("true");
+    sharePhotos.cancel();
+    expect(tile?.hasAttribute("aria-pressed")).toBe(false);
   });
 });
 

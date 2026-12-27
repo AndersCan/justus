@@ -104,7 +104,7 @@ test("The share sheet refuses to open, and Maya is told the reason and that noth
   expect(said).toEqual([{ shared: 0, failures: [], sheetError: "sheet unavailable" }]);
 });
 
-test("Maya cancels while her first file is being written: it stops at once, and nothing more is said or opened", async () => {
+test("Maya cancels while her first file is being written: no more files are written, and nothing more is said or opened", async () => {
   const first = hold();
   const { actor, copied, sheets, said } = setup({
     copyOut: (id) => (id === "lake" ? first.promise : Promise.resolve(`justus-${id}.jpg`)),

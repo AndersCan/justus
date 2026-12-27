@@ -25,7 +25,7 @@ import {
   type GalleryActor,
 } from "../machines/gallery-machine";
 import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
-import { sharePhotosBar, tapTile, tileMark } from "./share-photos-view";
+import { sharePhotosBar, tapTile, tileMark, tilePressed } from "./share-photos-view";
 import { photoTile as pictureTile } from "#design/components/photo-tile.ts";
 import { syncActor } from "../machines/sync-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -444,6 +444,7 @@ export function photoTile(
       role="button"
       tabindex="0"
       aria-label=${tileName(photo, { adder })}
+      aria-pressed=${scope === "album" ? tilePressed(photo) : nothing}
       ${scope === "album" ? lookedAt(photo) : nothing}
       @click=${() => tapTile(photo, { open: () => openLightbox(photo, within) })}
       @keydown=${(e: KeyboardEvent) => {

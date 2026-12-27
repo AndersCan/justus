@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { render } from "lit-html";
+import { nothing, render } from "lit-html";
 import type { Photo } from "@justus/core";
 
 const hoisted = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -10,6 +10,7 @@ vi.mock("./toast", () => ({ toast: hoisted.toast }));
 import { copy } from "../copy/copy";
 import { sharePhotos } from "../machines/share-photos/share-photos";
 import {
+  isPicked,
   pickBar,
   pickMark,
   sayHowSharingEnded,
@@ -115,12 +116,19 @@ test("somebody else's photo gets a dimmed tile", () => {
   expect(dim?.classList.contains("pointer-events-none")).toBe(true);
 });
 
-test("a picked own photo gets a filled check that says Selected", () => {
+test("a picked own photo gets a filled check", () => {
   const host = mounted(pickMark(mine, { sharing: sharing({ ids: ["lake"] }) }));
   const check = host.querySelector('[data-pick-mark="picked"]');
   expect(check?.classList.contains("pointer-events-none")).toBe(true);
-  expect(check?.textContent).toContain(copy("share_photos.selected"));
   expect(check?.querySelector("svg")).not.toBeNull();
+});
+
+test("only an own photo is a pressed or unpressed button, and only while photos of its album are picked", () => {
+  expect(isPicked(mine, { sharing: sharing({ ids: ["lake"] }) })).toBe("true");
+  expect(isPicked(mine, { sharing: sharing() })).toBe("false");
+  expect(isPicked(nils, { sharing: sharing() })).toBe(nothing);
+  expect(isPicked(elsewhere, { sharing: sharing() })).toBe(nothing);
+  expect(isPicked(mine, { sharing: sharing({ step: "notSharing" }) })).toBe(nothing);
 });
 
 test("an own photo not picked gets an empty ring", () => {

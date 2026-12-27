@@ -1,7 +1,7 @@
 {
   "sharePhotos": [
     {
-      "name": "Maya cancels while her first file is being written: it stops at once, and nothing more is said or opened",
+      "name": "Maya cancels while her first file is being written: no more files are written, and nothing more is said or opened",
       "end": "notSharing",
       "steps": [
         {

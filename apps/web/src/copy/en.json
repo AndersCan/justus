@@ -6586,13 +6586,6 @@
     "who": "Everyone, about photos they added",
     "screen": ""
   },
-  "share_photos.selected": {
-    "text": "Selected",
-    "status": "draft",
-    "where": "Album › ••• › Share your photos (screen reader)",
-    "who": "Everyone, about photos they added",
-    "screen": ""
-  },
   "share_photos.left_out": {
     "text": "{count} couldn't be shared.",
     "status": "draft",
