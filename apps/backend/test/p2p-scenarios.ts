@@ -87,6 +87,7 @@ export type Net = {
       offerReachMs?: number;
       enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
+      isUnmetered?: boolean;
       pictures?: boolean;
     },
   ): Promise<Peer>;

@@ -34,6 +34,7 @@ import {
 } from "./photos/holders";
 import { fetchThumbs, thumbsToFetch, type ThumbToFetch } from "./photos/thumbs";
 import { filesToKeep, type FileToKeep, keepFiles, type KeepStop } from "./keep-all/keep-files";
+import { createListAgain } from "./keep-all/list-again";
 import { readKeepAll } from "./keep-all/read-keep-all";
 import {
   RENDITION_EXT,
@@ -760,6 +761,11 @@ export type PhotoStoreDeps = {
   deviceName: string;
   /** Push a backend → web `photos.changed` dispatch. */
   onChanged: (change: PhotoChanged) => void;
+  /**
+   * A computer without mobile data (`network=unmetered`): the network counts as "not mobile data" until a page
+   * says otherwise, and albums kept in full are fetched with no page open.
+   */
+  isUnmetered?: boolean;
   /** Dev only: a fresh install starts a "Sample photos" album, and every new
    * album gets sample photos. */
   seedOnEmpty: boolean;
@@ -2130,7 +2136,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           timeoutMs: 1500,
           log,
           verify: (p) => deps.drives.verifyIdentity(p),
-          onLearned: () => tellWhoIsWho(rt),
+          onLearned: () => {
+            tellWhoIsWho(rt);
+            keepSoon(rt);
+          },
           onNamed: (named) => tellNewName(rt, named),
         })) || learned;
     }
@@ -2469,9 +2478,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function onPeerUp(peerKey: string) {
     for (const rt of runtimes.values()) catchUpMembers(rt);
     peerConnected(presence, { peerKey, log });
+    for (const rt of runtimes.values()) if (hasPeer(rt, peerKey)) keepSoon(rt);
     announcePresence();
     announceHolders();
     refreshPresence();
+  }
+
+  /** Whether somebody in the album is known to use `peerKey`. */
+  function hasPeer(rt: FolderRuntime, peerKey: string): boolean {
+    const people = [adminKeyOf(rt), ...rt.memberDrives.keys(), ...Object.keys(rt.viewers)];
+    return people.some((key) => presence.peerKeys.get(key) === peerKey);
   }
 
   function onPeerDown(peerKey: string) {
@@ -2687,6 +2703,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Drive metadata changed locally or via replication — the gallery is
         // derived, so a refresh always suffices.
         deps.onChanged({ cause, folderId, memberKey: label });
+        // Not for this phone's own drive: a pass writes its held marks there, and would start the next one.
+        if (rt && drive !== rt.selfDrive) keepSoon(rt);
       }, 400);
     };
     const off = drive.onChange(handler);
@@ -5501,14 +5519,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return;
       }
       rt.indexFetches.set(key, length);
-      if (runtimes.get(id) === rt) deps.onChanged({ cause: "add", folderId: id, memberKey: key });
+      if (runtimes.get(id) !== rt) return;
+      deps.onChanged({ cause: "add", folderId: id, memberKey: key });
+      keepSoon(rt);
     } catch (thrown: unknown) {
       rt.indexFetches.delete(key);
       log("error", { where: "drive.fetchIndex", drive: short(key), err: errText(thrown) });
     }
   }
 
-  async function listPhotosIn(rt: FolderRuntime): Promise<Photo[]> {
+  /** `isForScreen: false`: no page asked, so photos deleted since the last list stay to be told to the next page. */
+  async function listPhotosIn(rt: FolderRuntime, { isForScreen = true } = {}): Promise<Photo[]> {
     const seq = ++rt.listSeq;
     const selfKey = selfKeyOf(rt);
     const removed = rt.record.notice?.kind === "removed";
@@ -5533,13 +5554,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const people = await albumPeople(rt);
     // The own record is read before any photo says who holds it: no guessing.
     await startHolding(rt).catch((e) => log("error", { where: "startHolding", err: errText(e) }));
-    tellScreenOfDeletes(rt, {
-      seq,
-      selfKey,
-      gallery,
-      sources: driveByKey,
-      adminName: people.find((p) => p.admin)?.name,
-    });
+    if (isForScreen) {
+      tellScreenOfDeletes(rt, {
+        seq,
+        selfKey,
+        gallery,
+        sources: driveByKey,
+        adminName: people.find((p) => p.admin)?.name,
+      });
+    }
     const photos: Photo[] = [];
     const now = Date.now();
     const listed: { id: string; ext: string; driveKey: string }[] = [];
@@ -5643,8 +5666,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return photos;
   }
 
-  /** What the page said last about this phone's connection; undefined until it says. */
-  let onMobileData: boolean | undefined;
+  /** What the page said last about this phone's connection. Until it says: undefined, or false for a computer started as `isUnmetered`. */
+  let onMobileData: boolean | undefined = deps.isUnmetered === true ? false : undefined;
 
   function whyStopKeeping(rt: FolderRuntime): KeepStop | undefined {
     const { keepAll, lifecycle } = rt.record;
@@ -5653,6 +5676,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!isShown || !keepAll || onMobileData === undefined) return "ended";
     const mayFetch = !onMobileData || keepAll.mobileData;
     return mayFetch ? undefined : "mobileData";
+  }
+
+  /**
+   * Set only on a computer without mobile data; everywhere else an open page lists the albums. An album
+   * not kept in full is left alone, previews too: nobody asked for its photos here, and its page
+   * fetches the previews when it is opened.
+   */
+  const listAgain = deps.isUnmetered
+    ? createListAgain({
+        async list(id) {
+          await readyPromise;
+          const rt = runtimes.get(id);
+          if (!rt || whyStopKeeping(rt) !== undefined) return;
+          log("keepAll.list", { folder: short(id) });
+          await listPhotosIn(rt, { isForScreen: false });
+        },
+        log,
+      })
+    : undefined;
+
+  /** The album may have photos to fetch now. */
+  function keepSoon(rt: FolderRuntime) {
+    if (rt.record.keepAll) listAgain?.soon(rt.record.id);
   }
 
   /**
@@ -5719,7 +5765,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const timer = setTimeout(() => {
       retryTimers.delete(timer);
       keepTimers.delete(id);
-      if (whyStopKeeping(rt) !== "ended") deps.onChanged({ cause: "holders", folderId: id });
+      if (whyStopKeeping(rt) === "ended") return;
+      deps.onChanged({ cause: "holders", folderId: id });
+      keepSoon(rt);
     }, KEEP_AGAIN_MS);
     retryTimers.add(timer);
   }
@@ -6878,6 +6926,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (sameReport(prev, next)) return;
     rt.held.set(key, next);
     deps.onChanged({ cause: "holders", folderId: rt.record.id });
+    keepSoon(rt);
     await tellDropped(rt, key, prev, next);
   }
 
@@ -8092,6 +8141,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // The first member refresh may wait on list bytes no phone online has; start-up goes on and the refresh finishes when they arrive (a drive change refreshes again).
       await withTimeout(refreshMembersFor(rt), 10_000);
       watchDrive(fd, record.id, fd.key, isCreator ? "enroll" : "add");
+      keepSoon(rt);
       if (!isCreator) void resumeReturn(rt).catch(answerErr("return"));
       // It may have arrived since the look above, before anything watched the drive.
       void checkDeleteNote(rt, 2_000).catch((e) =>
@@ -12543,6 +12593,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         skipsBigVideos: skipsBigVideos === true,
       });
       deps.onChanged({ cause: "enroll", folderId });
+      keepSoon(rt);
       return ok({ ok: true });
     },
 
@@ -12554,6 +12605,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const rt of runtimes.values()) {
         // The page lists the album again, and that starts a pass.
         if (rt.record.keepAll) deps.onChanged({ cause: "holders", folderId: rt.record.id });
+        keepSoon(rt);
       }
       return ok({ ok: true });
     },
@@ -12832,6 +12884,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     async close() {
       closed = true;
+      listAgain?.stop();
       stopHearingPlaced();
       for (const rt of runtimes.values()) rt.servingWatch?.stop();
       serving.close();

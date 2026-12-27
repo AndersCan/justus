@@ -117,6 +117,7 @@ export async function realNet(): Promise<Net> {
       isBlocked?: (identity: string) => boolean;
       server?: PhotoStoreDeps["server"];
       fs?: PhotoStoreDeps["fs"];
+      isUnmetered?: boolean;
       /** Profile pictures on disk under the storage dir; sharing is off without it. */
       pictures?: boolean;
     } = {},
@@ -161,6 +162,7 @@ export async function realNet(): Promise<Net> {
       videoSwitch: opts.videoSwitch,
       videoFetchBytes: opts.videoFetchBytes,
       isBlocked: opts.isBlocked,
+      isUnmetered: opts.isUnmetered,
       ...(opts.server ? { server: opts.server } : {}),
       ...(opts.pictures
         ? {
