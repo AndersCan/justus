@@ -5,8 +5,10 @@ import { copyText } from "./copy.ts";
 export interface ClosingStart {
   width: number;
   height: number;
-  /** The `display` of the tile's own copy, which would show the picture twice. */
+  /** The `display` of the copy that is not the moving picture when closing: the tile's own copy. */
   tileCopy: string;
+  /** The `display` of the copy that is not the moving picture when opening: the tile's copy. */
+  openTileCopy: string;
   /** The animation on the old picture, when it has one: `page-out` is the fade with no tile. */
   oldAnimation: string;
 }
@@ -51,10 +53,12 @@ export async function measureStart(
       .getAnimations()
       .find((a) => (a.effect as KeyframeEffect).pseudoElement === "::view-transition-old(photo)");
     const tileCopy = getComputedStyle(document.documentElement, "::view-transition-new(photo)");
+    const openTileCopy = getComputedStyle(document.documentElement, "::view-transition-old(photo)");
     return {
       width: parseFloat(String(first?.width)),
       height: parseFloat(String(first?.height)),
       tileCopy: tileCopy.display,
+      openTileCopy: openTileCopy.display,
       oldAnimation: (old as CSSAnimation | undefined)?.animationName ?? "",
     };
   });

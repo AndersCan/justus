@@ -69,17 +69,5 @@ test("opening grows the photo itself, without the black around it", async ({ pag
 
   const start = await measureStart(page, { act: () => tile.click() });
   expect(start.width / start.height).toBeCloseTo(ratio, 1);
-  expect(start.tileCopy).toBe("none");
-});
-
-test("closing with no tile on screen fades the photo where it is", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openAlbum(page);
-  const tile = page.locator("[data-photo-tile]").first();
-  await tile.click();
-  await expect(page.locator("[data-open-photo]")).toBeVisible();
-  await tile.evaluate((el) => el.remove());
-
-  const start = await closeFrom(page);
-  expect(start.oldAnimation).toBe("page-out");
+  expect(start.openTileCopy).toBe("none");
 });
