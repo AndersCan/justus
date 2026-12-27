@@ -105,14 +105,43 @@ describe("last album", () => {
     h.page = { route: "photoAlbum", params: { id: "f2" } };
     h.pageFns.forEach((fn) => fn());
     expect(h.opened).not.toHaveBeenCalled();
+    galleryA.state.settled = true;
     h.page = { route: "photoAlbum", params: { id: "f1" } };
     h.pageFns.forEach((fn) => fn());
-    expect(h.opened).not.toHaveBeenCalled();
+    seenA.change();
+    galleryA.state.settled = false;
+    galleryA.change();
     galleryA.state.settled = true;
+    galleryA.change();
+    expect(h.opened.mock.calls).toEqual([["f1", ["a"]]]);
+  });
+
+  it("waits for the first photos of an album", () => {
+    foldersA.state.context.folders = [{ id: "f1" }];
+    h.page = { route: "photoAlbum", params: { id: "f1" } };
+    h.pageFns.forEach((fn) => fn());
+    galleryA.change();
+    expect(h.opened).not.toHaveBeenCalled();
+  });
+
+  it("counts the photos on screen at once while the list is read again, and what that read brings when it ends", () => {
+    foldersA.state.context.folders = [{ id: "f1" }];
+    galleryA.state.context.photos = [{ id: "a", folderId: "f1" }];
+    h.page = { route: "photoAlbum", params: { id: "f1" } };
     h.pageFns.forEach((fn) => fn());
     seenA.change();
-    expect(h.opened).toHaveBeenCalledTimes(1);
-    expect(h.opened).toHaveBeenCalledWith("f1", ["a"]);
+    expect(h.opened.mock.calls).toEqual([["f1", ["a"]]]);
+    galleryA.state.context.photos = [
+      { id: "a", folderId: "f1" },
+      { id: "b", folderId: "f1" },
+    ];
+    galleryA.state.settled = true;
+    galleryA.change();
+    seenA.change();
+    expect(h.opened.mock.calls).toEqual([
+      ["f1", ["a"]],
+      ["f1", ["a", "b"]],
+    ]);
   });
 });
 
