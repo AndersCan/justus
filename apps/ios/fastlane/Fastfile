@@ -43,8 +43,9 @@ def marketing_version(version_name)
   version
 end
 
+# Never releases: a person does that in App Store Connect.
 # Returns false when this build is not in review and has still to be submitted.
-def release_once_approved(app, version, build_number)
+def already_submitted(app, version, build_number)
   ios = Spaceship::ConnectAPI::Platform::IOS
   states = Spaceship::ConnectAPI::AppStoreVersion::AppVersionState
   current = [
@@ -54,11 +55,10 @@ def release_once_approved(app, version, build_number)
   ].compact.find { |item| item.version_string == version && item.build&.version == build_number }
   case current&.app_version_state
   when states::WAITING_FOR_REVIEW, states::IN_REVIEW
-    current.update(attributes: { "releaseType" => Spaceship::ConnectAPI::AppStoreVersion::ReleaseType::AFTER_APPROVAL })
-    UI.success("#{version} (#{build_number}) is in review and goes live once approved")
+    current.update(attributes: { "releaseType" => Spaceship::ConnectAPI::AppStoreVersion::ReleaseType::MANUAL })
+    UI.success("#{version} (#{build_number}) is in review and waits for a person to release it once approved")
   when states::PENDING_DEVELOPER_RELEASE
-    current.create_app_store_version_release_request
-    UI.success("#{version} (#{build_number}) was approved and is being released")
+    UI.success("#{version} (#{build_number}) is approved; release it in App Store Connect")
   else
     return false
   end
@@ -121,7 +121,7 @@ platform :ios do
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build_number=#{build_number}") } if ENV["GITHUB_OUTPUT"]
   end
 
-  desc "Submit an uploaded TestFlight build for App Store review, with the committed listing text and screenshots. It goes live once Apple approves it. A build already in review is only set to do so. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
+  desc "Submit an uploaded TestFlight build for App Store review, with the committed listing text and screenshots. Once approved it waits for a person to release it in App Store Connect. A build already in review is only set to do so. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
   lane :submit do |options|
     version = marketing_version(options[:version_name])
     build_number = options[:build_number].to_s
@@ -135,7 +135,7 @@ platform :ios do
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
     app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
     UI.user_error!("No App Store Connect app for #{BUNDLE_ID}") unless app
-    next if release_once_approved(app, version, build_number)
+    next if already_submitted(app, version, build_number)
     # Same check deliver runs before it creates a review submission (submit_for_review.rb:33-36). Runs before any change.
     in_progress = app.get_in_progress_review_submissions(platform: Spaceship::ConnectAPI::Platform::IOS)
     UI.user_error!("A review submission is already in progress; run again with replace to withdraw it") unless replace || in_progress.all?(&:items_only?)
@@ -178,7 +178,7 @@ platform :ios do
       skip_binary_upload: true,
       submit_for_review: true,
       reject_if_possible: replace,
-      automatic_release: true,
+      automatic_release: false,
       phased_release: false,
       run_precheck_before_submit: false,
       force: true # no HTML preview to confirm in CI
