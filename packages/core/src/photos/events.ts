@@ -198,6 +198,8 @@ export const photoSpecs = {
       /** Albums the Admin deleted, until dismissed. */
       deleted: DeletedAlbum[];
       activeFolderId: string;
+      /** This phone's own name, "" before it has one. It is here so the page has it without waiting for an album's drives. */
+      userName: string;
       asks: AskSummary[];
       offers: OfferSummary[];
     },
@@ -593,6 +595,8 @@ export const photoEvents = {
         archived: FolderSummary[];
         deleted: DeletedAlbum[];
         activeFolderId: string;
+        /** This phone's own name, "" before it has one. It is here so the page has it without waiting for an album's drives. */
+        userName: string;
         asks: AskSummary[];
         offers: OfferSummary[];
       }

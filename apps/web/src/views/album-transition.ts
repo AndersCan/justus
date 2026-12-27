@@ -138,13 +138,54 @@ function passPlayOn(transition: ViewTransition, opening: OpeningTap): void {
   transition.finished.catch(() => {}).finally(() => root.removeEventListener("click", press));
 }
 
+/** What moves for the open one: a video's frame, which has the video's shape, or else the photo's place. */
+function openPicture(): HTMLElement | undefined {
+  const slide = document.querySelector<HTMLElement>('[data-slide="0"]');
+  const frame = slide?.querySelector<HTMLElement>("[data-video-frame]");
+  if (frame) return frame;
+  return slide?.querySelector("[data-open-photo]") ? slide : undefined;
+}
+
+/** Width over height of the first of these pictures that has loaded. */
+function ratioOf(pictures: (HTMLImageElement | undefined)[]): number | undefined {
+  const loaded = pictures.find((picture) => picture && picture.naturalHeight > 0);
+  return loaded ? loaded.naturalWidth / loaded.naturalHeight : undefined;
+}
+
+/**
+ * Names the open photo or video, and fits a photo's place to the picture: the black around it
+ * must not shrink into the tile with it. The picture itself does not move.
+ */
+function nameOpenPicture(tile: HTMLElement): void {
+  const picture = openPicture();
+  if (picture === undefined) return;
+  if (picture.dataset.videoFrame === undefined) {
+    const ratio = ratioOf([
+      picture.querySelector<HTMLImageElement>("[data-open-photo]") ?? undefined,
+      tile.querySelector("img") ?? undefined,
+    ]);
+    if (ratio === undefined) return;
+    picture.style.setProperty("--photo-ratio", String(ratio));
+  }
+  picture.setAttribute(NAME, "photo");
+}
+
+function clearPhoto(): void {
+  document.documentElement.removeAttribute("data-vt-photo");
+  for (const named of document.querySelectorAll<HTMLElement>(`[${NAME}="photo"]`)) {
+    named.removeAttribute(NAME);
+    named.style.removeProperty("--photo-ratio");
+  }
+}
+
 /** The photo transition running now; a skipped one must not clear its names. */
 let photoTransition: ViewTransition | undefined;
 
 /**
  * Runs `apply` (opening or closing the viewer). Opening grows the tile of `key`
- * into the viewer's photo; closing shrinks it back into that tile. No tile, Reduce
- * motion or no view transitions: plain.
+ * into the viewer's photo; closing shrinks it back into that tile. A photo or video is one picture
+ * all the way: the viewer's, cropped to the tile's shape at the tile's end. No tile,
+ * Reduce motion or no view transitions: plain.
  */
 export function photoSwap(key: string, move: PhotoMove, apply: () => void): void {
   const tile = tileOf(key);
@@ -152,25 +193,28 @@ export function photoSwap(key: string, move: PhotoMove, apply: () => void): void
     return apply();
   }
   const root = document.documentElement;
+  const isOpening = move === "open";
   root.setAttribute("data-vt-photo", "");
   const opening = { at: performance.now(), tile: tile.getBoundingClientRect() };
-  if (move === "open") tile.setAttribute(NAME, "photo");
+  if (isOpening) tile.setAttribute(NAME, "photo");
+  else nameOpenPicture(tile);
   const transition = document.startViewTransition(() => {
     tile.removeAttribute(NAME);
+    const wasNamed = openPicture()?.hasAttribute(NAME) ?? false;
     apply();
-    if (move === "close") tileOf(key)?.setAttribute(NAME, "photo");
+    if (isOpening) nameOpenPicture(tile);
+    else tileOf(key)?.setAttribute(NAME, "photo");
+    const isOnePicture = wasNamed || (openPicture()?.hasAttribute(NAME) ?? false);
+    root.setAttribute("data-vt-photo", isOnePicture ? move : "");
   });
   photoTransition = transition;
-  if (move === "open") passPlayOn(transition, opening);
+  if (isOpening) passPlayOn(transition, opening);
   transition.ready.catch(() => {});
   transition.finished
     .catch(() => {})
     .finally(() => {
       if (photoTransition !== transition) return;
       photoTransition = undefined;
-      root.removeAttribute("data-vt-photo");
-      for (const el of document.querySelectorAll(`[data-photo-tile][${NAME}]`)) {
-        el.removeAttribute(NAME);
-      }
+      clearPhoto();
     });
 }

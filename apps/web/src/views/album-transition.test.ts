@@ -295,6 +295,164 @@ test("a close started during the open keeps the page marked when the open is ski
   expect(document.querySelectorAll("[data-photo-tile][data-vt]")).toHaveLength(0);
 });
 
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** A picture as loaded: happy-dom loads no images, so its natural size is set here. */
+function loaded(size: Size) {
+  const img = document.createElement("img");
+  Object.defineProperty(img, "naturalWidth", { value: size.width });
+  Object.defineProperty(img, "naturalHeight", { value: size.height });
+  return img;
+}
+
+/** A picture that has not loaded. */
+function unloaded() {
+  return document.createElement("img");
+}
+
+/** The viewer, its first slide holding `content`. */
+function viewer(content: HTMLElement) {
+  const lightbox = document.createElement("div");
+  lightbox.dataset.lightbox = "";
+  const slide = document.createElement("div");
+  slide.dataset.slide = "0";
+  slide.append(content);
+  lightbox.append(slide);
+  document.body.append(lightbox);
+  return slide;
+}
+
+function openPhoto(img: HTMLImageElement) {
+  img.dataset.openPhoto = "";
+  return img;
+}
+
+interface ViewerSeen {
+  slide: string;
+  ratio: string;
+  mark: string;
+}
+
+/** Notes the viewer's slide and the page mark when the old page is drawn. */
+function stubViewerTransition() {
+  const seen: ViewerSeen[] = [];
+  function start(draw: () => void) {
+    const slide = document.querySelector<HTMLElement>('[data-slide="0"]');
+    seen.push({
+      slide: slide?.getAttribute("data-vt") ?? "",
+      ratio: slide?.style.getPropertyValue("--photo-ratio") ?? "",
+      mark: document.documentElement.getAttribute("data-vt-photo") ?? "",
+    });
+    draw();
+    return { ready: Promise.reject(new Error("skipped")), finished: Promise.resolve() };
+  }
+  Object.assign(document, { startViewTransition: start });
+  return seen;
+}
+
+describe("photoSwap of the open photo or video", () => {
+  test("closing names the open slide with the photo's ratio, and the tile after", async () => {
+    reduceMotion(false);
+    const seen = stubViewerTransition();
+    const slide = viewer(openPhoto(loaded({ width: 1600, height: 1000 })));
+    const photoTile = tile();
+    photoTile.append(loaded({ width: 400, height: 400 }));
+    photoSwap("/a", "close", () => {});
+    expect(seen).toEqual([{ slide: "photo", ratio: "1.6", mark: "" }]);
+    expect(photoTile.getAttribute("data-vt")).toBe("photo");
+    expect(document.documentElement.getAttribute("data-vt-photo")).toBe("close");
+    await new Promise((r) => setTimeout(r));
+    expect(slide.hasAttribute("data-vt")).toBe(false);
+    expect(slide.style.getPropertyValue("--photo-ratio")).toBe("");
+    expect(photoTile.hasAttribute("data-vt")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-vt-photo")).toBe(false);
+  });
+
+  test("opening names the viewer's photo with the tile's ratio, as the large picture has not loaded", async () => {
+    reduceMotion(false);
+    const seen = stubViewerTransition();
+    const photoTile = tile();
+    photoTile.append(loaded({ width: 1600, height: 1000 }));
+    photoSwap("/a", "open", () => {
+      viewer(openPhoto(unloaded()));
+    });
+    const slide = document.querySelector<HTMLElement>('[data-slide="0"]');
+    expect(seen).toEqual([{ slide: "", ratio: "", mark: "" }]);
+    expect(slide?.getAttribute("data-vt")).toBe("photo");
+    expect(slide?.style.getPropertyValue("--photo-ratio")).toBe("1.6");
+    expect(document.documentElement.getAttribute("data-vt-photo")).toBe("open");
+    await new Promise((r) => setTimeout(r));
+    expect(slide?.hasAttribute("data-vt")).toBe(false);
+    expect(slide?.style.getPropertyValue("--photo-ratio")).toBe("");
+    expect(document.documentElement.hasAttribute("data-vt-photo")).toBe(false);
+  });
+
+  test("closing a video names its frame, which has the video's shape already", async () => {
+    reduceMotion(false);
+    stubViewerTransition();
+    tile().append(loaded({ width: 400, height: 400 }));
+    const frame = document.createElement("div");
+    frame.dataset.videoFrame = "";
+    const slide = viewer(frame);
+    photoSwap("/a", "close", () => {});
+    expect(frame.getAttribute("data-vt")).toBe("photo");
+    expect(slide.hasAttribute("data-vt")).toBe(false);
+    expect(document.documentElement.getAttribute("data-vt-photo")).toBe("close");
+    await new Promise((r) => setTimeout(r));
+    expect(frame.hasAttribute("data-vt")).toBe(false);
+  });
+
+  test("opening a video names its frame, with no ratio to set", async () => {
+    reduceMotion(false);
+    stubViewerTransition();
+    tile().append(loaded({ width: 400, height: 400 }));
+    const frame = document.createElement("div");
+    frame.dataset.videoFrame = "";
+    photoSwap("/a", "open", () => {
+      viewer(frame);
+    });
+    expect({
+      named: frame.getAttribute("data-vt"),
+      ratio: frame.style.getPropertyValue("--photo-ratio"),
+      page: document.documentElement.getAttribute("data-vt-photo"),
+    }).toEqual({ named: "photo", ratio: "", page: "open" });
+    await new Promise((r) => setTimeout(r));
+    expect(frame.hasAttribute("data-vt")).toBe(false);
+  });
+
+  test("closing with no viewer open names no picture and marks the page with no photo", async () => {
+    reduceMotion(false);
+    const seen = stubViewerTransition();
+    tile().append(loaded({ width: 400, height: 400 }));
+    let applied = 0;
+    photoSwap("/a", "close", () => {
+      applied += 1;
+    });
+    expect(applied).toBe(1);
+    expect(seen).toEqual([{ slide: "", ratio: "", mark: "" }]);
+    expect(document.documentElement.getAttribute("data-vt-photo")).toBe("");
+    await new Promise((r) => setTimeout(r));
+    expect(document.documentElement.hasAttribute("data-vt-photo")).toBe(false);
+  });
+
+  test("a photo with no loaded picture is not named and the page is marked with no photo", async () => {
+    reduceMotion(false);
+    const seen = stubViewerTransition();
+    const photoTile = tile();
+    photoTile.append(unloaded());
+    const slide = viewer(openPhoto(unloaded()));
+    photoSwap("/a", "close", () => {});
+    expect(seen).toEqual([{ slide: "", ratio: "", mark: "" }]);
+    expect(slide.hasAttribute("data-vt")).toBe(false);
+    expect(document.documentElement.getAttribute("data-vt-photo")).toBe("");
+    await new Promise((r) => setTimeout(r));
+    expect(document.documentElement.hasAttribute("data-vt-photo")).toBe(false);
+  });
+});
+
 describe("a press while the viewer grows", () => {
   /** Opens a viewer that holds this button, with the press landing over it. */
   function openOver(button: HTMLElement) {

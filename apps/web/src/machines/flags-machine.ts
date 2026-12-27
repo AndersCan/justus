@@ -35,6 +35,7 @@ const actingOnFlag = state("actingOnFlag")<{
   action: FlagAction;
   photoId?: string;
   memberKey: string;
+  name: string;
 }>();
 
 /** The Admin opened an album, or asked for its reports again. */
@@ -62,6 +63,9 @@ const dismissFailed = event("DISMISS_FAILED")<{ message: string }>();
 const actionFailed = event("ACTION_FAILED")<{ message: string }>();
 /** Output for the app: the action on the report did not work, so the report stays. */
 const flagActionFailed = event("FLAG_ACTION_FAILED")<{ message: string }>();
+type ReportedPerson = { folderId: string; memberKey: string; name: string };
+/** Output for the app: the reported person is out of the album. */
+export const reportedPersonRemoved = event("REPORTED_PERSON_REMOVED")<ReportedPerson>();
 
 const initialContext: FlagsContext = {
   folderId: undefined,
@@ -73,6 +77,13 @@ const initialContext: FlagsContext = {
 interface FlagsStore {
   get: () => FlagsContext;
   set: (context: FlagsContext) => void;
+}
+
+/** What the app hears once an action on a report worked: who is out of the album, if anybody. */
+function personRemoved(done: ReportedPerson & { action: FlagAction }) {
+  if (done.action !== "removeMember") return [];
+  const { folderId, memberKey, name } = done;
+  return [reportedPersonRemoved.create({ folderId, memberKey, name })];
 }
 
 /** After a dismiss or an action: reads the reports of an album opened meanwhile, else waits. */
@@ -91,7 +102,7 @@ export const flagsMachine = machine("flags", {
     return Actor({
       inputs: [loadFlags, refreshFlags, openReports, closeReports, dismissReport, actOnReport],
       internal: [flagsLoaded, flagsLoadFailed, reportDismissed, dismissFailed, actionFailed],
-      outputs: [flagActionFailed],
+      outputs: [flagActionFailed, reportedPersonRemoved],
       states: [flagsIdle, loadingFlags, dismissingFlag, actingOnFlag],
       initial: flagsIdle,
       context: initialContext,
@@ -161,6 +172,7 @@ export const flagsMachine = machine("flags", {
                   action,
                   photoId: flag.about.photoId,
                   memberKey: flag.about.driveKey,
+                  name: flag.about.name,
                 }),
               };
             },
@@ -299,11 +311,12 @@ export const flagsMachine = machine("flags", {
             to: [loadingFlags, flagsIdle],
             handler: (e, options) => {
               const ctx = options.context.get();
+              const emit = personRemoved(options.state.payload);
               options.context.set({
                 ...ctx,
                 flags: ctx.flags.filter((f) => f.id !== e.payload.id),
               });
-              return { state: afterReport(options.context) };
+              return { state: afterReport(options.context), emit };
             },
           })
           /** The action worked but the report could not be dismissed; the error is logged. */
@@ -311,7 +324,8 @@ export const flagsMachine = machine("flags", {
             to: [loadingFlags, flagsIdle],
             handler: (e, options) => {
               console.error("flags: report acted on but not dismissed", e.payload.message);
-              return { state: afterReport(options.context) };
+              const emit = personRemoved(options.state.payload);
+              return { state: afterReport(options.context), emit };
             },
           })
           /** The action did not work; the error is logged and the report stays. */

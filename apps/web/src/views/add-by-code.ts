@@ -2,6 +2,7 @@ import { html, nothing } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { copy, t } from "../copy/copy";
 import { people } from "../machines/people-machine";
+import { alertIfComputerUnreachable } from "./computer-alert";
 import { phoneAdded, sync, syncActor, type syncViewModel } from "../machines/sync-machine";
 import { friendlyError } from "../utils/friendly-error";
 import { errorDetails } from "./error-details";
@@ -20,6 +21,8 @@ syncActor.on("output", {
     if (!phoneAdded.is(event)) return;
     document.querySelector<HTMLFormElement>("form[data-add-by-code]")?.reset();
     toast(event.payload.isInvited ? copy("album.phone_invited") : copy("album.phone_can_add"));
+    const album = syncActor.snapshot().context.status?.folder.id;
+    if (album) alertIfComputerUnreachable([album]);
   },
 });
 

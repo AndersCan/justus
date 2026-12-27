@@ -3,7 +3,7 @@ import { friendSheetOf, friends, friendsActor } from "../machines/friends-machin
 import { html, nothing, type TemplateResult } from "lit-html";
 import { addFriend } from "../machines/sharing/add-friend";
 import type { FolderSummary, FriendWords } from "@justus/core";
-import { friendAlbums } from "../utils/friend-albums";
+import { type FriendAlbum, friendAlbums } from "../utils/friend-albums";
 import { openAddFriend } from "./add-friend-sheet";
 import { ref } from "lit-html/directives/ref.js";
 import { watch } from "@mantaq/lit";
@@ -13,6 +13,7 @@ import { nameList } from "../utils/people";
 import { modalDialog } from "./modal-dialog";
 import { personBadge } from "./person-badge";
 import { blocks, blocksActor, isBlocked } from "../machines/blocks-machine";
+import { alertIfComputerUnreachable } from "./computer-alert";
 import { confirmAction } from "./confirm";
 import { openReportSheet } from "./report-sheet";
 import { syncActor } from "../machines/sync-machine";
@@ -106,6 +107,7 @@ interface FriendRemovedPayload {
   name: string;
   albums?: string[];
   failed?: string[];
+  takenOutOf?: FriendAlbum[];
 }
 
 export function friendRemovedText(payload: FriendRemovedPayload): string {
@@ -127,7 +129,14 @@ onOutput(friendsActor, (e) => {
   const name = (e.payload as { name: string }).name;
   if (e.type === "FRIEND_SAVED") toast(copy("friend_sheet.saved_as_a_friend", { name }));
   if (e.type === "FRIEND_REMOVED") {
-    toast(friendRemovedText(e.payload as FriendRemovedPayload));
+    const removed = e.payload as FriendRemovedPayload;
+    toast(friendRemovedText(removed));
+    const albums = removed.takenOutOf ?? [];
+    const keys = albums.flatMap((album) => album.keys);
+    alertIfComputerUnreachable(
+      albums.map(({ id }) => id),
+      { removed: { name, keys } },
+    );
   }
   if (e.type === "FRIEND_NOT_REMOVED") {
     toast(copy("friend_sheet.couldn_t_remove_try_again", { name }));

@@ -151,6 +151,8 @@ const loaded = event("ALBUMS_LOADED")<{
   asks: AskSummary[];
   offers: OfferSummary[];
   activeId: string | null;
+  /** This device's name, "" before it has one. */
+  userName?: string;
   archived?: FolderSummary[];
   deleted?: DeletedAlbum[];
 }>();
@@ -595,6 +597,7 @@ export const foldersMachine = machine("folders", {
                   const r = result as {
                     folders?: FolderSummary[];
                     activeFolderId?: string;
+                    userName?: string;
                     asks?: AskSummary[];
                     offers?: OfferSummary[];
                     archived?: FolderSummary[];
@@ -614,6 +617,7 @@ export const foldersMachine = machine("folders", {
                       asks: r.asks ?? [],
                       offers: r.offers ?? [],
                       activeId: r.activeFolderId ?? null,
+                      userName: r.userName,
                       archived: r.archived ?? [],
                       deleted: r.deleted ?? [],
                     }),
@@ -623,7 +627,7 @@ export const foldersMachine = machine("folders", {
               );
             },
           })
-          /** The albums are listed and the active album is marked; an empty first-run device with no album chosen is fine. */
+          /** The albums are listed, with this device's name if it was not known, and the active album is marked; an empty first-run device with no album chosen is fine. */
           .on(loaded, {
             to: [showingAlbums, couldNotSaveName],
             handler: (e, opts) => {
@@ -637,6 +641,8 @@ export const foldersMachine = machine("folders", {
                 archived: e.payload.archived ?? [],
                 deleted: e.payload.deleted ?? [],
                 activeId: e.payload.activeId,
+                // Only until it is known: a list asked for before a new name was saved would bring the old one back.
+                userName: before.userName || (e.payload.userName ?? ""),
                 reloadAfterName: false,
                 error: nameFailed ? before.error : null,
               });

@@ -70,7 +70,7 @@ const saved = event("SAVED")<{ friend: Friend }>();
 /** The person confirmed taking a saved friend off the list. */
 const remove = event("REMOVE")<{ identity: string; albums?: FriendAlbum[] }>();
 /** Every album was tried; `failed` names the ones where the friend stayed. */
-const albumsDone = event("ALBUMS_DONE")<{ removed: string[]; failed: string[] }>();
+const albumsDone = event("ALBUMS_DONE")<{ removed: FriendAlbum[]; failed: string[] }>();
 /** The friend was taken off the list. */
 const removed = event("REMOVED")();
 /** The friend could not be taken off the list. */
@@ -89,6 +89,8 @@ const friendSaved = event("FRIEND_SAVED")<{ name: string }>();
 /** A friend was taken off the list, so the app can say so. */
 const friendRemoved = event("FRIEND_REMOVED")<{
   name: string;
+  /** The same albums, with the keys the friend had in them. */
+  takenOutOf?: FriendAlbum[];
   /** Album names the friend was taken out of; absent when none were asked for. */
   albums?: string[];
   /** Album names where taking the friend out failed. */
@@ -404,7 +406,7 @@ export const friendsMachine = machine("friends", {
             name: "removingFromAlbums",
             sends: [albumsDone],
             fn: async ({ signal, emit, state: current }) => {
-              const removedFrom: string[] = [];
+              const removedFrom: FriendAlbum[] = [];
               const failedIn: string[] = [];
               for (const album of current.payload.albums) {
                 let allGone = true;
@@ -417,7 +419,7 @@ export const friendsMachine = machine("friends", {
                     () => (allGone = false),
                   );
                 }
-                if (allGone) removedFrom.push(album.name);
+                if (allGone) removedFrom.push(album);
                 else failedIn.push(album.name);
               }
               if (signal.aborted) return;
@@ -432,7 +434,8 @@ export const friendsMachine = machine("friends", {
               emit: [
                 friendRemoved.create({
                   name: opts.state.payload.name,
-                  albums: e.payload.removed,
+                  albums: e.payload.removed.map((album) => album.name),
+                  takenOutOf: e.payload.removed,
                   failed: e.payload.failed,
                 }),
               ],

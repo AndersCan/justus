@@ -1649,14 +1649,16 @@ describe("album join requests", () => {
   });
 
   test("acceptAllToast: singular and plural, for each role", () => {
-    expect(acceptAllToast({ count: 1, role: "reader" })).toBe("1 person is in and can only look");
-    expect(acceptAllToast({ count: 13, role: "reader" })).toBe(
+    expect(acceptAllToast({ count: 1, role: "reader", folderId: "f1" })).toBe(
+      "1 person is in and can only look",
+    );
+    expect(acceptAllToast({ count: 13, role: "reader", folderId: "f1" })).toBe(
       "13 people are in and can only look",
     );
-    expect(acceptAllToast({ count: 1, role: "member" })).toBe(
+    expect(acceptAllToast({ count: 1, role: "member", folderId: "f1" })).toBe(
       "1 person is in and can add photos and videos",
     );
-    expect(acceptAllToast({ count: 13, role: "member" })).toBe(
+    expect(acceptAllToast({ count: 13, role: "member", folderId: "f1" })).toBe(
       "13 people are in and can add photos and videos",
     );
   });

@@ -202,8 +202,22 @@ describe("requests machine factory", () => {
     actor.send(respond("f1", "k2", false));
     await actor.settled();
     expect(sent).toEqual([
-      { requesterKey: "k1", requesterName: "k1", approve: true, role: "reader", viaInvite: true },
-      { requesterKey: "k2", requesterName: "k2", approve: false, role: "member", viaInvite: false },
+      {
+        folderId: "f1",
+        requesterKey: "k1",
+        requesterName: "k1",
+        approve: true,
+        role: "reader",
+        viaInvite: true,
+      },
+      {
+        folderId: "f1",
+        requesterKey: "k2",
+        requesterName: "k2",
+        approve: false,
+        role: "member",
+        viaInvite: false,
+      },
     ]);
   });
 
@@ -608,7 +622,9 @@ describe("accept all as Viewers", () => {
     expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toEqual(["k2", "k9"]);
     gates[1]!([null, { ok: true }]);
     await actor.settled();
-    expect(outputs).toEqual([{ type: "ALL_ACCEPTED", payload: { count: 2, role: "reader" } }]);
+    expect(outputs).toEqual([
+      { type: "ALL_ACCEPTED", payload: { count: 2, role: "reader", folderId: "f1" } },
+    ]);
     expect(port.requests).toHaveBeenCalledTimes(2);
     expect(actor.state.name).toBe("showingRequests");
   });
@@ -707,7 +723,9 @@ describe("accept all as Viewers", () => {
     await actor.settled();
     expect(port.respond).toHaveBeenCalledTimes(1);
     expect(port.respond).toHaveBeenCalledWith("f1", "k1", true, "reader", identityOf("k1"));
-    expect(outputs).toEqual([{ type: "ALL_ACCEPTED", payload: { count: 1, role: "reader" } }]);
+    expect(outputs).toEqual([
+      { type: "ALL_ACCEPTED", payload: { count: 1, role: "reader", folderId: "f1" } },
+    ]);
   });
 
   test("with nobody still waiting nothing happens", async () => {
@@ -771,7 +789,7 @@ describe("accept all as Viewers", () => {
       "k2",
       "k3",
     ]);
-    expect(outputs.map((o) => o.payload)).toEqual([{ count: 3, role: "reader" }]);
+    expect(outputs.map((o) => o.payload)).toEqual([{ count: 3, role: "reader", folderId: "f1" }]);
     expect(actor.state.name).toBe("showingRequests");
   });
 
@@ -808,7 +826,7 @@ describe("accept all as Viewers", () => {
     actor.send(retry());
     await actor.settled();
     expect(sent).toEqual(["k1:member", "k2:member", "k2:member", "k3:member"]);
-    expect(outputs).toEqual([{ count: 3, role: "member" }]);
+    expect(outputs).toEqual([{ count: 3, role: "member", folderId: "f1" }]);
   });
 
   test("a failure on the first answer stops with none sent, and Retry sends everyone", async () => {
@@ -820,7 +838,7 @@ describe("accept all as Viewers", () => {
     expect(actor.state.name).toBe("couldNotSendAnswer");
     actor.send(retry());
     await actor.settled();
-    expect(outputs.map((o) => o.payload)).toEqual([{ count: 3, role: "reader" }]);
+    expect(outputs.map((o) => o.payload)).toEqual([{ count: 3, role: "reader", folderId: "f1" }]);
   });
 
   test("a refresh after a stop forgets the batch", async () => {
@@ -860,7 +878,7 @@ describe("accept all as Viewers", () => {
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2"] }));
     actor.send(confirm());
     await actor.settled();
-    expect(outputs.map((o) => o.payload)).toEqual([{ count: 2, role: "reader" }]);
+    expect(outputs.map((o) => o.payload)).toEqual([{ count: 2, role: "reader", folderId: "f1" }]);
   });
 
   test("a refresh during the batch is ignored and a newcomer is not answered", async () => {
@@ -884,7 +902,7 @@ describe("accept all as Viewers", () => {
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1"] }));
     actor.send(confirm());
     await actor.settled();
-    expect(outputs.map((o) => o.payload)).toEqual([{ count: 1, role: "reader" }]);
+    expect(outputs.map((o) => o.payload)).toEqual([{ count: 1, role: "reader", folderId: "f1" }]);
     expect(actor.state.name).toBe("couldNotLoadRequests");
   });
 
@@ -1090,7 +1108,9 @@ describe("a request the joiner cancelled", () => {
     });
     actor.send(confirm());
     await actor.settled();
-    expect(outputs).toEqual([{ type: "ALL_ACCEPTED", payload: { count: 1, role: "member" } }]);
+    expect(outputs).toEqual([
+      { type: "ALL_ACCEPTED", payload: { count: 1, role: "member", folderId: "f1" } },
+    ]);
     expect(port.respond).toHaveBeenCalledTimes(2);
   });
 

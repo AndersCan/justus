@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test } from "vite-plus/test";
 
-import { confirmAction, confirmWithCheckbox } from "./confirm";
+import { confirmAction, confirmWithCheckbox, showNotice } from "./confirm";
 
 const buttons = () =>
   [...document.querySelectorAll("[slot=footer] button")].map((b) => b.textContent?.trim());
@@ -129,4 +129,16 @@ test("a box ticked and then unticked is unticked", async () => {
 test("a plain confirm has no box", () => {
   void confirmAction({ title: "Remove Ben?", confirmLabel: "Remove" });
   expect(document.querySelector("input[type=checkbox]")).toBeNull();
+});
+
+test("a notice has OK alone, in focus and described by its text", async () => {
+  showNotice({ title: "Home can't be reached", detail: "It may not know yet." });
+  await twoFrames();
+  const ok = document.activeElement;
+  const described = document.getElementById(ok?.getAttribute("aria-describedby") ?? "");
+  expect([buttons(), ok?.textContent?.trim(), described?.textContent]).toEqual([
+    ["OK"],
+    "OK",
+    "It may not know yet.",
+  ]);
 });

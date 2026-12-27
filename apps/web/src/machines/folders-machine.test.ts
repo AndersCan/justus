@@ -401,6 +401,27 @@ describe("folders single owner", () => {
     expect(folders.snapshot().context.userName).toBe("Renamed");
   });
 
+  test("the album list brings this device's name before any status", async () => {
+    const list = { folders: [], activeFolderId: "", userName: "Maya" };
+    const { folders, sync } = wired({ folders: vi.fn().mockResolvedValue([null, list]) });
+    folders.send({ type: "REFRESH" } as never);
+    await folders.settled();
+    expect(sync.snapshot().context.status).toBeNull();
+    expect(folders.snapshot().context.userName).toBe("Maya");
+  });
+
+  test("a list with the old name does not undo a rename", async () => {
+    const list = { folders: [], activeFolderId: "", userName: "Maya" };
+    const { folders } = wired({ folders: vi.fn().mockResolvedValue([null, list]) });
+    folders.send({ type: "REFRESH" } as never);
+    await folders.settled();
+    folders.send({ type: "SET_NAME", payload: { name: "Me" } } as never);
+    await folders.settled();
+    folders.send({ type: "REFRESH" } as never);
+    await folders.settled();
+    expect(folders.snapshot().context.userName).toBe("Renamed");
+  });
+
   test("the returned function unwires both directions", () => {
     const { folders, sync, off } = wired();
     off();

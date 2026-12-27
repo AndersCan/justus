@@ -8,7 +8,9 @@ import {
   flagsFolderId,
   flagsList,
   flagsSheetOpen,
+  reportedPersonRemoved,
 } from "../machines/flags-machine";
+import { alertIfComputerUnreachable } from "./computer-alert";
 import { toast } from "./toast";
 import { modalDialog } from "./modal-dialog";
 import { confirmAction } from "./confirm";
@@ -25,6 +27,9 @@ interface ActOnOptions {
 
 onOutput(flagsActor, (e) => {
   if (e.type === "FLAG_ACTION_FAILED") toast(copy("reports_sheet.action_failed"));
+  if (!reportedPersonRemoved.is(e)) return;
+  const { folderId, memberKey, name } = e.payload;
+  alertIfComputerUnreachable([folderId], { removed: { name, keys: [memberKey] } });
 });
 
 /** What removing the person does. In an Originals album the photos nobody can get after it come first, for they cannot be brought back. */

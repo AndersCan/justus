@@ -39,6 +39,7 @@ import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../ut
 import { personBadge } from "./person-badge";
 import { roleLabel } from "./album-rows";
 import { backToAlbum } from "./back-links";
+import { alertIfComputerUnreachable } from "./computer-alert";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
 import { addedLeavesLine, lastKnownPhotos, lostOriginalsLines, oneLine } from "./lost-originals";
@@ -66,6 +67,7 @@ const removedPeople = new Map<
   {
     name: string;
     album: string;
+    albumId: string;
     /** The row read as connected when the Admin tapped Remove; the toast says so. */
     connected: boolean;
   }
@@ -103,6 +105,8 @@ onOutput(peopleActor, (e) => {
     ? copy("album.no_longer_in_phone_on", { name: removed.name, album: removed.album })
     : copy("album.no_longer_in_phone_off", { name: removed.name, album: removed.album });
   toast(text);
+  const { name, albumId } = removed;
+  alertIfComputerUnreachable([albumId], { removed: { name, keys: [key] } });
 });
 
 /** The toast when Decline is tapped: who was declined, with Undo until it closes. */
@@ -149,6 +153,7 @@ onOutput(requestsActor, (e) => {
   }
   if (e.type === allAccepted.type && isAcceptedBatch(e.payload)) {
     toast(acceptAllToast(e.payload));
+    alertIfComputerUnreachable([e.payload.folderId]);
     return;
   }
   if (e.type === declineHeld.type) {
@@ -181,8 +186,9 @@ onOutput(requestsActor, (e) => {
     return;
   }
   if (e.type !== answerSent.type) return;
-  const a = e.payload as { requesterKey: string; requesterName: string; approve: boolean };
-  if (!a.approve) toast(declinedToast(a.requesterName));
+  const a = e.payload as { folderId: string; requesterName: string; approve: boolean };
+  if (a.approve) alertIfComputerUnreachable([a.folderId]);
+  else toast(declinedToast(a.requesterName));
 });
 
 interface DropLineOptions {
@@ -405,7 +411,12 @@ function memberActions(page: PeopleVm, person: Member) {
       tone: "danger",
     });
     if (!ok) return;
-    removedPeople.set(key, { name, album: folder?.name ?? "", connected: person.connected });
+    removedPeople.set(key, {
+      name,
+      album: folder?.name ?? "",
+      albumId: folderId,
+      connected: person.connected,
+    });
     people.remove(folderId, key);
   }
   return { toggleAdding: person.viewer ? letAdd : stopAdding, remove };
