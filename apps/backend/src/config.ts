@@ -47,7 +47,11 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
     return { ...resolveCliConfig(argv), handoffFile: false, handoffFd, dev: false, unmetered };
   }
   const config = resolveWorkletConfig();
-  if (config.deviceMode !== false) return { ...config, dev: false, unmetered: false };
+  /**
+   * Any start that is not `mode=dev` (the run.sh labeled form, a phone's positional
+   * args) is production: the token is read the same way, and phones never pass it.
+   */
+  if (config.deviceMode !== false) return { ...config, dev: false, unmetered };
   const label = (name: string) => {
     const hit = argv.find((a) => a.startsWith(`${name}=`));
     return hit ? hit.slice(name.length + 1) : undefined;

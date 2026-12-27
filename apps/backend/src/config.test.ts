@@ -37,7 +37,34 @@ describe("network=unmetered start argument", () => {
     expect(startWith(["handoff=3", "auth=on", "network=unmetered"]).unmetered).toBe(true);
   });
 
+  it("is read from a labeled non-dev start (run.sh form)", () => {
+    expect(
+      startWith([
+        "host=127.0.0.1",
+        "port=8788",
+        "webassets=/assets",
+        "storage=/storage",
+        "cache=/cache",
+        "network=unmetered",
+      ]).unmetered,
+    ).toBe(true);
+  });
+
+  it("is read from a dev start with seed and labeled paths (e2e server form)", () => {
+    expect(
+      startWith([
+        "mode=dev",
+        "seed=off",
+        "webassets=/assets",
+        "storage=/s",
+        "cache=/c",
+        "network=unmetered",
+      ]).unmetered,
+    ).toBe(true);
+  });
+
   it("is ignored by a phone's positional start arguments", () => {
-    expect(startWith(["/assets", "/storage", "/cache", "network=unmetered"]).unmetered).toBe(false);
+    expect(startWith(["/assets", "/storage", "/cache"]).unmetered).toBe(false);
+    expect(startWith(["/assets", "/storage/network=unmetered", "/cache"]).unmetered).toBe(false);
   });
 });
