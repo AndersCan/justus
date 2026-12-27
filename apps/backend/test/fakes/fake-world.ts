@@ -417,7 +417,8 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     discoveryKey: sha256Hex(`disc:${key}`),
     async readSmall(path, maxBytes, opts) {
       assertOpen();
-      await uses.held(path);
+      const hold = uses.held(path);
+      if (hold) await hold;
       fetchFor(path);
       const file = replica.files.get(path);
       if (file?.clearedSize !== undefined && opts?.older === false) {
@@ -428,7 +429,8 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     },
     async download(path) {
       assertOpen();
-      await uses.held(path);
+      const hold = uses.held(path);
+      if (hold) await hold;
       fetchFor(path);
       if (!replica.files.has(path)) return "missing";
       if (replica.files.get(path)?.clearedSize === undefined) return "here";
@@ -446,7 +448,8 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     },
     async readRange(path, opts) {
       assertOpen();
-      await uses.held(path);
+      const hold = uses.held(path);
+      if (hold) await hold;
       fetchFor(path);
       const read = readFakeRange(replica.files.get(path), opts);
       if (read.kind === "open") read.stream.on("close", uses.enter(path));
@@ -460,7 +463,8 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     },
     async readBytes(path) {
       assertOpen();
-      await uses.held(path);
+      const hold = uses.held(path);
+      if (hold) await hold;
       fetchFor(path);
       const file = replica.files.get(path);
       return file && file.clearedSize === undefined ? new Uint8Array(file.bytes) : undefined;
