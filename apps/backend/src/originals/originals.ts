@@ -85,6 +85,7 @@ interface ListedAsOptions {
 const CHECK_MS = 30_000;
 /** Connected phones say at once which parts of a file they have. */
 const HOLDER_ANSWER_MS = 2_000;
+const LOOK_AGAIN_MS = 100;
 /** A phone's note that it has a new photo can arrive after the photo. The page is not told in between that nobody has it. */
 const NOTE_ARRIVES_MS = 2_000;
 
@@ -170,13 +171,22 @@ export function createOriginals(port: OriginalsPort): Originals {
     return all.find(({ id, drive }) => id === ref.id && drive.key === ref.driveKey);
   }
 
-  /** Its note says so, and the phones do not say that the bytes are gone: a note can be left over. */
+  /**
+   * Its note says so, and the phones do not say that the bytes are gone: a note can be left over. A phone that
+   * says it has the bytes gets a moment for its note to be read here: right after a photo arrived it was not.
+   */
   async function isHeldByConnected(ref: ClearedRef): Promise<boolean> {
-    if (port.connectedHolder(ref) !== "yes") return false;
     const photo = await findListed(ref);
     if (photo === undefined) return false;
     const { drive, path } = photo;
-    return (await drive.heldByPeer?.(path, { timeoutMs: HOLDER_ANSWER_MS })) !== "no";
+    const said = await drive.heldByPeer?.(path, { timeoutMs: HOLDER_ANSWER_MS });
+    if (said === "no") return false;
+    const until = Date.now() + (said === "yes" ? HOLDER_ANSWER_MS : 0);
+    while (port.connectedHolder(ref) !== "yes") {
+      if (Date.now() >= until) return false;
+      await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
+    }
+    return true;
   }
 
   /** Ends with the photo here and noted, or rejects: it stopped arriving, or it is being cleared. */

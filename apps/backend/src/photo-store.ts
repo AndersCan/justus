@@ -6150,7 +6150,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           return formats.open(original, {
             isWanted,
             async openOriginal() {
-              if (!holding.takeOffList(ref)) throw new Error("the original is being cleared");
+              // One that no phone here opens is not fetched, so it stays cleared.
+              const isShowable =
+                original.facts.format !== "other" && !originals.opener.isRefused(original);
+              if (isShowable && !holding.takeOffList(ref)) {
+                throw new Error("the original is being cleared");
+              }
               return originals.open(original, {
                 isWanted: () => isWanted() && !holding.isCleared(ref),
               });

@@ -7,9 +7,11 @@ import {
   type OriginalsAlbum,
   originalsAlbum,
   type Phone,
+  type PickOptions,
   untilPhoto,
 } from "./originals-album.ts";
 import { photoOf } from "./originals-files.ts";
+import { ok } from "./p2p-old-drives.helpers.ts";
 import { eventually } from "./real-peers.ts";
 
 interface Member {
@@ -34,7 +36,10 @@ async function newAlbum(): Promise<OriginalsAlbum> {
 
 /** Opens the photo as the page does and waits until its bytes are there. */
 async function openOn(phone: Phone): Promise<void> {
-  const { url } = await untilPhoto(phone, { name: NAME, isReady: ({ url }) => url !== undefined });
+  const { url } = await untilPhoto(phone, {
+    name: NAME,
+    isReady: (photo) => photo.url !== undefined,
+  });
   expect((await load(phone, url)).status).toBe(200);
   await untilPhoto(phone, { name: NAME, isReady: ({ holders }) => holders?.here === true });
 }
@@ -43,14 +48,19 @@ async function openOn(phone: Phone): Promise<void> {
 async function clearedPhoto(owner: Phone, other: Phone): Promise<string> {
   const { photo } = await addTo(owner, { name: NAME, bytes: BYTES });
   await openOn(other);
-  await untilPhoto(owner, { name: NAME, isReady: ({ mark }) => mark === "elsewhere" });
+  await clearOwn(owner, NAME);
+  return photo.id;
+}
+
+/** Clears the photo once another phone has it. */
+async function clearOwn(owner: Phone, name: string): Promise<void> {
+  await untilPhoto(owner, { name, isReady: ({ mark }) => mark === "elsewhere" });
   await eventually(
     async () => (await owner.peer.store.clearSpace({ folderId: owner.folderId }))[1],
     (result) => result?.cleared === 1,
     "the photo cleared",
     30_000,
   );
-  return photo.id;
 }
 
 async function isGone(phone: Phone, name: string): Promise<void> {
@@ -66,8 +76,12 @@ async function memberKey(phone: Phone, name: string): Promise<string> {
   return members.find((member: Member) => member.name === name)?.key ?? "";
 }
 
+interface AddWithinOptions extends PickOptions {
+  ms: number;
+}
+
 /** Fails when the add does not end in `ms`. */
-async function addWithin(phone: Phone, options: { name: string; bytes: Uint8Array; ms: number }) {
+function addWithin(phone: Phone, options: AddWithinOptions) {
   const { name, bytes, ms } = options;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -118,7 +132,9 @@ it("says that no phone has the photo when only a removed person has it", async (
   const ada = await afterRemove();
   const { url } = await untilPhoto(ada, { name: NAME });
   const opening = load(ada, url).catch(() => {});
-  await untilPhoto(ada, { name: NAME, isReady: (photo) => photo.originalState === "nobodyHasIt" });
+  const isNowhere = (photo: { originalState?: string }) => photo.originalState === "nobodyHasIt";
+  const listed = await untilPhoto(ada, { name: NAME, isReady: isNowhere });
+  expect(listed.holders).toMatchObject({ here: false, others: [] });
   await ada.peer.store.close();
   await opening;
 }, 90_000);
@@ -158,3 +174,22 @@ it("adds a photo as its own when the phone of who added it is away and nobody el
   expect(added.photo).toMatchObject({ mine: true, holders: { here: true } });
   expect((await findPhoto(ada, NAME))?.id).toBe(photo.id);
 }, 60_000);
+
+it("keeps a cleared photo cleared when it is a kind that no phone opens", async () => {
+  const { ada, join } = await newAlbum();
+  const ben = await join("Ben");
+  const { peer, folderId } = ben;
+  await ok(peer.store.setShownFormats(["jpeg"]));
+  await ok(peer.store.setNetwork({ mobileData: false }));
+  await ok(peer.store.setKeepAll({ folderId, isOn: true, mobileData: false }));
+  const name = "raw.dng";
+  const { photo } = await addTo(ada, { name, bytes: Buffer.alloc(200_000, 7) });
+  expect(photo.original?.format).toBe("other");
+  await untilPhoto(ben, { name, isReady: ({ holders }) => holders?.here === true });
+  await clearOwn(ada, name);
+
+  const { url } = await untilPhoto(ada, { name });
+  await load(ada, url).catch(() => {});
+  expect(await findPhoto(ada, name)).toMatchObject({ holders: { here: false } });
+  expect((await findPhoto(ada, name))?.originalState).toBe("cleared");
+}, 90_000);
