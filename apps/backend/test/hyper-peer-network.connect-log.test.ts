@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vite-plus/test";
+import crypto from "hypercore-crypto";
 import createTestnet from "hyperdht/testnet";
 import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
 import type { P2pEvent, P2pFields, P2pLog } from "../src/p2p-log.ts";
@@ -136,4 +137,36 @@ it("a lookup after an announce is still logged as a lookup", async () => {
     if (entry.event === "lookup.done") kinds.add(`${entry.fields.kind} ${entry.fields.topic}`);
   }
   expect([...kinds].sort()).toEqual(["announce bbbbbbbb", "lookup cccccccc"]);
+}, 20_000);
+
+it("a served topic with only this phone on it never logs this phone as a peer", async () => {
+  const net = await createTestnet(5);
+  cleanups.push(() => net.destroy());
+  const events: P2pEvent[] = [];
+  const a = phone(net.bootstrap, events);
+  const topic = "b".repeat(64);
+  a.network.join(topic, { server: true });
+  // The lookup finds this phone's own announcement; it must not be counted or named.
+  a.network.findPeers(topic, () => false);
+  await new Promise((r) => setTimeout(r, 3000));
+  const done = events.filter((e) => e.event === "lookup.done");
+  expect(done.length).toBeGreaterThan(1);
+  expect(events.some((e) => e.event === "lookup.peer")).toBe(false);
+  for (const e of done) expect(e.fields.peers).toBe(0);
+}, 20_000);
+
+it("a dial nobody answers says the other phone did not answer", async () => {
+  const net = await createTestnet(5);
+  cleanups.push(() => net.destroy());
+  const topic = "b".repeat(64);
+  // Announced, but no phone listens at that key: what a phone that lost its network leaves behind.
+  await net.nodes[1].announce(Buffer.from(topic, "hex"), crypto.keyPair()).finished();
+  const events: P2pEvent[] = [];
+  const { network } = phone(net.bootstrap, events);
+  network.join(topic, { server: false });
+  await expect
+    .poll(() => events.find((event) => event.event === "connect.error")?.fields, {
+      timeout: 15_000,
+    })
+    .toMatchObject({ why: "no-answer", theirs: "unknown", mine: expect.any(String) });
 }, 20_000);
