@@ -1,4 +1,10 @@
-import type { ClearProgress, ClearRequest, ClearResult, StorageReport } from "@justus/core";
+import type {
+  ClearProgress,
+  ClearRequest,
+  ClearResult,
+  EmptyResult,
+  StorageReport,
+} from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
 
 /** What Justus keeps on this phone, and the two ways to get space back: clear originals, and empty the JPEGs made of them. */
@@ -6,7 +12,7 @@ import { Actor, event, machine, state } from "@mantaq/core";
 export interface StoragePort {
   read(): Promise<StorageReport>;
   clear(request: ClearRequest): Promise<ClearResult>;
-  emptyCache(): Promise<{ freedBytes: number }>;
+  emptyCache(): Promise<EmptyResult>;
 }
 
 const examplePort: StoragePort = {
@@ -18,7 +24,7 @@ const examplePort: StoragePort = {
 /** How the last thing the person asked for ended. */
 export type StorageEnding =
   | { kind: "cleared"; result: ClearResult }
-  | { kind: "emptied"; freedBytes: number }
+  | ({ kind: "emptied" } & EmptyResult)
   | { kind: "notCleared" }
   | { kind: "notEmptied" };
 
@@ -170,7 +176,7 @@ export const storageMachine = machine("storage", {
             sends: [ended],
             fn: async ({ signal, emit }) => {
               const ending = await port.emptyCache().then(
-                ({ freedBytes }): StorageEnding => ({ kind: "emptied", freedBytes }),
+                (result): StorageEnding => ({ kind: "emptied", ...result }),
                 (): StorageEnding => ({ kind: "notEmptied" }),
               );
               if (!signal.aborted) emit(ended.create({ ending }));

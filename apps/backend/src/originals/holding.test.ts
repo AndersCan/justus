@@ -401,3 +401,21 @@ test("after a restart a photo that is whole is kept, the rest of another goes, a
     expect(JSON.parse(saved)).toMatchObject({ isCleanupOwed: false });
   });
 });
+
+test("the space of files that no photo needs is said to be back only once the store gave it back", async () => {
+  const ada = createTrip().join("ada");
+  let told: unknown;
+  const emptying = ada.holding
+    .emptyAndGiveBack({ empty: () => Promise.resolve(300) })
+    .then((result) => {
+      told = result;
+    });
+  await vi.waitFor(() => expect(ada.cleanups).toBe(1));
+  expect(told).toBeUndefined();
+  ada.endCleanup();
+  await emptying;
+  expect(told).toEqual({ freedBytes: 300 });
+
+  const nothing = await ada.holding.emptyAndGiveBack({ empty: () => Promise.resolve(0) });
+  expect([nothing, ada.cleanups]).toEqual([{ freedBytes: 0 }, 1]);
+});

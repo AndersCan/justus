@@ -1,4 +1,10 @@
-import type { ClearProgress, ClearRequest, ClearResult, HolderMark } from "@justus/core";
+import type {
+  ClearProgress,
+  ClearRequest,
+  ClearResult,
+  EmptyResult,
+  HolderMark,
+} from "@justus/core";
 import type { Clock } from "@mantaq/core";
 import { errText, type P2pLog } from "../p2p-log.ts";
 import type { WholeHere } from "../ports/drive-store.ts";
@@ -6,6 +12,8 @@ import {
   type AskablePhone,
   clearPhotos,
   type CopiesPort,
+  emptyAndGiveBack,
+  type EmptyOptions,
   finishClears,
   type StoredCopy,
 } from "./clear-photos.ts";
@@ -107,6 +115,8 @@ export interface Holding {
   endLeaving(folderId: string): void;
   clear(request: ClearRequest): Promise<ClearResult>;
   clearing(): ClearProgress | undefined;
+  /** Deletes files that no photo needs, and gives their space back. */
+  emptyAndGiveBack(options: EmptyOptions): Promise<EmptyResult>;
   /** Tries again to give back the space of an earlier clear, if any is owed. Call it once, at the start. */
   start(): void;
 }
@@ -233,6 +243,11 @@ export function createHolding(port: HoldingPort): Holding {
     cleanupsAsked++;
     cleanup ??= cleanUp().catch(logError("holding.cleanUp"));
     return Promise.resolve("owed");
+  }
+
+  function cleanUpNow(): Promise<"given" | "owed"> {
+    cleanupsAsked++;
+    return port.giveSpaceBack();
   }
 
   /** Settles the photos of the album an earlier run left on the list, as soon as the album lists them. */
@@ -432,10 +447,7 @@ export function createHolding(port: HoldingPort): Holding {
       const result = await clearPhotos(refs, {
         ...copies,
         fileOf: (ref) => (findAskable(ref) ? copyOf(ref) : undefined),
-        giveSpaceBack() {
-          cleanupsAsked++;
-          return port.giveSpaceBack();
-        },
+        giveSpaceBack: cleanUpNow,
         clock: port.clock,
         album: album.album,
         newAskId: () => port.newAskId(),
@@ -493,6 +505,8 @@ export function createHolding(port: HoldingPort): Holding {
       return result;
     },
     clearing: () => progress,
+    emptyAndGiveBack: (options) =>
+      emptyAndGiveBack({ cleared, giveSpaceBack: cleanUpNow }, options),
     start() {
       if (cleared.isCleanupOwed()) void cleanUpLater();
     },

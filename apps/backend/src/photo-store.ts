@@ -227,6 +227,7 @@ import type {
   PhotoHolders,
   ClearRequest,
   ClearResult,
+  EmptyResult,
   LastCopiesShown,
   LeaveResult,
   HolderMark,
@@ -879,7 +880,7 @@ export interface PhotoStore {
   /** Takes originals off this phone that another phone in the album says it has; keeps the others. */
   clearSpace(request: ClearRequest): Promise<EitherResult<ClearResult>>;
   /** Deletes the converted photos on this phone. */
-  emptyCache(): Promise<EitherResult<{ freedBytes: number }>>;
+  emptyCache(): Promise<EitherResult<EmptyResult>>;
   /** Adds a video the device already shrank. Refuses with a `PhotoError` code and leaves nothing behind; both files are deleted either way. */
   addVideo(request: VideoRequest): Promise<EitherResult<Photo>>;
   /** What `addVideo` would refuse with before it sees the bytes, or undefined. */
@@ -12584,7 +12585,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const refused = await findLockRefusal();
       if (refused) return refused;
-      return ok({ freedBytes: await formats.emptyCache() });
+      return ok(await holding.emptyAndGiveBack({ empty: () => formats.emptyCache() }));
     },
 
     async createFolder(name, { kind } = {}) {
