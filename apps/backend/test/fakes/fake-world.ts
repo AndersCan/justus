@@ -31,6 +31,7 @@ import {
   xwingOpen,
   xwingSeal,
 } from "../../src/adapters/x-wing.ts";
+import { createPathUses } from "../../src/adapters/hyper-drive-store-uses.ts";
 import { Readable } from "node:stream";
 import { join } from "node:path";
 import type { Files } from "../../src/ports/files.ts";
@@ -63,6 +64,12 @@ type Replica = {
   keptOnly?: string;
   /** Files whose bytes `clear` dropped on this device: older versions that hold them read as cleared. */
   clearedHere?: Set<StoredFile>;
+  /** Files `clearWhenIdle` dropped: as on a real drive they come back when they are read, not by themselves. */
+  letGo: Set<string>;
+  /** When a file last went from this device to another, by path. */
+  sentAt: Map<string, number>;
+  /** Files of another device that were read here, so their bytes came over. */
+  fetched: Set<string>;
   /** The path the last write put; undefined when the last write was a delete. */
   lastPut?: string;
 };
@@ -182,7 +189,16 @@ function ownsDrive(options: OwnsDriveOptions): boolean {
 }
 
 function emptyReplica(options: { key: string; writable: boolean }): Replica {
-  return { ...options, files: new Map(), history: [new Map()], length: 0, listeners: new Set() };
+  return {
+    ...options,
+    files: new Map(),
+    history: [new Map()],
+    length: 0,
+    listeners: new Set(),
+    letGo: new Set(),
+    sentAt: new Map(),
+    fetched: new Set(),
+  };
 }
 
 /** Remote changes surface after the writer's call has returned, like a replicated append. */
@@ -194,10 +210,10 @@ function notifyLater(replica: Replica): void {
   });
 }
 
-/** True when `path` is a file or thumbnail of one of `ids`: `/photos/<id>.`, `/photos/<id>/`, and the same under `/thumbs`. */
+/** True when `path` is a file of one of `ids`: `/photos/<id>.`, `/photos/<id>/`, and the same under `/thumbs` and `/made`. */
 function photoOf(path: string, ids: readonly string[]): boolean {
   return ids.some((id) =>
-    ["/photos/", "/thumbs/"].some(
+    ["/photos/", "/thumbs/", "/made/"].some(
       (dir) => path.startsWith(`${dir}${id}.`) || path.startsWith(`${dir}${id}/`),
     ),
   );
@@ -272,6 +288,23 @@ function replicateKey(options: { hub: FakeHub; key: string }): void {
   }
 }
 
+interface FilesAfterOptions {
+  before: Replica;
+  source: Replica;
+}
+
+/** The files of `source`, with the bytes that `before` holds: neither side's clears reach the other. */
+function filesAfter({ before, source }: FilesAfterOptions): Map<string, StoredFile> {
+  const merged = [...source.files].map(([path, file]): [string, StoredFile] => {
+    const old = before.files.get(path);
+    // A cleared copy keeps the metadata object, so the same object means the same version.
+    if (old?.metadata !== file.metadata) return [path, file];
+    if (before.letGo.has(path)) return [path, old];
+    return [path, file.clearedSize === undefined ? file : old];
+  });
+  return new Map(merged);
+}
+
 /** Brings `holders` up to the longest copy among them. */
 function levelCopies(holders: Replica[]): void {
   let source: Replica | undefined;
@@ -282,6 +315,7 @@ function levelCopies(holders: Replica[]): void {
   for (const target of holders) {
     for (const [path, file] of target.files) {
       if (file.clearedSize === undefined || target.keptOnly !== undefined) continue;
+      if (target.letGo.has(path)) continue;
       const held = holders
         .map((h) => h.files.get(path))
         .find((f) => f && f.clearedSize === undefined);
@@ -290,7 +324,7 @@ function levelCopies(holders: Replica[]): void {
       notifyLater(target);
     }
     if (target.length >= source.length) continue;
-    target.files = new Map(source.files);
+    target.files = filesAfter({ before: target, source });
     target.history = [...source.history];
     target.length = source.length;
     target.lastPut = source.lastPut;
@@ -337,10 +371,35 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
   const { hub, node, replica } = options;
   const key = replica.key;
   const state = { closed: false };
+  const uses = createPathUses();
   const unsubscribers = new Set<() => void>();
 
   function assertOpen(): void {
     if (state.closed) throw sessionClosed();
+  }
+
+  /** Connected devices that hold the bytes of `path`. */
+  function holdersOf(path: string): Replica[] {
+    if (!node.connected) return [];
+    return connectedNodes(hub)
+      .filter((other) => other !== node && passesBetween(key, { one: node, other }))
+      .flatMap((other) => other.replicas.get(key) ?? [])
+      .filter((other) => {
+        const file = other.files.get(path);
+        return file !== undefined && file.clearedSize === undefined;
+      });
+  }
+
+  /** What a read does on a real drive: fetches bytes that are not here, and the holder remembers sending them. */
+  function fetchFor(path: string): void {
+    const isMissing = replica.letGo.delete(path);
+    if (isMissing) replicateKey({ hub, key });
+    const isFirst = (isMissing || !replica.writable) && !replica.fetched.has(path);
+    if (!isFirst || replica.files.get(path)?.clearedSize !== undefined) return;
+    const [holder] = holdersOf(path);
+    if (!holder) return;
+    replica.fetched.add(path);
+    holder.sentAt.set(path, Date.now());
   }
 
   function write(change: () => void): void {
@@ -358,6 +417,8 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     discoveryKey: sha256Hex(`disc:${key}`),
     async readSmall(path, maxBytes, opts) {
       assertOpen();
+      await uses.held(path);
+      fetchFor(path);
       const file = replica.files.get(path);
       if (file?.clearedSize !== undefined && opts?.older === false) {
         throw Object.assign(new Error(`${path} is not here`), { code: "REQUEST_TIMEOUT" });
@@ -367,6 +428,8 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     },
     async download(path) {
       assertOpen();
+      await uses.held(path);
+      fetchFor(path);
       if (!replica.files.has(path)) return "missing";
       if (replica.files.get(path)?.clearedSize === undefined) return "here";
       return "timedOut";
@@ -383,7 +446,11 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     },
     async readRange(path, opts) {
       assertOpen();
-      return readFakeRange(replica.files.get(path), opts);
+      await uses.held(path);
+      fetchFor(path);
+      const read = readFakeRange(replica.files.get(path), opts);
+      if (read.kind === "open") read.stream.on("close", uses.enter(path));
+      return read;
     },
     writeStream(path, opts) {
       return openFakeWriter((bytes) => drive.put(path, bytes, opts));
@@ -393,6 +460,8 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     },
     async readBytes(path) {
       assertOpen();
+      await uses.held(path);
+      fetchFor(path);
       const file = replica.files.get(path);
       return file && file.clearedSize === undefined ? new Uint8Array(file.bytes) : undefined;
     },
@@ -417,6 +486,31 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       (replica.clearedHere ??= new Set()).add(file);
       replica.files.set(path, clearedCopy(file));
       replicateKey({ hub, key });
+    },
+    async clearWhenIdle(path, opts) {
+      assertOpen();
+      const cleared = await uses.alone(path, {
+        timeoutMs: opts.timeoutMs,
+        async work() {
+          const file = replica.files.get(path);
+          if (!file || file.clearedSize !== undefined) return;
+          (replica.clearedHere ??= new Set()).add(file);
+          replica.files.set(path, clearedCopy(file));
+          replica.letGo.add(path);
+          replica.fetched.delete(path);
+        },
+      });
+      return cleared.kind === "done" ? "cleared" : "busy";
+    },
+    async sentWithin(path, ms) {
+      assertOpen();
+      const at = replica.sentAt.get(path);
+      return (await drive.has(path)) && at !== undefined && Date.now() - at <= ms;
+    },
+    async heldByPeer(path) {
+      assertOpen();
+      if (!replica.files.has(path)) return "unknown";
+      return holdersOf(path).length > 0 ? "yes" : "no";
     },
     async keepOnly(path): Promise<OpenResult<{ olderVersionsCleared: boolean }>> {
       assertOpen();
@@ -445,8 +539,6 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       );
       return [null, { paths: new Set(live.keys()) }];
     },
-    clearWhenIdle: () => Promise.reject(new Error("not built yet")),
-    sentWithin: () => Promise.reject(new Error("not built yet")),
     async clearEveryVersion(ids): Promise<OpenResult<{ cleared: number }>> {
       assertOpen();
       if (replica.writable) return [new Error("this device writes the drive"), null];
@@ -545,7 +637,8 @@ function makeCopy(options: {
   version: number;
   files: Map<string, StoredFile>;
 }): Drive {
-  const { live, version, files } = options;
+  const { live, version } = options;
+  const files = new Map(options.files);
   const readOnly = (): never => {
     throw new Error("read-only copy");
   };
@@ -580,8 +673,13 @@ function makeCopy(options: {
     clear: async () => readOnly(),
     keepOnly: async () => readOnly(),
     clearDeleted: async () => [new Error("read-only copy"), null],
-    clearWhenIdle: () => Promise.reject(new Error("not built yet")),
-    sentWithin: () => Promise.reject(new Error("not built yet")),
+    async clearWhenIdle(path, opts) {
+      const cleared = await live.clearWhenIdle(path, opts);
+      const file = files.get(path);
+      if (cleared === "cleared" && file) files.set(path, clearedCopy(file));
+      return cleared;
+    },
+    sentWithin: (path, ms) => live.sentWithin(path, ms),
     clearEveryVersion: async () => [new Error("read-only copy"), null],
     async *list(dir) {
       const prefix = dir.endsWith("/") ? dir : `${dir}/`;
@@ -867,7 +965,10 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       entry.refs--;
       if (entry.refs <= 0) closeEntry({ entry, key: drive.key });
     },
-    giveSpaceBack: () => Promise.reject(new Error("not built yet")),
+    async giveSpaceBack() {
+      assertOpen();
+      return "given";
+    },
     async purge(key) {
       assertOpen();
       const entry = entries.get(key);
