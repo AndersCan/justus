@@ -34,6 +34,7 @@ afterEach(async () => {
   for (const store of open.splice(0)) await store.close();
 });
 
+/** For "nothing happens": a listing reads drives, which fake timers do not wait for. */
 function sleep(ms: number): Promise<void> {
   return new Promise((done) => setTimeout(done, ms));
 }
@@ -359,6 +360,38 @@ describe("a computer without mobile data and no page open", () => {
     free = roomy.bavail;
     await vi.advanceTimersByTimeAsync(10 * 60_000 + LIST_AGAIN_MS);
     await kept(computer, 1);
+  }, 30_000);
+
+  it("looks again after a minute, not after the ten minutes a full disk waited", async () => {
+    const { adaStore, ben, shareKey } = await albumOfAda();
+    const roomy = ben.fs.statfsSync("/");
+    let free = 0;
+    const fs = { ...ben.fs, statfsSync: () => ({ ...roomy, bavail: free }) };
+    let tries = 0;
+    const drives = withChangedDrive(ben, {
+      key: shareKey,
+      change(drive) {
+        // The fake has every listed file here at once.
+        drive.bytesHere = async () => 0;
+        const readRange = drive.readRange.bind(drive);
+        drive.readRange = async (...args: Parameters<typeof readRange>) => {
+          tries += 1;
+          return tries === 1 ? { kind: "timedOut" } : readRange(...args);
+        };
+      },
+    });
+    fakeWaits();
+    const computer = await start(ben, { isUnmetered: true, fs, drives });
+    await expect.poll(() => computer.count("video.notFetched"), { timeout: 10_000 }).toBe(1);
+    // The next look is in ten minutes. The disk gets room, and a new photo starts a look now: one file stops coming.
+    free = roomy.bavail;
+    await addPhoto(adaStore, "second.jpg");
+    await expect.poll(() => computer.count("keepAll.gaveUp"), { timeout: 10_000 }).toBe(1);
+    await kept(computer, 1);
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(tries).toBe(2);
+    await vi.advanceTimersByTimeAsync(10_000 + LIST_AGAIN_MS);
+    await kept(computer, 2);
   }, 30_000);
 
   it("fetches when a Viewer gets the photo, though its adder is away", async () => {
