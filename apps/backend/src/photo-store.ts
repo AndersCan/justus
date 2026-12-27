@@ -4,6 +4,7 @@ import {
   DRIVE_PATH_PHOTOS,
   DRIVE_PATH_REMOVED,
   DRIVE_PATH_THUMBS,
+  SCAN_TIMEOUT_MS,
   addPhoto,
   galleryDrives,
   listGallery,
@@ -5562,6 +5563,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   type DeleteProof = { removed: Readonly<Record<string, unknown>>; live: ReadonlySet<string> };
   /** The last proof read per album, for the synchronous debug snapshot. */
   const lastProof = new WeakMap<FolderRuntime, DeleteProof>();
+  /** Each drive's `/removed.json` as last read, by drive key, so deletes stay hidden when it stops coming. */
+  const lastRemoved = new Map<string, string>();
   /** The photos each Collaborator's drive says he deleted, by drive key. Only ever grows. */
   const ownDeletes = new WeakMap<FolderRuntime, Map<string, ReadonlySet<string>>>();
   function ownDeletesOf(rt: FolderRuntime): Map<string, ReadonlySet<string>> {
@@ -5629,18 +5632,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       memberDrives: rt.memberDrives,
       removed,
     });
+    /* An empty registry here (not read in time) only means that until the next listing a photo
+     * copied to a new drive may show twice, and the people who have a photo may be missing. */
+    const registryRead = readRegistry(rt.folderDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
     const gallery = await listGallery(sources, {
       removedFrom: rt.folderDrive,
       memberName: (k) => (k === selfKey ? state.name : nameOf(rt, k)),
       log,
       lastEntries: rt.lastEntries,
+      lastRemoved,
     });
     for (const source of gallery.unread) void fetchUnread(rt, source);
-    const registry = await readRegistryIn(rt.folderDrive);
+    const registry = await registryRead;
     const derived = withoutCopiedEarlier(rt, registry.members, gallery.photos);
     const driveByKey = new Map(sources.map((s) => [s.key, s.drive]));
 
-    const people = await albumPeople(rt);
+    const people = await albumPeople(rt, { registry, timeoutMs: SCAN_TIMEOUT_MS });
     // The own record is read before any photo says who holds it: no guessing.
     await startHolding(rt).catch((e) => log("error", { where: "startHolding", err: errText(e) }));
     if (isForScreen) {
@@ -6932,10 +6939,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  interface AlbumPeopleOptions {
+    /** The album's list of members, when it is read already. */
+    registry: RegistryFile;
+    /** Longest the read of the Admin's name may take. */
+    timeoutMs: number;
+  }
+
   /** Everyone in the album as this phone sees it: this phone, the Admin, the
    * enrolled members, the Viewers, and (on the Admin's phone) people still moving. */
-  async function albumPeople(rt: FolderRuntime): Promise<AlbumPerson[]> {
-    const registry = await readRegistryIn(rt.folderDrive);
+  async function albumPeople(
+    rt: FolderRuntime,
+    options?: AlbumPeopleOptions,
+  ): Promise<AlbumPerson[]> {
+    const registry = options?.registry ?? (await readRegistryIn(rt.folderDrive));
+    const nameLimit = options === undefined ? undefined : { timeout: options.timeoutMs };
     const selfKey = selfKeyOf(rt);
     // Dedupe self in case the registry already lists this device (issue #89).
     const isAdmin = rt.record.role === "creator";
@@ -6972,7 +6990,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ...(!isAdmin && selfKey !== adminKey
         ? [
             {
-              ...person(adminKey, await readDeviceName(rt.folderDrive), false, ADMIN_COLOR),
+              ...person(
+                adminKey,
+                nameOf(rt, adminKey) ?? (await readDeviceName(rt.folderDrive, nameLimit)),
+                false,
+                ADMIN_COLOR,
+              ),
               admin: true,
               joinedAs: undefined,
             },

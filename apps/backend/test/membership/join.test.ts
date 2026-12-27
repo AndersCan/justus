@@ -98,6 +98,34 @@ describe("readRecord", () => {
   });
 });
 
+describe("readRegistry", () => {
+  it("gives an empty registry when the drive never answers within timeoutMs", async () => {
+    vi.useFakeTimers();
+    try {
+      const [a] = devices(1);
+      const drive = await a.ports.drives.openOwn();
+      const readSmall = drive.readSmall.bind(drive);
+      const silent = Object.assign(Object.create(drive) as Drive, {
+        readSmall: (...args: Parameters<Drive["readSmall"]>) => {
+          const [path, maxBytes, options] = args;
+          if (path !== "/members.json") return readSmall(path, maxBytes, options);
+          return new Promise<never>((_, reject) => {
+            if (options?.timeoutMs !== undefined) {
+              setTimeout(() => reject(new Error("REQUEST_TIMEOUT")), options.timeoutMs);
+            }
+          });
+        },
+      });
+      const pending = readRegistry(silent, { log: a.ports.log, timeoutMs: 3_000 });
+      await vi.advanceTimersByTimeAsync(3_000);
+      const registry = await pending;
+      expect(registry.members).toEqual({});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("openWithTopic", () => {
   it("joins the drive topic client-only before opening the drive", async () => {
     const [admin, joiner] = devices(2);
