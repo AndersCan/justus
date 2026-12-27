@@ -103,7 +103,7 @@ export type Gallery = {
 };
 
 /** Longest a drive's photo list may take before the gallery stops waiting for it. */
-const SCAN_TIMEOUT_MS = 3000;
+export const SCAN_TIMEOUT_MS = 3000;
 
 export interface ListPhotosOptions {
   wait: false;
@@ -135,21 +135,25 @@ export async function listPhotosInTime(
   }
 }
 
+export interface ListGalleryOptions {
+  removedFrom: Drive;
+  memberName: (key: string) => string | undefined;
+  log: GalleryLog;
+  /** Each drive's entries as last read whole, by drive key; this call updates it. */
+  lastEntries?: Map<string, DriveScan["entries"]>;
+  /** Each drive's `/removed.json` text as last read, by drive key; this call updates it. */
+  lastRemoved?: Map<string, string>;
+}
+
 /**
  * Reads the album's gallery off its drives. A drive it cannot list is logged and shown as
  * `lastEntries` has it, else as far as its list is all here, or skipped when no version is.
  */
 export async function listGallery(
   sources: GallerySource[],
-  options: {
-    removedFrom: Drive;
-    memberName: (key: string) => string | undefined;
-    log: GalleryLog;
-    /** Each drive's entries as last read whole, by drive key; this call updates it. */
-    lastEntries?: Map<string, DriveScan["entries"]>;
-  },
+  options: ListGalleryOptions,
 ): Promise<Gallery> {
-  const { removedFrom, memberName, log, lastEntries } = options;
+  const { removedFrom, memberName, log, lastEntries, lastRemoved } = options;
   const unread: GallerySource[] = [];
   function lastRead(source: GallerySource): DriveScan | null {
     unread.push(source);
@@ -165,11 +169,30 @@ export async function listGallery(
     );
     return older === "timeout" ? null : { key: source.key, entries: older };
   }
+  async function nameOf({ key, drive }: GallerySource): Promise<[string, string]> {
+    const known = memberName(key);
+    if (known !== undefined) return [key, known];
+    const record = await readRecord(drive, {
+      path: DRIVE_PATH_DEVICE,
+      log,
+      timeoutMs: SCAN_TIMEOUT_MS,
+    });
+    return [key, parseDeviceName(record)];
+  }
+  // Beside the other reads, so drives that stay silent cost one wait together.
+  const namesRead = Promise.all(sources.map(nameOf));
   let complete = true;
   let removedText: string | null = null;
   try {
-    removedText = (await removedFrom.readSmall(DRIVE_PATH_REMOVED, MAX_RECORD_BYTES)) ?? null;
+    const text = await removedFrom.readSmall(DRIVE_PATH_REMOVED, MAX_RECORD_BYTES, {
+      timeoutMs: SCAN_TIMEOUT_MS,
+    });
+    removedText = text ?? null;
+    if (text === undefined) lastRemoved?.delete(removedFrom.key);
+    else lastRemoved?.set(removedFrom.key, text);
   } catch (thrown: unknown) {
+    // Deleted photos stay hidden while the list cannot be read: use the text as last read.
+    removedText = lastRemoved?.get(removedFrom.key) ?? null;
     complete = false;
     log("error", {
       where: "drive.read",
@@ -203,14 +226,7 @@ export async function listGallery(
   );
   const scans = results.filter((scan) => scan !== null);
 
-  // Sequential on purpose: same order of drive reads as before the move.
-  const names = new Map<string, string>();
-  for (const { key, drive } of sources) {
-    names.set(
-      key,
-      memberName(key) ?? parseDeviceName(await readRecord(drive, { path: DRIVE_PATH_DEVICE, log })),
-    );
-  }
+  const names = new Map(await namesRead);
   return {
     photos: deriveGallery(scans, removed, (k) => names.get(k) ?? "Unknown device"),
     removed,
