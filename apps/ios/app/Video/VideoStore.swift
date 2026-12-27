@@ -84,7 +84,9 @@ struct VideoStore {
 
   /// Nil when the system does not say.
   static func freeSpace(at folder: URL) -> Int64? {
-    let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    // A URL remembers the values it has read, so the one handed in may hold an old number.
+    let fresh = URL(fileURLWithPath: folder.path)
+    let values = try? fresh.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
     guard let free = values?.volumeAvailableCapacityForImportantUsage, free > 0 else { return nil }
     return free
   }

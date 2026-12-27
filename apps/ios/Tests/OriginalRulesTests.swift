@@ -12,6 +12,7 @@ final class OriginalRulesTests: XCTestCase {
     XCTAssertEqual(photoExtension(HdrPictures.photo), "jpg")
     XCTAssertEqual(photoExtension(HdrPictures.isoHeic), "heic")
     XCTAssertEqual(photoExtension(box("mif1", "heic", "tmap")), "heic")
+    XCTAssertEqual(photoExtension(box("hevc", "mif1")), "heic")
     XCTAssertEqual(photoExtension(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])), "png")
     XCTAssertEqual(photoExtension(Data("RIFF1234WEBPVP8 ".utf8)), "webp")
   }
@@ -30,7 +31,7 @@ final class OriginalRulesTests: XCTestCase {
   func testAPhotoIsTakenUpToTheLimitAndWithSpaceToSpare() {
     XCTAssertEqual(OriginalLimit.check(bytes: 100_000_000, free: nil), .fits)
     XCTAssertEqual(OriginalLimit.check(bytes: 100_000_001, free: nil), .tooLarge)
-    XCTAssertEqual(OriginalLimit.check(bytes: 1_000_000, free: 65_000_000), .fits)
-    XCTAssertEqual(OriginalLimit.check(bytes: 1_000_001, free: 65_000_000), .noSpace)
+    XCTAssertEqual(OriginalLimit.check(bytes: 1_000_000, free: 68_108_864), .fits)
+    XCTAssertEqual(OriginalLimit.check(bytes: 1_000_001, free: 68_108_864), .noSpace)
   }
 }

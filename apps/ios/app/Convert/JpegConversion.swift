@@ -12,23 +12,32 @@ enum JpegConversion {
     case noLayer(String)
     case notWritten
     case layerLost
+    case late
   }
 
   static let maxPixels = 50_000_000
   static let quality = 0.9
   private static let grayPixels = 0x4C30_3038  // "L008"
 
-  /// Leaves nothing at `out` when it throws.
-  static func make(from source: URL, to out: URL, hdr: Bool) throws {
+  /// Leaves nothing at `out` when it throws, as it does once `deadline` has passed: nobody waits
+  /// for the file by then.
+  static func make(from source: URL, to out: URL, hdr: Bool, deadline: Date) throws {
     try? FileManager.default.removeItem(at: out)
     do {
       let jpeg = try autoreleasepool { try converted(source, hdr: hdr) }
-      try jpeg.write(to: out, options: .atomic)
+      try jpeg.write(to: out)
       try autoreleasepool { try check(out, hdr: hdr) }
+      guard Date() < deadline else { throw Refusal.late }
     } catch {
       try? FileManager.default.removeItem(at: out)
       throw error
     }
+  }
+
+  /// Whether a failure says nothing about the photo, so that the same phone may make it later.
+  static func isPassing(_ error: Error) -> Bool {
+    (error as? Refusal) == .late
+      || VideoFailure.from(error, fallback: .failed).code == .noSpace
   }
 
   private static func converted(_ url: URL, hdr: Bool) throws -> Data {

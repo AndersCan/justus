@@ -1,8 +1,14 @@
 import Foundation
 
+/// Room for the largest photo that is made into a JPEG, as pixels, and for the JPEG itself.
+private let neededMemory = 300_000_000
+
 /// Whether making a JPEG has to wait. `battery` is 0 to 1, below 0 when the system does not know.
-func convertsLater(saving: Bool, battery: Float, charging: Bool, inFront: Bool) -> Bool {
+/// `memory` is what the app may still use, 0 when the system does not say.
+func convertsLater(saving: Bool, battery: Float, charging: Bool, inFront: Bool, memory: Int) -> Bool
+{
   if saving || !inFront { return true }
+  if memory > 0 && memory < neededMemory { return true }
   return battery >= 0 && battery < 0.2 && !charging
 }
 

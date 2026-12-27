@@ -15,10 +15,10 @@ final class JpegConversionTests: XCTestCase {
     try? FileManager.default.removeItem(at: dir)
   }
 
-  private func convert(_ photo: Data, hdr: Bool) throws -> Data {
+  private func convert(_ photo: Data, hdr: Bool, deadline: Date = .distantFuture) throws -> Data {
     let source = dir.appendingPathComponent("photo")
     try photo.write(to: source)
-    try JpegConversion.make(from: source, to: out, hdr: hdr)
+    try JpegConversion.make(from: source, to: out, hdr: hdr, deadline: deadline)
     return try Data(contentsOf: out)
   }
 
@@ -80,6 +80,21 @@ final class JpegConversionTests: XCTestCase {
       XCTAssertEqual($0 as? JpegConversion.Refusal, .noLayer("none"))
     }
     XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+  }
+
+  func testAPhotoFinishedTooLateLeavesNoFile() {
+    XCTAssertThrowsError(try convert(HdrPictures.photo, hdr: false, deadline: .distantPast)) {
+      XCTAssertEqual($0 as? JpegConversion.Refusal, .late)
+    }
+    XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+  }
+
+  func testOnlyAFullPhoneAndALateFinishArePassing() {
+    let full = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+    XCTAssertTrue(JpegConversion.isPassing(full))
+    XCTAssertTrue(JpegConversion.isPassing(JpegConversion.Refusal.late))
+    XCTAssertFalse(JpegConversion.isPassing(JpegConversion.Refusal.unreadable))
+    XCTAssertFalse(JpegConversion.isPassing(JpegConversion.Refusal.noLayer("none")))
   }
 
   func testAFileThatIsNoPictureIsRefused() {
