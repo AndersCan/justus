@@ -1,0 +1,339 @@
+import { VirtualClock } from "@mantaq/core";
+import type { OriginalState } from "@justus/core";
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vite-plus/test";
+import { jpeg } from "../../../../packages/core/src/photos/inspect/testing-photo.ts";
+import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files.ts";
+import type { Drive } from "../ports/drive-store.ts";
+import type { ConvertJob, HostConvert } from "./convert-port.ts";
+import type { FormatAlbum } from "./format-album.ts";
+import {
+  CONVERTED,
+  createPhones,
+  listMade,
+  putPhoto,
+  settle,
+  testDrive,
+} from "./format-testing.ts";
+import { createFormats, type Formats } from "./formats.ts";
+import type { OriginalRef } from "./open-original.ts";
+
+type Name = "ada" | "ben" | "dan";
+type Standing = ReturnType<FormatAlbum["standingOf"]>;
+
+interface Phone {
+  formats: Formats;
+  fs: FakeFiles;
+  jobs: ConvertJob[];
+  states: (OriginalState | undefined)[];
+  own: Drive;
+  photo: OriginalRef;
+  open(options?: { isWanted(): boolean }): ReturnType<Formats["openJpeg"]>;
+}
+
+interface AlbumOptions {
+  convert?: (job: ConvertJob, fs: FakeFiles) => ReturnType<HostConvert>;
+}
+
+const NAMES: readonly Name[] = ["ada", "ben", "dan"];
+const wanted = { isWanted: () => true };
+
+function convertWell(job: ConvertJob, fs: FakeFiles): ReturnType<HostConvert> {
+  fs.writeFileSync(job.out, CONVERTED);
+  return Promise.resolve("made");
+}
+
+/** Ada added a photo and Ben has it too. Dan is a Viewer whose phone converts nothing. */
+async function album(options: AlbumOptions = {}) {
+  const { convert = convertWell } = options;
+  const clock = VirtualClock();
+  const phones = createPhones();
+  const stores = new Map(NAMES.map((name) => [name, phones.add()]));
+  const keys = new Map<Name, string>();
+  for (const [name, store] of stores) keys.set(name, (await store.openOwn("summer")).key);
+  const adders: Name[] = ["ada", "ben"];
+  const standings = new Map<string, Standing>(NAMES.map((name) => [name, "in"]));
+  const takenOut = new Set<string>();
+  const online = new Set<Name>(NAMES);
+  const holders = new Set<Name>(["ada", "ben"]);
+  const all = new Map<Name, Phone>();
+  const adaStore = stores.get("ada");
+  if (adaStore === undefined) throw new Error("no store");
+  const added = await putPhoto(await adaStore.openOwn("summer"), { id: "beach" });
+  const { facts } = added;
+  await added.drive.put(added.path, (await added.drive.readBytes(added.path)) ?? new Uint8Array(), {
+    metadata: { original: facts },
+  });
+
+  async function start(name: Name): Promise<Phone> {
+    const store = stores.get(name);
+    if (store === undefined) throw new Error("no store");
+    const drives = new Map<Name, Drive>();
+    for (const [other, key] of keys) {
+      const own = other === name ? await store.openOwn("summer") : undefined;
+      const [, opened] = own ? [null, own] : await store.open(key, { timeoutMs: 100 });
+      if (opened !== null) drives.set(other, testDrive(opened));
+    }
+    const ownDrive = drives.get(name);
+    const adaDrive = drives.get("ada");
+    if (ownDrive === undefined || adaDrive === undefined) throw new Error("no drive");
+    if (holders.has(name)) await adaDrive.download(added.path, { timeoutMs: 100 });
+    const fs = createFakeFiles();
+    fs.mkdirSync("/data", { recursive: true });
+    const jobs: ConvertJob[] = [];
+    const states: Phone["states"] = [];
+    const summer: FormatAlbum = {
+      folderId: "summer",
+      discoveryKey: "a".repeat(64),
+      drives: [...drives.values()],
+      ownDrive,
+      mayAdd: adders.includes(name),
+      standingOf: (identity) => standings.get(identity) ?? "out",
+      adders: () =>
+        adders
+          .filter((other) => other !== name)
+          .flatMap((identity) => {
+            const drive = drives.get(identity);
+            return drive ? [{ identity, drive, holds: () => holders.has(identity) }] : [];
+          }),
+      takenOut: () => Promise.resolve(takenOut),
+    };
+    const formats = createFormats({
+      fs,
+      clock,
+      storageDir: "/data",
+      cacheDir: "/cache",
+      appVersion: "1.0.0",
+      convert(job) {
+        jobs.push(job);
+        return name === "dan" ? Promise.resolve("cannot") : convert(job, fs);
+      },
+      hash: (text) => createHash("sha256").update(text).digest("hex"),
+      newId: () => `${name}-${Math.random()}`,
+      connections: () =>
+        [...online]
+          .filter((other) => other !== name && online.has(name))
+          .map((identity) => ({ conn: NAMES.indexOf(identity), identity })),
+      provenIdentity: (conn) => Promise.resolve(NAMES[conn]),
+      albums: () => [summer],
+      isSaved: () => true,
+      ownDriveOf: () => ownDrive,
+      driveIn: ({ driveKey }) => [...drives.values()].find(({ key }) => key === driveKey),
+      send(conn, message) {
+        const to = all.get(NAMES[conn] ?? name);
+        to?.formats.received({ conn: NAMES.indexOf(name), identity: name }, message);
+      },
+      onState: (_photo, state) => states.push(state),
+    });
+    formats.setShown(["jpeg", "png", "webp"]);
+    formats.phonesChanged();
+    const photo = { ...added, drive: adaDrive };
+    const open = (asked = wanted) => formats.openJpeg(photo, asked);
+    return { formats, fs, jobs, states, own: ownDrive, photo, open };
+  }
+
+  for (const name of NAMES) all.set(name, await start(name));
+  await settle();
+  function phone(name: Name): Phone {
+    const found = all.get(name);
+    if (found === undefined) throw new Error("no phone");
+    return found;
+  }
+  function phonesChanged(): void {
+    for (const { formats } of all.values()) formats.phonesChanged();
+  }
+  return { clock, phone, standings, takenOut, online, holders, phonesChanged };
+}
+
+/** Which paths of converted photos this phone has bytes of. */
+async function madeHere(drive: Drive): Promise<string[]> {
+  const entries = await listMade(drive);
+  const isHere = await Promise.all(entries.map(({ path }) => drive.has(path)));
+  return entries.filter((_, at) => isHere[at]).map(({ path }) => path);
+}
+
+async function bytesOf(media: Awaited<ReturnType<Formats["openJpeg"]>>): Promise<Buffer> {
+  const pieces: Uint8Array[] = [];
+  if (media !== undefined) for await (const piece of await media.stream()) pieces.push(piece);
+  return Buffer.concat(pieces);
+}
+
+describe("a phone that cannot show a photo", () => {
+  it("gets a JPEG from a phone that has it, a Viewer's phone too", async () => {
+    const { phone } = await album();
+    const dan = phone("dan");
+    const media = await dan.open();
+    expect({
+      mime: media?.mime,
+      isJpeg: (await bytesOf(media)).equals(CONVERTED),
+      states: dan.states,
+    }).toEqual({
+      mime: "image/jpeg",
+      isJpeg: true,
+      states: ["waitingForFormat", undefined],
+    });
+  });
+
+  it("converts its own copy itself first", async () => {
+    const { phone } = await album();
+    const media = await phone("ben").open();
+    expect([(await bytesOf(media)).equals(CONVERTED), phone("ada").jobs]).toEqual([true, []]);
+  });
+
+  it("is told that nobody can open it, and gets it from the next phone that connects", async () => {
+    const { phone, online, phonesChanged } = await album();
+    online.delete("ada");
+    online.delete("ben");
+    phonesChanged();
+    const dan = phone("dan");
+    const opening = dan.open();
+    await settle();
+    expect(dan.formats.stateOf(dan.photo)).toBe("nobodyCanOpen");
+    online.add("ben");
+    phonesChanged();
+    expect((await bytesOf(await opening)).equals(CONVERTED)).toBe(true);
+    expect(dan.states).toEqual([
+      "waitingForFormat",
+      "nobodyCanOpen",
+      "waitingForFormat",
+      undefined,
+    ]);
+  });
+
+  it("stops asking once nobody waits for the photo", async () => {
+    const { phone, online, clock, phonesChanged } = await album();
+    online.clear();
+    phonesChanged();
+    const dan = phone("dan");
+    let isWanted = true;
+    const opening = dan.open({ isWanted: () => isWanted });
+    await settle();
+    isWanted = false;
+    clock.advance(1_000);
+    expect([await opening, dan.formats.stateOf(dan.photo)]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("HDR", () => {
+  it("is never lost on the way: a dull JPEG is not shown, and the next phone is not asked for one either", async () => {
+    const dull = jpeg({ width: 64, height: 48 });
+    const { phone } = await album({
+      convert(job, fs) {
+        fs.writeFileSync(job.out, dull);
+        return Promise.resolve("made");
+      },
+    });
+    const dan = phone("dan");
+    void dan.open();
+    await settle();
+    expect([dan.formats.stateOf(dan.photo), await madeHere(dan.photo.drive)]).toEqual([
+      "nobodyCanOpen",
+      [],
+    ]);
+  });
+});
+
+describe("who gets a JPEG", () => {
+  it.each(["out", "in"] as const)("somebody who is %s of the album", async (standing) => {
+    const { phone, standings } = await album();
+    standings.set("dan", standing);
+    void phone("dan").open();
+    await settle();
+    const jobs = [...phone("ada").jobs, ...phone("ben").jobs];
+    expect(jobs).toHaveLength(standing === "in" ? 1 : 0);
+  });
+
+  it("waits for the album's lists after a start instead of saying no", async () => {
+    const { phone, standings, clock } = await album();
+    standings.set("dan", "unsaid");
+    const opening = phone("dan").open();
+    await settle();
+    const before = [...phone("ada").jobs, ...phone("ben").jobs].length;
+    standings.set("dan", "in");
+    clock.advance(500);
+    await opening;
+    const after = [...phone("ada").jobs, ...phone("ben").jobs].length;
+    expect([before, after]).toEqual([0, 1]);
+  });
+
+  it("gets nothing of a photo the Admin took out", async () => {
+    const { phone, takenOut } = await album();
+    const dan = phone("dan");
+    takenOut.add(`${dan.photo.drive.key}:beach`);
+    void dan.open();
+    await settle();
+    expect([...phone("ada").jobs, ...phone("ben").jobs]).toEqual([]);
+  });
+});
+
+describe("deleting a photo", () => {
+  it("deletes its JPEG on the phone that made it and the one that got it", async () => {
+    const { phone, takenOut } = await album();
+    const dan = phone("dan");
+    await dan.open();
+    await settle();
+    const makers = [phone("ada"), phone("ben")];
+    const made = await Promise.all(makers.map((maker) => madeHere(maker.own)));
+    expect(made.flat()).toEqual(["/made/beach/1.jpg"]);
+    takenOut.add(`${dan.photo.drive.key}:beach`);
+    const everybody = [...makers, dan];
+    await Promise.all(everybody.map(({ formats }) => formats.dropDeleted("summer")));
+    expect({
+      entries: (await Promise.all(makers.map(({ own }) => listMade(own)))).flat(),
+      bytes: everybody.map(({ formats }) => formats.cacheBytes()),
+    }).toEqual({ entries: [], bytes: [0, 0, 0] });
+  });
+
+  it("leaves the JPEGs of photos that are still there", async () => {
+    const { phone } = await album();
+    const ben = phone("ben");
+    await ben.open();
+    await ben.formats.dropDeleted("summer");
+    expect(await madeHere(ben.own)).toEqual(["/made/beach/1.jpg"]);
+  });
+});
+
+it("empties the cache, and makes the JPEG again when it is opened", async () => {
+  const { phone, clock } = await album();
+  const ben = phone("ben");
+  await ben.open();
+  const freed = await ben.formats.emptyCache();
+  const left = ben.formats.cacheBytes();
+  clock.advance(1_000);
+  await ben.open();
+  expect({ freed, left, jobs: ben.jobs.length }).toEqual({
+    freed: CONVERTED.length,
+    left: 0,
+    jobs: 2,
+  });
+});
+
+describe("Download all", () => {
+  it("takes the JPEG, and leaves out a photo nobody can open now", async () => {
+    const { phone, clock, online, phonesChanged } = await album();
+    const dan = phone("dan");
+    online.clear();
+    phonesChanged();
+    const none = dan.formats.keepJpegs([dan.photo], wanted);
+    await settle();
+    clock.advance(1_000);
+    await none;
+    const before = dan.formats.cacheBytes();
+    for (const name of NAMES) online.add(name);
+    phonesChanged();
+    await settle();
+    await dan.formats.keepJpegs([dan.photo], wanted);
+    expect([before, dan.formats.cacheBytes()]).toEqual([0, CONVERTED.length]);
+  });
+});
+
+it("knows what the page can draw, and waits for the page only for HEIC", async () => {
+  const { phone, clock } = await album();
+  const { formats } = phone("dan");
+  const { facts } = phone("dan").photo;
+  const heic = { ...facts, format: "heic" as const };
+  expect([formats.canShow(facts), formats.canShow(heic)]).toEqual([true, false]);
+  formats.setShown(["jpeg", "heic"]);
+  expect(await formats.waitToShow(heic, wanted)).toBe(true);
+  expect(clock.now()).toBe(0);
+});

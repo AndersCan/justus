@@ -38,6 +38,8 @@ import { registerUploadRoute } from "./upload-route";
 import { registerVideoUploadRoute } from "./video/video-upload-route";
 import { createLogCollector } from "./log-collector";
 import type { FsLike, PathLike } from "./log-collector";
+import { createHostConvert, type InvokeOnHost } from "./originals/convert-port";
+import { createConvertPlugin } from "./originals/convert-plugin";
 import { registerLogRoutes } from "./log-routes";
 import { logUncaught } from "./uncaught-log";
 import { sendHandoff, watchParentDeath } from "./desktop";
@@ -155,6 +157,21 @@ const pictureStore = createPictureStore({
   paths: bareFiles.path,
 });
 
+const callHost: InvokeOnHost = async ({ pluginId, name, timeoutMs }, args) => {
+  const reply = await runtime.hostBridge?.invokeOnHost(
+    {
+      type: "INVOKE_REQUEST",
+      pluginId,
+      event: name,
+      requestId: crypto.randomBytes(8).toString("hex"),
+      args,
+    },
+    new Uint8Array(0),
+    timeoutMs,
+  );
+  return reply?.result;
+};
+
 const store: PhotoStore = createPhotoStore({
   pictureStore,
   isFriend: (identity) => {
@@ -185,6 +202,8 @@ const store: PhotoStore = createPhotoStore({
   drives,
   network,
   peerProtocol: config.peerProtocol,
+  // Only the phones can convert; the desktop app has a channel nobody would answer on.
+  convert: config.deviceMode === false ? undefined : createHostConvert(callHost),
 });
 
 // Reports how fast each album's photos arrive, from the bytes the drive store reads.
@@ -205,6 +224,7 @@ runtime.pluginRegistry.register(createMediaPluginStub());
 runtime.pluginRegistry.register(createLockPluginStub());
 runtime.pluginRegistry.register(createNetworkPluginStub());
 runtime.pluginRegistry.register(createSharePluginStub());
+runtime.pluginRegistry.register(createConvertPlugin());
 // Photos other apps shared to Justus wait in `<cacheDir>/shared-in` until an album takes them.
 runtime.pluginRegistry.register(
   createSharedInPlugin({

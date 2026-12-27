@@ -6649,6 +6649,13 @@
     "who": "People in an Originals album",
     "screen": ""
   },
+  "originals.not_a_photo": {
+    "text": "{n} {n?file:files} not added. Justus can't open {n?it:them}.",
+    "status": "draft",
+    "where": "Album › row of an add that failed",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
   "originals.waiting_for_format": {
     "text": "This phone can't show the photo. Getting a JPEG from another phone…",
     "status": "draft",

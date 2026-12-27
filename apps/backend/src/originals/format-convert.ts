@@ -99,10 +99,10 @@ export function createConvertPhoto(deps: ConvertPhotoDeps): ConvertPhoto {
       const original = await inspectCopy(photo, { path });
       if (typeof original === "string") return original;
       // The phone that asked goes by the record, so what the record says counts too.
-      const hdr = photo.facts.hdr === "yes" ? "yes" : original.hdr;
-      const answer = await convertNoted(photo, { path, out, hdr: hdr === "yes" });
+      const isHdr = [photo.facts.hdr, original.hdr].some((hdr) => hdr !== "no");
+      const answer = await convertNoted(photo, { path, out, hdr: isHdr });
       if (answer !== "made") return answer;
-      const facts = await inspectMade(out, { ...original, hdr });
+      const facts = await inspectMade(out, { ...original, hdr: isHdr ? "yes" : "no" });
       if (facts === undefined) return "cannot";
       return await storeMadeFile(ownDrive, { fs, photo, path: out, facts });
     } finally {

@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 /** Packages that must resolve at runtime from node_modules under the Bare
@@ -22,6 +23,11 @@ export const workletExternal = [
 export const workletEntry = "src/main.core.ts";
 export const workletOutfile = "dist/main.core.gen.js";
 
+// The version people see in the stores is the Android app's, not this package's.
+const storeVersion: string = JSON.parse(
+  readFileSync(new URL("../../android/package.json", import.meta.url), "utf8"),
+).version;
+
 interface WorkletBuildOptions {
   entryPoints: string[];
   outfile: string;
@@ -30,6 +36,7 @@ interface WorkletBuildOptions {
   platform: "node";
   format: "esm";
   logLevel: "info";
+  define: Record<string, string>;
 }
 
 interface WorkletBuildOptionsOptions {
@@ -48,6 +55,7 @@ export function workletBuildOptions(
     platform: "node",
     format: "esm",
     logLevel: "info",
+    define: { __JUSTUS_VERSION__: JSON.stringify(storeVersion) },
   };
 }
 

@@ -35,6 +35,12 @@ export function albumKindLine({ kind }: Pick<FolderSummary, "kind">) {
   return html`<p class="text-sm text-muted" data-album-kind=${kind}>${text}</p>`;
 }
 
+/** Too large here is mostly too many pixels: the picker and the page leave out a file over 100 MB themselves. */
+const CANNOT_OPEN: ReadonlySet<string> = new Set([
+  "justus.photos/original-too-large",
+  "justus.photos/original-not-a-photo",
+]);
+
 export interface LeftOutOriginals {
   tooLarge?: number;
   noSpace?: number;
@@ -45,6 +51,17 @@ export function leftOutLines({ tooLarge = 0, noSpace = 0 }: LeftOutOriginals): s
   return [
     ...(tooLarge > 0 ? [copy("originals.too_large", { n: tooLarge })] : []),
     ...(noSpace > 0 ? [copy("originals.no_space", { n: noSpace })] : []),
+  ];
+}
+
+/** Why originals were refused, one line per reason. Any other failure needs no more than its name and Retry. */
+export function refusalLines(failed: readonly { code?: string }[]): string[] {
+  const codes = failed.map(({ code = "" }) => code);
+  const noSpace = codes.filter((code) => code === "justus.photos/original-no-space").length;
+  const cannotOpen = codes.filter((code) => CANNOT_OPEN.has(code)).length;
+  return [
+    ...(noSpace > 0 ? [copy("originals.no_space", { n: noSpace })] : []),
+    ...(cannotOpen > 0 ? [copy("originals.not_a_photo", { n: cannotOpen })] : []),
   ];
 }
 
