@@ -268,6 +268,28 @@ describe("who gets a JPEG", () => {
     expect([before, after]).toEqual([0, 1]);
   });
 
+  it("nobody, from the phone of a Viewer", async () => {
+    const { phone } = await album();
+    const dan = phone("dan");
+    const { photo } = dan;
+    const ask = { kind: "formatAsk", ask: "1", album: "a".repeat(64), photo: photo.id } as const;
+    const message = { ...ask, drive: photo.drive.discoveryKey, want: "jpeg-1" } as const;
+    dan.formats.received({ conn: 1, identity: "ben" }, message);
+    await settle();
+    expect(dan.jobs).toEqual([]);
+  });
+
+  it("somebody just let in, whose no came from a phone that had not heard of it", async () => {
+    const { clock, phone, standings } = await album();
+    standings.set("dan", "out");
+    const opening = phone("dan").open();
+    await settle();
+    standings.set("dan", "in");
+    clock.advance(10 * 60_000);
+    await settle();
+    expect((await opening)?.size).toBe(CONVERTED.length);
+  });
+
   it("gets nothing of a photo the Admin took out", async () => {
     const { phone, takenOut } = await album();
     const dan = phone("dan");
@@ -344,6 +366,25 @@ describe("Download all", () => {
     expect(ends).toEqual(["noSpace", undefined]);
     expect([before, withoutRoom, dan.formats.cacheBytes()]).toEqual([0, 0, CONVERTED.length]);
   });
+});
+
+it("Download all gets the JPEG later from a phone that is busy now", async () => {
+  let isBusy = true;
+  const { clock, phone } = await album({
+    convert: (job, fs) => (isBusy ? Promise.resolve("later") : convertWell(job, fs)),
+  });
+  const dan = phone("dan");
+  const pass = dan.formats.keepJpegs("summer", { photos: [dan.photo], ...wanted });
+  for (let second = 0; second < 5; second++) {
+    await settle();
+    clock.advance(1_000);
+  }
+  await pass;
+  const before = await madeHere(dan.own);
+  isBusy = false;
+  clock.advance(30_000);
+  await settle();
+  expect([before, dan.formats.cacheBytes()]).toEqual([[], CONVERTED.length]);
 });
 
 it("fetches the original when the page draws it, and waits for the page to tell only about HEIC", async () => {

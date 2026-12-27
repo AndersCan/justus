@@ -193,7 +193,7 @@ const callHost: InvokeOnHost = async ({ pluginId, name, timeoutMs }, args) => {
     new Uint8Array(0),
     timeoutMs,
   );
-  return reply?.result;
+  return reply ?? undefined;
 };
 
 const store: PhotoStore = createPhotoStore({

@@ -26,6 +26,8 @@ export interface ConvertPhotoDeps {
   convert: HostConvert;
   /** This phone's own drive of the photo's album, or undefined when the album is gone. */
   ownDriveOf(photo: OriginalRef): Promise<Drive | undefined>;
+  /** Whether this many bytes fit and leave the phone the free space it needs. */
+  hasRoom(bytes: number): boolean;
 }
 
 interface WorkFile {
@@ -67,10 +69,12 @@ export function createConvertPhoto(deps: ConvertPhotoDeps): ConvertPhoto {
 
   async function convertNoted(photo: OriginalRef, job: ConvertJob): Promise<ConvertAnswer> {
     note.begin(photoKeyOf(photo));
+    let answer: ConvertAnswer = "later";
     try {
-      return await convert(job);
+      answer = await convert(job);
+      return answer;
     } finally {
-      note.end();
+      note.end({ isMade: answer === "made" });
     }
   }
 
@@ -91,6 +95,8 @@ export function createConvertPhoto(deps: ConvertPhotoDeps): ConvertPhoto {
     if (note.hasCrashed(photoKeyOf(photo)) || !mayConvert(photo.facts)) return "cannot";
     const ownDrive = await deps.ownDriveOf(photo);
     if (ownDrive === undefined || !(await photo.drive.has(photo.path))) return "later";
+    // The copy the phone reads, and the JPEG, which is stored before its own copy goes.
+    if (!deps.hasRoom(2 * photo.facts.bytes)) return "later";
     lastNumber += 1;
     const path = `${workFolder}/convert-${lastNumber}.photo`;
     const out = `${workFolder}/convert-${lastNumber}.jpg`;

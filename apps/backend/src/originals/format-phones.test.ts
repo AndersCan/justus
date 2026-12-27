@@ -6,6 +6,7 @@ import type { DriveStore } from "../ports/drive-store.ts";
 import { createFormatAsker } from "./format-asker.ts";
 import { createFormatMaker } from "./format-maker.ts";
 import { type FormatMessage, parseFormatMessage } from "./format-messages.ts";
+import { createFormatNoes } from "./format-noes.ts";
 import { createFormatRefusals } from "./format-refusals.ts";
 import { createTakeMade } from "./format-take.ts";
 import { CONVERTED, createPhones, putPhoto, settle, testDrive } from "./format-testing.ts";
@@ -69,7 +70,8 @@ async function album(options: { broken?: string } = {}) {
         return Promise.resolve("made");
       },
       photoFor: () => Promise.resolve(photo),
-      mayAdd: () => makers.includes(name),
+      mayAsk: () => Promise.resolve(makers.includes(name)),
+      hasRoom: () => true,
       ownDriveOf: () => openDrive(keys.get(name) ?? ""),
       madeFiles,
       send: (to, message) => post(name, { to, message }),
@@ -90,6 +92,7 @@ async function album(options: { broken?: string } = {}) {
       }),
       madeFiles,
       refusals: createFormatRefusals({ fs, dir: "/data", name: "no.json", version: "1" }),
+      noes: createFormatNoes({ now }),
       onState: () => {},
     });
     inboxes.set(name, (from, message) => {

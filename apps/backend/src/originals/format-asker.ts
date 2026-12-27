@@ -1,5 +1,6 @@
 import type { Clock } from "@mantaq/core";
 import type { Drive } from "../ports/drive-store.ts";
+import type { FormatNoes } from "./format-noes.ts";
 import type { FormatRefusals } from "./format-refusals.ts";
 import type { FormatAsk, FormatMade, FormatNo, WantedFormat } from "./format-messages.ts";
 import { type PhotoAsk, type SentAsk, startPhotoAsk } from "./format-photo-ask.ts";
@@ -22,6 +23,12 @@ export interface MakerPhone {
   mayAdd: boolean;
 }
 
+/**
+ * `waiting`: a phone is asked. `later`: none could just now, and one of them is asked again after a while. `nobody`:
+ * none can; the next one that connects is asked.
+ */
+export type AskState = "waiting" | "later" | "nobody";
+
 export interface FormatAskerDeps {
   clock: Clock;
   /** This phone's own converter, tried before any other phone. `later` when the original is not here. */
@@ -39,10 +46,10 @@ export interface FormatAskerDeps {
   takeMade: TakeMade;
   /** The same one as the maker's. */
   madeFiles: Pick<MadeFiles, "find" | "keep">;
-  /** (maker, photo) pairs that said `no` or `cannot`, or sent a bad file, kept until the app is updated. */
+  /** (maker, photo) pairs that said `cannot`, or sent a bad file, kept until the app is updated. */
   refusals: FormatRefusals;
-  /** `waiting`: a phone is asked. `nobody`: every one said no; asked again when another connects. */
-  onState(photo: OriginalRef, state: "waiting" | "nobody"): void;
+  noes: FormatNoes;
+  onState(photo: OriginalRef, state: AskState): void;
 }
 
 export interface WantOptions {

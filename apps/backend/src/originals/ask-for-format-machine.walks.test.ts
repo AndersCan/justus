@@ -85,6 +85,21 @@ test("Ben's phone said it cannot, and is not asked again when it comes back", ()
   expect({ state: actor.state.name, asked }).toEqual({ state: "waitingForPhone", asked: phones });
 });
 
+test("Ben's phone saves its battery, and makes the JPEG when it is asked again", async () => {
+  const { asked, port } = world();
+  const actor = make.create({ clock: VirtualClock(), port });
+  actor.send(refused("this phone", { why: "cannot" }));
+  actor.send(refused("ben", { why: "later" }));
+  actor.send(refused("eva", { why: "cannot" }));
+  actor.send({ type: "pauseOver", payload: { phone: "ben" } });
+  actor.send(made("ben"));
+  await actor.settled();
+  expect({ state: actor.state.name, asked }).toEqual({
+    state: "gotJpeg",
+    asked: [...phones, "ben"],
+  });
+});
+
 test("Ben's JPEG still names the place, so it is not shown and Eva's phone is asked", async () => {
   const { asked, port } = world({ checks: ["refused"] });
   const actor = make.create({ clock: VirtualClock(), port });
@@ -114,6 +129,7 @@ const target: InspectTarget = {
     ],
     phoneConnected: [{ phone: "ben" }],
     phoneLeft: [{ phone: "ben" }],
+    pauseOver: [{ phone: "ben" }],
   },
 };
 
