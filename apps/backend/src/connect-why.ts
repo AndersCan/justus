@@ -84,7 +84,7 @@ const WHY_SENTENCES = new Map<unknown, string>([
   ["no-answer", "The other phone did not answer. Justus may not be open there."],
   [
     "must-wait",
-    "Found the other phone but could not open a direct link yet. One of the routers makes this slow, and Justus must wait about 20 seconds between tries.",
+    "Found the other phone, but one of the two networks makes it hard to connect. Justus must wait about 20 seconds before it tries again.",
   ],
   [
     "no-direct-link",
@@ -92,7 +92,7 @@ const WHY_SENTENCES = new Map<unknown, string>([
   ],
   [
     "both-routers-changing",
-    "Found the other phone but could not open a direct link. Both routers probably change ports for every connection, which rules one out. Try mobile data on one phone.",
+    "Found the other phone, but the two networks probably block a direct link between them. Turning off Wi-Fi on one phone, so it uses 4G or 5G instead, may help.",
   ],
   [
     "stopped-early",
