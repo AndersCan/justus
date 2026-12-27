@@ -36,6 +36,7 @@ import { fetchThumbs, thumbsToFetch, type ThumbToFetch } from "./photos/thumbs";
 import { filesToKeep, type FileToKeep, keepFiles, type KeepStop } from "./keep-all/keep-files";
 import { readKeepAll } from "./keep-all/read-keep-all";
 import {
+  type AlbumKind,
   RENDITION_EXT,
   VIDEO_SWITCH,
   isSha256Hex,
@@ -285,6 +286,8 @@ import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover"
 import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
+import { isStagedOriginal } from "./originals/add-original";
+import { parseAlbumKind } from "./originals/album-kind";
 import { lockedDrive } from "./albums/locked-drive";
 import { unfinishedMoves } from "./albums/unfinished-moves";
 import type { VideoRequest } from "./video/add-video-files";
@@ -612,6 +615,8 @@ type FolderRecord = {
   id: string;
   name: string;
   role: Role;
+  /** Missing for an album of smaller copies. The first kind read from the Admin's drive stays. */
+  kind?: Exclude<AlbumKind, "copies">;
   /** The album's keys, newest first (at most 10). Missing for a plain album. */
   albumKeys?: AlbumKey[];
   /** Saved album keys that could not be read, kept as they were until a key is held. */
@@ -1513,6 +1518,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   function loadFolderExtras(f: { [k: string]: unknown }): Partial<FolderRecord> {
     const out: Partial<FolderRecord> = {};
+    if (f.kind === "originals" || f.kind === "newer" || f.kind === "unread") out.kind = f.kind;
     if (typeof f.askedToAdd === "number" && Number.isFinite(f.askedToAdd))
       out.askedToAdd = f.askedToAdd;
     const keepAll = readKeepAll(f.keepAll);
@@ -2893,8 +2899,27 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("error", { where: "refreshAlbumName", folder: short(rt.record.id), err: errText(e) });
   }
 
+  /** The kind is not known, or needs a newer Justus: nothing is added and nothing is fetched ahead. */
+  function isKindUnknown(record: FolderRecord): boolean {
+    return record.kind === "unread" || record.kind === "newer";
+  }
+
+  /** Reads the album's kind until it is one this app knows. True when it changed. */
+  async function readKind(rt: FolderRuntime): Promise<boolean> {
+    const before = rt.record.kind;
+    if (!isKindUnknown(rt.record)) return false;
+    const text = await readText(rt.folderDrive, DRIVE_PATH_FOLDER, { timeout: 2_000 }).catch(
+      () => undefined,
+    );
+    const read = parseAlbumKind(text ?? undefined);
+    if (read === "unread" || read === before || rt.record.kind !== before) return false;
+    patchRecord(rt, { kind: read === "copies" ? undefined : read });
+    return true;
+  }
+
   async function refreshAlbumName(rt: FolderRuntime) {
     if (rt.record.role === "creator") return;
+    if (await readKind(rt)) deps.onChanged({ cause: "enroll", folderId: rt.record.id });
     const name = await albumNameUpdate(rt.folderDrive, {
       role: rt.record.role,
       current: rt.record.name,
@@ -5671,7 +5696,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function whyStopKeeping(rt: FolderRuntime): KeepStop | undefined {
     const { keepAll, lifecycle } = rt.record;
     const isOpen = !closed && runtimes.get(rt.record.id) === rt && !freezesAlbum(rt.record);
-    const isShown = isOpen && lifecycle === undefined;
+    const isShown = isOpen && lifecycle === undefined && !isKindUnknown(rt.record);
     if (!isShown || !keepAll || onMobileData === undefined) return "ended";
     const mayFetch = !onMobileData || keepAll.mobileData;
     return mayFetch ? undefined : "mobileData";
@@ -6406,12 +6431,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const from = runtimeFor(fromFolderId);
     if (!from || from.locked || from === to)
       return err(PhotoError.NOT_FOUND, `No photo ${id} to copy`);
+    await Promise.all([readKind(from), readKind(to)]);
     const target = videoTargetOf(to);
     const running = { from, drive: from.selfDrive, target, toFolderId, cancelSwitch, keepsTurn };
     const copy = await copyOwnPhoto({
       // Only this phone's own drive: another person's photo was shared with that album alone.
       from: running.drive,
       to: target.drive,
+      kinds: { from: from.record.kind ?? "copies", to: to.record.kind ?? "copies" },
       id,
       newId: () => newId(deps.crypto),
       nextAddedAt,
@@ -6496,6 +6523,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return err(ErrorCode.PLUGIN_ERROR, "Could not copy the photo: the app is closing");
   }
 
+  /** A smaller copy never goes into an Originals album, and an original with its place and camera data never into another one. */
+  function refuseSmallerCopy(rt: FolderRuntime, filePath: string): EitherResult<never> | undefined {
+    const { kind } = rt.record;
+    if (isKindUnknown(rt.record))
+      return err(PhotoError.UPDATE_REQUIRED, "This phone does not know this kind of album");
+    if (kind === "originals")
+      return err(PhotoError.UNSUPPORTED_FORMAT, "This album takes original photos only");
+    const stagingFolder = path.join(deps.cacheDir, "imports", "originals");
+    if (isStagedOriginal(path.resolve(filePath), { stagingFolder }))
+      return err(PhotoError.FORBIDDEN, "An original goes into an Originals album only");
+    return undefined;
+  }
+
   async function addFromPath(
     filePath: string,
     originalName?: string,
@@ -6514,6 +6554,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       );
     if (rt.record.handover?.written)
       return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
+    await readKind(rt);
+    const refusedCopy = refuseSmallerCopy(rt, filePath);
+    if (refusedCopy) return refusedCopy;
     const [displayErr, display] = readImport(filePath);
     if (displayErr) return [displayErr, null];
     // With a thumbnail, `filePath` is a display copy the adding device made
@@ -6752,7 +6795,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ownIdentity: ownDrive.key,
       identityOf: (key) => presence.identities.get(key) ?? movingIdentities.get(key),
     });
-    const { keepAll } = rt.record;
+    const { keepAll, kind } = rt.record;
+    if (kind) summary.kind = kind;
     if (!keepAll) return summary;
     const paused = rt.keepAllPaused;
     return { ...summary, keepAll: { ...keepAll, ...(paused ? { paused } : {}) } };
@@ -8244,7 +8288,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Starts a new album this device is the creator of, on a NEW single-writer
    * drive of its own, and makes it active. */
-  async function startFolder(name: string): Promise<FolderRuntime> {
+  async function startFolder(name: string, kind?: "originals"): Promise<FolderRuntime> {
     const folderId = newId(deps.crypto);
     // The album gets a namespace of its own: without one, `openOwn()` is the
     // device's own identity drive.
@@ -8253,6 +8297,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const [createErr, newDrive] = await createAlbumDrive(deps.drives, {
       id: folderId,
       name,
+      kind,
       albumKey,
       device: (driveKey) => deviceJson(state.name, driveKey),
     });
@@ -8263,6 +8308,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         id: folderId,
         name,
         role: "creator",
+        ...(kind ? { kind } : {}),
         shareKey: newDrive.key,
         driveKey: newDrive.key,
         albumKeys: [albumKey],
@@ -8297,7 +8343,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     watchDrive(newDrive, folderId, newDrive.key, "enroll");
     // The album's /folder.json names this phone's keyring, which members read their key from.
     await publishOwnKeyring(rt.record, newDrive);
-    if (deps.seedOnEmpty) await seedSamplePhotos(newDrive);
+    if (deps.seedOnEmpty && !kind) await seedSamplePhotos(newDrive);
     return rt;
   }
 
@@ -10622,6 +10668,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const wasHandedOver = (record.adminChain?.length ?? 0) > 1;
     return (
       record.role === "creator" &&
+      // An Originals album keeps its drives: a move would send every original to every phone again.
+      record.kind !== "originals" &&
       (isPlain || wasHandedOver) &&
       !record.handover?.written &&
       record.lifecycle !== "leaving" &&
@@ -11521,6 +11569,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         driveKey: enrolled ? selfKey : "",
         createdAt: old?.record.createdAt ?? Date.now(),
         ...(old?.record.lifecycle ? { lifecycle: old.record.lifecycle } : {}),
+        ...(old ? (old.record.kind ? { kind: old.record.kind } : {}) : { kind: "unread" as const }),
         ...(old?.record.keepAll ? { keepAll: old.record.keepAll } : {}),
         ...(!old && via?.keepAll ? { keepAll: via.keepAll } : {}),
         ...(old
@@ -11615,6 +11664,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       state.activeFolderId = folderId;
       saveState();
       clearReplacedDrives();
+      await readKind(rt);
       await refreshMembersFor(rt);
       // Watch the folder (creator) drive so replication updates — including
       // the creator's approval that flips this device reader → member — reach
@@ -11636,6 +11686,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     state.activeFolderId = folderId;
     saveState();
     clearReplacedDrives();
+    await readKind(rt);
     await refreshMembersFor(rt);
     watchDrive(drive, folderId, drive.key, "add");
     // The Admin's drive may have replicated in while we joined, before the
@@ -11914,12 +11965,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     emptyCache: () => Promise.resolve(notBuiltYet()),
 
     async createFolder(name, { kind } = {}) {
-      if (kind !== undefined) return notBuiltYet();
       await readyPromise;
       if (!name || typeof name !== "string" || !name.trim()) {
         return err(PhotoError.NAME_REQUIRED, "Album name is required");
       }
-      const rt = await startFolder(name.trim());
+      const rt = await startFolder(name.trim(), kind);
       deps.onChanged({ cause: "enroll", folderId: rt.record.id });
       return ok({ folder: toSummary(rt) });
     },

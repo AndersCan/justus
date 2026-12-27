@@ -4,4 +4,4 @@
 "@justus/web": patch
 ---
 
-Types, calls and machines for albums that hold originals. Every new call still refuses, and no screen uses them.
+Types, calls and machines for albums that hold originals. An album can be made as one and keeps its kind on every phone, but it takes no photos yet.
