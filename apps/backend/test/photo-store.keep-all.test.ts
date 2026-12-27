@@ -207,6 +207,36 @@ describe("keep the album in full", () => {
     await pair.adminStore.close();
   });
 
+  it("after a restart with no page: fetches only once the network is told (setNetwork at start)", async () => {
+    const pair = await albumWithBen();
+    const { joinerFolderId } = pair;
+    expect(
+      (
+        await pair.joinerStore.setKeepAll({
+          folderId: joinerFolderId,
+          isOn: true,
+          mobileData: false,
+        })
+      )[0],
+    ).toBeNull();
+    await pair.joinerStore.close();
+
+    const untold = createPhotoStore(restarted(pair.joiner));
+    await untold.ready();
+    expect((await untold.setActive(joinerFolderId))[0]).toBeNull();
+    await listTimes(untold, 5);
+    expect(bothHere(await listTimes(untold, 3))).toBe(false);
+    await untold.close();
+
+    const told = createPhotoStore(restarted(pair.joiner));
+    await told.ready();
+    expect((await told.setNetwork({ mobileData: false }))[0]).toBeNull();
+    expect((await told.setActive(joinerFolderId))[0]).toBeNull();
+    expect(bothHere(await listUntil(told, bothHere))).toBe(true);
+    await told.close();
+    await pair.adminStore.close();
+  });
+
   it("the setting survives a restart; turning it off drops keepAll and keeps the photos here", async () => {
     const pair = await albumWithBen();
     const { joinerStore, joinerFolderId } = pair;

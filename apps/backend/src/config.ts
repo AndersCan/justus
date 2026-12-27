@@ -21,6 +21,11 @@ export type JustusRuntimeOptions = WorkletRuntimeOptions & {
   peerProtocol?: number;
   /** Desktop host: fd to hand the origin + bootstrap nonce to (not dev). */
   handoffFd?: number;
+  /**
+   * `network=unmetered` (a computer with no mobile data): the backend starts
+   * as "not on mobile data" instead of waiting to be told. A page or host report still wins.
+   */
+  unmetered: boolean;
 };
 
 /**
@@ -33,15 +38,16 @@ export type JustusRuntimeOptions = WorkletRuntimeOptions & {
  */
 export function resolveJustusConfig(): JustusRuntimeOptions {
   const argv = typeof Bare !== "undefined" && Array.isArray(Bare.argv) ? Bare.argv : [];
+  const unmetered = argv.includes("network=unmetered");
   // The desktop host launches us with `handoff=<fd>` plus labeled tokens
   // (`auth=on port=<n> storage=...`): production semantics, credentials over the
   // pipe instead of `handoff.json`.
   const handoffFd = parseHandoffFd(argv);
   if (handoffFd !== undefined) {
-    return { ...resolveCliConfig(argv), handoffFile: false, handoffFd, dev: false };
+    return { ...resolveCliConfig(argv), handoffFile: false, handoffFd, dev: false, unmetered };
   }
   const config = resolveWorkletConfig();
-  if (config.deviceMode !== false) return { ...config, dev: false };
+  if (config.deviceMode !== false) return { ...config, dev: false, unmetered: false };
   const label = (name: string) => {
     const hit = argv.find((a) => a.startsWith(`${name}=`));
     return hit ? hit.slice(name.length + 1) : undefined;
@@ -60,5 +66,6 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
     bootstrap: bootstrapArg ? [bootstrapArg] : undefined,
     peerProtocol,
     dev: true,
+    unmetered,
   };
 }

@@ -192,6 +192,9 @@ const store: PhotoStore = createPhotoStore({
   peerProtocol: config.peerProtocol,
 });
 
+// A computer with no mobile data says so at start; a later page or host report still wins.
+if (config.unmetered) void store.setNetwork({ mobileData: false });
+
 // Reports how fast each album's photos arrive, from the bytes the drive store reads.
 const downloadSpeed = createDownloadSpeed({
   albumOf: store.albumOfDrive,
