@@ -16,16 +16,22 @@ interface Part {
   padding: number;
 }
 
-/** The gain maps in Google's list in XMP. The first part of a list is the main picture. */
-export function findGainMaps(xmp: string): GainMapPlace[] {
-  const { tags } = readXmpTags(xmp);
+/**
+ * The gain maps in Google's list in XMP. The first part of a list is the main picture. undefined for a block that
+ * no camera or editor writes: far too many tags, or two names for the words of the list.
+ */
+export function findGainMaps(xmp: string): GainMapPlace[] | undefined {
+  const { tags, isTooLong } = readXmpTags(xmp);
+  if (isTooLong) return undefined;
   const prefixes = new Set<string>();
   for (const { attributes } of tags) {
     for (const [name, value] of attributes) {
       if (value === ITEM_WORDS && name.startsWith("xmlns:")) prefixes.add(name.slice(6));
     }
   }
-  return [...prefixes].flatMap((prefix) => placesIn(readParts(tags, { prefix })));
+  if (prefixes.size > 1) return undefined;
+  const [prefix] = prefixes;
+  return prefix === undefined ? [] : placesIn(readParts(tags, { prefix }));
 }
 
 function placesIn(parts: Part[]): GainMapPlace[] {
@@ -73,5 +79,5 @@ function readParts(tags: XmpTag[], options: ReadPartsOptions): Part[] {
 }
 
 function wholeNumber(text = ""): number {
-  return Number(/^\s*(\d{1,10})/.exec(text)?.[1] ?? 0);
+  return Number(/^[ \t\r\n]*(\d{1,10})/.exec(text)?.[1] ?? 0);
 }

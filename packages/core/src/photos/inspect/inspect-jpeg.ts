@@ -2,7 +2,8 @@ import type { HdrLayer } from "../original-facts";
 import { readU16, readU32 } from "../../video/mp4/byte-fields";
 import type { HeaderReader, OffsetOptions } from "./header-reader";
 import { type JpegPicture, readJpegPicture } from "./jpeg-picture";
-import { findGainMaps } from "./gain-map-list";
+import { readExtendedXmp } from "./extended-xmp";
+import { findGainMaps, type GainMapPlace } from "./gain-map-list";
 import { findPictureEnd, hasPictureAt } from "./jpeg-segments";
 import { latinText } from "./latin-text";
 import type { PhotoHeader } from "./photo-header";
@@ -54,10 +55,11 @@ export async function inspectJpeg(reader: HeaderReader): Promise<PhotoHeader | u
 export async function readJpegFile(reader: HeaderReader): Promise<JpegFile | undefined> {
   const main = await readJpegPicture(reader, { offset: 0 });
   if (main === undefined) return undefined;
-  // It could give every tag a value that is not in the text. No camera or editor writes one.
-  if (main.xmp.replaceAll("\0", "").includes("<!DOCTYPE")) return reader.fail("broken");
+  const places = await readGainMapPlaces(reader, main);
+  if (places === undefined) return reader.fail("broken");
   const listed = await readPictureLists(reader, main);
-  const offsets = new Set([...listed.offsets, ...(await gainMapOffsets(reader, main))]);
+  const inXmp = await gainMapOffsets(reader, { main, places });
+  const offsets = new Set([...listed.offsets, ...inXmp]);
   if (offsets.size > MAX_INNER_PICTURES) return reader.fail("header-too-large");
   const inner: JpegPicture[] = [];
   for (const offset of offsets) {
@@ -108,9 +110,33 @@ async function readPictureLists(reader: HeaderReader, main: JpegPicture): Promis
   return list;
 }
 
-/** Of Google's list in XMP. Only for a photo that has one, the main picture is read through to where it ends. */
-async function gainMapOffsets(reader: HeaderReader, main: JpegPicture): Promise<number[]> {
-  const places = findGainMaps(main.xmp);
+/** Of every list in XMP. undefined when a block is not one that a camera or editor writes. */
+async function readGainMapPlaces(
+  reader: HeaderReader,
+  main: JpegPicture,
+): Promise<GainMapPlace[] | undefined> {
+  const all: GainMapPlace[] = [];
+  for (const block of [main.xmp, ...(await readExtendedXmp(reader, main))]) {
+    // It could give every tag a value that is not in the text.
+    if (block.replaceAll("\0", "").includes("<!DOCTYPE")) return undefined;
+    const places = findGainMaps(block);
+    if (places === undefined) return undefined;
+    for (const place of places) all.push(place);
+  }
+  return all;
+}
+
+interface GainMapOffsetsOptions {
+  main: JpegPicture;
+  places: GainMapPlace[];
+}
+
+/** Only for a photo with a list in XMP, the main picture is read through to where it ends. */
+async function gainMapOffsets(
+  reader: HeaderReader,
+  options: GainMapOffsetsOptions,
+): Promise<number[]> {
+  const { main, places } = options;
   if (places.length === 0) return [];
   const mainEnd = await findPictureEnd(reader, { offset: main.scanData });
   if (mainEnd === undefined) return [];
