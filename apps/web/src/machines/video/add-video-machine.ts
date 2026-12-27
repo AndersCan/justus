@@ -28,6 +28,7 @@ export type VideoReason =
   | "soundLost"
   | "tooBig"
   | "noSpace"
+  | "needsRestart"
   | "alreadyThere"
   | "writeFailed"
   | "interrupted"

@@ -1,4 +1,10 @@
-import { BIG_VIDEO_BYTES, type FolderSummary, type KeepAll, type Photo } from "@justus/core";
+import {
+  BIG_VIDEO_BYTES,
+  type FolderSummary,
+  type KeepAll,
+  type LastCopiesShown,
+  type Photo,
+} from "@justus/core";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
@@ -27,6 +33,13 @@ import { steadyEntries } from "./steady-menu";
 
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
 
+function lastCopiesText({ lastCopies = 0, isUnchecked }: LastCopiesShown): string {
+  if (isUnchecked) return copy("originals.leave_unchecked");
+  if (lastCopies === 0) return "";
+  const count = itemsText({ photos: lastCopies, videos: 0 });
+  return copy("originals.leave_last_copies", { count, n: lastCopies });
+}
+
 /** What the Leave sheet says: for a Collaborator, how many photos they added, who loses them now or when their phone connects, and which no other phone has. */
 export function leaveDetail(input: {
   role: "member" | "reader";
@@ -34,17 +47,11 @@ export function leaveDetail(input: {
   /** This phone's own photos in the album; undefined while the photo list is not loaded. */
   mine: readonly Photo[] | undefined;
   people: readonly Pick<Person, "key" | "name" | "you" | "admin" | "connected">[];
-  /** How many originals others added may be on no other phone any more. */
-  lastCopies?: number;
+  /** How many originals others added may be on no other phone any more, or that this could not be checked. */
+  shown?: LastCopiesShown;
 }): string {
-  const { adminName, mine, people, lastCopies = 0 } = input;
-  const lost =
-    lastCopies === 0
-      ? ""
-      : copy("originals.leave_last_copies", {
-          count: itemsText({ photos: lastCopies, videos: 0 }),
-          n: lastCopies,
-        });
+  const { adminName, mine, people, shown = {} } = input;
+  const lost = lastCopiesText(shown);
   if (input.role === "reader") {
     return copy("album.it_disappears_from_this_phone_2", { adminName }) + lost;
   }
@@ -366,10 +373,10 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     const g = galleryViewModel(galleryActor.snapshot(), null);
     const inAlbum = photosInScope(g.photos, { kind: "album", id });
     const mine = g.settled ? inAlbum.filter((p) => p.mine) : undefined;
-    let lastCopies: number | undefined = inAlbum.filter(
-      (p) => p.mark === "onlyHere" && !p.mine,
-    ).length;
-    while (lastCopies !== undefined) {
+    let shown: LastCopiesShown | undefined = {
+      lastCopies: inAlbum.filter((p) => p.mark === "onlyHere" && !p.mine).length,
+    };
+    while (shown !== undefined) {
       const ok = await confirmAction({
         title: copy("album.leave", { name }),
         detail: leaveDetail({
@@ -377,14 +384,17 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
           adminName: adminName(status),
           mine,
           people,
-          lastCopies,
+          shown,
         }),
         confirmLabel: copy("album.leave_2"),
         tone: "danger",
       });
       if (!ok) return;
-      // Another phone may have cleared its copy meanwhile: then the sheet comes back with the new number.
-      lastCopies = await folders.leave({ folderId: id, name, lastCopies });
+      /**
+       * The sheet comes back with the new number when another phone cleared its copy meanwhile. It says so when
+       * that could not be checked, and leaving from there leaves.
+       */
+      shown = await folders.leave({ folderId: id, name, ...shown });
     }
     return;
   }

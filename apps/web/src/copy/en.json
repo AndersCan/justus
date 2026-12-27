@@ -6733,6 +6733,13 @@
     "who": "People leaving an Originals album",
     "screen": ""
   },
+  "originals.leave_unchecked": {
+    "text": " Photos from others that are only on this phone will be lost, and Justus couldn't check for them. Try again in a minute.",
+    "status": "draft",
+    "where": "Album › Leave dialog, when the check failed",
+    "who": "People leaving an Originals album",
+    "screen": ""
+  },
   "originals.remove_gone_with_adder": {
     "text": "{count} {name} added {n?isn't:aren't} on {name}'s phone, and {n?is:are} gone for everyone after this.",
     "status": "draft",
