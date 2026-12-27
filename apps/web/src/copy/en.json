@@ -6692,14 +6692,14 @@
     "screen": ""
   },
   "computer_alert.removed": {
-    "text": "It may not know yet that you removed {name}. Until it does, they can still get photos from it.",
+    "text": "It may not know yet that you removed {name}, so they can still get photos from it. Justus tells it once it's back.",
     "status": "draft",
     "where": "After removing someone › alert › text",
     "who": "Admins whose computer this phone cannot reach then",
     "screen": ""
   },
   "computer_alert.let_in": {
-    "text": "It may not know yet who you let in. Until it does, it can't send them photos.",
+    "text": "It may not know yet who you let in, so they may get no photos from it. Justus tells it once it's back.",
     "status": "draft",
     "where": "After letting someone in › alert › text",
     "who": "Admins whose computer this phone cannot reach then",

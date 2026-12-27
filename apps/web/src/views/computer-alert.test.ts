@@ -37,9 +37,9 @@ function dialogs() {
   );
 }
 
-const LET_IN = "It may not know yet who you let in. Until it does, it can't send them photos.";
+const LET_IN = "It may not know yet who you let in, so they may get no photos from it. Justus tells it once it's back.";
 const SAM_REMOVED =
-  "It may not know yet that you removed Sam. Until it does, they can still get photos from it.";
+  "It may not know yet that you removed Sam, so they can still get photos from it. Justus tells it once it's back.";
 const SAM = { name: "Sam", keys: ["s1"] };
 
 beforeEach(() => {
