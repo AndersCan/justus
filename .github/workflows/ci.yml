@@ -638,6 +638,7 @@ jobs:
           working-directory: apps/android
           script: bash scripts/video-tests.sh
       - name: Photo tests on the newest Android
+        if: ${{ !cancelled() }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 36
