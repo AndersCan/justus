@@ -6544,6 +6544,62 @@
     "who": "Everyone, about photos and videos they added",
     "screen": ""
   },
+  "share_photos.one_photo": {
+    "text": "Share",
+    "status": "draft",
+    "where": "Photo › •••",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "share_photos.pick": {
+    "text": "Share your photos",
+    "status": "draft",
+    "where": "Album › •••",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "share_photos.picked": {
+    "text": "{count} selected",
+    "status": "draft",
+    "where": "Album › ••• › Share your photos",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "share_photos.share": {
+    "text": "Share",
+    "status": "draft",
+    "where": "Album › ••• › Share your photos",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "share_photos.cancel": {
+    "text": "Cancel",
+    "status": "draft",
+    "where": "Album › ••• › Share your photos",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "share_photos.preparing": {
+    "text": "Getting {tried} of {count} ready",
+    "status": "draft",
+    "where": "Album › ••• › Share your photos",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "share_photos.left_out": {
+    "text": "{count} couldn't be shared.",
+    "status": "draft",
+    "where": "Album › ••• › Share your photos",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "share_photos.not_shared": {
+    "text": "Couldn't share. Try again.",
+    "status": "draft",
+    "where": "Album › ••• › Share your photos",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
   "computer.is_mine": {
     "text": "This is my computer",
     "status": "draft",

@@ -2691,6 +2691,11 @@
         "copied": true
       }
     ],
+    "photos.copyOut": [
+      {
+        "name": "justus-2024-07-01-120000-a1b2c3.mp4"
+      }
+    ],
     "photos.cancelAddVideo": [
       {
         "cancelled": true
