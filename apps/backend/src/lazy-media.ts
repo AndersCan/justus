@@ -1,11 +1,20 @@
 import { servedPictureMime } from "./mime";
+import type { RangeStream } from "./ports/drive-store";
+
+/** A photo that is streamed from its drive, with no copy in a file. */
+export type StreamedMedia = {
+  size: number;
+  /** Opened once for each load, and destroyed when the page that asked goes away. */
+  stream(): Promise<RangeStream>;
+};
 
 /** Where a served photo's bytes come from: `open` makes sure they are on disk
- * (spooling them off the member's drive on first use) and returns the file. */
+ * (fetching them off the member's drive on first use) and returns the file, or a
+ * stream from the drive. */
 export type MediaSource = {
   mime: string;
   /** `isWanted`: false once the page that asked has gone away. */
-  open(asked: { isWanted(): boolean }): Promise<string>;
+  open(asked: { isWanted(): boolean }): Promise<string | StreamedMedia>;
 };
 
 /** The part of a response the route writes. */
@@ -68,6 +77,7 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
       registered.add(route);
       server.registerRoute("GET", route, (_req, res) => {
         void (async () => {
+          let fromDrive: RangeStream | undefined;
           try {
             console.info(`[justus] media request ${loggable(route)}`);
             const current = sources.get(route);
@@ -79,12 +89,18 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
             let isWanted = true;
             res.on("close", () => {
               isWanted = false;
+              fromDrive?.destroy();
             });
-            let file: string;
+            let opened: string | StreamedMedia;
             let size: number;
             try {
-              file = await current.open({ isWanted: () => isWanted });
-              size = fs.statSync(file).size;
+              opened = await current.open({ isWanted: () => isWanted });
+              if (typeof opened === "string") {
+                size = fs.statSync(opened).size;
+              } else {
+                size = opened.size;
+                fromDrive = isWanted ? await opened.stream() : undefined;
+              }
             } catch (e) {
               const message = e instanceof Error ? e.message : String(e);
               console.error(`[justus] could not fetch ${loggable(route)}: ${message}`);
@@ -93,7 +109,10 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
               return;
             }
             // A file piped to a response that has closed stays open for good.
-            if (!isWanted) return;
+            if (!isWanted) {
+              fromDrive?.destroy();
+              return;
+            }
             res.writeHead(200, {
               "Content-Type": servedPictureMime(current.mime),
               "Content-Security-Policy": "default-src 'none'; sandbox",
@@ -104,7 +123,8 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
             });
             // A client abort destroys the pipe; unhandled, PREMATURE_CLOSE crashes the backend.
             // So does a read error that the pipe hands on to the response, so that is ended first.
-            const stream = fs.createReadStream(file) as unknown as {
+            const bytes = typeof opened === "string" ? fs.createReadStream(opened) : fromDrive;
+            const stream = bytes as unknown as {
               on(event: "error", cb: (e: Error) => void): void;
               pipe(dest: unknown): void;
             };
@@ -118,6 +138,7 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
           } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
             console.error(`[justus] media response for ${loggable(route)} failed: ${message}`);
+            fromDrive?.destroy();
             if (res.headersSent) {
               res.destroy();
               return;

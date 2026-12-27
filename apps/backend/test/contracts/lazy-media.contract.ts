@@ -10,6 +10,7 @@
  */
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import { createLazyMedia } from "../../src/lazy-media.ts";
+import type { RangeStream } from "../../src/ports/drive-store.ts";
 import type { Files, Paths } from "../../src/ports/files.ts";
 import type { Check } from "../p2p-scenarios.ts";
 
@@ -156,6 +157,34 @@ export const cases: LazyMediaCase[] = [
       isBroken = false;
       const whole = await world.get("/photo/broken");
       t.eq([whole.status, whole.bytes], [200, SIZE], "the next load is served in full");
+    },
+  },
+  {
+    name: "L4 a photo streamed from its drive is served whole, and its read ends when a client aborts",
+    async run(world, t) {
+      const { fs, path, dir, server } = world;
+      const file = path.join(dir, "original.bin");
+      fs.writeFileSync(file, new Uint8Array(SIZE));
+      const reads = countingReads(fs);
+      createLazyMedia(server as LoopbackServer, reads.fs).serve("/photo/original", {
+        mime: "application/octet-stream",
+        open: () =>
+          Promise.resolve({
+            size: SIZE,
+            stream: () =>
+              Promise.resolve(reads.fs.createReadStream(file) as unknown as RangeStream),
+          }),
+      });
+
+      const cut = await world.get("/photo/original", 64 * 1024);
+      t.ok(cut.bytes < SIZE, "the aborted request got only part of the body");
+      await pause(300);
+      t.eq([reads.opened(), reads.open()], [1, 0], "reads started, reads under way");
+
+      const whole = await world.get("/photo/original");
+      t.eq([whole.status, whole.bytes], [200, SIZE], "the next request is served in full");
+      await pause(100);
+      t.eq([reads.opened(), reads.open()], [2, 0], "reads started, reads under way");
     },
   },
 ];
