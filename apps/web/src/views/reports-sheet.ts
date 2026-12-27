@@ -27,13 +27,17 @@ onOutput(flagsActor, (e) => {
   if (e.type === "FLAG_ACTION_FAILED") toast(copy("reports_sheet.action_failed"));
 });
 
-/** What an Originals album loses with the person; nothing in an album of smaller copies. */
-function lossLines(flag: Flag): string[] {
+/** What removing the person does. In an Originals album the photos nobody can get after it come first, for they cannot be brought back. */
+function removeMemberDetail(flag: Flag): string {
+  const detail = copy("reports_sheet.remove_member_confirm_detail");
   const { driveKey: key, name } = flag.about;
   const photos = lastKnownPhotos(flagsFolderId() ?? "");
-  if (!photos.some(({ original }) => original !== undefined)) return [];
+  if (!photos.some(({ original }) => original !== undefined)) return detail;
   const person = { key, name };
-  return [addedLeavesLine(photos, person), ...lostOriginalsLines(photos, person)].filter(Boolean);
+  const lines = [...lostOriginalsLines(photos, person), detail];
+  const added = addedLeavesLine(photos, person);
+  if (added !== "") lines.push(added);
+  return lines.join("\n");
 }
 
 function confirmFor(flag: Flag, options: ActOnOptions) {
@@ -47,7 +51,7 @@ function confirmFor(flag: Flag, options: ActOnOptions) {
   }
   return {
     title: copy("reports_sheet.remove_member_confirm_title", { name: flag.about.name }),
-    detail: [copy("reports_sheet.remove_member_confirm_detail"), ...lossLines(flag)].join("\n"),
+    detail: removeMemberDetail(flag),
     confirmLabel: copy("settings_friends.remove"),
     tone: "danger" as const,
   };

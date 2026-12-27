@@ -2213,6 +2213,13 @@ describe("leave and delete copy", () => {
     );
   });
 
+  test("photos from others that nobody can get any more come first, on their own line", () => {
+    const shown = { lastCopies: 2 };
+    expect(leaveDetail({ role: "reader", adminName: "Ada", mine: undefined, people, shown })).toBe(
+      "2 photos from others are only on this phone, and no one can get them after you leave.\nIt disappears from this phone. To come back you need an invite link from Ada.",
+    );
+  });
+
   test("E: a photo no one else has is named as only on this phone", () => {
     const mine = [adaHas, adaHas, { waiting: [ada] }].map(photo);
     expect(sheet(mine)).toBe(
@@ -2828,10 +2835,10 @@ describe("the Remove sheet", () => {
       const photos = [originalOf("k1", { others: [hm("k2")], waiting: [hm("k1")] })];
       expect(removeDetail({ person: ben, photos, people })).toBe(
         lines(
+          "1 photo Ben added isn't on Ben's phone, and is gone for everyone after this.",
           "Ben's phone keeps no photos or videos from this album.",
           "The 1 photo Ben added leaves this album on your phone now.",
           "Cy's phone deletes it now.",
-          "1 photo Ben added isn't on Ben's phone, and is gone for everyone after this.",
         ),
       );
     });
@@ -2863,9 +2870,9 @@ describe("the Remove sheet", () => {
       ];
       expect(removeDetail({ person: ben, photos: undefined, lastKnown, people })).toBe(
         lines(
+          "1 photo is only on Ben's phone, and no one else can get it after this.",
           "Ben's phone keeps what it already has.",
           "What Ben added leaves this album on your phone now.",
-          "1 photo is only on Ben's phone, and no one else can get it after this.",
         ),
       );
     });

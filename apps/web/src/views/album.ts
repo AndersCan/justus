@@ -215,7 +215,7 @@ interface RemoveDetailOptions {
   people: readonly Pick<Person, "key" | "name" | "you" | "connected">[];
 }
 
-/** What the Remove sheet says, one line per phone group joined by \n: what the person's phone keeps, whether the photos they added leave this phone, which other phones drop them now or the next time they connect, and which originals nobody can get after it. */
+/** What the Remove sheet says, one line per phone group joined by \n: first which originals nobody can get after it, then what the person's phone keeps, whether the photos they added leave this phone, and which other phones drop them now or the next time they connect. */
 export function removeDetail(options: RemoveDetailOptions): string {
   const { person, photos, people, lastKnown = photos ?? [] } = options;
   // A name comes from another phone: collapse whitespace so it cannot add a line.
@@ -247,7 +247,7 @@ export function removeDetail(options: RemoveDetailOptions): string {
   const lines = [line1];
   if (line2 !== "") lines.push(line2);
   if (line3 !== "") lines.push(line3);
-  return [...lines, ...lostOriginalsLines(lastKnown, person)].join("\n");
+  return [...lostOriginalsLines(lastKnown, person), ...lines].join("\n");
 }
 
 /** The words under an Admin's name: who left and handed the album on when it was handed on, else the plain role. */

@@ -42,8 +42,7 @@ function lastCopiesText({ lastCopies = 0, isUnchecked }: LastCopiesShown): strin
   return copy("originals.leave_last_copies", { count, n: lastCopies });
 }
 
-/** What the Leave sheet says: for a Collaborator, how many photos they added, who loses them now or when their phone connects, and which no other phone has. */
-export function leaveDetail(input: {
+interface LeaveDetailOptions {
   role: "member" | "reader";
   adminName: string;
   /** This phone's own photos in the album; undefined while the photo list is not loaded. */
@@ -51,14 +50,23 @@ export function leaveDetail(input: {
   people: readonly Pick<Person, "key" | "name" | "you" | "admin" | "connected">[];
   /** How many originals others added may be on no other phone any more, or that this could not be checked. */
   shown?: LastCopiesShown;
-}): string {
-  const { adminName, mine, people, shown = {} } = input;
-  const lost = lastCopiesText(shown);
-  if (input.role === "reader") {
-    return copy("album.it_disappears_from_this_phone_2", { adminName }) + lost;
+}
+
+/** What the Leave sheet says. Photos from others that are lost come first, on a line of their own. */
+export function leaveDetail(options: LeaveDetailOptions): string {
+  const own = leaveOwnDetail(options);
+  const lost = lastCopiesText(options.shown ?? {}).trim();
+  return lost === "" ? own : `${lost}\n${own}`;
+}
+
+/** For a Collaborator, how many photos they added, who loses them now or when their phone connects, and which no other phone has. */
+function leaveOwnDetail(options: LeaveDetailOptions): string {
+  const { role, adminName, mine, people } = options;
+  if (role === "reader") {
+    return copy("album.it_disappears_from_this_phone_2", { adminName });
   }
-  const comeBack = lost + copy("album.leave_come_back", { adminName });
-  if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName }) + lost;
+  const comeBack = copy("album.leave_come_back", { adminName });
+  if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName });
   if (mine.length === 0) return copy("album.leave_no_photos_added") + comeBack;
   const k = mine.length;
   const count = itemsText(countItems(mine));
