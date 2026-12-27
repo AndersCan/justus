@@ -217,8 +217,8 @@ async function addOneOriginal(port: PhotoAddPort, options: AddOneOptions): Promi
   const { source, folderId } = options;
   if (folderId === undefined) return { error: new Error("no album"), photo: undefined };
   if (source.kind === "file") {
-    const [error, photo] = await port.uploadOriginal(source.file, folderId);
-    return { error, photo };
+    const [error, added] = await port.uploadOriginal(source.file, folderId);
+    return { error, photo: added?.photo, wasHere: added?.wasHere };
   }
   const { path, name, thumb, takenAt } = source;
   const [error, added] = await port.addOriginal({ path, folderId, name, thumb, takenAt });

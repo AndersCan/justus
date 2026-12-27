@@ -18,6 +18,7 @@ import {
   justusShareEvents,
   justusMediaEvents,
   type AddExtras,
+  type AddedOriginal,
   type AddOriginalArgs,
   type ClearRequest,
   type ShownFormat,
@@ -130,32 +131,35 @@ export const gateway = {
   },
   /** Adds a file the phone staged to an Originals album, byte for byte. */
   addOriginal: (args: AddOriginalArgs) => invoke(photoEvents.photos.addOriginal(args)),
-  /** Posts a browser-picked file to an Originals album, byte for byte, to `POST /photos/original`: the grid picture
-   * when this browser can draw the photo, then the file. Answers with the stored (or deduped) photo's id. */
+  /** Adds a browser-picked file to an Originals album, byte for byte. `POST /photos/original` stages the grid
+   * picture, when this browser can draw the photo, and then the file; the staged files are then added. */
   uploadOriginal: async (
     file: File,
     folderId: string,
-  ): Promise<[Error | null, { id?: string } | null]> => {
+  ): Promise<[Error | null, AddedOriginal | null]> => {
     if (isRefusingChanges()) return kidModeRefusal("photos.upload");
     try {
       const { thumb, takenAt } = await encodeOriginal(file);
-      const query = new URLSearchParams({
-        folder: folderId,
-        name: file.name,
-        thumb: String(thumb?.size ?? 0),
-        ...(takenAt ? { takenAt } : {}),
-      });
+      const query = new URLSearchParams(thumb ? { thumb: String(thumb.size) } : {});
       const response = await fetch(`${workletBase()}/photos/original?${query}`, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: new Blob(thumb ? [thumb, file] : [file]),
       });
-      const body = (await response.json().catch(() => null)) as {
-        id?: string;
-        error?: string;
+      const staged = (await response.json().catch(() => null)) as {
+        path?: string;
+        thumb?: string;
+        why?: string;
       } | null;
-      if (!response.ok) return [new Error(body?.error ?? `HTTP ${response.status}`), null];
-      return [null, { id: body?.id }];
+      if (!staged?.path) return [new Error(staged?.why ?? `HTTP ${response.status}`), null];
+      const { path, thumb: thumbPath } = staged;
+      return await gateway.addOriginal({
+        path,
+        folderId,
+        name: file.name,
+        thumb: thumbPath,
+        takenAt,
+      });
     } catch (e) {
       return [e instanceof Error ? e : new Error(String(e)), null];
     }

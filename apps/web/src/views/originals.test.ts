@@ -133,7 +133,7 @@ test("the camera in the app adds nothing to an Originals album", async () => {
 });
 
 test("a browser sends the file itself, and leaves out one over the limit", async () => {
-  hoisted.uploadOriginal.mockResolvedValue([null, { id: "new" }]);
+  hoisted.uploadOriginal.mockResolvedValue([null, { photo: original }]);
   const file = new File(["bytes"], "a.jpg", { type: "image/jpeg" });
   const huge = new File(["bytes"], "b.jpg", { type: "image/jpeg" });
   Object.defineProperty(huge, "size", { value: 200_000_000 });
