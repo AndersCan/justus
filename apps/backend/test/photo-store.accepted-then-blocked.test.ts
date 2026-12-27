@@ -19,9 +19,9 @@ async function meetAfterAccept(options: MeetOptions) {
   const sent: SentAnswer[] = [];
   const { network } = adaAgain.deps;
   const sendAnswer = network.sendAnswer.bind(network);
-  network.sendAnswer = (conn, message) => {
-    const ok = sendAnswer(conn, message);
-    sent.push({ ok, message });
+  network.sendAnswer = (...args: Parameters<typeof sendAnswer>) => {
+    const ok = sendAnswer(...args);
+    sent.push({ ok, message: args[1] });
     return ok;
   };
   if (options.isBlocked) {
