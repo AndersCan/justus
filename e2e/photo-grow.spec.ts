@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { copyText } from "./copy.js";
 import { openAlbum } from "./add-photos.js";
+import { closeFrom, measureStart } from "./closing-start.ts";
 
 /**
  * A tapped photo grows into the viewer and shrinks back. Records the names of
@@ -38,4 +39,35 @@ test("a tapped photo grows into the viewer and shrinks back", async ({ page }) =
   const groups = await page.evaluate(() => (window as any).__groups as string[]);
   expect(groups).toContain("::view-transition-group(photo)");
   expect(groups).not.toContain("::view-transition-group(album)");
+});
+
+test("closing shrinks the photo itself, without the black around it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAlbum(page);
+  const tile = page.locator("[data-photo-tile]").first();
+  await tile.click();
+  await expect(page.locator("[data-open-photo]")).toBeVisible();
+  await expect(page.locator("html[data-vt-photo]")).toHaveCount(0);
+  const ratio = await tile
+    .locator("img")
+    .first()
+    .evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight);
+
+  const start = await closeFrom(page);
+  expect(start.width / start.height).toBeCloseTo(ratio, 1);
+  expect(start.tileCopy).toBe("none");
+});
+
+test("opening grows the photo itself, without the black around it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAlbum(page);
+  const tile = page.locator("[data-photo-tile]").first();
+  const ratio = await tile
+    .locator("img")
+    .first()
+    .evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight);
+
+  const start = await measureStart(page, { act: () => tile.click() });
+  expect(start.width / start.height).toBeCloseTo(ratio, 1);
+  expect(start.openTileCopy).toBe("none");
 });

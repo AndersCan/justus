@@ -1,4 +1,5 @@
 import { expect, type JSHandle, type Locator, type Page, test } from "@playwright/test";
+import { closeFrom } from "../closing-start.ts";
 import { copyText } from "../copy.ts";
 import { spokenNames, spokenSheet } from "../spoken.ts";
 import { clip, type MediaServer, startMediaServer } from "./media-server.ts";
@@ -132,6 +133,13 @@ async function frameOf(page: Page): Promise<Frame> {
   if (box === null) throw new Error("The video has no place on the page");
   return { middle: box.y + box.height / 2, bottom: box.y + box.height };
 }
+
+test("closing shrinks the video itself, without the black around it", async ({ page }) => {
+  await openIt(page);
+  const start = await closeFrom(page);
+  expect(start.width / start.height).toBeCloseTo(clip.width / clip.height, 1);
+  expect(start.tileCopy).toBe("none");
+});
 
 test("the tile and the poster say how long and how large it is, and nothing is fetched before play", async ({
   page,
