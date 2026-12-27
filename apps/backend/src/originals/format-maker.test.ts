@@ -227,11 +227,16 @@ describe("an ask that is not allowed", () => {
     });
   });
 
-  it("gets no other answer when it is sent 1,000 times", async () => {
+  it("gets the same answers for a photo that is here and one that is not when it is sent 1,000 times", async () => {
     const ben = await world();
     for (let n = 0; n < 1_000; n++) ben.maker.received("stranger", askFor("beach"));
     await settle();
-    expect([ben.answers.length, new Set(whys(ben))]).toEqual([1_000, new Set(["no"])]);
+    const forBeach = whys(ben);
+    ben.answers.length = 0;
+    for (let n = 0; n < 1_000; n++) ben.maker.received("stranger", askFor("unknown"));
+    await settle();
+    expect(whys(ben)).toEqual(forBeach);
+    expect([forBeach.length, forBeach.filter((why) => why === "no").length]).toEqual([1_000, 4]);
   });
 });
 
@@ -431,6 +436,18 @@ describe("the limits", () => {
     for (let n = 0; n < 1_000; n++) ben.maker.received("dan", askFor("beach"));
     await settle();
     expect([lookups, ben.answers.length]).toEqual([4, 996]);
+  });
+
+  it("lets 4 asks of one person wait for the album's lists, and holds nothing of the others", async () => {
+    const ben = await world();
+    let waiting = 0;
+    ben.deps.mayAsk = () => {
+      waiting += 1;
+      return new Promise(() => {});
+    };
+    for (let n = 0; n < 1_000; n++) ben.maker.received("dan", askFor("beach"));
+    await settle();
+    expect([waiting, ben.answers.length, new Set(whys(ben))]).toEqual([4, 996, new Set(["later"])]);
   });
 
   it("converts one at a time, and shares the work for one photo", async () => {

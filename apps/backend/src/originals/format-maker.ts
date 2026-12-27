@@ -115,9 +115,10 @@ export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
 
   async function answerTo(sender: string, message: FormatAsk): Promise<FormatMade | FormatNo> {
     const { ask } = message;
-    if (!(await deps.mayAsk(sender, message))) return { kind: "formatNo", ask, why: "no" };
+    // Before anything that waits: `mayAsk` can take a minute, and every ask that waits takes memory.
     if (!limits.open(sender)) return { kind: "formatNo", ask, why: "later" };
     try {
+      if (!(await deps.mayAsk(sender, message))) return { kind: "formatNo", ask, why: "no" };
       const photo = await deps.photoFor(message);
       const made = photo === undefined ? "no" : await makeFor(sender, photo);
       if (typeof made === "string") return { kind: "formatNo", ask, why: made };
