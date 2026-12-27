@@ -119,6 +119,7 @@ async function named(ada: Started, mac: Started): Promise<void> {
   const timesHeard = () => ada.events.filter(({ event }) => event === "helper.askers").length;
   const before = timesHeard();
   await until(() => connectionsWith(ada, identityOf(mac)).length > 0, "Ada and Mac to meet");
+  await ada.store.setHelper({ identity: identityOf(mac) });
   await nameHelper(ada, { helper: identityOf(mac) });
   await until(() => timesHeard() > before, "the helper's answer");
   await settled();

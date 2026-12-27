@@ -10,6 +10,7 @@ import type { P2pLog } from "../p2p-log";
 import { errText, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import { createAskPace } from "./ask-pace";
+import type { AskOfSomebody } from "./helper";
 import {
   type AlbumHere,
   type AlbumOfAdmin,
@@ -47,9 +48,16 @@ export interface Arrival {
   sender: string;
 }
 
+export interface AskersArrival extends Arrival {
+  /** The `help` of this phone they answer; unset when they came by themselves. */
+  helpId?: number;
+}
+
 interface HandOverOptions {
   conn: number;
   owner: string;
+  /** The `help` this answers. */
+  helpId?: number;
 }
 
 interface GiveAskOptions {
@@ -131,7 +139,14 @@ export interface HelperPorts {
   hearNotes(letter: LetterText, options: LetterNotesOptions): Promise<boolean>;
   /** Helper: the counter of the Admin's newest note on this person when it says they are out of the album. */
   outCounterOf(options: PersonInAlbum): number | undefined;
-  /** This phone is Admin of the album with this code, and `helper` is in it. */
+  /** This phone named this device its helper. */
+  isMyHelper(identity: string): boolean;
+  /**
+   * Admin: `askers` came from a device that is, was or never was its helper. Returns the asks
+   * that stay, though the list lacks them.
+   */
+  heardAskers(askers: readonly Asker[], arrival: AskersArrival): readonly AskOfSomebody[];
+  /** This phone is Admin of the album with this code, and `helper` is its helper there. */
   mayRelay(options: RelayOptions): boolean;
   /** The asks a helper brought changed. */
   relayedChanged(): void;
@@ -170,8 +185,10 @@ export interface HelperMessages {
   wantCards(options?: { identity: string }): void;
   /** Tells each helper that has this ask that it is over. */
   takeBack(code: string): Promise<void>;
-  /** The asks helpers brought this Admin. */
+  /** The asks its helper brought this Admin. */
   relayed(): readonly RelayedAsk[];
+  /** Admin: another device is the helper now, or none: what the one before brought is over. */
+  helperChanged(): void;
   /** `outbox` is on the drive of `identity` at `version`: a relayed ask it lacks is over, unless the ask is newer. */
   sawOutbox(outbox: string, options: SawOutboxOptions): void;
   /** This device is on the topic of `code` as a helper. */
@@ -259,8 +276,9 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
 
   /** Helper: tells the Admin on `conn` whose asks it keeps, then hands over `asks`. */
   function handOver(asks: readonly Signed[], options: HandOverOptions): void {
-    const { conn, owner } = options;
-    ports.send(conn, { kind: "askers", askers: askersFor(kept.load(), { owner }) });
+    const { conn, owner, helpId } = options;
+    const askers = askersFor(kept.load(), { owner });
+    ports.send(conn, { kind: "askers", askers, ...(helpId === undefined ? {} : { helpId }) });
     for (const ask of asks) ports.send(conn, { kind: "ask", ...ask });
     log("helper.handedOver", { conn, owner: short(owner), asks: asks.length });
   }
@@ -398,15 +416,19 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
 
   function onHelp(message: HelpMessage, arrival: Arrival): void {
     const { conn, sender } = arrival;
-    const { card, albums } = message;
+    const { card, albums, over, id: helpId } = message;
     if (ports.hasAlbumOf(sender)) {
       const helper = ports.ownIdentity();
-      keep(takeHelp(kept.load(), { owner: sender, helper, card, albums, verify }));
+      keep(takeHelp(kept.load(), { owner: sender, helper, card, albums, over, verify }));
     }
     endOld();
     const state = kept.load();
-    if (state.admins[sender] === undefined) return log("helper.notHelping", { conn });
-    handOver(asksFor(state, { owner: sender }), { conn, owner: sender });
+    if (state.admins[sender] === undefined) {
+      log("helper.notHelping", { conn });
+      // An Admin who ended the help says so until they hear that it is known.
+      if (albums.length > 0) return;
+    }
+    handOver(asksFor(state, { owner: sender }), { conn, owner: sender, helpId });
   }
 
   function onCardWanted(topic: string, arrival: Arrival): void {
@@ -490,10 +512,11 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
     }
   }
 
-  function onAskers(askers: readonly Asker[], arrival: Arrival): void {
+  function onAskers(askers: readonly Asker[], arrival: AskersArrival): void {
     const { conn, sender } = arrival;
     log("helper.askers", { conn, from: short(sender), askers: askers.length });
-    const next = keepListed(relayed, { helper: sender, askers });
+    const unsure = ports.heardAskers(askers, arrival);
+    const next = keepListed(relayed, { helper: sender, askers: [...askers, ...unsure] });
     if (next.length !== relayed.length) setRelayed(next);
   }
 
@@ -547,7 +570,10 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
       if (!isStarted) return;
       if (message.kind === "help") return onHelp(message, arrival);
       if (message.kind === "cardWanted") return onCardWanted(message.topic, arrival);
-      if (message.kind === "askers") return onAskers(message.askers, arrival);
+      if (message.kind === "askers") {
+        const { askers, helpId } = message;
+        return onAskers(askers, { ...arrival, helpId });
+      }
       const { text, publicKey, signature } = message;
       const signed = { text, publicKey, signature };
       if (message.kind === "letter") return onLetter(signed, arrival);
@@ -572,6 +598,10 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
       await Promise.all(taken.map(({ conn, ask }) => giveUp(ask, { conn })));
     },
     relayed: () => relayed,
+    helperChanged() {
+      const next = relayed.filter(({ helper }) => ports.isMyHelper(helper));
+      if (next.length !== relayed.length) setRelayed(next);
+    },
     sawOutbox(outbox, options) {
       relayed = endMissing(relayed, { ...options, outbox });
     },

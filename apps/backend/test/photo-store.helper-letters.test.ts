@@ -391,6 +391,48 @@ it("keeps to a No that arrives while the yes before it is taken in", async () =>
   expect(await askStates(zoeAgain)).toEqual(["declined"]);
 }, 60_000);
 
+it("tells nobody that it is in before that is saved, also when the disk fills while it tells the rest", async () => {
+  const scene = await removedAgain();
+  const { hub, ada, mac, zoe, zoeId, folderId, shareKey, link } = scene;
+  await shareHome({ zoe, mac });
+  const { yes } = await acceptThrough({ ada, mac, zoe, folderId, link });
+  const letter = await signedOn(ada, yes);
+  const note = await newerNote(ada, { text: yes.helperNote, shareKey });
+  // Home comes first, so the notes of the album that lets her in wait for those of Home.
+  const { fs, path, storageDir } = zoe.deps;
+  const before = JSON.parse(savedFile(zoe, "justus.json")) as { folders: { name: string }[] };
+  const folders = before.folders.toSorted((one, other) => one.name.localeCompare(other.name));
+  expect(folders.map((each) => each.name)).toEqual(["Home", "Trip"]);
+  fs.writeFileSync(path.join(storageDir, "justus.json"), JSON.stringify({ ...before, folders }));
+  const zoeAgain = await sentBy(scene, []);
+  slowNotes(zoeAgain, { hub, identity: identityOf(mac) });
+  const [conn = 0] = connectionsWith(mac, zoeId);
+  mac.network.sendAnswer(conn, { kind: "membershipNote", note });
+  await settled();
+  const { fs: zoesFiles } = zoeAgain.deps;
+  const write = zoesFiles.writeFileSync.bind(zoesFiles);
+  zoesFiles.writeFileSync = () => {
+    throw new Error("ENOSPC");
+  };
+  const { length } = zoeAgain.sent;
+  mac.network.sendAnswer(conn, { kind: "letter", ...letter });
+  const album = zoeAgain.drives.discoveryKeyOf(shareKey);
+  function isToldIn(): boolean {
+    return zoeAgain.sent.slice(length).some((message) => {
+      if (!("kind" in message) || message.kind !== "membershipNote") return false;
+      const [, said] = parseNote(message.note);
+      return said?.album === album && said.identity === zoeId && said.state === "in";
+    });
+  }
+  // Longer than the notes of Home take.
+  await new Promise((resolve) => setTimeout(resolve, 5_000));
+  expect(await askStates(zoeAgain)).toEqual([]);
+  expect(isToldIn()).toBe(false);
+  zoesFiles.writeFileSync = write;
+  await zoeAgain.store.setName("Zoe B");
+  await until(isToldIn, "her note once it is saved");
+}, 60_000);
+
 it("keeps an ask and its yes when the asker shows a note from before the Remove", async () => {
   const scene = await removedAgain();
   const { ada, mac, zoe, folderId, link, oldNote } = scene;

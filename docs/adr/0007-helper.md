@@ -13,7 +13,9 @@ and it is often in the album already.
 
 1. **The Admin picks one helper.** It is a Collaborator, and one switch on that person holds
    for every album this phone is Admin of and the helper is a Collaborator in, older ones too. A
-   phone follows `help` only from the proven Admin of an album it is in.
+   phone follows `help` only from the proven Admin of an album it is in, and the Admin takes asks, and
+   word of whose asks are kept, only from the helper they picked. The choice ends with the last album
+   the two share. An earlier helper is told that it is over at the next meeting.
 2. **An ask goes in as a text the asker signs.** It is what the asker files in their own outbox
    today: the code, the time, their name, and their album drive sealed to the Admin, so the helper
    cannot open it. It also has the asker's X-Wing key, so the Admin can seal the album key to them
@@ -32,14 +34,16 @@ and it is often in the album already.
    The helper takes in the asker's "in" note from the same letter, so it gives them the album. It
    says it has a yes, and hands it on, only once the letter has its own note and the album's lists and
    the whole keyring as they are now are on it: before that the asker would wait for the Admin's phone
-   all the same. With that word it names the versions of the lists and the keyring it has. The Admin
-   counts the answer as arrived only when they are at or past its own last write to both, as an entry
-   added since would not open. A yes ends with a Remove, unless its note is newer than the Remove.
+   all the same. With that word it names the versions of the lists and the keyring it has. The Admin's
+   phone counts the answer as on its way until the helper names the signature of the newest letter, and
+   versions at or past this phone's last write to both: an entry added since would not open. A yes ends
+   with a Remove, unless its note is newer than the Remove.
 5. **Six messages carry it** on `justus/answer/v1`: `help` (Admin to helper: the card and the whole
    set of albums and codes), `cardWanted` (asker to every phone it is connected to but the Admin's), `card` (helper to
    asker), `ask` (asker to helper to Admin), `askers` (helper to Admin) and `letter` (Admin to
-   helper to asker). No new file on a drive, so the peer protocol stays 7. Versions without them
-   drop them.
+   helper to asker). A helper ignores `help` until it has the album, so the Admin's phone sends it again,
+   less often each time, until an `askers` names that `help`. No new file on a drive, so the peer
+   protocol stays 7. Versions without them drop them.
 
 Each signed text is at most 8 KB. The signed bytes are `justus-card/v1:`, `justus-ask/v1:` or
 `justus-letter/v1:` and then the text, so none of them passes as another.
@@ -65,6 +69,13 @@ Each signed text is at most 8 KB. The signed bytes are `justus-card/v1:`, `justu
   30 days for its answer, and an answer at most 30 days for its asker. An asker replaces one ask a minute.
   An ask also ends when its asker shows the helper their own "in" note: they are in the album, and their
   word that the ask is over can be lost. So the guests of one link do not fill it.
+  The Admin's phone frees places too: `help` names the asks it cannot open, and those of people who are in
+  the album already. Who asked through a link that is off gets that as a letter, like a No. The
+  Admin's phone does not count that one as on its way: the Admin answered nobody.
+- An answer the helper drops after 30 days also leaves the count on the Admin's phone, although the asker
+  never got it. They hear it from the Admin's phone when the two meet.
+- An album that moves to new drives gets a new link, and its people follow it through the Admin's phone. So
+  what a helper kept for the old one ends, also an answer, and the Admin's phone counts it no longer.
 - The helper cannot tell whose code it is that an Admin names. It shows the card of every Admin that
   names it, and the asker takes the one of the Admin in its link.
 - An asker sends `cardWanted` to every phone it is connected to, since a connection does not tell which

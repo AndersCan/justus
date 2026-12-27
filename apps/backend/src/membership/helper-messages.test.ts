@@ -64,7 +64,7 @@ function phoneOf(options: PhoneOptions) {
   const saves: Helping[] = [];
   const albums: AlbumOfPhone[] = [];
   const reads: string[] = [];
-  const phone: { here?: AlbumHere } = {};
+  const phone: { here?: AlbumHere; unsure?: { code: string; identity: string }[] } = {};
   const notesHeard: string[] = [];
   /** What reading the album, and hearing the notes of a letter, wait for. */
   const wait = { album: Promise.resolve(), notes: Promise.resolve() };
@@ -105,6 +105,8 @@ function phoneOf(options: PhoneOptions) {
       return true;
     },
     outCounterOf: () => undefined,
+    isMyHelper: () => true,
+    heardAskers: () => phone.unsure ?? [],
     mayRelay: () => true,
     relayedChanged() {},
     now: () => Date.now(),
@@ -288,6 +290,18 @@ it("shows the card beside an older answer, so somebody can ask again after a No"
   const before = mac.kindsTo(ZOE).length;
   await mac.hear(ZOE, { kind: "cardWanted", topic: TRIP.code });
   expect(mac.kindsTo(ZOE).slice(before)).toEqual(["letter", "card"]);
+});
+
+it("keeps an ask that a list lacks while the helper may not have had it", async () => {
+  const ann = phoneOf({ own: ANN, peers: [MAC] });
+  await ann.hear(MAC, { kind: "ask", ...signed(askText()) });
+  const asks = () => ann.messages.relayed().map(({ ask }) => ask.from);
+  ann.phone.unsure = [{ code: TRIP.code, identity: ZOE }];
+  await ann.hear(MAC, { kind: "askers", askers: [] });
+  expect(asks()).toEqual([ZOE]);
+  ann.phone.unsure = [];
+  await ann.hear(MAC, { kind: "askers", askers: [] });
+  expect(asks()).toEqual([]);
 });
 
 interface YesesOptions {

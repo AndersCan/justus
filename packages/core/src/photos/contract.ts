@@ -248,6 +248,15 @@ export const folderSummarySchema = s.object({
       paused: s.optional(s.oneOf("mobileData", "noSpace")),
     }),
   ),
+  helper: s.optional(
+    s.object({
+      identity: s.string,
+      key: s.optional(s.string),
+      name: s.optional(s.string),
+      state: s.oneOf("waiting", "ready"),
+      answersOnTheWay: s.number,
+    }),
+  ),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 
@@ -450,6 +459,7 @@ export const photoResultSchemas = {
   "photos.cancelAsk": s.object({ ok: s.boolean }),
   "photos.linkTurnedOff": s.object({ turnedOff: s.boolean }),
   "photos.turnOffInvite": s.object({ invite: s.object({ code: s.string, owner: s.string }) }),
+  "photos.setHelper": s.object({ ok: s.boolean }),
   "photos.saveInviteLink": s.object({ ok: s.boolean }),
   "photos.endInviteLink": s.object({ ok: s.boolean }),
 } as const;

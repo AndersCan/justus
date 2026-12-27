@@ -88,6 +88,16 @@ describe("parseFriendMessage cardWanted", () => {
   });
 });
 
+it("reads which help the askers answer, and refuses what is no count", () => {
+  const help = { kind: "help", card: SIGNED, albums: [], id: 3 };
+  const askers = { kind: "askers", askers: [], helpId: 3 };
+  for (const message of [help, askers]) expect(parseFriendMessage(message)).toEqual(message);
+  for (const wrong of ["3", -1, 0.5, null]) {
+    expect(parseFriendMessage({ ...help, id: wrong })).toBeUndefined();
+    expect(parseFriendMessage({ ...askers, helpId: wrong })).toBeUndefined();
+  }
+});
+
 describe("parseFriendMessage askers", () => {
   it("reads askers with and without a kept letter", () => {
     const message = { kind: "askers", askers: [ASKER, { ...ASKER, kept: SIGNATURE }, HELD] };
