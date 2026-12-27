@@ -4,6 +4,7 @@ import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { keyed } from "lit-html/directives/keyed.js";
 import { ref } from "lit-html/directives/ref.js";
+import { iconButton } from "#design/components/icon-button.ts";
 import { copy, t } from "../copy/copy";
 import type { VideoPlayerContext } from "../machines/video/player-machine";
 import { formatFullDate } from "../utils/time";
@@ -186,15 +187,17 @@ function soundButton(face: PlayerFace) {
   if (!face.context.isSoundOff || !hasControls(face.state)) {
     return nothing;
   }
-  return html`<div class="absolute right-2 top-2 rounded-full bg-elevated">
-    <button
-      class="ui-icon-btn"
-      aria-label=${copy("lightbox.unmute")}
-      @click=${face.options.open.turnSoundOn}
-    >
-      ${soundOffIcon}
-    </button>
-  </div>`;
+  const button = iconButton({
+    label: copy("lightbox.unmute"),
+    icon: soundOffIcon,
+    onClick: face.options.open.turnSoundOn,
+    // The look of Close.
+    variant: "soft",
+    tone: "neutral",
+    size: "md",
+    radius: "full",
+  });
+  return html`<div class="absolute right-2 top-2">${button}</div>`;
 }
 
 function overPicture(photo: VideoPhoto, face: PlayerFace): TemplateResult {
