@@ -13382,6 +13382,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const { folderId, batch } = share;
       const album = runtimeFor(folderId);
       if (!album || album.locked) return err(PhotoError.NOT_FOUND, `No photo ${id} to share`);
+      // Nothing is copied out of an Originals album: its photos still say where they were taken.
+      if (album.record.kind && album.record.kind !== "copies") {
+        return err(PhotoError.UNSUPPORTED_FORMAT, "An Originals album keeps its photos to itself");
+      }
       const out = await copyOwnPhotoOut({
         // Only this phone's own drive: another person's photo is not this person's to send on.
         from: album.selfDrive,
