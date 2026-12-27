@@ -1,0 +1,334 @@
+import type { ClearProgress, HolderMark, OriginalFacts } from "@justus/core";
+import { VirtualClock } from "@mantaq/core";
+import { expect, test, vi } from "vite-plus/test";
+import { createFakeFiles } from "../../test/fakes/fake-files.ts";
+import type { Drive } from "../ports/drive-store.ts";
+import type { Files } from "../ports/files.ts";
+import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
+import { createClearedList } from "./cleared-list.ts";
+import type { HoldAnswer, HoldAsk } from "./hold-messages.ts";
+import { createHolding, type Holding, type HoldingAlbum } from "./holding.ts";
+import type { OriginalRef } from "./open-original.ts";
+
+const ALBUM = "a".repeat(64);
+const TRIP = "trip";
+const FACTS: OriginalFacts = { v: 1, format: "jpeg", bytes: 1000, hdr: "no" };
+
+interface Copy {
+  id: string;
+  /** Whose drive the photo is on. */
+  adder: string;
+  bytes: "whole" | "part" | "none";
+}
+
+/** What a phone still has after the app was closed. */
+interface Disk {
+  files: Files;
+  copies: Map<string, Copy>;
+  notes: Set<string>;
+}
+
+interface Phone {
+  name: string;
+  disk: Disk;
+  holding: Holding;
+  clock: VirtualClock;
+  isOn: boolean;
+  progress: ClearProgress[];
+  /** Photos that are not what their record says. */
+  damaged: Set<string>;
+  onEarlierDrive: Set<string>;
+  marks: Map<string, HolderMark>;
+  /** How often the store was asked to give its space back. */
+  cleanups: number;
+  isReadFailing: boolean;
+}
+
+/** Phones of one album in memory. Everything said between them arrives a moment later. */
+function createTrip() {
+  const phones: Phone[] = [];
+  const outside = new Set<string>();
+
+  function driveOf(phone: Phone, adder: string): Drive {
+    const { copies } = phone.disk;
+    function copyAt(path: string): Copy | undefined {
+      return copies.get(`${adder}${path}`);
+    }
+    const drive = {
+      key: `${adder}s-drive`,
+      has: (path: string) =>
+        phone.isReadFailing
+          ? Promise.reject(new Error("slow disk"))
+          : Promise.resolve(copyAt(path)?.bytes === "whole"),
+      bytesHere: (path: string) => Promise.resolve(copyAt(path)?.bytes === "none" ? 0 : 1000),
+      sentWithin: () => Promise.resolve(false),
+      clearWhenIdle(path: string) {
+        const copy = copyAt(path);
+        if (copy) copy.bytes = "none";
+        return Promise.resolve("cleared" as const);
+      },
+    };
+    return drive as unknown as Drive;
+  }
+
+  function connOf(phone: Phone): number {
+    return phones.indexOf(phone);
+  }
+
+  function start(name: string, disk: Disk): Phone {
+    const drives = new Map<string, Drive>();
+    function listOf(): OriginalRef[] {
+      return [...disk.copies.values()].map(({ id, adder }) => {
+        const drive = drives.get(adder) ?? driveOf(phone, adder);
+        drives.set(adder, drive);
+        return { folderId: TRIP, id, drive, path: `/photos/${id}.jpg`, facts: FACTS };
+      });
+    }
+    const album: HoldingAlbum = {
+      folderId: TRIP,
+      album: ALBUM,
+      selfKey: `${name}s-drive`,
+      notes: () => disk.notes,
+      writeNote(id, { isCleared }) {
+        if (!isCleared()) disk.notes.add(id);
+        return Promise.resolve();
+      },
+      withdrawNote(id) {
+        disk.notes.delete(id);
+        return Promise.resolve();
+      },
+      stopServing: () => {},
+      isOnEarlierDrive: ({ id }) => phone.onEarlierDrive.has(id),
+      phones: () =>
+        phones.flatMap((other) =>
+          other !== phone && other.isOn && !outside.has(other.name)
+            ? [{ conn: connOf(other), identity: other.name }]
+            : [],
+        ),
+      provePhones: () => Promise.resolve(),
+      marks: () => Promise.resolve(phone.marks),
+    };
+    const clock = VirtualClock();
+    let asks = 0;
+    const phone: Phone = {
+      name,
+      disk,
+      clock,
+      isOn: true,
+      progress: [],
+      damaged: new Set(),
+      onEarlierDrive: new Set(),
+      marks: new Map(),
+      cleanups: 0,
+      isReadFailing: false,
+      holding: createHolding({
+        cleared: createClearedList({ fs: disk.files, file: "/data/cleared.json" }),
+        album: (folderId) => (folderId === TRIP ? album : undefined),
+        albums: () => [album],
+        listedIn: () => Promise.resolve(listOf()),
+        isGood: ({ id }) => Promise.resolve(!phone.damaged.has(id)),
+        newAskId: () => `${name}-${++asks}`,
+        send(conn, message: HoldAsk | HoldAnswer) {
+          const from = { conn: connOf(phone), identity: name };
+          setTimeout(() => void phones[conn]?.holding.received(message, from), 0);
+        },
+        giveSpaceBack() {
+          phone.cleanups++;
+          return new Promise(() => {});
+        },
+        onProgress: (now) => void phone.progress.push(now),
+        onChanged: () => {},
+        log: () => {},
+        clock,
+      }),
+    };
+    phone.holding.listed({ folderId: TRIP, photos: listOf() });
+    return phone;
+  }
+
+  return {
+    /** Everybody not in the album any more. */
+    outside,
+    join(name: string, copies: readonly Copy[] = []): Phone {
+      const files = createFakeFiles();
+      files.mkdirSync("/data", { recursive: true });
+      const phone = start(name, {
+        files,
+        copies: new Map(copies.map((copy) => [`${copy.adder}/photos/${copy.id}.jpg`, copy])),
+        notes: new Set(copies.flatMap(({ id, bytes }) => (bytes === "whole" ? [id] : []))),
+      });
+      phones.push(phone);
+      return phone;
+    },
+    restart(phone: Phone): Phone {
+      const again = start(phone.name, phone.disk);
+      phones[phones.indexOf(phone)] = again;
+      return again;
+    },
+  };
+}
+
+function whole(id: string, adder = "ada"): Copy {
+  return { id, adder, bytes: "whole" };
+}
+
+function bytesOn(phone: Phone, id: string): Copy["bytes"] | undefined {
+  return [...phone.disk.copies.values()].find((copy) => copy.id === id)?.bytes;
+}
+
+function refOn(id: string, adder = "ada") {
+  return { folderId: TRIP, driveKey: `${adder}s-drive`, id };
+}
+
+function moment(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+function clearOn(phone: Phone, ids?: string[]) {
+  return phone.holding.clear({ folderId: TRIP, ...(ids ? { ids } : {}) });
+}
+
+/** For a clear that takes photos off: `giveSpaceBack`, its last step, never ends here. */
+async function clearedOn(phone: Phone, ids?: string[]): Promise<void> {
+  void clearOn(phone, ids);
+  await vi.waitFor(() => expect(phone.cleanups).toBe(1));
+}
+
+test("the adder's photo goes once another phone says it has it, and can be fetched again when opened", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach"), whole("cabin")]);
+  trip.join("ben", [whole("beach"), { id: "cabin", adder: "ada", bytes: "none" }]);
+
+  await clearedOn(ada);
+
+  expect([bytesOn(ada, "beach"), bytesOn(ada, "cabin")]).toEqual(["none", "whole"]);
+  expect([...ada.disk.notes]).toEqual(["cabin"]);
+  expect(ada.progress).toEqual([
+    { folderId: TRIP, done: 0, total: 2 },
+    { folderId: TRIP, done: 2, total: 2 },
+  ]);
+  expect(ada.holding.isCleared(refOn("beach"))).toBe(true);
+  expect(ada.holding.isNoteRefused({ folderId: TRIP, id: "beach" })).toBe(true);
+  expect(ada.holding.takeOffList(refOn("beach"))).toBe(true);
+  expect(ada.holding.isCleared(refOn("beach"))).toBe(false);
+});
+
+test("everything stays when nobody else is there, or when nobody answers in time", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const kept = { cleared: 0, freedBytes: 0, kept: [{ why: "nobodyConfirmed", count: 1 }] };
+  expect(await clearOn(ada)).toEqual(kept);
+
+  const ben = trip.join("ben", [whole("beach")]);
+  ben.holding.received = () => Promise.resolve();
+  const clearing = clearOn(ada);
+  await vi.waitFor(() => expect(ada.clock.hasPending()).toBe(true));
+  expect(ada.holding.clearing()).toEqual({ folderId: TRIP, done: 0, total: 1 });
+  ada.clock.advance(HOLD_ANSWER_MS);
+
+  expect(await clearing).toEqual(kept);
+  expect(bytesOn(ada, "beach")).toBe("whole");
+  expect([...ada.disk.notes]).toEqual(["beach"]);
+  expect(ada.holding.isCleared(refOn("beach"))).toBe(false);
+  expect(ada.holding.clearing()).toBeUndefined();
+});
+
+test("two phones that clear the same photo at once do not both lose it", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+
+  await Promise.all([clearOn(ada), clearOn(ben)]);
+
+  expect([bytesOn(ada, "beach"), bytesOn(ben, "beach")]).toEqual(["whole", "whole"]);
+});
+
+test("somebody who is out of the album gets no answer, and theirs does not count", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+  trip.outside.add("ben");
+  const heard: unknown[] = [];
+  const { received } = ben.holding;
+  ben.holding.received = (message, from) => {
+    heard.push(message);
+    return received(message, from);
+  };
+
+  await clearOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("whole");
+  expect(heard).toEqual([]);
+
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", ids: ["beach"] };
+  await ada.holding.received(ask, { conn: 1, identity: "ben" });
+  await moment();
+  expect(heard).toEqual([]);
+});
+
+test("a copy on a drive that was replaced, or one of two photos with one id, is not confirmed and not cleared", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach"), whole("cabin")]);
+  const ben = trip.join("ben", [whole("beach"), whole("cabin"), whole("cabin", "cy")]);
+  ben.onEarlierDrive.add("beach");
+  await clearOn(ada);
+  expect([bytesOn(ada, "beach"), bytesOn(ada, "cabin")]).toEqual(["whole", "whole"]);
+
+  ben.onEarlierDrive.clear();
+  ada.onEarlierDrive.add("beach");
+  await clearOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("whole");
+});
+
+test("without named photos, those only this phone has are left alone; a named one is asked for", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  trip.join("ben", [whole("beach")]);
+  ada.marks.set("beach", "onlyHere");
+
+  expect(await clearOn(ada)).toEqual({ cleared: 0, freedBytes: 0, kept: [] });
+  await clearedOn(ada, ["beach"]);
+  expect(bytesOn(ada, "beach")).toBe("none");
+});
+
+test("the notes follow the bytes at the start, and a photo that is not what it says gets none", async () => {
+  const trip = createTrip();
+  const before = trip.join("ada", [whole("beach"), whole("cabin", "ben"), whole("dune", "ben")]);
+  before.disk.notes.clear();
+  before.disk.notes.add("fjord");
+  before.disk.copies.set("ada/photos/fjord.jpg", { id: "fjord", adder: "ada", bytes: "part" });
+  const ada = trip.restart(before);
+  ada.damaged.add("dune");
+  ada.isReadFailing = true;
+  await ada.holding.checkNotes(TRIP);
+  expect([...ada.disk.notes]).toEqual(["fjord"]);
+
+  ada.isReadFailing = false;
+  await ada.holding.checkNotes(TRIP);
+  expect([...ada.disk.notes]).toEqual(["beach", "cabin"]);
+});
+
+test("after a restart a photo that is whole is kept, the rest of another goes, and nothing waits for the space", async () => {
+  const trip = createTrip();
+  const before = trip.join("ada", [whole("beach"), whole("cabin")]);
+  createClearedList({ fs: before.disk.files, file: "/data/cleared.json" }).add([
+    refOn("beach"),
+    refOn("cabin"),
+  ]);
+  before.disk.notes.clear();
+  before.disk.copies.set("ada/photos/cabin.jpg", { id: "cabin", adder: "ada", bytes: "part" });
+
+  const ada = trip.restart(before);
+  ada.holding.start();
+  await ada.holding.checkNotes(TRIP);
+
+  expect([bytesOn(ada, "beach"), bytesOn(ada, "cabin")]).toEqual(["whole", "none"]);
+  expect([...ada.disk.notes]).toEqual(["beach"]);
+  expect(ada.holding.isCleared(refOn("beach"))).toBe(false);
+  expect(ada.holding.isCleared(refOn("cabin"))).toBe(true);
+  expect(ada.cleanups).toBe(1);
+
+  const again = trip.restart(ada);
+  again.holding.start();
+  await again.holding.checkNotes(TRIP);
+  expect(again.cleanups).toBe(1);
+});

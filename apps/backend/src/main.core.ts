@@ -1,7 +1,9 @@
 import { createLoopbackPush, createWorkletRuntime } from "@ekrooh/bare/runtime";
 import {
+  checkClearProgress,
   checkDownloadSpeed,
   checkPhotoChanged,
+  type ClearProgress,
   type DownloadSpeed,
   photoSpecs,
   SHARED_IN_DIR,
@@ -10,6 +12,7 @@ import {
 import fs from "bare-fs";
 import path from "bare-path";
 import crypto from "bare-crypto";
+import { freeBytesIn } from "./albums/move-space";
 import { resolveJustusConfig } from "./config";
 import { createPhotoStore, type PhotoStore } from "./photo-store";
 import { createDownloadSpeed } from "./photos/download-speed";
@@ -124,7 +127,26 @@ function pushSpeed(speed: DownloadSpeed) {
   );
 }
 
-const drives = createHyperDriveStore(path.join(storageDir, "corestore"));
+function pushClearing(progress: ClearProgress) {
+  // Dev only, as for `pushChange`.
+  if (config.dev) {
+    const violation = checkClearProgress(progress);
+    if (violation) console.error(violation);
+  }
+  push(
+    {
+      type: "DISPATCH",
+      pluginId: photoSpecs.clearing.pluginId,
+      event: photoSpecs.clearing.name,
+      args: progress,
+    },
+    null,
+  );
+}
+
+const drives = createHyperDriveStore(path.join(storageDir, "corestore"), undefined, {
+  freeBytes: () => freeBytesIn(fs, storageDir),
+});
 
 const network = createHyperPeerNetwork({
   bootstrap: config.bootstrap,
@@ -195,6 +217,7 @@ const store: PhotoStore = createPhotoStore({
   server: runtime.server,
   deviceName: `Device-${Math.floor(Math.random() * 100000)}`,
   onChanged: pushChange,
+  onClearing: pushClearing,
   seedOnEmpty: config.dev && config.seedSamples !== false,
   fs,
   path,

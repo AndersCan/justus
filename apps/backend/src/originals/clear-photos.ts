@@ -35,7 +35,8 @@ export interface CopiesPort {
 }
 
 export interface ClearPhotosDeps extends CopiesPort {
-  clock: Clock;
+  /** Real time unless given. */
+  clock?: Clock | undefined;
   /** The discovery key of the album's key, as the ask names it. */
   album: string;
   /** Never the same twice, also after a restart: an answer to an old ask must not count. */
@@ -152,7 +153,9 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
     }
     /** Not to be listed as held again: the photos that are gone, and those of which that is not known. */
     const notHeld: string[] = [];
-    for (const ref of idle.filter(hasYes)) {
+    for (const ref of idle) {
+      // Looked at right before each one: the phone that said yes may be gone by now, or out of the album.
+      if (!hasYes(ref)) continue;
       const copy = await deleteCopy(ref, deps);
       if (copy.kind !== "inUse") notHeld.push(ref.id);
       if (copy.kind === "gone") {

@@ -305,5 +305,7 @@ export type DriveStore = {
    * `del`, `clear` and `clearWhenIdle` of every drive throw it too.
    */
   giveSpaceBack(): Promise<"given" | "owed">;
+  /** Whether a clean-up locked the store, as `StoreLockedError` says. */
+  isLocked(): boolean;
   close(): Promise<void>;
 };

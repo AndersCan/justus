@@ -2776,7 +2776,8 @@
           "done": 1,
           "total": 2
         },
-        "isSpaceOwed": true
+        "isSpaceOwed": true,
+        "needsRestart": true
       }
     ],
     "photos.clearSpace": [

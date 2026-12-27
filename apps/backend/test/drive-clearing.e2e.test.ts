@@ -215,7 +215,9 @@ describe("giveSpaceBack on a real store", () => {
     await own.put("/a", randomBytes(1_000));
     vi.spyOn(RocksDB.prototype, "compactRange").mockRejectedValue(new Error("disk full"));
     vi.spyOn(RocksDB.prototype, "delete").mockRejectedValue(new Error("Batch was not applied"));
+    expect(store.isLocked()).toBe(false);
     await expect(store.giveSpaceBack()).rejects.toThrow(StoreLockedError);
+    expect(store.isLocked()).toBe(true);
     await expect(own.put("/b", randomBytes(1_000))).rejects.toThrow(StoreLockedError);
     await expect(own.clearWhenIdle("/a", WAIT)).rejects.toThrow(StoreLockedError);
     expect(await own.has("/a")).toBe(true);

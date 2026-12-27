@@ -83,6 +83,13 @@ test("space that is not back yet is told", async () => {
   expect(host.textContent).toContain("comes back the next time");
 });
 
+test("a store that is locked says to open Justus again, and nothing can be cleared", async () => {
+  const host = await shown({ ...report, isSpaceOwed: true, needsRestart: true });
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("open it again");
+  expect(host.textContent).not.toContain("comes back the next time");
+  expect(host.querySelector("button")?.disabled).toBe(true);
+});
+
 test("the result says what stayed and why", () => {
   const text = clearedText({
     cleared: 2,

@@ -122,7 +122,7 @@ import {
   readFormerKeyNotes,
   withFormerKeyNote,
 } from "./albums/former-key-notes";
-import { mayBeInAlbum, peopleServed, decideServing } from "./albums/serve-rule";
+import { decideServing, mayBeInAlbum, peopleServed } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   holdersOf,
@@ -221,11 +221,13 @@ import {
 import type {
   AddedOriginal,
   AddOriginalArgs,
+  ClearProgress,
   OriginalFacts,
   OriginalState,
   PhotoHolders,
   ClearRequest,
   ClearResult,
+  HolderMark,
   ShownFormat,
   StorageReport,
 } from "@justus/core";
@@ -298,8 +300,19 @@ import { parseFormatMessage } from "./originals/format-messages";
 import { createFormats } from "./originals/formats";
 import { createRealClock } from "./originals/real-clock";
 import { GRID_PICTURE_BYTES, isGridPicture } from "./originals/grid-picture";
+import { ownNotes, withdrawOwnNote, writeOwnNote } from "./originals/album-notes";
+import { parseHoldMessage } from "./originals/hold-messages";
+import { createHolding, type HoldingAlbum } from "./originals/holding";
+import { markOf } from "./originals/marks";
 import type { OriginalRef } from "./originals/open-original";
-import { type AlbumOriginal, type ConnectedHolder, createOriginals } from "./originals/originals";
+import {
+  type AlbumOriginal,
+  type ConnectedHolder,
+  createOriginals,
+  refOf,
+} from "./originals/originals";
+import { readStorage, type StoredAlbum } from "./originals/storage-report";
+import { filesHere, sizeOfFolder } from "./originals/stored-files";
 import { showPhotos } from "./originals/shown-originals";
 import { lockedDrive } from "./albums/locked-drive";
 import { unfinishedMoves } from "./albums/unfinished-moves";
@@ -792,6 +805,8 @@ export type PhotoStoreDeps = {
   deviceName: string;
   /** Push a backend → web `photos.changed` dispatch. */
   onChanged: (change: PhotoChanged) => void;
+  /** Push a backend → web `photos.clearing` dispatch. */
+  onClearing?: (progress: ClearProgress) => void;
   /** Dev only: a fresh install starts a "Sample photos" album, and every new
    * album gets sample photos. */
   seedOnEmpty: boolean;
@@ -5725,6 +5740,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const photos: Photo[] = [];
     const now = Date.now();
+    const holdersOfPhoto = holdersIn(rt, { people, now });
     const listed: { id: string; ext: string; driveKey: string }[] = [];
     const ownHeld = rt.held.get(selfKey);
     const heldIds =
@@ -5742,30 +5758,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         continue;
       }
       listed.push({ id: d.id, ext: d.ext, driveKey: d.driveKey });
-      const holders =
-        rt.ownHeldRead === selfKey
-          ? holdersFor({
-              photo: {
-                id: d.id,
-                driveKey: d.driveKey,
-                memberName: d.memberName,
-                ...(d.original ? { isOriginal: true as const } : {}),
-              },
-              selfKey,
-              held: rt.held,
-              album: removed
-                ? { kind: "removed" }
-                : {
-                    kind: "inAlbum",
-                    people,
-                    former: rt.former,
-                    pastAdmins: new Set(pastAdminKeys(rt.record)),
-                  },
-              presence: (k) => memberPresence(presence, k),
-              yourColor: people.find((p) => p.self)?.color,
-              now,
-            })
-          : undefined;
+      const holders = holdersOfPhoto({
+        id: d.id,
+        driveKey: d.driveKey,
+        memberName: d.memberName,
+        ...(d.original ? { isOriginal: true as const } : {}),
+      });
       const original = originalOf(rt, d, drive);
       if (original) originalRefs.set(`${d.driveKey}:${d.id}`, original);
       const originalState = original && (await originalStateOf(original, { rt, holders }));
@@ -5785,13 +5783,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(holders ? { holders } : {}),
         ...(original ? { original: original.facts } : {}),
         ...(originalState ? { originalState } : {}),
+        ...(original && holders?.here ? { mark: markOf(holders, { now }) } : {}),
       });
     }
     rt.originals = originalRefs;
+    if (rt.record.kind === "originals") {
+      holding.listed({ folderId: rt.record.id, photos: [...originalRefs.values()] });
+    }
     if (!removed) {
-      void checkHeldMarks(rt, { photos: listed, driveByKey }).catch((e) =>
+      const checked = listed.filter(({ driveKey, id }) => !originalRefs.has(`${driveKey}:${id}`));
+      void checkHeldMarks(rt, { photos: checked, driveByKey }).catch((e) =>
         log("error", { where: "checkHeldMarks", err: errText(e) }),
       );
+      void holding.checkNotes(rt.record.id);
     }
     if (!rt.heldBackfilled) {
       rt.heldBackfilled = true;
@@ -5843,6 +5847,32 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       isWanted: () => whyStopKeeping(rt) === undefined,
     });
     return photos;
+  }
+
+  /** Says who has a photo, as this phone knows it now: undefined until its own notes were read. */
+  function holdersIn(
+    rt: FolderRuntime,
+    { people, now }: { people: AlbumPerson[]; now: number },
+  ): (photo: Parameters<typeof holdersFor>[0]["photo"]) => PhotoHolders | undefined {
+    const selfKey = selfKeyOf(rt);
+    const former = { former: rt.former, pastAdmins: new Set(pastAdminKeys(rt.record)) };
+    const isRemoved = rt.record.notice?.kind === "removed";
+    const album = isRemoved
+      ? { kind: "removed" as const }
+      : { kind: "inAlbum" as const, people, ...former };
+    const yourColor = people.find((person) => person.self)?.color;
+    return (photo) =>
+      rt.ownHeldRead === selfKey
+        ? holdersFor({
+            photo,
+            selfKey,
+            held: rt.held,
+            album,
+            presence: (key) => memberPresence(presence, key),
+            yourColor,
+            now,
+          })
+        : undefined;
   }
 
   /** What the page said last about this phone's connection; undefined until it says. */
@@ -6062,9 +6092,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       lazyMedia.serve(route, {
         mime: p.mime,
         open(asked) {
+          const ref = refOf(original);
           const isWanted = () => !closed && lazyMedia.has(route) && asked.isWanted();
-          const openOriginal = () => originals.open(original, { isWanted });
-          return formats.open(original, { isWanted, openOriginal });
+          return formats.open(original, {
+            isWanted,
+            async openOriginal() {
+              if (!holding.takeOffList(ref)) throw new Error("the original is being cleared");
+              return originals.open(original, {
+                isWanted: () => isWanted() && !holding.isCleared(ref),
+              });
+            },
+          });
         },
       });
       rt.mounted.add(route);
@@ -6514,7 +6552,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return moveOwedRefusal(rt.record.id);
     }
     await readKind(rt);
-    const refusedKind = refuseUnknownKind(rt.record);
+    // Somebody who may not add is told that first, below.
+    const refusedKind = lacksAddRight(rt) ? undefined : refuseUnknownKind(rt.record);
     if (refusedKind) {
       deleteVideoFiles(request, { fs, checkImport });
       return refusedKind;
@@ -6799,20 +6838,149 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   ): Promise<OriginalState | undefined> {
     const { rt, holders } = options;
     if (formats.needsJpeg(original.facts)) return formats.stateOf(original);
+    if (holding.isCleared(refOf(original))) {
+      // While it is asked whether another phone has it, it is still here.
+      return (await original.drive.has(original.path)) ? undefined : "cleared";
+    }
     const isOwn = original.drive === rt.selfDrive;
     const isHere =
       holders === undefined || holders.here || (isOwn && (await original.drive.has(original.path)));
     return originals.stateOf(original, { isHere });
   }
 
-  /** An original that was refused is not fetched again, and of one this phone cannot show only the JPEG is. */
+  /** An original that was refused or cleared is not fetched again, and of one this phone cannot show only the JPEG is. */
   function isUnwantedOriginal(
     rt: FolderRuntime,
     file: Pick<FileToKeep, "id" | "driveKey">,
   ): boolean {
     const original = rt.originals?.get(`${file.driveKey}:${file.id}`);
     if (original === undefined) return false;
-    return formats.needsJpeg(original.facts) !== false || originals.opener.isRefused(original);
+    return (
+      formats.needsJpeg(original.facts) !== false ||
+      originals.opener.isRefused(original) ||
+      holding.isCleared(refOf(original))
+    );
+  }
+
+  const holding = createHolding({
+    cleared: originals.cleared,
+    album(folderId) {
+      const rt = runtimes.get(folderId);
+      return rt && holdingAlbumOf(rt);
+    },
+    albums: () => [...runtimes.values()].flatMap((rt) => holdingAlbumOf(rt) ?? []),
+    listedIn: originalsIn,
+    isGood: originals.isGood,
+    newAskId: () => deps.crypto.randomBytes(16).toString("hex"),
+    send: (conn, message) => void network.sendAnswer(conn, message),
+    giveSpaceBack: () => deps.drives.giveSpaceBack(),
+    onProgress(progress) {
+      if (!closed) deps.onClearing?.(progress);
+    },
+    onChanged(folderId) {
+      if (!closed) deps.onChanged({ cause: "holders", folderId });
+    },
+    log,
+  });
+
+  /** An album of originals this phone is in, as holding and clearing them sees it. */
+  function holdingAlbumOf(rt: FolderRuntime): HoldingAlbum | undefined {
+    const { id, kind, shareKey } = rt.record;
+    const isOpen = () =>
+      !closed && runtimes.get(id) === rt && !rt.locked && isStaying(rt) && !freezesAlbum(rt.record);
+    if (kind !== "originals" || !isOpen()) return undefined;
+    function checkOpen(): void {
+      if (!isOpen()) throw new Error("the album is not open");
+    }
+    return {
+      folderId: id,
+      album: deps.drives.discoveryKeyOf(shareKey),
+      selfKey: selfKeyOf(rt),
+      notes: () => ownNotes(rt),
+      async writeNote(photoId, options) {
+        checkOpen();
+        await writeOwnNote(rt, photoId, options);
+      },
+      async withdrawNote(photoId) {
+        checkOpen();
+        await withdrawOwnNote(rt, photoId);
+      },
+      stopServing(photo) {
+        const ext = photo.path.slice(`${DRIVE_PATH_PHOTOS}/${photo.id}`.length);
+        const route = `/photos/${id}/${spoolNameFor(photo.drive.key, photo.id, ext)}`;
+        stopServing(route);
+        rt.mounted.delete(route);
+      },
+      isOnEarlierDrive: ({ drive }) =>
+        rt.record.earlier?.some(({ key }) => key === drive.key) === true,
+      phones: () => (isOpen() ? askablePhones(rt) : []),
+      provePhones,
+      marks: () => marksIn(rt),
+    };
+  }
+
+  /** The connected phones of people who are in the album and whose identity is proven. */
+  function askablePhones(rt: FolderRuntime): { conn: number; identity: string }[] {
+    const { serving: people } = servingAlbumOf(rt.record, servingOptionsOf(rt));
+    return [...conns].flatMap(([conn, { identityKey: identity, verifiedAs, refused }]) => {
+      const isProven = identity !== undefined && verifiedAs === identity && !refused;
+      if (!isProven || identity === ownDrive.key || deps.isBlocked?.(identity)) return [];
+      return decideServing(identity, people).isServed ? [{ conn, identity }] : [];
+    });
+  }
+
+  /** An ask waits this long at most for connected phones to prove whose they are. */
+  const PROVE_MS = 3_000;
+  async function provePhones(): Promise<void> {
+    const unproven = [...conns].filter(
+      ([, { identityKey, verifiedAs, refused }]) => identityKey !== verifiedAs && !refused,
+    );
+    await Promise.all(
+      unproven.map(([conn]) =>
+        withTimeout(verifiedIdentity(conn), PROVE_MS).catch(answerErr("holding.prove")),
+      ),
+    );
+  }
+
+  /** Who else has each original that is on this phone. */
+  async function marksIn(rt: FolderRuntime): Promise<ReadonlyMap<string, HolderMark>> {
+    const now = Date.now();
+    const holdersOfPhoto = holdersIn(rt, { people: await albumPeople(rt), now });
+    const marks = new Map<string, HolderMark>();
+    for (const { id, drive } of await originalsIn(rt.record.id)) {
+      const photo = { id, driveKey: drive.key, memberName: "", isOriginal: true as const };
+      const holders = holdersOfPhoto(photo);
+      if (holders?.here) marks.set(id, markOf(holders, { now }));
+    }
+    return marks;
+  }
+
+  function storedAlbumOf(rt: FolderRuntime): StoredAlbum {
+    const { id, name, kind } = rt.record;
+    const drives = new Map(
+      [rt.folderDrive, rt.selfDrive, ...rt.memberDrives.values()].map((drive) => [
+        drive.key,
+        drive,
+      ]),
+    );
+    return {
+      folderId: id,
+      name,
+      kind: kind === "originals" ? kind : "copies",
+      isArchived: lifecycles.get(id)?.state.name === "archived",
+      files: () =>
+        filesHere({
+          drives: drives.values(),
+          marks: () => (kind === "originals" ? marksIn(rt) : Promise.resolve(undefined)),
+        }),
+    };
+  }
+
+  function bytesOnPhone(): number {
+    const folder = path.resolve(deps.storageDir);
+    const cache = path.resolve(deps.cacheDir);
+    const isCacheInside = cache.startsWith(`${folder}/`);
+    return sizeOfFolder(fs, { folder }) + (isCacheInside ? 0 : sizeOfFolder(fs, { folder: cache }));
   }
 
   async function originalsIn(folderId: string): Promise<AlbumOriginal[]> {
@@ -7067,6 +7235,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         await selfDrive.del(`${DRIVE_PATH_THUMBS}/${id}${RENDITION_EXT}`);
         forgetPhoto(rt, selfKey, id, base.slice(id.length));
         pruneIndex(id, selfKey);
+        if (rt.record.kind === "originals") {
+          await forgetHeld(rt, [id]);
+          holding.takeOffList({ folderId: albumId, driveKey: selfKey, id });
+        }
         if (role !== "creator") {
           // A Collaborator's own delete is recorded on his drive, so other phones can tell it from a photo that left with him.
           const [e] = await markDeleted(selfDrive, id);
@@ -7506,7 +7678,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     heldPending.add(slot);
     try {
-      const [writeErr, wrote] = await markHeld(drive, id);
+      const [writeErr, wrote] = await markHeld(drive, id, {
+        isCleared: () => holding.isNoteRefused({ folderId: rt.record.id, id }),
+      });
       if (writeErr) {
         log("error", { where: "holding.mark", err: writeErr.message });
         return;
@@ -9845,6 +10019,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!identity) return log("friend.ignored", { conn: connId, reason: "unverified" });
       return formats.received({ conn: connId, identity }, formatMessage);
     }
+    const holdMessage = parseHoldMessage(value);
+    if (holdMessage) {
+      const identity = await verifiedIdentity(connId);
+      if (!identity) return log("friend.ignored", { conn: connId, reason: "unverified" });
+      return holding.received(holdMessage, { conn: connId, identity });
+    }
     const message = parseFriendMessage(value);
     if (!message) return log("friend.ignored", { conn: connId, reason: "malformed" });
     const sender = await verifiedIdentity(connId);
@@ -11618,6 +11798,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     resumeOwed();
     resumeDeleted();
+    holding.start();
     refreshPresence();
     for (const identity of connectedIdentities()) sendWaitingTo(identity);
     // Asked for first, so each album's leftovers are gone before it moves again.
@@ -12176,7 +12357,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const rt = runtimeFor(options.folderId);
       if (!rt) return new CoreError(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
       await readKind(rt);
-      const [refusedKind] = refuseUnknownKind(rt.record) ?? [];
+      const [refusedKind] = (lacksAddRight(rt) ? undefined : refuseUnknownKind(rt.record)) ?? [];
       if (refusedKind) return refusedKind;
       const refusal = await findEarlyRefusal(claim, {
         videoSwitch: deps.videoSwitch ?? VIDEO_SWITCH,
@@ -12320,10 +12501,34 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       announceHolders();
       return ok({ ok: true });
     },
-    storage: () => Promise.resolve(notBuiltYet()),
-    clearSpace: () => Promise.resolve(notBuiltYet()),
+    async storage() {
+      await readyPromise;
+      const report = await readStorage({
+        albums: () => [...runtimes.values()].map(storedAlbumOf),
+        totalBytes: bytesOnPhone,
+        freeBytes: () => freeBytesIn(fs, deps.storageDir) ?? 0,
+        cacheBytes: formats.cacheBytes,
+        clearing: holding.clearing,
+        cleared: originals.cleared,
+        isLocked: () => deps.drives.isLocked(),
+      });
+      return ok(report);
+    },
+    async clearSpace(request) {
+      await readyPromise;
+      const rt = runtimes.get(request.folderId);
+      if (!rt) return err(PhotoError.NO_ACTIVE_FOLDER, `No album ${request.folderId}`);
+      if (rt.record.kind !== "originals")
+        return err(PhotoError.FORBIDDEN, "Only photos of an Originals album can be cleared");
+      if (deps.drives.isLocked())
+        return err(ErrorCode.PLUGIN_ERROR, "Close Justus and open it again to clear photos");
+      await startHolding(rt);
+      return ok(await holding.clear(request));
+    },
     async emptyCache() {
       await readyPromise;
+      if (deps.drives.isLocked())
+        return err(ErrorCode.PLUGIN_ERROR, "Close Justus and open it again to empty the cache");
       return ok({ freedBytes: await formats.emptyCache() });
     },
 
@@ -13310,11 +13515,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   };
 
   return tooNew ? updateRequiredStore(store) : store;
-}
-
-/** The answer of the Originals calls until they are wired. */
-function notBuiltYet(): EitherResult<never> {
-  return err(ErrorCode.PLUGIN_ERROR, "not built yet");
 }
 
 const UPDATE_REQUIRED_TEXT = "Update Justus to open your albums.";

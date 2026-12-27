@@ -6908,6 +6908,13 @@
     "who": "People who open Storage from Settings",
     "screen": ""
   },
+  "storage.needs_restart": {
+    "text": "Close Justus and open it again to add or clear photos.",
+    "status": "draft",
+    "where": "Settings › Storage",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
   "storage.cache": {
     "text": "JPEGs of originals",
     "status": "draft",
