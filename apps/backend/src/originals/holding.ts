@@ -113,12 +113,16 @@ function keyOf(ref: ClearedRef): string {
   return `${ref.folderId}/${ref.driveKey}/${ref.id}`;
 }
 
+function checkKeyOf(album: HoldingAlbum, ref: ClearedRef): string {
+  return `${album.selfKey}/${keyOf(ref)}`;
+}
+
 /** Puts holding and clearing originals together for the photo store. */
 export function createHolding(port: HoldingPort): Holding {
   const { cleared, log } = port;
   /** What each album listed last. */
   const lists = new Map<string, readonly OriginalRef[]>();
-  /** The photos whose note was compared with their bytes in this run. */
+  /** The photos whose note was compared with their bytes in this run, by `checkKeyOf`. */
   const checked = new Set<string>();
   /** What an earlier run left of a clear, and this run has looked at. */
   const settled = new Set<string>();
@@ -243,7 +247,8 @@ export function createHolding(port: HoldingPort): Holding {
     if (album?.notes() === undefined) return;
     let isChanged = false;
     for (const photo of lists.get(folderId) ?? []) {
-      const key = keyOf(refOf(photo));
+      // After a move the notes are on another drive.
+      const key = checkKeyOf(album, refOf(photo));
       const isDue = !checked.has(key) && !cleared.has(refOf(photo));
       if (!isDue || withId(photo).length > 1) continue;
       checked.add(key);
@@ -370,7 +375,7 @@ export function createHolding(port: HoldingPort): Holding {
       const isTold = progress?.done === total;
       progress = undefined;
       if (!isTold) port.onProgress({ folderId, done: total, total });
-      for (const ref of refs) checked.delete(keyOf(ref));
+      for (const ref of refs) checked.delete(checkKeyOf(album, ref));
       port.onChanged(folderId);
     }
   }
