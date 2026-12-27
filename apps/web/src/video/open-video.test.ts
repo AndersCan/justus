@@ -33,6 +33,7 @@ describe("opening a video", () => {
       holderConnected: false,
       isSlow: false,
       reason: undefined,
+      isSoundOff: false,
     });
   });
 
@@ -111,6 +112,18 @@ describe("starting by itself", () => {
       wasMuted: true,
       isMuted: false,
     });
+  });
+
+  test("the speaker button is there while the sound is off, and turns it on", async () => {
+    const { element, emit, open } = await joined({ here: true });
+    const { isSoundOff } = open.actor.snapshot().context;
+    open.turnSoundOn();
+    emit("volumechange");
+    expect({
+      isSoundOff,
+      isMuted: element.muted,
+      isStillOff: open.actor.snapshot().context.isSoundOff,
+    }).toEqual({ isSoundOff: true, isMuted: false, isStillOff: false });
   });
 
   test("a video closed before it starts does not start", async () => {

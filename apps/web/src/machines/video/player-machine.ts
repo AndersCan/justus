@@ -17,6 +17,8 @@ export type VideoPlayerContext = {
   /** A fetch failed or stopped, and the video has not played since. It outlasts each new try, so what the viewer says stands still. */
   isSlow: boolean;
   reason: CannotPlayReason | undefined;
+  /** The video is muted: by its own start, or by the person. */
+  isSoundOff: boolean;
 };
 
 /** The facts the viewer starts with: this phone holds the whole video, a holder is connected, this build knows the codec, and this phone can decode it. */
@@ -51,6 +53,8 @@ const wholeVideoArrived = event("WHOLE_VIDEO_ARRIVED")();
 const playerHidden = event("PLAYER_HIDDEN")();
 /** This phone has too little free space to fetch the video. */
 const noSpaceFound = event("NO_SPACE_FOUND")();
+/** The sound of the video was turned off or on. */
+const soundChanged = event("SOUND_CHANGED")<{ isOff: boolean }>();
 /** The phone could not decode the video. */
 const decodeFailed = event("DECODE_FAILED")();
 
@@ -86,6 +90,7 @@ function startingContext(input: VideoPlayerInput): VideoPlayerContext {
     holderConnected: input.holderConnected,
     isSlow: false,
     reason: startingReason(input),
+    isSoundOff: false,
   };
 }
 
@@ -118,6 +123,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
         wholeVideoArrived,
         playerHidden,
         noSpaceFound,
+        soundChanged,
         decodeFailed,
       ],
       internal: [],
@@ -167,6 +173,14 @@ export const videoPlayerMachine = machine("videoPlayer", {
                 if (at === nobodyHasIt) {
                   return e.payload.connected ? { state: poster } : {};
                 }
+                return {};
+              },
+            })
+            /** The sound was turned off or on: the viewer offers it while it is off. */
+            .on(soundChanged, {
+              to: [],
+              handler: (e, options) => {
+                options.context.set({ ...options.context.get(), isSoundOff: e.payload.isOff });
                 return {};
               },
             })
@@ -345,5 +359,6 @@ export const videoPlayerEvents = {
   wholeVideoArrived,
   playerHidden,
   noSpaceFound,
+  soundChanged,
   decodeFailed,
 };

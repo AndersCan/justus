@@ -390,7 +390,7 @@ function shareButton(photo: Photo) {
   const { folderId } = photo;
   if (!canShareOut(photo) || folderId === undefined) return nothing;
   return viewerButton({
-    label: copy("share_photos.one_photo"),
+    label: copy("share_photos.share"),
     icon: shareIcon,
     onClick: () => sharePhotos.now({ folderId, ids: [photo.id] }),
   });

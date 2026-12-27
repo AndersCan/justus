@@ -190,13 +190,15 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   expect(media.starts).toEqual([]);
 });
 
-test("a video on this phone starts by itself without sound, and closing stops it", async ({
+test("a video on this phone starts by itself without sound, the speaker turns it on, and closing stops it", async ({
   page,
 }) => {
   await showClip(page, { mine: true });
   await tileOf(page).click();
   const video = await videoOn(page);
   await expect.poll(() => startOf(video)).toEqual({ isPlaying: true, muted: true });
+  await page.getByRole("button", { name: copyText("lightbox.unmute") }).click();
+  await expect.poll(() => startOf(video)).toEqual({ isPlaying: true, muted: false });
   await closeButton(page).click();
   await expectStopped(video);
 });

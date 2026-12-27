@@ -46,6 +46,20 @@ const playIcon = html`<svg
   <path d="M7 4v16l13-8z" />
 </svg>`;
 
+const soundOffIcon = html`<svg
+  width="20"
+  height="20"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+>
+  <path d="M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6" />
+</svg>`;
+
 /** As high as the play button, so the message under them stays in place while they take turns. */
 const spinner = html`<span class="grid h-16 w-16 place-items-center" aria-hidden="true"
   ><span
@@ -112,7 +126,7 @@ function videoFrame(photo: VideoPhoto, options: VideoPlayerOptions): TemplateRes
   }
   function draw(player: ReturnType<OpenVideo["actor"]["snapshot"]>): TemplateResult {
     const face = { state: player.path[0], context: player.context, options };
-    return html`${videoElement(photo, face)}${posterPicture(photo, face)}${overPicture(photo, face)}`;
+    return html`${videoElement(photo, face)}${posterPicture(photo, face)}${overPicture(photo, face)}${soundButton(face)}`;
   }
   return html`<div
     class="relative"
@@ -165,6 +179,22 @@ function posterImage(photo: VideoPhoto) {
     referrerpolicy="no-referrer"
     draggable="false"
   />`;
+}
+
+/** Shown while a video that plays is muted: the device hides its own controls until a tap. */
+function soundButton(face: PlayerFace) {
+  if (!face.context.isSoundOff || !hasControls(face.state)) {
+    return nothing;
+  }
+  return html`<div class="absolute right-2 top-2 rounded-full bg-elevated">
+    <button
+      class="ui-icon-btn"
+      aria-label=${copy("lightbox.unmute")}
+      @click=${face.options.open.turnSoundOn}
+    >
+      ${soundOffIcon}
+    </button>
+  </div>`;
 }
 
 function overPicture(photo: VideoPhoto, face: PlayerFace): TemplateResult {

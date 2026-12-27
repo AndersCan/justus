@@ -4283,6 +4283,13 @@
     "who": "Everyone who opens a video",
     "screen": "lightbox"
   },
+  "lightbox.unmute": {
+    "text": "Unmute",
+    "status": "draft",
+    "where": "Photo viewer › speaker button label on a muted video",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
   "lightbox.play_video_data": {
     "text": "Play video, {length}, uses {size} of data",
     "status": "approved",
@@ -6544,13 +6551,6 @@
     "who": "Everyone, about photos and videos they added",
     "screen": ""
   },
-  "share_photos.one_photo": {
-    "text": "Share",
-    "status": "approved",
-    "where": "Photo › •••",
-    "who": "Everyone, about photos they added",
-    "screen": ""
-  },
   "share_photos.pick": {
     "text": "Share your photos",
     "status": "approved",
@@ -6561,42 +6561,42 @@
   "share_photos.picked": {
     "text": "{count} selected",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
+    "where": "Album › ••• › Share your photos; Photo viewer › button",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.share": {
     "text": "Share",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
+    "where": "Album › ••• › Share your photos; Photo viewer › button",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.cancel": {
     "text": "Cancel",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
+    "where": "Album › ••• › Share your photos; Photo viewer › button",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.preparing": {
     "text": "Getting {tried} of {count} ready",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
+    "where": "Album › ••• › Share your photos; Photo viewer › button",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.left_out": {
     "text": "{count} couldn't be shared.",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
+    "where": "Album › ••• › Share your photos; Photo viewer › button",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.not_shared": {
     "text": "Couldn't share. Try again.",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
+    "where": "Album › ••• › Share your photos; Photo viewer › button",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
