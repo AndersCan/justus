@@ -32,6 +32,7 @@ interface Sent {
 
 /** The longest time `SentLog` looks back. */
 const REMEMBER_MS = 60_000;
+const TRIM_MS = 10_000;
 
 /** Hypercore keeps and sends the map of blocks in pages of this many. */
 const MAP_PAGE_BLOCKS = 32_768;
@@ -46,14 +47,24 @@ export interface SentLog {
 
 export function createSentLog(): SentLog {
   let log: Sent[] = [];
-  let nextTrim = REMEMBER_MS;
+  let isTrimming = false;
   const watched = new WeakSet<UploadingCore>();
 
-  /** Drops what is too old, each time as many again were added: a long send costs no more per block. */
-  function trim(now: number): void {
-    if (log.length < nextTrim) return;
-    log = log.filter((sent) => now - sent.at <= REMEMBER_MS);
-    nextTrim = Math.max(REMEMBER_MS, log.length * 2);
+  /**
+   * An entry keeps its whole connection in memory, so each goes once it is a minute old, also when nothing is sent
+   * any more. One from the future was noted before the clock was set back.
+   */
+  function trimLater(): void {
+    if (isTrimming) return;
+    isTrimming = true;
+    const timer = setTimeout(() => {
+      isTrimming = false;
+      const now = Date.now();
+      log = log.filter((sent) => Math.abs(now - sent.at) < REMEMBER_MS);
+      if (log.length > 0) trimLater();
+    }, TRIM_MS);
+    // The app and a test can end while it waits.
+    timer.unref?.();
   }
 
   return {
@@ -61,9 +72,8 @@ export function createSentLog(): SentLog {
       if (watched.has(core)) return;
       watched.add(core);
       core.on("upload", (index, _bytes, to) => {
-        const at = Date.now();
-        log.push({ index, at, to });
-        trim(at);
+        log.push({ index, at: Date.now(), to });
+        trimLater();
       });
     },
     receivers(span, ms) {
