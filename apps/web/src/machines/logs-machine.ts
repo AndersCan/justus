@@ -9,6 +9,8 @@ export type LogsContext = {
   level: LogLevel | "all";
   sources: string[];
   paused: boolean;
+  /** Lines without plain words are shown too. */
+  technical: boolean;
   error: string | undefined;
   loading: boolean;
   /** A file with the logs is being made or handed over. */
@@ -28,6 +30,8 @@ const levelChosen = event("LEVEL_CHOSEN")<{ level: LogLevel | "all" }>();
 const sourceToggled = event("SOURCE_TOGGLED")<{ source: string }>();
 /** Live updates were paused or resumed. */
 const paused = event("PAUSED")<{ paused: boolean }>();
+/** The lines without plain words were shown or hidden. */
+const technicalToggled = event("TECHNICAL_TOGGLED")();
 /** The log buffer was cleared. */
 const cleared = event("CLEARED")<{ at: number }>();
 
@@ -49,6 +53,7 @@ export const logsMachine = machine("logs", {
         levelChosen,
         sourceToggled,
         paused,
+        technicalToggled,
         cleared,
         downloadStarted,
         downloadEnded,
@@ -62,6 +67,7 @@ export const logsMachine = machine("logs", {
         level: "all",
         sources: [],
         paused: false,
+        technical: false,
         error: undefined,
         loading: false,
         downloading: false,
@@ -123,6 +129,14 @@ export const logsMachine = machine("logs", {
               return {};
             },
           })
+          /** The technical lines come into view, or leave it. */
+          .on(technicalToggled, {
+            handler: (_e, opts) => {
+              const c = opts.context.get();
+              opts.context.set({ ...c, technical: !c.technical });
+              return {};
+            },
+          })
           /** The buffer was cleared on the device. */
           .on(cleared, {
             handler: (e, opts) => {
@@ -158,6 +172,7 @@ export const logsEvents = {
   levelChosen,
   sourceToggled,
   paused,
+  technicalToggled,
   cleared,
   downloadStarted,
   downloadEnded,

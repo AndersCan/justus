@@ -21,6 +21,7 @@ import { refreshMachine } from "./refresh-machine";
 import { refresh, requestsMachine, wireRequestsToSync } from "./requests-machine";
 import { routerMachine } from "./router-machine";
 import { copyPhotosMachine } from "./copy-photos/copy-photos-machine";
+import { sharePhotosMachine } from "./share-photos/share-photos-machine";
 import { comparePhotoMachine } from "./compare-photo-machine";
 import { seenMachine } from "./seen-machine";
 import { sharedPhotosMachine } from "./shared-photos-machine";
@@ -98,6 +99,7 @@ export const justusMachine = machine("justus", {
       join,
       addVideo,
       copyPhotos: copyPhotosMachine.create({}),
+      sharePhotos: sharePhotosMachine.create({}),
       comparePhoto: comparePhotoMachine.create(),
       storage: storageMachine.create({}),
     };

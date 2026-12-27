@@ -86,6 +86,7 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
         ok({ cancelled: await deps.store.cancelAddVideo(args.jobId) }),
       remove: async (args) => deps.store.remove(args.id, args.folderId),
       copyTo: async ({ id, ...albums }) => deps.store.copyTo(id, albums),
+      copyOut: ({ id, ...share }) => deps.store.copyOut(id, share),
       join: async (args) => deps.store.join(args.key, args.name),
       enroll: async (args) => deps.store.enroll(args.key),
       status: async () => {
@@ -145,6 +146,7 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
           askedBy: args.askedBy,
         }),
       turnOffInvite: async (args) => deps.store.turnOffInvite(args.folderId),
+      setHelper: (args) => deps.store.setHelper({ identity: args.identity }),
       saveInviteLink: async (args) => deps.store.saveInviteLink(args.folderId, args.expiresAt),
       endInviteLink: async (args) => deps.store.endInviteLink(args.folderId, args.endsAt),
       takeBackOffer: async (args) => deps.store.takeBackOffer(args.folderId, args.identity),

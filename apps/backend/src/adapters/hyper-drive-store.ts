@@ -1047,6 +1047,12 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     version() {
       return raw.version;
     },
+    async writtenAt(path) {
+      const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
+        ms: LOCAL_LOOKUP_MS,
+      });
+      return node ? node.seq + 1 : undefined;
+    },
     stats() {
       return { length: raw.core.length, peers: raw.core.peers?.length ?? 0 };
     },

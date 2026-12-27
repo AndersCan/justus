@@ -477,12 +477,44 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        registry.register("justus.share", "share.send_files") { args, _, respond ->
+            mainHandler.post {
+                val names = args?.optJSONArray("names")?.let { array ->
+                    (0 until array.length()).map { array.opt(it) as? String ?: "" }
+                }.orEmpty()
+                val files = (args?.opt("batch") as? String)?.let { sharedOut(File(cacheDir, "bare-cache"), it, names) }
+                if (files == null) {
+                    respond(HostPluginRegistry.HostInvokeOutcome.Fail(ErrorCodes.HOST_ERROR, "No such file"))
+                    return@post
+                }
+                val mimeType = sharedOutType(names)
+                val action = if (files.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE
+                showShareSheet(respond, action, mimeType) {
+                    val uris = files.map { FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", it) }
+                    if (uris.size == 1) {
+                        putExtra(Intent.EXTRA_STREAM, uris[0])
+                    } else {
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                    }
+                    // The app that is chosen may read these files through this, and no other file.
+                    clipData = ClipData.newRawUri(null, uris[0]).also { clip ->
+                        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                    }
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+        }
     }
 
-    private fun showShareSheet(respond: (HostPluginRegistry.HostInvokeOutcome) -> Unit, fill: Intent.() -> Unit) {
+    private fun showShareSheet(
+        respond: (HostPluginRegistry.HostInvokeOutcome) -> Unit,
+        action: String = Intent.ACTION_SEND,
+        mimeType: String = "text/plain",
+        fill: Intent.() -> Unit,
+    ) {
         try {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
+            val send = Intent(action).apply {
+                type = mimeType
                 fill()
             }
             startActivity(Intent.createChooser(send, null))

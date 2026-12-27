@@ -65,6 +65,8 @@ export type Peer = {
   store: PhotoStore;
   /** The device's drive store, for writes the app itself would never make. */
   drives: DriveStore;
+  /** The device's network, for messages the app itself does not send. */
+  network: PeerNetwork;
   changes: PhotoChanged[];
   /** Every structured p2p event this device logged (`src/p2p-log.ts`). */
   events: P2pEvent[];
@@ -79,6 +81,12 @@ export type Peer = {
   /** The album key this phone saved for a drive (read from its saved state), undefined for a plain album. */
   albumKeyOf: (driveKey: string) => Uint8Array | undefined;
 };
+
+/** A swarm connection, as far as cutting it takes. */
+export interface Line {
+  remotePublicKey: Uint8Array;
+  rawStream: { write(bytes: Uint8Array): boolean };
+}
 
 export type Net = {
   bootstrap: unknown[];
@@ -96,9 +104,12 @@ export type Net = {
       offerReachMs?: number;
       enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
+      isUnmetered?: boolean;
       pictures?: boolean;
       /** The phone's own code that makes JPEGs; without it the phone converts nothing. */
       convert?: HostConvert;
+      /** Told each swarm connection of this device. Node only. */
+      onLine?: (line: Line) => void;
     },
   ): Promise<Peer>;
   /** Writes a file as the phone's own code does, and makes its folder. */

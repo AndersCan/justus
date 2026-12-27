@@ -211,3 +211,38 @@ describe("keepSeenEntries", () => {
     expect(actor.snapshot().context.entries[0]).toBe(first);
   });
 });
+
+describe("LogsController technical lines", () => {
+  const plain = entry({
+    seq: 1,
+    source: "backend",
+    message: "[p2p] connect.open | Connected to the other phone.",
+  });
+  const technical = entry({
+    seq: 2,
+    source: "backend",
+    message: "[p2p] lookup.done kind=announce ms=5",
+  });
+
+  it("technical entries are hidden at first, can be shown and hidden, and Copy still gets every line", async () => {
+    const c = createLogsController({
+      fetchLogs: () => Promise.resolve([undefined, { entries: [plain, technical] }]),
+      clearLogs: () => Promise.resolve([undefined, { cleared: 0 }]),
+      downloadLogs,
+      intervalMs: 1000,
+    });
+    c.start();
+    await new Promise((r) => setTimeout(r, 5));
+    const hidden = visibleEntries(c.actor.snapshot());
+    expect(c.actor.snapshot().context.technical).toBe(false);
+
+    c.toggleTechnical();
+    expect(c.actor.snapshot().context.technical).toBe(true);
+    expect(visibleEntries(c.actor.snapshot())).toEqual([plain, technical]);
+
+    c.toggleTechnical();
+    expect(c.actor.snapshot().context.technical).toBe(false);
+    expect(visibleEntries(c.actor.snapshot())).toEqual(hidden);
+    c.stop();
+  });
+});

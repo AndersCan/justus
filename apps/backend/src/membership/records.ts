@@ -7,7 +7,7 @@ import {
   type OfferOthers,
   type OfferPerson,
 } from "@justus/core";
-import type { IdentityProof } from "../ports/drive-store";
+import type { IdentityProof, IdentitySignature } from "../ports/drive-store";
 import { parseColor } from "./colors";
 
 export type RegistryFile = {
@@ -568,6 +568,13 @@ export function isNoteText(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_MEMBERSHIP_NOTE_CHARS;
 }
 
+/** The most albums one `help` names; one that names more is refused whole. */
+export const MAX_HELPED_ALBUMS = 200;
+/** The most asks a helper keeps in all, so also the most one `askers` lists. */
+export const MAX_ASKERS = 200;
+/** The most bytes the text of one card, ask or letter has. */
+export const MAX_SIGNED_BYTES = 8 * 1024;
+
 /** What an Admin tells a joiner who asked through an invite code (`justus/answer/v1`). */
 export type Answer =
   | {
@@ -717,7 +724,37 @@ export type FriendMessage =
   /** Next Admin to the Admin: the next Admin's phone is the Admin now. */
   | { kind: "handoverDone"; album: string }
   /** `note` is the text of a membership note, its `album` the discovery key of the share key. */
-  | { kind: "membershipNote"; note: string };
+  | { kind: "membershipNote"; note: string }
+  /** The Admin to their helper: their card, and every album the helper takes asks for. The whole set: an album not in it is over. `over`: asks the helper need not keep, as nobody can open them or their asker is in the album. The answer to it names its `id`. */
+  | { kind: "help"; card: Signed; albums: HelpedAlbum[]; over?: OverAsk[]; id?: number }
+  /** An asker to every phone they are connected to but the Admin's: do you help the Admin of the link with this topic (see `inviteTopic`)? The topic does not give the code away, but whoever has it can find the helper. */
+  | { kind: "cardWanted"; topic: string }
+  /** The helper to the asker: the Admin's card. */
+  | ({ kind: "card" } & Signed)
+  /** An ask the asker signed, on its way to the Admin through the helper. */
+  | ({ kind: "ask" } & Signed)
+  /** The helper to the Admin: everybody whose ask it keeps. `helpId`: this answers the `help` with that id, and is not one that was under way already. */
+  | { kind: "askers"; askers: Asker[]; helpId?: number }
+  /** An answer the Admin signed, on its way to the asker through the helper. */
+  | ({ kind: "letter" } & Signed);
+
+/** One album in a `help`: its share key's discovery key, and the code of its invite link. */
+export type HelpedAlbum = { album: string; code: string };
+
+/** One ask of `identity` through `code`; a newer one of theirs is another ask. */
+export type OverAsk = { code: string; identity: string; askedAt: number };
+
+/** Somebody whose ask through `code` the helper keeps. `kept`: the signature of the Admin's letter it can hand them. A yes brings the versions of the album's lists and keyring the helper has whole. */
+export type Asker = {
+  code: string;
+  identity: string;
+  kept?: string;
+  listsVersion?: number;
+  keyringVersion?: number;
+};
+
+/** A card, an ask or a letter: `text` is the exact text that was signed. Rules in membership/letters.ts. */
+export type Signed = { text: string } & IdentitySignature;
 
 export type MoveOffer = { from: string[]; role: "member" | "reader" };
 
@@ -776,6 +813,69 @@ function isCodeOnlyKind(kind: unknown): kind is CodeOnlyKind {
   );
 }
 
+type Entry = { [field: string]: unknown };
+
+interface ParseAllOptions<T> {
+  most: number;
+  read: (entry: Entry) => T | undefined;
+}
+
+/** Every entry of a list off the wire or off disk, or undefined when it is longer than `most` or one entry cannot be read. */
+export function parseAll<T>(value: unknown, options: ParseAllOptions<T>): T[] | undefined {
+  if (!Array.isArray(value) || value.length > options.most) return undefined;
+  const out: T[] = [];
+  const entries: unknown[] = value;
+  for (const entry of entries) {
+    const read = isTextJSON(entry) ? options.read(entry) : undefined;
+    if (read === undefined) return undefined;
+    out.push(read);
+  }
+  return out;
+}
+
+export function readHelpedAlbum(entry: Entry): HelpedAlbum | undefined {
+  const { album, code } = entry;
+  if (!isHexOf(album, 64) || !isHexOf(code, 64)) return undefined;
+  return { album: album.toLowerCase(), code: code.toLowerCase() };
+}
+
+function isCount(value: unknown): value is number | undefined {
+  return value === undefined || (Number.isSafeInteger(value) && Number(value) >= 0);
+}
+
+function readAsker(entry: Entry): Asker | undefined {
+  const { code, identity, kept, listsVersion, keyringVersion } = entry;
+  if (!isHexOf(code, 64) || !isHexOf(identity, 64)) return undefined;
+  const asker = { code: code.toLowerCase(), identity: identity.toLowerCase() };
+  if (kept === undefined) return asker;
+  if (!isHexOf(kept, 128)) return undefined;
+  if (!isCount(listsVersion) || !isCount(keyringVersion)) return undefined;
+  return {
+    ...asker,
+    kept: kept.toLowerCase(),
+    ...(listsVersion === undefined ? {} : { listsVersion }),
+    ...(keyringVersion === undefined ? {} : { keyringVersion }),
+  };
+}
+
+function readOverAsk(entry: Entry): OverAsk | undefined {
+  const { code, identity, askedAt } = entry;
+  if (!isHexOf(code, 64) || !isHexOf(identity, 64)) return undefined;
+  if (typeof askedAt !== "number" || !Number.isFinite(askedAt)) return undefined;
+  return { code: code.toLowerCase(), identity: identity.toLowerCase(), askedAt };
+}
+
+/** The signed text in `value`, or undefined when a field is wrong or the text is too long. The signature is not checked: membership/letters.ts does. */
+export function parseSigned(value: unknown): Signed | undefined {
+  if (!isTextJSON(value)) return undefined;
+  const { text, publicKey, signature } = value;
+  if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > MAX_SIGNED_BYTES) {
+    return undefined;
+  }
+  if (!isHexOf(publicKey, 64) || !isHexOf(signature, 128)) return undefined;
+  return { text, publicKey: publicKey.toLowerCase(), signature: signature.toLowerCase() };
+}
+
 /** A friend message off the wire, or undefined when it is malformed. */
 export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (!isTextJSON(value)) return undefined;
@@ -790,6 +890,30 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   }
   if (kind === "membershipNote") {
     return isNoteText(value.note) ? { kind, note: value.note } : undefined;
+  }
+  if (kind === "help") {
+    const card = parseSigned(value.card);
+    const albums = parseAll(value.albums, { most: MAX_HELPED_ALBUMS, read: readHelpedAlbum });
+    const { id } = value;
+    if (card === undefined || albums === undefined || !isCount(id)) return undefined;
+    const help = { kind, card, albums, ...(id === undefined ? {} : { id }) } as const;
+    if (value.over === undefined) return help;
+    const over = parseAll(value.over, { most: MAX_ASKERS, read: readOverAsk });
+    return over && { ...help, over };
+  }
+  if (kind === "cardWanted") {
+    const { topic } = value;
+    return isHexOf(topic, 64) ? { kind, topic: topic.toLowerCase() } : undefined;
+  }
+  if (kind === "askers") {
+    const askers = parseAll(value.askers, { most: MAX_ASKERS, read: readAsker });
+    const { helpId } = value;
+    if (askers === undefined || !isCount(helpId)) return undefined;
+    return { kind, askers, ...(helpId === undefined ? {} : { helpId }) };
+  }
+  if (kind === "card" || kind === "ask" || kind === "letter") {
+    const signed = parseSigned(value);
+    return signed && { kind, ...signed };
   }
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
   if (kind === "offer") {

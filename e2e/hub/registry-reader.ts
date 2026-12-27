@@ -32,6 +32,11 @@ export interface HubInstance {
   storageDir: string;
 }
 
+/** While this file is there, the hub leaves a worklet that a test stopped off. Next to the storage, so the phone never sees it. */
+export function staysOffFile(instance: Pick<HubInstance, "storageDir">): string {
+  return `${instance.storageDir}.off`;
+}
+
 export interface Registry {
   dht: { port: number; bootstrap: string };
   instances: HubInstance[];

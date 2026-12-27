@@ -216,8 +216,23 @@ export type FolderSummary = {
   declinedFriends?: string[];
   /** Set when this phone keeps everything in the album. Never told to the other people. */
   keepAll?: KeepAll;
+  /** Admin only: the device this phone named its helper, when it is a Collaborator in the album. */
+  helper?: AlbumHelper;
   /** Everyone else in the album whose identity this phone has read: their key in the album and their identity key, the one friends are saved under. This phone and people not read yet are left out. Unset when none. */
   identities?: { key: string; identity: string }[];
+};
+
+/** What the helper does for one album while the Admin's phone is off. */
+export type AlbumHelper = {
+  identity: string;
+  /** Its key in this album, as `status` lists the album's people. Unset only while this phone does not know it. */
+  key?: string;
+  /** Its name in this album, when known. */
+  name?: string;
+  /** "ready" once the helper takes requests through the album's invite link as it is now. "waiting" until this phone and the helper have met since the last change. */
+  state: "waiting" | "ready";
+  /** Each yes or No this phone gave that the helper cannot hand over yet: this phone has to stay on until it is 0. */
+  answersOnTheWay: number;
 };
 
 /** A link the Admin made that still works: not ended and not run out. Admin's phone only. */

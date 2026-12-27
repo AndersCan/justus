@@ -14,7 +14,6 @@ import path from "bare-path";
 import crypto from "bare-crypto";
 import { resolveJustusConfig } from "./config";
 import { freeBytesIn } from "./albums/move-space";
-import { createP2pLog } from "./p2p-log";
 import { createPhotoStore, originalsFolder, type PhotoStore } from "./photo-store";
 import { createDownloadSpeed } from "./photos/download-speed";
 import { createPhotosPlugin } from "./photos-plugin";
@@ -46,6 +45,8 @@ import type { FsLike, PathLike } from "./log-collector";
 import { createHostConvert, type InvokeOnHost } from "./originals/convert-port";
 import { createConvertPlugin } from "./originals/convert-plugin";
 import { registerLogRoutes } from "./log-routes";
+import { collectorSink } from "./log-sink";
+import { createP2pLog } from "./p2p-log";
 import { logUncaught } from "./uncaught-log";
 import { sendHandoff, watchParentDeath } from "./desktop";
 
@@ -75,6 +76,7 @@ const logCollector = createLogCollector({
   path: path as unknown as PathLike,
 });
 logCollector.start();
+const p2pSink = collectorSink(logCollector);
 logUncaught(Bare, (message) => {
   logCollector.append({ level: "error", source: "backend", message });
 });
@@ -151,6 +153,7 @@ const drives = createHyperDriveStore(path.join(storageDir, "corestore"), undefin
 });
 
 const network = createHyperPeerNetwork({
+  log: createP2pLog(p2pSink),
   bootstrap: config.bootstrap,
   recordAddresses: config.dev,
   replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
@@ -197,6 +200,7 @@ const callHost: InvokeOnHost = async ({ pluginId, name, timeoutMs }, args) => {
 };
 
 const store: PhotoStore = createPhotoStore({
+  log: p2pSink,
   pictureStore,
   isFriend: (identity) => {
     const [e, friends] = friendsStore.list();
@@ -229,6 +233,7 @@ const store: PhotoStore = createPhotoStore({
   peerProtocol: config.peerProtocol,
   // Only the phones can convert; the desktop app has a channel nobody would answer on.
   convert: config.deviceMode === false ? undefined : createHostConvert(callHost),
+  isUnmetered: config.unmetered,
 });
 
 // Reports how fast each album's photos arrive, from the bytes the drive store reads.

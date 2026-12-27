@@ -1,0 +1,3505 @@
+{
+  "sharePhotos": [
+    {
+      "name": "Maya cancels while her first file is being written: no more files are written, and nothing more is said or opened",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya deletes a picked photo from the album, and the rest of her picks keep their order",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "boat"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTOS_GONE",
+          "payload": {
+            "ids": [
+              "fire"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-boat.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya leaves the album with photos picked, and a later share starts from nothing",
+      "end": "pickingPhotos",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "family"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya picks past the limit: the extra photo is ignored, and she can take one back to make room",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p0"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p2"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p3"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p4"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p5"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p6"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p7"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p8"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p9"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p10"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p11"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p12"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p13"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p14"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p15"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p16"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p17"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p18"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p19"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p20"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p21"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p22"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p23"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p24"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p25"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p26"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p27"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p28"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p29"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p30"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p31"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p32"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p33"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p34"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p35"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p36"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p37"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p38"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p39"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p40"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p41"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p42"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p43"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p44"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p45"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p46"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p47"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p48"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p49"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p50"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p51"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p52"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p53"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p54"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p55"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p56"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p57"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p58"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p59"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p60"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p61"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p62"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p63"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p64"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p65"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p66"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p67"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p68"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p69"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p70"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p71"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p72"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p73"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p74"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p75"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p76"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p77"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p78"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p79"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p80"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p81"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p82"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p83"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p84"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p85"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p86"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p87"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p88"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p89"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p90"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p91"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p92"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p93"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p94"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p95"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p96"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p97"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p98"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p99"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p100"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p101"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p102"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p103"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p104"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p105"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p106"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p107"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p108"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p109"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p110"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p111"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p112"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p113"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p114"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p115"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p116"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p117"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p118"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p119"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p120"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p121"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p122"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p123"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p124"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p125"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p126"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p127"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p128"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p129"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p130"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p131"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p132"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p133"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p134"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p135"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p136"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p137"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p138"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p139"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p140"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p141"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p142"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p143"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p144"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p145"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p146"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p147"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p148"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p149"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p150"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p151"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p152"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p153"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p154"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p155"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p156"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p157"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p158"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p159"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p160"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p161"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p162"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p163"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p164"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p165"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p166"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p167"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p168"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p169"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p170"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p171"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p172"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p173"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p174"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p175"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p176"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p177"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p178"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p179"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p180"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p181"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p182"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p183"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p184"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p185"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p186"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p187"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p188"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p189"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p190"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p191"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p192"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p193"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p194"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p195"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p196"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p197"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p198"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p199"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "extra"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "p0"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "extra"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p1.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p2.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p3.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p4.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p5.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p6.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p7.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p8.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p9.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p10.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p11.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p12.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p13.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p14.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p15.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p16.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p17.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p18.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p19.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p20.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p21.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p22.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p23.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p24.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p25.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p26.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p27.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p28.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p29.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p30.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p31.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p32.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p33.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p34.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p35.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p36.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p37.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p38.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p39.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p40.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p41.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p42.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p43.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p44.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p45.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p46.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p47.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p48.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p49.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p50.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p51.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p52.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p53.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p54.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p55.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p56.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p57.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p58.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p59.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p60.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p61.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p62.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p63.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p64.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p65.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p66.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p67.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p68.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p69.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p70.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p71.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p72.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p73.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p74.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p75.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p76.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p77.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p78.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p79.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p80.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p81.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p82.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p83.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p84.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p85.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p86.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p87.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p88.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p89.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p90.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p91.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p92.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p93.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p94.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p95.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p96.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p97.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p98.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p99.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p100.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p101.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p102.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p103.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p104.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p105.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p106.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p107.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p108.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p109.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p110.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p111.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p112.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p113.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p114.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p115.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p116.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p117.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p118.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p119.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p120.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p121.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p122.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p123.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p124.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p125.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p126.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p127.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p128.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p129.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p130.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p131.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p132.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p133.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p134.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p135.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p136.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p137.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p138.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p139.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p140.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p141.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p142.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p143.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p144.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p145.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p146.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p147.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p148.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p149.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p150.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p151.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p152.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p153.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p154.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p155.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p156.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p157.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p158.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p159.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p160.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p161.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p162.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p163.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p164.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p165.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p166.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p167.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p168.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p169.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p170.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p171.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p172.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p173.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p174.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p175.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p176.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p177.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p178.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p179.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p180.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p181.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p182.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p183.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p184.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p185.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p186.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p187.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p188.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p189.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p190.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p191.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p192.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p193.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p194.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p195.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p196.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p197.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p198.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-p199.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-extra.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya picks the photos in an album, and a tap on one picks it or takes it back",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "boat"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-boat.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-fire.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya shares from a photo's own page with no photos, and nothing happens",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "ids": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "Maya shares one photo from its own page, and the sheet opens with just that one",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "ids": [
+              "lake"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya starts a new share right after cancelling an old one, and the old file does not leak into it",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "ids": [
+              "lake",
+              "fire"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "family",
+            "ids": [
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-boat.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya taps a picking or album control while her files are being written, and nothing changes",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "ids": [
+              "lake"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya taps share with nothing picked, and nothing happens",
+      "end": "pickingPhotos",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya's photos all fail to be written, so no share sheet opens and she is told why",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "ids": [
+              "lake",
+              "fire"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_FAILED",
+          "payload": {
+            "message": "no space left"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_FAILED",
+          "payload": {
+            "message": "no space left"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya's picked photos reach no share sheet, so they are still picked and she tries again",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-fire.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {
+            "error": "sheet unavailable"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-fire.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya's share writes her photos as files one at a time, in the order she picked them",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-fire.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-boat.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya's three photos go to one share sheet, opened once with all three names",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-fire.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-boat.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "None of Maya's picked photos can be written, so they are still picked",
+      "end": "pickingPhotos",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_FAILED",
+          "payload": {
+            "message": "no space left"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "One of Maya's picked photos cannot be written, so the rest are shared and the picking is over",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_FAILED",
+          "payload": {
+            "message": "timed out"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The share sheet refuses to open, and Maya is told the reason and that nothing was shared",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "ids": [
+              "lake"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {
+            "error": "sheet unavailable"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -369,6 +369,21 @@ function sessionClosed(): Error {
   return new Error("SESSION_CLOSED: drive is closed");
 }
 
+interface WrittenAtOptions {
+  path: string;
+  version: number;
+}
+
+/** The first version with the copy of `path` that `version` has. */
+function writtenAt(replica: Replica, options: WrittenAtOptions): number | undefined {
+  const { path, version } = options;
+  const file = replica.history[version]?.get(path);
+  if (file === undefined) return undefined;
+  let first = version;
+  while (replica.history[first - 1]?.get(path) === file) first -= 1;
+  return first;
+}
+
 function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }): Entry {
   const { hub, node, replica } = options;
   const key = replica.key;
@@ -617,6 +632,10 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       assertOpen();
       return replica.length;
     },
+    async writtenAt(path) {
+      assertOpen();
+      return writtenAt(replica, { path, version: replica.length });
+    },
     stats() {
       assertOpen();
       if (!node.connected) return { length: replica.length, peers: 0 };
@@ -713,6 +732,7 @@ function makeCopy(options: {
     },
     onChange: () => () => {},
     version: () => version,
+    writtenAt: async (path) => (files.has(path) ? live.writtenAt(path) : undefined),
     stats: () => ({ length: version, peers: live.stats().peers }),
     async update() {},
   };

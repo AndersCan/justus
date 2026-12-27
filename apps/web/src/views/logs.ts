@@ -13,6 +13,7 @@ import {
   visibleEntries,
   type LogsActor,
 } from "../machines/logs-machine";
+import { groupLogEntries, type LogGroup } from "./log-groups";
 import { toast } from "./toast";
 
 import { copy, t } from "../copy/copy";
@@ -84,6 +85,7 @@ export interface LogsController {
   setLevel(level: LogLevel | "all"): void;
   toggleSource(source: string): void;
   setPaused(paused: boolean): void;
+  toggleTechnical(): void;
   clear(): Promise<boolean>;
   download(): Promise<void>;
 }
@@ -144,6 +146,10 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
     send(logsEvents.paused.create({ paused }));
   }
 
+  function toggleTechnical() {
+    send(logsEvents.technicalToggled.create());
+  }
+
   async function clear(): Promise<boolean> {
     const [err] = await deps.clearLogs();
     if (err) {
@@ -163,7 +169,18 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
     if (!isDone) toast(copy("logs.couldn_t_download_logs"));
   }
 
-  return { actor, start, stop, refresh, setLevel, toggleSource, setPaused, clear, download };
+  return {
+    actor,
+    start,
+    stop,
+    refresh,
+    setLevel,
+    toggleSource,
+    setPaused,
+    toggleTechnical,
+    clear,
+    download,
+  };
 }
 
 /** The store apps' web views save no files, so there the worklet writes one and the phone's share sheet takes it. */
@@ -233,6 +250,7 @@ function logsBody(ctx: {
   loading: boolean;
   downloading: boolean;
   paused: boolean;
+  technical: boolean;
   updatedAt: number | undefined;
   level: LogLevel | "all";
   available: string[];
@@ -240,8 +258,13 @@ function logsBody(ctx: {
   visible: LogEntry[];
   c: LogsController;
 }) {
-  const { error, loading, downloading, paused, updatedAt, level, available, sources, visible, c } =
-    ctx;
+  const { error, loading, downloading, paused, technical, updatedAt, level } = ctx;
+  const { available, sources, visible, c } = ctx;
+  const groups = groupLogEntries(visible);
+  const plain = groups.filter((group) => group.sentence !== undefined);
+  const shown = technical ? groups : plain;
+  const technicalCount = groups.length - plain.length;
+  const rows = shown.length === 0 ? emptyText(technicalCount) : logGroups(shown);
   return html`
     <section class="ui-card p-5">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -324,31 +347,79 @@ function logsBody(ctx: {
 
       ${error ? html`<p class="mb-3 text-xs text-danger-fg">${t("logs.couldn_t_load_logs", { error })}</p>` : null}
 
+      ${technicalButton({ isShown: technical, count: technicalCount, onTap: c.toggleTechnical })}
+
       <div
-        class="max-h-80 overflow-auto rounded-2xl border border-line p-3 font-mono text-[11px] leading-relaxed"
+        class="max-h-80 overflow-auto rounded-2xl border border-line p-3"
         @scroll=${() => {
           if (!c.actor.snapshot().context.paused) c.setPaused(true);
         }}
       >
-        ${
-          visible.length === 0
-            ? html`<p class="text-muted">${t("logs.no_log_entries_yet")}</p>`
-            : logLines(visible)
-        }
+        ${rows}
       </div>
     </section>
   `;
 }
 
-/** The visible lines, newest first, kept by line so a new line adds one row. */
-export function logLines(entries: readonly LogEntry[]) {
+interface TechnicalButtonOptions {
+  isShown: boolean;
+  /** How many entries it shows or hides. */
+  count: number;
+  onTap: () => void;
+}
+
+/** Shows or hides the entries without plain words. Its label says which. */
+function technicalButton(options: TechnicalButtonOptions) {
+  const { isShown, count, onTap } = options;
+  const label = isShown
+    ? t("logs.hide_technical_entries", { n: count })
+    : t("logs.show_technical_entries", { n: count });
+  return html`
+    <button class="ui-btn-ghost mb-3 w-full" type="button" @click=${onTap}>${label}</button>
+  `;
+}
+
+/** Nothing at all, or only technical entries while they are hidden. */
+function emptyText(technicalCount: number) {
+  const text = technicalCount === 0 ? t("logs.no_log_entries_yet") : t("logs.only_technical_lines");
+  return html`<p class="text-xs text-muted">${text}</p>`;
+}
+
+/** The groups in the order given, kept by key so a new line leaves the other rows and what is open alone. */
+export function logGroups(groups: readonly LogGroup[]) {
   return repeat(
-    entries.slice().reverse(),
+    groups,
+    (group) => group.key,
+    (group) =>
+      html`<div class="justus-log-line mb-2" data-log-key=${group.key}>${groupRow(group)}</div>`,
+  );
+}
+
+/** Plain words first, and the technical lines behind a tap. A group without plain words is only its lines. */
+function groupRow(group: LogGroup) {
+  if (group.sentence === undefined) return logLines(group.entries);
+  const time = new Date(group.ts).toLocaleTimeString();
+  return html`
+    <details class="border-l-2 pl-2 ${severityClasses(group.level)}">
+      <summary class="cursor-pointer list-none text-sm text-fg">
+        ${group.sentence}
+        <span class="block text-xs text-muted">
+          ${time} · ${t("error_details.details")}
+        </span>
+      </summary>
+      <div class="mt-1">${logLines(group.entries)}</div>
+    </details>
+  `;
+}
+
+/** The lines as they are in the log, in the order given. */
+function logLines(entries: readonly LogEntry[]) {
+  return repeat(
+    entries,
     logKey,
     (e) => html`
       <div
-        class="justus-log-line border-l-2 px-2 py-0.5 ${severityClasses(e.level)}"
-        data-log-key=${logKey(e)}
+        class="border-l-2 px-2 py-0.5 font-mono text-[11px] leading-relaxed break-words ${severityClasses(e.level)}"
       >
         <span class="opacity-70">${new Date(e.ts).toISOString().slice(11, 23)}</span>
         <span class="font-semibold">${e.level.toUpperCase()}</span>

@@ -25,6 +25,14 @@ import {
   type GalleryActor,
 } from "../machines/gallery-machine";
 import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
+import {
+  ALBUM_TOOLS,
+  albumToolsClass,
+  sharePhotosBar,
+  tapTile,
+  tileMark,
+  tilePressed,
+} from "./share-photos-view";
 import { photoTile as pictureTile } from "#design/components/photo-tile.ts";
 import { syncActor } from "../machines/sync-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -90,6 +98,7 @@ import {
 import { adminName, knownAdminName, waitingForAdmin } from "./invite";
 import { goneAlbumNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
+import { answersLine } from "./answers-line";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
 import { albumMenu, countSaved } from "./album-menu";
 import { peopleLink } from "./album-people-link";
@@ -456,12 +465,13 @@ export function photoTile(
       role="button"
       tabindex="0"
       aria-label=${tileName(photo, { adder })}
+      aria-pressed=${scope === "album" ? tilePressed(photo) : nothing}
       ${scope === "album" ? lookedAt(photo) : nothing}
-      @click=${() => openLightbox(photo, within)}
+      @click=${() => tapTile(photo, { open: () => openLightbox(photo, within) })}
       @keydown=${(e: KeyboardEvent) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          openLightbox(photo, within);
+          tapTile(photo, { open: () => openLightbox(photo, within) });
         }
       }}
     >
@@ -474,6 +484,7 @@ export function photoTile(
             >`
           : nothing,
       )}
+      ${scope === "album" ? tileMark(photo) : nothing}
     </figure>
   `;
 }
@@ -905,18 +916,21 @@ interface PageHeaderOptions {
   line: TemplateResult | undefined;
   /** What an open album has at the end of the line; its own title follows below. */
   tools?: unknown;
+  /** The open album, whose buttons are unseen while its photos are shared. */
+  albumId?: string;
 }
 
 /** One line with Refresh. What leads it stands in for the title, which only a screen reader still gets. */
 function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
-  const { line, tools } = options;
+  const { line, tools, albumId } = options;
+  const toolsClass = albumId === undefined ? ALBUM_TOOLS : albumToolsClass(albumId);
   const title = line ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
   // The album's own title follows close under its way back.
   const space = tools === undefined ? "" : "-mb-3";
   return html`<div class="relative flex items-center justify-between gap-3 ${space}">
     <h1 class=${title}>${t("gallery.photos")}</h1>
     ${line}
-    <div class="flex shrink-0 items-center gap-1">
+    <div class=${toolsClass} data-page-tools>
       ${refreshButton({ disabled: page.fatal })} ${tools}
     </div>
   </div>`;
@@ -1055,6 +1069,10 @@ function oldestRequestLine(albumId: string, options: OldestRequestOptions) {
   return requestLine(albumId, { text: requestLineText(row, waiting), badge });
 }
 
+function answersFor(albums: readonly FolderSummary[]) {
+  return watch(friendsActor, (saved) => answersLine(albums, { friends: saved.context.friends }));
+}
+
 /** The album's name, and all Kid mode shows above its photos. */
 function albumTitle(album: FolderSummary) {
   return html`<h2
@@ -1075,12 +1093,13 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
     (first, r) => (first === undefined || r.requestedAt < first.requestedAt ? r : first),
     undefined,
   );
+  const isOwing = album.role === "creator" && (album.helper?.answersOnTheWay ?? 0) > 0;
   const slot =
     album.notice?.kind === "removed"
       ? null
       : oldest !== undefined
         ? oldestRequestLine(album.id, { oldest, waiting })
-        : status
+        : status && !isOwing
           ? html`${watch(presenceClockActor, (pc) =>
               watch(reachActor, (r) =>
                 presenceLine(status, {
@@ -1111,7 +1130,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       ${photosLeftOutNotice(album, !page.foldersCanChange)}
       ${whoJoinedNotice(album, !page.foldersCanChange)} ${whoLeftNotice(album, !page.foldersCanChange)}
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
-      ${slot} ${album.notice === undefined && status ? stillToDropLine(status) : null}
+      ${slot} ${answersFor([album])} ${album.notice === undefined && status ? stillToDropLine(status) : null}
       ${albumAddRow(page, album)}
       ${watch(seenActor, (s) =>
         watch(downloadSpeedActor, (d) =>
@@ -1320,7 +1339,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
   const menu = isReading ? albumMenu(status, { sort: page.sort }) : nothing;
   const tools =
     album === null || page.isKidMode ? undefined : html`${albumAddButtons(page, album)} ${menu}`;
-  const header = pageHeader(page, { line, tools });
+  const header = pageHeader(page, { line, tools, albumId: album?.id });
   return html`
     <div
       class="space-y-5"
@@ -1343,7 +1362,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
       }
       ${loadErrorBanner(page)}
       ${photos === null ? null : html`<div data-motion-key="section:photos">${photos}</div>`}
-      ${scope.kind === "album" && !page.isKidMode ? albumFromAlbumSheetView() : null}
+      ${scope.kind === "album" && !page.isKidMode ? html`${albumFromAlbumSheetView()} ${sharePhotosBar()}` : null}
     </div>
   `;
 }
@@ -1445,6 +1464,7 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
   const scope: PhotoScope = { kind: "all" };
   const cards = albumCards(page.folders, page.photos);
   const drop = dropHandlers(scope);
+  const answers = page.isKidMode ? nothing : answersFor([...page.folders, ...options.archived]);
   return html`
     <div
       class="space-y-5"
@@ -1456,6 +1476,7 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
       ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${pageHeader(page, { line: tabsOnceUseful(page, "album") })}
       ${pageNotices(page, { scope: "all", goneAlbums: options.notices })}
+      ${answers}
       ${page.foldersError === null ? null : loadErrorBanner(page)}
       ${
         cards.length === 0

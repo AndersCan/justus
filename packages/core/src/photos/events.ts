@@ -55,6 +55,14 @@ export type CopyToArgs = {
   jobId?: string;
 };
 
+/** `id` is a photo this phone added to `folderId`. */
+export type CopyOutArgs = {
+  id: string;
+  folderId: string;
+  /** Names one share: the files of a share are in one folder, and a new share clears the ones before it. */
+  batch: string;
+};
+
 /** A video the host has shrunk. `name`, `sha256`, `size` and `takenAt` describe the file the person picked. */
 export type AddVideoArgs = {
   /** The shrunk MP4 and its JPEG poster, both in the app's cache folder; deleted when the add ends. */
@@ -151,6 +159,13 @@ export const photoSpecs = {
     args: {} as CopyToArgs,
     // false: the other album has this photo already.
     result: {} as { copied: boolean },
+  },
+  copyOut: {
+    pluginId: "justus.photos",
+    name: "photos.copyOut",
+    args: {} as CopyOutArgs,
+    // The file's name in the share's folder, for `share.send_files`.
+    result: {} as { name: string },
   },
   join: {
     pluginId: "justus.photos",
@@ -317,6 +332,12 @@ export const photoSpecs = {
     name: "photos.turnOffInvite",
     args: {} as { folderId: string },
     result: {} as { invite: { code: string; owner: string } },
+  },
+  setHelper: {
+    pluginId: "justus.photos",
+    name: "photos.setHelper",
+    args: {} as { identity: string | null },
+    result: {} as { ok: boolean },
   },
   saveInviteLink: {
     pluginId: "justus.photos",
@@ -551,6 +572,10 @@ export const photoEvents = {
     copyTo(args: CopyToArgs): InvokeEnvelope<"photos.copyTo", CopyToArgs, { copied: boolean }> {
       return invokeEvent(photoSpecs.copyTo, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
+    /** Writes one of this phone's own photos as a file other apps can be given; anyone else's is refused. */
+    copyOut(args: CopyOutArgs): InvokeEnvelope<"photos.copyOut", CopyOutArgs, { name: string }> {
+      return invokeEvent(photoSpecs.copyOut, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+    },
     enroll(
       key: string,
       name: string,
@@ -752,6 +777,12 @@ export const photoEvents = {
       { invite: { code: string; owner: string } }
     > {
       return invokeEvent(photoSpecs.turnOffInvite, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    /** Names the device that stands in while this phone is off; `null` for none. */
+    setHelper(
+      identity: string | null,
+    ): InvokeEnvelope<"photos.setHelper", { identity: string | null }, { ok: boolean }> {
+      return invokeEvent(photoSpecs.setHelper, { identity }, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     endInviteLink(
       folderId: string,

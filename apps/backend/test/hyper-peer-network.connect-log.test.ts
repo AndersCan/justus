@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vite-plus/test";
+import crypto from "hypercore-crypto";
 import createTestnet from "hyperdht/testnet";
 import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
 import type { P2pEvent, P2pFields, P2pLog } from "../src/p2p-log.ts";
@@ -137,3 +138,91 @@ it("a lookup after an announce is still logged as a lookup", async () => {
   }
   expect([...kinds].sort()).toEqual(["announce bbbbbbbb", "lookup cccccccc"]);
 }, 20_000);
+
+it("a served topic with only this phone on it never logs this phone as a peer", async () => {
+  const net = await createTestnet(5);
+  cleanups.push(() => net.destroy());
+  const events: P2pEvent[] = [];
+  const a = phone(net.bootstrap, events);
+  const topic = "b".repeat(64);
+  a.network.join(topic, { server: true });
+  // The lookup finds this phone's own announcement; it must not be counted or named.
+  a.network.findPeers(topic, () => false);
+  await new Promise((r) => setTimeout(r, 3000));
+  const done = events.filter((e) => e.event === "lookup.done");
+  expect(done.length).toBeGreaterThan(1);
+  expect(events.some((e) => e.event === "lookup.peer")).toBe(false);
+  for (const e of done) expect(e.fields.peers).toBe(0);
+}, 20_000);
+
+it("a dial nobody answers says the other phone did not answer", async () => {
+  const net = await createTestnet(5);
+  cleanups.push(() => net.destroy());
+  const topic = "b".repeat(64);
+  // Announced, but no phone listens at that key: what a phone that lost its network leaves behind.
+  await net.nodes[1].announce(Buffer.from(topic, "hex"), crypto.keyPair()).finished();
+  const events: P2pEvent[] = [];
+  const { network } = phone(net.bootstrap, events);
+  network.join(topic, { server: false });
+  await expect
+    .poll(() => events.find((event) => event.event === "connect.error")?.fields, {
+      timeout: 15_000,
+    })
+    .toMatchObject({ why: "no-answer", theirs: "unknown", mine: expect.any(String) });
+}, 20_000);
+
+it("a connected dial shares one trace from its lookup to its close", async () => {
+  const net = await createTestnet(5);
+  cleanups.push(() => net.destroy());
+  const aLog: P2pEvent[] = [];
+  const bLog: P2pEvent[] = [];
+  const a = phone(net.bootstrap, aLog);
+  const b = phone(net.bootstrap, bLog);
+  const topic = "b".repeat(64);
+  a.network.join(topic, { server: true });
+  b.network.join(topic, { server: false });
+  b.network.findPeers(topic, () => false);
+  await Promise.all([a.connected, b.connected]);
+  // Either phone may dial the other first: take the dial's trace from the line that says it opened.
+  await expect.poll(() => bLog.some((e) => e.event === "connect.open")).toBe(true);
+  const trace = bLog.find((e) => e.event === "connect.open")?.fields.trace;
+  expect(trace).toMatch(/^[0-9a-f]{6}$/);
+  const named = (events: P2pEvent[]) => events.filter((e) => e.fields.trace === trace);
+  const names = () => named(bLog).map((e) => e.event);
+  expect(names()).toEqual(
+    expect.arrayContaining(["lookup.peer", "connect.attempt", "connect.open", "conn.open"]),
+  );
+  expect(names().indexOf("lookup.peer")).toBeLessThan(names().indexOf("connect.attempt"));
+  await a.network.close();
+  await expect.poll(() => names().includes("conn.close")).toBe(true);
+  for (const e of named(bLog)) {
+    if (
+      ["lookup.peer", "connect.attempt", "connect.open", "conn.open", "conn.close"].includes(
+        e.event,
+      )
+    ) {
+      expect(e.fields.trace).toBe(trace);
+    }
+  }
+}, 20_000);
+
+it("a dial nobody answers: its attempt and error share a trace, and a later try has another", async () => {
+  const net = await createTestnet(5);
+  cleanups.push(() => net.destroy());
+  const topic = "b".repeat(64);
+  await net.nodes[1].announce(Buffer.from(topic, "hex"), crypto.keyPair()).finished();
+  const events: P2pEvent[] = [];
+  const { network } = phone(net.bootstrap, events);
+  network.join(topic, { server: false });
+  await expect
+    .poll(() => events.find((event) => event.event === "connect.error")?.fields, {
+      timeout: 15_000,
+    })
+    .toMatchObject({ trace: expect.stringMatching(/^[0-9a-f]{6}$/) });
+  const attempts = () => events.filter((e) => e.event === "connect.attempt");
+  const error = events.find((e) => e.event === "connect.error");
+  expect(error?.fields.trace).toBe(attempts()[0].fields.trace);
+  // A second try, if one starts within 15 s, takes a new trace.
+  await expect.poll(() => attempts().length, { timeout: 15_000 }).toBeGreaterThan(1);
+  expect(attempts()[1].fields.trace).not.toBe(attempts()[0].fields.trace);
+}, 35_000);

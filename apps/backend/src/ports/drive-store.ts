@@ -229,6 +229,8 @@ export type Drive = {
   stats(): { length: number; peers: number };
   /** The drive's version now: the length of its file index. */
   version(): number;
+  /** The version the newest copy of this file came with, by the file index on this device; undefined when it has none. */
+  writtenAt(path: string): Promise<number | undefined>;
   /** Asks peers for newer data. Resolves quietly when there is none or nobody to ask. */
   update(): Promise<void>;
 };

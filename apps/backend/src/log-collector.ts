@@ -20,7 +20,27 @@ export interface LogEntry {
   level: LogLevel;
   source: string;
   tag?: string;
+  /** Links the lines of one piece of work. */
+  trace?: string;
   message: string;
+}
+
+/** A line to keep. The collector numbers it, and dates it when `ts` is absent. */
+export interface NewLine {
+  level?: LogLevel;
+  source: string;
+  tag?: string;
+  trace?: string;
+  message: string;
+  ts?: number;
+}
+
+/** A line of the backend's own, with the trace of the work it belongs to. */
+export interface BackendLine {
+  message: string;
+  trace?: string;
+  /** `info` when absent. */
+  level?: LogLevel;
 }
 
 /** Which lines to take: this severity and above, from these sources (none named: all). */
@@ -86,13 +106,9 @@ export interface IngestResult {
 }
 
 export interface LogCollector {
-  append(partial: {
-    level?: LogLevel;
-    source: string;
-    tag?: string;
-    message: string;
-    ts?: number;
-  }): LogEntry;
+  append(partial: NewLine): LogEntry;
+  /** Keeps one backend line and shows it on the console. */
+  print(line: BackendLine): void;
   entries(): LogEntry[];
   /** Bounded, filterable snapshot for the `logs.view` plugin surface. */
   view(opts?: LogFilter & { tail?: number }): LogEntry[];
@@ -151,6 +167,8 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
   let seq = 0;
   let dropped = 0;
   let captureInstalled = false;
+  /** The console as it was before the capture: `print` writes here so it is not captured twice. */
+  let realConsole: ConsoleLike | undefined;
   let dir: string | undefined = options.dir;
   let currentFile: string | undefined;
   let currentSize = 0;
@@ -198,13 +216,7 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
     currentSize = 0;
   }
 
-  function append(partial: {
-    level?: LogLevel;
-    source: string;
-    tag?: string;
-    message: string;
-    ts?: number;
-  }): LogEntry {
+  function append(partial: NewLine): LogEntry {
     const entry: LogEntry = {
       seq: nextSeq(),
       ts: partial.ts ?? now(),
@@ -213,6 +225,7 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
       message: partial.message,
       ...(partial.tag !== undefined ? { tag: partial.tag } : {}),
     };
+    if (partial.trace !== undefined) entry.trace = partial.trace;
     buffer.push(entry);
     if (isAppEnded(entry)) appEnded = entry;
     if (buffer.length > maxEntries) buffer.shift();
@@ -397,6 +410,16 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
     return { accepted, dropped: droppedInBatch };
   }
 
+  /** Uses the console from before the capture, so the line is kept once. A failing console is ignored. */
+  function print(line: BackendLine): void {
+    append({ source: "backend", ...line });
+    try {
+      (realConsole ?? target).log(line.message);
+    } catch {
+      // The entry is kept; a failing console must not break the caller.
+    }
+  }
+
   function installConsoleCapture(): boolean {
     if (captureInstalled) return true;
     try {
@@ -433,6 +456,7 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
             // ignore
           }
         };
+      realConsole = real;
       target.log = wrap("log");
       target.info = wrap("info");
       target.warn = wrap("warn");
@@ -501,6 +525,7 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
 
   return {
     append,
+    print,
     entries,
     view,
     textOfFiles,

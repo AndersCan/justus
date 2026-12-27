@@ -78,6 +78,81 @@
       ]
     },
     {
+      "name": "Anna picks her computer to take requests while her phone is off",
+      "end": "showingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHOOSE_COMPUTER",
+          "payload": {
+            "identity": "home",
+            "name": "Home"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anna's choice of a computer is not saved and the switch goes back",
+      "end": "couldNotChangeAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHOOSE_COMPUTER",
+          "payload": {
+            "identity": "home",
+            "name": "Home"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUM_CHANGE_FAILED",
+          "payload": {
+            "message": "disk full"
+          }
+        }
+      ]
+    },
+    {
       "name": "Asking to add photos fails and the button comes back",
       "end": "couldNotChangeAlbum",
       "steps": [

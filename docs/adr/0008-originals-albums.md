@@ -1,4 +1,4 @@
-# 7. An Originals album keeps every photo as it was picked, and phones ask before they clear one
+# 8. An Originals album keeps every photo as it was picked, and phones ask before they clear one
 
 Status: accepted (2026-12-27). Changes point 7 of [ADR 0006](0006-remove-by-list.md) for photos
 that are not on the phone.

@@ -196,6 +196,38 @@ export function hasKeyEntry(keyring: Drive, options: IdentityOptions): Promise<b
   }).then((read) => read[0] === null && read[1] !== undefined);
 }
 
+interface WholeKeyringOptions {
+  timeoutMs: number;
+}
+
+/**
+ * Reads every entry of somebody else's keyring as it is now, so that this phone can give them on while the
+ * Admin's is off: one new entry puts the way to all the others in new blocks. Whose entries they are, once
+ * all of them are here; undefined before. Never throws.
+ */
+export async function wholeKeyring(
+  keyring: Drive,
+  options: WholeKeyringOptions,
+): Promise<Set<string> | undefined> {
+  const { timeoutMs } = options;
+  const paths: string[] = [];
+  const read = await settled(
+    async () => {
+      if ((await keyring.fetchIndex({ timeoutMs })) === "timedOut") return false;
+      for await (const { path } of keyring.list(KEYS_DIR, { wait: false })) paths.push(path);
+      const texts = await Promise.all(
+        paths.map((path) => {
+          return keyring.readSmall(path, MAX_ENTRY_BYTES, { timeoutMs, older: false });
+        }),
+      );
+      return texts.every((text) => text !== undefined);
+    },
+    { fail: () => new Error("keyring: an entry is not here yet") },
+  );
+  if (read[0] || !read[1]) return undefined;
+  return new Set(paths.map((path) => path.slice(KEYS_DIR.length)));
+}
+
 /** Deletes the entry of `options.identity` from the keyring drive. */
 export async function deleteKeyEntry(
   keyring: Drive,

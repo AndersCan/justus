@@ -11,7 +11,7 @@ func registerShareHostPlugins(_ registry: HostPluginRegistry, cache: URL) {
         respond(.fail(code: ErrorCodes.hostError, message: "Missing text"))
         return
       }
-      showShareSheet(with: text, respond: respond)
+      showShareSheet(with: [text], respond: respond)
     }
   }
   registry.register(pluginId: "justus.share", event: "share.send_logs") { args, _, respond in
@@ -20,20 +20,32 @@ func registerShareHostPlugins(_ registry: HostPluginRegistry, cache: URL) {
         respond(.fail(code: ErrorCodes.hostError, message: "No such file"))
         return
       }
-      showShareSheet(with: file, respond: respond)
+      showShareSheet(with: [file], respond: respond)
+    }
+  }
+  registry.register(pluginId: "justus.share", event: "share.send_files") { args, _, respond in
+    Task { @MainActor in
+      let names = args?["names"] as? [String] ?? []
+      guard let batch = args?["batch"] as? String,
+        let files = sharedOut(batch: batch, names: names, in: cache)
+      else {
+        respond(.fail(code: ErrorCodes.hostError, message: "No such file"))
+        return
+      }
+      showShareSheet(with: files, respond: respond)
     }
   }
 }
 
 @MainActor
 private func showShareSheet(
-  with item: Any, respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
+  with items: [Any], respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
 ) {
   guard let top = MediaHostPlugins.topViewController() else {
     respond(.fail(code: ErrorCodes.hostError, message: "No view controller to present from"))
     return
   }
-  let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+  let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
   // iPad presents the sheet as a popover and crashes without an anchor.
   if let popover = sheet.popoverPresentationController {
     popover.sourceView = top.view
