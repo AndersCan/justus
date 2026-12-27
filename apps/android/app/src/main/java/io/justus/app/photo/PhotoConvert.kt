@@ -104,7 +104,7 @@ internal class PhotoConvert(private val cacheDir: File) {
     private companion object {
         const val TAG = "JUSTUS_ANDROID"
         const val QUALITY = 90
-        const val MAX_PIXELS = 50_000_000L
+        const val MAX_PIXELS = 52_000_000L
     }
 }
 

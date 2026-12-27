@@ -62,7 +62,7 @@ interface Job {
 }
 
 /**
- * Converts originals this phone holds. One at a time, at most 50 megapixels, 60 an hour for one person; anything not
+ * Converts originals this phone holds. One at a time, at most 52 megapixels, 60 an hour for one person; anything not
  * allowed gets the same `no`. Over a limit, or when looking up the photo failed, the answer is `later`. A photo that
  * twice was being converted when the app ended is `cannot`. The cache holds 200 MB, the longest
  * unused goes first, never one sent in the last 10 s.

@@ -15,7 +15,7 @@ enum JpegConversion {
     case late
   }
 
-  static let maxPixels = 50_000_000
+  static let maxPixels = 52_000_000
   static let quality = 0.9
   private static let grayPixels = 0x4C30_3038  // "L008"
 

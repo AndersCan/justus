@@ -20,7 +20,7 @@ export type FormatNo = { kind: "formatNo"; ask: string; why: "no" | "cannot" | "
 
 export type FormatMessage = FormatAsk | FormatMade | FormatNo;
 
-/** The largest JPEG a phone makes or takes: over a byte for each of 50 megapixels. */
+/** The largest JPEG a phone makes or takes: over a byte for each of 52 megapixels. */
 export const MAX_MADE_BYTES = 64 * 1024 * 1024;
 
 const MAX_ASK_CHARS = 64;

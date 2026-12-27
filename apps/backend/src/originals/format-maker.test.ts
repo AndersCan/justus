@@ -225,17 +225,25 @@ describe("what this phone does not convert", () => {
     expect([whys(ben), ben.jobs]).toEqual([["later"], []]);
   });
 
-  it("refuses a photo over 50 megapixels", async () => {
+  it("refuses a photo over 52 megapixels", async () => {
     const ben = await world();
-    await ben.add("wall", jpeg({ width: 10_000, height: 5_001 }));
+    await ben.add("wall", jpeg({ width: 10_000, height: 5_201 }));
     ben.maker.received("dan", askFor("wall"));
     await settle();
     expect([whys(ben), ben.jobs]).toEqual([["cannot"], []]);
   });
 
+  it("converts a photo of a 50 megapixel camera, which is a little over 50 million pixels", async () => {
+    const ben = await world();
+    await ben.add("beach", jpeg({ width: 8160, height: 6144 }));
+    ben.maker.received("dan", askFor("beach"));
+    await settle();
+    expect(ben.jobs).toHaveLength(1);
+  });
+
   it("looks at the bytes, not only at what the record says", async () => {
     const ben = await world();
-    const bytes = jpeg({ width: 10_000, height: 5_001 });
+    const bytes = jpeg({ width: 10_000, height: 5_201 });
     const wall = await ben.add("wall", bytes);
     ben.photos.set("wall", { ...wall, facts: { ...wall.facts, width: 10, height: 10 } });
     ben.maker.received("dan", askFor("wall"));

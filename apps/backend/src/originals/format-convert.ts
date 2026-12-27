@@ -13,7 +13,7 @@ import type { OriginalRef } from "./open-original.ts";
 export type NotMade = "cannot" | "later";
 
 /** The largest photo a phone converts: decoding takes its memory for every pixel. */
-export const MAX_CONVERT_PIXELS = 50_000_000;
+export const MAX_CONVERT_PIXELS = 52_000_000;
 
 const LOCAL_READ_MS = 5_000;
 /** What this file leaves in the work folder when the app dies. */
