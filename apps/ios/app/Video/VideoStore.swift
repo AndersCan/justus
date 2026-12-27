@@ -78,9 +78,15 @@ struct VideoStore {
   /// Leaves 50 MB for the rest of the app. When the system does not say how
   /// much is free, the work goes on and a full disk is reported by the write.
   static func requireSpace(_ bytes: Int64, at folder: URL) throws {
-    let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-    guard let free = values?.volumeAvailableCapacityForImportantUsage, free > 0 else { return }
+    guard let free = freeSpace(at: folder) else { return }
     guard free >= bytes + 50_000_000 else { throw VideoFailure(.noSpace, "needs \(bytes)") }
+  }
+
+  /// Nil when the system does not say.
+  static func freeSpace(at folder: URL) -> Int64? {
+    let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    guard let free = values?.volumeAvailableCapacityForImportantUsage, free > 0 else { return nil }
+    return free
   }
 
   /// Whether the file ends inside a box that holds the video. The index in

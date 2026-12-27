@@ -34,9 +34,19 @@ final class PickedReplyTests: XCTestCase {
     XCTAssertNil(reply["skipped"])
   }
 
+  func testOriginalsThatWereNotStagedAreCountedByReason() {
+    let reply = PickedReply.make([.tooLarge, .photo(["path": "/a.jpg"]), .noSpace, .noSpace])
+    XCTAssertEqual((reply["items"] as? [[String: Any]])?.count, 1)
+    XCTAssertEqual(reply["tooLarge"] as? Int, 1)
+    XCTAssertEqual(reply["noSpace"] as? Int, 2)
+    XCTAssertNil(reply["skipped"])
+  }
+
   func testAnEmptyPickGivesNoItemsAndNoSkipped() {
     let reply = PickedReply.make([])
     XCTAssertEqual((reply["items"] as? [[String: Any]])?.count, 0)
     XCTAssertNil(reply["skipped"])
+    XCTAssertNil(reply["tooLarge"])
+    XCTAssertNil(reply["noSpace"])
   }
 }

@@ -36,9 +36,11 @@ final class VideoHost {
     }
   }
 
-  /// Photos and videos from one picker, in picked order.
+  /// Photos and videos from one picker, in picked order. With `originals` the photos are staged
+  /// byte for byte.
   func pick(
-    limit: Int, photosOnly: Bool, respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
+    limit: Int, photosOnly: Bool, originals: Bool,
+    respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
   ) {
     // A view on its way out presents nothing, and the picker would never answer.
     guard picker == nil, let top = MediaHostPlugins.topViewController(), !top.isBeingDismissed
@@ -59,7 +61,7 @@ final class VideoHost {
       self.picker = nil
       Task {
         let time = BackgroundTime(named: "stage picked files") {}
-        let picks = await self.stage(results.map(\.itemProvider))
+        let picks = await self.stage(results.map(\.itemProvider), originals: originals)
         time.end()
         respond(.ok(PickedReply.make(picks)))
       }
@@ -71,15 +73,20 @@ final class VideoHost {
   }
 
   /// In picked order. The photos are made ready first.
-  private func stage(_ providers: [NSItemProvider]) async -> [StagedPick] {
+  private func stage(_ providers: [NSItemProvider], originals: Bool) async -> [StagedPick] {
     // A Live Photo also carries a movie, so the picture is asked for first.
     let photoAt = providers.indices.filter {
       providers[$0].hasItemConformingToTypeIdentifier(UTType.image.identifier)
     }
-    let photos = await PhotoStaging.prepare(
-      photoAt.map { providers[$0] }, stagingDir: MediaHostPlugins.stagingDir)
+    let photos =
+      originals
+      ? await OriginalStaging.prepare(
+        photoAt.map { providers[$0] }, in: MediaHostPlugins.originalsDir)
+      : await PhotoStaging.prepare(
+        photoAt.map { providers[$0] }, stagingDir: MediaHostPlugins.stagingDir
+      ).map(StagedPick.photo)
     var picks = [StagedPick](repeating: .photo(nil), count: providers.count)
-    for (index, photo) in zip(photoAt, photos) { picks[index] = .photo(photo) }
+    for (index, photo) in zip(photoAt, photos) { picks[index] = photo }
     // One at a time: each may be several GB and is checked against the space left.
     for index in providers.indices where !photoAt.contains(index) {
       picks[index] = .video(await stage(providers[index]))
@@ -332,7 +339,8 @@ func registerVideoHostPlugins(_ registry: HostPluginRegistry, host: VideoHost) {
     let limit = (args["limit"] as? NSNumber)?.intValue ?? MediaHostPlugins.maxPick
     host.pick(
       limit: min(max(limit, 1), MediaHostPlugins.maxPick),
-      photosOnly: args["photosOnly"] as? Bool ?? false, respond: respond)
+      photosOnly: args["photosOnly"] as? Bool ?? false,
+      originals: args["originals"] as? Bool ?? false, respond: respond)
   }
   // An interrupted job answers when the app is opened again, which can take hours.
   on("media.shrinkVideo", timeout: HostPluginRegistry.maxInvokeTimeout) { args, respond in
