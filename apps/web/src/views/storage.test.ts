@@ -94,6 +94,21 @@ test("after Clear space the focus is where the result is said, not on a button t
   host.remove();
 });
 
+test("while copies are emptied the page says that it is at work", async () => {
+  const host = await shown({ ...report, cacheBytes: 5 });
+  hoisted.confirmAction.mockResolvedValue(true);
+  let finish = (_answer: [null, EmptyResult]) => {};
+  hoisted.emptyCache.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  [...host.querySelectorAll("button")]
+    .find((button) => button.textContent.includes("Empty"))
+    ?.click();
+  await vi.waitFor(() => expect(hoisted.emptyCache).toHaveBeenCalled());
+  expect(host.querySelector("[data-clearing]")?.textContent).toContain("Clearing space…");
+  finish([null, { freedBytes: 5 }]);
+  await storageActor.settled();
+  expect(host.querySelector("[data-clearing]")?.textContent).not.toContain("Clearing space…");
+});
+
 test("space that is not back yet is told", async () => {
   const host = await shown({ ...report, isSpaceOwed: true });
   expect(host.textContent).toContain("comes back the next time");

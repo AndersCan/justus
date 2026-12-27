@@ -14,6 +14,8 @@ export type NotMade = "cannot" | "later";
 
 /** The largest photo a phone converts: decoding takes its memory for every pixel. */
 export const MAX_CONVERT_PIXELS = 52_000_000;
+/** A HEIC is coded in whole tiles, so a wide photo within the limit has some pixels more behind its edges. */
+export const MAX_CODED_PIXELS = 56_000_000;
 
 const LOCAL_READ_MS = 5_000;
 /** What this file leaves in the work folder when the app dies. */
@@ -126,7 +128,8 @@ interface MayConvertOptions {
 function mayConvert(facts: OriginalFacts, options: MayConvertOptions = {}): boolean {
   const { format, width = Infinity, height = Infinity } = facts;
   const { codedPixels = 0 } = options;
-  return format !== "other" && Math.max(width * height, codedPixels) <= MAX_CONVERT_PIXELS;
+  if (format === "other" || codedPixels > MAX_CODED_PIXELS) return false;
+  return width * height <= MAX_CONVERT_PIXELS;
 }
 
 function deleteLeftovers(deps: Pick<ConvertPhotoDeps, "fs" | "workFolder">): void {

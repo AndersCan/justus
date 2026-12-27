@@ -285,6 +285,7 @@ describe("what this phone does not convert", () => {
   it.each([
     ["an iPhone", { width: 8064, height: 6048 }],
     ["a Samsung", { width: 8160, height: 6120 }],
+    ["a wide panorama, with more behind its edges,", { width: 13_000, height: 3900 }],
   ])("converts a HEIC of %s with 50 megapixels in tiles", async (_name, shown) => {
     const ben = await world();
     await ben.add("beach", tiledHeic({ tile: { width: 512, height: 512 }, shown }));

@@ -233,7 +233,8 @@ function endingText(ending: StorageEnding): string {
 /** The bar while photos are cleared, then how it ended. The status region stays, so a screen reader hears both ends. */
 function clearingPart(state: string, { progress, ending }: StorageContext) {
   const isClearing = state === "clearingSpace" || state === "followingClear";
-  const said = isClearing ? copy("storage.clearing") : ending ? endingText(ending) : "";
+  const isWorking = isClearing || state === "emptyingCache";
+  const said = isWorking ? copy("storage.clearing") : ending ? endingText(ending) : "";
   const { done, total } = progress ?? { done: 0, total: 0 };
   const bar = html`<p class="mt-1 text-sm text-muted" aria-hidden="true">
       ${t("storage.done_of_total", { done, total })}

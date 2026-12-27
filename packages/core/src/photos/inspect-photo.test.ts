@@ -176,6 +176,24 @@ describe("inspectPhoto: JPEG", () => {
     expect(await inspect(file)).toMatchObject({ ok: true, facts: { hdrLayers: ["google"] } });
   });
 
+  it.each([
+    ["low byte first", (code: number) => [code & 0xff, code >> 8]],
+    ["high byte first", (code: number) => [code >> 8, code & 0xff]],
+  ])("refuses a list in a wide encoding, %s", async (_name, bytesOf) => {
+    // The low byte of U+3C20 is a space and the high byte a "<".
+    const plainList = googleList(inAttributes("GainMap"));
+    const list = `\ufeff<!-- \u3c20 -->${plainList}`;
+    const wide = [...list].flatMap((letter) => bytesOf(letter.charCodeAt(0)));
+    const block = xmp(String.fromCharCode(...wide));
+    const file = joined(jpeg({ ...PHOTO, extra: [block] }), huge);
+    expect(await inspect(file)).toEqual({ ok: false, why: "broken" });
+  });
+
+  it("takes XMP that zeros fill up", async () => {
+    const file = jpeg({ ...PHOTO, extra: [xmp("<a/>\0\0\0")] });
+    expect(await inspect(file)).toMatchObject({ ok: true });
+  });
+
   it("refuses extended XMP that gives words a value of its own", async () => {
     const extra = [extendedXmp('<!DOCTYPE a [<!ENTITY b "GainMap">]><a/>', { cuts: [5] })];
     expect(await inspect(jpeg({ ...PHOTO, extra }))).toEqual({ ok: false, why: "broken" });

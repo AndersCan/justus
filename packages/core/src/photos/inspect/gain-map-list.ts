@@ -18,9 +18,11 @@ interface Part {
 
 /**
  * The gain maps in Google's list in XMP. The first part of a list is the main picture. undefined for a block that
- * no camera or editor writes: far too many tags, or two names for the words of the list.
+ * no camera or editor writes: far too many tags, two names for the words of the list, or another encoding than UTF-8.
  */
 export function findGainMaps(xmp: string): GainMapPlace[] | undefined {
+  // Zeros at the end only fill up the block. Between letters they are a wide encoding, where a letter can hold a "<".
+  if (/\0[^\0]/.test(xmp)) return undefined;
   const { tags, isTooLong } = readXmpTags(xmp);
   if (isTooLong) return undefined;
   const prefixes = new Set<string>();
