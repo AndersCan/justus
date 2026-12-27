@@ -50,7 +50,7 @@ const ALREADY_FRIENDLY = new Set([
 export function friendlyError(raw: string, whatFailed: string): string {
   if (ALREADY_FRIENDLY.has(raw)) return raw;
   // The app's own backend was slow to answer: no fault of the internet, so say only what failed.
-  if (/^invoke timeout/.test(raw)) return whatFailed;
+  if (raw.startsWith("invoke timeout")) return whatFailed;
   for (const [pattern, text] of RULES) if (pattern.test(raw)) return text;
   return whatFailed;
 }
