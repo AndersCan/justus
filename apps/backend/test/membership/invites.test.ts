@@ -26,6 +26,7 @@ import {
   acceptJoinRequest,
   pendingJoinRequests,
   readJoinRequests,
+  readOutbox,
   readRegistry,
 } from "../../src/membership/join.ts";
 
@@ -51,8 +52,13 @@ async function askWorld() {
   const album = await admin.drives.openOwn("folder/f1");
   const identity = await joiner.drives.openOwn();
   const askDrive = await joiner.drives.openOwn(`ask/${C}`);
+  const outboxOf = (asker: string) =>
+    readOutbox((key) => admin.drives.open(key, { timeoutMs: 200 }), {
+      identity: asker,
+      log: admin.log,
+    });
   const adminReads = (inviteCode: string) =>
-    readJoinRequests((k) => admin.drives.open(k, { timeoutMs: 200 }), {
+    readJoinRequests(outboxOf, {
       identities: [identity.key],
       folder: { id: "f1", name: "Trip", shareKey: album.key, inviteCode },
       openSealed: (s) => admin.drives.openSealed(s),

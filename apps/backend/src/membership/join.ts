@@ -278,13 +278,63 @@ async function openSealedEntries(
   return JSON.stringify({ version: 1, requests });
 }
 
+interface ReadOutboxOptions {
+  identity: string;
+  log: JoinLog;
+}
+
+/** The outbox on `identity`'s own drive; null when it cannot be opened or read now. */
+export async function readOutbox(
+  openOutbox: (identityKey: string) => Promise<OpenResult<Drive>>,
+  options: ReadOutboxOptions,
+): Promise<string | null> {
+  const { identity, log } = options;
+  const [openErr, drive] = await openOutbox(identity);
+  if (openErr) {
+    console.error(
+      `[justus] cannot open requester drive ${identity.slice(0, 12)}: ${errText(openErr)}`,
+    );
+    return null;
+  }
+  return readRecord(drive, { path: DRIVE_PATH_REQUESTS, log, timeoutMs: PEER_READ_TIMEOUT_MS });
+}
+
+interface Outbox {
+  text: string;
+  /** The version of the drive it was read from, or an earlier one. */
+  version: number;
+}
+
+/** The outbox in the newest version of `identity`'s drive this phone knows of; undefined when that is not all here. {@link readOutbox} then gives an older one. */
+export async function readNewestOutbox(
+  openOutbox: (identityKey: string) => Promise<OpenResult<Drive>>,
+  options: ReadOutboxOptions,
+): Promise<Outbox | undefined> {
+  const { identity, log } = options;
+  const [openErr, drive] = await openOutbox(identity);
+  if (openErr) return undefined;
+  try {
+    // Before the read, which can only be of this version or a later one.
+    const version = drive.version();
+    const text = await drive.readSmall(DRIVE_PATH_REQUESTS, MAX_PEER_JSON_BYTES, {
+      timeoutMs: PEER_READ_TIMEOUT_MS,
+      older: false,
+    });
+    return text === undefined ? undefined : { text, version };
+  } catch (thrown: unknown) {
+    log("error", { where: "outbox.newest", drive: short(identity), err: errText(thrown) });
+    return undefined;
+  }
+}
+
 /** Reads the album's join requests off every identity's outbox, concurrently
- * so unreachable peers cost one timeout in total. A requester key listed by
+ * so unreachable peers cost one timeout in total. `outboxOf` gives the text of
+ * one, or null when it cannot be had now. A requester key listed by
  * more than one outbox is returned in `ambiguous` and in no request. So is a
  * key the album knows under a different identity (`known`); a key known with
  * no identity is kept. */
 export async function readJoinRequests(
-  openOutbox: (identityKey: string) => Promise<OpenResult<Drive>>,
+  outboxOf: (identity: string) => Promise<string | null>,
   options: {
     identities: Iterable<string>;
     folder: { id: string; name: string; shareKey: string; inviteCode?: string };
@@ -302,20 +352,9 @@ export async function readJoinRequests(
       invited: new Map<string, number | undefined>(),
       read: false,
     };
-    const [openErr, drive] = await openOutbox(identity);
-    if (openErr) {
-      console.error(
-        `[justus] cannot open requester drive ${identity.slice(0, 12)}: ${errText(openErr)}`,
-      );
-      return empty;
-    }
-    let text = await readRecord(drive, {
-      path: DRIVE_PATH_REQUESTS,
-      log,
-      timeoutMs: PEER_READ_TIMEOUT_MS,
-    });
-    if (text === null) return empty;
-    text = await openSealedEntries(text, {
+    const outbox = await outboxOf(identity);
+    if (outbox === null) return empty;
+    const text = await openSealedEntries(outbox, {
       code: folder.inviteCode,
       identity,
       openSealed: options.openSealed,

@@ -428,11 +428,8 @@ export type ArrivalPorts = {
   verify(proof: IdentityProof): boolean;
 };
 
-export type AnswerArrival =
-  | {
-      kind: "ignored";
-      reason: "version" | "malformed" | "no-waiting-ask" | "unverified" | "settled" | "stale";
-    }
+/** What the ask's Admin said, read off an answer that counts. */
+export type SettledAsk =
   | { kind: "declined"; code: string }
   | { kind: "linkOff"; code: string; why?: LinkOffWhy }
   | { kind: "received"; code: string; albumName: string; ownerName: string }
@@ -444,7 +441,14 @@ export type AnswerArrival =
       adminDrive?: string;
       keyring?: string;
       note?: string;
+    };
+
+export type AnswerArrival =
+  | {
+      kind: "ignored";
+      reason: "version" | "malformed" | "no-waiting-ask" | "unverified" | "settled" | "stale";
     }
+  | SettledAsk
   | { kind: "handedOver"; code: string; owner: string };
 
 /** What an answer arriving on `conn` settles. Only the ask's owner, proven, settles it. */
@@ -486,6 +490,11 @@ export async function arrivingAnswer(
     return { kind: "ignored", reason: "unverified" };
   }
   if (!waiting(answer.code)) return { kind: "ignored", reason: "settled" };
+  return settledBy(answer);
+}
+
+/** What an answer of the ask's Admin says about the ask. */
+export function settledBy(answer: Exclude<Answer, { answer: "handedOver" }>): SettledAsk {
   if (answer.answer === "declined") return { kind: "declined", code: answer.code };
   if (answer.answer === "linkOff")
     return { kind: "linkOff", code: answer.code, ...(answer.why ? { why: answer.why } : {}) };

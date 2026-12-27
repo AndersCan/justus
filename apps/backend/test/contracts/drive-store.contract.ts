@@ -774,6 +774,28 @@ export const cases: DriveCase[] = [
     },
   },
   {
+    name: "D22a names the version a file came with, on both phones, whatever was put after it",
+    async run(world, t) {
+      const { b, own, remote } = await pair(world, t);
+      await own.put("/list", bytes("1"));
+      const before = own.version();
+      await own.put("/photo", bytes("2"));
+      t.eq(await own.writtenAt("/list"), before, "not the newer photo");
+      t.eq(await own.writtenAt("/none"), undefined, "no such file");
+      await own.put("/list", bytes("3"));
+      const after = own.version();
+      t.eq(await own.writtenAt("/list"), after, "written again");
+      await b.connect();
+      await eventually(
+        async () => remote.version(),
+        (version) => version === after,
+        "b knows the new length",
+      );
+      await remote.fetchIndex({ timeoutMs: 10_000 });
+      t.eq(await remote.writtenAt("/list"), after, "the same on the other phone");
+    },
+  },
+  {
     name: "D22 a copy at version v hides a file put after v, and refuses writes",
     async run(world, t) {
       const { store } = await world.node();

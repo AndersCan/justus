@@ -163,6 +163,8 @@ export const gateway = {
     askedBy?: string,
   ) => invoke(photoEvents.photos.respond(folderId, requesterKey, approve, role, askedBy)),
   turnOffInvite: (folderId: string) => invoke(photoEvents.photos.turnOffInvite(folderId)),
+  /** Names the device that takes requests and hands on answers while this phone is off; `null` for none. */
+  setHelper: (identity: string | null) => invoke(photoEvents.photos.setHelper(identity)),
   endInviteLink: (folderId: string, endsAt: number) =>
     invoke(photoEvents.photos.endInviteLink(folderId, endsAt)),
   saveInviteLink: (folderId: string, expiresAt: number) =>

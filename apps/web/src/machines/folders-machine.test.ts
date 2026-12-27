@@ -469,6 +469,7 @@ describe("album lifecycle in the folders machine", () => {
       dismissAdminChanged: ok(),
       askToAddPhotos: ok(),
       setKeepAll: ok(),
+      setHelper: ok(),
       ...port,
     };
     const actor = foldersMachine.create({ gateway: gw as any });
@@ -521,6 +522,18 @@ describe("album lifecycle in the folders machine", () => {
     expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.setKeepAll).toHaveBeenCalledWith(change);
+  });
+
+  test("choosing a computer passes the identity on, and null for nobody's", async () => {
+    const { actor, gw } = await loaded();
+    send(actor, "CHOOSE_COMPUTER", { identity: "a1", name: "Home" });
+    expect(path(actor)).toBe("choosingComputer");
+    expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(gw.setHelper).toHaveBeenLastCalledWith("a1");
+    send(actor, "CHOOSE_COMPUTER", { identity: null, name: "Home" });
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(gw.setHelper).toHaveBeenLastCalledWith(null);
   });
 
   test("a setting that could not be saved says so and the album stays", async () => {

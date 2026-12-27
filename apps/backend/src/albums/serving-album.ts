@@ -10,7 +10,7 @@ import { isHexKey, isTextJSON, parseRegistry, parseViewers } from "../membership
 import type { Drive } from "../ports/drive-store";
 import { type ListsNews, type Standings, tellPerson } from "./album-standings";
 import { firstStandings } from "./first-standings";
-import type { MembershipNote } from "./membership-note";
+import { type MembershipNote, parseNote } from "./membership-note";
 import { DRIVE_PATH_REMOVED, removedPeopleIn, type RemovedPerson } from "./removed-people";
 import type { AlbumServing } from "./serve-rule";
 import type { ServingAlbum } from "./serving";
@@ -379,14 +379,24 @@ export interface AcceptedAsk {
   keyring: string | undefined;
   /** This phone's own drive for the ask. */
   askDrive: string | undefined;
+  /** The checked text of the helper's "in" note, when a helper brought the yes. */
+  helperNote?: string;
 }
 
-/** An album being joined: only the Admin who accepted is known to be in it. */
+function standingsByNote(text: string | undefined): Standings {
+  if (text === undefined) return {};
+  const [error, note] = parseNote(text);
+  if (error || note.state !== "in") return {};
+  const { identity, state: says, counter } = note;
+  return tellPerson({}, { identity, news: { type: "noteHeard", payload: { says, counter } } });
+}
+
+/** An album being joined: only the Admin who accepted is known to be in it, and the helper who brought the yes. */
 export function joiningAlbumOf(
   ask: AcceptedAsk,
   options: { saved: readonly ServingAlbum[] },
 ): ServingAlbum {
-  const { code, owner, shareKey, adminDrive, keyring, askDrive } = ask;
+  const { code, owner, shareKey, adminDrive, keyring, askDrive, helperNote } = ask;
   // The answer names these drives, and must not open those of another album.
   const drives = new Set(
     [...keysAmong([shareKey, adminDrive, keyring, askDrive])].filter((key) => {
@@ -405,7 +415,7 @@ export function joiningAlbumOf(
     serving: {
       areListsRead: true,
       admin: owner,
-      standings: {},
+      standings: standingsByNote(helperNote),
     },
   };
 }

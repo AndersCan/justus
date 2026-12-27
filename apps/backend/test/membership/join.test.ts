@@ -24,6 +24,7 @@ import {
   linkTurnsAway,
   pendingJoinRequests,
   readJoinRequests,
+  readOutbox,
   rememberedIdentities,
   readRecord,
   writeJoinRequest,
@@ -307,10 +308,11 @@ async function outbox(device: ReturnType<typeof deviceOn>, label: string, reques
 }
 
 function opener(drives: Record<string, Drive>) {
-  return async (key: string): Promise<OpenResult<Drive>> => {
+  async function open(key: string): Promise<OpenResult<Drive>> {
     const drive = drives[key];
     return drive ? [null, drive] : [new Error("unreachable"), null];
-  };
+  }
+  return (identity: string) => readOutbox(open, { identity, log: () => {} });
 }
 
 describe("readJoinRequests", () => {
@@ -984,7 +986,11 @@ describe("join, request, accept", () => {
     expect(writeErr).toEqual(null);
 
     const found = await readJoinRequests(
-      (key) => openWithTopic(admin.ports, { key, server: false }),
+      (identityKey) =>
+        readOutbox((key) => openWithTopic(admin.ports, { key, server: false }), {
+          identity: identityKey,
+          log: admin.ports.log,
+        }),
       {
         identities: [identity.key],
         folder: { id: "f1", name: "Trip", shareKey: album.key },
