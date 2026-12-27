@@ -1,6 +1,6 @@
 import type { ClearProgress, HolderMark, OriginalFacts } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
 import type { Drive } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
@@ -184,11 +184,14 @@ function moment(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 5));
 }
 
-/** `giveSpaceBack` never ends here, so a clear that took photos off does not end either: this waits for the bytes. */
-async function clearOn(phone: Phone, ids?: string[]) {
-  const cleared = phone.holding.clear({ folderId: TRIP, ...(ids ? { ids } : {}) });
-  await Promise.race([cleared, moment()]);
-  return cleared;
+function clearOn(phone: Phone, ids?: string[]) {
+  return phone.holding.clear({ folderId: TRIP, ...(ids ? { ids } : {}) });
+}
+
+/** For a clear that takes photos off: `giveSpaceBack`, its last step, never ends here. */
+async function clearedOn(phone: Phone, ids?: string[]): Promise<void> {
+  void clearOn(phone, ids);
+  await vi.waitFor(() => expect(phone.cleanups).toBe(1));
 }
 
 test("the adder's photo goes once another phone says it has it, and can be fetched again when opened", async () => {
@@ -196,8 +199,7 @@ test("the adder's photo goes once another phone says it has it, and can be fetch
   const ada = trip.join("ada", [whole("beach"), whole("cabin")]);
   trip.join("ben", [whole("beach"), { id: "cabin", adder: "ada", bytes: "none" }]);
 
-  void clearOn(ada);
-  await moment();
+  await clearedOn(ada);
 
   expect([bytesOn(ada, "beach"), bytesOn(ada, "cabin")]).toEqual(["none", "whole"]);
   expect([...ada.disk.notes]).toEqual(["cabin"]);
@@ -220,7 +222,7 @@ test("everything stays when nobody else is there, or when nobody answers in time
   const ben = trip.join("ben", [whole("beach")]);
   ben.holding.received = () => Promise.resolve();
   const clearing = clearOn(ada);
-  await moment();
+  await vi.waitFor(() => expect(ada.clock.hasPending()).toBe(true));
   expect(ada.holding.clearing()).toEqual({ folderId: TRIP, done: 0, total: 1 });
   ada.clock.advance(HOLD_ANSWER_MS);
 
@@ -284,8 +286,7 @@ test("without named photos, those only this phone has are left alone; a named on
   ada.marks.set("beach", "onlyHere");
 
   expect(await clearOn(ada)).toEqual({ cleared: 0, freedBytes: 0, kept: [] });
-  void clearOn(ada, ["beach"]);
-  await moment();
+  await clearedOn(ada, ["beach"]);
   expect(bytesOn(ada, "beach")).toBe("none");
 });
 
