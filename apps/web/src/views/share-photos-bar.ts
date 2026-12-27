@@ -1,5 +1,6 @@
 /** Picking photos to share: the bar under the album, the mark on a picked tile, and what is said when it ends. */
 import { html, nothing, type TemplateResult } from "lit-html";
+import { ref } from "lit-html/directives/ref.js";
 import type { Photo } from "@justus/core";
 import { copy, t } from "../copy/copy";
 import { canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
@@ -44,6 +45,7 @@ export function pickBar(sharing: SharingNow): TemplateResult | typeof nothing {
   return html`<div
     class="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-3 md:bottom-0"
     data-share-bar
+    ${ref(roomUnderToasts)}
   >
     <p class="min-w-0 truncate text-sm font-medium" role="status">${status}</p>
     <div class="flex shrink-0 gap-2">
@@ -53,6 +55,21 @@ export function pickBar(sharing: SharingNow): TemplateResult | typeof nothing {
       ${share}
     </div>
   </div>`;
+}
+
+let barSize: ResizeObserver | undefined;
+
+/** Keeps the bar's height in `--share-bar`, which the toasts stand above. No bar: no room. */
+function roomUnderToasts(bar: Element | undefined): void {
+  const root = document.documentElement.style;
+  barSize?.disconnect();
+  barSize = undefined;
+  if (!(bar instanceof HTMLElement)) {
+    root.removeProperty("--share-bar");
+    return;
+  }
+  barSize = new ResizeObserver(() => root.setProperty("--share-bar", `${bar.offsetHeight}px`));
+  barSize.observe(bar);
 }
 
 function sendShare() {

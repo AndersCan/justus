@@ -49,6 +49,27 @@ test("the bar is absent while not sharing", () => {
   expect(host.querySelector("[data-share-bar]")).toBeNull();
 });
 
+test("the bar's height is kept for the toasts while it is shown, and gone with it", () => {
+  const measured: (() => void)[] = [];
+  class SizeWatch {
+    constructor(measure: () => void) {
+      measured.push(measure);
+    }
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal("ResizeObserver", SizeWatch);
+  const room = () => document.documentElement.style.getPropertyValue("--share-bar");
+  const host = mounted(pickBar(sharing()));
+  const bar = host.querySelector("[data-share-bar]");
+  if (bar) Object.defineProperty(bar, "offsetHeight", { value: 68 });
+  measured.at(-1)?.();
+  const whileShown = room();
+  render(pickBar(sharing({ step: "notSharing" })), host);
+  vi.unstubAllGlobals();
+  expect({ whileShown, after: room() }).toEqual({ whileShown: "68px", after: "" });
+});
+
 test("picking shows the count in a status line, and Share is disabled at zero", () => {
   const host = mounted(pickBar(sharing({ ids: ["lake"] })));
   expect(host.querySelector('[role="status"]')?.textContent).toContain(
