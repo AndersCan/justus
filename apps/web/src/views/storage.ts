@@ -41,7 +41,19 @@ async function clearSpace(album: AlbumStorage) {
     detail: copy("storage.clear_detail", { n: count, size: sizeText(bytes) }),
     confirmLabel: copy("storage.clear"),
   });
-  if (ok) storage.clear({ folderId: album.folderId });
+  if (!ok) return;
+  storage.clear({ folderId: album.folderId });
+  focusResult();
+}
+
+/** The button just tapped cannot hold the focus: it is off while space is cleared, and may be gone after. */
+function focusResult(): void {
+  document.querySelector<HTMLElement>("[data-clearing]")?.focus();
+}
+
+function emptyCache(): void {
+  storage.emptyCache();
+  focusResult();
 }
 
 interface PageOptions {
@@ -170,7 +182,7 @@ function restCard(report: StorageReport, options: PageOptions) {
       type="button"
       aria-label=${copy("storage.empty_label")}
       ?disabled=${options.isBusy}
-      @click=${storage.emptyCache}
+      @click=${emptyCache}
     >
       ${t("storage.empty")}
     </button>
@@ -225,7 +237,12 @@ function clearingPart(state: string, { progress, ending }: StorageContext) {
       ${t("storage.done_of_total", { done, total })}
     </p>
     ${progressBar(copy("storage.clearing"), { value: done, max: total })}`;
-  return html`<section class=${said === "" ? "sr-only" : "ui-card p-5"} data-clearing>
+  const look = said === "" ? "sr-only" : "ui-card p-5";
+  return html`<section
+    class="${look} ui-focus"
+    tabindex="-1"
+    data-clearing
+  >
     <p class="text-sm text-fg" role="status">${said}</p>
     ${isClearing && total > 0 ? bar : nothing}
   </section>`;

@@ -78,6 +78,21 @@ test("only an Originals album has Clear space, and it asks before anything goes"
   await storageActor.settled();
 });
 
+test("after Clear space the focus is where the result is said, not on a button that is off", async () => {
+  const host = await shown(report);
+  document.body.append(host);
+  hoisted.clearSpace.mockResolvedValue([null, { cleared: 3, freedBytes: 5, kept: [] }]);
+  hoisted.confirmAction.mockResolvedValueOnce(true);
+  const button = host.querySelector("button");
+  button?.focus();
+  button?.click();
+  await vi.waitFor(() => expect(hoisted.clearSpace).toHaveBeenCalled());
+  expect(document.activeElement).toBe(host.querySelector("[data-clearing]"));
+  await storageActor.settled();
+  expect(document.activeElement?.textContent).toContain("3 photos are off this phone.");
+  host.remove();
+});
+
 test("space that is not back yet is told", async () => {
   const host = await shown({ ...report, isSpaceOwed: true });
   expect(host.textContent).toContain("comes back the next time");

@@ -31,9 +31,11 @@ export async function agreeToAddOriginals(folderId: string): Promise<boolean> {
   return hasAgreed;
 }
 
-/** The line under an album's name. Nothing for an album of smaller copies, the usual kind. */
-export function albumKindLine({ kind }: Pick<FolderSummary, "kind">) {
-  if (kind === undefined) return nothing;
+/** The line under an album's name. Nothing for an album of smaller copies, the usual kind, and no call to update for a Viewer, who cannot add either way. */
+export function albumKindLine(album: Pick<FolderSummary, "kind" | "role">) {
+  const { kind, role } = album;
+  const isViewerOfNewer = kind === "newer" && role === "reader";
+  if (kind === undefined || isViewerOfNewer) return nothing;
   const text = {
     originals: () => t("originals.album_line"),
     newer: () => t("originals.newer_line"),

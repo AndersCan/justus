@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { FolderSummary, Photo } from "@justus/core";
+import type { FolderSummary, InAlbumHolders, Photo } from "@justus/core";
 import { render } from "lit-html";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
@@ -161,7 +161,15 @@ test("the album page names its kind, and a usual album says nothing", () => {
   const host = document.createElement("div");
   render(albumKindLine(trip), host);
   expect(host.textContent).toContain("Photos are originals. Videos are smaller copies.");
-  render(albumKindLine({}), host);
+  render(albumKindLine({ role: "creator" }), host);
+  expect(host.textContent?.trim()).toBe("");
+});
+
+test("only somebody who can add photos is told to update for it", () => {
+  const host = document.createElement("div");
+  render(albumKindLine(later), host);
+  expect(host.textContent).toContain("Update Justus to add photos.");
+  render(albumKindLine({ ...later, role: "reader" }), host);
   expect(host.textContent?.trim()).toBe("");
 });
 
@@ -199,18 +207,64 @@ test("a Viewer who leaves hears of originals that are on no other phone", () => 
   expect(detail).toContain("1 photo from others is only on this phone");
 });
 
-test("only the originals that one phone alone has are counted when its owner is removed", () => {
-  const none = { quiet: [], unsure: [], waiting: [], previews: [], former: [], left: [] };
-  const ben = { key: "ben", name: "Ben", connected: false };
-  const eva = { key: "eva", name: "Eva", connected: false };
-  const on = (others: (typeof ben)[]): Photo => ({
+const nobody = {
+  others: [],
+  quiet: [],
+  unsure: [],
+  waiting: [],
+  previews: [],
+  former: [],
+  left: [],
+};
+const ben = { key: "ben", name: "Ben", connected: false };
+const eva = { key: "eva", name: "Eva", connected: false };
+
+function originalWith(holders: Partial<InAlbumHolders>): Photo {
+  return {
     ...original,
-    holders: { kind: "inAlbum", here: false, previewHere: false, others, ...none },
+    holders: { kind: "inAlbum", here: false, previewHere: false, ...nobody, ...holders },
+  };
+}
+
+test.each([
+  ["nobody else is in the album", {}],
+  ["somebody else has its grid picture", { previews: [eva] }],
+  ["somebody else's phone has not said what it has", { unsure: [eva] }],
+] satisfies [string, Partial<InAlbumHolders>][])(
+  "an original on one phone counts as only there when %s",
+  (_when, holders) => {
+    const alone = originalWith({ others: [ben], ...holders });
+    expect(onlyOnPhone([alone], "ben")).toEqual([alone]);
+  },
+);
+
+test("an original on two phones, on this one, or in an album of smaller copies is not counted", () => {
+  const copyOnly = { ...originalWith({ others: [ben] }), original: undefined };
+  const photos = [
+    originalWith({ others: [ben, eva] }),
+    originalWith({ others: [ben], here: true }),
+    copyOnly,
+  ];
+  expect(onlyOnPhone(photos, "ben")).toEqual([]);
+});
+
+test("leaving tells of an own original that others have only the grid picture of", () => {
+  const mine = originalWith({ here: true, previews: [ben] });
+  const people = [{ ...ben, you: false, admin: true, connected: true }];
+  const detail = leaveDetail({ role: "member", adminName: "Ben", mine: [mine], people });
+  expect(detail).toContain("1 photo is on no other phone yet");
+  expect(detail).toContain("Ben");
+});
+
+test("leaving tells of the last copies while the list of photos is read again", () => {
+  const detail = leaveDetail({
+    role: "member",
+    adminName: "Ben",
+    mine: undefined,
+    people: [],
+    lastCopies: [original],
   });
-  const alone = on([ben]);
-  expect(onlyOnPhone([alone, on([ben, eva]), { ...alone, original: undefined }], "ben")).toEqual([
-    alone,
-  ]);
+  expect(detail).toContain("1 photo from others is only on this phone");
 });
 
 test("a refused original says why, once for each reason", () => {
