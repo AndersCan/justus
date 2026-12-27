@@ -58,7 +58,12 @@ internal class PickSeveral : ActivityResultContract<PickRequest, List<Uri>>() {
     override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> = many.parseResult(resultCode, intent)
 }
 
-private class PickedItem(val json: JSONObject, val source: VideoSource?)
+private class PickedItem(
+    val json: JSONObject,
+    val source: VideoSource?,
+    /** The files staged for a photo. A video's are known by its id. */
+    val photoFiles: List<File> = emptyList(),
+)
 
 /** What was picked or shared, ready for the page. */
 private class Picked(
@@ -236,12 +241,12 @@ class VideoHost(
     /** Runs on the worker. In picked order; a photo that cannot be prepared is counted, a video says why. */
     private fun stageMedia(uris: List<Uri>, leftOut: Int, originals: Boolean): Picked {
         val refusals = mutableListOf<Refusal>()
-        val items = uris.mapNotNull { uri ->
+        val items = stageUntil({ closed }, uris) { uri ->
             if (isVideoType(typeOf(uri))) {
                 stagePicked(uri).also { it.json.put(KIND_KEY, "video") }
             } else {
                 val photo = if (originals) originalOrNull(uri, refusals) else stagePhoto(uri)
-                photo?.let { PickedItem(it.put(KIND_KEY, "photo"), null) }
+                photo?.let { PickedItem(it.put(KIND_KEY, "photo"), null, filesNamedIn(it)) }
             }
         }
         val tooLarge = refusals.count { it == Refusal.TOO_LARGE }
@@ -249,6 +254,12 @@ class VideoHost(
         val skipped = uris.size - items.size - tooLarge - noSpace
         return Picked(items, skipped, leftOut, tooLarge, noSpace)
     }
+
+    private fun filesNamedIn(photo: JSONObject): List<File> =
+        PHOTO_FILE_KEYS.filter(photo::has).map { File(photo.getString(it)) }
+
+    /** An original can be 100 MB, so none that nobody will use waits for the next launch. */
+    private fun deletePhotos(picked: Picked) = picked.items.flatMap { it.photoFiles }.forEach { it.delete() }
 
     private fun originalOrNull(uri: Uri, refusals: MutableList<Refusal>): JSONObject? = try {
         stageOriginal(uri)
@@ -269,6 +280,7 @@ class VideoHost(
             // Closed while copying: tidy here, since the worker may be shut down by now.
             if (closed) {
                 picked.items.mapNotNull { it.source }.forEach { files.giveBack(it.id) }
+                deletePhotos(picked)
             } else {
                 main.post { finishPick(reply, picked) }
             }
@@ -276,7 +288,8 @@ class VideoHost(
     }
 
     private fun finishPick(reply: VideoReply, picked: Picked) {
-        if (pickReply !== reply) return // closed, or the page restarted
+        // Closed, or the page restarted: nobody knows of these photos. The videos are cleared elsewhere.
+        if (pickReply !== reply) return deletePhotos(picked)
         pickReply = null
         for (source in picked.items.mapNotNull { it.source }) sources[source.id] = source
         reply(ok(picked.toJson()))
@@ -441,6 +454,7 @@ class VideoHost(
         private const val PHOTOS_ONLY_KEY = "photosOnly"
         private const val ORIGINALS_KEY = "originals"
         private const val KIND_KEY = "kind"
+        private val PHOTO_FILE_KEYS = listOf("path", "thumb", "original")
         private const val FALLBACK_NAME = "video"
 
         // As long as the page waits, see packages/core/src/media/events.ts.
@@ -454,6 +468,16 @@ class VideoHost(
 
 /** Whether the picker's file is a video. One of an unknown type is tried as a photo, and counted when it is none. */
 internal fun isVideoType(mimeType: String?): Boolean = mimeType?.startsWith("video/", ignoreCase = true) == true
+
+/** Stages one after the other. Once [stopped], nobody is left to use them, so the rest is not touched. */
+internal fun <T, R : Any> stageUntil(stopped: () -> Boolean, picked: List<T>, stage: (T) -> R?): List<R> {
+    val staged = mutableListOf<R>()
+    for (one in picked) {
+        if (stopped()) break
+        stage(one)?.let(staged::add)
+    }
+    return staged
+}
 
 internal enum class ShrinkStep { START, TAKE_UP, REFUSE }
 

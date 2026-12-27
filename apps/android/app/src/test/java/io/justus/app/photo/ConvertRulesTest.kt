@@ -31,6 +31,14 @@ class ConvertRulesTest {
     }
 
     @Test
+    fun aFullPhoneOrTooLittleMemorySaysNothingAboutThePhoto() {
+        val room = 1_000_000_000L
+        assertEquals(ConvertResult.LATER, resultOf(OutOfMemoryError(), room))
+        assertEquals(ConvertResult.LATER, resultOf(IllegalStateException("JPEG encode failed"), 0))
+        assertEquals(ConvertResult.CANNOT, resultOf(IllegalStateException("HDR layer missing"), room))
+    }
+
+    @Test
     fun onlyFilesInsideTheFolderAreTaken() {
         val root = Files.createTempDirectory("cache").toFile().canonicalFile
         val cache = File(root, "cache").apply { mkdirs() }

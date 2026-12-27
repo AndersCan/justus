@@ -126,7 +126,7 @@ class PhotoConvertTest {
     @Test
     fun aPhotoReadyTooLateIsNotLeftBehind() {
         PhotoFixtures.save(PhotoFixtures.halves(), photo)
-        assertEquals(ConvertResult.CANNOT, PhotoConvert(cache).toJpeg(photo.path, out.path, hdr = false) { false })
+        assertEquals(ConvertResult.LATER, PhotoConvert(cache).toJpeg(photo.path, out.path, hdr = false) { false })
         assertNothingLeft()
     }
 }

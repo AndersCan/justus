@@ -14,8 +14,8 @@ internal enum class ConvertResult(val code: String) { MADE("made"), CANNOT("cann
 
 /**
  * Turns a photo another phone cannot show into an upright JPEG of the same size, without its EXIF.
- * Decoding and encoding keep the HDR layer of a JPEG since Android 14. No Android version reads the
- * layer of an iPhone HEIC, so that one ends as `cannot`.
+ * Decoding and encoding keep the HDR layer of a JPEG since Android 14. No Android version is known to
+ * read the grey layer of an iPhone HEIC, so that one ends as `cannot`.
  */
 internal class PhotoConvert(private val cacheDir: File) {
     private val workDir = File(cacheDir, "convert")
@@ -31,19 +31,21 @@ internal class PhotoConvert(private val cacheDir: File) {
         val dest = insideFolder(cacheDir, out)
         if (source == null || dest == null || source == dest) return ConvertResult.CANNOT
         workDir.mkdirs()
+        dest.delete()
         val made = File(workDir, "${UUID.randomUUID()}.jpg")
         try {
             write(source, made, hdr)
             if (inTime() && made.renameTo(dest)) return ConvertResult.MADE
+            return ConvertResult.LATER
         } catch (e: Exception) {
             Log.w(TAG, "Could not convert a photo", e)
+            return resultOf(e, cacheDir.usableSpace)
         } catch (e: OutOfMemoryError) {
             Log.w(TAG, "Out of memory converting a photo", e)
+            return resultOf(e, cacheDir.usableSpace)
         } finally {
             made.delete()
         }
-        dest.delete()
-        return ConvertResult.CANNOT
     }
 
     private fun write(source: File, made: File, hdr: Boolean) {
@@ -57,12 +59,13 @@ internal class PhotoConvert(private val cacheDir: File) {
             photo.recycle()
         }
         // Since Android 15 the system adds an EXIF block to both pictures, holding only a version.
-        val clean = JpegParts(made.readBytes()).withoutExif()
-        made.writeBytes(clean)
-        if (hdr) requireLayerIn(made, JpegParts(clean))
+        val parts = JpegParts(made.readBytes())
+        if (parts.hasExif) made.outputStream().use(parts::writeWithoutExif)
+        if (hdr) requireLayerIn(made)
     }
 
-    private fun requireLayerIn(made: File, parts: JpegParts) {
+    private fun requireLayerIn(made: File) {
+        val parts = JpegParts(made.readBytes())
         check(hasNeededLayers(Build.VERSION.SDK_INT, parts.hasGoogleLayer, parts.hasIsoLayer)) { "HDR layer missing" }
         val readBack = decode(made)
         try {
@@ -104,6 +107,17 @@ internal class PhotoConvert(private val cacheDir: File) {
         const val MAX_PIXELS = 50_000_000L
     }
 }
+
+/**
+ * What a failed conversion says about the photo: nothing when memory or space ran out. A full disk shows
+ * only in [freeBytes], since the JPEG encoder does not say why it failed.
+ */
+internal fun resultOf(failure: Throwable, freeBytes: Long): ConvertResult {
+    val isPassing = failure is OutOfMemoryError || freeBytes < NEARLY_FULL_BYTES
+    return if (isPassing) ConvertResult.LATER else ConvertResult.CANNOT
+}
+
+private const val NEARLY_FULL_BYTES = 16L * 1024 * 1024
 
 /**
  * Whether a written file has every form of the HDR layer that this Android version writes.
