@@ -5,13 +5,14 @@ import { formatP2pEvent } from "./p2p-log.ts";
 interface PrintedLine {
   message: string;
   trace?: string;
+  level?: string;
 }
 
 function setup() {
   const printed: PrintedLine[] = [];
   const collector = {
     print: (line: PrintedLine) => {
-      printed.push({ message: line.message, trace: line.trace });
+      printed.push({ message: line.message, trace: line.trace, level: line.level });
     },
   };
   return { printed, sink: collectorSink(collector) };
@@ -22,7 +23,30 @@ describe("collectorSink", () => {
     const { printed, sink } = setup();
     const event = { event: "dial.start", fields: { trace: "t1", peer: "a" } };
     sink(event);
-    expect(printed).toEqual([{ message: formatP2pEvent(event), trace: "t1" }]);
+    expect(printed).toEqual([{ message: formatP2pEvent(event), trace: "t1", level: "info" }]);
+  });
+
+  it("prints a failure event as a warning", () => {
+    for (const name of [
+      "connect.error",
+      "error",
+      "connect.ban",
+      "drive.open.timeout",
+      "rediscover.giveup",
+      "lookup.error",
+    ]) {
+      const { printed, sink } = setup();
+      sink({ event: name, fields: {} });
+      expect({ name, level: printed[0].level }).toEqual({ name, level: "warn" });
+    }
+  });
+
+  it("prints a normal event as info", () => {
+    for (const name of ["connect.open", "conn.close", "lookup.done"]) {
+      const { printed, sink } = setup();
+      sink({ event: name, fields: {} });
+      expect({ name, level: printed[0].level }).toEqual({ name, level: "info" });
+    }
   });
 
   it("keeps trace= in the printed message", () => {

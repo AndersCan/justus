@@ -39,6 +39,8 @@ export interface NewLine {
 export interface BackendLine {
   message: string;
   trace?: string;
+  /** `info` when absent. */
+  level?: LogLevel;
 }
 
 /** Which lines to take: this severity and above, from these sources (none named: all). */
@@ -410,7 +412,7 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
 
   /** Uses the console from before the capture, so the line is kept once. A failing console is ignored. */
   function print(line: BackendLine): void {
-    append({ source: "backend", message: line.message, trace: line.trace });
+    append({ source: "backend", ...line });
     try {
       (realConsole ?? target).log(line.message);
     } catch {

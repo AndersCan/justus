@@ -11,10 +11,10 @@ describe("p2p-log", () => {
   test("formats one greppable line, skipping undefined and quoting spaces", () => {
     expect(
       formatP2pEvent({
-        event: "conn.open",
+        event: "conn.error",
         fields: { conn: 3, noise: "ab12cd34", gone: undefined, err: "bad thing" },
       }),
-    ).toBe('[p2p] conn.open conn=3 noise=ab12cd34 err="bad thing"');
+    ).toBe('[p2p] conn.error conn=3 noise=ab12cd34 err="bad thing"');
   });
 
   test("a connect.error line ends with its plain-words sentence", () => {
