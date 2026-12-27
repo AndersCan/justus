@@ -76,15 +76,16 @@ const confirmAcceptAll = event("CONFIRM_ACCEPT_ALL")();
 /** The Admin cancels the Accept all sheet, taps outside it, or leaves the page; nobody is answered. */
 const cancelAcceptAll = event("CANCEL_ACCEPT_ALL")();
 /** How many Accept all let in, and as what. */
-export type AcceptedBatch = { count: number; role: AcceptAllRole };
+export type AcceptedBatch = { count: number; role: AcceptAllRole; folderId: string };
 
-/** Whether an output payload is the count and role of a finished Accept all. */
+/** Whether an output payload is the count, role and album of a finished Accept all. */
 export function isAcceptedBatch(payload: unknown): payload is AcceptedBatch {
   if (typeof payload !== "object" || !payload) return false;
   if (!("count" in payload) || !("role" in payload)) return false;
-  return (
-    typeof payload.count === "number" && (payload.role === "reader" || payload.role === "member")
-  );
+  if (!("folderId" in payload)) return false;
+  const { count, role, folderId } = payload;
+  const isRole = role === "reader" || role === "member";
+  return typeof count === "number" && isRole && typeof folderId === "string";
 }
 
 /** Everyone in the batch is in with the role picked; the view says how many, and as what, in one toast. */
@@ -115,6 +116,7 @@ export const requestCancelledBeforeAnswer = event("REQUEST_CANCELLED_BEFORE_ANSW
 const respondFailed = event("RESPOND_FAILED")<{ message: string }>();
 /** The Yes or No went through; the view scrolls to the new member row (Accept) or toasts the outcome (Decline). */
 export const answerSent = event("ANSWER_SENT")<{
+  folderId: string;
   requesterKey: string;
   requesterName: string;
   approve: boolean;
@@ -724,6 +726,7 @@ export const requestsMachine = machine("requests", {
                 state: following,
                 emit: [
                   answerSent.create({
+                    folderId: e.payload.folderId,
                     requesterKey: e.payload.requesterKey,
                     requesterName: request?.requesterName ?? copy("requests.they"),
                     approve: pending.approve,
@@ -818,7 +821,7 @@ export const requestsMachine = machine("requests", {
               }
               return {
                 state: loadingRequests,
-                emit: [allAccepted.create({ count: sent, role: p.role })],
+                emit: [allAccepted.create({ count: sent, role: p.role, folderId: p.folderId })],
               };
             },
           })
@@ -842,7 +845,10 @@ export const requestsMachine = machine("requests", {
               }
               return {
                 state: loadingRequests,
-                emit: p.sent > 0 ? [allAccepted.create({ count: p.sent, role: p.role })] : [],
+                emit:
+                  p.sent > 0
+                    ? [allAccepted.create({ count: p.sent, role: p.role, folderId: p.folderId })]
+                    : [],
               };
             },
           })

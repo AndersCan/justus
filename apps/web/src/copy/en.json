@@ -6627,5 +6627,26 @@
     "where": "Settings › Your computers › text",
     "who": "Everyone without a computer that takes requests",
     "screen": ""
+  },
+  "computer_alert.title": {
+    "text": "{computer} can't be reached",
+    "status": "draft",
+    "where": "After letting someone in or removing someone › alert › title",
+    "who": "Admins whose computer this phone cannot reach then",
+    "screen": ""
+  },
+  "computer_alert.removed": {
+    "text": "It may not know yet that you removed {name}. Until it does, they can still get photos from it.",
+    "status": "draft",
+    "where": "After removing someone › alert › text",
+    "who": "Admins whose computer this phone cannot reach then",
+    "screen": ""
+  },
+  "computer_alert.let_in": {
+    "text": "It may not know yet who you let in. Until it does, it can't send them photos.",
+    "status": "draft",
+    "where": "After letting someone in › alert › text",
+    "who": "Admins whose computer this phone cannot reach then",
+    "screen": ""
   }
 }

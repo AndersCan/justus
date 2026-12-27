@@ -505,7 +505,7 @@ describe("removing a friend from the albums", () => {
     expect(outputs).toEqual([
       expect.objectContaining({
         type: "FRIEND_REMOVED",
-        payload: { name: "Kim", albums: ["Summer", "Winter"], failed: [] },
+        payload: { name: "Kim", albums: ["Summer", "Winter"], takenOutOf: albums, failed: [] },
       }),
     ]);
   });
@@ -521,7 +521,12 @@ describe("removing a friend from the albums", () => {
     expect(removeMember).toHaveBeenCalledWith("w", "w1");
     expect(outputs).toEqual([
       expect.objectContaining({
-        payload: { name: "Kim", albums: ["Winter"], failed: ["Summer"] },
+        payload: {
+          name: "Kim",
+          albums: ["Winter"],
+          takenOutOf: [albums[1]],
+          failed: ["Summer"],
+        },
       }),
     ]);
   });
