@@ -114,17 +114,18 @@ enum JpegConversion {
 
   private static func isoLayer(of photo: Photo, file: URL) throws -> Layer? {
     guard #available(iOS 18.0, *),
-      let map = try map(of: photo, type: kCGImageAuxiliaryDataTypeISOGainMap)
+      let numbers = ToneMapItem.numbers(in: try Data(contentsOf: file, options: .mappedIfSafe)),
+      let info = isoInfo(photo.source, photo.index)
     else { return nil }
-    guard let numbers = ToneMapItem.numbers(in: try Data(contentsOf: file, options: .mappedIfSafe))
-    else { throw Refusal.noLayer("no ISO numbers") }
-    return (map, numbers)
+    return (try map(info, of: photo), numbers)
   }
 
   private static func appleLayer(of photo: Photo, file: URL) throws -> Layer? {
-    guard let map = try map(of: photo, type: kCGImageAuxiliaryDataTypeHDRGainMap) else {
-      return nil
-    }
+    guard
+      let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(
+        photo.source, photo.index, kCGImageAuxiliaryDataTypeHDRGainMap)
+    else { return nil }
+    let map = try map(info, of: photo)
     guard let maker = photo.properties[kCGImagePropertyMakerAppleDictionary] as? [String: Any],
       let maker33 = (maker["33"] as? NSNumber)?.doubleValue,
       let maker48 = (maker["48"] as? NSNumber)?.doubleValue
@@ -134,13 +135,24 @@ enum JpegConversion {
     return (map.replaced(by: AppleGainMap.isoValues(stops: stops)), numbers)
   }
 
-  /// The layer's pixels as they are stored: not yet turned. Nil when the photo has no such layer.
-  private static func map(of photo: Photo, type: CFString) throws -> GrayMap? {
-    guard
-      let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(photo.source, photo.index, type)
-        as? [CFString: Any]
-    else { return nil }
-    guard let data = info[kCGImageAuxiliaryDataInfoData] as? Data,
+  /// For a file known to have an ISO layer: iOS 18.5 now and then says there is none, and hands it
+  /// out when asked again.
+  @available(iOS 18.0, *)
+  private static func isoInfo(_ source: CGImageSource, _ index: Int) -> CFDictionary? {
+    for _ in 0..<4 {
+      if let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(
+        source, index, kCGImageAuxiliaryDataTypeISOGainMap)
+      {
+        return info
+      }
+    }
+    return nil
+  }
+
+  /// The layer's pixels as they are stored: not yet turned.
+  private static func map(_ info: CFDictionary, of photo: Photo) throws -> GrayMap {
+    guard let info = info as? [CFString: Any],
+      let data = info[kCGImageAuxiliaryDataInfoData] as? Data,
       let about = info[kCGImageAuxiliaryDataInfoDataDescription] as? [CFString: Any]
     else { throw Refusal.noLayer("no pixels") }
     func number(_ key: CFString) -> Int { (about[key] as? NSNumber)?.intValue ?? 0 }
@@ -189,12 +201,7 @@ enum JpegConversion {
     guard let layer = HdrJpeg.layer(of: file), let map = pixels(of: layer.map), !map.isFlat else {
       throw Refusal.layerLost
     }
-    if #available(iOS 18.0, *),
-      CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, kCGImageAuxiliaryDataTypeISOGainMap)
-        == nil
-    {
-      throw Refusal.layerLost
-    }
+    if #available(iOS 18.0, *), isoInfo(source, 0) == nil { throw Refusal.layerLost }
   }
 
   private static func pixels(of jpeg: Data) -> GrayMap? {
