@@ -40,6 +40,8 @@ export interface PhoneOptions {
   /** Makes JPEGs on this phone. */
   convert?: HostConvert;
   isBlocked?: (identity: string) => boolean;
+  /** A computer without mobile data, which fetches with no page open. */
+  isUnmetered?: boolean;
 }
 
 export interface OriginalsAlbum {
@@ -63,7 +65,8 @@ export async function originalsAlbum(options: AlbumOptions = {}): Promise<Origin
     const { convertedCacheBytes, fs } = options;
     const loopback = server as unknown as PhotoStoreDeps["server"];
     const made = { convert, convertedCacheBytes };
-    const deps = { videoSwitch: "on", server: loopback, ...made, fs, isBlocked: own?.isBlocked };
+    const kind = { isBlocked: own?.isBlocked, isUnmetered: own?.isUnmetered };
+    const deps = { videoSwitch: "on", server: loopback, ...made, fs, ...kind };
     const peer = await net.peer(name, storageDir, deps as Parameters<Net["peer"]>[2]);
     return { peer, server };
   }
