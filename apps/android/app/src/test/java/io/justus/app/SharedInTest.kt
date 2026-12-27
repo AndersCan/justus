@@ -101,12 +101,12 @@ class SharedInTest {
     }
 
     @Test
-    fun stageKeepsTheFirst50() {
+    fun stageKeepsTheFirst200() {
         val root = tempDir()
-        val staged = SharedIn.stage(root, "id", "t", (0 until 51).map { src(it) }, writeBytes, copied, writeVideo)
-        assertEquals(50, staged?.items)
+        val staged = SharedIn.stage(root, "id", "t", (0 until 201).map { src(it) }, writeBytes, copied, writeVideo)
+        assertEquals(200, staged?.items)
         assertEquals(1, staged?.dropped)
-        assertEquals(51, File(root, "id").list()!!.size)
+        assertEquals(201, File(root, "id").list()!!.size)
         val text = File(root, "id/batch.json").readText()
         assertTrue(text, text.endsWith("],\"leftOut\":1}"))
     }
@@ -122,9 +122,9 @@ class SharedInTest {
     @Test
     fun aShareWithBothCountsEachFileOnce() {
         val root = tempDir()
-        val sources = listOf(src(0, "image/svg+xml")) + (1 until 52).map { src(it) }
+        val sources = listOf(src(0, "image/svg+xml")) + (1 until 202).map { src(it) }
         val staged = SharedIn.stage(root, "id", "t", sources, writeBytes, copied, writeVideo)
-        assertEquals(SharedIn.Staged("id", 49, 3), staged)
+        assertEquals(SharedIn.Staged("id", 199, 3), staged)
         val text = File(root, "id/batch.json").readText()
         assertTrue(text, text.endsWith("],\"skipped\":1,\"leftOut\":2}"))
     }
@@ -220,10 +220,10 @@ class SharedInTest {
     @Test
     fun photosAndVideosShareOneLimit() {
         val root = tempDir()
-        val videos = SharedIn.stage(root, "a", "t", List(51) { vid(it) }, writeBytes, noCopies, writeVideo)
-        assertEquals(SharedIn.Staged("a", 50, 1), videos)
-        val mixed = SharedIn.stage(root, "b", "t", List(30) { vid(it) } + List(30) { src(it) }, writeBytes, copied, writeVideo)
-        assertEquals(SharedIn.Staged("b", 50, 10), mixed)
+        val videos = SharedIn.stage(root, "a", "t", List(201) { vid(it) }, writeBytes, noCopies, writeVideo)
+        assertEquals(SharedIn.Staged("a", 200, 1), videos)
+        val mixed = SharedIn.stage(root, "b", "t", List(105) { vid(it) } + List(105) { src(it) }, writeBytes, copied, writeVideo)
+        assertEquals(SharedIn.Staged("b", 200, 10), mixed)
     }
 
     @Test

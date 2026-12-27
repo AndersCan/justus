@@ -50,6 +50,12 @@ class VideoShareTest {
     }
 
     @Test
+    fun aLimitAboveThePhonesOwnOpensThePickerWithThePhonesOwn() {
+        val own = MediaStore.getPickImagesMaxLimit()
+        assertEquals(own, picker(own + 1, ImageAndVideo).getIntExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 1))
+    }
+
+    @Test
     fun pickerShowsPhotosAloneOnlyWhenAsked() {
         for (limit in listOf(1, 5)) {
             assertEquals("image/*", picker(limit, ImageOnly).type)

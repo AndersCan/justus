@@ -1,12 +1,16 @@
 package io.justus.app.video
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.ext.SdkExtensions
+import android.provider.MediaStore
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.result.PickVisualMediaRequest
@@ -34,9 +38,19 @@ internal class PickSeveral : ActivityResultContract<PickRequest, List<Uri>>() {
 
     override fun createIntent(context: Context, input: PickRequest): Intent {
         val request = PickVisualMediaRequest(input.shown)
+        val limit = minOf(input.limit, systemPickerLimit())
         // The multiple picker refuses a limit of one.
-        if (input.limit == 1) return ActivityResultContracts.PickVisualMedia().createIntent(context, request)
-        return ActivityResultContracts.PickMultipleVisualMedia(input.limit).createIntent(context, request)
+        if (limit == 1) return ActivityResultContracts.PickVisualMedia().createIntent(context, request)
+        return ActivityResultContracts.PickMultipleVisualMedia(limit).createIntent(context, request)
+    }
+
+    /** The phone's own most, since `PickMultipleVisualMedia` throws above it. No limit on a phone without the system picker. */
+    @SuppressLint("NewApi") // The extension check stands in for Android 13.
+    private fun systemPickerLimit(): Int {
+        val hasSystemPicker = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ||
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 2
+        return if (hasSystemPicker) MediaStore.getPickImagesMaxLimit() else Int.MAX_VALUE
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> = many.parseResult(resultCode, intent)
@@ -386,7 +400,7 @@ class VideoHost(
 
     companion object {
         /** Mirrors `MAX_PICK` in packages/core/src/media/events.ts. */
-        const val MAX_PICK = 50
+        const val MAX_PICK = 200
         private const val TAG = "VideoHost"
         private const val PLUGIN = "justus.media"
         private const val PICK_METHOD = "media.pickMedia"

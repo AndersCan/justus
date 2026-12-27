@@ -17,7 +17,7 @@ object SharedIn {
     private const val TMP_PREFIX = ".tmp-"
 
     /** Photos and videos together. Mirrors `MAX_PICK` in packages/core/src/media/events.ts. */
-    const val MAX_ITEMS = 50
+    const val MAX_ITEMS = 200
 
     /** Of a photo. Mirrors `MAX_UPLOAD_BYTES` in apps/backend/src/upload-route.ts. */
     const val MAX_BYTES = 50L * 1024 * 1024
