@@ -2710,7 +2710,8 @@
             "hdr": "no",
             "width": 400,
             "height": 300
-          }
+          },
+          "mark": "onlyHere"
         }
       }
     ],

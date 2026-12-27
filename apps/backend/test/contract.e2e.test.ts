@@ -405,14 +405,14 @@ describe("backend -> web contract, from real backend output", () => {
       name: "Beach.jpg",
       folderId: trip?.folder.id,
     });
+    await w("photos.storage");
+    await w("photos.clearSpace", { folderId: trip?.folder.id });
 
     // Every result the web reads was exercised, except the legacy direct enroll and the rest of what Originals albums do.
     const untested = Object.keys(photoResultSchemas).filter((n) => !captured[n]);
     expect(untested).toEqual([
       "photos.enroll",
       "photos.setShownFormats",
-      "photos.storage",
-      "photos.clearSpace",
       "photos.emptyCache",
     ]);
 
