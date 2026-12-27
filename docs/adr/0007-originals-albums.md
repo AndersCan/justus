@@ -44,7 +44,11 @@ large, not every phone can open every format, and there is no server to hold the
 8. **Coming back after a Remove** (ADR 0006, point 7): when the phone goes on with another drive, it
    copies its photos over first. A photo that is not on the phone is fetched when a connected phone has
    it, for as long as bytes keep coming (5 seconds without any end it). One that does not come is left
-   out and named, and no longer stops the copy. It comes back when a phone that has it connects later.
+   out and named, and no longer stops the copy. It comes back when a phone that has it connects later, also
+   a phone of somebody who is blocked, as blocking does not stop drives between members. Putting the line
+   away does not give the photo up; picking the same file again does. The lists name the old drive no more,
+   so each phone saves which drives left them (the last 100) and gives these like any drive of the album:
+   only to people who are in it.
 
 ## Consequences
 
@@ -57,8 +61,9 @@ large, not every phone can open every format, and there is no server to hold the
 - A photo can wait for a phone that can open it, and the only one that can may be off for good.
 - A converted photo is a JPEG with one more round of loss, and it takes space on two phones: on
   the one that made it until the cache drops it.
-- A photo cleared on the phone that comes back with another drive is gone from the album when no
-  connected phone has it at that moment.
+- A photo cleared on the phone that comes back with another drive is gone from the album until a phone
+  that has it connects. A phone cannot give it when its app was too old to save the old drive at the Remove, or when
+  more than 100 drives left the lists since.
 - Copies albums behave as before.
 - Two new kinds of message on the answer channel: phones that know them and phones that do not must not
   meet, so this comes with a new peer protocol number.

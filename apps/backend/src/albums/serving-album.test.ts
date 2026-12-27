@@ -6,7 +6,9 @@ import { removedPeopleIn } from "./removed-people";
 import {
   holdersOf,
   joiningAlbumOf,
+  leftDrivesOf,
   listsNewsOf,
+  MAX_LEFT_DRIVES,
   parseHolders,
   parsePeople,
   type ServingAlbumOptions,
@@ -208,6 +210,49 @@ describe("drives that are the album's without being a person's", () => {
     const { drives } = servingAlbumOf(record(), known(options));
     expect(drives).toContain(KEYRING);
     expect(drives).toContain(CYS_DRIVE);
+  });
+});
+
+describe("drives that left the lists", () => {
+  const OLD = "06".repeat(32);
+  const now = lists({ members: [SELF, BENS_DRIVE] });
+
+  it("has a drive that was listed before, was saved before or is a removed person's, and none that is listed", () => {
+    const saved = record({
+      holders: { [CYS_DRIVE]: CYRUS, [SHARE]: ADMIN },
+      leftDrives: [OLD, BENS_DRIVE],
+    });
+    const removed = [{ key: KEYRING }];
+    const left = leftDrivesOf(saved, {
+      ...known({ lists: { ...now, removed } }),
+      before: undefined,
+    });
+    expect(left).toEqual([CYS_DRIVE, OLD, KEYRING]);
+    expect(leftDrivesOf(record(), { ...known({ lists: now }), before: lists() })).toEqual([
+      CYS_DRIVE,
+    ]);
+    const { drives } = servingAlbumOf(record({ leftDrives: left }), known({ lists: now }));
+    expect(drives).toContain(CYS_DRIVE);
+  });
+
+  it("has no own drive of this phone, and stays as it was while there are no lists", () => {
+    const saved = record({ formerSelf: [OLD], leftDrives: [KEYRING] });
+    const before = lists({ members: [SELF, OLD] });
+    expect(leftDrivesOf(saved, { ...known({ lists: now }), before })).toEqual([KEYRING]);
+    const none = lists({ members: undefined });
+    expect(leftDrivesOf(saved, { ...known({ lists: none }), before })).toEqual([KEYRING]);
+  });
+
+  it("keeps those that left last when there are too many, and the same ones each time", () => {
+    const removed = Array.from({ length: MAX_LEFT_DRIVES + 20 }, (_, n) => ({
+      key: (0x1000 + n).toString(16).padStart(64, "0"),
+    }));
+    const options = known({ lists: { ...now, removed } });
+    const first = leftDrivesOf(record(), { ...options, before: lists() });
+    expect(first).toHaveLength(MAX_LEFT_DRIVES);
+    expect(first[0]).toBe(CYS_DRIVE);
+    const again = leftDrivesOf(record({ leftDrives: first }), { ...options, before: now });
+    expect(again).toEqual(first);
   });
 });
 

@@ -172,6 +172,15 @@ export async function removeAndReturn(phone: Phone, options: ReturnOptions): Pro
     ({ folders }) => folders[0]?.notice?.kind === "removed",
     "the removed phone hears it",
   );
+  return letBackIn(phone, { admin });
+}
+
+/** The Admin lets the person of `phone`, whom they removed before, in again through a new link. */
+export async function letBackIn(
+  phone: Phone,
+  { admin }: Pick<ReturnOptions, "admin">,
+): Promise<Phone> {
+  const { store } = admin.peer;
   await ok(store.turnOffInvite(admin.folderId));
   const linkEnd = Date.now() + 60 * 60_000;
   await ok(store.saveInviteLink(admin.folderId, linkEnd));

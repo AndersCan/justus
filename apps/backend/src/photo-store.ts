@@ -126,6 +126,8 @@ import { decideServing, mayBeInAlbum, peopleServed } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   holdersOf,
+  leftDrivesOf,
+  MAX_LEFT_DRIVES,
   joiningAlbumOf,
   parseHolders,
   hasPlace,
@@ -713,6 +715,8 @@ type FolderRecord = {
   photosLeftOut?: LeftOutPhoto[];
   /** Old drives this phone still has to clear once the new album's `/earlier.json` shows it no longer reads them. */
   unreadDrives?: string[];
+  /** Originals album: drives that left its lists, so that this phone still gives the photos on them after a restart. */
+  leftDrives?: string[];
   /** Creator: when this album moved to a new key (the rerun guard). */
   rotatedAt?: number;
   /** Creator: the old member drives, kept as read-only photo sources. */
@@ -1741,6 +1745,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const keys = f.unreadDrives.filter((k): k is string => typeof k === "string" && isHexKey(k));
       if (keys.length > 0) out.unreadDrives = keys;
     }
+    if (Array.isArray(f.leftDrives)) {
+      const keys = f.leftDrives.filter((k): k is string => typeof k === "string" && isHexKey(k));
+      if (keys.length > 0) out.leftDrives = keys.slice(0, MAX_LEFT_DRIVES);
+    }
     if (typeof f.rotatedAt === "number") out.rotatedAt = f.rotatedAt;
     const albumKeys = parseAlbumKeys(f.albumKeys);
     if (albumKeys.length > 0) out.albumKeys = albumKeys;
@@ -2359,6 +2367,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     };
   }
 
+  interface KeepLeftDrivesOptions {
+    /** The lists read before the ones that were read just now. */
+    before: ServingLists | undefined;
+  }
+
+  /** Before the holders are saved, as those of the drives that left are forgotten then. */
+  function keepLeftDrives(rt: FolderRuntime, options: KeepLeftDrivesOptions): void {
+    const { kind, leftDrives = [] } = rt.record;
+    if (kind !== "originals") return;
+    const left = leftDrivesOf(rt.record, { ...servingOptionsOf(rt), ...options });
+    if (left.join() === leftDrives.join()) return;
+    patchRecord(rt, { leftDrives: left.length > 0 ? left : undefined });
+  }
+
   /** Saves whose drives the listed ones are, for after a restart. */
   function keepHolders(rt: FolderRuntime): void {
     const holders = holdersOf(rt.record, servingOptionsOf(rt));
@@ -2621,10 +2643,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       before: rt.servingLists,
     });
     if (rt.servingReads !== read) return;
-    const listed = peopleListed(rt.servingLists);
+    const before = rt.servingLists;
+    const listed = peopleListed(before);
     rt.servingLists = lists;
     // The bytes of a list can arrive after the change that names them, and nothing tells that they did.
     if (!lists.areNewest) rt.servingWatch?.readAgainLater();
+    keepLeftDrives(rt, { before });
     keepHolders(rt);
     tellWhatListsSay(rt);
     cutOffRemoved();
