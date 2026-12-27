@@ -68,7 +68,9 @@ test("opening grows the photo itself, without the black around it", async ({ pag
     .evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight);
 
   const start = await measureStart(page, { act: () => tile.click() });
-  expect(start.width / start.height).toBeCloseTo(ratio, 1);
+  // The tile is a square crop, which opens up to the whole photo.
+  expect(start.width / start.height).toBeCloseTo(1, 1);
+  expect(start.endRatio).toBeCloseTo(ratio, 1);
   expect(start.openTileCopy).toBe("none");
 });
 

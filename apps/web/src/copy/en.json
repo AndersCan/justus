@@ -6561,7 +6561,7 @@
   "share_photos.picked": {
     "text": "{count} selected",
     "status": "approved",
-    "where": "Album › ••• › Share your photos; Photo viewer › button",
+    "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
@@ -6575,28 +6575,28 @@
   "share_photos.cancel": {
     "text": "Cancel",
     "status": "approved",
-    "where": "Album › ••• › Share your photos; Photo viewer › button",
+    "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.preparing": {
     "text": "Getting {tried} of {count} ready",
     "status": "approved",
-    "where": "Album › ••• › Share your photos; Photo viewer › button",
+    "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.left_out": {
     "text": "{count} couldn't be shared.",
     "status": "approved",
-    "where": "Album › ••• › Share your photos; Photo viewer › button",
+    "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.not_shared": {
     "text": "Couldn't share. Try again.",
     "status": "approved",
-    "where": "Album › ••• › Share your photos; Photo viewer › button",
+    "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },

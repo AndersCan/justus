@@ -5,6 +5,8 @@ import { copyText } from "./copy.ts";
 export interface ClosingStart {
   width: number;
   height: number;
+  /** Width over height at the last frame. */
+  endRatio: number;
   /** The `display` of the copy that is not the moving picture when closing: the tile's own copy. */
   tileCopy: string;
   /** The `display` of the copy that is not the moving picture when opening: the tile's copy. */
@@ -48,7 +50,8 @@ export async function measureStart(
     await transition.ready;
     const effects = document.getAnimations().map((a) => a.effect as KeyframeEffect);
     const group = effects.find((e) => e.pseudoElement === "::view-transition-group(photo)");
-    const [first] = group?.getKeyframes() ?? [];
+    const frames = group?.getKeyframes() ?? [];
+    const [first, last] = [frames.at(0), frames.at(-1)];
     const old = document
       .getAnimations()
       .find((a) => (a.effect as KeyframeEffect).pseudoElement === "::view-transition-old(photo)");
@@ -57,6 +60,7 @@ export async function measureStart(
     return {
       width: parseFloat(String(first?.width)),
       height: parseFloat(String(first?.height)),
+      endRatio: parseFloat(String(last?.width)) / parseFloat(String(last?.height)),
       tileCopy: tileCopy.display,
       openTileCopy: openTileCopy.display,
       oldAnimation: (old as CSSAnimation | undefined)?.animationName ?? "",
