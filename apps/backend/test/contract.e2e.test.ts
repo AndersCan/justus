@@ -15,6 +15,7 @@ import {
   photoResultSchemas,
 } from "../../../packages/core/src/photos/contract.ts";
 import { createPhotosPlugin } from "../src/photos-plugin.ts";
+import { gridPicture, photoOf } from "./originals-files.ts";
 import type { PhotoStore } from "../src/photo-store.ts";
 import { eventually, realNet } from "./real-peers.ts";
 
@@ -397,10 +398,17 @@ describe("backend -> web contract, from real backend output", () => {
     });
     await w("photos.cancelAddVideo", { jobId: "clip" });
 
-    // Every result the web reads was exercised, except the legacy direct enroll and what Originals albums still refuse.
+    const [, trip] = await watcher.store.createFolder("Trip", { kind: "originals" });
+    await w("photos.addOriginal", {
+      path: watcher.stage("beach.jpg", photoOf(1, 1)),
+      thumb: watcher.stage("beach-thumb.jpg", gridPicture()),
+      name: "Beach.jpg",
+      folderId: trip?.folder.id,
+    });
+
+    // Every result the web reads was exercised, except the legacy direct enroll and the rest of what Originals albums do.
     const untested = Object.keys(photoResultSchemas).filter((n) => !captured[n]);
     expect(untested).toEqual([
-      "photos.addOriginal",
       "photos.enroll",
       "photos.setShownFormats",
       "photos.storage",

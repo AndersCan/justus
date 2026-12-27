@@ -1,14 +1,10 @@
 /** Real phones that share an Originals album, for the tests of originals. */
-import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { AddedOriginal, AddOriginalArgs, FolderSummary, Photo } from "@justus/core";
-import {
-  GPS_EXIF,
-  jpeg,
-  segment,
-} from "../../../packages/core/src/photos/inspect/testing-photo.ts";
 import type { PhotoStoreDeps } from "../src/photo-store.ts";
 import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
+import { gridPicture } from "./originals-files.ts";
 import { albumIn, askToJoin, type Net, type Peer } from "./p2p-scenarios.ts";
 import { eventually, realNet } from "./real-peers.ts";
 
@@ -37,7 +33,7 @@ export async function originalsAlbum(): Promise<OriginalsAlbum> {
   const net = await realNet();
   async function start(name: string, storageDir?: string) {
     const server = new FakeLoopbackServer();
-    const options = { server: server as unknown as PhotoStoreDeps["server"] };
+    const options = { videoSwitch: "on", server: server as unknown as PhotoStoreDeps["server"] };
     const peer = await net.peer(name, storageDir, options as Parameters<Net["peer"]>[2]);
     return { peer, server };
   }
@@ -78,16 +74,6 @@ export async function originalsAlbum(): Promise<OriginalsAlbum> {
   };
 }
 
-/** A photo of about `kilobytes` that names the place it was taken; `seed` makes its bytes its own. */
-export function photoOf(kilobytes: number, seed: number): Buffer {
-  const filler = Array.from({ length: Math.ceil(kilobytes / 60) }, () =>
-    segment(0xef, new Uint8Array(60 * 1024).fill(seed)),
-  );
-  return Buffer.from(jpeg({ width: 400, height: 300, extra: [GPS_EXIF, ...filler] }));
-}
-
-export const GRID_PICTURE = Buffer.from(jpeg({ width: 100, height: 75 }));
-
 export interface PickOptions {
   name: string;
   bytes: Uint8Array;
@@ -96,12 +82,8 @@ export interface PickOptions {
 /** Stages a photo and its grid picture as the phone's own picker does. */
 export function pick(phone: Phone, options: PickOptions): AddOriginalArgs {
   const { name, bytes } = options;
-  const folder = join(phone.peer.storageDir, "cache", "imports", "originals");
-  mkdirSync(folder, { recursive: true });
-  const path = join(folder, name);
-  const thumb = `${path}-thumb.jpg`;
-  writeFileSync(path, bytes);
-  writeFileSync(thumb, GRID_PICTURE);
+  const path = phone.peer.stage(name, bytes);
+  const thumb = phone.peer.stage(`${name}-thumb.jpg`, gridPicture());
   return { path, thumb, name, folderId: phone.folderId };
 }
 

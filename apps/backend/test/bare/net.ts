@@ -129,6 +129,13 @@ export async function bareNet(root: string): Promise<Net> {
       events,
       answers,
       loseConnections: (identity) => network.servingChanged(identity),
+      stage(fileName, bytes) {
+        const folder = path.join(cacheDir, "imports", "originals");
+        fs.mkdirSync(folder, { recursive: true });
+        const file = path.join(folder, fileName);
+        fs.writeFileSync(file, Buffer.from(bytes));
+        return file;
+      },
       async stop() {
         if (stopped) return;
         stopped = true;

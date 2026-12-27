@@ -187,6 +187,13 @@ export async function realNet(): Promise<Net> {
       answers,
       loseConnections: (identity) => network.servingChanged(identity),
       albumKeyOf: (driveKey) => albumKeyOn({ storageDir: dir }, driveKey),
+      stage(fileName, bytes) {
+        const folder = join(dir, "cache", "imports", "originals");
+        nodeFs.mkdirSync(folder, { recursive: true });
+        const path = join(folder, fileName);
+        nodeFs.writeFileSync(path, bytes);
+        return path;
+      },
       async stop() {
         if (stopped) return;
         stopped = true;

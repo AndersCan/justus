@@ -117,7 +117,8 @@
             "invite": {
               "code": "0202020202020202020202020202020202020202020202020202020202020202",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
+            },
+            "kind": "unread"
           }
         ],
         "archived": [],
@@ -2675,60 +2676,42 @@
     "photos.addOriginal": [
       {
         "photo": {
-          "id": "my0ehrh3-0a1b2c3d",
-          "url": "http://localhost:0/photos/originals/1",
-          "name": "IMG_1.heic",
-          "mime": "image/heic",
-          "size": 2400000,
+          "id": "my5lj58j-8413d6ed",
+          "url": "http://localhost:0/photos/my5lj586-bb6966e1/N2QyOWExOWVhMzEyNTM5OTJlMjIwMDMwNmQ5NzU0MDlmYjcyZDE4YjM3NzNhNzE3N2FlNTJlZmQxMWU4NWU5ZjpteTVsajU4ai04NDEzZDZlZDouanBn",
+          "thumbUrl": "http://localhost:0/photos/my5lj586-bb6966e1/N2QyOWExOWVhMzEyNTM5OTJlMjIwMDMwNmQ5NzU0MDlmYjcyZDE4YjM3NzNhNzE3N2FlNTJlZmQxMWU4NWU5ZjpteTVsajU4ai04NDEzZDZlZDp0aHVtYi5qcGc",
+          "name": "Beach.jpg",
+          "mime": "image/jpeg",
+          "size": 61513,
           "addedAt": 1700000000000,
           "member": {
-            "key": "0101010101010101010101010101010101010101010101010101010101010101",
-            "name": "Phone"
+            "key": "1313131313131313131313131313131313131313131313131313131313131313",
+            "name": "Watcher"
           },
-          "sha256": "abababababababababababababababababababababababababababababababab",
-          "folderId": "my0ehrgo-0a1b2c3d",
+          "sha256": "1414141414141414141414141414141414141414141414141414141414141414",
+          "folderId": "my5lj586-bb6966e1",
           "mine": true,
+          "holders": {
+            "kind": "inAlbum",
+            "here": true,
+            "previewHere": false,
+            "others": [],
+            "quiet": [],
+            "unsure": [],
+            "waiting": [],
+            "previews": [],
+            "former": [],
+            "left": [],
+            "yourColor": 0
+          },
           "original": {
             "v": 1,
-            "format": "heic",
-            "bytes": 2400000,
-            "width": 4032,
-            "height": 3024,
-            "hdr": "yes",
-            "hdrLayers": ["apple"]
-          },
-          "originalState": "waitingForFormat",
-          "mark": "onlyHere"
+            "format": "jpeg",
+            "bytes": 61513,
+            "hdr": "no",
+            "width": 400,
+            "height": 300
+          }
         }
-      },
-      {
-        "photo": {
-          "id": "my0ehrh3-0a1b2c3d",
-          "url": "http://localhost:0/photos/originals/1",
-          "name": "IMG_1.heic",
-          "mime": "image/heic",
-          "size": 2400000,
-          "addedAt": 1700000000000,
-          "member": {
-            "key": "0101010101010101010101010101010101010101010101010101010101010101",
-            "name": "Phone"
-          },
-          "sha256": "abababababababababababababababababababababababababababababababab",
-          "folderId": "my0ehrgo-0a1b2c3d",
-          "mine": true,
-          "original": {
-            "v": 1,
-            "format": "heic",
-            "bytes": 2400000,
-            "width": 4032,
-            "height": 3024,
-            "hdr": "yes",
-            "hdrLayers": ["apple"]
-          },
-          "originalState": "cleared",
-          "mark": "onlyHere"
-        },
-        "wasHere": true
       }
     ],
     "photos.setShownFormats": [
