@@ -23,6 +23,8 @@ enum ScreenshotBlock {
 
   static var canvasFound: Bool { canvas != nil }
 
+  static var fieldTree: [String] { field.subviews.map { String(describing: type(of: $0)) } }
+
   static func set(_ layer: CALayer, blocked: Bool) -> Bool {
     guard let canvas else { return false }
     let previous = canvas.layer
@@ -109,7 +111,7 @@ struct ScreenshotProbe: UIViewRepresentable {
 
   @MainActor
   private static func run(_ mode: String, on view: UIView) {
-    NSLog("ScreenshotProbe %@ canvas: %@", mode, ScreenshotBlock.canvasFound ? "found" : "missing")
+    note("\(mode) canvas: \(ScreenshotBlock.canvasFound ? "found" : "missing") in \(ScreenshotBlock.fieldTree)")
     if mode == "native" {
       log(mode, ScreenshotBlock.set(view.layer, blocked: true))
       return
@@ -126,12 +128,19 @@ struct ScreenshotProbe: UIViewRepresentable {
       log(mode, ScreenshotBlock.set(web.layer, blocked: true))
       log(mode, ScreenshotBlock.set(web.layer, blocked: true))
     default:
-      NSLog("ScreenshotProbe %@: %@", mode, ScreenshotTestHandler.apply(mode, webView: web))
+      note("\(mode): \(ScreenshotTestHandler.apply(mode, webView: web))")
     }
   }
 
   private static func log(_ mode: String, _ result: Bool) {
-    NSLog("ScreenshotProbe %@: %@", mode, result ? "true" : "false")
+    note("\(mode): \(result)")
+  }
+
+  /// Adds a line to Documents/probe.txt, which the workflow copies out.
+  private static func note(_ line: String) {
+    let file = URL.documentsDirectory.appending(path: "probe.txt")
+    let before = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    try? (before + line + "\n").write(to: file, atomically: true, encoding: .utf8)
   }
 }
 #endif
