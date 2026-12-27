@@ -191,6 +191,14 @@ import {
   writePutAwayAsks,
 } from "./membership/add-ask";
 import { checkCode } from "./membership/check-code";
+import {
+  createHelperMessages,
+  isHelperMessage,
+  type WaitingAsk,
+} from "./membership/helper-messages";
+import { helpingFromJson, helpingToJson, NOT_HELPING } from "./membership/helping";
+import type { AskText } from "./membership/letters";
+import { mergeOutboxes, relayedOutbox } from "./membership/relayed-asks";
 import { inviteTopic } from "./membership/invite";
 import { withoutFutureTimes } from "./membership/future-times";
 import { ADMIN_COLOR, fillColors, parseColor, pickColor, takenColors } from "./membership/colors";
@@ -208,6 +216,8 @@ import {
   linkTurnsAway,
   applyAskMemory,
   readJoinRequests,
+  readNewestOutbox,
+  readOutbox,
   rememberedIdentities,
   type AskMemory,
   writeJoinRequest,
@@ -294,6 +304,7 @@ import {
 import type { CancelSwitch } from "./video/cancel-switch";
 import { refuse, toCoreError, type VideoRefusal } from "./video/video-refusal";
 import { writeJsonFile } from "./json-file";
+import { createKeptJsonFile } from "./kept-json-file";
 import {
   type CheckedPhoto,
   createHeldCheck,
@@ -2019,6 +2030,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function saveState(): boolean {
     servingMayHaveChanged();
     if (tooNew) return false;
+    helper.albumsMayHaveChanged();
     try {
       const folders = state.folders.map(withDamagedAlbumKeys);
       const file = migrating
@@ -2470,6 +2482,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       pictureSharing?.closed(e.conn);
       const identity = conns.get(e.conn)?.identityKey;
       conns.delete(e.conn);
+      helper.forget(e.conn);
       // A greeting is only a claim, so one that has not greeted yet may be this person too.
       const mayBeHere = [...conns.values()].some((c) => (c.identityKey ?? identity) === identity);
       if (identity && !mayBeHere) serving.forget(identity);
@@ -4292,7 +4305,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const codes = [invite?.code, ...retiredInvites].flatMap((code) => code ?? []);
     const read = await Promise.all(
       codes.map((inviteCode) => {
-        const reading = readJoinRequests(openOutbox, {
+        const reading = readJoinRequests(driveOutboxOf, {
           identities: waiting,
           folder: { id, name, shareKey, inviteCode },
           openSealed: (sealed) => deps.drives.openSealed(sealed),
@@ -7496,8 +7509,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (known.get(key) === undefined) known.set(key, identity);
     }
     const { requests: current, ambiguous } = applyAskMemory(
-      await readJoinRequests(openOutbox, {
-        identities: peerIdentities,
+      await readJoinRequests(outboxOf, {
+        identities: new Set([...peerIdentities, ...helper.relayed().map(({ ask }) => ask.from)]),
         folder: folderOf(rt.record.invite?.code),
         known,
         openSealed: (sealed) => deps.drives.openSealed(sealed),
@@ -7512,7 +7525,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       heldByCode.set(code, [...(heldByCode.get(code) ?? []), identity]);
     }
     for (const [code, identities] of heldByCode) {
-      const held = await readJoinRequests(openOutbox, {
+      const held = await readJoinRequests(heldOutboxOf, {
         identities,
         folder: folderOf(code),
         known,
@@ -7559,6 +7572,34 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       (drive): OpenResult<Drive> => [null, drive],
       (e): OpenResult<Drive> => [e instanceof Error ? e : new Error(String(e)), null],
     );
+  }
+
+  function driveOutboxOf(identity: string): Promise<string | null> {
+    return readOutbox(openOutbox, { identity, log });
+  }
+
+  /** What `identity` asks: off their own drive, and through a helper. */
+  async function outboxOf(identity: string): Promise<string | null> {
+    // Not met since the start: opening their drive would only wait for them.
+    if (!peerIdentities.has(identity)) {
+      return relayedOutbox(helper.relayed(), { identity }) ?? null;
+    }
+    return heldOutboxOf(identity);
+  }
+
+  /** The same for somebody whose drive this phone read before. */
+  async function heldOutboxOf(identity: string): Promise<string | null> {
+    if (relayedOutbox(helper.relayed(), { identity }) === undefined) return driveOutboxOf(identity);
+    const [newest, held] = await Promise.all([
+      readNewestOutbox(openOutbox, { identity, log }),
+      driveOutboxOf(identity),
+    ]);
+    if (newest) helper.sawOutbox(newest.text, { identity, version: newest.version });
+    // Read again: the asks through a helper may have changed meanwhile.
+    const relayed = relayedOutbox(helper.relayed(), { identity });
+    const own = newest?.text ?? held;
+    if (own === null) return relayed ?? null;
+    return relayed === undefined ? own : mergeOutboxes(own, { relayed });
   }
 
   function openPeerOutbox(keyHex: string): Promise<Drive> {
@@ -7710,6 +7751,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const ask of state.asks) {
       if (ask.status === "waiting" && ask.owner === identity) void sendAsk(ask);
     }
+    helper.wantCards({ identity });
     // A Join tapped while we were offline: the friend is here, finish it.
     if (
       state.folders.some(
@@ -8447,7 +8489,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     };
   }
 
-  /** The Admin serves an album's invite topic; a link holder meets only this device. */
+  /** The Admin and their helper serve an album's invite topic; a link holder meets nobody else. */
   function serveInvite(code: string) {
     const topic = inviteTopic(code, crypto);
     joinTopic(topic, { server: true });
@@ -8481,6 +8523,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         { drive: ask.code },
       ),
     );
+  }
+
+  /** This phone's ask through `code` is over. A phone that was just let in can be the helper for the same link already. */
+  function leaveAskTopic(code: string) {
+    if (!helper.serves(code)) leaveTopic(hex(inviteTopic(code, crypto)));
   }
 
   async function fileAsk(
@@ -8534,6 +8581,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await watchInvite(filed);
       deps.onChanged({ cause: "ask", code });
       void sendAsk(filed);
+      helper.wantCards();
       return ok({ ask: askSummary(filed) });
     } catch (e) {
       return err(ErrorCode.HOST_ERROR, `Cannot send the request: ${errMsg(e)}`);
@@ -8557,7 +8605,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function sendAsk({ code, owner, linkEnd }: AskRecord): Promise<void> {
     try {
       const waiting = () => state.asks.find((a) => a.code === code && a.status === "waiting");
-      const askKey = await deps.drives.keyOf(`ask/${code}`);
       const deadline = Date.now() + 5_000;
       const text = await withTimeout(
         openPeerOutbox(owner).then(async (outbox) => {
@@ -8597,8 +8644,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         });
         return;
       }
+      await fileSealedAsk({ code, owner, linkEnd }, { boxKey });
+    } catch (e) {
+      log("error", { where: "ask.send", err: errMsg(e) });
+    }
+  }
+
+  interface FileSealedOptions {
+    /** The key the Admin's phone opens asks with. */
+    boxKey: string;
+  }
+
+  /** Files a waiting ask in the outbox, its drive sealed to the Admin. Nothing when it is over or filed already. */
+  async function fileSealedAsk(
+    { code, owner, linkEnd }: Pick<AskRecord, "code" | "owner" | "linkEnd">,
+    options: FileSealedOptions,
+  ): Promise<void> {
+    try {
+      const askKey = await deps.drives.keyOf(`ask/${code}`);
       const [sealErr, sealedKey] = deps.drives.sealFor(
-        boxKey,
+        options.boxKey,
         sealedAskBytes({
           key: askKey,
           identity: ownDrive.key,
@@ -8612,7 +8677,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       await outboxTurn("outbox", async () => {
         // Read again in the turn: a Cancel may have landed meanwhile, or an ask through another link, which sends its own.
-        const ask = waiting();
+        const ask = state.asks.find((a) => a.code === code && a.status === "waiting");
         const isSameLink = ask?.linkEnd === linkEnd;
         if (!ask || !isSameLink || (await askIsFiled(ask, "sealed"))) return;
         const [fileErr] = await fileInviteAsk(ownDrive, {
@@ -8633,6 +8698,96 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("error", { where: "ask.send", err: errMsg(e) });
     }
   }
+
+  /** The ask as this phone's outbox has it once it is sealed to `boxKey`, for a helper to keep; undefined when it is over. */
+  async function askForHelper(
+    { code, owner, askedAt }: WaitingAsk,
+    options: FileSealedOptions,
+  ): Promise<AskText | undefined> {
+    const ask = state.asks.find((each) => each.code === code && each.askedAt === askedAt);
+    if (ask === undefined) return undefined;
+    await fileSealedAsk(ask, options);
+    const text = await readText(ownDrive, DRIVE_PATH_REQUESTS);
+    // After the read, so the version has what was read, also when another write came between.
+    const outboxVersion = ownDrive.version();
+    const entry = (text ? parseRequestsFile(text) : undefined)?.requests[`invite:${code}`];
+    if (entry?.sealedKey === undefined || entry.requestedAt !== askedAt) return undefined;
+    const [keyErr, xwingKey] = await deps.drives.xwingPublicKey();
+    if (keyErr) {
+      log("error", { where: "ask.helper", err: keyErr.message });
+      return undefined;
+    }
+    const { sealedKey, requesterName } = entry;
+    // The name as others read it: a longer one would only fill the ask.
+    const name = peerName(requesterName, "");
+    const filed = { code, askedAt, name, outboxVersion, sealedKey, xwingKey };
+    return { v: 1, from: ownDrive.key, to: owner, ...filed };
+  }
+
+  /** This device is a Collaborator in the album whose share key has this discovery key, and `owner` its Admin. */
+  function isCollaboratorOf({ owner, album }: { owner: string; album: string }): boolean {
+    return state.folders.some((saved) => {
+      const { role, invite, lifecycle, notice, shareKey } = runtimes.get(saved.id)?.record ?? saved;
+      const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
+      const isIn = role === "member" && !isGoing && notice?.kind !== "removed";
+      return isIn && invite?.owner?.toLowerCase() === owner && discoveryKeyOf(shareKey) === album;
+    });
+  }
+
+  /** This device has an album of the Admin `owner`, also while it waits to be on the lists of one that moved. */
+  function hasAlbumOf(owner: string): boolean {
+    return state.folders.some(({ role, invite, lifecycle, notice }) => {
+      const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
+      if (role === "creator" || isGoing || notice?.kind === "removed") return false;
+      return invite?.owner?.toLowerCase() === owner;
+    });
+  }
+
+  /** Admin: `helper` is in the album with this code, also when its link was turned off since. */
+  function mayRelayAsk({ code, helper: sender }: { code: string; helper: string }): boolean {
+    return [...runtimes.values()].some((rt) => {
+      const { role, invite, retiredInvites = [] } = rt.record;
+      const hasCode = invite?.code === code || retiredInvites.includes(code);
+      if (role !== "creator" || !hasCode) return false;
+      // The saved standing: a helper is often there before this phone read its lists again.
+      return standingsIn(rt.record)[sender]?.name === "inAlbum";
+    });
+  }
+
+  const helper = createHelperMessages({
+    ownIdentity: () => ownDrive.key,
+    sign: (message) => deps.drives.signAsIdentity(message),
+    verify: (proof) => deps.drives.verifyIdentity(proof),
+    connections: () =>
+      Array.from(conns).flatMap(([conn, { identityKey, refused }]) =>
+        identityKey === undefined || refused ? [] : [{ conn, identity: identityKey }],
+      ),
+    provenIdentity: verifiedIdentity,
+    send: (conn, message) => network.sendAnswer(conn, message),
+    kept: createKeptJsonFile({
+      dir: deps.storageDir,
+      name: "helping.json",
+      files: fs,
+      paths: path,
+      empty: NOT_HELPING,
+      fromJson: helpingFromJson,
+      toJson: helpingToJson,
+    }),
+    topicOf: (code) => hex(inviteTopic(code, crypto)),
+    serveTopic: serveInvite,
+    leaveTopic(code) {
+      // This phone's own ask waits on the same topic.
+      if (!state.asks.some((ask) => ask.code === code)) leaveTopic(hex(inviteTopic(code, crypto)));
+    },
+    isCollaborator: isCollaboratorOf,
+    hasAlbumOf,
+    waitingAsks: () => state.asks.filter(({ status }) => status === "waiting"),
+    fileSealed: askForHelper,
+    mayRelay: mayRelayAsk,
+    relayedChanged: announceRequestInbox,
+    now: () => Date.now(),
+    log,
+  });
 
   /** Records (or with `undefined` takes back) the answer to `identity`'s ask. */
   function setAnswer(
@@ -9027,7 +9182,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ask.status = "linkOff";
       if (arrival.why) ask.why = arrival.why;
       saveState();
-      leaveTopic(hex(inviteTopic(ask.code, crypto)));
+      leaveAskTopic(ask.code);
       await pruneJoinRequests();
       deps.onChanged({
         cause: "ask",
@@ -9040,7 +9195,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (arrival.kind === "declined") {
       ask.status = "declined";
       saveState();
-      leaveTopic(hex(inviteTopic(ask.code, crypto)));
+      leaveAskTopic(ask.code);
       await pruneJoinRequests();
       deps.onChanged({ cause: "ask", code: ask.code, answer: "declined" });
       return;
@@ -9378,7 +9533,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     state.asks = state.asks.filter((other) => other.code !== code);
     unopenableAsks.delete(code);
     saveState();
-    leaveTopic(hex(inviteTopic(code, crypto)));
+    leaveAskTopic(code);
     await pruneJoinRequests();
     deps.onChanged({ cause: "ask", code });
   }
@@ -9452,7 +9607,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const done = state.asks.filter(
         (other, index) => other.code === ask.code || (isSameAlbum(other) && index < position),
       );
-      for (const other of done) leaveTopic(hex(inviteTopic(other.code, crypto)));
+      for (const other of done) leaveAskTopic(other.code);
       state.asks = state.asks.filter((other) => !done.includes(other));
       const heldBefore = state.offers.length;
       state.offers = state.offers.filter((o) => !(o.code === ask.code && o.owner === ask.owner));
@@ -9544,6 +9699,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (message.kind === "handoverDone") return onHandoverDone(sender, message);
     if (message.kind === "membershipNote") return onMembershipNote(sender, message.note);
+    if (isHelperMessage(message)) {
+      // One that arrives while this phone starts waits: its albums are not here yet.
+      await readyPromise;
+      return helper.hear(message, { conn: connId, sender });
+    }
     if (message.kind !== "offer") return;
     receiveOffer(connId, sender, message);
   }
@@ -11255,6 +11415,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const ask of state.asks) {
       if (ask.status === "accepted") void completeAccepted(ask).catch(answerErr("complete"));
     }
+    helper.start();
     resumeOwed();
     resumeDeleted();
     refreshPresence();
@@ -12790,6 +12951,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (isAdded) return err(PhotoError.NOT_FOUND, `The album of ${code} is already here`);
       // A join in flight stops before it adds the album: it looks for this ask once more.
       await dropEndedAsk(found);
+      await helper.takeBack(code);
       return ok({ ok: true });
     },
 
@@ -12900,6 +13062,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       serving.close();
       for (const t of retryTimers) clearTimeout(t);
       retryTimers.clear();
+      helper.close();
       for (const wake of clearUnreadWakers) wake();
       // Tear down every folder: drop update watchers, unmount loopback routes,
       // and remove the per-folder spool dir so a shutdown leaves no mounts or

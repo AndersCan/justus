@@ -125,6 +125,7 @@ export async function bareNet(root: string): Promise<Net> {
         albumKeyIn(fs.readFileSync(path.join(dir, "justus.json")).toString(), { driveKey }),
       store,
       drives,
+      network,
       changes,
       events,
       answers,
