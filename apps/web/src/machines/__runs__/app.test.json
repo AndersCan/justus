@@ -226,22 +226,22 @@
         },
         {
           "kind": "event",
-          "event": "MEMBERS_CHANGED",
-          "payload": {
-            "someoneNotConnected": true
-          },
-          "actor": {
-            "region": "presenceClock"
-          }
-        },
-        {
-          "kind": "event",
           "event": "UNREACHABLE",
           "payload": {
             "name": "Maya"
           },
           "actor": {
             "region": "reach"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "MEMBERS_CHANGED",
+          "payload": {
+            "someoneNotConnected": true
+          },
+          "actor": {
+            "region": "presenceClock"
           }
         },
         {
