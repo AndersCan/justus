@@ -297,6 +297,12 @@ export const photoSpecs = {
     args: {} as { folderId: string },
     result: {} as { invite: { code: string; owner: string } },
   },
+  setHelper: {
+    pluginId: "justus.photos",
+    name: "photos.setHelper",
+    args: {} as { identity: string | null },
+    result: {} as { ok: boolean },
+  },
   saveInviteLink: {
     pluginId: "justus.photos",
     name: "photos.saveInviteLink",
@@ -690,6 +696,12 @@ export const photoEvents = {
       { invite: { code: string; owner: string } }
     > {
       return invokeEvent(photoSpecs.turnOffInvite, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    /** Names the device that stands in while this phone is off; `null` for none. */
+    setHelper(
+      identity: string | null,
+    ): InvokeEnvelope<"photos.setHelper", { identity: string | null }, { ok: boolean }> {
+      return invokeEvent(photoSpecs.setHelper, { identity }, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     endInviteLink(
       folderId: string,

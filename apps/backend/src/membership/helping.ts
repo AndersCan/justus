@@ -13,6 +13,7 @@ import {
   isTextJSON,
   MAX_ASKERS,
   MAX_HELPED_ALBUMS,
+  type OverAsk,
   parseAll,
   parseSigned,
   readHelpedAlbum,
@@ -77,6 +78,8 @@ interface TakeHelpOptions {
   card: Signed;
   /** Every album it names. */
   albums: readonly HelpedAlbum[];
+  /** The asks it says are over. */
+  over?: readonly OverAsk[];
   verify: DriveStore["verifyIdentity"];
 }
 
@@ -125,16 +128,24 @@ interface OwnerOptions {
   owner: string;
 }
 
-/** The helping with `owner` as they say it is now. An album they no longer name takes its asks along; a code they changed does not, since its askers still wait for an answer. */
+/** The helping with `owner` as they say it is now. An ask they say is over goes, and an album they no longer name takes its asks along; a code they changed does not, since its askers still wait for an answer. */
 export function takeHelp(state: Helping, options: TakeHelpOptions): Helping {
-  const { owner, helper, card, albums, verify } = options;
+  const { owner, helper, card, albums, over = [], verify } = options;
   if (readCard(card, { from: owner, helper, verify }) === undefined) return state;
   const { [owner]: before, ...others } = state.admins;
   if (before === undefined && albums.length === 0) return state;
   const named = new Set(albums.map(({ album }) => album));
+  function isOver(kept: KeptAsk): boolean {
+    return over.some((each) => {
+      const isTheirs = each.identity === kept.identity && each.code === kept.code;
+      return isTheirs && each.askedAt === kept.askedAt;
+    });
+  }
   return {
     admins: albums.length > 0 ? { ...others, [owner]: { card, albums } } : others,
-    asks: state.asks.filter((kept) => kept.owner !== owner || named.has(kept.album)),
+    asks: state.asks.filter((kept) => {
+      return kept.owner !== owner || (named.has(kept.album) && !isOver(kept));
+    }),
   };
 }
 
@@ -257,7 +268,10 @@ export function isHandedOn(letter: KeptLetter): boolean {
   return !letter.isYes || letter.held !== undefined;
 }
 
-function isSameHeld(one: HeldVersions | undefined, other: HeldVersions | undefined): boolean {
+export function isSameHeld(
+  one: HeldVersions | undefined,
+  other: HeldVersions | undefined,
+): boolean {
   if (one === undefined || other === undefined) return one === other;
   return one.listsVersion === other.listsVersion && one.keyringVersion === other.keyringVersion;
 }
@@ -412,7 +426,8 @@ function isTime(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function readHeld(raw: unknown): HeldVersions | undefined {
+/** The versions in a saved letter or in an entry of `askers`, or undefined when there are none. */
+export function readHeld(raw: unknown): HeldVersions | undefined {
   if (!isTextJSON(raw)) return undefined;
   const { listsVersion, keyringVersion } = raw;
   if (!isTime(listsVersion)) return undefined;

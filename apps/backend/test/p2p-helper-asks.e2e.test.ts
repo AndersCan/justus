@@ -18,6 +18,7 @@ function timesLogged(peer: Peer, event: string): number {
 async function named(admin: Peer, helper: Peer): Promise<void> {
   const before = timesLogged(helper, "helper.handedOver");
   const told = new Set<number>();
+  expect((await admin.store.setHelper({ identity: identityOf(helper) }))[0]).toBeNull();
   await eventually(
     async () => {
       await nameHelper(admin, { helper: identityOf(helper), told });
