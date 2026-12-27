@@ -12570,8 +12570,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     async setShownFormats(shown) {
       formats.setShown(shown);
       await readyPromise;
-      // Download all waited for this.
-      announceHolders();
+      // Download all of an Originals album waited for this.
+      if (state.folders.some(({ kind }) => kind === "originals")) announceHolders();
       return ok({ ok: true });
     },
     async storage() {
