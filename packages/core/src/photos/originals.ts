@@ -88,4 +88,6 @@ export type StorageReport = {
   clearing?: ClearProgress;
   /** Set when space was cleared that the phone does not have back yet; tried again at the next start. */
   isSpaceOwed?: true;
+  /** The store takes no photos and clears none until Justus starts again: giving space back failed. */
+  needsRestart?: true;
 };

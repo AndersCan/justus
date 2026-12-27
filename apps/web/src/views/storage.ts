@@ -45,7 +45,7 @@ async function clearSpace(album: AlbumStorage) {
 }
 
 interface PageOptions {
-  /** Something is being cleared or counted, so nothing else can start. */
+  /** Something is being cleared or counted, or Justus must start again first, so nothing else can start. */
   isBusy: boolean;
 }
 
@@ -231,9 +231,16 @@ function clearingPart(state: string, { progress, ending }: StorageContext) {
   </section>`;
 }
 
+/** Space that was cleared and is not back. A store that is locked is said first: nothing works until it is opened again. */
+function spaceNote({ needsRestart, isSpaceOwed }: StorageReport) {
+  if (needsRestart) {
+    return html`<p class="text-sm text-fg" role="alert">${t("storage.needs_restart")}</p>`;
+  }
+  return isSpaceOwed ? html`<p class="text-sm text-muted">${t("storage.owed")}</p>` : nothing;
+}
+
 function reportPart(report: StorageReport, options: PageOptions) {
-  const owed = html`<p class="text-sm text-muted">${t("storage.owed")}</p>`;
-  return html`${report.isSpaceOwed ? owed : nothing} ${totals(report)} ${marksCard(report)}
+  return html`${spaceNote(report)} ${totals(report)} ${marksCard(report)}
   ${albumsCard(report, options)} ${restCard(report, options)}`;
 }
 
@@ -247,7 +254,7 @@ function pageBody(state: string, context: StorageContext) {
   }
   if (!report) return html`<p class="text-sm text-muted" role="status">${t("storage.reading")}</p>`;
   return html`${clearingPart(state, context)}
-  ${reportPart(report, { isBusy: state !== "showingStorage" })}`;
+  ${reportPart(report, { isBusy: state !== "showingStorage" || report.needsRestart === true })}`;
 }
 
 export function storageView() {

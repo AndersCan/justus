@@ -29,6 +29,8 @@ export interface StorageReportDeps {
   cacheBytes(): number;
   clearing(): ClearProgress | undefined;
   cleared: Pick<ClearedList, "isCleanupOwed">;
+  /** The store takes no writes until the app starts again. */
+  isLocked(): boolean;
 }
 
 async function sumAlbum(album: StoredAlbum): Promise<AlbumStorage> {
@@ -68,5 +70,6 @@ export async function readStorage(deps: StorageReportDeps): Promise<StorageRepor
     albums,
     ...(clearing === undefined ? {} : { clearing }),
     ...(deps.cleared.isCleanupOwed() ? { isSpaceOwed: true } : {}),
+    ...(deps.isLocked() ? { needsRestart: true } : {}),
   };
 }

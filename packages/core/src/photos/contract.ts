@@ -389,6 +389,7 @@ export const storageReportSchema = s.object({
   ),
   clearing: s.optional(clearProgressSchema),
   isSpaceOwed: s.optional(s.true),
+  needsRestart: s.optional(s.true),
 });
 
 export const clearResultSchema = s.object({

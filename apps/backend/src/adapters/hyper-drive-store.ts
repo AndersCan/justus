@@ -1434,6 +1434,7 @@ export function createHyperDriveStore(
     open: (key, options) => open(key.toLowerCase(), options),
     openAt: (key, version, options) => openAt(key.toLowerCase(), { ...options, version }),
     giveSpaceBack,
+    isLocked: () => locked !== undefined,
     release,
     async purge(key, options = {}) {
       const pending = byKey.get(key);

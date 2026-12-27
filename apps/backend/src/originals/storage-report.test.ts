@@ -14,7 +14,12 @@ function albumOf(album: Partial<StoredAlbum>, files: StoredFile[]): StoredAlbum 
   };
 }
 
-const sizes = { totalBytes: () => 9000, freeBytes: () => 5000, cacheBytes: () => 70 };
+const sizes = {
+  totalBytes: () => 9000,
+  freeBytes: () => 5000,
+  cacheBytes: () => 70,
+  isLocked: () => false,
+};
 
 test("every album is listed, largest first, and originals are counted by who else has them", async () => {
   const report = await readStorage({
@@ -53,13 +58,14 @@ test("every album is listed, largest first, and originals are counted by who els
   });
 });
 
-test("it says what is being cleared, and that space is still owed", async () => {
+test("it says what is being cleared, that space is still owed, and that Justus must start again", async () => {
   const clearing = { folderId: "trip", done: 200, total: 450 };
   const report = await readStorage({
     ...sizes,
     albums: () => [],
     clearing: () => clearing,
     cleared: { isCleanupOwed: () => true },
+    isLocked: () => true,
   });
-  expect(report).toMatchObject({ clearing, isSpaceOwed: true });
+  expect(report).toMatchObject({ clearing, isSpaceOwed: true, needsRestart: true });
 });

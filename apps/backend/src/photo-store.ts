@@ -221,6 +221,7 @@ import {
 import type {
   AddedOriginal,
   AddOriginalArgs,
+  ClearProgress,
   ClearRequest,
   ClearResult,
   ShownFormat,
@@ -773,6 +774,8 @@ export type PhotoStoreDeps = {
   deviceName: string;
   /** Push a backend → web `photos.changed` dispatch. */
   onChanged: (change: PhotoChanged) => void;
+  /** Push a backend → web `photos.clearing` dispatch. */
+  onClearing?: (progress: ClearProgress) => void;
   /** Dev only: a fresh install starts a "Sample photos" album, and every new
    * album gets sample photos. */
   seedOnEmpty: boolean;
