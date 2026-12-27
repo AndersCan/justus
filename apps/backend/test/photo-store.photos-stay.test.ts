@@ -1,5 +1,6 @@
 /** The Admin says who may not take photos out of an album, and only that person's phone hears it. */
 import { afterEach, expect, it } from "vite-plus/test";
+import type { ChannelMessage } from "../src/membership/records.ts";
 import { PhotoError } from "../src/photo-error.ts";
 import { joinAsMember } from "./fakes/fake-store-deps.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
@@ -11,7 +12,7 @@ import {
   stopAll,
   until,
 } from "./fakes/helper-phones.ts";
-import { identityOf } from "./help-messages.ts";
+import { connectionsWith, identityOf } from "./help-messages.ts";
 
 afterEach(stopAll);
 
@@ -46,13 +47,20 @@ it("tells the person at once, and nobody else", async () => {
   const { ada, ben, cleo, folderId, shareKey } = await world();
   const identity = identityOf(ben);
   const change = { folderId, identity, allowed: false };
+  const told: number[] = [];
+  const { sendAnswer } = ada.network;
+  ada.network.sendAnswer = (conn: number, message: ChannelMessage) => {
+    const isNaming =
+      "kind" in message && message.kind === "photosStay" && message.albums.length > 0;
+    if (isNaming) told.push(conn);
+    return sendAnswer(conn, message);
+  };
   expect(await ada.store.setMayTakeOut(change)).toEqual([null, { ok: true }]);
   await until(() => stays(ben, { shareKey }), "Ben's phone");
   expect((await albumOn(ada, { shareKey }))?.staysFor).toEqual([identity]);
   const onCleos = await albumOn(cleo, { shareKey });
   expect([onCleos?.staysFor, onCleos?.photosStay]).toEqual([undefined, undefined]);
-  const naming = ada.sent.filter((sent) => "kind" in sent && sent.kind === "photosStay");
-  expect(naming.filter((sent) => "albums" in sent && sent.albums.length > 0)).toHaveLength(1);
+  expect(new Set(told)).toEqual(new Set(connectionsWith(ada, identity)));
 
   await ada.store.setMayTakeOut({ ...change, allowed: true });
   await until(async () => !(await stays(ben, { shareKey })), "Ben's phone, free again");
