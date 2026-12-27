@@ -6458,7 +6458,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return moveOwedRefusal(rt.record.id);
     }
     await readKind(rt);
-    const refusedKind = refuseUnknownKind(rt.record);
+    // Somebody who may not add is told that first, below.
+    const refusedKind = lacksAddRight(rt) ? undefined : refuseUnknownKind(rt.record);
     if (refusedKind) {
       deleteVideoFiles(request, { fs, checkImport });
       return refusedKind;
@@ -12248,7 +12249,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const rt = runtimeFor(options.folderId);
       if (!rt) return new CoreError(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
       await readKind(rt);
-      const [refusedKind] = refuseUnknownKind(rt.record) ?? [];
+      const [refusedKind] = (lacksAddRight(rt) ? undefined : refuseUnknownKind(rt.record)) ?? [];
       if (refusedKind) return refusedKind;
       const refusal = await findEarlyRefusal(claim, {
         videoSwitch: deps.videoSwitch ?? VIDEO_SWITCH,
