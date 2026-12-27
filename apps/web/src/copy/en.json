@@ -4691,21 +4691,21 @@
   },
   "logs.show_technical_entries": {
     "text": "Show technical entries ({n})",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Advanced › Live logs › button",
     "who": "People troubleshooting, rarely",
     "screen": "settings"
   },
   "logs.hide_technical_entries": {
     "text": "Hide technical entries ({n})",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Advanced › Live logs › button",
     "who": "People troubleshooting, rarely",
     "screen": "settings"
   },
   "logs.only_technical_lines": {
     "text": "Only technical entries.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Advanced › Live logs › text",
     "who": "People troubleshooting, rarely",
     "screen": ""
