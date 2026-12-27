@@ -343,15 +343,15 @@ function runChange(
     signal,
     emit,
     context,
+    onLastCopies,
   }: {
     signal: AbortSignal;
     emit: (
-      event:
-        | ReturnType<typeof loaded.create>
-        | ReturnType<typeof lastCopiesFound.create>
-        | ReturnType<typeof albumChangeFailed.create>,
+      event: ReturnType<typeof loaded.create> | ReturnType<typeof albumChangeFailed.create>,
     ) => void;
     context: { get(): FoldersContext };
+    /** The album was not left: this many photos of others may be only on this phone. */
+    onLastCopies?: (lastCopies: number) => void;
   },
 ) {
   const pending = context.get().pendingChange;
@@ -388,7 +388,7 @@ function runChange(
     },
     (done) => {
       const { lastCopies } = (done ?? {}) as { lastCopies?: number };
-      if (lastCopies !== undefined) return emit(lastCopiesFound.create({ lastCopies }));
+      if (lastCopies !== undefined) return onLastCopies?.(lastCopies);
       void runInvoke(
         signal,
         () => port.folders(),
@@ -874,7 +874,11 @@ export const foldersMachine = machine("folders", {
           .effect({
             name: "leavingAlbum",
             sends: [loaded, lastCopiesFound, albumChangeFailed],
-            fn: (args) => runChange(port, args),
+            fn: (args) =>
+              runChange(port, {
+                ...args,
+                onLastCopies: (lastCopies) => args.emit(lastCopiesFound.create({ lastCopies })),
+              }),
           })
           /** The album is still here: the Leave sheet asks again, with the right number. */
           .on(lastCopiesFound, {

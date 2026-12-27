@@ -13,7 +13,11 @@ import {
   untilPhoto,
 } from "./originals-album.ts";
 import type { Photo } from "../../../packages/core/src/photos/types.ts";
-import type { ClearResult, HolderMark } from "../../../packages/core/src/photos/originals.ts";
+import type {
+  ClearResult,
+  HolderMark,
+  StorageReport,
+} from "../../../packages/core/src/photos/originals.ts";
 import { photoOf } from "./originals-files.ts";
 import { eventually } from "./real-peers.ts";
 
@@ -201,7 +205,8 @@ async function removeFrom(admin: Phone, name: string): Promise<void> {
 async function albumBytes(phone: Phone): Promise<number | undefined> {
   const [failed, report] = await phone.peer.store.storage();
   if (failed) throw failed;
-  return report.albums.find(({ folderId }) => folderId === phone.folderId)?.bytes;
+  const { albums }: StorageReport = report;
+  return albums.find(({ folderId }) => folderId === phone.folderId)?.bytes;
 }
 
 it("still counts what somebody who was removed had added, as it stays on the other phones", async () => {
