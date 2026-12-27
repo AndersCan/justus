@@ -95,6 +95,7 @@ const READS_END_MS = 2_000;
 /** After a start the album's lists take a moment. An ask waits, as a `no` would be remembered. */
 const LISTS_WAIT_MS = 60_000;
 const LOOK_AGAIN_MS = 500;
+const GIVEN_UP_MS = 3_000;
 
 export function createFormats(port: FormatsPort): Formats {
   const { fs, clock, storageDir, appVersion } = port;
@@ -104,6 +105,8 @@ export function createFormats(port: FormatsPort): Formats {
   /** By `photoKeyOf`: how many wait for the JPEG, and what the page was told. */
   const wanted = new Map<string, number>();
   const states = new Map<string, OriginalState>();
+  /** By `photoKeyOf`: wanted, but no phone that is here can make it. The timer tells the page. */
+  const givenUp = new Map<string, number>();
   /** By album: the newest call of `keepJpegs`, while a pass runs. */
   const keeping = new Map<string, KeepJpegsOptions>();
   let isClosed = false;
@@ -197,6 +200,20 @@ export function createFormats(port: FormatsPort): Formats {
     port.onState(photo, state);
   }
 
+  /** The page hears it only once it has lasted: a phone that just came has not said yet which photos it has. */
+  function giveUp(photo: OriginalRef): void {
+    const key = photoKeyOf(photo);
+    if (givenUp.has(key)) return;
+    const cb = () => setState(photo, "nobodyCanOpen");
+    givenUp.set(key, clock.setTimeout(GIVEN_UP_MS, { cb }));
+  }
+
+  function stopGivingUp(key: string): void {
+    const timer = givenUp.get(key);
+    if (timer !== undefined) clock.clearTimeout(timer);
+    givenUp.delete(key);
+  }
+
   const asker = createFormatAsker({
     clock,
     convertHere: (photo) => maker.makeHere(photo),
@@ -224,8 +241,11 @@ export function createFormats(port: FormatsPort): Formats {
       name: "convert-refusals.json",
       version: appVersion,
     }),
-    onState: (photo, state) =>
-      setState(photo, state === "waiting" ? "waitingForFormat" : "nobodyCanOpen"),
+    onState: (photo, state) => {
+      if (state !== "waiting") return giveUp(photo);
+      stopGivingUp(photoKeyOf(photo));
+      setState(photo, "waitingForFormat");
+    },
   });
 
   async function want(photo: OriginalRef, options: WaitOptions): Promise<MadeFile | undefined> {
@@ -243,7 +263,10 @@ export function createFormats(port: FormatsPort): Formats {
       if (left > 0) wanted.set(key, left);
       else wanted.delete(key);
       const isOver = file !== undefined || left === 0;
-      if (isOver) setState(photo);
+      if (isOver) {
+        stopGivingUp(key);
+        setState(photo);
+      }
     }
   }
 
@@ -260,7 +283,7 @@ export function createFormats(port: FormatsPort): Formats {
       if (isFull || isClosed || !pass.isWanted()) return;
       if (makersOf(photo).length === 0) continue;
       const key = photoKeyOf(photo);
-      const isWanted = () => pass.isWanted() && states.get(key) !== "nobodyCanOpen";
+      const isWanted = () => pass.isWanted() && !givenUp.has(key);
       await want(photo, { isWanted }).catch((error: unknown) => {
         console.error(`[justus] a JPEG was not fetched ahead: ${errText(error)}`);
       });
@@ -332,6 +355,7 @@ export function createFormats(port: FormatsPort): Formats {
     },
     close() {
       isClosed = true;
+      for (const key of givenUp.keys()) stopGivingUp(key);
     },
   };
 }

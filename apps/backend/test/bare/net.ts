@@ -71,6 +71,7 @@ export async function bareNet(root: string): Promise<Net> {
       friends?: string[];
       offerReachMs?: number;
       videoSwitch?: "on" | "off";
+      convert?: PhotoStoreDeps["convert"];
     } = {},
   ): Promise<Peer> {
     const dir = storageDir ?? path.join(root, `${name}-${n++}`);
@@ -108,6 +109,7 @@ export async function bareNet(root: string): Promise<Net> {
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
       videoSwitch: opts.videoSwitch,
+      convert: opts.convert,
       fs,
       path,
       crypto,
@@ -142,6 +144,10 @@ export async function bareNet(root: string): Promise<Net> {
 
   return {
     bootstrap: testnet.bootstrap,
+    writeFile(file, bytes) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, bytes);
+    },
     peer,
     async destroy() {
       for (const p of Array.from(live)) await p.stop();

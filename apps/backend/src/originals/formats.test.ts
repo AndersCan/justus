@@ -187,13 +187,15 @@ describe("a phone that cannot show a photo", () => {
   });
 
   it("is told that nobody can open it, and gets it from the next phone that connects", async () => {
-    const { phone, online, phonesChanged } = await album();
+    const { phone, online, clock, phonesChanged } = await album();
     online.delete("ada");
     online.delete("ben");
     phonesChanged();
     const dan = phone("dan");
     const opening = dan.open();
     await settle();
+    expect(dan.formats.stateOf(dan.photo)).toBe("waitingForFormat");
+    clock.advance(3_000);
     expect(dan.formats.stateOf(dan.photo)).toBe("nobodyCanOpen");
     online.add("ben");
     phonesChanged();
@@ -223,7 +225,7 @@ describe("a phone that cannot show a photo", () => {
 describe("HDR", () => {
   it("is never lost on the way: a dull JPEG is not shown, and the next phone is not asked for one either", async () => {
     const dull = jpeg({ width: 64, height: 48 });
-    const { phone } = await album({
+    const { phone, clock } = await album({
       convert(job, fs) {
         fs.writeFileSync(job.out, dull);
         return Promise.resolve("made");
@@ -232,6 +234,7 @@ describe("HDR", () => {
     const dan = phone("dan");
     void dan.open();
     await settle();
+    clock.advance(3_000);
     expect([dan.formats.stateOf(dan.photo), await madeHere(dan.photo.drive)]).toEqual([
       "nobodyCanOpen",
       [],
