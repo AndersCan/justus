@@ -270,7 +270,7 @@ describe("what one pick on a phone can end in", () => {
       hoisted.gateway.media.pickMedia.mockResolvedValueOnce([null, { items: [] }]);
       await startAdd("f1");
       expect(hoisted.gateway.media.pickMedia).toHaveBeenLastCalledWith(
-        expect.objectContaining({ limit: 50, photosOnly: !can }),
+        expect.objectContaining({ limit: 200, photosOnly: !can }),
       );
       expect(toast).not.toHaveBeenCalled();
     },
@@ -296,7 +296,7 @@ describe("what one pick on a phone can end in", () => {
     const [[said]] = vi.mocked(toast).mock.calls;
     expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
     expect(said).toBe(
-      "2 photos or videos couldn't be added. You can pick 50 at a time. 3 were left out",
+      "2 photos or videos couldn't be added. You can pick 200 at a time. 3 were left out",
     );
   });
 });

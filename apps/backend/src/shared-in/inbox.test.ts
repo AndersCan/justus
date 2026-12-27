@@ -264,7 +264,7 @@ describe("listSharedIn", () => {
     expect(photos[1]).not.toHaveProperty("takenAt");
   });
 
-  test("more than 50 items lists the first 50", () => {
+  test("more items than a pick holds: lists the first ones", () => {
     const items = Array.from({ length: MAX_PICK + 1 }, (_, i) => ({ file: `${i}.jpg` }));
     batch(
       ID,
@@ -273,7 +273,8 @@ describe("listSharedIn", () => {
     );
     const photos = list()[0]?.batch.photos ?? [];
     expect(photos).toHaveLength(MAX_PICK);
-    expect(photos.at(-1)?.url).toBe(`/shared-in/${ID}/49`);
+    const lastIndex = MAX_PICK - 1;
+    expect(photos.at(-1)?.url).toBe(`/shared-in/${ID}/${lastIndex}`);
   });
 
   test("a batch says how many files its share had past the limit", () => {

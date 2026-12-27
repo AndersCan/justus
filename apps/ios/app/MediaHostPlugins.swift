@@ -19,7 +19,7 @@ enum MediaHostPlugins {
   static var stagingDir = URL(fileURLWithPath: NSTemporaryDirectory())
 
   /// Mirrors `MAX_PICK` in packages/core/src/media/events.ts.
-  static let maxPick = 50
+  static let maxPick = 200
 
   static func register(_ registry: HostPluginRegistry) {
     registry.register(pluginId: "vendor.media", event: "media.pick") { args, _, respond in

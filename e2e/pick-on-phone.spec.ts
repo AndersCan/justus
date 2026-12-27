@@ -80,7 +80,7 @@ test("one button picks photos and videos on a phone, and one list shows them goi
 
   await add.click();
   await expect(page.getByText(copyText("video_add.reading"))).toBeVisible();
-  expect(asked).toEqual([{ limit: 50, photosOnly: false }]);
+  expect(asked).toEqual([{ limit: 200, photosOnly: false }]);
   const photo = stagePhoto();
   try {
     answerPick([party, photo, tooBig]);

@@ -5967,7 +5967,7 @@
     "text": "You can add {count} at a time. Share the rest again.",
     "status": "approved",
     "where": "Add shared photos › text",
-    "who": "Someone who shared more than 50 photos and videos to Justus at once",
+    "who": "Someone who shared more than 200 photos and videos to Justus at once",
     "screen": ""
   },
   "album.handing_over": {

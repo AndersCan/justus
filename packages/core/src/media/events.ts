@@ -50,7 +50,7 @@ export type PickMediaResult = {
 /** Pickers wait on the user; give them as long as ekrooh's `vendor.media`. */
 const MEDIA_TIMEOUT_MS = 300_000;
 
-/** After the pick the phone copies up to 50 videos, and downloads those that are only in the cloud. */
+/** After the pick the phone copies up to `MAX_PICK` videos, and downloads those that are only in the cloud. */
 const READ_VIDEOS_TIMEOUT_MS = 3_600_000;
 
 /** A phone answers an interrupted shrink when the app is in front again, which can be the next
@@ -61,7 +61,7 @@ const SHRINK_TIMEOUT_MS = 86_400_000;
 export const VIDEO_PROGRESS_EVENT = "media.videoProgress";
 
 /** Most photos and videos one pick or one share may hold (each is staged on the device first). */
-export const MAX_PICK = 50;
+export const MAX_PICK = 200;
 
 /**
  * `justus.media` — host-only pick/capture that hands back staged file paths.
