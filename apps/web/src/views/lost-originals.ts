@@ -19,7 +19,7 @@ export function oneLine(text: string): string {
 }
 
 /** They added it and cleared it off their phone. It leaves the album with them, also where others have it. */
-function isClearedByAdder(photo: Photo, key: string): boolean {
+function isClearedByAdder(photo: Photo, { key }: PersonOut): boolean {
   if (photo.original === undefined || photo.member.key !== key) return false;
   const keeps = memberKeeps([photo], key);
   return keeps.kind === "known" && keeps.photos.length === 0;
@@ -28,7 +28,7 @@ function isClearedByAdder(photo: Photo, key: string): boolean {
 /** The originals nobody can get once the person is out, one line per reason; none in an album of smaller copies. */
 export function lostOriginalsLines(photos: readonly Photo[], person: PersonOut): string[] {
   const name = oneLine(person.name);
-  const cleared = photos.filter((photo) => isClearedByAdder(photo, person.key));
+  const cleared = photos.filter((photo) => isClearedByAdder(photo, person));
   const only = onlyOnPhone(photos, person.key);
   const lines: string[] = [];
   if (cleared.length > 0) {
