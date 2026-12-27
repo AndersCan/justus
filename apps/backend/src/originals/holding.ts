@@ -190,14 +190,18 @@ export function createHolding(port: HoldingPort): Holding {
   };
 
   async function cleanUp(): Promise<void> {
-    const asked = cleanupsAsked;
-    const end = await port.giveSpaceBack();
-    // Cleared since it began: that space is still owed.
-    const isDone = end === "given" && asked === cleanupsAsked && progress === undefined;
-    if (isDone) cleared.setCleanupOwed(false);
+    let asked = 0;
+    let end: "given" | "owed" = "given";
+    while (end === "given" && asked !== cleanupsAsked) {
+      // More may be cleared while it runs, and that space is given back in another go.
+      asked = cleanupsAsked;
+      end = await port.giveSpaceBack();
+    }
+    cleanup = end === "given" ? undefined : cleanup;
+    if (end === "given" && progress === undefined) cleared.setCleanupOwed(false);
   }
 
-  /** Once per run, and nothing at the start waits for it: it can take minutes. */
+  /** Nothing at the start waits for it: it can take minutes. Not tried again in a run in which it did not work. */
   function cleanUpLater(): Promise<"owed"> {
     cleanupsAsked++;
     cleanup ??= cleanUp().catch(logError("holding.cleanUp"));

@@ -41,6 +41,8 @@ interface Phone {
   marks: Map<string, HolderMark>;
   /** How often the store was asked to give its space back. */
   cleanups: number;
+  /** Ends the one that runs; until then it goes on. */
+  endCleanup(): void;
   isReadFailing: boolean;
 }
 
@@ -120,6 +122,7 @@ function createTrip() {
       onEarlierDrive: new Set(),
       marks: new Map(),
       cleanups: 0,
+      endCleanup() {},
       isReadFailing: false,
       holding: createHolding({
         cleared: createClearedList({ fs: disk.files, file: "/data/cleared.json" }),
@@ -134,7 +137,9 @@ function createTrip() {
         },
         giveSpaceBack() {
           phone.cleanups++;
-          return new Promise(() => {});
+          return new Promise((resolve) => {
+            phone.endCleanup = () => resolve("given");
+          });
         },
         onProgress: (now) => void phone.progress.push(now),
         onChanged: () => {},
@@ -188,7 +193,7 @@ function clearOn(phone: Phone, ids?: string[]) {
   return phone.holding.clear({ folderId: TRIP, ...(ids ? { ids } : {}) });
 }
 
-/** For a clear that takes photos off: `giveSpaceBack`, its last step, never ends here. */
+/** For a clear that takes photos off: `giveSpaceBack`, its last step, goes on. */
 async function clearedOn(phone: Phone, ids?: string[]): Promise<void> {
   void clearOn(phone, ids);
   await vi.waitFor(() => expect(phone.cleanups).toBe(1));
@@ -331,4 +336,13 @@ test("after a restart a photo that is whole is kept, the rest of another goes, a
   again.holding.start();
   await again.holding.checkNotes(TRIP);
   expect(again.cleanups).toBe(1);
+
+  // Asked for at the start and again for this album, so it runs twice, and then no space is owed.
+  again.endCleanup();
+  await vi.waitFor(() => expect(again.cleanups).toBe(2));
+  again.endCleanup();
+  await vi.waitFor(() => {
+    const saved = String(again.disk.files.readFileSync("/data/cleared.json", "utf8"));
+    expect(JSON.parse(saved)).toMatchObject({ isCleanupOwed: false });
+  });
 });
