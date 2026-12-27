@@ -13,6 +13,7 @@ import {
   FakeLoopbackServer,
   fakeStoreDeps,
   joinThroughAsk,
+  peerPhone,
   restarted,
   type FakeStoreDeps,
 } from "./fakes/fake-store-deps.ts";
@@ -230,6 +231,21 @@ describe("a computer without mobile data and no page open", () => {
     const before = computer.count("keepAll.list");
     reconnect();
     await expect.poll(() => computer.count("keepAll.list"), { timeout: 5_000 }).toBe(before + 1);
+  }, 30_000);
+
+  it("does not list again when somebody who is not in the album connects", async () => {
+    const { ben } = await albumOfAda();
+    const computer = await start(ben, { isUnmetered: true });
+    await kept(computer, 1);
+    await sleep(TWO_LISTINGS_MS);
+    const lists = computer.count("keepAll.list");
+    const connected = computer.count("presence.change");
+    const topic = "cd".repeat(32);
+    peerPhone(ben.hub, { identityKey: "ef".repeat(32) }).network.join(topic, { server: true });
+    computer.deps.network.join(topic, { server: false });
+    await expect.poll(() => computer.count("presence.change")).toBe(connected + 1);
+    await sleep(TWO_LISTINGS_MS);
+    expect(computer.count("keepAll.list")).toBe(lists);
   }, 30_000);
 
   it("fetches when the friend who has the photo connects", async () => {
