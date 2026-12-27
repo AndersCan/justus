@@ -4,7 +4,6 @@ import type { BoxBudget } from "../../video/mp4/child-boxes";
 import type { HeaderReader } from "./header-reader";
 import { type HeicItem, type HeicItems, readHeicItems } from "./heic-items";
 import type { CodedSize } from "./hevc-size";
-import { isHdrTransfer } from "./inspect-png";
 import type { PhotoHeader } from "./photo-header";
 
 const APPLE_GAIN_MAP = "urn:com:apple:photo:2020:aux:hdrgainmap";
@@ -29,12 +28,13 @@ export async function inspectHeic(
   const codedPixels = await measureItems(reader, heic);
   if (codedPixels === undefined || main.stated === undefined) return reader.fail("size-mismatch");
   const hdrLayers = layersOf(heic);
+  const hdrWithoutLayer = main.hasHdrCurve === true ? "unknown" : "no";
   const { width, height } = shownSize(main.stated, main);
   return {
     format: "heic",
     width,
     height,
-    hdr: hdrLayers.length > 0 ? "yes" : hdrWithoutLayer(main),
+    hdr: hdrLayers.length > 0 ? "yes" : hdrWithoutLayer,
     hdrLayers,
     maybeMotion: file.hasFilm,
     codedPixels,
@@ -50,10 +50,6 @@ function shownSize(stated: CodedSize, options: Pick<HeicItem, "cropped">): Coded
   if (cropped === undefined) return stated;
   const isInside = cropped.width <= stated.width && cropped.height <= stated.height;
   return isInside && cropped.width > 0 && cropped.height > 0 ? cropped : stated;
-}
-
-function hdrWithoutLayer(main: HeicItem): PhotoHeader["hdr"] {
-  return main.transfer !== undefined && isHdrTransfer(main.transfer) ? "unknown" : "no";
 }
 
 interface TopLevel {
@@ -187,17 +183,19 @@ function innerPixelsOf(heic: HeicItems): number {
 
 /** A layer counts when it is a picture of its own that the file ties to the main picture. */
 function layersOf(heic: HeicItems): HdrLayer[] {
+  // Thousands of references may name one grid of 65,000 tiles.
+  const pictures = new Set([...heic.items.keys()].filter((id) => isHevcPicture(heic, { id })));
   let hasIso = false;
   let hasApple = false;
   for (const { type, from, to } of heic.references) {
     const item = heic.items.get(from);
     if (type === "dimg" && item?.type === "tmap") {
       const [base, gainMap] = to;
-      const isLayer = gainMap !== undefined && isHevcPicture(heic, { id: gainMap });
+      const isLayer = gainMap !== undefined && pictures.has(gainMap);
       hasIso ||= isLayer && base === heic.primary && gainMap !== base;
     }
     if (type === "auxl" && item?.purpose === APPLE_GAIN_MAP) {
-      hasApple ||= to.includes(heic.primary) && isHevcPicture(heic, { id: from });
+      hasApple ||= to.includes(heic.primary) && pictures.has(from);
     }
   }
   const layers: HdrLayer[] = [];

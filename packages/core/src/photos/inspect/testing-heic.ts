@@ -66,6 +66,8 @@ export interface TestReference {
 export interface HeicOptions {
   items: TestItem[];
   references?: TestReference[];
+  /** Names one property, by its number, this many times more for the first item. */
+  repeat?: { property: number; times: number };
   brands?: string[];
   /** Boxes after the picture data. */
   after?: Uint8Array[];
@@ -83,9 +85,9 @@ export function gridItem(id: number, options: Size & { rows: number; columns: nu
   return { id, type: "grid", properties: [ispe(options)], inline };
 }
 
-/** The first item is the main picture. */
+/** The first item is the main picture. Items that hold the very same property share it in the file. */
 export function heic(options: HeicOptions): Uint8Array {
-  const { items, references = [], brands = ["heic", "mif1", "heic"], after = [] } = options;
+  const { items, references = [], brands = ["heic", "mif1", "heic"], after = [], repeat } = options;
   const [main, ...others] = brands;
   const infes: Uint8Array[] = [];
   const properties: Uint8Array[] = [];
@@ -95,24 +97,31 @@ export function heic(options: HeicOptions): Uint8Array {
   let inlineBytes = 0;
   for (const { id, type, properties: own, inline: data } of items) {
     infes.push(box("infe", u8(2, 0, 0, 0), u16(id, 0), ascii(type), u8(0)));
-    const first = properties.length + 1;
-    properties.push(...own);
-    assigned.push(
-      u16(id),
-      u8(own.length),
-      Uint8Array.from(own, (_, index) => first + index),
-    );
+    for (const property of own) if (!properties.includes(property)) properties.push(property);
+    const numbers = own.map((property) => properties.indexOf(property) + 1);
+    assigned.push(u16(id), u8(own.length), Uint8Array.from(numbers));
     if (data === undefined) continue;
     places.push(joined(u16(id, 1, 0, 1), u32(inlineBytes, data.length)));
     inline.push(data);
     inlineBytes += data.length;
   }
+  const lists = [joined(u32(items.length), ...assigned)];
+  if (repeat !== undefined) {
+    const entry = joined(
+      u16(items[0]?.id ?? 0),
+      u8(255),
+      new Uint8Array(255).fill(repeat.property),
+    );
+    const count = Math.ceil(repeat.times / 255);
+    lists.push(joined(u32(count), ...Array.from({ length: count }, () => entry)));
+  }
+  const ipmas = lists.map((list) => fullBox("ipma", list));
   const refs = references.map(({ type, from, to }) => box(type, u16(from, to.length, ...to)));
   const meta = fullBox(
     "meta",
     fullBox("pitm", u16(items[0]?.id ?? 0)),
     fullBox("iinf", u16(items.length), ...infes),
-    box("iprp", box("ipco", ...properties), fullBox("ipma", u32(items.length), ...assigned)),
+    box("iprp", box("ipco", ...properties), ...ipmas),
     fullBox("iref", ...refs),
     box("iloc", u8(1, 0, 0, 0, 0x44, 0), u16(places.length), ...places),
     box("idat", ...inline),

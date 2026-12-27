@@ -11,12 +11,13 @@ import {
   photoItem,
   type TestItem,
 } from "./inspect/testing-heic";
-import { ascii, countedFile, u16, u8 } from "./inspect/testing-photo";
+import { ascii, countedFile, joined, u16, u32, u8 } from "./inspect/testing-photo";
 import type { HdrLayer, OriginalFacts } from "./original-facts";
 
 const PHOTO = { width: 640, height: 480 };
 const LAYER = { width: 320, height: 240 };
 const TILE = { width: 512, height: 512 };
+const MINUTE_MS = 60_000;
 const APPLE_LAYER = "urn:com:apple:photo:2020:aux:hdrgainmap";
 const MAIN = photoItem(1, PHOTO);
 const TONE_MAP: TestItem = { id: 3, type: "tmap", properties: [ispe(PHOTO)] };
@@ -37,6 +38,19 @@ function accepted(bytes: Uint8Array, options: ExpectedOptions = {}): InspectedPh
   const { maybeMotion = false, ...facts } = options;
   const base = { v: 1, format: "heic", bytes: bytes.length, ...PHOTO, hdr: "no" } as const;
   return { ok: true, facts: { ...base, ...facts }, maybeMotion };
+}
+
+/** A colour profile that names a brightness curve, and nothing else. */
+function profile(transfer: number): Uint8Array {
+  const entry = joined(ascii("cicp"), u32(144, 12));
+  const numbers = joined(ascii("cicp"), u32(0), u8(9, transfer, 0, 1));
+  return joined(new Uint8Array(128), u32(1), entry, numbers);
+}
+
+async function msToInspect(bytes: Uint8Array): Promise<number> {
+  const start = Date.now();
+  await inspect(bytes);
+  return Date.now() - start;
 }
 
 function appleLayer(id: number): TestItem {
@@ -109,6 +123,56 @@ describe("inspectPhoto: HEIC", () => {
     const file = heic({ items: [{ ...MAIN, properties: [...MAIN.properties, curve] }] });
     expect(await inspect(file)).toEqual(accepted(file, { hdr: "unknown" }));
   });
+
+  it.each([
+    ["HLG", profile(18), "unknown"],
+    ["PQ", profile(16), "unknown"],
+    ["an ordinary one", profile(1), "no"],
+    ["none", profile(18).slice(0, 132), "no"],
+  ] as const)("reads the brightness curve in a colour profile: %s", async (_name, icc, hdr) => {
+    const colours = box("colr", ascii("prof"), icc);
+    const plain = box("colr", ascii("nclx"), u16(1, 13, 6), u8(0));
+    const properties = [...MAIN.properties, colours, plain];
+    const file = heic({ items: [{ ...MAIN, properties }] });
+    expect(await inspect(file)).toEqual(accepted(file, { hdr }));
+  });
+
+  it(
+    "is quick when a file names one property four million times",
+    { timeout: MINUTE_MS },
+    async () => {
+      const long = auxC("a".repeat(250));
+      const file = heic({
+        items: [{ ...MAIN, properties: [...MAIN.properties, long] }],
+        repeat: { property: 3, times: 4_000_000 },
+      });
+      expect(await msToInspect(file)).toBeLessThan(3_000);
+    },
+  );
+
+  it(
+    "is quick when a file names one large grid a thousand times",
+    { timeout: MINUTE_MS },
+    async () => {
+      const size = { width: 16, height: 16 };
+      const tiles = Array.from({ length: 256 * 255 }, () => 3);
+      const grid = gridItem(2, { ...LAYER, rows: 256, columns: 255 });
+      const noTile: TestItem = { id: 4, type: "Exif", properties: [] };
+      const file = heic({
+        items: [
+          MAIN,
+          { ...grid, properties: [...grid.properties, auxC(APPLE_LAYER)] },
+          photoItem(3, size),
+          noTile,
+        ],
+        references: [
+          { type: "dimg", from: 2, to: tiles.with(-1, 4) },
+          ...Array.from({ length: 1900 }, () => ({ type: "auxl", from: 2, to: [1] })),
+        ],
+      });
+      expect(await msToInspect(file)).toBeLessThan(400);
+    },
+  );
 
   it("reads the size after the crop, which decoders make", async () => {
     const shown = { width: 639, height: 479 };
