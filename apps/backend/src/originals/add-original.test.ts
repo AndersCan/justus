@@ -10,7 +10,7 @@ import {
   isStagedOriginal,
   type ListedOriginal,
 } from "./add-original.ts";
-import type { ClearedEntry, ClearedList, ClearedRef } from "./cleared-list.ts";
+import type { ClearedList, ClearedRef } from "./cleared-list.ts";
 
 const STAGING = "/cache/imports/originals";
 const PICKED = `${STAGING}/pick.jpg`;
@@ -30,13 +30,14 @@ function accept(format: Format): InspectedPhoto {
 
 /** The list in memory, which logs each change. */
 function fakeClearedList(refs: ClearedRef[] = []): ClearedList {
-  const entries = new Map<string, ClearedEntry>();
+  const entries = new Map<string, ClearedRef>();
   const keyOf = (ref: ClearedRef) => `${ref.folderId}:${ref.driveKey}:${ref.id}`;
-  for (const ref of refs) entries.set(keyOf(ref), { ...ref, state: "cleared" });
+  for (const ref of refs) entries.set(keyOf(ref), ref);
   return {
     has: (ref) => entries.has(keyOf(ref)),
-    add: (added) => added.forEach((ref) => entries.set(keyOf(ref), { ...ref, state: "asking" })),
-    confirm: () => {},
+    add(added) {
+      for (const ref of added) entries.set(keyOf(ref), ref);
+    },
     remove: (ref) => void entries.delete(keyOf(ref)),
     owed: () => [...entries.values()],
     isCleanupOwed: () => false,

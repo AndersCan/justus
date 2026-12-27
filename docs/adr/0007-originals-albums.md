@@ -27,8 +27,10 @@ large, not every phone can open every format, and there is no server to hold the
 6. **A phone asks before it clears.** It takes its notes back, asks the connected phones, and deletes
    only what another phone, proven and in the album, says yes to within 10 seconds. No yes: the photo
    stays. There is no way to clear anyway. Notes go first, so two phones that clear at once cannot
-   count on each other. `cleared.json` says how far it was: a photo still being asked for is kept after
-   a restart, one with a yes is finished.
+   count on each other. `cleared.json` lists the photos this phone cleared or is clearing. At the
+   start, a listed photo that is still whole is always kept: its note comes back and it leaves the
+   list. What is left of any other is deleted. So a list that a power cut brought back can only cost
+   a second clear, never a copy.
 7. **A phone that cannot show a format asks for a JPEG.** Its own phone first, then one connected phone
    at a time. Only somebody who may add photos converts for others; a Viewer's phone converts only for itself. The JPEG is stored in that
    phone's own drive under `/made`, holds no place or camera data, keeps HDR when the original has it,
