@@ -124,4 +124,27 @@ describe("copyOwnPhoto", () => {
     expect(await copyOwnPhoto({ ...options, cancelSwitch })).toMatchObject({ code: "cancelled" });
     expect(await pathsOn(to)).toEqual([]);
   });
+
+  it("copies nothing into or out of an album of originals, or one whose kind is not known", async () => {
+    const { to, options } = await albums();
+    for (const kind of ["originals", "newer", "unread"] as const) {
+      for (const kinds of [
+        { from: kind, to: "copies" },
+        { from: "copies", to: kind },
+      ] as const) {
+        expect(await copyOwnPhoto({ ...options, kinds })).toMatchObject({ kind: "failed" });
+      }
+    }
+    expect(await pathsOn(to)).toEqual([]);
+    const kinds = { from: "copies", to: "copies" } as const;
+    expect(await copyOwnPhoto({ ...options, kinds })).toMatchObject({ kind: "copied" });
+  });
+
+  it("never copies a photo stored as an original, whatever the albums are said to hold", async () => {
+    const original = { v: 1, format: "jpeg", bytes: 5, width: 2, height: 2, hdr: "no" };
+    const { to, options } = await albums({ ...METADATA, original });
+    const kinds = { from: "copies", to: "copies" } as const;
+    expect(await copyOwnPhoto({ ...options, kinds })).toMatchObject({ kind: "failed" });
+    expect(await pathsOn(to)).toEqual([]);
+  });
 });
