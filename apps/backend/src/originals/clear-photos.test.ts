@@ -60,6 +60,7 @@ interface Trouble {
   failsDrive(): boolean;
   isBusy(): boolean;
   wasSent(): boolean;
+  givesSpaceBack(): Promise<"given" | "owed">;
 }
 
 const NO_TROUBLE: Trouble = {
@@ -68,6 +69,7 @@ const NO_TROUBLE: Trouble = {
   failsDrive: () => false,
   isBusy: () => false,
   wasSent: () => false,
+  givesSpaceBack: () => Promise.resolve("given"),
 };
 
 /** Phones of one album in memory. Nothing on a drive or between phones happens until `tasks` and `messages` are worked off. */
@@ -188,7 +190,7 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
       stopUsing: () => {},
       giveSpaceBack: () => {
         log.push(`${phone.name} gave space back`);
-        return Promise.resolve("given");
+        return trouble.givesSpaceBack();
       },
     };
   }
@@ -345,6 +347,20 @@ describe("clearing originals", () => {
     expect(ada.life.list.has(refOf("beach"))).toBe(true);
     expect(ada.life.list.isCleanupOwed()).toBe(false);
     expect(log.filter((line) => line === "ada gave space back")).toHaveLength(1);
+  });
+
+  test("space that does not come back yet is not told as free again, and stays owed", async () => {
+    const ends = [() => Promise.resolve("owed" as const), () => Promise.reject(new Error("full"))];
+    for (const givesSpaceBack of ends) {
+      const world = createWorld(["ada", "ben"], { ...NO_TROUBLE, givesSpaceBack });
+      const [ada, ben] = world.phones;
+      give(ada, "beach");
+      give(ben, "beach");
+      const result = world.clear(ada, ["beach"]);
+      await world.settle();
+      expect(await result).toEqual({ cleared: 1, freedBytes: 0, kept: [] });
+      expect(ada.life.list.isCleanupOwed()).toBe(true);
+    }
   });
 
   test("the notes are withdrawn, and the list is on disk, before anybody is asked", async () => {
@@ -701,6 +717,7 @@ async function playSeed(seed: number, count: RunCount): Promise<string | undefin
   const chance = (part: number) => random() < part;
   const pick = <Item>(items: readonly Item[]) => items[Math.floor(random() * items.length)];
   const world = createWorld(["ada", "ben", "eva", "kim"].slice(0, 2 + Math.floor(random() * 3)), {
+    ...NO_TROUBLE,
     killsWrite: () => (chance(0.01) ? pick(["before", "after"] as const) : undefined),
     failsWrite: () => chance(0.005),
     failsDrive: () => chance(0.003),
