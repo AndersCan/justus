@@ -52,22 +52,30 @@ export interface FormatsPort extends FormatConnectionsDeps {
   onState(photo: OriginalRef, state?: OriginalState): void;
 }
 
+export interface OpenShownOptions extends WaitOptions {
+  openOriginal(): Promise<StreamedMedia>;
+}
+
+export interface KeepJpegsOptions extends WaitOptions {
+  photos: readonly OriginalRef[];
+}
+
 /** Shows originals in a format this phone can draw, and makes JPEGs for phones that cannot. */
 export interface Formats {
   /** The page told what it can draw. */
   setShown(formats: readonly ShownFormat[]): void;
-  /** Undefined while the page has not told: then fetch nothing ahead. */
-  canShow(facts: OriginalFacts): boolean | undefined;
-  /** As `canShow`, for a photo somebody opens: waits for the page to tell. */
-  waitToShow(facts: OriginalFacts, options: WaitOptions): Promise<boolean>;
-  /** The photo as a JPEG, or undefined once nobody waits for it. The original itself is not fetched. */
-  openJpeg(photo: OriginalRef, options: WaitOptions): Promise<StreamedMedia | undefined>;
+  /** Whether the page needs a JPEG of this original. Undefined while the page has not told: then fetch nothing ahead. */
+  needsJpeg(facts: OriginalFacts): boolean | undefined;
+  /** The original when the page can draw it, else a JPEG of it: then the original is not fetched. Rejects when nobody waits any more. */
+  open(photo: OriginalRef, options: OpenShownOptions): Promise<StreamedMedia>;
+  /** Why the page has no JPEG of the photo yet, while somebody waits for it. */
   stateOf(photo: OriginalRef): OriginalState | undefined;
   /**
    * For Download all: fetches the JPEG of each photo in turn, leaving out one that nobody can open now. Ends before
-   * the cache is full, as a later one would push out an earlier one again and again.
+   * the cache is full, as a later one would push out an earlier one again and again. One pass at a time for an
+   * album; the newest call that came meanwhile runs after it.
    */
-  keepJpegs(photos: readonly OriginalRef[], options: WaitOptions): Promise<void>;
+  keepJpegs(folderId: string, options: KeepJpegsOptions): Promise<void>;
   /** A format message from a connection whose identity is proven. */
   received(from: Connection, message: FormatMessage): void;
   /** Phones came or went, or say they hold other photos. */
@@ -96,6 +104,8 @@ export function createFormats(port: FormatsPort): Formats {
   /** By `photoKeyOf`: how many wait for the JPEG, and what the page was told. */
   const wanted = new Map<string, number>();
   const states = new Map<string, OriginalState>();
+  /** By album: the newest call of `keepJpegs`, while a pass runs. */
+  const keeping = new Map<string, KeepJpegsOptions>();
   let isClosed = false;
 
   const madeFiles = createMadeFiles({
@@ -237,6 +247,26 @@ export function createFormats(port: FormatsPort): Formats {
     }
   }
 
+  /** A kind that nobody opens is not asked for as a JPEG either. */
+  function needsJpeg({ format }: OriginalFacts): boolean | undefined {
+    const canShow = format === "other" || shown.canShow(format);
+    return canShow === undefined ? undefined : !canShow;
+  }
+
+  /** Never rejects. */
+  async function keepPass(pass: KeepJpegsOptions): Promise<void> {
+    for (const photo of pass.photos) {
+      const isFull = madeFiles.bytes() + MAX_MADE_BYTES > CACHE_BYTES;
+      if (isFull || isClosed || !pass.isWanted()) return;
+      if (makersOf(photo).length === 0) continue;
+      const key = photoKeyOf(photo);
+      const isWanted = () => pass.isWanted() && states.get(key) !== "nobodyCanOpen";
+      await want(photo, { isWanted }).catch((error: unknown) => {
+        console.error(`[justus] a JPEG was not fetched ahead: ${errText(error)}`);
+      });
+    }
+  }
+
   /** The entries go as well: the photo is never converted again, so no path gets other bytes. */
   async function dropOwnEntries(
     album: FormatAlbum,
@@ -266,22 +296,27 @@ export function createFormats(port: FormatsPort): Formats {
 
   return {
     setShown: (formats) => shown.set(formats),
-    canShow: ({ format }) => shown.canShow(format),
-    waitToShow: ({ format }, options) => shown.waitToShow(format, options),
-    async openJpeg(photo, options) {
+    needsJpeg,
+    async open(photo, options) {
+      const { format } = photo.facts;
+      const isShown = format === "other" || (await shown.waitToShow(format, options));
+      if (isShown) return options.openOriginal();
       const file = await want(photo, options);
-      return file === undefined ? undefined : toMedia(file);
+      if (file === undefined) throw new Error("nobody waits for the photo");
+      return toMedia(file);
     },
     stateOf: (photo) => states.get(photoKeyOf(photo)),
-    async keepJpegs(photos, options) {
-      for (const photo of photos) {
-        const isFull = madeFiles.bytes() + MAX_MADE_BYTES > CACHE_BYTES;
-        if (isFull || !options.isWanted()) return;
-        const key = photoKeyOf(photo);
-        await want(photo, {
-          isWanted: () => options.isWanted() && states.get(key) !== "nobodyCanOpen",
-        });
+    async keepJpegs(folderId, options) {
+      const isRunning = keeping.has(folderId);
+      keeping.set(folderId, options);
+      if (isRunning) return;
+      let pass: KeepJpegsOptions | undefined = options;
+      while (pass !== undefined) {
+        await keepPass(pass);
+        const next = keeping.get(folderId);
+        pass = next === pass ? undefined : next;
       }
+      keeping.delete(folderId);
     },
     received(from, message) {
       phones.proved(from);

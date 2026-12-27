@@ -2434,6 +2434,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
   });
 
+  holdersListeners.add(() => formats.phonesChanged());
+
   /** The album as asking for and making JPEGs sees it; none for another kind, or one this phone is out of. */
   function formatAlbumOf(rt: FolderRuntime): FormatAlbum[] {
     const { record, folderDrive, selfDrive, memberDrives } = rt;
@@ -5834,6 +5836,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }),
       driveByKey,
     );
+    void formats.keepJpegs(rt.record.id, {
+      photos: [...originalRefs.values()].filter(
+        ({ drive, facts }) => drive !== rt.selfDrive && formats.needsJpeg(facts) === true,
+      ),
+      isWanted: () => whyStopKeeping(rt) === undefined,
+    });
     return photos;
   }
 
@@ -6053,10 +6061,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const route = `/photos/${rt.record.id}/${options.spoolName}`;
       lazyMedia.serve(route, {
         mime: p.mime,
-        open: (asked) =>
-          originals.open(original, {
-            isWanted: () => !closed && lazyMedia.has(route) && asked.isWanted(),
-          }),
+        open(asked) {
+          const isWanted = () => !closed && lazyMedia.has(route) && asked.isWanted();
+          const openOriginal = () => originals.open(original, { isWanted });
+          return formats.open(original, { isWanted, openOriginal });
+        },
       });
       rt.mounted.add(route);
       return `${origin}${route}`;
@@ -6789,19 +6798,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     options: OriginalStateOptions,
   ): Promise<OriginalState | undefined> {
     const { rt, holders } = options;
+    if (formats.needsJpeg(original.facts)) return formats.stateOf(original);
     const isOwn = original.drive === rt.selfDrive;
     const isHere =
       holders === undefined || holders.here || (isOwn && (await original.drive.has(original.path)));
     return originals.stateOf(original, { isHere });
   }
 
-  /** An original that was refused is not fetched again. */
+  /** An original that was refused is not fetched again, and of one this phone cannot show only the JPEG is. */
   function isUnwantedOriginal(
     rt: FolderRuntime,
     file: Pick<FileToKeep, "id" | "driveKey">,
   ): boolean {
     const original = rt.originals?.get(`${file.driveKey}:${file.id}`);
-    return original !== undefined && originals.opener.isRefused(original);
+    if (original === undefined) return false;
+    return formats.needsJpeg(original.facts) !== false || originals.opener.isRefused(original);
   }
 
   async function originalsIn(folderId: string): Promise<AlbumOriginal[]> {

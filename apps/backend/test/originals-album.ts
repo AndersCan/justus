@@ -1,7 +1,6 @@
 /** Real phones that share an Originals album, for the tests of originals. */
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AddedOriginal, AddOriginalArgs, FolderSummary, Photo } from "@justus/core";
 import {
   GPS_EXIF,
   jpeg,
@@ -11,6 +10,12 @@ import type { PhotoStoreDeps } from "../src/photo-store.ts";
 import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
 import { albumIn, askToJoin, type Net, type Peer } from "./p2p-scenarios.ts";
 import { eventually, realNet } from "./real-peers.ts";
+
+type Store = Peer["store"];
+type Photo = Awaited<ReturnType<Store["list"]>>[number];
+type AddOriginalArgs = Parameters<Store["addOriginal"]>[0];
+type AddedOriginal = NonNullable<Awaited<ReturnType<Store["addOriginal"]>>[1]>;
+type AlbumRole = NonNullable<Awaited<ReturnType<typeof albumIn>>>["role"];
 
 /** One phone: its store, and the routes its page loads photos from. */
 export interface Phone {
@@ -47,7 +52,7 @@ export async function originalsAlbum(): Promise<OriginalsAlbum> {
   const { id: folderId, shareKey } = made.folder;
   const ada = { ...admin, folderId };
 
-  async function untilIn(peer: Peer, role: FolderSummary["role"]): Promise<string> {
+  async function untilIn(peer: Peer, role: AlbumRole): Promise<string> {
     const album = await eventually(
       () => albumIn(peer.store, shareKey),
       (found) => found?.role === role && !found.pending && found.kind === "originals",

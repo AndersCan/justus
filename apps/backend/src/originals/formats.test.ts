@@ -1,9 +1,10 @@
 import { VirtualClock } from "@mantaq/core";
-import type { OriginalState } from "@justus/core";
+import type { OriginalFacts, OriginalState } from "@justus/core";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { jpeg } from "../../../../packages/core/src/photos/inspect/testing-photo.ts";
 import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files.ts";
+import type { StreamedMedia } from "../lazy-media.ts";
 import type { Drive } from "../ports/drive-store.ts";
 import type { ConvertJob, HostConvert } from "./convert-port.ts";
 import type { FormatAlbum } from "./format-album.ts";
@@ -28,7 +29,7 @@ interface Phone {
   states: (OriginalState | undefined)[];
   own: Drive;
   photo: OriginalRef;
-  open(options?: { isWanted(): boolean }): ReturnType<Formats["openJpeg"]>;
+  open(options?: { isWanted(): boolean }): Promise<StreamedMedia | undefined>;
 }
 
 interface AlbumOptions {
@@ -60,7 +61,8 @@ async function album(options: AlbumOptions = {}) {
   const adaStore = stores.get("ada");
   if (adaStore === undefined) throw new Error("no store");
   const added = await putPhoto(await adaStore.openOwn("summer"), { id: "beach" });
-  const { facts } = added;
+  // Its bytes are a JPEG, as nothing here can make a HEIC.
+  const facts: OriginalFacts = { ...added.facts, format: "heic" };
   await added.drive.put(added.path, (await added.drive.readBytes(added.path)) ?? new Uint8Array(), {
     metadata: { original: facts },
   });
@@ -127,8 +129,12 @@ async function album(options: AlbumOptions = {}) {
     });
     formats.setShown(["jpeg", "png", "webp"]);
     formats.phonesChanged();
-    const photo = { ...added, drive: adaDrive };
-    const open = (asked = wanted) => formats.openJpeg(photo, asked);
+    const photo = { ...added, facts, drive: adaDrive };
+    function openOriginal(): Promise<StreamedMedia> {
+      throw new Error("the page cannot draw it");
+    }
+    const open: Phone["open"] = (asked = wanted) =>
+      formats.open(photo, { ...asked, openOriginal }).catch(() => undefined);
     return { formats, fs, jobs, states, own: ownDrive, photo, open };
   }
 
@@ -152,7 +158,7 @@ async function madeHere(drive: Drive): Promise<string[]> {
   return entries.filter((_, at) => isHere[at]).map(({ path }) => path);
 }
 
-async function bytesOf(media: Awaited<ReturnType<Formats["openJpeg"]>>): Promise<Buffer> {
+async function bytesOf(media: StreamedMedia | undefined): Promise<Buffer> {
   const pieces: Uint8Array[] = [];
   if (media !== undefined) for await (const piece of await media.stream()) pieces.push(piece);
   return Buffer.concat(pieces);
@@ -314,7 +320,7 @@ describe("Download all", () => {
     const dan = phone("dan");
     online.clear();
     phonesChanged();
-    const none = dan.formats.keepJpegs([dan.photo], wanted);
+    const none = dan.formats.keepJpegs("summer", { photos: [dan.photo], ...wanted });
     await settle();
     clock.advance(1_000);
     await none;
@@ -322,18 +328,20 @@ describe("Download all", () => {
     for (const name of NAMES) online.add(name);
     phonesChanged();
     await settle();
-    await dan.formats.keepJpegs([dan.photo], wanted);
+    await dan.formats.keepJpegs("summer", { photos: [dan.photo], ...wanted });
     expect([before, dan.formats.cacheBytes()]).toEqual([0, CONVERTED.length]);
   });
 });
 
-it("knows what the page can draw, and waits for the page only for HEIC", async () => {
+it("fetches the original when the page draws it, and waits for the page to tell only about HEIC", async () => {
   const { phone, clock } = await album();
-  const { formats } = phone("dan");
-  const { facts } = phone("dan").photo;
-  const heic = { ...facts, format: "heic" as const };
-  expect([formats.canShow(facts), formats.canShow(heic)]).toEqual([true, false]);
+  const { formats, photo } = phone("dan");
+  const original: StreamedMedia = { size: 1, stream: () => Promise.reject(new Error("unread")) };
+  const openOriginal = () => Promise.resolve(original);
+  const jpegs = { ...photo, facts: { ...photo.facts, format: "jpeg" as const } };
+  expect(await formats.open(jpegs, { ...wanted, openOriginal })).toBe(original);
+  expect([formats.needsJpeg(jpegs.facts), formats.needsJpeg(photo.facts)]).toEqual([false, true]);
   formats.setShown(["jpeg", "heic"]);
-  expect(await formats.waitToShow(heic, wanted)).toBe(true);
+  expect(await formats.open(photo, { ...wanted, openOriginal })).toBe(original);
   expect(clock.now()).toBe(0);
 });
