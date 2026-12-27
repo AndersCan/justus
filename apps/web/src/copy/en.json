@@ -4717,6 +4717,20 @@
     "who": "People in an album, when its Admin hands it to someone else",
     "screen": ""
   },
+  "notices.photos_left_out": {
+    "text": "{list} {n?isn't:aren't} in this album any more. No connected phone has {n?it:them}.",
+    "status": "draft",
+    "where": "Album › notice",
+    "who": "Somebody who was removed and came back, when a photo they added and cleared is on no connected phone",
+    "screen": ""
+  },
+  "notices.more_photos": {
+    "text": "{n} more",
+    "status": "draft",
+    "where": "Album › notice, last in the list of photos",
+    "who": "Somebody who was removed and came back, when more than three photos did not come back",
+    "screen": ""
+  },
   "notices.joined_this_album": {
     "text": "{name} joined this album.",
     "status": "approved",

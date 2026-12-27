@@ -41,7 +41,7 @@ large, not every phone can open every format, and there is no server to hold the
 8. **Coming back after a Remove** (ADR 0006, point 7): when the phone goes on with another drive, it
    copies its photos over first. A photo that is not on the phone is fetched when a connected phone has
    it, for as long as bytes keep coming (5 seconds without any end it). One that does not come is left
-   out and named, and no longer stops the copy.
+   out and named, and no longer stops the copy. It comes back when a phone that has it connects later.
 
 ## Consequences
 

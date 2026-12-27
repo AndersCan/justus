@@ -204,6 +204,8 @@ export type FolderSummary = {
   whoJoined?: string[];
   /** Not the Admin: the album's Admin changed while this phone was in it. Kept in memory only, so it is gone when the app restarts or `dismissWhoJoined` is called. Unset otherwise. */
   adminChanged?: AdminChange;
+  /** Collaborator only: names of this phone's own photos that are no longer in this album of originals: it came back on a new drive without them, and no phone in reach had them. They come back by themselves when one has. Unset when none, and once `dismissWhoLeft` is called. */
+  photosLeftOut?: string[];
   /** Admin only: the album is being handed to this person and is still the Admin's until their phone has it. `final` is true once the new Admin is written down. */
   handingOver?: { key: string; name: string; final: boolean };
   /** Admin only: identity keys of friends whose invite is waiting for them to open Justus, oldest first. */

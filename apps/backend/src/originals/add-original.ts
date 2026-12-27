@@ -27,6 +27,8 @@ export interface StagedOriginal {
 export interface ListedOriginal extends ClearedRef {
   addedAt: number;
   isMine: boolean;
+  /** All its bytes are on this phone for certain, and stay. */
+  isHere: boolean;
 }
 
 export interface AddOriginalDeps {
@@ -41,10 +43,11 @@ export interface AddOriginalDeps {
   /** sha256 of the whole file, 64 hex. */
   hashFile(path: string): Promise<string>;
   freeBytes(): number;
-  listedAs(sha256: string): Promise<ListedOriginal | undefined>;
-  /** A phone connected now has this original. */
-  isHeldByConnected(ref: ClearedRef): boolean;
-  /** Fetches a cleared original of this phone again. */
+  /** Every photo the album lists with these bytes. */
+  listedAs(sha256: string): Promise<ListedOriginal[]>;
+  /** A phone connected now surely has this original. */
+  isHeldByConnected(ref: ClearedRef): Promise<boolean>;
+  /** Fetches an own original that is not on this phone again. Rejects when it stops arriving. */
   fetchAgain(ref: ClearedRef): Promise<void>;
   /** Deletes an own entry and everything stored for it. */
   deleteEntry(ref: ClearedRef): Promise<void>;
@@ -55,7 +58,7 @@ export interface AddOriginalDeps {
 
 export type AddOriginalResult =
   | { kind: "added"; id: string; path: string; addedAt: number; facts: OriginalFacts }
-  /** Nothing was stored: the album has the same bytes, or this phone fetches its cleared copy again. */
+  /** Nothing was stored: this phone has the same bytes, now also of an own photo it had not, or a connected phone has them. */
   | { kind: "alreadyHere"; ref: ClearedRef }
   | { kind: "refused"; why: "wrongFolder" | "notAPhoto" | "tooLarge" | "noSpace" | "writeFailed" };
 
@@ -92,9 +95,10 @@ export function isStagedOriginal(path: string, options: StagingOptions): boolean
  * Stores one picked photo byte for byte.
  * Inspect, hash, look for the same sha256 in the album, check free space (the file and 64 MB), write
  * `/photos/<id><ext>` with `writeStream`, then this phone's own `/held/<id>`, then delete the staged files.
- * `ext` follows the first bytes, `.bin` for format "other". An own cleared photo picked again: fetched when a
- * connected phone holds it, else stored under a new id with the old date before the old entry goes. A path that
- * was written is never written again. On any failure nothing of the photo stays on the drive.
+ * `ext` follows the first bytes, `.bin` for format "other". A photo the album lists counts only when its bytes can
+ * be had now. An own one that is not on this phone: fetched when a connected phone holds it, else stored under a
+ * new id with the old date before the old entry goes. Somebody else's that no connected phone holds: stored as this
+ * person's own. A path that was written is never written again. On any failure nothing of the photo stays on the drive.
  * A refused file stays staged, so a retry can use it again.
  */
 export async function addOriginal(
@@ -131,20 +135,36 @@ async function inspectAndAdd(
   const sha256 = await deps.hashFile(file.path);
 
   const listed = await deps.listedAs(sha256);
-  if (listed) {
-    const { folderId, driveKey, id } = listed;
-    const ref = { folderId, driveKey, id };
-    const isCleared = listed.isMine && deps.cleared.has(ref);
-    if (!isCleared || (await isFetchedAgain(ref, deps))) return { kind: "alreadyHere", ref };
-  }
+  const ref = await findAvailable(listed, deps);
+  if (ref) return { kind: "alreadyHere", ref };
 
   if (deps.freeBytes() < facts.bytes + SPARE_BYTES) return { kind: "refused", why: "noSpace" };
-  const addedAt = listed?.addedAt ?? deps.now();
+  const old = listed.find(({ isMine }) => isMine);
+  const addedAt = old?.addedAt ?? deps.now();
   const added = await store(file, { ...deps, facts, sha256, addedAt });
-  if (listed) {
-    await deleteOldEntry(listed, deps);
+  if (old) {
+    await deleteOldEntry(old, deps);
   }
   return { kind: "added", ...added, addedAt, facts };
+}
+
+/** The listed photo that makes storing the picked file needless, if any. */
+async function findAvailable(
+  listed: readonly ListedOriginal[],
+  deps: AddOriginalDeps,
+): Promise<ClearedRef | undefined> {
+  const here = listed.find(({ isHere }) => isHere);
+  if (here) return toRef(here);
+  for (const photo of listed) {
+    const ref = toRef(photo);
+    if (!(await deps.isHeldByConnected(ref))) continue;
+    if (!photo.isMine || (await isFetchedAgain(ref, deps))) return ref;
+  }
+  return undefined;
+}
+
+function toRef({ folderId, driveKey, id }: ClearedRef): ClearedRef {
+  return { folderId, driveKey, id };
 }
 
 type InspectFailure = Extract<InspectedPhoto, { ok: false }>["why"];
@@ -164,9 +184,8 @@ function toRefusedWhy(why: InspectFailure): RefusedWhy {
   }
 }
 
-/** False when no connected phone has it, or the one that had it went away meanwhile: then the picked file is stored. */
+/** False when the phone that has it went away or stopped sending: then the picked file is stored. */
 async function isFetchedAgain(ref: ClearedRef, deps: AddOriginalDeps): Promise<boolean> {
-  if (!deps.isHeldByConnected(ref)) return false;
   deps.cleared.remove(ref);
   try {
     await deps.fetchAgain(ref);
@@ -179,8 +198,7 @@ async function isFetchedAgain(ref: ClearedRef, deps: AddOriginalDeps): Promise<b
 
 /** The new entry stays when this fails: the old one may be gone in part, and has no bytes here. */
 async function deleteOldEntry(old: ListedOriginal, deps: AddOriginalDeps): Promise<void> {
-  const { folderId, driveKey, id } = old;
-  const ref = { folderId, driveKey, id };
+  const ref = toRef(old);
   try {
     await deps.deleteEntry(ref);
     deps.cleared.remove(ref);

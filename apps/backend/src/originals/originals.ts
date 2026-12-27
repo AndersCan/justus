@@ -4,7 +4,7 @@ import {
   type OriginalChange,
   type OriginalState,
 } from "@justus/core";
-import { COPY_STALL_MS } from "../drive-copy.ts";
+import { COPY_STALL_MS, REFETCH_STALL_MS } from "../drive-copy.ts";
 import type { StreamedMedia } from "../lazy-media.ts";
 import { errText, type P2pLog } from "../p2p-log.ts";
 import type { Drive } from "../ports/drive-store.ts";
@@ -83,6 +83,9 @@ interface ListedAsOptions {
 
 /** The file is here, so checking it takes no longer than this. */
 const CHECK_MS = 30_000;
+/** Connected phones say at once which parts of a file they have. */
+const HOLDER_ANSWER_MS = 2_000;
+const LOOK_AGAIN_MS = 100;
 /** A phone's note that it has a new photo can arrive after the photo. The page is not told in between that nobody has it. */
 const NOTE_ARRIVES_MS = 2_000;
 
@@ -148,26 +151,51 @@ export function createOriginals(port: OriginalsPort): Originals {
     return { size, stream };
   }
 
-  async function listedAs(
-    folderId: string,
-    options: ListedAsOptions,
-  ): Promise<ListedOriginal | undefined> {
+  async function listedAs(folderId: string, options: ListedAsOptions): Promise<ListedOriginal[]> {
     const { sha256 } = options;
     const all = await port.listedIn(folderId);
     const same = all.filter((photo) => photo.sha256 === sha256 && !opener.isRefused(photo));
-    const found = same.find((photo) => photo.isMine) ?? same[0];
-    return found && { ...refOf(found), addedAt: found.addedAt, isMine: found.isMine };
+    const mineFirst = same.toSorted((a, b) => Number(b.isMine) - Number(a.isMine));
+    return Promise.all(
+      mineFirst.map(async (photo) => {
+        const { addedAt, isMine, drive, path, facts } = photo;
+        const ref = refOf(photo);
+        const whole = await drive.wholeHere(path, { bytes: facts.bytes });
+        return { ...ref, addedAt, isMine, isHere: whole === "here" && !cleared.has(ref) };
+      }),
+    );
   }
 
-  /** Ends with the photo here and noted, or rejects: nobody connected has it any more, or it is being cleared. */
+  async function findListed(ref: ClearedRef): Promise<AlbumOriginal | undefined> {
+    const all = await port.listedIn(ref.folderId);
+    return all.find(({ id, drive }) => id === ref.id && drive.key === ref.driveKey);
+  }
+
+  /**
+   * Its note says so, and the phones do not say that the bytes are gone: a note can be left over. A phone that
+   * says it has the bytes gets a moment for its note to be read here: right after a photo arrived it was not.
+   */
+  async function isHeldByConnected(ref: ClearedRef): Promise<boolean> {
+    const photo = await findListed(ref);
+    if (photo === undefined) return false;
+    const { drive, path } = photo;
+    const said = await drive.heldByPeer?.(path, { timeoutMs: HOLDER_ANSWER_MS });
+    if (said === "no") return false;
+    const until = Date.now() + (said === "yes" ? HOLDER_ANSWER_MS : 0);
+    while (port.connectedHolder(ref) !== "yes") {
+      if (Date.now() >= until) return false;
+      await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
+    }
+    return true;
+  }
+
+  /** Ends with the photo here and noted, or rejects: it stopped arriving, or it is being cleared. */
   async function fetchAgain(ref: ClearedRef): Promise<void> {
     if (cleared.has(ref)) throw new Error("the photo is being cleared");
-    const all = await port.listedIn(ref.folderId);
-    const photo = all.find(({ id, drive }) => id === ref.id && drive.key === ref.driveKey);
+    const photo = await findListed(ref);
     if (photo === undefined) throw new Error("the photo is not in the album");
-    const isWanted = () => port.connectedHolder(ref) === "yes";
-    const opened = await opener.open(photo, { isWanted });
-    if (opened.kind !== "open") throw new Error(`the photo is ${opened.kind}`);
+    const fetched = await photo.drive.download(photo.path, { timeoutMs: REFETCH_STALL_MS });
+    if (fetched !== "here") throw new Error(`the photo is ${fetched}`);
     await port.noteHeld(ref);
   }
 
@@ -188,7 +216,7 @@ export function createOriginals(port: OriginalsPort): Originals {
         hashFile: (picked) => hashFile(picked, { fs, createHash: port.createHash }),
         freeBytes: port.freeBytes,
         listedAs: (sha256) => listedAs(folderId, { sha256 }),
-        isHeldByConnected: (ref) => port.connectedHolder(ref) === "yes",
+        isHeldByConnected,
         fetchAgain,
         deleteEntry: port.deleteOwn,
         newId: port.newId,

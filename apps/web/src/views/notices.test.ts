@@ -6,6 +6,7 @@ import {
   albumNoticeText,
   deletedNoticeText,
   joinedText,
+  photosLeftOutText,
   updateBanner,
   updateLines,
   updateStoreUrl,
@@ -149,6 +150,22 @@ describe("joinedText", () => {
 describe("youLeftText", () => {
   it("says the person left the album", () => {
     expect(youLeftText("Summer")).toBe("You left “Summer”.");
+  });
+});
+
+describe("photosLeftOutText", () => {
+  it.each([
+    [["a.jpg"], "a.jpg isn't in this album any more. No connected phone has it."],
+    [
+      ["a.jpg", "b.jpg"],
+      "a.jpg and b.jpg aren't in this album any more. No connected phone has them.",
+    ],
+    [
+      ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"],
+      "a.jpg, b.jpg, c.jpg and 2 more aren't in this album any more. No connected phone has them.",
+    ],
+  ])("names %j", (names, text) => {
+    expect(photosLeftOutText(names)).toBe(text);
   });
 });
 

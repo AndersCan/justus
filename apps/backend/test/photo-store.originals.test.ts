@@ -1,13 +1,14 @@
 /** What an Originals album takes and refuses, on one phone. */
 import { join } from "node:path";
 import { ErrorCode } from "@ekrooh/bare/core";
-import { afterEach, expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { gridPicture, photoOf } from "./originals-files.ts";
 import { fakeStoreDeps, joinAsMember, restarted } from "./fakes/fake-store-deps.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { albumKeyIn } from "./p2p-scenarios.ts";
 import { PhotoError } from "../src/photo-error.ts";
 import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
+import { markHeld } from "../src/photos/holders.ts";
 
 const stores: PhotoStore[] = [];
 afterEach(async () => {
@@ -100,8 +101,17 @@ it("puts no original into an album of smaller copies, nor into one that is not o
   expect(noAlbum?.code).toBe(PhotoError.FOLDER_NOT_FOUND);
 });
 
+/** The album's drive as the phone's own store has it open. */
+async function albumDrive({ fs, storageDir, drives }: Phone["deps"], shareKey: string) {
+  const saved = String(fs.readFileSync(join(storageDir, "justus.json"), "utf8"));
+  const albumKey = albumKeyIn(saved, { driveKey: shareKey });
+  const [failed, drive] = await drives.open(shareKey, { timeoutMs: 1_000, albumKey });
+  if (failed) throw failed;
+  return drive;
+}
+
 /** Ben's phone in an album of Ada's whose `/folder.json` holds `text`. */
-async function inAlbumThatSays(text: string): Promise<Phone & { folderId: string }> {
+async function inAlbumThatSays(text: string) {
   const hub = createFakeHub();
   const [ada, ben] = await Promise.all(
     ["Ada", "Ben"].map((deviceName) => {
@@ -114,14 +124,11 @@ async function inAlbumThatSays(text: string): Promise<Phone & { folderId: string
   const [failed, made] = await ada.store.createFolder("Trip");
   if (failed) throw failed;
   const { id, shareKey } = made.folder;
-  const saved = ada.deps.fs.readFileSync(join(ada.deps.storageDir, "justus.json"), "utf8");
-  const albumKey = albumKeyIn(String(saved), { driveKey: shareKey });
-  const [closed, drive] = await ada.deps.drives.open(shareKey, { timeoutMs: 1_000, albumKey });
-  if (closed) throw closed;
+  const drive = await albumDrive(ada.deps, shareKey);
   await drive.put("/folder.json", Buffer.from(text));
   await joinAsMember(ada.store, id, ben.store, shareKey);
   const { folders } = await ben.store.folders();
-  return { ...ben, folderId: folders[0]?.id ?? "" };
+  return { ...ben, folderId: folders[0]?.id ?? "", ada: { ...ada, folderId: id }, shareKey };
 }
 
 it.each([
@@ -143,4 +150,69 @@ it.each([
     await store.addVideo({ ...video, source }),
   ];
   expect(answers.map(([error]) => error?.code)).toEqual([code, code, code]);
+});
+
+it.each([
+  { text: '{"name":"Trip"}', isFetched: true },
+  { text: '{"name":"Trip","kind":"later"}', isFetched: false },
+  { text: "{", isFetched: false },
+])("fetches grid pictures ahead: $isFetched, for the album file $text", async (row) => {
+  const { store, deps, ada, shareKey } = await inAlbumThatSays(row.text);
+  const drive = await albumDrive(deps, shareKey);
+  const download = vi.spyOn(drive, "download");
+
+  const { thumb } = stage(ada, { bytes: photoOf(1, 1), folder: "picked" });
+  const copy = join(ada.deps.cacheDir, "picked", "copy.jpg");
+  ada.deps.fs.writeFileSync(copy, photoOf(1, 1));
+  const [refused, added] = await ada.store.add(copy, "Beach.jpg", ada.folderId, { thumb });
+  if (refused) throw refused;
+  await vi.waitFor(async () => expect(await store.list({ all: true })).toHaveLength(1));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const fetched = download.mock.calls.map(([path]: string[]) => path);
+  expect(fetched.includes(`/thumbs/${added.id}.jpg`)).toBe(row.isFetched);
+});
+
+it("Download all fetches no file that is longer or shorter than its record says", async () => {
+  const { store, deps, ada, folderId, shareKey } = await inAlbumThatSays(
+    '{"name":"Trip","kind":"originals"}',
+  );
+  const drive = await albumDrive(deps, shareKey);
+  const asked = vi.spyOn(drive, "readRange");
+  const bytes = photoOf(1, 1);
+  const adas = await albumDrive(ada.deps, shareKey);
+  // Ada's own app takes back a note it cannot stand by; another app need not.
+  const { del } = adas;
+  vi.spyOn(adas, "del").mockImplementation(async (path: string) => {
+    if (!path.startsWith("/held/")) await del(path);
+  });
+  for (const [id, size] of [
+    ["good", bytes.length],
+    ["false", 10],
+  ] as const) {
+    const original = { v: 1, format: "jpeg", bytes: size, width: 4, height: 3, hdr: "no" };
+    const metadata = {
+      addedAt: 5,
+      name: id,
+      mime: "image/jpeg",
+      sha256: "ab".repeat(32),
+      original,
+    };
+    await adas.put(`/photos/${id}.jpg`, bytes, { metadata });
+    await markHeld(adas, id);
+  }
+
+  await ada.store.list({ all: true });
+  await store.setShownFormats(["jpeg"]);
+  await store.setNetwork({ mobileData: false });
+  await vi.waitFor(async () => expect(await store.list({ all: true })).toHaveLength(2));
+  await store.setKeepAll({ folderId, isOn: true, mobileData: false });
+  const fetched = () => asked.mock.calls.map(([path]: string[]) => path);
+  await vi.waitFor(async () => {
+    const listed = await store.list({ all: true });
+    const said = listed.find(({ id }) => id === "false")?.holders;
+    expect(said?.others).toHaveLength(1);
+    expect(fetched()).toContain("/photos/good.jpg");
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(fetched()).not.toContain("/photos/false.jpg");
 });

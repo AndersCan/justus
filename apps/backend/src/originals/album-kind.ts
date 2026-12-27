@@ -1,5 +1,12 @@
 import type { AlbumKind } from "@justus/core";
 
+const KINDS: readonly unknown[] = ["copies", "originals", "newer", "unread"] satisfies AlbumKind[];
+
+/** For a saved value. */
+export function isAlbumKind(value: unknown): value is AlbumKind {
+  return KINDS.includes(value);
+}
+
 /**
  * What an album holds, from the text of its `/folder.json`.
  * - undefined (the file has not arrived) or not JSON -> "unread"
