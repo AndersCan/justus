@@ -2434,7 +2434,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       [...conns].flatMap(([conn, { identityKey: identity, refused }]) =>
         identity === undefined || refused || identity === ownDrive.key ? [] : [{ conn, identity }],
       ),
-    provenIdentity: verifiedIdentity,
+    // Not `verifiedIdentity`: this starts before the greeting's drive is here, and an answer would wait out its pause.
+    provenIdentity: verifyConn,
     albums: () => [...runtimes.values()].flatMap(formatAlbumOf),
     isSaved: (folderId) => state.folders.some(({ id }) => id === folderId),
     isDownloadAll: (folderId) =>
@@ -2457,7 +2458,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
   });
 
-  holdersListeners.add(() => formats.phonesChanged());
+  holdersListeners.add(tellFormatsOfPhones);
+
+  /** Proves who is connected, so only a phone with an Originals album does it. */
+  function tellFormatsOfPhones(): void {
+    if (state.folders.some(({ kind }) => kind === "originals")) formats.phonesChanged();
+  }
 
   /** The album as asking for and making JPEGs sees it; none for another kind, or one this phone is out of. */
   function formatAlbumOf(rt: FolderRuntime): FormatAlbum[] {
@@ -8239,7 +8245,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (keyHex !== ownDrive.key) noteVersionGap(keyHex, false);
     if (c) c.identityKey = keyHex;
-    formats.phonesChanged();
+    tellFormatsOfPhones();
     if (keyHex !== ownDrive.key && setupDone) sendWaitingTo(keyHex);
     if (!isNew) return;
     peerIdentities.add(keyHex);
