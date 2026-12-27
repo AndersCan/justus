@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5.0
+
+<sub>2026-12-27</sub>
+
+- _(minor)_ [user]: An album now shows how fast photos and videos arrive. With Download all on, it also counts how many are saved.
+- _(minor)_
+  [user]: Settings, under Advanced, can now show a photo and its album copy on top of each other, so you can see whether the copy looks different.
+- _(minor)_ [user]: Pick one or more of your own photos and videos in an album and share them to other apps.
+- _(patch)_
+  [user]: Your profile picture is now locked while it travels, in a way built to resist future quantum computers. New pictures only show between phones that both have this update.
+- _(patch)_
+  [user]: When you ask to join an album, you choose what this phone gets: all of it, or small copies to save data. Videos over 100 MB and mobile data are each a switch.
+  [user]: "Keep everything on this phone" in an album's menu is now "Download all", and it can leave out videos over 100 MB.
+- _(patch)_ [user]: The album's name now shows while you wait to join.
+- _(patch)_
+  [user]: You now have an ID: six words that show friends it's really you. See yours in Settings, and check a friend's by tapping their name.
+- _(patch)_
+  [user]: Pick or share up to 200 photos and videos at once, instead of 50. Your phone's own photo picker may allow fewer.
+
+  `MAX_PICK` is 200. On Android the picker opens with the phone's own limit when that is lower, since `PickMultipleVisualMedia` throws above it.
+
+- _(patch)_
+  The log says in plain words why two phones could not connect, with the router types, and no longer lists this phone as another one.
+- _(patch)_ The connection log tags each try to reach a phone with a trace id, so its lines can be linked.
+- _(patch)_ Log entries carry the trace id of the work they belong to, starting with each try to reach a phone.
+- _(patch)_
+  The log screen shows one entry for each try to reach a phone, in plain words, with the technical lines behind a tap or a button.
+- _(patch)_
+  New start argument `network=unmetered`, for a computer that is always on: the network counts as "not mobile data" until a page says otherwise, and the backend lists the albums kept in full by itself, so their photos arrive with no page open. Without the argument nothing changes.
+- _(patch)_ [user]: Photos still show when an album's lists stopped coming partway.
+- _(patch)_ [user]: Settings shows your home computer, and whether your phone can reach it.
+- _(patch)_ [user]: Your name in Settings no longer waits for an album that answers slowly.
+
 ## 0.4.0
 
 <sub>2026-12-25</sub>
