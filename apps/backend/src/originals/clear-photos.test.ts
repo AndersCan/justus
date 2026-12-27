@@ -20,6 +20,8 @@ function refOf(id: string): ClearedRef {
 /** What stays when the app is killed. */
 interface Disk {
   files: Files;
+  /** Every content `cleared.json` had, oldest first. */
+  saved: string[];
   bytes: Map<string, "whole" | "part">;
   notes: Set<string>;
 }
@@ -116,7 +118,10 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
       renameSync(from, to) {
         if (isDead() || trouble.failsWrite()) refuse();
         const killed = trouble.killsWrite();
-        if (killed !== "before") disk.files.renameSync(from, to);
+        if (killed !== "before") {
+          disk.files.renameSync(from, to);
+          disk.saved.push(String(disk.files.readFileSync(to, "utf8")));
+        }
         if (killed !== undefined) {
           kill();
           refuse();
@@ -256,7 +261,12 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
   }
 
   const phones: Phone[] = names.map((name) => {
-    const disk: Disk = { files: createFakeFiles(), bytes: new Map(), notes: new Set() };
+    const disk: Disk = {
+      files: createFakeFiles(),
+      saved: [],
+      bytes: new Map(),
+      notes: new Set(),
+    };
     return { name, disk, life: start(disk) };
   });
   for (const left of phones) {
@@ -349,10 +359,7 @@ describe("clearing originals", () => {
       "ada sent holdAsk beach+cabin",
     ]);
     const saved = createClearedList({ fs: ada.disk.files, file: FILE });
-    expect(saved.owed().map(({ id, state }) => `${id} ${state}`)).toEqual([
-      "beach asking",
-      "cabin asking",
-    ]);
+    expect(saved.owed().map(({ id }) => id)).toEqual(["beach", "cabin"]);
   });
 
   test("a photo no other phone has stays, with its note, and off the list", async () => {
@@ -608,18 +615,34 @@ describe("after the app was killed", () => {
     expect(ada.life.list.has(refOf("beach"))).toBe(false);
   });
 
-  test("a photo with a yes is deleted, and stays on the list", async () => {
+  test("what is left of a photo is deleted, and it stays on the list", async () => {
     const { ada, restart, settle, log } = album("ada", "ben");
-    give(ada, "beach");
-    const list = createClearedList({ fs: ada.disk.files, file: FILE });
-    list.add([refOf("beach")]);
-    list.confirm([refOf("beach")]);
+    ada.disk.bytes.set("beach", "part");
+    createClearedList({ fs: ada.disk.files, file: FILE }).add([refOf("beach")]);
     void restart(ada);
     await settle();
     expect(ada.disk.bytes.has("beach")).toBe(false);
     expect(ada.disk.notes.has("beach")).toBe(false);
     expect(ada.life.list.has(refOf("beach"))).toBe(true);
     expect(log).toContain("ada gave space back");
+  });
+
+  test("a list that a power cut brought back does not delete the last copy", async () => {
+    const { ada, ben, clear, settle, restart } = album("ada", "ben");
+    give(ada, "beach");
+    const alone = clear(ada, ["beach"]);
+    await settle();
+    expect(await alone).toEqual(KEPT_ONE);
+    give(ben, "beach");
+    const bens = clear(ben, ["beach"]);
+    await settle();
+    expect(await bens).toMatchObject({ cleared: 1 });
+    ada.disk.files.writeFileSync(FILE, ada.disk.saved[0]);
+    void restart(ada);
+    await settle();
+    expect(ada.disk.bytes.get("beach")).toBe("whole");
+    expect(ada.disk.notes.has("beach")).toBe(true);
+    expect(ada.life.list.has(refOf("beach"))).toBe(false);
   });
 
   test("a photo it was deleting is finished, and not listed as held again", async () => {
@@ -669,6 +692,7 @@ const STEPS = 150;
 interface RunCount {
   cleared: number;
   killed: number;
+  powerCuts: number;
 }
 
 /** Plays one random schedule. Gives what happened when a photo was on no phone any more. */
@@ -693,6 +717,16 @@ async function playSeed(seed: number, count: RunCount): Promise<string | undefin
   function kill(phone: Phone): void {
     phone.life.isDead = true;
     count.killed++;
+  }
+
+  /** Brings back any earlier content of the cleared list, at times only half of it. False when there is none. */
+  function cutPower(phone: Phone): boolean {
+    const { files, saved } = phone.disk;
+    if (saved.length === 0) return false;
+    const text = pick(saved);
+    files.writeFileSync(FILE, chance(0.1) ? text.slice(0, text.length / 2) : text);
+    count.powerCuts++;
+    return true;
   }
 
   function clearSome(phone: Phone): void {
@@ -726,8 +760,9 @@ async function playSeed(seed: number, count: RunCount): Promise<string | undefin
     const phone = pick(phones);
     if (phone.life.isDead) {
       if (chance(0.5)) return "waited";
+      const isPowerCut = chance(0.5) && cutPower(phone);
       world.restart(phone).catch(() => {});
-      return `${phone.name} started`;
+      return `${phone.name} started${isPowerCut ? " after a power cut" : ""}`;
     }
     if (tasks.length > 0 && chance(0.6)) {
       const [task] = tasks.splice(Math.floor(random() * tasks.length), 1);
@@ -781,7 +816,7 @@ const RUNS = 2000;
 test(`in ${RUNS} random schedules a photo is always whole on some phone`, async () => {
   // The failing writes of the schedules are logged each time.
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-  const count: RunCount = { cleared: 0, killed: 0 };
+  const count: RunCount = { cleared: 0, killed: 0, powerCuts: 0 };
   const lost: string[] = [];
   for (let seed = 1; seed <= RUNS; seed++) {
     const story = await playSeed(seed, count);
@@ -792,4 +827,5 @@ test(`in ${RUNS} random schedules a photo is always whole on some phone`, async 
   // Without clears and kills the schedules would prove nothing.
   expect(count.cleared).toBeGreaterThan(RUNS / 10);
   expect(count.killed).toBeGreaterThan(RUNS / 10);
+  expect(count.powerCuts).toBeGreaterThan(RUNS / 10);
 }, 30_000);

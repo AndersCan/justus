@@ -6,11 +6,11 @@ export const HOLD_ANSWER_MS = 10_000;
 
 /** The work of one round; `ids` are photos of one album. */
 export interface ClearRoundPort {
-  /** Puts them on the cleared list as `asking` and takes this phone's notes back. */
+  /** Puts them on the cleared list and takes this phone's notes back. */
   withdrawNotes(ids: readonly string[]): Promise<void>;
   /** Asks every connected phone of the album. */
   askPhones(ids: readonly string[]): void;
-  /** Marks them `cleared`, then deletes their bytes. Answers with the ones that were not in use, which are gone. */
+  /** Deletes their bytes. Answers with the ones that were not in use, which are gone. */
   clearBytes(ids: readonly string[]): Promise<readonly string[]>;
   /** Writes the notes again and takes them off the cleared list. */
   putNotesBack(ids: readonly string[]): Promise<void>;
@@ -89,8 +89,8 @@ export interface ClearRoundOptions {
 
 /**
  * One round of clearing originals off this phone. A photo is deleted only after another phone said yes in this
- * round. When the app is closed on the way, the cleared list says how far it was: `asking` is undone at the next
- * start, `cleared` is finished.
+ * round. When the app is closed on the way, the next start keeps every photo that is still whole, and deletes what
+ * is left of the others.
  */
 export const clearPhotosMachine = machine("clearPhotos", {
   create: (options: ClearRoundOptions) => {
@@ -168,7 +168,7 @@ export const clearPhotosMachine = machine("clearPhotos", {
             handler: (_e, { context }) => ({ state: afterAnswers(context.get()) }),
           });
         m.state(clearingBytes)
-          /** The photos with a yes are deleted here. After a failure they stay marked, and the next start finishes them. */
+          /** The photos with a yes are deleted here. After a failure they stay on the cleared list, and the next start settles them. */
           .effect({
             name: "clearBytes",
             sends: [bytesCleared],

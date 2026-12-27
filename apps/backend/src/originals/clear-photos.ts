@@ -52,15 +52,13 @@ export interface ClearPhotosDeps extends CopiesPort {
 type CopyEnd =
   | { kind: "gone"; freedBytes: number }
   | { kind: "inUse" }
-  /** Some of its bytes may be gone. It stays on the list as `cleared`, and the next start finishes it. */
+  /** How much of it is gone is not known. It stays on the list, and the next start settles it. */
   | { kind: "unfinished" };
 
 interface RoundEnd {
   cleared: number;
   freedBytes: number;
   inUse: number;
-  /** A photo with a yes could not be deleted completely. */
-  isUnfinished: boolean;
 }
 
 const jobs = new WeakMap<ClearingList, Promise<unknown>>();
@@ -106,14 +104,11 @@ async function keepCopies(refs: readonly ClearedRef[], port: CopiesPort): Promis
 }
 
 /** Marked as owed first: closed on the way, the app goes on with it at the next start. */
-async function giveSpaceBack(
-  port: CopiesPort,
-  options: Pick<RoundEnd, "isUnfinished">,
-): Promise<void> {
+async function giveSpaceBack(port: CopiesPort): Promise<void> {
   try {
     port.cleared.setCleanupOwed(true);
     const end = await port.giveSpaceBack();
-    if (end === "given" && !options.isUnfinished) port.cleared.setCleanupOwed(false);
+    if (end === "given") port.cleared.setCleanupOwed(false);
   } catch (thrown: unknown) {
     console.error(`[justus] space not given back: ${String(thrown)}`);
   }
@@ -128,7 +123,7 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
   const answered = new Set<number>();
   /** Which connections said yes, by photo. */
   const yes = new Map<string, Set<number>>();
-  const end: RoundEnd = { cleared: 0, freedBytes: 0, inUse: 0, isUnfinished: false };
+  const end: RoundEnd = { cleared: 0, freedBytes: 0, inUse: 0 };
 
   function refsOf(ids: readonly string[]): ClearedRef[] {
     return ids.flatMap((id) => byId.get(id) ?? []);
@@ -155,27 +150,19 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
       if (isInUse) end.inUse++;
       else idle.push(ref);
     }
-    const sure = idle.filter(hasYes);
-    try {
-      cleared.confirm(sure);
-    } catch {
-      // Not on disk, so nothing is deleted.
-      end.inUse += sure.length;
-      return [];
-    }
-    const gone: string[] = [];
-    for (const ref of sure) {
+    /** Not to be listed as held again: the photos that are gone, and those of which that is not known. */
+    const notHeld: string[] = [];
+    for (const ref of idle.filter(hasYes)) {
       const copy = await deleteCopy(ref, deps);
-      if (copy.kind === "inUse") {
+      if (copy.kind !== "inUse") notHeld.push(ref.id);
+      if (copy.kind === "gone") {
+        end.cleared++;
+        end.freedBytes += copy.freedBytes;
+      } else {
         end.inUse++;
-        continue;
       }
-      if (copy.kind === "gone") end.freedBytes += copy.freedBytes;
-      else end.isUnfinished = true;
-      gone.push(ref.id);
     }
-    end.cleared = gone.length;
-    return gone;
+    return notHeld;
   }
 
   const port: ClearRoundPort = {
@@ -245,18 +232,17 @@ async function clearInRounds(
 ): Promise<ClearResult> {
   const wanted = uniqueRefs(refs).filter((ref) => !deps.cleared.has(ref));
   const askable = askableOf(wanted, deps);
-  const sum: RoundEnd = { cleared: 0, freedBytes: 0, inUse: 0, isUnfinished: false };
+  const sum: RoundEnd = { cleared: 0, freedBytes: 0, inUse: 0 };
   for (let start = 0; start < askable.length; start += MAX_ASKED_IDS) {
     const round = askable.slice(start, start + MAX_ASKED_IDS);
     const end = await runRound(round, deps);
     sum.cleared += end.cleared;
     sum.freedBytes += end.freedBytes;
     sum.inUse += end.inUse;
-    sum.isUnfinished ||= end.isUnfinished;
     const done = wanted.length - askable.length + start + round.length;
     deps.onProgress({ folderId: round[0].folderId, done, total: wanted.length });
   }
-  if (sum.cleared > 0) await giveSpaceBack(deps, sum);
+  if (sum.cleared > 0) await giveSpaceBack(deps);
   const { cleared, freedBytes, inUse } = sum;
   const nobodyConfirmed = wanted.length - cleared - inUse;
   return { cleared, freedBytes, kept: keptOf({ nobodyConfirmed, inUse }) };
@@ -276,31 +262,31 @@ export function clearPhotos(
 
 async function finishOwed(port: CopiesPort): Promise<void> {
   const { cleared } = port;
-  const owed = cleared.owed().filter((entry) => port.fileOf(entry) !== undefined);
+  const owed = cleared.owed().filter((ref) => port.fileOf(ref) !== undefined);
   cleared.hold(owed);
-  await keepCopies(
-    owed.filter((entry) => entry.state === "asking"),
-    port,
-  );
+  const whole: ClearedRef[] = [];
   let isFreed = false;
-  let isUnfinished = false;
-  for (const entry of owed.filter(({ state }) => state === "cleared")) {
-    const file = port.fileOf(entry);
+  for (const ref of owed) {
+    const file = port.fileOf(ref);
+    const isWhole = await file?.drive.has(file.path).catch(() => undefined);
+    if (isWhole === true) whole.push(ref);
+    // What could not be looked at waits for the next start.
+    if (isWhole !== false) continue;
     const bytesHere = await file?.drive.bytesHere(file.path).catch(() => undefined);
     if (bytesHere === 0) continue;
-    await port.withdrawNote(entry).catch(() => {});
-    const copy = await deleteCopy(entry, port);
+    const copy = await deleteCopy(ref, port);
     if (copy.kind === "gone") isFreed = true;
-    else isUnfinished = true;
   }
+  await keepCopies(whole, port);
   cleared.letGo(owed);
-  if (isFreed || cleared.isCleanupOwed()) await giveSpaceBack(port, { isUnfinished });
+  if (isFreed || cleared.isCleanupOwed()) await giveSpaceBack(port);
 }
 
 /**
- * Settles what an earlier run of the app left on the list, for the albums that are open. `asking` is undone:
- * nobody is known to have said yes. `cleared` is finished: this phone has said no for it ever since. Call it at the
- * start, once an album is open, before that album's notes are checked against its bytes.
+ * Settles what an earlier run of the app left on the list, for the albums that are open. A photo that is whole here
+ * is always kept, whatever happened before: the list can be an old one that a power cut brought back, and another
+ * phone may have cleared its copy on this phone's word since. Any other stays on the list, and what is left of it is
+ * deleted. Call it at the start, once an album is open, before that album's notes are checked against its bytes.
  */
 export function finishClears(port: CopiesPort): Promise<void> {
   return inTurn(port.cleared, () => finishOwed(port));
