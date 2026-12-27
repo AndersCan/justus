@@ -122,7 +122,7 @@ import {
   readFormerKeyNotes,
   withFormerKeyNote,
 } from "./albums/former-key-notes";
-import { mayBeInAlbum, peopleServed } from "./albums/serve-rule";
+import { mayBeInAlbum, peopleServed, decideServing } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   holdersOf,
@@ -288,6 +288,12 @@ import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
 import { isStagedOriginal } from "./originals/add-original";
 import { parseAlbumKind } from "./originals/album-kind";
+import { appVersion } from "./app-version";
+import type { HostConvert } from "./originals/convert-port";
+import type { AlbumAdder, FormatAlbum } from "./originals/format-album";
+import { parseFormatMessage } from "./originals/format-messages";
+import { createFormats } from "./originals/formats";
+import { createRealClock } from "./originals/real-clock";
 import { lockedDrive } from "./albums/locked-drive";
 import { unfinishedMoves } from "./albums/unfinished-moves";
 import type { VideoRequest } from "./video/add-video-files";
@@ -807,6 +813,8 @@ export type PhotoStoreDeps = {
   owedRetryMs?: number;
   /** Peer protocol this device announces. Tests and the dev hub (`protocol=`): plays a newer or older peer. */
   peerProtocol?: number;
+  /** Makes a JPEG of a photo on the phone. Unset where nothing can, as on a computer. */
+  convert?: HostConvert;
   /** Receives structured p2p boundary events (see `p2p-log.ts`). Defaults to a
    * console line per event; tests inject a sink to assert on them. */
   log?: P2pLogSink;
@@ -2345,6 +2353,78 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function dropOutOwed(runtime: FolderRuntime, options: { identity: string }): void {
     const owed = (runtime.record.outOwed ?? []).filter((each) => each !== options.identity);
     patchRecord(runtime, { outOwed: owed.length > 0 ? owed : undefined });
+  }
+
+  const formats = createFormats({
+    fs,
+    clock: createRealClock(),
+    storageDir: deps.storageDir,
+    cacheDir: deps.cacheDir,
+    appVersion,
+    convert: deps.convert ?? (() => Promise.resolve("cannot")),
+    hash: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    newId: () => newId(crypto),
+    connections: () =>
+      [...conns].flatMap(([conn, { identityKey: identity, refused }]) =>
+        identity === undefined || refused || identity === ownDrive.key ? [] : [{ conn, identity }],
+      ),
+    provenIdentity: verifiedIdentity,
+    albums: () => [...runtimes.values()].flatMap(formatAlbumOf),
+    isSaved: (folderId) => state.folders.some(({ id }) => id === folderId),
+    ownDriveOf(folderId) {
+      const rt = runtimes.get(folderId);
+      return rt?.locked ? undefined : rt?.selfDrive;
+    },
+    driveIn({ folderId, driveKey }) {
+      const rt = runtimes.get(folderId);
+      if (driveKey === rt?.selfDrive.key) return rt.selfDrive;
+      return rt && driveOfPerson(rt, driveKey);
+    },
+    send: (conn, message) => void network.sendAnswer(conn, message),
+    onState({ folderId, id }, originalState) {
+      const original = { id, ...(originalState ? { state: originalState } : {}) };
+      if (!closed) deps.onChanged({ cause: "original", folderId, original });
+    },
+  });
+
+  /** The album as asking for and making JPEGs sees it; none for another kind, or one this phone is out of. */
+  function formatAlbumOf(rt: FolderRuntime): FormatAlbum[] {
+    const { record, folderDrive, selfDrive, memberDrives } = rt;
+    if (record.kind !== "originals" || rt.locked || !isStaying(rt)) return [];
+    const sources = galleryDrives({ role: record.role, folderDrive, selfDrive, memberDrives });
+    const { serving: people } = servingAlbumOf(record, servingOptionsOf(rt));
+    return [
+      {
+        folderId: record.id,
+        discoveryKey: deps.drives.discoveryKeyOf(record.shareKey),
+        drives: sources.filter(({ key }) => !isBlockedIn(rt, { key })).map(({ drive }) => drive),
+        ownDrive: selfDrive,
+        mayAdd: !lacksAddRight(rt),
+        standingOf(identity) {
+          const { isServed, reason } = decideServing(identity, people);
+          if (reason === "listsUnread") return "unsaid";
+          return isServed ? "in" : "out";
+        },
+        adders: () => albumAddersOf(rt),
+        takenOut: async () => new Set(Object.keys(await readRemovedIn(folderDrive))),
+      },
+    ];
+  }
+
+  /** Everybody else who may add photos and whose identity this phone knows. */
+  function albumAddersOf(rt: FolderRuntime): AlbumAdder[] {
+    const keys = new Set([adminKeyOf(rt), ...rt.memberDrives.keys()]);
+    const adders: AlbumAdder[] = [];
+    for (const key of keys) {
+      const identity = presence.identities.get(key) ?? rt.record.holders?.[key];
+      const drive = driveOfPerson(rt, key);
+      const isAdder = rt.viewers[key] === undefined && !rt.keptAt.has(key);
+      if (!isAdder || identity === undefined || drive === undefined) continue;
+      const report = rt.held.get(key);
+      const holds = (id: string) => report?.kind === "reports" && report.ids.has(id);
+      adders.push({ identity, drive, holds });
+    }
+    return adders;
   }
 
   /** Album id to this phone's own drive with the note that it left. */
@@ -5968,6 +6048,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         timeoutMs: 2_000,
       });
       await forgetHeld(rt, result.cleared);
+      await formats.dropDeleted(rt.record.id);
       // A phone whose cache was wiped has a held mark and no cached copy: its record still goes once the bytes do.
       await rt.holding?.done;
       const known = ownDeletesOf(rt);
@@ -6749,6 +6830,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             log("error", { where: "remove.tombstone", err: errText(e) });
           }
         }
+        await formats.dropDeleted(rt.record.id);
         deps.onChanged({ cause: "remove", folderId: rt.record.id, memberKey: selfKey });
         return ok({ id });
       }
@@ -6782,6 +6864,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         DRIVE_PATH_REMOVED,
         Buffer.from(JSON.stringify({ version: 1, removed })),
       );
+      await formats.dropDeleted(albumId);
       deps.onChanged({ cause: "remove", folderId: albumId });
       return ok({ id });
     });
@@ -7704,6 +7787,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (keyHex !== ownDrive.key) noteVersionGap(keyHex, false);
     if (c) c.identityKey = keyHex;
+    formats.phonesChanged();
     if (keyHex !== ownDrive.key && setupDone) sendWaitingTo(keyHex);
     if (!isNew) return;
     peerIdentities.add(keyHex);
@@ -9494,6 +9578,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function onFriendMessage(connId: number, value: unknown): Promise<void> {
     if (conns.get(connId)?.refused)
       return log("friend.ignored", { conn: connId, reason: "version" });
+    const formatMessage = parseFormatMessage(value);
+    if (formatMessage) {
+      const identity = await verifiedIdentity(connId);
+      if (!identity) return log("friend.ignored", { conn: connId, reason: "unverified" });
+      return formats.received({ conn: connId, identity }, formatMessage);
+    }
     const message = parseFriendMessage(value);
     if (!message) return log("friend.ignored", { conn: connId, reason: "malformed" });
     const sender = await verifiedIdentity(connId);
@@ -11959,10 +12049,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const file of [staged, thumb]) if (file) store.discardStaged(file);
       return notBuiltYet();
     },
-    setShownFormats: () => Promise.resolve(notBuiltYet()),
+    async setShownFormats(shown) {
+      formats.setShown(shown);
+      await readyPromise;
+      // Download all waited for this.
+      announceHolders();
+      return ok({ ok: true });
+    },
     storage: () => Promise.resolve(notBuiltYet()),
     clearSpace: () => Promise.resolve(notBuiltYet()),
-    emptyCache: () => Promise.resolve(notBuiltYet()),
+    async emptyCache() {
+      await readyPromise;
+      return ok({ freedBytes: await formats.emptyCache() });
+    },
 
     async createFolder(name, { kind } = {}) {
       await readyPromise;
@@ -12914,6 +13013,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     async close() {
       closed = true;
+      formats.close();
       stopHearingPlaced();
       for (const rt of runtimes.values()) rt.servingWatch?.stop();
       serving.close();
