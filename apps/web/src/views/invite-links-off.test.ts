@@ -90,7 +90,7 @@ describe("invite card after links are turned off", () => {
     await actor.settled();
     const f1 = mount("f1", "c2", true);
     expect(status(f1)).toHaveLength(0);
-    expect(f1.textContent).toContain("Works until");
+    expect(f1.textContent).toContain("Link valid until");
     expect(hasOff(f1)).toBe(true);
   });
 });

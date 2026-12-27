@@ -110,7 +110,7 @@ test("sends a live link again: the main button shares the newest link, and its r
     .toBe(1);
   const text = await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared[0]);
   expect(text).toMatch(
-    /^Ask to join my Justus album “.+”: https:\/\/anderscan\.github\.io\/justus\/join\/#/,
+    /^Join my photo album “.+” on Justus: https:\/\/anderscan\.github\.io\/justus\/join\/#/,
   );
   expect(text).toContain(`e=${endsAt / 1000}`);
   const box = (await row.boundingBox())!;

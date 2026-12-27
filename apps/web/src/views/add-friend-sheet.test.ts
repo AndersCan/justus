@@ -226,7 +226,7 @@ describe("add a friend", () => {
     expect(gateway.offerAlbum).toHaveBeenCalledWith("f1", "i1", "reader");
     expect(gateway.offerAlbum).toHaveBeenCalledWith("f1", "i2", "reader");
     await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Asked Kari and ole to join. They can only look."),
+      expect(toast).toHaveBeenCalledWith("Invited Kari and ole. They can only look."),
     );
     expect(toast).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
@@ -250,7 +250,7 @@ describe("add a friend", () => {
     button(host, "Add Kari, can add photos and videos")!.click();
     await vi.waitFor(() => expect(gateway.offerAlbum).toHaveBeenCalledWith("f1", "i1", "member"));
     await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Asked Kari to join. They can add photos and videos."),
+      expect(toast).toHaveBeenCalledWith("Invited Kari. They can add photos and videos."),
     );
   });
 
@@ -271,7 +271,7 @@ describe("add a friend", () => {
     const dialog = () => host.querySelector<HTMLElement>("dialog")!;
     await vi.waitFor(() =>
       expect([...dialog().querySelectorAll("li")].map((l) => l.textContent!.trim())).toEqual([
-        "Asked Kari.",
+        "Invited Kari.",
         "ole gets the invite when you both have Justus open. It waits up to 7 days.",
       ]),
     );
@@ -283,21 +283,21 @@ describe("add a friend", () => {
     await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
   });
 
-  test("Escape while asking keeps the sheet", async () => {
+  test("Escape while inviting keeps the sheet", async () => {
     const host = mount("creator", { i1: "Kari", i2: "ole" });
     friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     box(host, "Kari").click();
     await vi.waitFor(() => expect(button(host, "Add Kari, can only look")).toBeTruthy());
     button(host, "Add Kari, can only look")!.click();
-    await vi.waitFor(() => expect(host.textContent).toContain("Asking Kari"));
+    await vi.waitFor(() => expect(host.textContent).toContain("Inviting Kari"));
     host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
     await Promise.resolve();
     expect(host.querySelector("dialog")).not.toBeNull();
-    expect(host.textContent).toContain("Asking Kari");
+    expect(host.textContent).toContain("Inviting Kari");
   });
 
-  test("backdrop click is ignored while asking", async () => {
+  test("backdrop click is ignored while inviting", async () => {
     const { gateway } = await import("../gateway");
     vi.mocked(gateway.offerAlbum).mockReset();
     vi.mocked(gateway.offerAlbum).mockReturnValue(new Promise(() => {}));
@@ -310,7 +310,7 @@ describe("add a friend", () => {
     box(host, "ole").click();
     await vi.waitFor(() => expect(button(host, "Add Kari and ole, can only look")).toBeTruthy());
     button(host, "Add Kari and ole, can only look")!.click();
-    await vi.waitFor(() => expect(host.textContent).toContain("Asking Kari and ole"));
+    await vi.waitFor(() => expect(host.textContent).toContain("Inviting Kari and ole"));
     await vi.waitFor(() =>
       expect(host.querySelector("dialog")!.contains(document.activeElement)).toBe(true),
     );

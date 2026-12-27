@@ -1,5 +1,5 @@
 /**
- * Three phones: Ada's photo reaches Ben, not Cy, who asks to join, reaches Ada's phone, and is refused. Every peer address must be a test phone; no page reaches beyond its own. Run `pnpm test:e2e-p2p -g "no server"`. A new network dependency fails here: change `addresses.ts` only with the owner's yes and the privacy page.
+ * Three phones: Ada's photo reaches Ben, not Cy, who wants to join, reaches Ada's phone, and is refused. Every peer address must be a test phone; no page reaches beyond its own. Run `pnpm test:e2e-p2p -g "no server"`. A new network dependency fails here: change `addresses.ts` only with the owner's yes and the privacy page.
  */
 import { openAlbum } from "../album-pages.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";

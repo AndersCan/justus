@@ -181,7 +181,9 @@ async function askToJoin(b: Page, options: AskToJoinOptions) {
   await expect(b.locator("img")).toHaveCount(0);
 }
 
-test("B asks to join A's album by link, A accepts, B sees the photo", async ({ instancePages }) => {
+test("B wants to join A's album by link, A accepts, B sees the photo", async ({
+  instancePages,
+}) => {
   test.setTimeout(150_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
@@ -315,7 +317,7 @@ test("A sees B's request on the album page, the line opens the card, Accept lets
   });
   await openInviteSheet(a);
   const row = a.locator("[data-link-row]").first();
-  await expect(row).toContainText("Works until");
+  await expect(row).toContainText("Link valid until");
 });
 
 const LONG_NAME = "Alexandra Montgomery-Featherstonehaugh";
@@ -739,7 +741,7 @@ test("Back trip: A removes B while C waits on the same link; the link and C's as
 
   // The link and C's ask through it are as they were: A lets C in after the Remove.
   await openInviteSheet(a);
-  await expect(a.getByText("Works until")).toBeVisible();
+  await expect(a.getByText("Link valid until")).toBeVisible();
   await closeInviteSheet(a);
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
@@ -862,7 +864,7 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   ).toBeVisible({ timeout: 30_000 });
 });
 
-test("B asks by link, A declines, B taps Ask again, A sees Declined earlier and accepts, B sees the photo", async ({
+test("B wants to join by link, A declines, B taps Try again, A sees Declined earlier and accepts, B sees the photo", async ({
   instancePages,
 }) => {
   test.setTimeout(240_000);

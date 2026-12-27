@@ -88,7 +88,7 @@ describe("renderJoinSheet", () => {
     expect(notNow).toHaveBeenCalledTimes(1);
   });
 
-  test("the declined sheet offers Not now and Ask again, and Ask again is the primary", () => {
+  test("the declined sheet offers Not now and Try again, and Try again is the primary", () => {
     const askAgain = vi.fn();
     const dismissDecline = vi.fn();
     const div = document.createElement("div");
@@ -100,7 +100,7 @@ describe("renderJoinSheet", () => {
       div,
     );
     const buttons = [...div.querySelectorAll("button")];
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Not now", "Ask again"]);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Not now", "Try again"]);
     expect(buttons[0]?.hasAttribute("data-dismiss")).toBe(true);
     expect(buttons[0]?.hasAttribute("autofocus")).toBe(true);
     expect(buttons[1]?.className).toBe("ui-btn-primary");
@@ -111,7 +111,7 @@ describe("renderJoinSheet", () => {
     expect(div.querySelector('[role="alert"]')).toBeNull();
   });
 
-  test("while Ask again is sending, both buttons are disabled and the title stays", () => {
+  test("while Try again is sending, both buttons are disabled and the title stays", () => {
     const askAgain = vi.fn();
     const dismissDecline = vi.fn();
     const div = document.createElement("div");
@@ -123,7 +123,7 @@ describe("renderJoinSheet", () => {
       div,
     );
     const buttons = [...div.querySelectorAll("button")];
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Not now", "Ask again"]);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Not now", "Try again"]);
     expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
     expect(div.querySelector("h3")?.textContent).toBe(
       copy("invite.didn_t_accept_your_request", { owner }),
@@ -154,7 +154,7 @@ describe("renderJoinSheet", () => {
     expect(askAgain).not.toHaveBeenCalled();
   });
 
-  test("a failed Ask again shows its error on the declined sheet", () => {
+  test("a failed Try again shows its error on the declined sheet", () => {
     const div = document.createElement("div");
     render(renderJoinSheet({ state: "declinedByAdmin", invite, error: "Nope." }, actions), div);
     expect(div.querySelector('[role="alert"]')?.textContent?.trim()).toBe("Nope.");

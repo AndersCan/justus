@@ -1,5 +1,5 @@
 /**
- * Two phones: Ben asks to join Ada's album. His waiting dialog and row name Ada and tell him to read
+ * Two phones: Ben wants to join Ada's album. His waiting dialog and row name Ada and tell him to read
  * out his six words; Ada's request card says how to check them.
  *
  *   pnpm test:e2e-p2p -g "reads Ada's name while waiting"

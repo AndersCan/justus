@@ -27,7 +27,7 @@ it("does not show again once the phone has agreed", () => {
 it("Agree saves the choice, updates the prefs and lets waiting sheets show", () => {
   const sheets = document.createElement("div");
   render(
-    afterTerms(() => "Ask to join"),
+    afterTerms(() => "Join"),
     sheets,
   );
   expect(sheets.textContent).toBe("");
@@ -36,7 +36,7 @@ it("Agree saves the choice, updates the prefs and lets waiting sheets show", () 
   box.querySelector<HTMLElement>("[data-agree-terms]")!.click();
   expect(localStorage.getItem("justus:terms-accepted")).toBe("1");
   expect(prefsActor.snapshot().context.termsAccepted).toBe(1);
-  expect(sheets.textContent).toBe("Ask to join");
+  expect(sheets.textContent).toBe("Join");
   expect(prefs.acceptTerms()).toBe(true);
 });
 

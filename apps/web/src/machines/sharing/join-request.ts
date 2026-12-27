@@ -229,7 +229,7 @@ export const join = {
   openLink: (text: string) => joinActor.send(openLink.create({ text })),
   /** A tapped request row in the albums list. */
   reopenRequest: (row: AskSummary) => joinActor.send(reopenRequest.create({ ask: row })),
-  /** "Ask to join" under the paste box. */
+  /** "Join" under the paste box. */
   askWithPastedLink: (text: string) => joinActor.send(askWithPastedLink.create({ text })),
   /** The text in the paste box changed. */
   linkEdited: () => joinActor.send(linkEdited.create()),

@@ -1,5 +1,5 @@
 /**
- * Two real bare instances: Ada archives her album, Cy asks to join with her
+ * Two real bare instances: Ada archives her album, Cy wants to join with her
  * link, and Ada answers him from the Archived row without restoring it.
  *
  *   pnpm test:e2e-p2p -g "Ada archives Summer"

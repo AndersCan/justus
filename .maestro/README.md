@@ -82,7 +82,7 @@ intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` on
   lock on and the Help screen, for the App Store images (`node scripts/maestro-ios.ts --captures`, or the
   manual `store-captures-ios` workflow). Writes `store-listing/captures/ios/{settings,help}.png`.
 - `ios/invite-page.yaml`: iPhone Simulator, invite link in Safari, tap Open in Justus, accept iOS's Open
-  prompt, finish the welcome, and reach `Ask to join this album?`. Only iOS check of the
+  prompt, finish the welcome, and reach `Join this album?`. Only iOS check of the
   handoff; the browser spec covers the page alone. Run `node scripts/maestro-ios.ts --invite`.
 - App-switcher cover (`MainActivity.kt:267`, FLAG_SECURE): with app lock on, open an album, then
   open the app switcher. The album preview must be blank.

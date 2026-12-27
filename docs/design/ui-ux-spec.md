@@ -43,7 +43,7 @@ Layout (single column, mobile-first):
 3. **Intro cards** (swipeable, skippable, one idea each; replaces the three-bullet list):
    1. **No servers.** The only card for a person who came from an invite link. Photos go from your phone to the phones of the people you share with.
    2. **No accounts.** Your ID, six random words, is what identifies you: a name can be typed by anyone. Settings shows it too.
-   3. **You decide who joins.** The link alone shows no photos; the Admin accepts each person who asks to join.
+   3. **You decide who joins.** The link alone shows no photos; the Admin accepts each person who wants to join.
 
    The rest live in Help ("What is Justus?", "Do I need WiFi?", "Is Justus a backup?").
 
@@ -161,7 +161,7 @@ time-based; the app does not try to detect the network type.
   says so: that computer goes on with the people it knew until it hears.
 - **Invite people** opens one sheet with every link tool. The main button opens the
   phone's share sheet; Copy stays.
-- **Sharing** shows who waits for you, then what you asked to join, then joining
+- **Sharing** shows who waits for you, then the albums you want to join, then joining
   with a link. It lists no albums.
 - Leave album and Delete album sit last in the album's menu, below a line.
 - Wording is **connected**, never "online": it means "your device can reach

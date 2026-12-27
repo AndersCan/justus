@@ -97,7 +97,7 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   // The newest link is listed first.
   await rows
     .first()
-    .getByRole("button", { name: /^Turn off the link that works until/ })
+    .getByRole("button", { name: /^Turn off the link valid until/ })
     .click();
   await a
     .locator("wa-dialog[open]")
@@ -148,8 +148,8 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   const { linkB } = await makeTwoLinks(a);
   const rows = a.locator("[data-link-row]");
   await expect(rows).toHaveCount(2, { timeout: 20_000 });
-  const endMatch = /Works until (.+)\./.exec(await rows.first().innerText());
-  if (!endMatch) throw new Error("the first link row does not say when it works until");
+  const endMatch = /Link valid until (.+)/.exec(await rows.first().innerText());
+  if (!endMatch) throw new Error("the first link row does not say when it is valid until");
   const end = endMatch[1];
   await closeInviteSheet(a);
 
@@ -174,7 +174,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   await openInviteSheet(a);
   await rows
     .first()
-    .getByRole("button", { name: /^Turn off the link that works until/ })
+    .getByRole("button", { name: /^Turn off the link valid until/ })
     .click();
   await expect(a.locator('wa-dialog[open] [id^="confirm-detail"]')).toHaveText(
     words("invite.end_link_detail", { end }),

@@ -4,7 +4,7 @@ import { gateway } from "../gateway";
 import { runInvoke } from "./actor-utils";
 
 /**
- * Block a person on this phone: their photos are hidden here and they cannot ask to join.
+ * Block a person on this phone: their photos are hidden here and they cannot join.
  * The blocked list is loaded once when the app starts; a failed write leaves it as it was.
  */
 
