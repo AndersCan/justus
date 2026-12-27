@@ -17,6 +17,24 @@ describe("p2p-log", () => {
     ).toBe('[p2p] conn.open conn=3 noise=ab12cd34 err="bad thing"');
   });
 
+  test("a connect.error line ends with its plain-words sentence", () => {
+    expect(
+      formatP2pEvent({
+        event: "connect.error",
+        fields: {
+          peer: "ab12cd34",
+          ms: 5012,
+          why: "no-answer",
+          mine: "fixed",
+          theirs: "unknown",
+          err: "Peer not found",
+        },
+      }),
+    ).toBe(
+      '[p2p] connect.error peer=ab12cd34 ms=5012 why=no-answer mine=fixed theirs=unknown err="Peer not found" | The other phone did not answer. Justus may not be open there.',
+    );
+  });
+
   test("a throwing sink never breaks the caller", () => {
     const log = createP2pLog(() => {
       throw new Error("sink");
