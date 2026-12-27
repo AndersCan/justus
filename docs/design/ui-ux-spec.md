@@ -149,8 +149,12 @@ time-based; the app does not try to detect the network type.
 - **People** on the album page shows the faces of who is in it and opens the People
   page: requests to join first, then the members, then Advanced. A request also
   shows as a row above the photos and as a count on Sharing.
-- Tapping a person opens one sheet with everything about them. Block and Report
-  sit apart from the everyday choices.
+- Tapping a person opens one sheet with everything about them, in one list with a line
+  between rows. The Admin's "This is my computer" switch comes right under "Can add photos
+  and videos". It holds for all the Admin's albums where that person can add photos. On or
+  off, the text under it says who can see the computer's name and internet address. Remove,
+  Report and Block come last. While an answer has not reached that computer,
+  one line on the album list, the album and its People page says to keep Justus open.
 - **Invite people** opens one sheet with every link tool. The main button opens the
   phone's share sheet; Copy stays.
 - **Sharing** shows who waits for you, then what you asked to join, then joining
