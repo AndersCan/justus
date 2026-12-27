@@ -20,6 +20,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import io.justus.app.photo.OriginalRefused
+import io.justus.app.photo.Refusal
 import org.json.JSONArray
 import org.json.JSONObject
 import to.holepunch.bare.android.HostPluginRegistry
@@ -59,11 +61,19 @@ internal class PickSeveral : ActivityResultContract<PickRequest, List<Uri>>() {
 private class PickedItem(val json: JSONObject, val source: VideoSource?)
 
 /** What was picked or shared, ready for the page. */
-private class Picked(val items: List<PickedItem>, val skipped: Int = 0, val leftOut: Int = 0) {
+private class Picked(
+    val items: List<PickedItem>,
+    val skipped: Int = 0,
+    val leftOut: Int = 0,
+    val tooLarge: Int = 0,
+    val noSpace: Int = 0,
+) {
     fun toJson(): JSONObject {
         val json = JSONObject().put("items", JSONArray(items.map { it.json }))
         if (skipped > 0) json.put("skipped", skipped)
         if (leftOut > 0) json.put("leftOut", leftOut)
+        if (tooLarge > 0) json.put("tooLarge", tooLarge)
+        if (noSpace > 0) json.put("noSpace", noSpace)
         return json
     }
 }
@@ -80,6 +90,8 @@ class VideoHost(
     private val sharedInDir: File,
     /** Copies a picked photo and makes the files an album shares. Runs on the worker; null when that failed. */
     private val stagePhoto: (Uri) -> JSONObject?,
+    /** Copies a picked photo as it is. Runs on the worker; throws [OriginalRefused] when it was not kept. */
+    private val stageOriginal: (Uri) -> JSONObject,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -87,6 +99,7 @@ class VideoHost(
     private val shrink = VideoShrink(activity)
     private val sources = HashMap<String, VideoSource>()
     private var pickLimit = MAX_PICK
+    private var pickOriginals = false
     private var pickReply: VideoReply? = null
     private var jobId: String? = null
     private var jobReply: VideoReply? = null
@@ -177,6 +190,7 @@ class VideoHost(
 
     private fun startPick(args: JSONObject?, reply: VideoReply) {
         if (!beginPick(args, reply)) return
+        pickOriginals = args?.optBoolean(ORIGINALS_KEY) == true
         val photosOnly = args?.optBoolean(PHOTOS_ONLY_KEY) == true
         openPicker(
             reply,
@@ -215,19 +229,32 @@ class VideoHost(
         if (uris.isEmpty()) return finishPick(reply, Picked(emptyList()))
         val chosen = uris.take(pickLimit)
         val leftOut = uris.size - chosen.size
-        stageAll(reply) { stageMedia(chosen, leftOut) }
+        val originals = pickOriginals
+        stageAll(reply) { stageMedia(chosen, leftOut, originals) }
     }
 
     /** Runs on the worker. In picked order; a photo that cannot be prepared is counted, a video says why. */
-    private fun stageMedia(uris: List<Uri>, leftOut: Int): Picked {
+    private fun stageMedia(uris: List<Uri>, leftOut: Int, originals: Boolean): Picked {
+        val refusals = mutableListOf<Refusal>()
         val items = uris.mapNotNull { uri ->
             if (isVideoType(typeOf(uri))) {
                 stagePicked(uri).also { it.json.put(KIND_KEY, "video") }
             } else {
-                stagePhoto(uri)?.let { PickedItem(it.put(KIND_KEY, "photo"), null) }
+                val photo = if (originals) originalOrNull(uri, refusals) else stagePhoto(uri)
+                photo?.let { PickedItem(it.put(KIND_KEY, "photo"), null) }
             }
         }
-        return Picked(items, skipped = uris.size - items.size, leftOut = leftOut)
+        val tooLarge = refusals.count { it == Refusal.TOO_LARGE }
+        val noSpace = refusals.count { it == Refusal.NO_SPACE }
+        val skipped = uris.size - items.size - tooLarge - noSpace
+        return Picked(items, skipped, leftOut, tooLarge, noSpace)
+    }
+
+    private fun originalOrNull(uri: Uri, refusals: MutableList<Refusal>): JSONObject? = try {
+        stageOriginal(uri)
+    } catch (e: OriginalRefused) {
+        refusals += e.refusal
+        null
     }
 
     private fun typeOf(uri: Uri): String? = try {
@@ -412,6 +439,7 @@ class VideoHost(
         private const val LIMIT_KEY = "limit"
         private const val BATCHES_KEY = "batches"
         private const val PHOTOS_ONLY_KEY = "photosOnly"
+        private const val ORIGINALS_KEY = "originals"
         private const val KIND_KEY = "kind"
         private const val FALLBACK_NAME = "video"
 
