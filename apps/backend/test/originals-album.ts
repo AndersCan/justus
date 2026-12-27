@@ -31,6 +31,14 @@ export interface AlbumOptions {
   convertedCacheBytes?: number;
   /** The disk of every phone. */
   fs?: PhotoStoreDeps["fs"];
+  /** What else one phone does, by its name. */
+  phones?: Readonly<Record<string, PhoneOptions>>;
+}
+
+export interface PhoneOptions {
+  /** Makes JPEGs on this phone. */
+  convert?: HostConvert;
+  isBlocked?: (identity: string) => boolean;
 }
 
 export interface OriginalsAlbum {
@@ -48,11 +56,13 @@ const ADMIN = "Ada";
 export async function originalsAlbum(options: AlbumOptions = {}): Promise<OriginalsAlbum> {
   const net = await realNet();
   async function start(name: string, storageDir?: string) {
-    const convert = name === ADMIN ? options.convert : undefined;
+    const own = options.phones?.[name];
+    const convert = name === ADMIN ? options.convert : own?.convert;
     const server = new FakeLoopbackServer();
     const { convertedCacheBytes, fs } = options;
     const loopback = server as unknown as PhotoStoreDeps["server"];
-    const deps = { videoSwitch: "on", server: loopback, convert, convertedCacheBytes, fs };
+    const made = { convert, convertedCacheBytes };
+    const deps = { videoSwitch: "on", server: loopback, ...made, fs, isBlocked: own?.isBlocked };
     const peer = await net.peer(name, storageDir, deps as Parameters<Net["peer"]>[2]);
     return { peer, server };
   }

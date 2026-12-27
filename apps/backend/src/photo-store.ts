@@ -2483,6 +2483,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ownDrive: selfDrive,
         mayAdd: !lacksAddRight(rt),
         standingOf(identity) {
+          if (deps.isBlocked?.(identity)) return "out";
           const { isServed, reason } = decideServing(identity, people);
           if (reason === "listsUnread") return "unsaid";
           return isServed ? "in" : "out";

@@ -316,3 +316,50 @@ it.each([
   },
   60_000,
 );
+
+it.each([
+  { blocks: "nobody", isMade: true },
+  { blocks: "the one who asks", isMade: false },
+  { blocks: "the one who is asked", isMade: false },
+])(
+  "makes a JPEG between two phones, where one blocks $blocks: $isMade",
+  async (row) => {
+    const convert = converterTo(HEIC_AS_JPEG);
+    const blockedOn = { Ben: new Set<string>(), Cem: new Set<string>() };
+    const album = await originalsAlbum({
+      phones: {
+        Ben: { isBlocked: (identity) => blockedOn.Ben.has(identity) },
+        Cem: { isBlocked: (identity) => blockedOn.Cem.has(identity), convert },
+      },
+    });
+    albums.push(album);
+    const { ada, join } = album;
+    const cem = await join("Cem");
+    const ben = await join("Ben");
+    for (const phone of [ada, cem]) await showFormats(phone, "all");
+    await showFormats(ben, "no heic");
+    await addTo(ada, { name: NAME, bytes: HEIC_PHOTO });
+    expect(await open(cem)).toEqual(AS_HEIC);
+    await untilPhoto(ben, {
+      name: NAME,
+      isReady: ({ holders }) =>
+        holders?.kind === "inAlbum" && holders.others.some(({ name }) => name === "Cem"),
+    });
+
+    const identityOf = ({ peer }: Phone) => peer.store.identity() ?? "";
+    if (row.blocks === "the one who asks") blockedOn.Cem.add(identityOf(ben));
+    if (row.blocks === "the one who is asked") blockedOn.Ben.add(identityOf(cem));
+    for (const { peer } of [ben, cem]) peer.store.blocksChanged();
+
+    const shown = open(ben).catch(() => undefined);
+    if (row.isMade) expect(await shown).toEqual(AS_JPEG);
+    else {
+      await untilPhoto(ben, {
+        name: NAME,
+        isReady: ({ originalState }) => originalState === "nobodyCanOpen",
+      });
+    }
+    expect(convert).toHaveBeenCalledTimes(row.isMade ? 1 : 0);
+  },
+  60_000,
+);
