@@ -111,6 +111,26 @@ it.each(ROLES)(
   90_000,
 );
 
+it("clears 25 photos at once when another phone has them all", async () => {
+  const { ada, join: joinAlbum } = await newAlbum();
+  const names = Array.from({ length: 25 }, (_, at) => `beach-${at}.jpg`);
+  for (const [at, name] of names.entries()) {
+    await addTo(ada, { name, bytes: photoOf(500, 10 + at) });
+  }
+  const ben = await joinAlbum("Ben");
+  for (const name of names) {
+    const { url } = await untilPhoto(ben, { name, isReady: hasGridPicture });
+    expect((await load(ben, url)).status).toBe(200);
+  }
+  for (const name of names) await untilPhoto(ada, { name, isReady: isMarked("elsewhere") });
+  await untilNotInUse();
+
+  // Taking 25 notes back makes the index of Ada's drive late on Ben's phone.
+  expect(await clear(ada)).toMatchObject({ cleared: 25, kept: [] });
+  for (const name of names) await untilPhoto(ada, { name, isReady: isCleared });
+  for (const name of names) await untilPhoto(ben, { name, isReady: isMarked("onlyHere") });
+}, 120_000);
+
 it("clears nothing when no other phone has the photo", async () => {
   const { ada, join: joinAlbum } = await newAlbum();
   const ben = await joinAlbum("Ben");

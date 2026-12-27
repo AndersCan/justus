@@ -1,6 +1,7 @@
 import type { ClearProgress, ClearRequest, ClearResult, HolderMark } from "@justus/core";
 import type { Clock } from "@mantaq/core";
 import { errText, type P2pLog } from "../p2p-log.ts";
+import type { WholeHere } from "../ports/drive-store.ts";
 import {
   type AskablePhone,
   clearPhotos,
@@ -109,6 +110,13 @@ function refOf(photo: OriginalRef): ClearedRef {
   return { folderId: photo.folderId, driveKey: photo.drive.key, id: photo.id };
 }
 
+function wholeHere({ drive, path, facts }: OriginalRef): Promise<WholeHere> {
+  return drive.wholeHere(path, { bytes: facts.bytes });
+}
+
+/** Whether a note agrees with the bytes. "later": that could not be told, and the note was left as it is. */
+type NoteCheck = "true" | "changed" | "later";
+
 function keyOf(ref: ClearedRef): string {
   return `${ref.folderId}/${ref.driveKey}/${ref.id}`;
 }
@@ -157,7 +165,7 @@ export function createHolding(port: HoldingPort): Holding {
   function copyOf(ref: ClearedRef): StoredCopy | undefined {
     const isOpen = port.album(ref.folderId) !== undefined;
     const photo = isOpen ? find(ref) : undefined;
-    return photo && { drive: photo.drive, path: photo.path };
+    return photo && { drive: photo.drive, path: photo.path, bytes: photo.facts.bytes };
   }
 
   /** The one original an ask can mean. A yes names only an id, so two photos with one id are never cleared, nor confirmed. */
@@ -216,33 +224,36 @@ export function createHolding(port: HoldingPort): Holding {
       .filter((ref) => ref.folderId === folderId && !settled.has(keyOf(ref)) && copyOf(ref));
     if (due.length === 0) return before;
     for (const ref of due) settled.add(keyOf(ref));
-    const job = before
-      .then(() => finishClears({ ...copies, giveSpaceBack: cleanUpLater }))
-      .catch(logError("holding.settle"))
-      .then(() => port.onChanged(folderId));
+    async function finish(): Promise<void> {
+      const undecided = await finishClears(due, { ...copies, giveSpaceBack: cleanUpLater });
+      for (const ref of undecided) settled.delete(keyOf(ref));
+      // Being told lists the album again, which tries the undecided ones again: at once, over and over.
+      if (undecided.length < due.length) port.onChanged(folderId);
+    }
+    const job = before.then(finish).catch(logError("holding.settle"));
     settling.set(folderId, job);
     return job;
   }
 
-  /** Answers whether the note changed. */
-  async function checkNote(album: HoldingAlbum, photo: OriginalRef): Promise<boolean> {
-    const { id, drive, path } = photo;
+  async function checkNote(album: HoldingAlbum, photo: OriginalRef): Promise<NoteCheck> {
+    const { id, drive } = photo;
     function isCleared(): boolean {
       return cleared.has(refOf(photo));
     }
     const isNoted = album.notes()?.has(id) === true;
-    const isWhole = await drive.has(path);
-    if (isWhole && !isNoted) {
+    const whole = await wholeHere(photo);
+    if (whole === "unknown") return "later";
+    if ((whole === "here") === isNoted) return "true";
+    if (whole === "here") {
       const isMine = drive.key === album.selfKey;
-      if (isCleared() || !(isMine || (await port.isGood(photo)))) return false;
+      if (isCleared() || !(isMine || (await port.isGood(photo)))) return "true";
       await album.writeNote(id, { isCleared });
-      return true;
+      return "changed";
     }
-    if (isWhole || !isNoted) return false;
     await album.withdrawNote(id);
     // It may have arrived meanwhile, and then found its old note.
-    if (await drive.has(path)) await album.writeNote(id, { isCleared });
-    return true;
+    if ((await wholeHere(photo)) === "here") await album.writeNote(id, { isCleared });
+    return "changed";
   }
 
   async function checkNotes(folderId: string): Promise<void> {
@@ -257,7 +268,9 @@ export function createHolding(port: HoldingPort): Holding {
       if (!isDue || withId(photo).length > 1) continue;
       checked.add(key);
       try {
-        if (await checkNote(album, photo)) isChanged = true;
+        const end = await checkNote(album, photo);
+        if (end === "changed") isChanged = true;
+        if (end === "later") checked.delete(key);
       } catch (thrown: unknown) {
         checked.delete(key);
         logError("holding.checkNote")(thrown);
@@ -289,7 +302,7 @@ export function createHolding(port: HoldingPort): Holding {
       isAskerInAlbum,
       async isHeld(_album, id) {
         const photo = findNoted({ folderId, id });
-        return photo !== undefined && (await photo.drive.has(photo.path));
+        return photo !== undefined && (await wholeHere(photo)) === "here";
       },
     });
     if (held === undefined || !isAskerInAlbum()) return;

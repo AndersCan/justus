@@ -6854,7 +6854,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (formats.needsJpeg(original.facts)) return formats.stateOf(original);
     if (holding.isCleared(refOf(original))) {
       // While it is asked whether another phone has it, it is still here.
-      return (await original.drive.has(original.path)) ? undefined : "cleared";
+      const { drive, facts } = original;
+      const whole = await drive.wholeHere(original.path, { bytes: facts.bytes });
+      return whole === "notHere" ? "cleared" : undefined;
     }
     const isOwn = original.drive === rt.selfDrive;
     const isHere =

@@ -2,6 +2,7 @@ import type { ClearProgress, ClearResult } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { describe, expect, test, vi } from "vite-plus/test";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
+import type { WholeHere } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 import { heldPath, markHeld } from "../photos/holders.ts";
 import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
@@ -60,6 +61,8 @@ interface Trouble {
   failsDrive(): boolean;
   isBusy(): boolean;
   wasSent(): boolean;
+  /** The newest part of the drive's index is on its way: what is asked about a photo now cannot be told. */
+  isIndexLate(): boolean;
 }
 
 const NO_TROUBLE: Trouble = {
@@ -68,6 +71,7 @@ const NO_TROUBLE: Trouble = {
   failsDrive: () => false,
   isBusy: () => false,
   wasSent: () => false,
+  isIndexLate: () => false,
 };
 
 /** Phones of one album in memory. Nothing on a drive or between phones happens until `tasks` and `messages` are worked off. */
@@ -102,8 +106,12 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
       tasks.push({
         life,
         run() {
-          if (trouble.failsDrive()) reject(new Error("drive failed"));
-          else resolve(run());
+          try {
+            if (trouble.failsDrive()) throw new Error("drive failed");
+            resolve(run());
+          } catch (thrown: unknown) {
+            reject(thrown);
+          }
         },
       });
     });
@@ -152,12 +160,25 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
   function driveOf(phone: Phone, life: Life) {
     const { bytes, notes } = phone.disk;
     const idIn = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+    function refuseLate(): void {
+      if (trouble.isIndexLate()) throw new Error("the entry is not here");
+    }
     return {
-      has: (path: string) => later(life, () => bytes.get(idIn(path)) === "whole"),
-      bytesHere: (path: string) => later(life, () => (bytes.has(idIn(path)) ? SIZE : 0)),
-      sentWithin: () => later(life, trouble.wasSent),
+      wholeHere: (path: string) =>
+        later(life, (): WholeHere => {
+          if (trouble.isIndexLate()) return "unknown";
+          return bytes.get(idIn(path)) === "whole" ? "here" : "notHere";
+        }).catch((): WholeHere => "unknown"),
+      bytesHere: (path: string) =>
+        later(life, () => (bytes.has(idIn(path)) && !trouble.isIndexLate() ? SIZE : 0)),
+      sentWithin: () =>
+        later(life, () => {
+          refuseLate();
+          return trouble.wasSent();
+        }),
       async clearWhenIdle(path: string) {
         const end = await later(life, () => {
+          refuseLate();
           if (trouble.isBusy()) return "busy" as const;
           if (bytes.has(idIn(path))) bytes.set(idIn(path), "part");
           return "cleared" as const;
@@ -179,7 +200,7 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
     const drive = driveOf(phone, life);
     return {
       cleared: life.list,
-      fileOf: (ref) => ({ drive, path: `/photos/${ref.id}` }),
+      fileOf: (ref) => ({ drive, path: `/photos/${ref.id}`, bytes: SIZE }),
       async withdrawNote(ref) {
         await drive.del(String(heldPath(ref.id)));
         log.push(`${phone.name} withdrew ${ref.id}`);
@@ -219,17 +240,23 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
     const answer = await answerHoldAsk(message, {
       isAskerInAlbum: (album) => album === ALBUM,
       async isHeld(_album, id) {
-        const isWhole = await drive.has(`/photos/${id}`);
-        return isWhole && disk.notes.has(id) && !life.list.has(refOf(id));
+        const whole = await drive.wholeHere(`/photos/${id}`);
+        return whole === "here" && disk.notes.has(id) && !life.list.has(refOf(id));
       },
     });
     if (answer !== undefined) send(to, conn, answer);
   }
 
-  function clear(phone: Phone, ids: readonly string[], progress: ClearProgress[] = []) {
+  interface ClearOptions {
+    progress?: ClearProgress[];
+    fileOf?: CopiesPort["fileOf"];
+  }
+
+  function clear(phone: Phone, ids: readonly string[], options: ClearOptions = {}) {
     const { life } = phone;
     return clearPhotos(ids.map(refOf), {
       ...portOf(phone),
+      ...(options.fileOf ? { fileOf: options.fileOf } : {}),
       clock: life.clock,
       album: ALBUM,
       newAskId: () => String(nextNumber()),
@@ -239,7 +266,7 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
         life.listeners.add(listener);
         return () => life.listeners.delete(listener);
       },
-      onProgress: (step) => progress.push(step),
+      onProgress: (step) => options.progress?.push(step),
     });
   }
 
@@ -248,8 +275,10 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
     phone.life.isDead = true;
     phone.life = start(phone.disk);
     const port = portOf(phone);
-    await finishClears(port);
-    for (const id of phone.disk.bytes.keys()) await noteHeld(phone, id).catch(() => {});
+    await finishClears(port.cleared.owed(), port);
+    const { bytes } = phone.disk;
+    const whole = [...bytes].flatMap(([id, state]) => (state === "whole" ? [id] : []));
+    for (const id of whole) await noteHeld(phone, id).catch(() => {});
   }
 
   function connect(left: Phone, right: Phone): void {
@@ -296,8 +325,10 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
     disconnect,
     noteHeld,
     peersOf,
+    portOf,
     restart,
     settle,
+    start,
   };
 }
 
@@ -334,7 +365,7 @@ describe("clearing originals", () => {
     give(ada, "beach", "cabin");
     give(ben, "beach", "cabin");
     const progress: ClearProgress[] = [];
-    const result = clear(ada, ["beach", "cabin"], progress);
+    const result = clear(ada, ["beach", "cabin"], { progress });
     await settle();
     expect(await result).toEqual({ cleared: 2, freedBytes: 2 * SIZE, kept: [] });
     expect(progress).toEqual([{ folderId: "trip", done: 2, total: 2 }]);
@@ -530,6 +561,42 @@ describe("clearing originals", () => {
     }
   });
 
+  test("a photo that cannot be told to be here is not cleared, and is listed as held again", async () => {
+    const world = createWorld(["ada", "ben"], NO_TROUBLE);
+    const [ada, ben] = world.phones;
+    give(ada, "beach");
+    give(ben, "beach");
+    const { life } = ada;
+    const port = world.portOf(ada);
+    const drive = port.fileOf(refOf("beach"))?.drive;
+    if (drive === undefined) throw new Error("no drive");
+    const lateDrive = { ...drive, wholeHere: () => Promise.resolve("unknown" as const) };
+    const result = world.clear(ada, ["beach"], {
+      fileOf: () => ({ drive: lateDrive, path: "/photos/beach", bytes: SIZE }),
+    });
+    await world.settle();
+    expect(await result).toMatchObject({ cleared: 0, kept: [{ why: "inUse", count: 1 }] });
+    expect(ada.disk.bytes.get("beach")).toBe("whole");
+    expect(ada.disk.notes.has("beach")).toBe(true);
+    expect(life.list.has(refOf("beach"))).toBe(false);
+  });
+
+  test("a photo sent while the ones before it were deleted stays", async () => {
+    let sentLooks = 0;
+    const world = createWorld(["ada", "ben"], {
+      ...NO_TROUBLE,
+      // Ben's phone begins to fetch the cabin once the beach is gone.
+      wasSent: () => ++sentLooks === 2 && !world.phones[0].disk.bytes.has("beach"),
+    });
+    const [ada, ben] = world.phones;
+    give(ada, "beach", "cabin");
+    give(ben, "beach", "cabin");
+    const result = world.clear(ada, ["beach", "cabin"]);
+    await world.settle();
+    expect(await result).toMatchObject({ cleared: 1, kept: [{ why: "inUse", count: 1 }] });
+    expect(ada.disk.bytes.get("cabin")).toBe("whole");
+  });
+
   test("a list that cannot be written clears nothing", async () => {
     const world = createWorld(["ada", "ben"], { ...NO_TROUBLE, failsWrite: () => true });
     const [ada, ben] = world.phones;
@@ -562,7 +629,7 @@ describe("clearing originals", () => {
     give(ada, ...ids);
     give(ben, ...ids);
     const progress: ClearProgress[] = [];
-    const result = clear(ada, ids, progress);
+    const result = clear(ada, ids, { progress });
     await settle();
     expect(await result).toMatchObject({ cleared: 450, kept: [] });
     expect(log.filter((line) => line.startsWith("ada sent holdAsk"))).toHaveLength(3);
@@ -580,7 +647,7 @@ describe("clearing originals", () => {
       album: ALBUM,
       newAskId: () => "1",
       phones: () => [],
-      fileOf: () => ({ drive: neverUsed(), path: "/photos/beach" }),
+      fileOf: () => ({ drive: neverUsed(), path: "/photos/beach", bytes: SIZE }),
       send: () => {},
       onAnswer: () => () => {},
       withdrawNote: () => Promise.resolve(),
@@ -596,7 +663,7 @@ describe("clearing originals", () => {
 
 function neverUsed() {
   const refuse = () => Promise.reject(new Error("must not be used"));
-  return { has: refuse, bytesHere: refuse, clearWhenIdle: refuse, sentWithin: refuse };
+  return { wholeHere: refuse, bytesHere: refuse, clearWhenIdle: refuse, sentWithin: refuse };
 }
 
 describe("after the app was killed", () => {
@@ -662,6 +729,58 @@ describe("after the app was killed", () => {
     expect(ada.life.list.has(refOf("beach"))).toBe(true);
   });
 
+  /** Ada's phone was closed with these on the list, and starts again. */
+  async function startWith(bytes: "whole" | "part", trouble: Partial<Trouble>) {
+    const world = createWorld(["ada", "ben"], { ...NO_TROUBLE, ...trouble });
+    const [ada] = world.phones;
+    for (const id of ["beach", "cabin"]) ada.disk.bytes.set(id, bytes);
+    createClearedList({ fs: ada.disk.files, file: FILE }).add([refOf("beach"), refOf("cabin")]);
+    ada.life = world.start(ada.disk);
+    const port = world.portOf(ada);
+    async function finish(): Promise<string[]> {
+      const undecided = finishClears(port.cleared.owed(), port);
+      await world.settle();
+      return (await undecided).map(({ id }) => id);
+    }
+    return { ...world, ada, finish };
+  }
+
+  test("a photo that cannot be told to be here is left as it is, and settled the next time", async () => {
+    let isLate = true;
+    const { ada, finish } = await startWith("whole", { isIndexLate: () => isLate });
+    expect(await finish()).toEqual(["beach", "cabin"]);
+    expect([...ada.disk.bytes.values()]).toEqual(["whole", "whole"]);
+    expect(ada.life.list.has(refOf("beach"))).toBe(true);
+
+    isLate = false;
+    expect(await finish()).toEqual([]);
+    expect([...ada.disk.notes]).toEqual(["beach", "cabin"]);
+    expect(ada.life.list.has(refOf("beach"))).toBe(false);
+  });
+
+  test("a list that cannot be written locks no photo: each can be opened, and is settled later", async () => {
+    let isFull = true;
+    const { ada, finish } = await startWith("whole", { failsWrite: () => isFull });
+    expect(await finish()).toEqual(["beach", "cabin"]);
+
+    isFull = false;
+    ada.life.list.remove(refOf("beach"));
+    expect(ada.life.list.has(refOf("beach"))).toBe(false);
+    expect(await finish()).toEqual([]);
+    expect(ada.life.list.has(refOf("cabin"))).toBe(false);
+  });
+
+  test("a photo can be opened while the others are looked at", async () => {
+    const { ada, finish } = await startWith("part", {});
+    const finished = finish();
+    await tick();
+    ada.life.list.remove(refOf("cabin"));
+    expect(ada.life.list.has(refOf("cabin"))).toBe(false);
+    ada.disk.bytes.set("cabin", "whole");
+    await finished;
+    expect([...ada.disk.bytes]).toEqual([["cabin", "whole"]]);
+  });
+
   test("a clean-up that was owed runs again, and nothing is cleared for it", async () => {
     const { ada, restart, settle, log } = album("ada");
     give(ada, "beach");
@@ -706,6 +825,7 @@ async function playSeed(seed: number, count: RunCount): Promise<string | undefin
     failsDrive: () => chance(0.003),
     isBusy: () => chance(0.05),
     wasSent: () => chance(0.05),
+    isIndexLate: () => chance(0.15),
   });
   const { phones, tasks, messages } = world;
   // Each schedule has its own pace, so in some an answer is on its way for very long.

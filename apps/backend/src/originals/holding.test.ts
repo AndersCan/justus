@@ -2,7 +2,7 @@ import type { ClearProgress, HolderMark, OriginalFacts } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { expect, test, vi } from "vite-plus/test";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
-import type { Drive } from "../ports/drive-store.ts";
+import type { Drive, WholeHere } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
 import { createClearedList } from "./cleared-list.ts";
@@ -58,10 +58,10 @@ function createTrip() {
     }
     const drive = {
       key: `${adder}s-drive`,
-      has: (path: string) =>
-        phone.isReadFailing
-          ? Promise.reject(new Error("slow disk"))
-          : Promise.resolve(copyAt(path)?.bytes === "whole"),
+      wholeHere(path: string): Promise<WholeHere> {
+        if (phone.isReadFailing) return Promise.resolve("unknown");
+        return Promise.resolve(copyAt(path)?.bytes === "whole" ? "here" : "notHere");
+      },
       bytesHere: (path: string) => Promise.resolve(copyAt(path)?.bytes === "none" ? 0 : 1000),
       sentWithin: () => Promise.resolve(false),
       clearWhenIdle(path: string) {
@@ -310,6 +310,26 @@ test("the notes follow the bytes at the start, and a photo that is not what it s
   ada.isReadFailing = false;
   await ada.holding.checkNotes(TRIP);
   expect([...ada.disk.notes]).toEqual(["beach", "cabin"]);
+});
+
+test("a phone that cannot tell whether a photo is here says no, takes no note back, and looks again later", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+  ben.isReadFailing = true;
+  await clearOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("whole");
+
+  createClearedList({ fs: ben.disk.files, file: "/data/cleared.json" }).add([refOn("beach")]);
+  const again = trip.restart(ben);
+  again.isReadFailing = true;
+  await again.holding.checkNotes(TRIP);
+  expect([...again.disk.notes]).toEqual(["beach"]);
+  expect(again.holding.isCleared(refOn("beach"))).toBe(true);
+  again.isReadFailing = false;
+  await again.holding.checkNotes(TRIP);
+  expect([...again.disk.notes]).toEqual(["beach"]);
+  expect(again.holding.isCleared(refOn("beach"))).toBe(false);
 });
 
 test("after a restart a photo that is whole is kept, the rest of another goes, and nothing waits for the space", async () => {
