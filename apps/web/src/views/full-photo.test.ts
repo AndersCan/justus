@@ -127,3 +127,14 @@ describe("the retry after a failure", () => {
     expect(calls).toBe(1);
   });
 });
+
+test("an original nobody had is asked for again once the list says a phone with it is connected", () => {
+  const { actor, tell } = rig();
+  const holders = heldBy("Ben", { connected: false });
+  tell(photo("a", { holders, originalState: "nobodyHasIt" }), { changed: true });
+  expect(stateOf(actor)).toBe("nobodyHasIt");
+  tell(photo("a", { holders: heldBy("Ben", { connected: true }) }), { changed: false });
+  expect(stateOf(actor)).toBe("gettingFull");
+  tell(photo("a", { holders, originalState: "nobodyHasIt" }), { changed: false });
+  expect(stateOf(actor)).toBe("nobodyHasIt");
+});
