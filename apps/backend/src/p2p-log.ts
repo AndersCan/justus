@@ -1,4 +1,4 @@
-import { sentenceFor } from "./connect-why";
+import { sentenceFor } from "./connect-why.ts";
 
 /**
  * Structured p2p boundary events (#200). One line per event, greppable from
