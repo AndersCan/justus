@@ -133,9 +133,9 @@ it("keeps a photo on one phone at least when both that have it clear at once", a
 
   const results = await Promise.all([clear(ada), clear(ben)]);
   expect(results.reduce((sum, { cleared }) => sum + cleared, 0)).toBeLessThan(2);
-  const photos = [ada, ben].map((phone) => untilPhoto(phone, { name: NAME }));
-  const marks = (await Promise.all(photos)).map(({ mark }) => mark);
-  expect(marks.some((mark) => mark !== undefined)).toBe(true);
+  const onAda = await untilPhoto(ada, { name: NAME });
+  const onBen = await untilPhoto(ben, { name: NAME });
+  expect(onAda.mark ?? onBen.mark).toBeDefined();
   expect(await isLoaded(ada)).toBe(true);
   expect(await isLoaded(ben)).toBe(true);
 }, 90_000);
@@ -158,8 +158,8 @@ it("still has every photo for a new member after the others cleared it or left",
 
 async function removeFrom(admin: Phone, name: string): Promise<void> {
   const { members = [] } = await admin.peer.store.status();
-  const { key = "" } = members.find((member) => member.name === name) ?? {};
-  const [failed] = await admin.peer.store.removeMember(admin.folderId, key);
+  const member = members.find((person: { name: string }) => person.name === name);
+  const [failed] = await admin.peer.store.removeMember(admin.folderId, member?.key ?? "");
   expect(failed).toBeNull();
 }
 

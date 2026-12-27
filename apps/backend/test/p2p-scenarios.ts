@@ -2096,6 +2096,72 @@ export const scenarios: Scenario[] = [
       t.eq(await pathsHere(drive, "/made"), [], "JPEGs after emptying");
     },
   },
+  {
+    name: "originals: a phone clears its photo once another phone has it, and stays without it after a restart",
+    async run(net, t) {
+      const ada = await net.peer("Ada");
+      const ben = await net.peer("Ben");
+      const [failed, made] = await ada.store.createFolder("Trip", { kind: "originals" });
+      if (failed) throw failed;
+      const { id: folderId, shareKey } = made.folder;
+      await askToJoin(ada, folderId, ben);
+      const { requests } = await eventually(
+        () => ada.store.requests(),
+        (waiting) => waiting.requests.length === 1,
+        "Ben's ask",
+      );
+      const benKey = requests[0]?.requesterKey ?? "";
+      t.noErr(await ada.store.respond(folderId, benKey, true, "reader"), "Ada lets Ben in");
+      const album = await eventually(
+        () => albumIn(ben.store, shareKey),
+        (found) => found?.role === "reader" && !found.pending,
+        "Ben in the album",
+      );
+      const path = `${ada.storageDir}/cache/imports/originals/beach.heic`;
+      net.writeFile(path, HEIC_PHOTO);
+      const [refused, added] = await ada.store.addOriginal({ path, folderId, name: "beach.heic" });
+      if (refused) throw refused;
+      const { id } = added.photo;
+      const [denied, alone] = await ada.store.clearSpace({ folderId, ids: [id] });
+      if (denied) throw denied;
+      t.eq(alone.kept, [{ why: "nobodyConfirmed", count: 1 }], "kept while nobody else has it");
+
+      t.noErr(await ben.store.setShownFormats(["jpeg", "png", "webp", "heic"]), "Ben's page tells");
+      t.noErr(await ben.store.setNetwork({ mobileData: false }), "Ben is on Wi-Fi");
+      const change = { folderId: album?.id ?? "", isOn: true, mobileData: false };
+      t.noErr(await ben.store.setKeepAll(change), "Ben turns on Download all");
+      await eventually(
+        async () => {
+          await ben.store.list({ all: true });
+          return ada.store.list();
+        },
+        ([photo]) => photo?.mark === "elsewhere",
+        "Ada's phone knows that Ben has the photo",
+      );
+      // Sent to Ben just now, so it counts as in use for the first 10 seconds.
+      const cleared = await eventually(
+        async () => (await ada.store.clearSpace({ folderId, ids: [id] }))[1],
+        (result) => result?.cleared === 1,
+        "Ada's photo cleared",
+        30_000,
+      );
+      t.eq(cleared?.kept, [], "photos kept");
+
+      await ada.stop();
+      const back = await net.peer("Ada", ada.storageDir);
+      const [photo] = await back.store.list();
+      t.eq(photo?.originalState, "cleared", "the photo after a restart");
+      const [unread, report] = await back.store.storage();
+      if (unread) throw unread;
+      t.eq(report.isSpaceOwed, undefined, "space still to be given back");
+      const albumKey = back.albumKeyOf(shareKey);
+      const [closed, drive] = await back.drives.open(shareKey, { timeoutMs: 5_000, albumKey });
+      if (closed) throw closed;
+      t.eq(await pathsHere(drive, "/photos"), [], "originals on Ada's phone");
+      const file = `/photos/${id}.heic`;
+      t.eq(await drive.download(file, { timeoutMs: 20_000 }), "here", "Ben's phone gives it back");
+    },
+  },
 ];
 
 /** An Admin with a one-photo album, and a joiner that has asked through its invite code. */
