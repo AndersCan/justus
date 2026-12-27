@@ -2090,6 +2090,9 @@ export const scenarios: Scenario[] = [
         "the JPEG on Ben's phone",
       );
       t.eq(await pathsHere(drive, "/photos"), [], "originals on Ben's phone");
+      const [, keptAll] = await ben.store.emptyCache();
+      t.eq(keptAll?.freedBytes, 0, "bytes freed with Download all on");
+      t.noErr(await ben.store.setKeepAll({ ...change, isOn: false }), "Ben turns it off");
       const [stuck, emptied] = await ben.store.emptyCache();
       if (stuck) throw stuck;
       t.eq(emptied.freedBytes, HEIC_AS_JPEG.length, "bytes freed");

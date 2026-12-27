@@ -843,6 +843,8 @@ export type PhotoStoreDeps = {
   peerProtocol?: number;
   /** Makes a JPEG of a photo on the phone. Unset where nothing can, as on a computer. */
   convert?: HostConvert;
+  /** The most bytes of JPEGs made for other phones. Tests: a small limit, reached with small photos. */
+  convertedCacheBytes?: number;
   /** Receives structured p2p boundary events (see `p2p-log.ts`). Defaults to a
    * console line per event; tests inject a sink to assert on them. */
   log?: P2pLogSink;
@@ -2433,6 +2435,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     provenIdentity: verifiedIdentity,
     albums: () => [...runtimes.values()].flatMap(formatAlbumOf),
     isSaved: (folderId) => state.folders.some(({ id }) => id === folderId),
+    isDownloadAll: (folderId) =>
+      state.folders.some(({ id, keepAll }) => id === folderId && keepAll !== undefined),
+    hasRoom: (bytes) => (freeBytesIn(fs, deps.storageDir) ?? Infinity) >= bytes + SPARE_BYTES,
+    cacheLimitBytes: deps.convertedCacheBytes,
     ownDriveOf(folderId) {
       const rt = runtimes.get(folderId);
       return rt?.locked ? undefined : rt?.selfDrive;
@@ -6968,11 +6974,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       name,
       kind: kind === "originals" ? kind : "copies",
       isArchived: lifecycles.get(id)?.state.name === "archived",
-      files: () =>
-        filesHere({
+      async *files() {
+        yield* filesHere({
           drives: drives.values(),
           marks: () => (kind === "originals" ? marksIn(rt) : Promise.resolve(undefined)),
-        }),
+        });
+        // Without a mark: a JPEG is not the original.
+        yield { bytesHere: formats.bytesForPage(id) };
+      },
     };
   }
 

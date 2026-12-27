@@ -34,7 +34,8 @@ large, not every phone can open every format, and there is no server to hold the
 7. **A phone that cannot show a format asks for a JPEG.** Its own phone first, then one connected phone
    at a time. Only somebody who may add photos converts for others; a Viewer's phone converts only for itself. The JPEG is stored in that
    phone's own drive under `/made`, holds no place or camera data, keeps HDR when the original has it,
-   and is checked on both sides.
+   and is checked on both sides. A phone that shows a photo as a JPEG keeps it like any photo, but never
+   counts as having the original. Only JPEGs made for other phones are a cache, of 200 MB at most.
 8. **Coming back after a Remove** (ADR 0006, point 7): when the phone goes on with another drive, it
    copies its photos over first. A photo that is not on the phone is left out and no longer stops the copy.
 
@@ -47,8 +48,8 @@ large, not every phone can open every format, and there is no server to hold the
 - Clearing needs another phone that is on. Somebody alone in an album can never clear.
 - A yes is another phone's word. That phone can be lost the next day, or be a changed app that lies.
 - A photo can wait for a phone that can open it, and the only one that can may be off for good.
-- A converted photo is a JPEG with one more round of loss, and it takes space on two phones until the
-  cache drops it.
+- A converted photo is a JPEG with one more round of loss, and it takes space on two phones: on
+  the one that made it until the cache drops it.
 - A photo cleared on the phone that comes back with another drive is gone from the album when no other
   phone has it.
 - Copies albums behave as before.

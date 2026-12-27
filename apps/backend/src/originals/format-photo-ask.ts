@@ -136,7 +136,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
     if (taken === "refused") refusals.add(pairOf(identity));
     if (typeof taken === "string") return taken;
     // Also when its time is over by now: it is a good file, and the next ask finds it.
-    await deps.madeFiles.keep(photo, { file: taken, isOwn: false });
+    await deps.madeFiles.keep(photo, { file: taken, isOwn: false, isForPage: true });
     got = taken;
     return "accepted";
   }

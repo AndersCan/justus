@@ -6,7 +6,7 @@ import { errText } from "../p2p-log.ts";
 import type { MadeFile } from "./format-asker.ts";
 import type { OriginalRef } from "./open-original.ts";
 
-/** The most bytes of converted photos on this phone, its own and those of other phones together. */
+/** The most bytes of photos this phone converted only for other phones. */
 export const CACHE_BYTES = 200_000_000;
 /** A file sent this short ago stays: clearing it would cut off the phone that fetches it. */
 export const SENT_LATELY_MS = 10_000;
@@ -26,6 +26,8 @@ interface MadeRecord extends MadeDrive {
   bytes: number;
   /** In this phone's own drive, so it can be offered to others. */
   isOwn: boolean;
+  /** This phone's page shows it, as the only copy of the photo here. */
+  isForPage: boolean;
   usedAt: number;
   offeredAt?: number;
 }
@@ -38,15 +40,21 @@ export interface MadeFilesDeps {
   now(): number;
   /** The open drive, or undefined when this phone no longer has that album. */
   driveOf(at: MadeDrive): Promise<Drive | undefined>;
+  /** Whether Download all is on for an album: a file deleted there would come straight back. */
+  isDownloadAll(folderId: string): boolean;
+  /** Fewer than `CACHE_BYTES`, for tests. */
+  limitBytes?: number;
 }
 
 export interface KeepOptions {
   file: MadeFile;
   isOwn: boolean;
+  /** This phone's page shows it. */
+  isForPage: boolean;
 }
 
 export interface FindOptions {
-  /** Only a file in this phone's own drive. */
+  /** For another phone: only a file in this phone's own drive. Else it is for this phone's page, and is kept as such. */
   isOwn?: true;
 }
 
@@ -60,21 +68,29 @@ export interface DropDeletedOptions {
   isDeleted(photo: PhotoAt): Promise<boolean>;
 }
 
-/** The converted photos on this phone: one for each photo, 200 MB in all. */
+/**
+ * The converted photos on this phone: one for each photo. One this phone's page shows is kept like any photo. The
+ * others were made for other phones only and take 200 MB at most.
+ */
 export interface MadeFiles {
+  /** Whether the file for this phone's page is whole here. */
+  isKept(photo: OriginalRef): Promise<boolean>;
   /** The converted file of a photo when it is whole here, and counts it as used now. */
   find(photo: OriginalRef, options?: FindOptions): Promise<MadeFile | undefined>;
-  /** Remembers a new file, deletes an older one of the same photo, then the longest unused over 200 MB. */
+  /** Remembers a new file, deletes an older one of the same photo, then the longest unused of those for other phones over 200 MB. */
   keep(photo: OriginalRef, options: KeepOptions): Promise<void>;
   /** Another phone was just told to fetch this file, so it counts as sent now. */
   offered(file: MadeFile): void;
-  /** Deletes every file but those sent in the last 10 s. Returns the bytes freed. */
+  /** Deletes every file but those sent in the last 10 s and those the page shows in an album with Download all on. Returns the bytes freed. */
   empty(): Promise<number>;
   /** Deletes the files of photos that left the album, also one sent just now. One that is being read stays until the next call. */
   dropDeleted(folderId: string, options: DropDeletedOptions): Promise<void>;
   /** Forgets the files of albums that are no longer on this phone: their drives went with them. */
   forgetAlbums(isGone: (folderId: string) => boolean): void;
+  /** Of the files for other phones only. */
   bytes(): number;
+  /** Of the files this phone's page shows. */
+  bytesForPage(folderId: string): number;
 }
 
 /** One name for an original on this phone, also after a restart. */
@@ -89,7 +105,7 @@ function photoAt(photoKey: string): PhotoAt {
 }
 
 export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
-  const { fs, dir, name, now } = deps;
+  const { fs, dir, name, now, limitBytes = CACHE_BYTES } = deps;
   const file = `${dir}/${name}`;
   let records = readRecords(readJsonFile(fs, file, name));
   let lastChange: Promise<unknown> = Promise.resolve();
@@ -149,15 +165,16 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
   }
 
   async function dropLongestUnused(kept: MadeRecord): Promise<void> {
-    const oldestFirst = records.toSorted((one, other) => one.usedAt - other.usedAt);
+    const forOthers = records.filter(({ isForPage }) => !isForPage);
+    const oldestFirst = forOthers.toSorted((one, other) => one.usedAt - other.usedAt);
     for (const record of oldestFirst) {
-      if (bytes() <= CACHE_BYTES) return;
+      if (bytes() <= limitBytes) return;
       if (record !== kept) await dropAll([record]);
     }
   }
 
   function bytes(): number {
-    return records.reduce((total, record) => total + record.bytes, 0);
+    return sumBytes(records.filter(({ isForPage }) => !isForPage));
   }
 
   async function openRecord(record: MadeRecord): Promise<MadeFile | undefined> {
@@ -167,6 +184,11 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
   }
 
   return {
+    async isKept(photo) {
+      const key = photoKeyOf(photo);
+      const known = records.find((record) => record.isForPage && record.photo === key);
+      return known !== undefined && (await openRecord(known).catch(() => undefined)) !== undefined;
+    },
     find: (photo, options: FindOptions = {}) =>
       inTurn(async () => {
         const key = photoKeyOf(photo);
@@ -176,6 +198,7 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
           const found = await openRecord(record).catch(() => undefined);
           if (found === undefined) continue;
           record.usedAt = now();
+          record.isForPage ||= options.isOwn !== true;
           save();
           return found;
         }
@@ -184,13 +207,17 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
     keep: (photo, options: KeepOptions) =>
       inTurn(async () => {
         const { drive, path } = options.file;
+        const key = photoKeyOf(photo);
+        // The page goes on showing the photo when a newer file takes the place of the one it had.
+        const wasForPage = records.some((record) => record.isForPage && record.photo === key);
         const kept: MadeRecord = {
-          photo: photoKeyOf(photo),
+          photo: key,
           folderId: photo.folderId,
           driveKey: drive.key,
           path,
           bytes: options.file.bytes,
           isOwn: options.isOwn,
+          isForPage: options.isForPage || wasForPage,
           usedAt: now(),
         };
         records = [...records.filter((record) => !isSameFile(record, options.file)), kept];
@@ -205,7 +232,10 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
     },
     empty: () =>
       inTurn(async () => {
-        const freed = await dropAll(records);
+        const chosen = records.filter(
+          ({ isForPage, folderId }) => !isForPage || !deps.isDownloadAll(folderId),
+        );
+        const freed = await dropAll(chosen);
         save();
         return freed;
       }),
@@ -223,7 +253,13 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
       save();
     },
     bytes,
+    bytesForPage: (folderId) =>
+      sumBytes(records.filter((record) => record.isForPage && record.folderId === folderId)),
   };
+}
+
+function sumBytes(records: readonly MadeRecord[]): number {
+  return records.reduce((total, record) => total + record.bytes, 0);
 }
 
 function isSameFile(record: MadeRecord, file: MadeFile): boolean {
@@ -240,5 +276,7 @@ function readRecord(saved: unknown): MadeRecord[] {
   if (typeof photo !== "string" || typeof folderId !== "string") return [];
   if (typeof driveKey !== "string" || typeof path !== "string") return [];
   if (typeof bytes !== "number" || typeof usedAt !== "number") return [];
-  return [{ photo, folderId, driveKey, path, bytes, usedAt, isOwn: saved.isOwn === true }];
+  const isOwn = saved.isOwn === true;
+  const isForPage = saved.isForPage === true;
+  return [{ photo, folderId, driveKey, path, bytes, usedAt, isOwn, isForPage }];
 }

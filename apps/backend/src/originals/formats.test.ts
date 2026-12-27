@@ -48,6 +48,7 @@ function convertWell(job: ConvertJob, fs: FakeFiles): ReturnType<HostConvert> {
 async function album(options: AlbumOptions = {}) {
   const { convert = convertWell } = options;
   const clock = VirtualClock();
+  const room = { isLeft: true };
   const phones = createPhones();
   const stores = new Map(NAMES.map((name) => [name, phones.add()]));
   const keys = new Map<Name, string>();
@@ -119,6 +120,8 @@ async function album(options: AlbumOptions = {}) {
       provenIdentity: (conn) => Promise.resolve(NAMES[conn]),
       albums: () => [summer],
       isSaved: () => true,
+      isDownloadAll: () => false,
+      hasRoom: () => room.isLeft,
       ownDriveOf: () => ownDrive,
       driveIn: ({ driveKey }) => [...drives.values()].find(({ key }) => key === driveKey),
       send(conn, message) {
@@ -148,7 +151,7 @@ async function album(options: AlbumOptions = {}) {
   function phonesChanged(): void {
     for (const { formats } of all.values()) formats.phonesChanged();
   }
-  return { clock, phone, standings, takenOut, online, holders, phonesChanged };
+  return { clock, room, phone, standings, takenOut, online, holders, phonesChanged };
 }
 
 /** Which paths of converted photos this phone has bytes of. */
@@ -289,7 +292,7 @@ describe("deleting a photo", () => {
     await Promise.all(everybody.map(({ formats }) => formats.dropDeleted("summer")));
     expect({
       entries: (await Promise.all(makers.map(({ own }) => listMade(own)))).flat(),
-      bytes: everybody.map(({ formats }) => formats.cacheBytes()),
+      bytes: everybody.map(({ formats }) => formats.cacheBytes() + formats.bytesForPage("summer")),
     }).toEqual({ entries: [], bytes: [0, 0, 0] });
   });
 
@@ -307,7 +310,7 @@ it("empties the cache, and makes the JPEG again when it is opened", async () => 
   const ben = phone("ben");
   await ben.open();
   const freed = await ben.formats.emptyCache();
-  const left = ben.formats.cacheBytes();
+  const left = ben.formats.bytesForPage("summer");
   clock.advance(1_000);
   await ben.open();
   expect({ freed, left, jobs: ben.jobs.length }).toEqual({
@@ -319,7 +322,7 @@ it("empties the cache, and makes the JPEG again when it is opened", async () => 
 
 describe("Download all", () => {
   it("takes the JPEG, and leaves out a photo nobody can open now", async () => {
-    const { phone, clock, online, phonesChanged } = await album();
+    const { phone, clock, room, online, phonesChanged } = await album();
     const dan = phone("dan");
     online.clear();
     phonesChanged();
@@ -327,12 +330,20 @@ describe("Download all", () => {
     await settle();
     clock.advance(1_000);
     await none;
-    const before = dan.formats.cacheBytes();
+    const before = dan.formats.bytesForPage("summer");
     for (const name of NAMES) online.add(name);
     phonesChanged();
     await settle();
+    room.isLeft = false;
     await dan.formats.keepJpegs("summer", { photos: [dan.photo], ...wanted });
-    expect([before, dan.formats.cacheBytes()]).toEqual([0, CONVERTED.length]);
+    const withoutRoom = dan.formats.bytesForPage("summer");
+    room.isLeft = true;
+    await dan.formats.keepJpegs("summer", { photos: [dan.photo], ...wanted });
+    expect([before, withoutRoom, dan.formats.bytesForPage("summer")]).toEqual([
+      0,
+      0,
+      CONVERTED.length,
+    ]);
   });
 });
 

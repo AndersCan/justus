@@ -54,6 +54,7 @@ async function album(options: { broken?: string } = {}) {
       fs,
       dir: "/data",
       name: "made.json",
+      isDownloadAll: () => false,
       now,
       driveOf: ({ driveKey }) => openDrive(driveKey),
     });

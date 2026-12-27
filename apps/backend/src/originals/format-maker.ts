@@ -42,8 +42,9 @@ export interface FormatMaker {
   received(sender: string, message: FormatAsk): void;
   /** The same work for this phone's own page. */
   makeHere(photo: OriginalRef): Promise<MadeFile | "cannot" | "later">;
-  /** Deletes every converted file but those sent in the last 10 s. Returns the bytes freed. */
+  /** `empty` of the converted files. Returns the bytes freed. */
   emptyCache(): Promise<number>;
+  /** Of the files made for other phones only. */
   cacheBytes(): number;
 }
 
@@ -72,9 +73,11 @@ export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
   const turns = createTurns();
   const jobs = new Map<string, Job>();
 
-  async function convertAndKeep(photo: OriginalRef): Promise<MadeFile | NotMade> {
+  async function convertAndKeep(photo: OriginalRef, job: Job): Promise<MadeFile | NotMade> {
     const made = await convertPhoto(photo);
-    if (typeof made !== "string") await madeFiles.keep(photo, { file: made, isOwn: true });
+    if (typeof made === "string") return made;
+    const isForPage = job.wantedAt === Infinity;
+    await madeFiles.keep(photo, { file: made, isOwn: true, isForPage });
     return made;
   }
 
@@ -82,7 +85,7 @@ export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
     const key = photoKeyOf(photo);
     function work(): Promise<MadeFile | NotMade> {
       const isGivenUp = now() - job.wantedAt >= MAKER_TIME_MS;
-      return isGivenUp ? Promise.resolve("later") : convertAndKeep(photo);
+      return isGivenUp ? Promise.resolve("later") : convertAndKeep(photo, job);
     }
     function notMade(error: unknown): NotMade {
       console.error(`[justus] a photo was not converted: ${errText(error)}`);
@@ -136,7 +139,9 @@ export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
       const running = jobs.get(photoKeyOf(photo));
       if (running === undefined) return startJob(photo, { isOwn: true }).outcome;
       running.wantedAt = Infinity;
-      return running.outcome;
+      const made = await running.outcome;
+      // It can have been kept for the other phone just before.
+      return typeof made === "string" ? made : ((await madeFiles.find(photo)) ?? made);
     },
     emptyCache: () => madeFiles.empty(),
     cacheBytes: () => madeFiles.bytes(),

@@ -13,11 +13,10 @@ import {
   type FormatConnectionsDeps,
 } from "./format-connections.ts";
 import { createFormatMaker } from "./format-maker.ts";
-import { type FormatAsk, type FormatMessage, MAX_MADE_BYTES } from "./format-messages.ts";
+import { type FormatAsk, type FormatMessage } from "./format-messages.ts";
 import { createFormatRefusals } from "./format-refusals.ts";
 import { createTakeMade } from "./format-take.ts";
 import {
-  CACHE_BYTES,
   createMadeFiles,
   type DropDeletedOptions,
   type MadeDrive,
@@ -43,6 +42,12 @@ export interface FormatsPort extends FormatConnectionsDeps {
   albums(): FormatAlbum[];
   /** Whether an album is still on this phone, opened or not. */
   isSaved(folderId: string): boolean;
+  /** Whether Download all is on for an album. */
+  isDownloadAll(folderId: string): boolean;
+  /** Whether this many bytes fit and leave the phone the free space it needs. */
+  hasRoom(bytes: number): boolean;
+  /** The most bytes of JPEGs made for other phones; `CACHE_BYTES` when left out. */
+  cacheLimitBytes?: number;
   /** This phone's own drive in an album, also after it was removed from it. */
   ownDriveOf(folderId: string): Drive | undefined;
   /** An open drive of an album. */
@@ -71,9 +76,9 @@ export interface Formats {
   /** Why the page has no JPEG of the photo yet, while somebody waits for it. */
   stateOf(photo: OriginalRef): OriginalState | undefined;
   /**
-   * For Download all: fetches the JPEG of each photo in turn, leaving out one that nobody can open now. Ends before
-   * the cache is full, as a later one would push out an earlier one again and again. One pass at a time for an
-   * album; the newest call that came meanwhile runs after it.
+   * For Download all: fetches the JPEG of each photo in turn, leaving out one that nobody can open now. Ends when
+   * the phone has too little free space. One pass at a time for an album; the newest call that came meanwhile runs
+   * after it.
    */
   keepJpegs(folderId: string, options: KeepJpegsOptions): Promise<void>;
   /** A format message from a connection whose identity is proven. */
@@ -82,9 +87,12 @@ export interface Formats {
   phonesChanged(): void;
   /** Deletes the JPEGs of photos that left the album. Never rejects. */
   dropDeleted(folderId: string): Promise<void>;
-  /** Bytes freed. */
+  /** Deletes the JPEGs made for other phones, and those the page shows in albums with Download all off. Returns the bytes freed. */
   emptyCache(): Promise<number>;
+  /** Of the JPEGs made for other phones only. */
   cacheBytes(): number;
+  /** Of the JPEGs this phone has as its copy of an album's photos. */
+  bytesForPage(folderId: string): number;
   close(): void;
 }
 
@@ -116,6 +124,8 @@ export function createFormats(port: FormatsPort): Formats {
     dir: storageDir,
     name: "converted.json",
     now,
+    isDownloadAll: port.isDownloadAll,
+    limitBytes: port.cacheLimitBytes,
     driveOf(at) {
       const drive = port.driveIn(at);
       // Only for the moment: forgetting the file now would leave its bytes behind.
@@ -281,8 +291,9 @@ export function createFormats(port: FormatsPort): Formats {
   /** Never rejects. */
   async function keepPass(pass: KeepJpegsOptions): Promise<void> {
     for (const photo of pass.photos) {
-      const isFull = madeFiles.bytes() + MAX_MADE_BYTES > CACHE_BYTES;
-      if (isFull || isClosed || !pass.isWanted()) return;
+      if (isClosed || !pass.isWanted()) return;
+      if (await madeFiles.isKept(photo)) continue;
+      if (!port.hasRoom(photo.facts.bytes)) return;
       if (makersOf(photo).length === 0) continue;
       const key = photoKeyOf(photo);
       const isWanted = () => pass.isWanted() && !givenUp.has(key);
@@ -355,6 +366,7 @@ export function createFormats(port: FormatsPort): Formats {
       madeFiles.forgetAlbums((folderId) => !port.isSaved(folderId));
       return maker.cacheBytes();
     },
+    bytesForPage: madeFiles.bytesForPage,
     close() {
       isClosed = true;
       for (const key of givenUp.keys()) stopGivingUp(key);

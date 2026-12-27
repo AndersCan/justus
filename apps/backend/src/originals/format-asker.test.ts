@@ -64,6 +64,7 @@ async function world(options: WorldOptions = {}) {
     fs,
     dir: "/data",
     name: "made.json",
+    isDownloadAll: () => false,
     now: () => clock.now(),
     driveOf: ({ driveKey }) =>
       Promise.resolve([...drives.values()].find(({ key }) => key === driveKey)),
