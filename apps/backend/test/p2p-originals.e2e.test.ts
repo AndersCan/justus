@@ -55,7 +55,7 @@ async function removeAndReturn(phone: Phone, options: ReturnOptions): Promise<Ph
   await ok(store.saveInviteLink(admin.folderId, linkEnd));
   const { folders } = await store.folders();
   const code = folders[0]?.invite?.code ?? "";
-  await ok(phone.peer.store.ask({ code, owner: store.identity(), linkEnd }));
+  await ok(phone.peer.store.ask({ code, owner: store.identity() ?? "", linkEnd }));
   const { requests } = await eventually(
     () => store.requests(),
     (waiting) => waiting.requests.length === 1,
@@ -131,7 +131,9 @@ it("says that nobody has the photo while its phone is away, and loads it once th
     isReady: ({ originalState }) => originalState === "nobodyHasIt",
   });
   const loading = load(ben, url);
-  const lastTold = () => ben.peer.changes.findLast(({ cause }) => cause === "original")?.original;
+  function lastTold() {
+    return ben.peer.changes.findLast(({ cause }) => cause === "original")?.original;
+  }
   await eventually(
     () => Promise.resolve(lastTold()),
     (told) => told?.state === "nobodyHasIt",

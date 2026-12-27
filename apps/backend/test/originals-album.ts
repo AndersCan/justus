@@ -1,7 +1,11 @@
 /** Real phones that share an Originals album, for the tests of originals. */
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { AddedOriginal, AddOriginalArgs, FolderSummary, Photo } from "@justus/core";
+import type {
+  AddedOriginal,
+  AddOriginalArgs,
+} from "../../../packages/core/src/photos/originals.ts";
+import type { FolderSummary, Photo } from "../../../packages/core/src/photos/types.ts";
 import type { PhotoStoreDeps } from "../src/photo-store.ts";
 import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
 import { gridPicture } from "./originals-files.ts";

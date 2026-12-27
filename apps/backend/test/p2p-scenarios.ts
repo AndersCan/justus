@@ -4,7 +4,8 @@
  * Portable: no vitest or `node:*` imports, so esbuild can bundle it for Bare. A
  * runtime supplies a {@link Net} and a {@link Check}.
  */
-import { inspectPhoto, type Photo } from "@justus/core";
+import { inspectPhoto } from "../../../packages/core/src/photos/inspect-photo.ts";
+import type { Photo } from "../../../packages/core/src/photos/types.ts";
 import { readerOfDrive } from "../src/originals/format-check.ts";
 import { createOriginalOpener } from "../src/originals/open-original.ts";
 import type { MayServe, PeerNetwork } from "../src/ports/peer-network.ts";
