@@ -15,6 +15,7 @@ import {
   handedOverFirst,
   handedOverOwed,
   receivedOwed,
+  withoutYesFor,
   arrivingAnswer,
   deliverOwed,
   forgetSent,
@@ -753,6 +754,45 @@ describe("answers: asks outside the link times", () => {
     expect(answersOwed([withLinks({ answers: { [b]: "accepted" } })], b, ask(9_000_000))).toEqual([
       { code: CODE, answer: "accepted", shareKey: SHARE },
     ]);
+  });
+});
+
+describe("answers: a person blocked after accepting", () => {
+  const b = hex("b");
+
+  it("is owed no accepted, under the current or a retired code", () => {
+    const blockedAlbum = withoutYesFor(album({ retiredInvites: [RETIRED] }), { identity: b });
+    expect(answersOwed([blockedAlbum], b)).toEqual([]);
+  });
+
+  it("keeps a declined answer owed, and an album they did not accept is untouched", () => {
+    const declinedAlbum = album({ answers: { [b]: "declined" } });
+    expect(withoutYesFor(declinedAlbum, { identity: b })).toBe(declinedAlbum);
+    expect(answersOwed([withoutYesFor(declinedAlbum, { identity: b })], b)).toEqual([
+      { code: CODE, answer: "declined" },
+    ]);
+  });
+
+  it("is owed the accepted again only when the album still holds it", () => {
+    const accepted = album();
+    expect(answersOwed([withoutYesFor(accepted, { identity: b })], b)).toEqual([]);
+    expect(answersOwed([accepted], b)).toEqual([
+      { code: CODE, answer: "accepted", shareKey: SHARE },
+    ]);
+  });
+
+  it("accepted, then blocked while away: the connection that follows gets no yes", async () => {
+    const world = await adminAndJoiners();
+    const id = world.joiner.identity.key;
+    const accepted = album({ answers: { [id]: "accepted" } });
+    function owedNow() {
+      return answersOwed([withoutYesFor(accepted, { identity: id })], id);
+    }
+    const ports = world.ports([{ conn: world.toJoiner.conn, identity: id }]);
+    const result = await deliverOwed(ports, { identity: id, owed: owedNow, log: noLog });
+    expect(result.sent).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(world.joiner.events.some((e) => e.type === "answer")).toBe(false);
   });
 });
 

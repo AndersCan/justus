@@ -1,5 +1,4 @@
 import { Actor, event, state, machine, type Clock } from "@mantaq/core";
-import type { FolderSummary, Photo, SyncStatus } from "@justus/core";
 import { PRESENCE_TICK_MS, type PresenceClock } from "../utils/presence";
 import { foldersActor, type FoldersActor } from "./folders-machine";
 import { galleryActor, type GalleryActor } from "./gallery-machine";
@@ -90,36 +89,38 @@ export interface PresenceSources {
 /** Feeds the clock whether some friend's phone is not connected: a member of the open album, someone a listed photo is waiting for, or the home computer.
  * It acts only on a new status, photo list or album list, and once on the current ones. */
 export function wirePresenceClock(clock: PresenceClockActor, from: PresenceSources): () => void {
-  let lastStatus: SyncStatus | null | undefined;
-  let lastPhotos: Photo[] | undefined;
-  let lastAlbums: FolderSummary[] | undefined;
-  let lastArchived: FolderSummary[] | undefined;
-  const act = () => {
-    const status = from.sync.snapshot().context.status;
-    const photos = from.gallery.snapshot().context.photos;
-    const { folders: albums, archived } = from.folders.snapshot().context;
-    const isSame =
-      status === lastStatus &&
-      photos === lastPhotos &&
-      albums === lastAlbums &&
-      archived === lastArchived;
-    if (isSame) return;
-    lastStatus = status;
-    lastPhotos = photos;
-    lastAlbums = albums;
-    lastArchived = archived;
-    const someoneAway =
-      (status?.members.slice(1).some((m) => !m.connected) ?? false) ||
-      photos.some(
-        (p) => p.holders?.kind === "inAlbum" && p.holders.waiting.some((m) => !m.connected),
-      ) ||
-      [...albums, ...archived].some(({ helper }) => helper?.connected === false);
-    clock.send(membersChanged.create({ someoneNotConnected: someoneAway }));
-  };
-  act();
-  const stopSync = from.sync.on("change", { fn: act });
-  const stopGallery = from.gallery.on("change", { fn: act });
-  const stopFolders = from.folders.on("change", { fn: act });
+  function tellClock() {
+    const members = from.sync.snapshot().context.status?.members.slice(1) ?? [];
+    const { photos } = from.gallery.snapshot().context;
+    const { folders, archived } = from.folders.snapshot().context;
+    const waitedFor = photos.flatMap(({ holders }) =>
+      holders?.kind === "inAlbum" ? holders.waiting : [],
+    );
+    const computers = [...folders, ...archived].flatMap(({ helper }) => (helper ? [helper] : []));
+    const everyone = [...members, ...waitedFor, ...computers];
+    const isSomeoneAway = everyone.some(({ connected }) => !connected);
+    clock.send(membersChanged.create({ someoneNotConnected: isSomeoneAway }));
+  }
+  /** Each source answers for its own news alone, so one never hides the news of another. */
+  function onNews(read: () => readonly unknown[]) {
+    let last = read();
+    return () => {
+      const now = read();
+      if (now.every((part, at) => part === last[at])) return;
+      last = now;
+      tellClock();
+    };
+  }
+  const onStatus = onNews(() => [from.sync.snapshot().context.status]);
+  const onPhotos = onNews(() => [from.gallery.snapshot().context.photos]);
+  const onAlbums = onNews(() => {
+    const { folders, archived } = from.folders.snapshot().context;
+    return [folders, archived];
+  });
+  tellClock();
+  const stopSync = from.sync.on("change", { fn: onStatus });
+  const stopGallery = from.gallery.on("change", { fn: onPhotos });
+  const stopFolders = from.folders.on("change", { fn: onAlbums });
   return () => {
     stopFolders();
     stopSync();

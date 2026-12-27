@@ -10,6 +10,26 @@ import {
 import type { DriveScan } from "../../src/gallery-order.ts";
 import { addPhoto, galleryDrives, listGallery } from "../../src/photos/gallery.ts";
 
+/**
+ * The drive, but `readSmall` of `paths` never answers, as when no peer serves them. Like the real
+ * one, it rejects after `timeoutMs` when one is given.
+ */
+function silentReads(drive: Drive, paths: readonly string[]): Drive {
+  const readSmall = drive.readSmall.bind(drive);
+  return {
+    ...drive,
+    readSmall: (...args: Parameters<Drive["readSmall"]>) => {
+      const [path, maxBytes, options] = args;
+      if (!paths.includes(path)) return readSmall(path, maxBytes, options);
+      return new Promise<never>((_, reject) => {
+        if (options?.timeoutMs !== undefined) {
+          setTimeout(() => reject(new Error("REQUEST_TIMEOUT")), options.timeoutMs);
+        }
+      });
+    },
+  } as unknown as Drive;
+}
+
 type LogEntry = { event: string; fields?: Record<string, unknown> };
 
 function devices(n: number, options?: FakeWorldOptions) {
@@ -269,6 +289,108 @@ describe("listGallery", () => {
       }
     });
   }
+
+  it("shows the photos when the removed record never answers, and is incomplete", async () => {
+    vi.useFakeTimers();
+    try {
+      const [a, b] = devices(2);
+      const da = await a.drives.openOwn("a");
+      const db = await b.drives.openOwn("b");
+      await photoAt(da, { id: "p1", addedAt: 1000 });
+      await photoAt(db, { id: "p2", addedAt: 2000 });
+      const sources = [da, db].map((drive) => ({ key: drive.key, drive }));
+      const pending = listGallery(sources, {
+        removedFrom: silentReads(da, ["/removed.json"]),
+        memberName: () => "X",
+        log: a.log,
+      });
+      await vi.advanceTimersByTimeAsync(3_000);
+      const { photos, complete } = await pending;
+      expect({ ids: photos.map((p) => p.id), complete }).toEqual({
+        ids: ["p2", "p1"],
+        complete: false,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a delete hidden when the removed record was read once and then never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const [a, b] = devices(2);
+      const da = await a.drives.openOwn("a");
+      const db = await b.drives.openOwn("b");
+      await photoAt(db, { id: "p1", addedAt: 1000 });
+      await photoAt(db, { id: "p2", addedAt: 2000 });
+      await da.put(
+        "/removed.json",
+        json({ version: 1, removed: { [`${db.key}:p1`]: { memberKey: db.key, removedAt: 5 } } }),
+      );
+      const lastRemoved = new Map<string, string>();
+      const sources = [da, db].map((drive) => ({ key: drive.key, drive }));
+      const whole = await listGallery(sources, {
+        removedFrom: da,
+        memberName: () => "X",
+        log: a.log,
+        lastRemoved,
+      });
+      const pending = listGallery(sources, {
+        removedFrom: silentReads(da, ["/removed.json"]),
+        memberName: () => "X",
+        log: a.log,
+        lastRemoved,
+      });
+      await vi.advanceTimersByTimeAsync(6_000);
+      const kept = await pending;
+      expect({
+        whole: whole.photos.map((p) => p.id),
+        kept: [kept.photos.map((p) => p.id), kept.complete],
+      }).toEqual({ whole: ["p2"], kept: [["p2"], false] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names two silent drives after one wait, not two, and reads them Unknown device", async () => {
+    vi.useFakeTimers();
+    try {
+      const [a, b, c] = devices(3);
+      const da = await a.drives.openOwn("a");
+      const db = await b.drives.openOwn("b");
+      const dc = await c.drives.openOwn("c");
+      await photoAt(db, { id: "p2", addedAt: 3000 });
+      await photoAt(dc, { id: "p3", addedAt: 2000 });
+      const sources = [da, db, dc].map((drive) => ({
+        key: drive.key,
+        drive: drive === da ? drive : silentReads(drive, ["/device.json"]),
+      }));
+      let done = false;
+      const pending = listGallery(sources, {
+        removedFrom: da,
+        memberName: () => undefined,
+        log: a.log,
+      }).then((gallery) => {
+        done = true;
+        return gallery;
+      });
+      await vi.advanceTimersByTimeAsync(3_000);
+      const finishedAfter3s = done;
+      const { photos } = await pending;
+      expect({
+        finishedAfter3s,
+        names: photos.map((p) => [p.id, p.memberName]),
+      }).toEqual({
+        finishedAfter3s: true,
+        names: [
+          ["p2", "Unknown device"],
+          ["p3", "Unknown device"],
+        ],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("bounds stuck drives together, not one after another", async () => {
     vi.useFakeTimers();
