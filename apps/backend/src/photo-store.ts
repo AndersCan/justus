@@ -409,6 +409,7 @@ import {
   forgetSent,
   proveIdentity,
   keysSealedFor,
+  withoutYesFor,
 } from "./membership/answers";
 import { holderOfPhoneCode } from "./membership/phone-code";
 import {
@@ -10408,9 +10409,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           keySeal: { keyring: key, sealedTo: sealed.has(rt.record.id) ? [identity] : [] },
         };
       });
-      return handedOverFirst(albums, asked, [
-        ...answersOwed(albums, identity, asked),
-        ...receivedOwed(albums, identity, asked, state.name ?? ""),
+      const blocked = deps.isBlocked?.(identity) ?? false;
+      const shown = blocked ? albums.map((album) => withoutYesFor(album, { identity })) : albums;
+      return handedOverFirst(shown, asked, [
+        ...answersOwed(shown, identity, asked),
+        ...receivedOwed(shown, identity, asked, state.name ?? ""),
         ...deletedAlbumAnswers(deleted, asked),
       ]);
     };
