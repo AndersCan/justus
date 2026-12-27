@@ -29,8 +29,8 @@ export interface StorageReportDeps {
   cacheBytes(): number;
   clearing(): ClearProgress | undefined;
   cleared: Pick<ClearedList, "isCleanupOwed">;
-  /** The store takes no writes until the app starts again. */
-  isLocked(): boolean;
+  /** As `DriveStore.isLocked`. */
+  isLocked(): Promise<boolean>;
 }
 
 async function sumAlbum(album: StoredAlbum): Promise<AlbumStorage> {
@@ -62,6 +62,7 @@ export async function readStorage(deps: StorageReportDeps): Promise<StorageRepor
   const albums: AlbumStorage[] = [];
   for (const album of deps.albums()) albums.push(await sumAlbum(album));
   albums.sort((left, right) => right.bytes - left.bytes);
+  const isLocked = await deps.isLocked();
   const clearing = deps.clearing();
   return {
     totalBytes: deps.totalBytes(),
@@ -70,6 +71,6 @@ export async function readStorage(deps: StorageReportDeps): Promise<StorageRepor
     albums,
     ...(clearing === undefined ? {} : { clearing }),
     ...(deps.cleared.isCleanupOwed() ? { isSpaceOwed: true } : {}),
-    ...(deps.isLocked() ? { needsRestart: true } : {}),
+    ...(isLocked ? { needsRestart: true } : {}),
   };
 }

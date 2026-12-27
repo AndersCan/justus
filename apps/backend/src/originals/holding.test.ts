@@ -2,12 +2,12 @@ import type { ClearProgress, HolderMark, OriginalFacts } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { expect, test, vi } from "vite-plus/test";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
-import type { Drive } from "../ports/drive-store.ts";
+import type { Drive, WholeHere } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
 import { createClearedList } from "./cleared-list.ts";
 import type { HoldAnswer, HoldAsk } from "./hold-messages.ts";
-import { createHolding, type Holding, type HoldingAlbum } from "./holding.ts";
+import { createHolding, type Holding, type HoldingAlbum, YES_COUNTS_MS } from "./holding.ts";
 import type { OriginalRef } from "./open-original.ts";
 
 const ALBUM = "a".repeat(64);
@@ -58,10 +58,10 @@ function createTrip() {
     }
     const drive = {
       key: `${adder}s-drive`,
-      has: (path: string) =>
-        phone.isReadFailing
-          ? Promise.reject(new Error("slow disk"))
-          : Promise.resolve(copyAt(path)?.bytes === "whole"),
+      wholeHere(path: string): Promise<WholeHere> {
+        if (phone.isReadFailing) return Promise.resolve("unknown");
+        return Promise.resolve(copyAt(path)?.bytes === "whole" ? "here" : "notHere");
+      },
       bytesHere: (path: string) => Promise.resolve(copyAt(path)?.bytes === "none" ? 0 : 1000),
       sentWithin: () => Promise.resolve(false),
       clearWhenIdle(path: string) {
@@ -270,6 +270,41 @@ test("somebody who is out of the album gets no answer, and theirs does not count
   expect(heard).toEqual([]);
 });
 
+test("a phone that leaves counts what it said yes to a while ago, and confirms nothing from then on", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach"), whole("cabin"), whole("dune", "ben")]);
+  const ben = trip.join("ben", [whole("beach"), whole("cabin"), whole("dune", "ben")]);
+  const asked = ada.holding.clear({ folderId: TRIP, ids: ["beach", "dune"] });
+  await vi.waitFor(() => expect(ada.cleanups).toBe(1));
+  ada.endCleanup();
+  await asked;
+
+  // Ben's own photo goes with him.
+  expect(await ben.holding.startLeaving(TRIP)).toBe(1);
+  await clearOn(ada, ["cabin"]);
+  expect(bytesOn(ada, "cabin")).toBe("whole");
+
+  ben.holding.endLeaving(TRIP);
+  ben.clock.advance(YES_COUNTS_MS);
+  expect(await ben.holding.startLeaving(TRIP)).toBe(0);
+  ben.marks.set("cabin", "onlyHere");
+  expect(await ben.holding.startLeaving(TRIP)).toBe(1);
+});
+
+test("a phone that leaves waits for the yes it is about to give", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", ids: ["beach"] };
+  const answer = ben.holding.received(ask, { conn: 0, identity: "ada" });
+  const lastCopies = await ben.holding.startLeaving(TRIP);
+  await answer;
+  // Either the ask got a no, or the photo counts.
+  expect(lastCopies).toBe(0);
+  await clearOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("whole");
+});
+
 test("a copy on a drive that was replaced, or one of two photos with one id, is not confirmed and not cleared", async () => {
   const trip = createTrip();
   const ada = trip.join("ada", [whole("beach"), whole("cabin")]);
@@ -310,6 +345,26 @@ test("the notes follow the bytes at the start, and a photo that is not what it s
   ada.isReadFailing = false;
   await ada.holding.checkNotes(TRIP);
   expect([...ada.disk.notes]).toEqual(["beach", "cabin"]);
+});
+
+test("a phone that cannot tell whether a photo is here says no, takes no note back, and looks again later", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+  ben.isReadFailing = true;
+  await clearOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("whole");
+
+  createClearedList({ fs: ben.disk.files, file: "/data/cleared.json" }).add([refOn("beach")]);
+  const again = trip.restart(ben);
+  again.isReadFailing = true;
+  await again.holding.checkNotes(TRIP);
+  expect([...again.disk.notes]).toEqual(["beach"]);
+  expect(again.holding.isCleared(refOn("beach"))).toBe(true);
+  again.isReadFailing = false;
+  await again.holding.checkNotes(TRIP);
+  expect([...again.disk.notes]).toEqual(["beach"]);
+  expect(again.holding.isCleared(refOn("beach"))).toBe(false);
 });
 
 test("after a restart a photo that is whole is kept, the rest of another goes, and nothing waits for the space", async () => {

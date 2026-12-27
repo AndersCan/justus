@@ -16,6 +16,8 @@ import type {
   IdentityProof,
   IdentitySignature,
   OpenResult,
+  WholeHere,
+  WholeHereOptions,
 } from "../../src/ports/drive-store.ts";
 import type { MayServe, PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import { copyFile } from "../../src/drive-copy.ts";
@@ -441,6 +443,9 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       const file = replica.files.get(path);
       return file !== undefined && file.clearedSize === undefined;
     },
+    async wholeHere(path, { bytes }) {
+      return state.closed ? "unknown" : wholeHereOf(replica.files.get(path), { bytes });
+    },
     async bytesHere(path) {
       assertOpen();
       const file = replica.files.get(path);
@@ -635,6 +640,11 @@ async function waitReady(options: { hub: FakeHub; key: string }): Promise<void> 
   if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
 }
 
+function wholeHereOf(file: StoredFile | undefined, options: WholeHereOptions): WholeHere {
+  if (file === undefined || file.clearedSize !== undefined) return "notHere";
+  return file.bytes.byteLength === options.bytes ? "here" : "unknown";
+}
+
 /** A read-only view of a replica's files at a version; reads follow the live drive's closing. */
 function makeCopy(options: {
   live: Drive;
@@ -665,6 +675,7 @@ function makeCopy(options: {
       const file = files.get(path);
       return file !== undefined && file.clearedSize === undefined;
     },
+    wholeHere: async (path, { bytes }) => wholeHereOf(files.get(path), { bytes }),
     async bytesHere(path) {
       const file = files.get(path);
       return file !== undefined && file.clearedSize === undefined ? file.bytes.byteLength : 0;
@@ -973,7 +984,7 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       assertOpen();
       return "given";
     },
-    isLocked: () => false,
+    isLocked: () => Promise.resolve(false),
     async purge(key) {
       assertOpen();
       const entry = entries.get(key);

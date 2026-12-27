@@ -6,6 +6,7 @@ import type {
   KeepAllChange,
   OfferSummary,
   SyncStatus,
+  LastCopiesShown,
 } from "@justus/core";
 import { gateway } from "../gateway";
 import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
@@ -154,7 +155,9 @@ const archiveAlbum = event("ARCHIVE_ALBUM")<AlbumTarget>();
 /** The person brings an archived album back. */
 const restoreAlbum = event("RESTORE_ALBUM")<AlbumTarget>();
 /** The person confirmed leaving an album. */
-const leaveAlbum = event("LEAVE_ALBUM")<AlbumTarget>();
+const leaveAlbum = event("LEAVE_ALBUM")<LeaveTarget>();
+/** More photos of others may be only on this phone than the Leave sheet said; the album stays, and the person is asked again. */
+const lastCopiesFound = event("LAST_COPIES_FOUND")<{ lastCopies: number }>();
 /** The Admin confirmed deleting an album for everyone. */
 const deleteAlbum = event("DELETE_ALBUM")<AlbumTarget>();
 /** The person dismisses the notice about a deleted album. */
@@ -206,6 +209,7 @@ type AlbumTarget = {
   name: string;
   removed?: true;
 };
+type LeaveTarget = AlbumTarget & LastCopiesShown;
 type KeepAllTarget = AlbumTarget & KeepAllChange;
 type PlainChange =
   | "archive"
@@ -218,7 +222,7 @@ type PlainChange =
   | "dismissAdminChanged"
   | "askToAdd";
 /** A change in flight or just finished: each kind carries exactly the data it needs. */
-type AlbumChange = (AlbumTarget & { kind: PlainChange }) | (KeepAllTarget & { kind: "keepAll" });
+type AlbumChange = (LeaveTarget & { kind: PlainChange }) | (KeepAllTarget & { kind: "keepAll" });
 
 type FoldersContext = {
   /** The name others see; the backend holds it, so status and onboarding report it here. */
@@ -243,6 +247,8 @@ type FoldersContext = {
   reloadAfterName: boolean;
   /** The album this person left last, until dismissed or the next leave replaces it. */
   youLeft: AlbumTarget | undefined;
+  /** How many photos of others may be only on this phone, when that stopped the last leave. */
+  lastCopies?: number | undefined;
   /** The last archive, restore, leave, delete, dismiss, ask to add photos or keep-everything change, kept after it ends so the screen can toast it. */
   pendingChange: AlbumChange | null;
 };
@@ -277,6 +283,7 @@ const settledStates = [
 const actableStates = [...settledStates, loadingAlbums] as const;
 
 const noPending = {
+  lastCopies: undefined,
   changeCode: undefined,
   pendingCreate: null,
   pendingKind: undefined,
@@ -336,12 +343,15 @@ function runChange(
     signal,
     emit,
     context,
+    onLastCopies,
   }: {
     signal: AbortSignal;
     emit: (
       event: ReturnType<typeof loaded.create> | ReturnType<typeof albumChangeFailed.create>,
     ) => void;
     context: { get(): FoldersContext };
+    /** The album was not left: this many photos of others may be only on this phone. */
+    onLastCopies?: (lastCopies: number) => void;
   },
 ) {
   const pending = context.get().pendingChange;
@@ -352,7 +362,6 @@ function runChange(
   const calls = {
     archive: port.archiveAlbum,
     restore: port.restoreAlbum,
-    leave: port.leaveAlbum,
     delete: port.deleteAlbum,
     dismiss: port.dismissAlbumNotice,
     dismissWhoLeft: port.dismissWhoLeft,
@@ -361,6 +370,9 @@ function runChange(
     askToAdd: port.askToAddPhotos,
   };
   function run(change: AlbumChange) {
+    if (change.kind === "leave") {
+      return port.leaveAlbum(change.folderId, { lastCopies: change.lastCopies });
+    }
     if (change.kind !== "keepAll") return calls[change.kind](change.folderId);
     const { folderId, isOn, mobileData, skipsBigVideos } = change;
     return port.setKeepAll({ folderId, isOn, mobileData, skipsBigVideos });
@@ -374,7 +386,9 @@ function runChange(
       code = (outcome[0] as { code?: string } | null)?.code;
       return outcome;
     },
-    () =>
+    (done) => {
+      const { lastCopies } = (done ?? {}) as { lastCopies?: number };
+      if (lastCopies !== undefined) return onLastCopies?.(lastCopies);
       void runInvoke(
         signal,
         () => port.folders(),
@@ -400,7 +414,8 @@ function runChange(
           );
         },
         fail,
-      ),
+      );
+    },
     fail,
   );
 }
@@ -438,6 +453,7 @@ export const foldersMachine = machine("folders", {
         switchFailed,
         nameSaved,
         renameFailed,
+        lastCopiesFound,
         albumChangeFailed,
       ],
       outputs: [statusSeen, renamed],
@@ -857,8 +873,21 @@ export const foldersMachine = machine("folders", {
           /** The change is made, then the lists are loaded again so every list is current. */
           .effect({
             name: "leavingAlbum",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
+            sends: [loaded, lastCopiesFound, albumChangeFailed],
+            fn: (args) =>
+              runChange(port, {
+                ...args,
+                onLastCopies: (lastCopies) => args.emit(lastCopiesFound.create({ lastCopies })),
+              }),
+          })
+          /** The album is still here: the Leave sheet asks again, with the right number. */
+          .on(lastCopiesFound, {
+            to: [showingAlbums],
+            handler: (e, opts) => {
+              const { lastCopies } = e.payload;
+              opts.context.set({ ...opts.context.get(), pendingChange: null, lastCopies });
+              return { state: showingAlbums };
+            },
           });
         for (const at of actableStates) {
           m.state(at)
@@ -1048,10 +1077,12 @@ export const folders = {
     foldersActor.send(archiveAlbum.create({ folderId, name })),
   restore: (folderId: string, name: string) =>
     foldersActor.send(restoreAlbum.create({ folderId, name })),
-  leave: (folderId: string, name: string, removed = false) =>
-    foldersActor.send(
-      leaveAlbum.create(removed ? { folderId, name, removed: true } : { folderId, name }),
-    ),
+  /** Resolves once the album was left or not. With a number, that many photos of others may be only here: ask again. */
+  async leave(change: LeaveTarget): Promise<number | undefined> {
+    foldersActor.send(leaveAlbum.create(change));
+    await foldersActor.settled();
+    return foldersActor.snapshot().context.lastCopies;
+  },
   delete: (folderId: string, name: string) =>
     foldersActor.send(deleteAlbum.create({ folderId, name })),
   dismissYouLeft: () => foldersActor.send(dismissYouLeft.create()),

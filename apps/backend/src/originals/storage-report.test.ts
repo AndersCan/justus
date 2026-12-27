@@ -18,7 +18,7 @@ const sizes = {
   totalBytes: () => 9000,
   freeBytes: () => 5000,
   cacheBytes: () => 70,
-  isLocked: () => false,
+  isLocked: () => Promise.resolve(false),
 };
 
 test("every album is listed, largest first, and originals are counted by who else has them", async () => {
@@ -65,7 +65,7 @@ test("it says what is being cleared, that space is still owed, and that Justus m
     albums: () => [],
     clearing: () => clearing,
     cleared: { isCleanupOwed: () => true },
-    isLocked: () => true,
+    isLocked: () => Promise.resolve(true),
   });
   expect(report).toMatchObject({ clearing, isSpaceOwed: true, needsRestart: true });
 });

@@ -516,7 +516,7 @@ export const photoResultSchemas = {
   "photos.clearSpace": clearResultSchema,
   "photos.emptyCache": s.object({ freedBytes: s.number }),
   "photos.deleteAlbum": s.object({ ok: s.boolean }),
-  "photos.leaveAlbum": s.object({ ok: s.boolean }),
+  "photos.leaveAlbum": s.object({ ok: s.boolean, lastCopies: s.optional(s.number) }),
   "photos.dismissAlbumNotice": s.object({ ok: s.boolean }),
   "photos.dismissWhoLeft": s.object({ ok: s.boolean }),
   "photos.askToAddPhotos": s.object({ askedAt: s.number }),

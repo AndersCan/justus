@@ -6,6 +6,8 @@ import type {
   ClearProgress,
   ClearRequest,
   ClearResult,
+  LastCopiesShown,
+  LeaveResult,
   ShownFormat,
   StorageReport,
 } from "./originals";
@@ -390,8 +392,8 @@ export const photoSpecs = {
   leaveAlbum: {
     pluginId: "justus.photos",
     name: "photos.leaveAlbum",
-    args: {} as { folderId: string },
-    result: {} as { ok: boolean },
+    args: {} as { folderId: string } & LastCopiesShown,
+    result: {} as LeaveResult,
   },
   dismissAlbumNotice: {
     pluginId: "justus.photos",
@@ -892,8 +894,14 @@ export const photoEvents = {
     },
     leaveAlbum(
       folderId: string,
-    ): InvokeEnvelope<"photos.leaveAlbum", { folderId: string }, { ok: boolean }> {
-      return invokeEvent(photoSpecs.leaveAlbum, { folderId }, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+      shown: LastCopiesShown = {},
+    ): InvokeEnvelope<"photos.leaveAlbum", { folderId: string } & LastCopiesShown, LeaveResult> {
+      return invokeEvent(
+        photoSpecs.leaveAlbum,
+        { folderId, ...shown },
+        null,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
+      );
     },
     dismissAlbumNotice(
       folderId: string,

@@ -194,7 +194,7 @@ test("a Viewer who leaves hears of originals that are on no other phone", () => 
     adminName: "Ben",
     mine: [],
     people: [],
-    lastCopies: [original],
+    lastCopies: 1,
   });
   expect(detail).toContain("1 photo from others is only on this phone");
 });
@@ -210,6 +210,13 @@ test("only the originals that one phone alone has are counted when its owner is 
   const alone = on([ben]);
   expect(onlyOnPhone([alone, on([ben, eva]), { ...alone, original: undefined }], "ben")).toEqual([
     alone,
+  ]);
+});
+
+test("a phone that takes no photos until Justus was reopened says so once, in any album", () => {
+  const code = "justus.photos/store-locked";
+  expect(refusalLines([{ code }, { code }])).toEqual([
+    "Close Justus and open it again to add or clear photos.",
   ]);
 });
 

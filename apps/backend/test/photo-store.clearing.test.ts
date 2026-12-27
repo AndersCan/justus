@@ -91,13 +91,15 @@ describe("clearing the originals of an album", () => {
     await store.close();
   });
 
-  it("clears nothing until Justus was reopened when the store takes no writes", async () => {
+  it("clears and adds nothing until Justus was reopened when the store takes no writes", async () => {
     const phone = await phoneWithAlbum();
     await addTo(phone);
     const { store, folderId, deps } = phone;
-    deps.drives.isLocked = () => true;
+    deps.drives.isLocked = () => Promise.resolve(true);
     const [refused] = await store.clearSpace({ folderId });
-    expect(refused).not.toBeNull();
+    expect(refused?.code).toBe(PhotoError.STORE_LOCKED);
+    const [notCopied] = await store.addBytes("a.jpg", BYTES, folderId);
+    expect(notCopied?.code).toBe(PhotoError.STORE_LOCKED);
     expect(await storageOf(phone)).toMatchObject({ needsRestart: true });
     await store.close();
   });

@@ -595,7 +595,10 @@ describe("a file on the phone's own drive", { timeout: 60_000 }, () => {
       for await (const chunk of read.stream) chunks.push(chunk);
       expect(Buffer.concat(chunks).equals(whole.subarray(from))).toBe(true);
       expect(await hasFile(own, "/odd.jpg")).toBe(true);
-      expect(await countBytesHere(own, "/odd.jpg")).toBe(whole.length);
+      const oddBlocks = { from: 0, to: core.length };
+      expect(await countBytesHere(core, { blocks: oddBlocks, byteLength: whole.length })).toBe(
+        whole.length,
+      );
     });
   }
 });

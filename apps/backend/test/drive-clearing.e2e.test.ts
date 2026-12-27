@@ -207,17 +207,26 @@ describe("giveSpaceBack on a real store", () => {
     expect(await store.giveSpaceBack()).toBe("given");
   });
 
-  it("says that Justus must start again after a failed pass that locked the store", async () => {
+  it("takes no writes after a failed pass that locked the store, and does again once a write works", async () => {
     const { store } = newStore();
     const own = await store.openOwn("x");
     await own.put("/a", randomBytes(1_000));
     vi.spyOn(RocksDB.prototype, "compactRange").mockRejectedValue(new Error("disk full"));
-    vi.spyOn(RocksDB.prototype, "delete").mockRejectedValue(new Error("Batch was not applied"));
-    expect(store.isLocked()).toBe(false);
+    const probe = vi.spyOn(RocksDB.prototype, "delete");
+    probe.mockRejectedValue(new Error("Batch was not applied"));
+    expect(await store.isLocked()).toBe(false);
     await expect(store.giveSpaceBack()).rejects.toThrow(StoreLockedError);
-    expect(store.isLocked()).toBe(true);
+    expect(await store.isLocked()).toBe(true);
     await expect(own.put("/b", randomBytes(1_000))).rejects.toThrow(StoreLockedError);
     await expect(own.clearWhenIdle("/a", WAIT)).rejects.toThrow(StoreLockedError);
+    await expect(own.writeStream("/b").write(randomBytes(9))).rejects.toThrow(StoreLockedError);
     expect(await own.has("/a")).toBe(true);
+
+    probe.mockRestore();
+    const writer = own.writeStream("/b");
+    await writer.write(randomBytes(1_000));
+    await writer.end();
+    expect(await store.isLocked()).toBe(false);
+    expect(await own.clearWhenIdle("/a", WAIT)).toBe("cleared");
   });
 });

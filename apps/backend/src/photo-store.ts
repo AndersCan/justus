@@ -227,6 +227,8 @@ import type {
   PhotoHolders,
   ClearRequest,
   ClearResult,
+  LastCopiesShown,
+  LeaveResult,
   HolderMark,
   ShownFormat,
   StorageReport,
@@ -997,8 +999,10 @@ export interface PhotoStore {
   albumOfDrive(driveKey: string): string | undefined;
   /** Admin only: removes the album and its photos from every phone. */
   deleteAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
-  /** Member or Viewer: takes the album off this phone. A Member's own drive keeps telling the Admin until the Admin's list drops it. */
-  leaveAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
+  /**
+   * Member or Viewer: takes the album off this phone. A Member's own drive keeps telling the Admin until the Admin's list drops it.
+   * `ok` is false when more photos of others may be on no other phone than the person was shown: nothing changed then. */
+  leaveAlbum(folderId: string, shown?: LastCopiesShown): Promise<EitherResult<LeaveResult>>;
   /** Clears the line naming who handed the album to whom. */
   dismissAdminChanged(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   /** Clears the line naming who left an album (Admin). */
@@ -6772,6 +6776,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return err(ErrorCode.PLUGIN_ERROR, "Could not copy the photo: the app is closing");
   }
 
+  /** Undefined unless a failed clean-up locked the store and it still takes no writes. */
+  async function findLockRefusal(): Promise<EitherResult<never> | undefined> {
+    if (!(await deps.drives.isLocked())) return undefined;
+    return err(PhotoError.STORE_LOCKED, "Close Justus and open it again to add or clear photos");
+  }
+
   function refuseUnknownKind(record: FolderRecord): EitherResult<never> | undefined {
     if (record.kind === "newer")
       return err(PhotoError.UPDATE_REQUIRED, "This album needs a newer version of Justus");
@@ -6860,7 +6870,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (formats.needsJpeg(original.facts)) return formats.stateOf(original);
     if (holding.isCleared(refOf(original))) {
       // While it is asked whether another phone has it, it is still here.
-      return (await original.drive.has(original.path)) ? undefined : "cleared";
+      const { drive, facts } = original;
+      const whole = await drive.wholeHere(original.path, { bytes: facts.bytes });
+      return whole === "notHere" ? "cleared" : undefined;
     }
     const isOwn = original.drive === rt.selfDrive;
     const isHere =
@@ -6993,10 +7005,34 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           drives: drives.values(),
           marks: () => (kind === "originals" ? marksIn(rt) : Promise.resolve(undefined)),
         });
+        for await (const drive of closedDrivesOf(rt, { open: drives })) {
+          yield* filesHere({ drives: [drive], marks: () => Promise.resolve(undefined) });
+        }
         // Without a mark: a JPEG is not the original.
         yield { bytesHere: formats.bytesKept(id) };
       },
     };
+  }
+
+  /** What people who were removed or left had added stays on this phone, in drives the album no longer opens. */
+  async function* closedDrivesOf(
+    rt: FolderRuntime,
+    options: { open: ReadonlyMap<string, Drive> },
+  ): AsyncIterable<Drive> {
+    const stored = await drivesOnDisk(rt).catch((thrown: unknown) => {
+      log("error", { where: "storage.drivesOnDisk", err: errText(thrown) });
+      return new Map<string, Uint8Array>();
+    });
+    for (const [key, albumKey] of stored) {
+      if (options.open.has(key)) continue;
+      const [failed, drive] = await deps.drives.open(key, { timeoutMs: 2_000, albumKey });
+      if (failed) continue;
+      try {
+        yield drive;
+      } finally {
+        await deps.drives.release(drive).catch(answerErr("storage.release"));
+      }
+    }
   }
 
   function bytesOnPhone(): number {
@@ -7048,6 +7084,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (refusedKind) return refusedKind;
       if (rt.record.kind !== "originals")
         return err(PhotoError.FORBIDDEN, "This album takes smaller copies only");
+      const refusedLocked = await findLockRefusal();
+      if (refusedLocked) return refusedLocked;
       await startHolding(rt);
       const { path: picked, thumb } = args;
       const added = await originals.add(
@@ -7087,7 +7125,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (rt.record.handover?.written)
       return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
     await readKind(rt);
-    const refusedCopy = refuseSmallerCopy(rt, filePath);
+    const refusedCopy = (await findLockRefusal()) ?? refuseSmallerCopy(rt, filePath);
     if (refusedCopy) return refusedCopy;
     const [displayErr, display] = readImport(filePath);
     if (displayErr) return [displayErr, null];
@@ -12543,15 +12581,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!rt) return err(PhotoError.NO_ACTIVE_FOLDER, `No album ${request.folderId}`);
       if (rt.record.kind !== "originals")
         return err(PhotoError.FORBIDDEN, "Only photos of an Originals album can be cleared");
-      if (deps.drives.isLocked())
-        return err(ErrorCode.PLUGIN_ERROR, "Close Justus and open it again to clear photos");
+      const refused = await findLockRefusal();
+      if (refused) return refused;
       await startHolding(rt);
       return ok(await holding.clear(request));
     },
     async emptyCache() {
       await readyPromise;
-      if (deps.drives.isLocked())
-        return err(ErrorCode.PLUGIN_ERROR, "Close Justus and open it again to empty the cache");
+      const refused = await findLockRefusal();
+      if (refused) return refused;
       return ok({ freedBytes: await formats.emptyCache() });
     },
 
@@ -13259,7 +13297,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return changeLifecycle(rt, "deleteForEveryone");
     },
 
-    async leaveAlbum(folderId) {
+    async leaveAlbum(folderId, shown) {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
@@ -13274,7 +13312,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.record.lifecycle === "archived") {
         return err(PhotoError.ALBUM_ARCHIVED, "Restore the album before leaving it");
       }
-      return changeLifecycle(rt, "leave");
+      try {
+        const lastCopies = await holding.startLeaving(folderId);
+        if (lastCopies > (shown?.lastCopies ?? 0)) return ok({ ok: false, lastCopies });
+        return await changeLifecycle(rt, "leave");
+      } finally {
+        holding.endLeaving(folderId);
+      }
     },
 
     async askToAddPhotos(folderId) {

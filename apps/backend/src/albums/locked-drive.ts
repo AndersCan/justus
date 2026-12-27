@@ -16,6 +16,7 @@ export function lockedDrive(options: { key: string; discoveryKey: string }): Dri
     readBytes: async () => undefined,
     download: async () => "missing",
     has: async () => false,
+    wholeHere: () => Promise.resolve("unknown"),
     bytesHere: async () => 0,
     readRange: async () => ({ kind: "missing" }),
     writeStream: () => {
@@ -25,7 +26,7 @@ export function lockedDrive(options: { key: string; discoveryKey: string }): Dri
     put: rejected,
     del: rejected,
     clear: rejected,
-    clearWhenIdle: () => Promise.resolve("cleared"),
+    clearWhenIdle: rejected,
     sentWithin: () => Promise.resolve(false),
     keepOnly: async () => [refuse(), null] as OpenResult<{ olderVersionsCleared: boolean }>,
     clearDeleted: async () => [refuse(), null] as OpenResult<{ paths: ReadonlySet<string> }>,
