@@ -19,6 +19,6 @@ export interface OriginalFacts {
   hdrLayers?: HdrLayer[];
 }
 
-export const MAX_ORIGINAL_BYTES = 100 * 1024 * 1024;
+export const MAX_ORIGINAL_BYTES = 100_000_000;
 export const MAX_ORIGINAL_PIXELS = 250_000_000;
 export const MAX_ORIGINAL_SIDE = 30_000;
