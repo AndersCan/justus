@@ -29,11 +29,11 @@ import type { Drive } from "../src/ports/drive-store.ts";
 import createTestnet from "hyperdht/testnet";
 import Hyperswarm from "hyperswarm";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { tmpdir } from "node:os";
 import * as nodePath from "node:path";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export { eventually, type Net } from "./p2p-scenarios.ts";
 
@@ -116,6 +116,7 @@ export async function realNet(): Promise<Net> {
       videoFetchBytes?: number;
       isBlocked?: (identity: string) => boolean;
       server?: PhotoStoreDeps["server"];
+      convert?: PhotoStoreDeps["convert"];
       fs?: PhotoStoreDeps["fs"];
       /** Profile pictures on disk under the storage dir; sharing is off without it. */
       pictures?: boolean;
@@ -161,6 +162,7 @@ export async function realNet(): Promise<Net> {
       videoSwitch: opts.videoSwitch,
       videoFetchBytes: opts.videoFetchBytes,
       isBlocked: opts.isBlocked,
+      convert: opts.convert,
       ...(opts.server ? { server: opts.server } : {}),
       ...(opts.pictures
         ? {
@@ -200,6 +202,10 @@ export async function realNet(): Promise<Net> {
 
   return {
     bootstrap: testnet.bootstrap,
+    writeFile(path, bytes) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, bytes);
+    },
     peer,
     async destroy() {
       /* Every network goes down before any store closes, so no peer can

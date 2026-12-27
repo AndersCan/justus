@@ -50,6 +50,16 @@ export interface FindOptions {
   isOwn?: true;
 }
 
+/** Which original: the drive of whoever added it, and its id there. */
+export interface PhotoAt {
+  driveKey: string;
+  id: string;
+}
+
+export interface DropDeletedOptions {
+  isDeleted(photo: PhotoAt): Promise<boolean>;
+}
+
 /** The converted photos on this phone: one for each photo, 200 MB in all. */
 export interface MadeFiles {
   /** The converted file of a photo when it is whole here, and counts it as used now. */
@@ -60,12 +70,22 @@ export interface MadeFiles {
   offered(file: MadeFile): void;
   /** Deletes every file but those sent in the last 10 s. Returns the bytes freed. */
   empty(): Promise<number>;
+  /** Deletes the files of photos that left the album, also one sent just now. One that is being read stays until the next call. */
+  dropDeleted(folderId: string, options: DropDeletedOptions): Promise<void>;
+  /** Forgets the files of albums that are no longer on this phone: their drives went with them. */
+  forgetAlbums(isGone: (folderId: string) => boolean): void;
   bytes(): number;
 }
 
 /** One name for an original on this phone, also after a restart. */
 export function photoKeyOf(photo: OriginalRef): string {
   return `${photo.folderId}/${photo.drive.key}/${photo.id}`;
+}
+
+/** The original a `photoKeyOf` names. */
+function photoAt(photoKey: string): PhotoAt {
+  const [driveKey = "", id = ""] = photoKey.split("/").slice(-2);
+  return { driveKey, id };
 }
 
 export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
@@ -120,6 +140,12 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
       });
     }
     return freed;
+  }
+
+  async function dropGone(record: MadeRecord): Promise<void> {
+    const drive = await deps.driveOf(record);
+    const cleared = await drive?.clearWhenIdle(record.path, { timeoutMs: READS_END_MS });
+    if (cleared !== "busy") forget(record);
   }
 
   async function dropLongestUnused(kept: MadeRecord): Promise<void> {
@@ -183,6 +209,19 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
         save();
         return freed;
       }),
+    dropDeleted: (folderId, options: DropDeletedOptions) =>
+      inTurn(async () => {
+        for (const record of records.filter((known) => known.folderId === folderId)) {
+          if (await options.isDeleted(photoAt(record.photo))) await dropGone(record);
+        }
+        save();
+      }),
+    forgetAlbums(isGone) {
+      const kept = records.filter(({ folderId }) => !isGone(folderId));
+      if (kept.length === records.length) return;
+      records = kept;
+      save();
+    },
     bytes,
   };
 }

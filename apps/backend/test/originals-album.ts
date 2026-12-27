@@ -1,16 +1,22 @@
 /** Real phones that share an Originals album, for the tests of originals. */
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AddedOriginal, AddOriginalArgs, FolderSummary, Photo } from "@justus/core";
 import {
   GPS_EXIF,
   jpeg,
   segment,
 } from "../../../packages/core/src/photos/inspect/testing-photo.ts";
+import type { HostConvert } from "../src/originals/convert-port.ts";
 import type { PhotoStoreDeps } from "../src/photo-store.ts";
 import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
 import { albumIn, askToJoin, type Net, type Peer } from "./p2p-scenarios.ts";
 import { eventually, realNet } from "./real-peers.ts";
+
+type Store = Peer["store"];
+type Photo = Awaited<ReturnType<Store["list"]>>[number];
+type AddOriginalArgs = Parameters<Store["addOriginal"]>[0];
+type AddedOriginal = NonNullable<Awaited<ReturnType<Store["addOriginal"]>>[1]>;
+type AlbumRole = NonNullable<Awaited<ReturnType<typeof albumIn>>>["role"];
 
 /** One phone: its store, and the routes its page loads photos from. */
 export interface Phone {
@@ -23,6 +29,11 @@ export interface JoinOptions {
   role?: "member" | "reader";
 }
 
+export interface AlbumOptions {
+  /** Makes JPEGs on the Admin's phone; without it no phone converts. */
+  convert?: HostConvert;
+}
+
 export interface OriginalsAlbum {
   net: Net;
   /** The Admin's phone. */
@@ -32,22 +43,25 @@ export interface OriginalsAlbum {
   restart(phone: Phone): Promise<Phone>;
 }
 
+const ADMIN = "Ada";
+
 /** An album of Ada's that holds originals, with nobody else in it yet. */
-export async function originalsAlbum(): Promise<OriginalsAlbum> {
+export async function originalsAlbum(options: AlbumOptions = {}): Promise<OriginalsAlbum> {
   const net = await realNet();
   async function start(name: string, storageDir?: string) {
+    const convert = name === ADMIN ? options.convert : undefined;
     const server = new FakeLoopbackServer();
-    const options = { server: server as unknown as PhotoStoreDeps["server"] };
-    const peer = await net.peer(name, storageDir, options as Parameters<Net["peer"]>[2]);
+    const deps = { server: server as unknown as PhotoStoreDeps["server"], convert };
+    const peer = await net.peer(name, storageDir, deps as Parameters<Net["peer"]>[2]);
     return { peer, server };
   }
-  const admin = await start("Ada");
+  const admin = await start(ADMIN);
   const [failed, made] = await admin.peer.store.createFolder("Trip", { kind: "originals" });
   if (failed) throw failed;
   const { id: folderId, shareKey } = made.folder;
   const ada = { ...admin, folderId };
 
-  async function untilIn(peer: Peer, role: FolderSummary["role"]): Promise<string> {
+  async function untilIn(peer: Peer, role: AlbumRole): Promise<string> {
     const album = await eventually(
       () => albumIn(peer.store, shareKey),
       (found) => found?.role === role && !found.pending && found.kind === "originals",

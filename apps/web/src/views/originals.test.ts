@@ -24,7 +24,7 @@ import type { FullPhotoState } from "../machines/photo/full-photo-machine";
 import { onlyOnPhone } from "../utils/holders";
 import { leaveDetail } from "./album-menu";
 import { photoTile } from "./gallery";
-import { albumKindLine } from "./originals";
+import { albumKindLine, refusalLines } from "./originals";
 import { addableAlbum, addFiles, startAdd } from "./photo-picker";
 import { addableAlbums } from "./share-to-album";
 import { startAlbum } from "./start-album";
@@ -196,5 +196,19 @@ test("only the originals that one phone alone has are counted when its owner is 
   const alone = on([ben]);
   expect(onlyOnPhone([alone, on([ben, eva]), { ...alone, original: undefined }], "ben")).toEqual([
     alone,
+  ]);
+});
+
+test("a refused original says why, once for each reason", () => {
+  const codes = [
+    "original-no-space",
+    "original-not-a-photo",
+    "original-no-space",
+    "original-failed",
+  ];
+  const failed = codes.map((code) => ({ code: `justus.photos/${code}` }));
+  expect(refusalLines([...failed, {}])).toEqual([
+    "2 photos not added. This phone is out of space.",
+    "1 file not added. Justus can't open it.",
   ]);
 });

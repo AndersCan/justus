@@ -5,10 +5,12 @@
  * runtime supplies a {@link Net} and a {@link Check}.
  */
 import type { MayServe, PeerNetwork } from "../src/ports/peer-network.ts";
+import type { HostConvert } from "../src/originals/convert-port.ts";
 import type { PhotoStore, PhotoStoreDeps } from "../src/photo-store.ts";
 import type { P2pEvent } from "../src/p2p-log.ts";
-import type { DriveStore } from "../src/ports/drive-store.ts";
+import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import { PEER_PROTOCOL } from "../src/versions.ts";
+import { HEIC_AS_JPEG, HEIC_PHOTO } from "./heic-photo.ts";
 
 export type PhotoChanged = Parameters<PhotoStoreDeps["onChanged"]>[0];
 export type SyncStatus = Awaited<ReturnType<PhotoStore["status"]>>;
@@ -88,8 +90,12 @@ export type Net = {
       enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
       pictures?: boolean;
+      /** The phone's own code that makes JPEGs; without it the phone converts nothing. */
+      convert?: HostConvert;
     },
   ): Promise<Peer>;
+  /** Writes a file as the phone's own code does, and makes its folder. */
+  writeFile(path: string, bytes: Uint8Array): void;
   destroy(): Promise<void>;
 };
 
@@ -2038,6 +2044,58 @@ export const scenarios: Scenario[] = [
       );
     },
   },
+  {
+    name: "originals: a phone that cannot show HEIC gets the JPEG another phone made, not the original",
+    async run(net, t) {
+      const ada = await net.peer("Ada", undefined, {
+        convert({ out }) {
+          net.writeFile(out, HEIC_AS_JPEG);
+          return Promise.resolve("made");
+        },
+      });
+      const ben = await net.peer("Ben");
+      const [failed, made] = await ada.store.createFolder("Trip", { kind: "originals" });
+      if (failed) throw failed;
+      const { id: folderId, shareKey } = made.folder;
+      await askToJoin(ada, folderId, ben);
+      const { requests } = await eventually(
+        () => ada.store.requests(),
+        (waiting) => waiting.requests.length === 1,
+        "Ben's ask",
+      );
+      const benKey = requests[0]?.requesterKey ?? "";
+      t.noErr(await ada.store.respond(folderId, benKey, true, "reader"), "Ada lets Ben in");
+      const album = await eventually(
+        () => albumIn(ben.store, shareKey),
+        (found) => found?.role === "reader" && !found.pending,
+        "Ben in the album",
+      );
+      const path = `${ada.storageDir}/cache/imports/originals/beach.heic`;
+      net.writeFile(path, HEIC_PHOTO);
+      t.noErr(await ada.store.addOriginal({ path, folderId, name: "beach.heic" }), "Ada adds");
+
+      t.noErr(await ben.store.setShownFormats(["jpeg", "png", "webp"]), "Ben's page tells");
+      t.noErr(await ben.store.setNetwork({ mobileData: false }), "Ben is on Wi-Fi");
+      const change = { folderId: album?.id ?? "", isOn: true, mobileData: false };
+      t.noErr(await ben.store.setKeepAll(change), "Ben turns on Download all");
+      const albumKey = ben.albumKeyOf(shareKey);
+      const [closed, drive] = await ben.drives.open(shareKey, { timeoutMs: 5_000, albumKey });
+      if (closed) throw closed;
+      await eventually(
+        async () => {
+          await ben.store.list({ all: true });
+          return pathsHere(drive, "/made");
+        },
+        (here) => here.length === 1,
+        "the JPEG on Ben's phone",
+      );
+      t.eq(await pathsHere(drive, "/photos"), [], "originals on Ben's phone");
+      const [stuck, emptied] = await ben.store.emptyCache();
+      if (stuck) throw stuck;
+      t.eq(emptied.freedBytes, HEIC_AS_JPEG.length, "bytes freed");
+      t.eq(await pathsHere(drive, "/made"), [], "JPEGs after emptying");
+    },
+  },
 ];
 
 /** An Admin with a one-photo album, and a joiner that has asked through its invite code. */
@@ -2057,6 +2115,13 @@ async function askedAlbum(net: Net, joinerOpts?: Parameters<Net["peer"]>[2]) {
   });
   if (asked[0]) throw asked[0];
   return { admin, joiner, folderId, shareKey, invite, adminIdentity };
+}
+
+/** The files in a folder of a drive whose bytes are on the phone that opened it. */
+async function pathsHere(drive: Drive, folder: string): Promise<string[]> {
+  const here: string[] = [];
+  for await (const { path } of drive.list(folder)) if (await drive.has(path)) here.push(path);
+  return here;
 }
 
 /** An Admin (Phone) with an album and a friend's phone (Kari) that shares no album with it. */

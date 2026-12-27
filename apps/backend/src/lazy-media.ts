@@ -4,6 +4,8 @@ import type { RangeStream } from "./ports/drive-store";
 /** A photo that is streamed from its drive, with no copy in a file. */
 export type StreamedMedia = {
   size: number;
+  /** When the bytes are of another type than the source says, as for a photo converted for this page. */
+  mime?: string;
   /** Opened once for each load, and destroyed when the page that asked goes away. */
   stream(): Promise<RangeStream>;
 };
@@ -108,13 +110,14 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
               res.end("Photo unavailable");
               return;
             }
+            const { mime = current.mime } = typeof opened === "string" ? {} : opened;
             // A file piped to a response that has closed stays open for good.
             if (!isWanted) {
               fromDrive?.destroy();
               return;
             }
             res.writeHead(200, {
-              "Content-Type": servedPictureMime(current.mime),
+              "Content-Type": servedPictureMime(mime),
               "Content-Security-Policy": "default-src 'none'; sandbox",
               "X-Content-Type-Options": "nosniff",
               "Content-Length": String(size),

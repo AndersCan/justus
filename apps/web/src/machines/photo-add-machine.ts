@@ -30,6 +30,14 @@ export function sourceName(source: AddSource): string {
 /** Where the photos were picked from. */
 export type AddVia = "library" | "camera" | "shared";
 
+/** A photo that did not go in. */
+export interface FailedPhoto {
+  source: AddSource;
+  message: string;
+  /** What the backend refused it with. */
+  code?: string;
+}
+
 /** Progress of the add batch for one album. Photos are added one at a time;
  * one that fails is recorded and the rest carry on. `duplicates` are photos the
  * album already held (the backend dedupes by content). `total` is `done`, plus
@@ -42,7 +50,7 @@ export type AddBatch = {
   done: number;
   added: number;
   duplicates: number;
-  failed: { source: AddSource; message: string }[];
+  failed: FailedPhoto[];
   /** Ids this batch has added, to tell the same photo picked twice. */
   addedIds: string[];
   /** Picked, not begun; next one first. */
@@ -77,7 +85,7 @@ type PhotoOutcome =
       photo?: Photo;
       duplicate: boolean;
     }
-  | { ok: false; message: string };
+  | { ok: false; message: string; code?: string };
 
 /** Options of `addOne`. */
 type AddOneOptions = { source: AddSource; folderId?: string };
@@ -118,6 +126,7 @@ const photoFailed = event("PHOTO_FAILED")<{
   folderId?: string;
   source: AddSource;
   message: string;
+  code?: string;
 }>();
 /** A photo was added, or was already in the album. The gallery shows it. */
 export const photoAdded = event("PHOTO_ADDED")<{
@@ -204,6 +213,11 @@ function isPhoto(value: unknown): value is Photo {
   );
 }
 
+function codeOf(error: unknown): string | undefined {
+  const hasCode = typeof error === "object" && error !== null && "code" in error;
+  return hasCode && typeof error.code === "string" ? error.code : undefined;
+}
+
 /** What a worklet call for one photo came back with. */
 interface AddAnswer {
   error: unknown;
@@ -252,7 +266,11 @@ async function tryAdd(port: PhotoAddPort, options: TryAddOptions): Promise<Photo
     (e: unknown): AddAnswer => ({ error: e, photo: undefined }),
   );
   const { error: err, photo: value } = answer;
-  if (err) return { ok: false, message: err instanceof Error ? err.message : "unknown error" };
+  if (err) {
+    const code = codeOf(err);
+    const message = err instanceof Error ? err.message : "unknown error";
+    return { ok: false, message, ...(code === undefined ? {} : { code }) };
+  }
   if (!isPhoto(value)) return { ok: false, message: "add returned no photo" };
   const photoRef = { id: value.id, folderId: value.folderId ?? folderId };
   const duplicate =
@@ -382,7 +400,10 @@ export const photoAddMachine = machine("photoAdd", {
                   const { item, photo, duplicate } = result;
                   emit(photoWentIn.create({ folderId, item, photo, duplicate }));
                 } else {
-                  emit(photoFailed.create({ folderId, source, message: result.message }));
+                  const { message, code } = result;
+                  emit(
+                    photoFailed.create({ folderId, source, message, ...(code ? { code } : {}) }),
+                  );
                 }
               });
             },
@@ -417,10 +438,10 @@ export const photoAddMachine = machine("photoAdd", {
           .on(photoFailed, {
             to: [addingPhotos, noPhotosToAdd],
             handler: (e, opts) => {
-              const { folderId, source, message } = e.payload;
+              const { folderId, ...failure } = e.payload;
               const { batches, ended } = withPhotoTried(opts.context.get().batches, {
                 folderId,
-                change: (batch) => ({ failed: [{ source, message }, ...batch.failed] }),
+                change: (batch) => ({ failed: [failure, ...batch.failed] }),
               });
               opts.context.set({ batches });
               return {
