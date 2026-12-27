@@ -297,6 +297,7 @@ import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
 import { type AddOriginalResult, isStagedOriginal } from "./originals/add-original";
 import { isAlbumKind, parseAlbumKind } from "./originals/album-kind";
 import { bringAlong, bringBack, type LeftOutPhoto, parseLeftOut } from "./originals/bring-along";
+import { createReturnRuns } from "./originals/return-runs";
 import { appVersion } from "./app-version";
 import type { HostConvert } from "./originals/convert-port";
 import type { AlbumAdder, FormatAlbum } from "./originals/format-album";
@@ -708,7 +709,7 @@ type FolderRecord = {
   selfNs?: string;
   /** Keys of this device's own drives in earlier versions of the album (it followed moves), newest first. */
   formerSelf?: string[];
-  /** Own photos of an Originals album that were not on this phone when it went on with a new drive, until they are back or the person dismisses the line. */
+  /** Own photos of an Originals album that were not on this phone when it went on with a new drive, until they are back or picked again. */
   photosLeftOut?: LeftOutPhoto[];
   /** Old drives this phone still has to clear once the new album's `/earlier.json` shows it no longer reads them. */
   unreadDrives?: string[];
@@ -3738,70 +3739,94 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const own = await readDeleted(options.to, { timeoutMs: 2_000, log });
     const deleted = new Set([...removedIds, ...(own ?? [])]);
     const leftOut = await bringAlong({ from: options.old, to: options.to, deleted });
-    const others = runtime.record.photosLeftOut?.filter(({ driveKey }) => driveKey !== options.key);
-    saveLeftOut(runtime, [...(others ?? []), ...leftOut]);
+    const before = runtime.record.photosLeftOut ?? [];
+    const others = before.filter(({ driveKey }) => driveKey !== options.key);
+    // Only this drive's are found again, also one whose line was put away already.
+    const known = new Map(
+      before.flatMap((photo) => (photo.driveKey === options.key ? [[photo.id, photo]] : [])),
+    );
+    saveLeftOut(runtime, [...others, ...leftOut.map((photo) => known.get(photo.id) ?? photo)]);
   }
 
   function saveLeftOut(rt: FolderRuntime, photos: LeftOutPhoto[]): void {
     patchRecord(rt, { photosLeftOut: photos.length > 0 ? photos : undefined });
   }
 
-  /** Albums whose photos that were left out are being looked for, by local id. "first": the person was not told of them yet. */
-  const bringingBack = new Map<string, "first" | "again">();
+  const returnRuns = createReturnRuns<FolderRuntime>({
+    bringBack: (rt) => bringLeftOutBack(rt).catch(bringBackErr(rt)),
+    onReturned(rt) {
+      if (canBringBack(rt)) deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+    },
+  });
+
+  function canBringBack(rt: FolderRuntime): boolean {
+    return (
+      runtimes.get(rt.record.id) === rt && rt.record.role === "member" && !freezesAlbum(rt.record)
+    );
+  }
 
   /** Gets this phone's own photos that were left out from the phones that are connected now. */
-  async function bringLeftOutBack(rt: FolderRuntime, after?: Promise<unknown>): Promise<void> {
-    const { id } = rt.record;
-    if (bringingBack.has(id)) return;
-    bringingBack.set(id, after ? "first" : "again");
-    const isOpen = () =>
-      runtimes.get(id) === rt && rt.record.role === "member" && !freezesAlbum(rt.record);
-    try {
-      await after;
-      const driveKeys = new Set(rt.record.photosLeftOut?.map(({ driveKey }) => driveKey));
-      for (const key of driveKeys) if (isOpen()) await bringBackFrom(rt, { key, isOpen });
-    } finally {
-      bringingBack.delete(id);
-      if (after && isOpen()) deps.onChanged({ cause: "enroll", folderId: id });
-    }
+  async function bringLeftOutBack(rt: FolderRuntime): Promise<void> {
+    const driveKeys = new Set(rt.record.photosLeftOut?.map(({ driveKey }) => driveKey));
+    for (const key of driveKeys) if (canBringBack(rt)) await bringBackFrom(rt, { key });
   }
 
   interface BringBackFromOptions {
     /** This phone's old drive. */
     key: string;
-    isOpen: () => boolean;
   }
 
   async function bringBackFrom(rt: FolderRuntime, options: BringBackFromOptions): Promise<void> {
-    const { key, isOpen } = options;
+    const { key } = options;
     const { id: folderId } = rt.record;
+    const to = rt.selfDrive;
     const albumKey = driveAlbumKey(rt.record, key);
     const [openError, from] = await deps.drives.open(key, { timeoutMs: 2_000, albumKey });
     if (openError) throw openError;
+    function mayGoOn(): boolean {
+      return canBringBack(rt) && rt.selfDrive === to;
+    }
+    function takeOff(id: string): void {
+      const isOther = (photo: LeftOutPhoto) => photo.id !== id || photo.driveKey !== key;
+      saveLeftOut(rt, (rt.record.photosLeftOut ?? []).filter(isOther));
+      deps.onChanged({ cause: "add", folderId });
+    }
     try {
       await bringBack({
         from,
-        to: rt.selfDrive,
+        to,
         photos: (rt.record.photosLeftOut ?? []).filter(({ driveKey }) => driveKey === key),
-        isNoted: (id) => isOpen() && connectedHolderOf(rt, id) === "yes",
+        // Blocked people count too: it is this person's own photo, and a block does not stop drives between members.
+        isNoted: (id) => connectedHolderOf(rt, id) === "yes",
+        mayGoOn,
+        inTurn: (step) => onePhotoChange(folderId, step),
         async onBack(id) {
           holding.takeOffList({ folderId, driveKey: key, id });
           await noteHeld(rt, id);
-          const isOther = (photo: LeftOutPhoto) => photo.id !== id || photo.driveKey !== key;
-          saveLeftOut(rt, (rt.record.photosLeftOut ?? []).filter(isOther));
-          deps.onChanged({ cause: "add", folderId });
+          takeOff(id);
         },
+        onPickedAgain: takeOff,
       });
-      await clearOldDrive(from, { folderId, why: "own", copiedTo: rt.selfDrive });
+      if (mayGoOn()) await clearOldDrive(from, { folderId, why: "own", copiedTo: to });
     } finally {
       await deps.drives.release(from).catch(() => {});
     }
   }
 
+  /** The person picked a photo again that was left out: it is in the album now. */
+  function takePickedOffLeftOut(rt: FolderRuntime, picked: Pick<Photo, "sha256">): void {
+    const { sha256 } = picked;
+    const { id: folderId, photosLeftOut = [] } = rt.record;
+    const rest = photosLeftOut.filter((photo) => !sha256 || photo.sha256 !== sha256);
+    if (rest.length === photosLeftOut.length) return;
+    saveLeftOut(rt, rest);
+    deps.onChanged({ cause: "add", folderId });
+  }
+
   function bringAllLeftOutBack(): void {
     for (const rt of runtimes.values()) {
       if (!rt.record.photosLeftOut || rt.record.role !== "member") continue;
-      void bringLeftOutBack(rt).catch(bringBackErr(rt));
+      void returnRuns.start(rt);
     }
   }
 
@@ -3900,7 +3925,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log("error", { where: "move.clear", folder: short(rt.record.id), err: errText(e) }),
       );
     if (rt.record.kind === "originals") {
-      void bringLeftOutBack(rt, cleared).catch(bringBackErr(rt));
+      void returnRuns.start(rt, { after: cleared });
     }
     await pruneJoinRequests();
     if (wasViewer) roleChangePush(rt, "reader", "member", adminName);
@@ -7269,6 +7294,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const photos = await listPhotosIn(rt);
       const photo = photos.find((each) => each.id === id && each.member.key === driveKey);
       if (!photo) return err(PhotoError.NOT_FOUND, `No photo ${id}`);
+      takePickedOffLeftOut(rt, photo);
       return ok({ photo, ...(added.kind === "alreadyHere" ? { wasHere: true as const } : {}) });
     });
   }
@@ -7540,13 +7566,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const { keepAll, kind } = rt.record;
     if (kind && kind !== "copies") summary.kind = kind;
-    const { photosLeftOut } = rt.record;
-    if (
-      photosLeftOut &&
-      rt.record.role === "member" &&
-      bringingBack.get(rt.record.id) !== "first"
-    ) {
-      summary.photosLeftOut = photosLeftOut.map(({ name }) => name);
+    const leftOut = (rt.record.photosLeftOut ?? []).filter(({ isDismissed }) => !isDismissed);
+    const isToldNow = rt.record.role === "member" && !returnRuns.isReturning(rt);
+    if (isToldNow && leftOut.length > 0) {
+      summary.photosLeftOut = leftOut.map(({ name }) => name);
     }
     if (!keepAll) return summary;
     const paused = rt.keepAllPaused ?? rt.jpegsPaused;
@@ -13552,7 +13575,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
         if (!target) continue;
         delete target.whoLeft;
-        delete target.photosLeftOut;
+        // They still come back when a phone that has them connects.
+        target.photosLeftOut = target.photosLeftOut?.map((photo) => ({
+          ...photo,
+          isDismissed: true,
+        }));
       }
       saveState();
       return ok({ ok: true });
