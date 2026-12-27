@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       production:
-        description: "Promote to both stores' public users. Off: stop after Play internal and TestFlight."
+        description: "Google Play goes public in this run, and iOS is submitted to App Review (a person releases it after approval). Off: stop after Play internal and TestFlight."
         type: boolean
-        default: true
+        default: false
       android_rollout:
         description: "Share of Play production users: 0.1 = 10%, 0.5 = 50%, 1 = 100%. Keep 1: phones sync only on equal PEER_PROTOCOL, so a partial rollout splits users."
         type: choice
@@ -85,7 +85,7 @@ jobs:
     secrets: inherit
 
   ios-production:
-    # Only when both uploads succeeded. Submits to App Review; the build goes live once Apple approves it.
+    # Only when both uploads succeeded. Submits to App Review; a person releases the build once Apple approves it.
     needs: [preflight, android, ios]
     if: ${{ inputs.production }}
     uses: ./.github/workflows/submit-ios.yml

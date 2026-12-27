@@ -158,7 +158,7 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
 
    Both also set the age rating from `metadata/app_rating_config.json` (user-generated content
    and parental controls, which is Kid mode: yes, the rest no).
-   The `listing` lane also sets manual release; `submit-ios` sets it back to automatic. Run the `availability` lane once (workflow input `lane`):
+   Both also set manual release. Run the `availability` lane once (workflow input `lane`):
    Free price and every territory except France and China. It fails if
    availability was already set differently, so check App Store Connect first.
    Still manual: App Privacy, copyright, and the review contact (A7).
@@ -196,9 +196,10 @@ The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cov
    anything: remove the version from review by hand first, or wait.
    Manual fallback: App Store Connect → **+ Version** with the same number, fill
    in What's New, choose the build, and submit for review.
-   Run it again for a build that is already in review to have it go live by
-   itself, if it was submitted to wait.
-4. It goes live once Apple has approved it.
+   Run it again for a build that is already in review to set it to manual release,
+   if it was submitted to go live by itself.
+4. Once Apple has approved it, it waits. To go live: App Store Connect → the app → the version →
+   **Release this version**.
 
 ## Local builds
 
