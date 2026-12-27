@@ -89,6 +89,12 @@ interface DismissFlagOptions {
   id: string;
 }
 
+/** What the upload route refuses an original with, as the code `addOriginal` refuses the same with. */
+const REFUSED_UPLOAD_CODES: Partial<Record<string, string>> = {
+  noSpace: "justus.photos/original-no-space",
+  tooLarge: "justus.photos/original-too-large",
+};
+
 export const gateway = {
   /** Every album's photos, newest first. */
   list: () => listAllPhotos((position) => invoke(photoEvents.photos.list(true, position))),
@@ -151,7 +157,10 @@ export const gateway = {
         thumb?: string;
         why?: string;
       } | null;
-      if (!staged?.path) return [new Error(staged?.why ?? `HTTP ${response.status}`), null];
+      if (!staged?.path) {
+        const why = staged?.why ?? `HTTP ${response.status}`;
+        return [Object.assign(new Error(why), { code: REFUSED_UPLOAD_CODES[why] }), null];
+      }
       const { path, thumb: thumbPath } = staged;
       return await gateway.addOriginal({
         path,

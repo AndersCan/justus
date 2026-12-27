@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { bus, gateway } from "./gateway";
+import { refusalLines } from "./views/originals";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -27,10 +28,15 @@ test("a file this browser cannot draw is staged whole, then added by its staged 
   });
 });
 
-test("a refused upload adds nothing and says why", async () => {
-  answerWith({ ok: false, why: "noSpace" }, 507);
+test.each([
+  ["noSpace", 507, ["1 photo not added. This phone is out of space."]],
+  ["tooLarge", 413, ["1 file not added. Justus can't open it."]],
+  ["writeFailed", 500, []],
+])("an upload refused as %s adds nothing and tells the person why", async (why, status, lines) => {
+  answerWith({ ok: false, why }, status);
   const invoke = vi.spyOn(bus, "invoke");
   const [error] = await gateway.uploadOriginal(file, "trip");
-  expect(error?.message).toBe("noSpace");
+  expect(error).toBeInstanceOf(Error);
+  expect(refusalLines([error as { code?: string }])).toEqual(lines);
   expect(invoke).not.toHaveBeenCalled();
 });
