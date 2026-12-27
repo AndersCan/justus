@@ -6999,10 +6999,34 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           drives: drives.values(),
           marks: () => (kind === "originals" ? marksIn(rt) : Promise.resolve(undefined)),
         });
+        for await (const drive of closedDrivesOf(rt, { open: drives })) {
+          yield* filesHere({ drives: [drive], marks: () => Promise.resolve(undefined) });
+        }
         // Without a mark: a JPEG is not the original.
         yield { bytesHere: formats.bytesKept(id) };
       },
     };
+  }
+
+  /** What people who were removed or left had added stays on this phone, in drives the album no longer opens. */
+  async function* closedDrivesOf(
+    rt: FolderRuntime,
+    options: { open: ReadonlyMap<string, Drive> },
+  ): AsyncIterable<Drive> {
+    const stored = await drivesOnDisk(rt).catch((thrown: unknown) => {
+      log("error", { where: "storage.drivesOnDisk", err: errText(thrown) });
+      return new Map<string, Uint8Array>();
+    });
+    for (const [key, albumKey] of stored) {
+      if (options.open.has(key)) continue;
+      const [failed, drive] = await deps.drives.open(key, { timeoutMs: 2_000, albumKey });
+      if (failed) continue;
+      try {
+        yield drive;
+      } finally {
+        await deps.drives.release(drive).catch(answerErr("storage.release"));
+      }
+    }
   }
 
   function bytesOnPhone(): number {

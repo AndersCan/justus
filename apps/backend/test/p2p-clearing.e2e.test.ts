@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import {
   addTo,
+  findPhoto,
   type JoinOptions,
   load,
   type OriginalsAlbum,
@@ -196,6 +197,33 @@ async function removeFrom(admin: Phone, name: string): Promise<void> {
   const [failed] = await admin.peer.store.removeMember(admin.folderId, member?.key ?? "");
   expect(failed).toBeNull();
 }
+
+async function albumBytes(phone: Phone): Promise<number | undefined> {
+  const [failed, report] = await phone.peer.store.storage();
+  if (failed) throw failed;
+  return report.albums.find(({ folderId }) => folderId === phone.folderId)?.bytes;
+}
+
+it("still counts what somebody who was removed had added, as it stays on the other phones", async () => {
+  const { ada, join: joinAlbum } = await newAlbum();
+  const ben = await joinAlbum("Ben");
+  const cleo = await joinAlbum("Cleo");
+  await addTo(ben, { name: NAME, bytes: BYTES });
+  expect(await isLoaded(ada)).toBe(true);
+  expect(await isLoaded(cleo)).toBe(true);
+  const before = { ada: await albumBytes(ada), cleo: await albumBytes(cleo) };
+  expect(before.ada).toBeGreaterThanOrEqual(BYTES.length);
+  await removeFrom(ada, "Ben");
+
+  for (const phone of [ada, cleo]) {
+    await eventually(
+      () => findPhoto(phone, NAME),
+      (photo) => photo === undefined,
+      `Ben's photo to leave ${phone.peer.name}'s phone`,
+    );
+  }
+  expect({ ada: await albumBytes(ada), cleo: await albumBytes(cleo) }).toEqual(before);
+}, 90_000);
 
 it("does not count the copy of somebody who was removed", async () => {
   const { ada, join: joinAlbum } = await newAlbum();
