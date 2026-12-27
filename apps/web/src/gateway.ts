@@ -18,6 +18,10 @@ import {
   justusShareEvents,
   justusMediaEvents,
   type AddExtras,
+  type AddedOriginal,
+  type AddOriginalArgs,
+  type ClearRequest,
+  type ShownFormat,
   type FlagReason,
   type LogLevel,
   type AddVideoArgs,
@@ -34,7 +38,7 @@ import { isRefusingChanges } from "./kid-mode/refusing";
 import { listAllPhotos } from "./photo-list/list-all-photos";
 import { getTransport } from "./transport";
 import { workletBase } from "./utils/peer";
-import { encodePhoto } from "./utils/encode-photo";
+import { encodeOriginal, encodePhoto } from "./utils/encode-photo";
 import { failedCalls, invokeRecorded } from "./utils/failed-calls";
 
 export const transport = getTransport();
@@ -125,6 +129,41 @@ export const gateway = {
       return [e instanceof Error ? e : new Error(String(e)), null];
     }
   },
+  /** Adds a file the phone staged to an Originals album, byte for byte. */
+  addOriginal: (args: AddOriginalArgs) => invoke(photoEvents.photos.addOriginal(args)),
+  /** Adds a browser-picked file to an Originals album, byte for byte. `POST /photos/original` stages the grid
+   * picture, when this browser can draw the photo, and then the file; the staged files are then added. */
+  uploadOriginal: async (
+    file: File,
+    folderId: string,
+  ): Promise<[Error | null, AddedOriginal | null]> => {
+    if (isRefusingChanges()) return kidModeRefusal("photos.upload");
+    try {
+      const { thumb, takenAt } = await encodeOriginal(file);
+      const query = new URLSearchParams(thumb ? { thumb: String(thumb.size) } : {});
+      const response = await fetch(`${workletBase()}/photos/original?${query}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: new Blob(thumb ? [thumb, file] : [file]),
+      });
+      const staged = (await response.json().catch(() => null)) as {
+        path?: string;
+        thumb?: string;
+        why?: string;
+      } | null;
+      if (!staged?.path) return [new Error(staged?.why ?? `HTTP ${response.status}`), null];
+      const { path, thumb: thumbPath } = staged;
+      return await gateway.addOriginal({
+        path,
+        folderId,
+        name: file.name,
+        thumb: thumbPath,
+        takenAt,
+      });
+    } catch (e) {
+      return [e instanceof Error ? e : new Error(String(e)), null];
+    }
+  },
   addVideo: (args: AddVideoArgs) => invoke(photoEvents.photos.addVideo(args)),
   cancelAddVideo: (jobId: string) => invoke(photoEvents.photos.cancelAddVideo(jobId)),
   remove: (id: string, folderId?: string) => invoke(photoEvents.photos.remove(id, folderId)),
@@ -143,7 +182,8 @@ export const gateway = {
   /** Whether the link's owner turned it off, read from the owner's phone within a few seconds. */
   linkTurnedOff: (code: string, owner: string) =>
     invoke(photoEvents.photos.linkTurnedOff(code, owner)),
-  createFolder: (name: string) => invoke(photoEvents.photos.createFolder(name)),
+  createFolder: (name: string, kind?: "originals") =>
+    invoke(photoEvents.photos.createFolder(name, kind)),
   setActive: (folderId: string) => invoke(photoEvents.photos.setActive(folderId)),
   setName: (name: string) => invoke(photoEvents.photos.setName(name)),
   /** This phone's and its friends' profile pictures, as loopback URLs. */
@@ -188,6 +228,13 @@ export const gateway = {
   setKeepAll: (change: KeepAllChange) => invoke(photoEvents.photos.setKeepAll(change)),
   /** Tells the backend whether this phone is on mobile data right now. */
   setNetwork: (status: NetworkStatus) => invoke(photoEvents.photos.setNetwork(status)),
+  /** Tells the backend which formats this page can draw; it asks for a JPEG of any other. */
+  setShownFormats: (formats: ShownFormat[]) => invoke(photoEvents.photos.setShownFormats(formats)),
+  /** What Justus keeps on this phone. */
+  storage: () => invoke(photoEvents.photos.storage()),
+  /** Takes originals off this phone that another phone says it has. */
+  clearSpace: (request: ClearRequest) => invoke(photoEvents.photos.clearSpace(request)),
+  emptyCache: () => invoke(photoEvents.photos.emptyCache()),
   /** Takes the album and the photos this phone added off the phone; the Admin cannot leave. */
   leaveAlbum: (folderId: string) => invoke(photoEvents.photos.leaveAlbum(folderId)),
   /** Admin only: removes the album and every photo in it from every member's phone. */

@@ -112,8 +112,8 @@ describe("machines on real backend payloads", () => {
     expect(noteShown).toHaveBeenCalledTimes(
       fixture.pushes.filter((p) => p.cause === "deleted").length,
     );
-    // A deleted push does not refresh sync; only the rest but presence reload the gallery.
-    const quiet = (c: unknown) => c === "deleted";
+    // A deleted push and one about an original do not refresh sync; only the rest but presence reload the gallery.
+    const quiet = (c: unknown) => c === "deleted" || c === "original";
     expect(refresh).toHaveBeenCalledTimes(fixture.pushes.filter((p) => !quiet(p.cause)).length);
     expect(load).toHaveBeenCalledTimes(
       fixture.pushes.filter((p) => p.cause !== "presence" && p.cause !== "deleted").length,

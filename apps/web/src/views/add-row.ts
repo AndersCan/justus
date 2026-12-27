@@ -88,7 +88,7 @@ function failedButtons(row: AddRow) {
   return html`<div class="mt-2 flex justify-end gap-2">${dismissButton(row)}${retryButton}</div>`;
 }
 
-function progressBar(name: string, progress: { value: number; max: number }) {
+export function progressBar(name: string, progress: { value: number; max: number }) {
   const { value, max } = progress;
   return html`<div
     class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"

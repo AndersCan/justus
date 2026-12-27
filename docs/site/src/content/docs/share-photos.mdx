@@ -94,7 +94,7 @@ The Linux app can play videos but not add them; add them from a phone. On Ubuntu
 
 ## Clear space in an Originals album
 
-An Originals album holds every photo as it was picked; videos are made smaller as in any album. It is not in the app yet. A phone can take originals off itself again, and only the ones another phone says it has and keeps.
+An Originals album holds every photo as it was picked; videos are made smaller as in any album. Such an album can be made once Originals albums is on in Settings › Advanced. A phone can take originals off itself again, and only the ones another phone says it has and keeps.
 
 | What happens                                               | What the person does | State                                                                      |
 | ---------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------- |
@@ -109,6 +109,21 @@ An Originals album holds every photo as it was picked; videos are made smaller a
 - [Nobody answers Ada's phone, and both photos stay](?machine=clearPhotos&run=Nobody%20answers%20Ada%27s%20phone%2C%20and%20both%20photos%20stay)
 
 <Machine src="apps/backend/src/originals/clear-photos-machine.ts" />
+
+Settings › Storage shows what Justus keeps on the phone, and starts the clearing:
+
+| What the person sees                                          | What they do               | State                         |
+| ------------------------------------------------------------- | -------------------------- | ----------------------------- |
+| "Reading what is on this phone…"                              | Waits                      | `storage.readingStorage`      |
+| How much is used and free, who else has the originals, albums | Taps Clear space, or Empty | `storage.showingStorage`      |
+| A bar while the photos are cleared                            | Waits                      | `storage.clearingSpace`       |
+| The same bar, after a reload                                  | Waits                      | `storage.followingClear`      |
+| The JPEGs made of originals go                                | Waits                      | `storage.emptyingCache`       |
+| "Couldn't read what is on this phone."                        | Taps Retry                 | `storage.couldNotReadStorage` |
+
+- [Ada opens Storage and clears two photos of Trip](?machine=storage&run=Ada%20opens%20Storage%20and%20clears%20two%20photos%20of%20Trip)
+
+<Machine src="apps/web/src/machines/storage/storage-machine.ts" />
 
 ## Open an original this phone cannot show
 

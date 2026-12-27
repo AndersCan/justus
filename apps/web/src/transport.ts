@@ -22,6 +22,7 @@ const mockReplies: Record<string, unknown> = {
   "seen.write": {},
   "photos.setKeepAll": { ok: true },
   "photos.setNetwork": { ok: true },
+  "photos.setShownFormats": { ok: true },
   "prefs.read": { values: {} },
   "prefs.write": {},
   "lock.confirm": { available: false, confirmed: false },

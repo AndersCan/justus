@@ -176,7 +176,7 @@ const albumChangeFailed = event("ALBUM_CHANGE_FAILED")<{ message: string; code?:
 /** The album list could not be loaded. */
 const loadFailed = event("LOAD_FAILED")<{ message: string }>();
 /** The person names and creates a new album. */
-const createFolder = event("CREATE_FOLDER")<{ name: string }>();
+const createFolder = event("CREATE_FOLDER")<{ name: string; kind?: "originals" }>();
 /** The new album was created. */
 const created = event("CREATED")<{ folder: FolderSummary }>();
 /** The album could not be created. */
@@ -235,6 +235,8 @@ type FoldersContext = {
   /** The error code of the last failed album change, so the toast can say why. */
   changeCode: string | undefined;
   pendingCreate: string | null;
+  /** What the album being created holds; unset for smaller copies. */
+  pendingKind?: "originals" | undefined;
   pendingActive: string | null;
   pendingName: string | null;
   /** The name was saved while the album list was loading, so the load was dropped and must run again. */
@@ -277,6 +279,7 @@ const actableStates = [...settledStates, loadingAlbums] as const;
 const noPending = {
   changeCode: undefined,
   pendingCreate: null,
+  pendingKind: undefined,
   pendingActive: null,
   pendingName: null,
   reloadAfterName: false,
@@ -608,6 +611,7 @@ export const foldersMachine = machine("folders", {
                   ...noPending,
                   error: null,
                   pendingCreate: e.payload.name,
+                  pendingKind: e.payload.kind,
                 });
                 return { state: creatingAlbum };
               },
@@ -619,14 +623,14 @@ export const foldersMachine = machine("folders", {
             name: "creatingAlbum",
             sends: [created, createFailed],
             fn: ({ signal, emit, context }) => {
-              const name = context.get().pendingCreate;
+              const { pendingCreate: name, pendingKind: kind } = context.get();
               if (!name) {
                 emit(createFailed.create({ message: "no album name" }));
                 return;
               }
               return runInvoke(
                 signal,
-                () => port.createFolder(name),
+                () => (kind ? port.createFolder(name, kind) : port.createFolder(name)),
                 (result) =>
                   result
                     ? emit(created.create({ folder: (result as { folder: FolderSummary }).folder }))
@@ -1035,7 +1039,8 @@ wireFoldersToSync(foldersActor, syncActor);
 export const folders = {
   state: () => nameOf(foldersActor.snapshot()),
   refresh: () => foldersActor.send(refresh.create()),
-  create: (name: string) => foldersActor.send(createFolder.create({ name })),
+  create: (name: string, kind?: "originals") =>
+    foldersActor.send(createFolder.create(kind ? { name, kind } : { name })),
   switchTo: (folderId: string) => foldersActor.send(setActive.create({ folderId })),
   rename: (name: string) => foldersActor.send(setName.create({ name })),
   retry: () => foldersActor.send(retry.create()),

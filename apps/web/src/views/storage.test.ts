@@ -1,0 +1,98 @@
+// @vitest-environment happy-dom
+import type { StorageReport } from "@justus/core";
+import { render } from "lit-html";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+
+const hoisted = vi.hoisted(() => ({
+  storage: vi.fn(),
+  clearSpace: vi.fn(),
+  confirmAction: vi.fn(),
+}));
+vi.mock("../gateway", () => ({ gateway: hoisted }));
+vi.mock("./confirm", () => ({ confirmAction: hoisted.confirmAction }));
+
+import { storage, storageActor } from "../machines/storage/storage";
+import { clearedText, storageView } from "./storage";
+
+const trip = {
+  folderId: "trip",
+  name: "Trip",
+  kind: "originals",
+  isArchived: false,
+  bytes: 7_000_000,
+  marks: {
+    elsewhere: { count: 2, bytes: 4_000_000 },
+    notSeenLately: { count: 1, bytes: 1_000_000 },
+    onlyHere: { count: 1, bytes: 2_000_000 },
+  },
+} as const;
+const home = {
+  folderId: "home",
+  name: "Home",
+  kind: "copies",
+  isArchived: true,
+  bytes: 9_000_000,
+} as const;
+const report: StorageReport = {
+  totalBytes: 20_000_000,
+  freeBytes: 3_000_000_000,
+  cacheBytes: 0,
+  albums: [trip, home],
+};
+
+async function shown(answer: StorageReport) {
+  hoisted.storage.mockResolvedValue([null, answer]);
+  storage.open();
+  await storageActor.settled();
+  const host = document.createElement("div");
+  render(storageView(), host);
+  return host;
+}
+
+afterEach(() => vi.clearAllMocks());
+
+test("what is only on this phone comes first, and the largest album first", async () => {
+  const host = await shown(report);
+  const marks = [...host.querySelectorAll("[data-mark]")].map((row) =>
+    row.getAttribute("data-mark"),
+  );
+  expect(marks).toEqual(["onlyHere", "notSeenLately", "elsewhere"]);
+  const albums = [...host.querySelectorAll("[data-album]")].map((row) =>
+    row.getAttribute("data-album"),
+  );
+  expect(albums).toEqual(["home", "trip"]);
+});
+
+test("only an Originals album has Clear space, and it asks before anything goes", async () => {
+  const host = await shown(report);
+  hoisted.clearSpace.mockResolvedValue([null, { cleared: 3, freedBytes: 5, kept: [] }]);
+  const buttons = host.querySelectorAll("button");
+  expect(buttons).toHaveLength(1);
+  hoisted.confirmAction.mockResolvedValueOnce(false);
+  buttons[0].click();
+  await Promise.resolve();
+  expect(hoisted.clearSpace).not.toHaveBeenCalled();
+  hoisted.confirmAction.mockResolvedValueOnce(true);
+  buttons[0].click();
+  await vi.waitFor(() => expect(hoisted.clearSpace).toHaveBeenCalledWith({ folderId: "trip" }));
+  await storageActor.settled();
+});
+
+test("space that is not back yet is told", async () => {
+  const host = await shown({ ...report, isSpaceOwed: true });
+  expect(host.textContent).toContain("comes back the next time");
+});
+
+test("the result says what stayed and why", () => {
+  const text = clearedText({
+    cleared: 2,
+    freedBytes: 4_800_000,
+    kept: [
+      { why: "nobodyConfirmed", count: 3 },
+      { why: "inUse", count: 1 },
+    ],
+  });
+  expect(text).toBe(
+    "2 photos are off this phone. 4.8 MB is free again. 3 stayed: no connected phone said it has them. 1 stayed: it was being sent or opened.",
+  );
+});

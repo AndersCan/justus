@@ -103,7 +103,7 @@ function photoLayers(photo: Photo, options: PhotoLayersOptions): TemplateResult 
   const alt = isOpen ? photo.name : "";
   const isInFull = isOpen || isLoadedAhead(photo);
   const watched = isOpen ? fullPhoto : undefined;
-  return html`${thumbnail(photo.thumbUrl)}${when(
+  return html`${photo.original && !photo.thumbUrl ? nameOnly(photo) : thumbnail(photo.thumbUrl)}${when(
     isInFull,
     () => html`<img
       class="relative h-full w-full object-contain"
@@ -126,27 +126,54 @@ interface OpenPicture {
 
 function drewFull(event: Event, { id, view }: OpenPicture): void {
   const image = event.currentTarget;
-  if (image instanceof HTMLImageElement) image.hidden = false;
+  if (image instanceof HTMLImageElement) setHidden(image, { isHidden: false });
   view.drawn(id);
+}
+
+interface SetHiddenOptions {
+  isHidden: boolean;
+}
+
+/** The page's own image styles win over `hidden` alone. */
+function setHidden(image: HTMLImageElement, options: SetHiddenOptions): void {
+  const { isHidden } = options;
+  image.hidden = isHidden;
+  image.style.display = isHidden ? "none" : "";
 }
 
 /** The small copy stays under the label when the full copy fails: the broken image is hidden, not drawn. */
 function failedFull(event: Event, { id, view }: OpenPicture): void {
   const image = event.currentTarget;
-  if (image instanceof HTMLImageElement) image.hidden = true;
+  if (image instanceof HTMLImageElement) setHidden(image, { isHidden: true });
   view.failed(id);
 }
 
-/** Says why the open photo shows its small copy, when it does. Never for a video, a photo held here, or a neighbour. */
+/** Says why the open photo shows its small copy, when it does. Never for a video or a neighbour; for a photo held here only when it cannot be shown. */
 function smallCopyLabel(photo: Photo, now: FullPhotoState): TemplateResult | typeof nothing {
-  if (isHeldHere(photo)) return nothing;
-  if (now !== "showingSmallCopy" && now !== "requestFailed") return nothing;
-  const text = smallCopyText(photo, now);
+  const text = labelText(photo, now);
+  if (text === undefined) return nothing;
   return html`<p
     role="status"
     class="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+4rem)] mx-auto w-max max-w-[90%] rounded-2xl bg-black/70 px-3 py-1 text-center text-sm text-white"
     data-small-copy
   >${text}</p>`;
+}
+
+function labelText(photo: Photo, now: FullPhotoState): TemplateResult | undefined {
+  if (now === "waitingForFormat") return t("originals.waiting_for_format");
+  if (now === "nobodyCanOpen") return t("originals.nobody_can_open");
+  if (now === "nobodyHasIt") return t("originals.nobody_has_it");
+  if (now === "cannotOpen") return t("originals.cannot_open");
+  if (isHeldHere(photo)) return undefined;
+  if (now !== "showingSmallCopy" && now !== "requestFailed") return undefined;
+  const hasSmallCopy = photo.original === undefined || photo.thumbUrl !== undefined;
+  return hasSmallCopy ? smallCopyText(photo, now) : noPictureText(photo, now);
+}
+
+/** An original without a grid picture: there is no small copy to speak of. */
+function noPictureText(photo: Photo, state: FullPhotoState): TemplateResult {
+  if (!isHolderConnected(photo)) return t("originals.nobody_has_it");
+  return state === "requestFailed" ? t("originals.could_not_get") : t("originals.getting");
 }
 
 function smallCopyText(photo: Photo, state: FullPhotoState): TemplateResult {
@@ -167,10 +194,22 @@ function smallCopyText(photo: Photo, state: FullPhotoState): TemplateResult {
 /**
  * Asking for a photo in full brings it from another phone and keeps it on this one, which only opening it may do.
  * One without a small picture was shared as the camera's own file, which may be too large to hold three of;
- * a small file is not, and without it the finger would pull in black.
+ * a small file is not, and without it the finger would pull in black. An original is never loaded ahead.
  */
 function isLoadedAhead(photo: Photo): boolean {
+  if (photo.original !== undefined) return false;
   return isHeldHere(photo) && (photo.thumbUrl !== undefined || photo.size <= SMALL_FILE_BYTES);
+}
+
+/** Under the photo until it paints, where there is no small picture to show. */
+function nameOnly({ name }: Photo) {
+  return html`<p
+    class="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-white/70 [overflow-wrap:anywhere]"
+    data-part="placeholder"
+    aria-hidden="true"
+  >
+    ${name}
+  </p>`;
 }
 
 function thumbnail(url: string | undefined) {

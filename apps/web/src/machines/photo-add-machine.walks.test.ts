@@ -12,6 +12,8 @@ function server() {
   const asked: string[] = [];
   const answers: ((answer: Answer) => void)[] = [];
   const gateway: PhotoAddPort = {
+    addOriginal: () => Promise.reject(new Error("no Originals album here")),
+    uploadOriginal: () => Promise.reject(new Error("no Originals album here")),
     add: (path) => {
       asked.push(path);
       return new Promise((resolve) => answers.push(resolve));

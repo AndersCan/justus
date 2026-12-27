@@ -14,8 +14,11 @@ import { galleryActor, type galleryMachine } from "./gallery-machine";
 
 /** One photo to add: a file the native host staged (`path`, with the shared
  * copies it made, see `PickedMedia`), or a file the browser picked (encoded
- * and posted to the worklet's upload route). */
-export type AddSource = ({ kind: "path" } & PickedMedia) | { kind: "file"; file: File };
+ * and posted to the worklet's upload route). `untouched` and `isOriginal` go
+ * into an Originals album as they are. */
+export type AddSource =
+  | ({ kind: "path" } & PickedMedia)
+  | { kind: "file"; file: File; isOriginal?: true };
 
 /** The name shown for a photo to add. */
 export function sourceName(source: AddSource): string {
@@ -54,7 +57,10 @@ export type AddBatch = {
 export type PhotoAddContext = { batches: AddBatch[] };
 
 /** What the machine calls on the worklet. */
-export type PhotoAddPort = Pick<typeof gateway, "upload" | "add">;
+export type PhotoAddPort = Pick<
+  typeof gateway,
+  "upload" | "add" | "uploadOriginal" | "addOriginal"
+>;
 
 export type PhotoAddOptions = {
   gateway?: PhotoAddPort;
@@ -198,16 +204,43 @@ function isPhoto(value: unknown): value is Photo {
   );
 }
 
+/** What a worklet call for one photo came back with. */
+interface AddAnswer {
+  error: unknown;
+  photo: unknown;
+  /** The album had the file already. */
+  wasHere?: boolean;
+}
+
+/** Adds one photo as it is to an Originals album, which is always named. */
+async function addOneOriginal(port: PhotoAddPort, options: AddOneOptions): Promise<AddAnswer> {
+  const { source, folderId } = options;
+  if (folderId === undefined) return { error: new Error("no album"), photo: undefined };
+  if (source.kind === "file") {
+    const [error, added] = await port.uploadOriginal(source.file, folderId);
+    return { error, photo: added?.photo, wasHere: added?.wasHere };
+  }
+  const { path, name, thumb, takenAt } = source;
+  const [error, added] = await port.addOriginal({ path, folderId, name, thumb, takenAt });
+  return { error, photo: added?.photo, wasHere: added?.wasHere };
+}
+
 /** Adds one photo. A browser upload answers with only an id; the push it
  * triggers brings the full photo in on the reload after the batch. */
-function addOne(port: PhotoAddPort, options: AddOneOptions): Promise<[unknown, unknown]> {
+async function addOne(port: PhotoAddPort, options: AddOneOptions): Promise<AddAnswer> {
   const { source, folderId } = options;
-  if (source.kind === "file") return port.upload(source.file, folderId);
+  const isOriginal = source.kind === "file" ? source.isOriginal : source.untouched;
+  if (isOriginal) return addOneOriginal(port, options);
+  if (source.kind === "file") {
+    const [error, photo] = await port.upload(source.file, folderId);
+    return { error, photo };
+  }
   const { path, name, thumb, original, takenAt } = source;
   const extras = Object.fromEntries(
     Object.entries({ thumb, original, takenAt }).filter(([, v]) => v !== undefined),
   );
-  return port.add(path, name, folderId, extras);
+  const [error, photo] = await port.add(path, name, folderId, extras);
+  return { error, photo };
 }
 
 /** Calls the worklet for one photo and reads the answer. A transport failure
@@ -215,13 +248,16 @@ function addOne(port: PhotoAddPort, options: AddOneOptions): Promise<[unknown, u
  * duplicate if the album held it before the call. */
 async function tryAdd(port: PhotoAddPort, options: TryAddOptions): Promise<PhotoOutcome> {
   const { source, folderId, before } = options;
-  const [err, value]: [unknown, unknown] = await addOne(port, { source, folderId }).catch(
-    (e: unknown): [unknown, unknown] => [e, undefined],
+  const answer = await addOne(port, { source, folderId }).catch(
+    (e: unknown): AddAnswer => ({ error: e, photo: undefined }),
   );
+  const { error: err, photo: value } = answer;
   if (err) return { ok: false, message: err instanceof Error ? err.message : "unknown error" };
   if (!isPhoto(value)) return { ok: false, message: "add returned no photo" };
   const photoRef = { id: value.id, folderId: value.folderId ?? folderId };
-  const duplicate = before.some((p) => p.id === photoRef.id && p.folderId === photoRef.folderId);
+  const duplicate =
+    answer.wasHere === true ||
+    before.some((p) => p.id === photoRef.id && p.folderId === photoRef.folderId);
   // A path add answers with the photo; an upload with its id only.
   return source.kind === "path"
     ? { ok: true, item: photoRef, photo: value, duplicate }

@@ -17,6 +17,7 @@ import { leaverHolders } from "../utils/holders";
 import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { buildPeople, nameList, type Person } from "../utils/people";
 import { photosInScope, type PhotoSort } from "../utils/photo-scope";
+import { isHeldHere } from "../utils/video-words";
 import { peopleToAsk } from "./album-from-album-sheet";
 import { confirmAction } from "./confirm";
 import { ownPhotosToCopy } from "./copy-photos-sheet";
@@ -33,10 +34,21 @@ export function leaveDetail(input: {
   /** This phone's own photos in the album; undefined while the photo list is not loaded. */
   mine: readonly Photo[] | undefined;
   people: readonly Pick<Person, "key" | "name" | "you" | "admin" | "connected">[];
+  /** Originals others added that no other phone has any more. */
+  lastCopies?: readonly Photo[];
 }): string {
-  const { adminName, mine, people } = input;
-  if (input.role === "reader") return copy("album.it_disappears_from_this_phone_2", { adminName });
-  const comeBack = copy("album.leave_come_back", { adminName });
+  const { adminName, mine, people, lastCopies = [] } = input;
+  const lost =
+    lastCopies.length === 0
+      ? ""
+      : copy("originals.leave_last_copies", {
+          count: itemsText(countItems(lastCopies)),
+          n: lastCopies.length,
+        });
+  if (input.role === "reader") {
+    return copy("album.it_disappears_from_this_phone_2", { adminName }) + lost;
+  }
+  const comeBack = lost + copy("album.leave_come_back", { adminName });
   if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName });
   if (mine.length === 0) return copy("album.leave_no_photos_added") + comeBack;
   const k = mine.length;
@@ -239,22 +251,19 @@ interface SavedCount {
   total: number;
 }
 
-type CountedPhoto = Pick<Photo, "mine" | "holders"> & Partial<Pick<Photo, "video" | "size">>;
-
-function isInFullHere(photo: CountedPhoto): boolean {
-  return photo.mine === true || photo.holders?.here === true;
-}
+type CountedPhoto = Pick<Photo, "mine" | "holders"> &
+  Partial<Pick<Photo, "video" | "size" | "original">>;
 
 /** How many of the album's photos and videos this phone has in full; big videos it leaves out are not counted. */
 export function countSaved(photos: readonly CountedPhoto[], keepAll?: KeepAll): SavedCount {
   const skipsBigVideos = keepAll?.skipsBigVideos === true;
-  const saved = photos.filter(isInFullHere);
+  const saved = photos.filter(isHeldHere);
   const leftOut = photos.filter(
     (photo) =>
       skipsBigVideos &&
       photo.video !== undefined &&
       (photo.size ?? 0) > BIG_VIDEO_BYTES &&
-      !isInFullHere(photo),
+      !isHeldHere(photo),
   );
   return { here: saved.length, total: photos.length - leftOut.length };
 }
@@ -355,9 +364,9 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
   }
   if (value === "leave") {
     const g = galleryViewModel(galleryActor.snapshot(), null);
-    const mine = g.settled
-      ? photosInScope(g.photos, { kind: "album", id }).filter((p) => p.mine)
-      : undefined;
+    const inAlbum = photosInScope(g.photos, { kind: "album", id });
+    const mine = g.settled ? inAlbum.filter((p) => p.mine) : undefined;
+    const lastCopies = inAlbum.filter((p) => p.mark === "onlyHere" && !p.mine);
     const ok = await confirmAction({
       title: copy("album.leave", { name }),
       detail: leaveDetail({
@@ -365,6 +374,7 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
         adminName: adminName(status),
         mine,
         people,
+        lastCopies,
       }),
       confirmLabel: copy("album.leave_2"),
       tone: "danger",
@@ -412,7 +422,8 @@ interface AlbumMenuOptions {
 
 function menuButton(status: Status, options: AlbumMenuOptions) {
   const { people, blocked, busy, own, sort, saved } = options;
-  const canCopy = own.ids.length > 0 && !status.folder.pending;
+  // Nothing is copied out of an Originals album.
+  const canCopy = own.ids.length > 0 && !status.folder.pending && !status.folder.kind;
   const copyItem = {
     value: "copyPhotos",
     label: own.videoIds?.length

@@ -14,6 +14,7 @@ import { inNativeShell } from "./photo-picker";
 import { errorBanner } from "./error-banner";
 import { logsPanel } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
+import { prefs, prefsActor } from "../machines/prefs-machine";
 import { densitySetting, themeSetting } from "./theme-toggle";
 import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
 import { blockedPeople, blocks, blocksActor } from "../machines/blocks-machine";
@@ -143,6 +144,36 @@ function helpSection() {
     subtitle: t("settings.how_peer_to_peer_works"),
     href: pathFor("help"),
     chevron: true,
+  });
+}
+
+function storageSection() {
+  return listRow({
+    title: t("storage.storage"),
+    subtitle: t("storage.what_it_shows"),
+    href: pathFor("storage"),
+    chevron: true,
+  });
+}
+
+/** Offers the second kind of album when one is made; albums of that kind work either way. */
+export function originalsSwitch() {
+  return watch(prefsActor, ({ context: { offersOriginals: isOn } }) => {
+    const look = isOn ? "ui-radio-card-checked" : "ui-radio-card";
+    return html`<div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked=${String(isOn)}
+        class="flex w-full items-center justify-between gap-4 text-left ${look}"
+        data-originals-switch
+        @click=${() => prefs.switchOriginals(!isOn)}
+      >
+        <span>${t("originals.switch")}</span>
+        <span aria-hidden="true">${isOn ? copy("app_lock.on") : copy("app_lock.off")}</span>
+      </button>
+      <p class="mt-2 text-sm text-muted">${t("originals.switch_about")}</p>
+    </div>`;
   });
 }
 
@@ -301,7 +332,7 @@ function advancedSection() {
         href: pathFor("comparePhoto"),
         chevron: true,
       })}
-      ${logsPanel()}
+      ${originalsSwitch()} ${logsPanel()}
     </div>
   </details>`;
 }
@@ -339,7 +370,7 @@ function bindingsBody(options: SettingsBody) {
         onReload: fatal || foldersVm.fatal ? () => window.location.reload() : undefined,
       })}
       ${profileSection(foldersVm)} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
-      ${blockedSection()} ${helpSection()} ${advancedSection()}
+      ${blockedSection()} ${storageSection()} ${helpSection()} ${advancedSection()}
     </div>
     ${friendSheetView()} ${addFriendSheetView()}
   `;

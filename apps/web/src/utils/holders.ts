@@ -303,6 +303,16 @@ export function leaverHolders(mine: readonly Photo[]): LeaverHolders {
   return { kind: "known", keys, sole };
 }
 
+/** The originals that `key`'s phone alone has, whoever added them. One whose holders are not known is left out. */
+export function onlyOnPhone(photos: readonly Photo[], key: string): Photo[] {
+  return photos.filter((p) => {
+    const h = p.holders;
+    if (p.original === undefined || h?.kind !== "inAlbum" || h.here) return false;
+    const phones = phonesWith(p, h);
+    return h.unsure.length === 0 && phones.length === 1 && phones[0].key === key;
+  });
+}
+
 /** The album photos someone else added that `key`'s phone has in full (others or quiet), as their phone last said: this phone's and other members'. A preview is not counted: it does not stay on a removed phone. Unknown while any photo's list is unknown, or `key` has not said for one. */
 export type MemberKeeps = { kind: "unknown" } | { kind: "known"; photos: readonly Photo[] };
 
