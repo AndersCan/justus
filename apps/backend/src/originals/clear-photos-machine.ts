@@ -46,6 +46,9 @@ const phoneConfirmed = event("phoneConfirmed")<{
   ids: readonly string[];
 }>();
 
+/** Every phone that was asked has answered. */
+const everyoneAnswered = event("everyoneAnswered")();
+
 /** The notes are off this phone's drive. */
 const notesWithdrawn = event("notesWithdrawn")();
 /** A note could not be taken back, so nobody is asked. */
@@ -74,6 +77,10 @@ export function keptIn(round: ClearRoundContext): string[] {
   return [...round.unconfirmed, ...without(round.confirmed, round.cleared)];
 }
 
+function afterAnswers(round: ClearRoundContext) {
+  return round.confirmed.length > 0 ? clearingBytes : puttingNotesBack;
+}
+
 export interface ClearRoundOptions {
   clock: Clock;
   port?: ClearRoundPort;
@@ -91,7 +98,7 @@ export const clearPhotosMachine = machine("clearPhotos", {
     const start: ClearRoundContext = { unconfirmed: ids, confirmed: [], cleared: [] };
     return Actor({
       clock,
-      inputs: [phoneConfirmed],
+      inputs: [phoneConfirmed, everyoneAnswered],
       internal: [notesWithdrawn, withdrawFailed, answerTimeOver, bytesCleared, notesPutBack],
       outputs: [],
       states: [
@@ -150,12 +157,15 @@ export const clearPhotosMachine = machine("clearPhotos", {
               return unconfirmed.length === 0 ? { state: clearingBytes } : {};
             },
           })
+          /** Nobody is left to wait for: as when the time is over. */
+          .on(everyoneAnswered, {
+            to: [clearingBytes, puttingNotesBack],
+            handler: (_e, { context }) => ({ state: afterAnswers(context.get()) }),
+          })
           /** The photos with a yes go. Without a single yes everything stays. */
           .on(answerTimeOver, {
             to: [clearingBytes, puttingNotesBack],
-            handler: (_e, { context }) => ({
-              state: context.get().confirmed.length > 0 ? clearingBytes : puttingNotesBack,
-            }),
+            handler: (_e, { context }) => ({ state: afterAnswers(context.get()) }),
           });
         m.state(clearingBytes)
           /** The photos with a yes are deleted here. After a failure they stay marked, and the next start finishes them. */

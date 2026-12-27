@@ -73,6 +73,21 @@ describe("which files to fetch", () => {
     expect(idsWith(false)).toEqual(["big-photo", "at-limit", "big-video"]);
   });
 
+  test("a photo this phone cleared or refused is left out", () => {
+    const photos = [photo("cleared"), photo("beach")];
+    const files = filesToKeep(photos, { connected, isUnwanted: ({ id }) => id === "cleared" });
+    expect(files.map((file) => file.id)).toEqual(["beach"]);
+  });
+
+  test("an original is not fetched from an adder who does not have it any more", () => {
+    const photos = [
+      photo("no-note", { isOriginal: true, holders: heldBy() }),
+      photo("noted", { isOriginal: true }),
+      photo("copy", { holders: heldBy() }),
+    ];
+    expect(idsOf(photos)).toEqual(["copy", "noted"]);
+  });
+
   test("photos before videos, newest first, then by id", () => {
     expect(
       idsOf([
@@ -206,6 +221,23 @@ describe("fetching the files", () => {
     expect(await run("huge", "gone", "empty", "small")).toEqual({ kept: 1, gaveUp: 0 });
     expect(landed).toEqual(["small"]);
     expect(reads).not.toContain("huge@0");
+  });
+
+  test("a photo that is cleared during the run is not fetched further, nor noted", async () => {
+    const unwanted = new Set(["cleared"]);
+    const { run, reads, landed } = setup(
+      { cleared: { size: 1 }, party: { size: 9 * MB }, small: { size: 1 } },
+      {
+        isUnwanted: ({ id }) => unwanted.has(id),
+        whyNotFetch(file, { isRunning }) {
+          if (isRunning || file.id === "small") unwanted.add(file.id);
+          return Promise.resolve(undefined);
+        },
+      },
+    );
+    expect(await run("cleared", "party", "small")).toEqual({ kept: 0, gaveUp: 0 });
+    expect(reads).toEqual(["party@0", "party@4", "small@0"]);
+    expect(landed).toEqual([]);
   });
 
   test("one phone out of reach does not hold up the rest", async () => {
