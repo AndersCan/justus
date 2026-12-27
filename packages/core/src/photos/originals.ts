@@ -47,11 +47,19 @@ export type AddOriginalArgs = {
 /** `wasHere`: somebody in the album had added the same file, so nothing was stored and `photo` is theirs. */
 export type AddedOriginal = { photo: Photo; wasHere?: true };
 
-/** How many photos of others the person was told nobody else may have, before they confirmed leaving. */
-export type LastCopiesShown = { lastCopies?: number | undefined };
+/** What the person was told before they confirmed leaving. */
+export type LastCopiesShown = {
+  /** How many photos of others nobody else may have. */
+  lastCopies?: number | undefined;
+  /** That this could not be checked. */
+  isUnchecked?: boolean | undefined;
+};
 
-/** `ok` is false when there are more of them than was shown. Nothing changed then: show `lastCopies` and ask again. */
-export type LeaveResult = { ok: boolean; lastCopies?: number | undefined };
+/**
+ * `ok` is false when there are more last copies than was shown, or when that could not be checked and the person was
+ * not told so. Nothing changed then: show what is in here and ask again.
+ */
+export type LeaveResult = { ok: boolean } & LastCopiesShown;
 
 /** Originals to take off this phone. Without `ids`: every one of the album that another phone may have. */
 export type ClearRequest = { folderId: string; ids?: string[] };

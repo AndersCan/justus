@@ -156,8 +156,8 @@ const archiveAlbum = event("ARCHIVE_ALBUM")<AlbumTarget>();
 const restoreAlbum = event("RESTORE_ALBUM")<AlbumTarget>();
 /** The person confirmed leaving an album. */
 const leaveAlbum = event("LEAVE_ALBUM")<LeaveTarget>();
-/** More photos of others may be only on this phone than the Leave sheet said; the album stays, and the person is asked again. */
-const lastCopiesFound = event("LAST_COPIES_FOUND")<{ lastCopies: number }>();
+/** More photos of others may be only on this phone than the Leave sheet said, or that could not be checked; the album stays, and the person is asked again. */
+const lastCopiesFound = event("LAST_COPIES_FOUND")<LastCopiesShown>();
 /** The Admin confirmed deleting an album for everyone. */
 const deleteAlbum = event("DELETE_ALBUM")<AlbumTarget>();
 /** The person dismisses the notice about a deleted album. */
@@ -247,8 +247,8 @@ type FoldersContext = {
   reloadAfterName: boolean;
   /** The album this person left last, until dismissed or the next leave replaces it. */
   youLeft: AlbumTarget | undefined;
-  /** How many photos of others may be only on this phone, when that stopped the last leave. */
-  lastCopies?: number | undefined;
+  /** How many photos of others may be only on this phone, or that it could not be checked, when that stopped the last leave. */
+  lastCopies?: LastCopiesShown | undefined;
   /** The last archive, restore, leave, delete, dismiss, ask to add photos or keep-everything change, kept after it ends so the screen can toast it. */
   pendingChange: AlbumChange | null;
 };
@@ -350,8 +350,8 @@ function runChange(
       event: ReturnType<typeof loaded.create> | ReturnType<typeof albumChangeFailed.create>,
     ) => void;
     context: { get(): FoldersContext };
-    /** The album was not left: this many photos of others may be only on this phone. */
-    onLastCopies?: (lastCopies: number) => void;
+    /** The album was not left: the person has to be told this first. */
+    onLastCopies?: (found: LastCopiesShown) => void;
   },
 ) {
   const pending = context.get().pendingChange;
@@ -371,7 +371,8 @@ function runChange(
   };
   function run(change: AlbumChange) {
     if (change.kind === "leave") {
-      return port.leaveAlbum(change.folderId, { lastCopies: change.lastCopies });
+      const { folderId, lastCopies, isUnchecked } = change;
+      return port.leaveAlbum(folderId, { lastCopies, isUnchecked });
     }
     if (change.kind !== "keepAll") return calls[change.kind](change.folderId);
     const { folderId, isOn, mobileData, skipsBigVideos } = change;
@@ -387,8 +388,9 @@ function runChange(
       return outcome;
     },
     (done) => {
-      const { lastCopies } = (done ?? {}) as { lastCopies?: number };
-      if (lastCopies !== undefined) return onLastCopies?.(lastCopies);
+      const { lastCopies, isUnchecked } = (done ?? {}) as LastCopiesShown;
+      if (isUnchecked) return onLastCopies?.({ isUnchecked });
+      if (lastCopies !== undefined) return onLastCopies?.({ lastCopies });
       void runInvoke(
         signal,
         () => port.folders(),
@@ -877,14 +879,14 @@ export const foldersMachine = machine("folders", {
             fn: (args) =>
               runChange(port, {
                 ...args,
-                onLastCopies: (lastCopies) => args.emit(lastCopiesFound.create({ lastCopies })),
+                onLastCopies: (found) => args.emit(lastCopiesFound.create(found)),
               }),
           })
           /** The album is still here: the Leave sheet asks again, with the right number. */
           .on(lastCopiesFound, {
             to: [showingAlbums],
             handler: (e, opts) => {
-              const { lastCopies } = e.payload;
+              const lastCopies = e.payload;
               opts.context.set({ ...opts.context.get(), pendingChange: null, lastCopies });
               return { state: showingAlbums };
             },
@@ -1077,8 +1079,8 @@ export const folders = {
     foldersActor.send(archiveAlbum.create({ folderId, name })),
   restore: (folderId: string, name: string) =>
     foldersActor.send(restoreAlbum.create({ folderId, name })),
-  /** Resolves once the album was left or not. With a number, that many photos of others may be only here: ask again. */
-  async leave(change: LeaveTarget): Promise<number | undefined> {
+  /** Resolves once the album was left or not. With an answer the album is still here: tell the person this and ask again. */
+  async leave(change: LeaveTarget): Promise<LastCopiesShown | undefined> {
     foldersActor.send(leaveAlbum.create(change));
     await foldersActor.settled();
     return foldersActor.snapshot().context.lastCopies;

@@ -202,9 +202,15 @@ test("a Viewer who leaves hears of originals that are on no other phone", () => 
     adminName: "Ben",
     mine: [],
     people: [],
-    lastCopies: 1,
+    shown: { lastCopies: 1 },
   });
   expect(detail).toContain("1 photo from others is only on this phone");
+});
+
+test("a person who leaves hears that Justus could not check for last copies, and what to do", () => {
+  const shown = { isUnchecked: true };
+  const detail = leaveDetail({ role: "reader", adminName: "Ben", mine: [], people: [], shown });
+  expect(detail).toContain("Justus couldn't check for them. Try again in a minute.");
 });
 
 const nobody = {
@@ -262,7 +268,7 @@ test("leaving tells of the last copies while the list of photos is read again", 
     adminName: "Ben",
     mine: undefined,
     people: [],
-    lastCopies: 1,
+    shown: { lastCopies: 1 },
   });
   expect(detail).toContain("1 photo from others is only on this phone");
 });

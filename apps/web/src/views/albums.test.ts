@@ -948,7 +948,7 @@ describe("leaving an album", () => {
     await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
     mock.leaveAlbum.mockResolvedValue([null, { ok: false, lastCopies: 2 }]);
     const change = { folderId: "a", name: "Summer", lastCopies: 0 };
-    expect(await folders.leave(change)).toBe(2);
+    expect(await folders.leave(change)).toEqual({ lastCopies: 2 });
     expect(host.querySelector("[role=status]")).toBeNull();
     mock.leaveAlbum.mockResolvedValue([null, { ok: true }]);
     expect(await folders.leave({ ...change, lastCopies: 2 })).toBeUndefined();
