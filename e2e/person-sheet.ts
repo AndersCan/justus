@@ -10,7 +10,7 @@ export async function openPersonSheet(row: Locator): Promise<Locator> {
   return sheet;
 }
 
-/** The switch that says whether the person can add photos; the sheet can also have "This is my computer". */
+/** The switch that says whether the person can add photos. The sheet can have a second switch, for a home computer. */
 export function collaboratorSwitch(sheet: Locator): Locator {
   return sheet.getByRole("switch", { name: copyText("member.role_collaborator"), exact: true });
 }
