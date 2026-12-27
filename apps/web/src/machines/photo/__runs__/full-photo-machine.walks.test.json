@@ -1,6 +1,73 @@
 {
   "fullPhoto": [
     {
+      "name": "Ada opens a photo she cleared while nobody has it, and it comes when Ben's phone is on",
+      "end": "gettingFull",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PHOTO_OPENED",
+          "payload": {
+            "id": "beach",
+            "isHere": false,
+            "original": "cleared"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ORIGINAL_TOLD",
+          "payload": {
+            "id": "beach",
+            "original": "nobodyHasIt"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ORIGINAL_TOLD",
+          "payload": {
+            "id": "beach",
+            "original": "fetching"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ada opens Ben's HEIC photo, Eva's phone makes a JPEG of it, and it is full",
+      "end": "full",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PHOTO_OPENED",
+          "payload": {
+            "id": "beach",
+            "isHere": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ORIGINAL_TOLD",
+          "payload": {
+            "id": "beach",
+            "original": "waitingForFormat"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ORIGINAL_TOLD",
+          "payload": {
+            "id": "beach"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "DRAWN",
+          "payload": {
+            "id": "beach"
+          }
+        }
+      ]
+    },
+    {
       "name": "Anna opens Ben's photo, sees the small copy, then the full photo",
       "end": "full",
       "steps": [
@@ -24,6 +91,36 @@
           "event": "DRAWN",
           "payload": {
             "id": "beach"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben's file is damaged, and it is never shown",
+      "end": "cannotOpen",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PHOTO_OPENED",
+          "payload": {
+            "id": "beach",
+            "isHere": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ORIGINAL_TOLD",
+          "payload": {
+            "id": "cabin",
+            "original": "nobodyHasIt"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ORIGINAL_TOLD",
+          "payload": {
+            "id": "beach",
+            "original": "cannotOpen"
           }
         }
       ]
@@ -56,6 +153,29 @@
           "kind": "event",
           "event": "CLOSED",
           "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nobody connected can open the photo until Eva's phone comes on",
+      "end": "waitingForFormat",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PHOTO_OPENED",
+          "payload": {
+            "id": "beach",
+            "isHere": false,
+            "original": "nobodyCanOpen"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ORIGINAL_TOLD",
+          "payload": {
+            "id": "beach",
+            "original": "waitingForFormat"
+          }
         }
       ]
     }
