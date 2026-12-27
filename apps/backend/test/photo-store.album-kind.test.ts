@@ -171,6 +171,57 @@ it("knows an Originals album again after an older version forgot its kind, on bo
   }
 });
 
+it("knows it on the Admin's phone as soon as the app has started, before anything is added", async () => {
+  const ada = await phone(createFakeHub(), "Ada");
+  await newAlbum(ada, "originals");
+  await ada.store.close();
+  forgetKinds(ada);
+  expect(await kindOn(await start(restarted(ada.deps)))).toBe("originals");
+});
+
+interface SlowFolderFile {
+  /** The file is found after this long; not at all when the reader waits shorter. */
+  afterMs: number;
+}
+
+/** Ben's phone after an update, in Ada's album, while `/folder.json` is slow to read on it. */
+async function updatedWithSlowFolderFile(kind: "originals" | undefined, slow: SlowFolderFile) {
+  const hub = createFakeHub();
+  const ada = await phone(hub, "Ada");
+  const ben = await phone(hub, "Ben");
+  const album = await newAlbum(ada, kind);
+  await joinAsMember(ada.store, album.id, ben.store, album.shareKey);
+  await ben.store.close();
+  forgetKinds(ben);
+  const deps = restarted(ben.deps);
+  const { open } = deps.drives;
+  deps.drives.open = async (...args: Parameters<typeof open>) => {
+    const [failed, drive] = await open.apply(deps.drives, args);
+    if (failed) return [failed, null];
+    const late: typeof drive = Object.create(drive);
+    late.readSmall = async (path: string, ...rest: ReadSmallRest) => {
+      if (path !== "/folder.json") return drive.readSmall(path, ...rest);
+      const waitMs = Math.min(slow.afterMs, rest[1]?.timeoutMs ?? slow.afterMs);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      return waitMs < slow.afterMs ? undefined : drive.readSmall(path, ...rest);
+    };
+    return [null, late];
+  };
+  return start(deps);
+}
+
+it("waits once at most to add to an album of smaller copies whose file cannot be read", async () => {
+  const ben = await updatedWithSlowFolderFile(undefined, { afterMs: 20_000 });
+  const startedAt = Date.now();
+  for (let n = 0; n < 3; n += 1) expect(await addCopy(ben, { folder: "picked" })).toBeUndefined();
+  expect(Date.now() - startedAt).toBeLessThan(3_000);
+}, 20_000);
+
+it("takes no smaller copy into an Originals album while its kind is still being read", async () => {
+  const ben = await updatedWithSlowFolderFile("originals", { afterMs: 1_000 });
+  expect(await addCopy(ben, { folder: "picked" })).toBe(PhotoError.UNSUPPORTED_FORMAT);
+}, 20_000);
+
 it("keeps an album of smaller copies one when its Admin's drive says something else later", async () => {
   const hub = createFakeHub();
   const ada = await phone(hub, "Ada");

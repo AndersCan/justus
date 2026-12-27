@@ -1173,6 +1173,8 @@ type FolderRuntime = {
   viewers: ViewersFile["viewers"];
   /** The lists that say who gets this album's drives, unset until looked for once; `servingReads` counts those reads, and the newest one is kept. */
   servingLists?: ServingLists;
+  /** The one look at the album's kind that an add waits for, see `readKindToAdd`. */
+  kindLook?: Promise<boolean>;
   servingReads?: number;
   /** Watches the Admin's drive for new lists, also while another album is shown. */
   servingWatch?: { drive: Drive; readAgainLater(): void; stop(): void };
@@ -3087,6 +3089,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (read === "unread" || read === before || rt.record.kind !== before) return false;
     patchRecord(rt, { kind: read });
     return before !== undefined || read !== "copies";
+  }
+
+  /**
+   * What an add waits for. An album without a saved kind is looked at once per start, 2 seconds at most: it holds
+   * smaller copies, unless a version from before the kinds dropped the kind. After that it takes copies.
+   */
+  async function readKindToAdd(rt: FolderRuntime): Promise<void> {
+    if (isKindUnknown(rt.record)) {
+      await readKind(rt);
+      return;
+    }
+    rt.kindLook ??= readKind(rt);
+    await rt.kindLook;
   }
 
   /** Albums whose kind is being read, by local id. */
@@ -6690,7 +6705,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       deleteVideoFiles(request, { fs, checkImport });
       return moveOwedRefusal(rt.record.id);
     }
-    await readKind(rt);
+    await readKindToAdd(rt);
     // Somebody who may not add is told that first, below.
     const refusedKind = lacksAddRight(rt) ? undefined : refuseUnknownKind(rt.record);
     if (refusedKind) {
@@ -6799,7 +6814,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const from = runtimeFor(fromFolderId);
     if (!from || from.locked || from === to)
       return err(PhotoError.NOT_FOUND, `No photo ${id} to copy`);
-    await Promise.all([readKind(from), readKind(to)]);
+    await Promise.all([readKindToAdd(from), readKindToAdd(to)]);
     const target = videoTargetOf(to);
     const running = { from, drive: from.selfDrive, target, toFolderId, cancelSwitch, keepsTurn };
     const copy = await copyOwnPhoto({
@@ -7231,7 +7246,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const refused = findAddRefusal(rt ?? null);
       if (refused || !rt) return refused ?? lockedRefusal();
       if (isBeingMoved(rt.record)) return moveOwedRefusal(folderId);
-      await readKind(rt);
+      await readKindToAdd(rt);
       const refusedKind = refuseUnknownKind(rt.record);
       if (refusedKind) return refusedKind;
       if (rt.record.kind !== "originals")
@@ -7276,7 +7291,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       );
     if (rt.record.handover?.written)
       return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
-    await readKind(rt);
+    await readKindToAdd(rt);
     const refusedCopy = (await findLockRefusal()) ?? refuseSmallerCopy(rt, filePath);
     if (refusedCopy) return refusedCopy;
     const [displayErr, display] = readImport(filePath);
@@ -8885,7 +8900,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       // The Admin's own drive answers at once, and the moves below need it: an album of originals keeps its drives.
       if (isCreator) await refreshKind(rt);
-      else void refreshAlbumName(rt).catch(nameErr(rt));
+      else {
+        // Its 2 seconds start now, so that an add later on does not wait at all.
+        void readKindToAdd(rt).catch(nameErr(rt));
+        void refreshAlbumName(rt).catch(nameErr(rt));
+      }
       if (isCreator) {
         // The swarm key changes every boot; keep this folder drive's copy current.
         try {
@@ -12581,7 +12600,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimeFor(options.folderId);
       if (!rt) return new CoreError(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
-      await readKind(rt);
+      await readKindToAdd(rt);
       const [refusedKind] = (lacksAddRight(rt) ? undefined : refuseUnknownKind(rt.record)) ?? [];
       if (refusedKind) return refusedKind;
       const refusal = await findEarlyRefusal(claim, {
