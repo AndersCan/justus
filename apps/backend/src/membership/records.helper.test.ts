@@ -17,6 +17,10 @@ const LONGEST = { ...SIGNED, text: "\u0001".repeat(MAX_SIGNED_BYTES) };
 const HELPED = { album: KEY, code: CODE };
 const ASKER = { code: CODE, identity: KEY };
 
+const MOST = Number.MAX_SAFE_INTEGER;
+/** One whose yes the helper can hand on. */
+const HELD = { ...ASKER, kept: SIGNATURE, listsVersion: MOST, keyringVersion: MOST };
+
 /** Each message as large as it may be. */
 const LARGEST: FriendMessage[] = [
   { kind: "help", card: LONGEST, albums: Array.from({ length: MAX_HELPED_ALBUMS }, () => HELPED) },
@@ -25,7 +29,7 @@ const LARGEST: FriendMessage[] = [
   { kind: "ask", ...LONGEST },
   {
     kind: "askers",
-    askers: Array.from({ length: MAX_ASKERS }, () => ({ ...ASKER, kept: SIGNATURE })),
+    askers: Array.from({ length: MAX_ASKERS }, () => HELD),
   },
   { kind: "letter", ...LONGEST },
 ];
@@ -86,7 +90,7 @@ describe("parseFriendMessage cardWanted", () => {
 
 describe("parseFriendMessage askers", () => {
   it("reads askers with and without a kept letter", () => {
-    const message = { kind: "askers", askers: [ASKER, { ...ASKER, kept: SIGNATURE }] };
+    const message = { kind: "askers", askers: [ASKER, { ...ASKER, kept: SIGNATURE }, HELD] };
     expect(parseFriendMessage(message)).toEqual(message);
   });
 
@@ -94,6 +98,8 @@ describe("parseFriendMessage askers", () => {
     undefined,
     [{ code: CODE }],
     [{ ...ASKER, kept: KEY }],
+    [{ ...HELD, listsVersion: "9" }],
+    [{ ...HELD, keyringVersion: -1 }],
     Array.from({ length: MAX_ASKERS + 1 }, () => ASKER),
   ])("refuses the whole message for one bad entry or too many (%#)", (askers) => {
     expect(parseFriendMessage({ kind: "askers", askers })).toBeUndefined();

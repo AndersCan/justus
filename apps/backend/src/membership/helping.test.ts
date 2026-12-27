@@ -35,6 +35,7 @@ const verify = () => true;
 /** This device is in every album, unless a test says otherwise. */
 const isIn = () => true;
 const hasAlbumOf = () => true;
+const outCounterOf = () => undefined;
 
 function signed(text: object): Signed {
   return { text: JSON.stringify(text), publicKey: key(1), signature: "f".repeat(128) };
@@ -285,24 +286,28 @@ describe("takeAsk", () => {
 describe("keepCurrent", () => {
   it("gives back the same when nothing ends", () => {
     const state = take(helpingAnn(), askOf());
-    expect(keepCurrent(state, { now: ASK_KEPT_MS - 1, isIn, hasAlbumOf })).toBe(state);
+    expect(keepCurrent(state, { now: ASK_KEPT_MS - 1, isIn, outCounterOf, hasAlbumOf })).toBe(
+      state,
+    );
   });
 
   it("drops an ask that waited too long, by when it came", () => {
     const state = take(helpingAnn(), askOf({ askedAt: Number.MAX_SAFE_INTEGER }), { now: 10 });
-    const after = keepCurrent(state, { now: 10 + ASK_KEPT_MS, isIn, hasAlbumOf });
+    const after = keepCurrent(state, { now: 10 + ASK_KEPT_MS, isIn, outCounterOf, hasAlbumOf });
     expect(after).toEqual(helpingAnn());
   });
 
   it("drops the asks for an album this device is out of, and keeps every album the Admin named", () => {
     const state = take(helpingAnn(), askOf());
     const isInHome = ({ album }: AlbumOfAdmin) => album === HOME.album;
-    expect(keepCurrent(state, { now: 0, isIn: isInHome, hasAlbumOf })).toEqual(helpingAnn());
+    expect(keepCurrent(state, { now: 0, isIn: isInHome, outCounterOf, hasAlbumOf })).toEqual(
+      helpingAnn(),
+    );
   });
 
   it("drops an Admin this device shares no album with", () => {
     const state = take(helpingAnn(), askOf());
-    const isNowhere = { now: 0, isIn: () => false, hasAlbumOf: () => false };
+    const isNowhere = { now: 0, isIn: () => false, outCounterOf, hasAlbumOf: () => false };
     expect(keepCurrent(state, isNowhere)).toEqual(NOT_HELPING);
   });
 });
