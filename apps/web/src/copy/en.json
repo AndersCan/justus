@@ -5075,11 +5075,18 @@
     "screen": "sharing"
   },
   "sharing.join_an_album": {
-    "text": "Join an album",
-    "status": "approved",
+    "text": "Join a friend's album",
+    "status": "draft",
     "where": "Sharing › text",
     "who": "Everyone who opens the Sharing tab",
     "screen": ""
+  },
+  "sharing.invite_to_your_album": {
+    "text": "Invite people to your album",
+    "status": "draft",
+    "where": "Sharing › heading above your albums",
+    "who": "Anyone who is Admin of an album",
+    "screen": "sharing"
   },
   "sharing.waiting_for_you": {
     "text": "Waiting for you",
