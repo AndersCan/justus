@@ -83,6 +83,8 @@ interface ListedAsOptions {
 
 /** The file is here, so checking it takes no longer than this. */
 const CHECK_MS = 30_000;
+/** A phone's note that it has a new photo can arrive after the photo. The page is not told in between that nobody has it. */
+const NOTE_ARRIVES_MS = 2_000;
 
 export function refOf(photo: OriginalRef): ClearedRef {
   return { folderId: photo.folderId, driveKey: photo.drive.key, id: photo.id };
@@ -103,16 +105,26 @@ export function createOriginals(port: OriginalsPort): Originals {
   /** Tells the page where the original stands until the returned function is called. */
   function followFetch(photo: OriginalRef): () => void {
     const key = keyOf(photo);
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    function currentState(): OriginalState {
+      return port.connectedHolder(refOf(photo)) === "no" ? "nobodyHasIt" : "fetching";
+    }
     function tell(): void {
-      const state = port.connectedHolder(refOf(photo)) === "no" ? "nobodyHasIt" : "fetching";
+      const state = currentState();
       if (waiting.get(key) === state) return;
       waiting.set(key, state);
       port.tell(photo.folderId, { id: photo.id, state });
     }
+    function follow(): void {
+      clearTimeout(settling);
+      if (currentState() === "fetching") return tell();
+      settling = setTimeout(tell, NOTE_ARRIVES_MS);
+    }
     tell();
-    const stop = port.onHoldersChanged(tell);
+    const stop = port.onHoldersChanged(follow);
     return () => {
       stop();
+      clearTimeout(settling);
       waiting.delete(key);
     };
   }
