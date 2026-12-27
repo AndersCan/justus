@@ -12,6 +12,10 @@ _Avoid_: media, file, asset
 A photo that plays: its record has a `video` field with codec, quality, length and size. The adder's device shrinks it, with the default profile or with High, and only the shrunk copy is stored and shared; the original stays where it was. It enters through the picker, on Android another app's share menu, or a drop or paste in the browser, not yet through the camera. Its bytes reach another phone only after someone there presses play, or when an album from before album keys moves to new drives. See `docs/adr/0005-video-format-and-playback.md`.
 _Avoid_: clip, movie, media
 
+**Share out**:
+A file of a photo or video this phone added, handed to other apps through the share sheet. Other people's photos can't go out. The file has no location in it, and it is cleared at the next share or app start.
+_Avoid_: export, send file
+
 **Poster**:
 The still image that stands for a video in the gallery and before it plays. It is made from the shrunk video and stored where a photo's thumbnail is, so it reaches every phone by itself.
 _Avoid_: preview, cover, thumbnail (for a video)

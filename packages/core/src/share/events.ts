@@ -1,6 +1,11 @@
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
 import type { SharedBatch } from "./inbox";
 
+/** Folder under the worklet cacheDir with one folder of files per share. */
+export const SHARED_OUT_DIR = "shared-out";
+
+export type SendFilesArgs = { batch: string; names: string[] };
+
 /**
  * `justus.share` — host-only system share sheet. The worklet registers a stub
  * (no handlers) so the router delegates the invoke to the native host. The host
@@ -21,6 +26,13 @@ export const shareSpecs = {
     args: {} as { name: string },
     result: {} as { shown: true },
   },
+  sendFiles: {
+    pluginId: "justus.share",
+    name: "share.send_files",
+    // The share's folder and the names `photos.copyOut` answered with. The host knows where the folder is.
+    args: {} as SendFilesArgs,
+    result: {} as { shown: true },
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const justusShareEvents = {
@@ -30,6 +42,11 @@ export const justusShareEvents = {
     },
     sendLogs(name: string): InvokeEnvelope<"share.send_logs", { name: string }, { shown: true }> {
       return invokeEvent(shareSpecs.sendLogs, { name });
+    },
+    sendFiles(
+      files: SendFilesArgs,
+    ): InvokeEnvelope<"share.send_files", SendFilesArgs, { shown: true }> {
+      return invokeEvent(shareSpecs.sendFiles, files);
     },
   },
 };

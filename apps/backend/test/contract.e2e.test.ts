@@ -395,6 +395,7 @@ describe("backend -> web contract, from real backend output", () => {
       fromFolderId: own?.folder.id,
       toFolderId: other?.folder.id,
     });
+    await w("photos.copyOut", { id: video.id, folderId: own?.folder.id, batch: "one" });
     await w("photos.cancelAddVideo", { jobId: "clip" });
 
     // Every result the web reads was exercised, except the legacy direct enroll.

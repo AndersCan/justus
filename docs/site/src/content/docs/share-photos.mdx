@@ -65,6 +65,25 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 <Machine src="apps/web/src/machines/copy-photos/copy-photos-machine.ts" />
 
+## Share your photos to other apps
+
+On a phone, "Share your photos" in an album's menu lets you pick several of the photos and videos you added there, and an open photo has Share in its own menu. The phone's share sheet opens once with all of them. Other people's photos cannot be picked. What leaves is the copy Justus shares, without the place it was taken; a photo without a small copy could still have that in it, so it is left out.
+
+| What the person sees             | What they do               | State                        |
+| -------------------------------- | -------------------------- | ---------------------------- |
+| Marks on their photos, and a bar | Taps photos, then Share    | `sharePhotos.pickingPhotos`  |
+| How many are ready               | Waits, or taps Cancel      | `sharePhotos.preparingFiles` |
+| The phone's share sheet          | Picks an app, or closes it | `sharePhotos.notSharing`     |
+
+- [Maya's share writes her photos as files one at a time, in the order she picked them](?machine=sharePhotos&run=Maya's%20share%20writes%20her%20photos%20as%20files%20one%20at%20a%20time%2C%20in%20the%20order%20she%20picked%20them)
+- [Maya's three photos go to one share sheet, opened once with all three names](?machine=sharePhotos&run=Maya's%20three%20photos%20go%20to%20one%20share%20sheet%2C%20opened%20once%20with%20all%20three%20names)
+- [Maya's photos all fail to be written, so no share sheet opens and she is told why](?machine=sharePhotos&run=Maya's%20photos%20all%20fail%20to%20be%20written%2C%20so%20no%20share%20sheet%20opens%20and%20she%20is%20told%20why)
+- [The share sheet refuses to open, and Maya is told the reason and that nothing was shared](?machine=sharePhotos&run=The%20share%20sheet%20refuses%20to%20open%2C%20and%20Maya%20is%20told%20the%20reason%20and%20that%20nothing%20was%20shared)
+- [Maya cancels while her first file is being written: it stops at once, and nothing more is said or opened](?machine=sharePhotos&run=Maya%20cancels%20while%20her%20first%20file%20is%20being%20written%3A%20it%20stops%20at%20once%2C%20and%20nothing%20more%20is%20said%20or%20opened)
+- [Maya starts a new share right after cancelling an old one, and the old file does not leak into it](?machine=sharePhotos&run=Maya%20starts%20a%20new%20share%20right%20after%20cancelling%20an%20old%20one%2C%20and%20the%20old%20file%20does%20not%20leak%20into%20it)
+
+<Machine src="apps/web/src/machines/share-photos/share-photos-machine.ts" />
+
 ## Share a video
 
 On Android, videos can also come from another app's share menu, alone or with photos: the same sheet asks for the album. A share holds at most 50 files, and the sheet says when there were more. On an iPhone, Justus is not in the share menu.

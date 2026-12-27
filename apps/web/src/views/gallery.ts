@@ -25,6 +25,7 @@ import {
   type GalleryActor,
 } from "../machines/gallery-machine";
 import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
+import { sharePhotosBar, tapTile, tileMark } from "./share-photos-view";
 import { photoTile as pictureTile } from "#design/components/photo-tile.ts";
 import { syncActor } from "../machines/sync-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -444,11 +445,11 @@ export function photoTile(
       tabindex="0"
       aria-label=${tileName(photo, { adder })}
       ${scope === "album" ? lookedAt(photo) : nothing}
-      @click=${() => openLightbox(photo, within)}
+      @click=${() => tapTile(photo, { open: () => openLightbox(photo, within) })}
       @keydown=${(e: KeyboardEvent) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          openLightbox(photo, within);
+          tapTile(photo, { open: () => openLightbox(photo, within) });
         }
       }}
     >
@@ -461,6 +462,7 @@ export function photoTile(
             >`
           : nothing,
       )}
+      ${scope === "album" ? tileMark(photo) : nothing}
     </figure>
   `;
 }
@@ -1323,7 +1325,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
       }
       ${loadErrorBanner(page)}
       ${photos === null ? null : html`<div data-motion-key="section:photos">${photos}</div>`}
-      ${scope.kind === "album" && !page.isKidMode ? albumFromAlbumSheetView() : null}
+      ${scope.kind === "album" && !page.isKidMode ? html`${albumFromAlbumSheetView()} ${sharePhotosBar()}` : null}
     </div>
   `;
 }
