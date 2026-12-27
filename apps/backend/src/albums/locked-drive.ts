@@ -25,6 +25,8 @@ export function lockedDrive(options: { key: string; discoveryKey: string }): Dri
     put: rejected,
     del: rejected,
     clear: rejected,
+    clearWhenIdle: () => Promise.resolve("cleared"),
+    sentWithin: () => Promise.resolve(false),
     keepOnly: async () => [refuse(), null] as OpenResult<{ olderVersionsCleared: boolean }>,
     clearDeleted: async () => [refuse(), null] as OpenResult<{ paths: ReadonlySet<string> }>,
     list: () => noEntries(),

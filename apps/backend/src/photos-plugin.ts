@@ -1,6 +1,6 @@
 import { answerList, createListPages } from "./photos/list-page";
 import { CoreError, definePlugin, ok } from "@ekrooh/bare/core";
-import { checkPhotoResult, photoSpecs } from "@justus/core";
+import { checkPhotoResult, photoSpecs, type ShownFormat } from "@justus/core";
 import { PhotoError, type PhotoStore } from "./photo-store";
 
 /** A pick of one photo stages the original, its shared copy and its thumbnail. */
@@ -13,6 +13,8 @@ function refusedUnshared(): [CoreError, null] {
     null,
   ];
 }
+
+const SHOWN_FORMATS: readonly ShownFormat[] = ["jpeg", "heic", "png", "webp"];
 
 function errResult(error: unknown): [CoreError, null] {
   const message = error instanceof Error ? error.message : String(error);
@@ -70,6 +72,12 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
           takenAt: str(args.takenAt),
         });
       },
+      addOriginal: async (args) => {
+        if (args.path && args.folderId) return deps.store.addOriginal(args);
+        if (args.path) deps.store.discardStaged(args.path);
+        if (args.thumb) deps.store.discardStaged(args.thumb);
+        return [new CoreError(PhotoError.FOLDER_NOT_FOUND, "An original needs its album"), null];
+      },
       addVideo: async (args) => {
         const { path, poster, quality, folderId, jobId, ...source } = args;
         return deps.store.addVideo({ path, poster, quality, folderId, jobId, source });
@@ -103,7 +111,10 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
           linkAlbum: args.linkAlbum,
           keepAll: args.keepAll,
         }),
-      createFolder: async (args) => deps.store.createFolder(args.name),
+      createFolder: async (args) =>
+        args.kind === undefined
+          ? deps.store.createFolder(args.name)
+          : deps.store.createFolder(args.name, { kind: args.kind }),
       setActive: async (args) => deps.store.setActive(args.folderId),
       setName: async (args) => deps.store.setName(args.name),
       pictures: () => deps.store.pictures().then(ok, errResult),
@@ -145,6 +156,13 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       restoreAlbum: async (args) => deps.store.restoreAlbum(args.folderId),
       setKeepAll: async (args) => deps.store.setKeepAll(args),
       setNetwork: async (args) => deps.store.setNetwork(args),
+      setShownFormats: async (args) => {
+        const sent: readonly unknown[] = Array.isArray(args.formats) ? args.formats : [];
+        return deps.store.setShownFormats(SHOWN_FORMATS.filter((format) => sent.includes(format)));
+      },
+      storage: async () => deps.store.storage(),
+      clearSpace: async (args) => deps.store.clearSpace(args),
+      emptyCache: async () => deps.store.emptyCache(),
       deleteAlbum: async (args) => deps.store.deleteAlbum(args.folderId),
       leaveAlbum: async (args) => deps.store.leaveAlbum(args.folderId),
       dismissAlbumNotice: async (args) => deps.store.dismissAlbumNotice(args.folderId),

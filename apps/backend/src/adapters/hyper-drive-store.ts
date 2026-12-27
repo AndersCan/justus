@@ -774,6 +774,8 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
         return [e instanceof Error ? e : new Error(String(e)), null];
       }
     },
+    clearWhenIdle: () => Promise.reject(new Error("not built yet")),
+    sentWithin: () => Promise.reject(new Error("not built yet")),
     async clearEveryVersion(ids, { timeoutMs }): Promise<OpenResult<{ cleared: number }>> {
       try {
         const version: number = raw.version;
@@ -1224,6 +1226,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     // One drive has one name here, however a list from another phone writes its key.
     open: (key, options) => open(key.toLowerCase(), options),
     openAt: (key, version, options) => openAt(key.toLowerCase(), { ...options, version }),
+    giveSpaceBack: () => Promise.reject(new Error("not built yet")),
     release,
     async purge(key, options = {}) {
       const pending = byKey.get(key);

@@ -20,6 +20,9 @@ export type PickedMedia = {
   thumb?: string;
   original?: string;
   takenAt?: string;
+  /** Set when `originals` was asked for: `path` is the picked file unchanged, and there is no `original`.
+   * `thumb` is then missing for a photo the phone cannot open. */
+  untouched?: true;
 };
 
 export type PickMediaArgs = {
@@ -27,6 +30,8 @@ export type PickMediaArgs = {
   limit: number;
   /** Show no videos in the picker. */
   photosOnly?: boolean;
+  /** Hand photos over as they were picked, for an album that holds originals. Videos are as always. */
+  originals?: true;
 };
 
 export type TakeSharedVideosArgs = {
@@ -45,6 +50,10 @@ export type PickMediaResult = {
   skipped?: number;
   /** Photos and videos picked past the limit, on a phone whose picker does not stop at it. */
   leftOut?: number;
+  /** With `originals`: photos over 100,000,000 bytes, which were not taken. */
+  tooLarge?: number;
+  /** With `originals`: photos not taken because the phone would have had under 64 MB left. */
+  noSpace?: number;
 };
 
 /** Pickers wait on the user; give them as long as ekrooh's `vendor.media`. */

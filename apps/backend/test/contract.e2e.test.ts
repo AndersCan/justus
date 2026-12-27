@@ -397,9 +397,16 @@ describe("backend -> web contract, from real backend output", () => {
     });
     await w("photos.cancelAddVideo", { jobId: "clip" });
 
-    // Every result the web reads was exercised, except the legacy direct enroll.
+    // Every result the web reads was exercised, except the legacy direct enroll and what Originals albums still refuse.
     const untested = Object.keys(photoResultSchemas).filter((n) => !captured[n]);
-    expect(untested).toEqual(["photos.enroll"]);
+    expect(untested).toEqual([
+      "photos.addOriginal",
+      "photos.enroll",
+      "photos.setShownFormats",
+      "photos.storage",
+      "photos.clearSpace",
+      "photos.emptyCache",
+    ]);
 
     const pushes = [...admin.changes, ...joiner.changes];
     expect(pushes.length).toBeGreaterThan(0);

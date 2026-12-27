@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import fixture from "../../fixtures/backend-payloads.json";
 import {
+  checkClearProgress,
   checkDownloadSpeed,
   checkPhotoChanged,
   checkPhotoResult,
@@ -10,7 +11,11 @@ import { photoSpecs } from "./events";
 
 describe("photo contract", () => {
   it("has a result schema for every invoke spec (and none for the pushes)", () => {
-    const pushes: string[] = [photoSpecs.changed.name, photoSpecs.speed.name];
+    const pushes: string[] = [
+      photoSpecs.changed.name,
+      photoSpecs.speed.name,
+      photoSpecs.clearing.name,
+    ];
     const invokes = Object.values(photoSpecs)
       .map((spec) => spec.name)
       .filter((name) => !pushes.includes(name));
@@ -23,6 +28,22 @@ describe("photo contract", () => {
     expect(checkDownloadSpeed({ ...speed, isDone: "no" })).toEqual(
       "photos.speed contract violation: args.isDone: expected boolean, got string",
     );
+  });
+
+  it("accepts how far a clear is and names a bad field", () => {
+    const progress = { folderId: "f", done: 200, total: 450 };
+    expect(checkClearProgress(progress)).toBeNull();
+    expect(checkClearProgress({ ...progress, total: "all" })).toEqual(
+      "photos.clearing contract violation: args.total: expected number, got string",
+    );
+  });
+
+  it("names a photo state and a kept reason it does not know", () => {
+    const [added] = fixture.results["photos.addOriginal"];
+    const photo = { ...added.photo, originalState: "lost" };
+    expect(checkPhotoResult("photos.addOriginal", { photo })).toContain("photo.originalState");
+    const result = { cleared: 0, freedBytes: 0, kept: [{ why: "tired", count: 1 }] };
+    expect(checkPhotoResult("photos.clearSpace", result)).toContain("kept[0].why");
   });
 
   it("accepts the real backend fixture", () => {

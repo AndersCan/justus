@@ -445,6 +445,8 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       );
       return [null, { paths: new Set(live.keys()) }];
     },
+    clearWhenIdle: () => Promise.reject(new Error("not built yet")),
+    sentWithin: () => Promise.reject(new Error("not built yet")),
     async clearEveryVersion(ids): Promise<OpenResult<{ cleared: number }>> {
       assertOpen();
       if (replica.writable) return [new Error("this device writes the drive"), null];
@@ -578,6 +580,8 @@ function makeCopy(options: {
     clear: async () => readOnly(),
     keepOnly: async () => readOnly(),
     clearDeleted: async () => [new Error("read-only copy"), null],
+    clearWhenIdle: () => Promise.reject(new Error("not built yet")),
+    sentWithin: () => Promise.reject(new Error("not built yet")),
     clearEveryVersion: async () => [new Error("read-only copy"), null],
     async *list(dir) {
       const prefix = dir.endsWith("/") ? dir : `${dir}/`;
@@ -863,6 +867,7 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       entry.refs--;
       if (entry.refs <= 0) closeEntry({ entry, key: drive.key });
     },
+    giveSpaceBack: () => Promise.reject(new Error("not built yet")),
     async purge(key) {
       assertOpen();
       const entry = entries.get(key);

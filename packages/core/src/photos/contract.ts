@@ -23,6 +23,14 @@ import type {
   SyncMember,
   SyncStatus,
 } from "./types";
+import type {
+  AddedOriginal,
+  ClearProgress,
+  ClearResult,
+  OriginalState,
+  StorageReport,
+} from "./originals";
+import { type OriginalFacts, parseOriginalFacts } from "./inspect-photo";
 import { type VideoRecord, parseVideoRecord } from "../video/video-record";
 
 export interface Schema<T> {
@@ -167,6 +175,22 @@ const videoRecordSchema: Schema<VideoRecord> = {
   },
 };
 
+/** Checked by the reader the app uses on other phones' records, as a video record is. */
+const originalFactsSchema: Schema<OriginalFacts> = {
+  check(v, path) {
+    return parseOriginalFacts(v) === undefined ? `${path}: expected an original record` : null;
+  },
+};
+
+const originalStateSchema: Schema<OriginalState> = s.oneOf(
+  "fetching",
+  "waitingForFormat",
+  "nobodyCanOpen",
+  "cleared",
+  "nobodyHasIt",
+  "cannotOpen",
+);
+
 export const photoSchema = s.object({
   id: s.string,
   url: s.string,
@@ -182,6 +206,9 @@ export const photoSchema = s.object({
   mine: s.optional(s.boolean),
   holders: s.optional(photoHoldersSchema),
   video: s.optional(videoRecordSchema),
+  original: s.optional(originalFactsSchema),
+  originalState: s.optional(originalStateSchema),
+  mark: s.optional(s.oneOf("elsewhere", "notSeenLately", "onlyHere")),
 });
 
 export const syncMemberSchema = s.object({
@@ -210,6 +237,7 @@ const inviteLinkSchema = s.object({
 export const folderSummarySchema = s.object({
   id: s.string,
   name: s.string,
+  kind: s.optional(s.oneOf("originals", "newer", "unread")),
   role: s.oneOf("creator", "member", "reader"),
   pending: s.optional(s.boolean),
   shareKey: s.string,
@@ -330,6 +358,46 @@ export const downloadSpeedSchema = s.object({
   isDone: s.boolean,
 });
 
+export const clearProgressSchema = s.object({
+  folderId: s.string,
+  done: s.number,
+  total: s.number,
+});
+
+const markTotalSchema = s.object({ count: s.number, bytes: s.number });
+
+export const storageReportSchema = s.object({
+  totalBytes: s.number,
+  freeBytes: s.number,
+  cacheBytes: s.number,
+  albums: s.array(
+    s.object({
+      folderId: s.string,
+      name: s.string,
+      kind: s.oneOf("copies", "originals", "newer", "unread"),
+      isArchived: s.boolean,
+      bytes: s.number,
+      marks: s.optional(
+        s.object({
+          elsewhere: markTotalSchema,
+          notSeenLately: markTotalSchema,
+          onlyHere: markTotalSchema,
+        }),
+      ),
+    }),
+  ),
+  clearing: s.optional(clearProgressSchema),
+  isSpaceOwed: s.optional(s.true),
+});
+
+export const clearResultSchema = s.object({
+  cleared: s.number,
+  freedBytes: s.number,
+  kept: s.array(s.object({ why: s.oneOf("nobodyConfirmed", "inUse"), count: s.number })),
+});
+
+export const addedOriginalSchema = s.object({ photo: photoSchema, wasHere: s.optional(s.true) });
+
 export const photoChangedSchema = s.object({
   cause: s.oneOf(
     "add",
@@ -347,6 +415,7 @@ export const photoChangedSchema = s.object({
     "dropped",
     "blocks",
     "pictures",
+    "original",
   ),
   folderId: s.optional(s.string),
   memberKey: s.optional(s.string),
@@ -378,6 +447,7 @@ export const photoChangedSchema = s.object({
     }),
   ),
   dropped: s.optional(s.object({ people: s.array(photoMemberSchema) })),
+  original: s.optional(s.object({ id: s.string, state: s.optional(originalStateSchema) })),
 });
 
 /** Result schema of every `photos.*` invoke the web reads, by event name. */
@@ -395,6 +465,7 @@ export const photoResultSchemas = {
     listId: s.optional(s.string),
   }),
   "photos.add": photoSchema,
+  "photos.addOriginal": addedOriginalSchema,
   "photos.addVideo": photoSchema,
   "photos.cancelAddVideo": s.object({ cancelled: s.boolean }),
   "photos.remove": s.object({ id: s.string }),
@@ -438,6 +509,10 @@ export const photoResultSchemas = {
   "photos.restoreAlbum": s.object({ ok: s.boolean }),
   "photos.setKeepAll": s.object({ ok: s.boolean }),
   "photos.setNetwork": s.object({ ok: s.boolean }),
+  "photos.setShownFormats": s.object({ ok: s.boolean }),
+  "photos.storage": storageReportSchema,
+  "photos.clearSpace": clearResultSchema,
+  "photos.emptyCache": s.object({ freedBytes: s.number }),
   "photos.deleteAlbum": s.object({ ok: s.boolean }),
   "photos.leaveAlbum": s.object({ ok: s.boolean }),
   "photos.dismissAlbumNotice": s.object({ ok: s.boolean }),
@@ -468,6 +543,12 @@ export function checkDownloadSpeed(value: unknown): string | null {
   return violation ? `photos.speed contract violation: ${violation}` : null;
 }
 
+/** Validates a `photos.clearing` push payload. */
+export function checkClearProgress(value: unknown): string | null {
+  const violation = clearProgressSchema.check(value, "args");
+  return violation ? `photos.clearing contract violation: ${violation}` : null;
+}
+
 /** Validates a `photos.changed` push payload. */
 export function checkPhotoChanged(value: unknown): string | null {
   const e = photoChangedSchema.check(value, "args");
@@ -492,4 +573,8 @@ export type _ContractChecks = [
   Assert<Equal<T<typeof declinedAskSchema>, DeclinedAsk>>,
   Assert<Equal<T<typeof photoChangedSchema>, PhotoChanged>>,
   Assert<Equal<T<typeof downloadSpeedSchema>, DownloadSpeed>>,
+  Assert<Equal<T<typeof clearProgressSchema>, ClearProgress>>,
+  Assert<Equal<T<typeof storageReportSchema>, StorageReport>>,
+  Assert<Equal<T<typeof clearResultSchema>, ClearResult>>,
+  Assert<Equal<T<typeof addedOriginalSchema>, AddedOriginal>>,
 ];

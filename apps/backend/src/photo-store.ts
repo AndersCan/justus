@@ -217,6 +217,14 @@ import {
   readRegistry,
   type JoinPorts,
 } from "./membership/join";
+import type {
+  AddedOriginal,
+  AddOriginalArgs,
+  ClearRequest,
+  ClearResult,
+  ShownFormat,
+  StorageReport,
+} from "@justus/core";
 import type { Drive, DriveStore, IdentityProof, OpenResult } from "./ports/drive-store";
 import type { DriveEntry } from "./ports/drive-store";
 import { isTimeout } from "./ports/drive-timeout";
@@ -817,6 +825,16 @@ export interface PhotoStore {
   discardStaged(filePath: string): void;
   /** Adds a photo from in-band bytes (browser multi-file picker). */
   addBytes(name: string, bytes: Uint8Array, folderId?: string): Promise<EitherResult<Photo>>;
+  /** Adds a picked photo to an Originals album, byte for byte, and deletes the staged files. */
+  addOriginal(args: AddOriginalArgs): Promise<EitherResult<AddedOriginal>>;
+  /** The formats this phone's page can draw; any other is asked for as a JPEG. */
+  setShownFormats(formats: ShownFormat[]): Promise<EitherResult<{ ok: boolean }>>;
+  /** What Justus keeps on this phone, album by album. */
+  storage(): Promise<EitherResult<StorageReport>>;
+  /** Takes originals off this phone that another phone in the album says it has; keeps the others. */
+  clearSpace(request: ClearRequest): Promise<EitherResult<ClearResult>>;
+  /** Deletes the converted photos on this phone. */
+  emptyCache(): Promise<EitherResult<{ freedBytes: number }>>;
   /** Adds a video the device already shrank. Refuses with a `PhotoError` code and leaves nothing behind; both files are deleted either way. */
   addVideo(request: VideoRequest): Promise<EitherResult<Photo>>;
   /** What `addVideo` would refuse with before it sees the bytes, or undefined. */
@@ -858,7 +876,11 @@ export interface PhotoStore {
     /** What the person chose to download of the album once it is accepted. */
     keepAll?: KeepAllChoice;
   }): Promise<EitherResult<{ ask: AskSummary }>>;
-  createFolder(name: string): Promise<EitherResult<{ folder: FolderSummary }>>;
+  /** `kind` "originals": the album holds every photo as it was picked. Written once, at creation. */
+  createFolder(
+    name: string,
+    options?: { kind?: "originals" },
+  ): Promise<EitherResult<{ folder: FolderSummary }>>;
   setActive(folderId: string): Promise<EitherResult<SyncStatus>>;
   setName(name: string): Promise<EitherResult<{ name: string }>>;
   requests(): Promise<{ requests: JoinRequest[]; declined: DeclinedAsk[] }>;
@@ -11882,7 +11904,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
     },
 
-    async createFolder(name) {
+    addOriginal: async ({ path: staged, thumb }) => {
+      for (const file of [staged, thumb]) if (file) store.discardStaged(file);
+      return notBuiltYet();
+    },
+    setShownFormats: () => Promise.resolve(notBuiltYet()),
+    storage: () => Promise.resolve(notBuiltYet()),
+    clearSpace: () => Promise.resolve(notBuiltYet()),
+    emptyCache: () => Promise.resolve(notBuiltYet()),
+
+    async createFolder(name, { kind } = {}) {
+      if (kind !== undefined) return notBuiltYet();
       await readyPromise;
       if (!name || typeof name !== "string" || !name.trim()) {
         return err(PhotoError.NAME_REQUIRED, "Album name is required");
@@ -12866,6 +12898,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   return tooNew ? updateRequiredStore(store) : store;
 }
 
+/** The answer of the Originals calls until they are wired. */
+function notBuiltYet(): EitherResult<never> {
+  return err(ErrorCode.PLUGIN_ERROR, "not built yet");
+}
+
 const UPDATE_REQUIRED_TEXT = "Update Justus to open your albums.";
 
 /** What a newer Justus left behind cannot be read here: every call says so and
@@ -12882,6 +12919,11 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     add: refuse,
     addBytes: refuse,
     addVideo: refuse,
+    addOriginal: refuse,
+    setShownFormats: refuse,
+    storage: refuse,
+    clearSpace: refuse,
+    emptyCache: refuse,
     findVideoRefusal: async () => new CoreError(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT),
     runVideoJob: () => Promise.resolve(err(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT)),
     cancelAddVideo: () => Promise.resolve(false),

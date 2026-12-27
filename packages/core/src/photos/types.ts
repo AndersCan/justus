@@ -1,4 +1,6 @@
 import type { VideoRecord } from "../video/video-record";
+import type { OriginalFacts } from "./inspect-photo";
+import type { AlbumKind, HolderMark, OriginalChange, OriginalState } from "./originals";
 
 export type Role = "creator" | "member" | "reader";
 
@@ -79,7 +81,7 @@ export type Photo = {
    * Unset when the file carries no capture date. */
   takenAt?: string;
   member: PhotoMember;
-  /** sha256 of the original bytes on the adding device (ingest dedupe).
+  /** sha256 of the original bytes on the adding device (ingest dedupe); of the stored bytes when `original` is set.
    * Optional: entries stored before this field existed don't carry it. */
   sha256?: string;
   /** The folder (album) this photo belongs to. Set by every list, so a
@@ -91,6 +93,12 @@ export type Photo = {
   holders?: PhotoHolders;
   /** Set for a video: its codec, length, size and quality as the adding phone describes them. `url` then serves the mp4. */
   video?: VideoRecord;
+  /** Set for every photo of an Originals album, never for a video: what the stored file is. `url` serves it, or a JPEG made from it. */
+  original?: OriginalFacts;
+  /** Why the original cannot be loaded right now. Unset when it can. */
+  originalState?: OriginalState;
+  /** Set when the original is on this phone: who else has it. */
+  mark?: HolderMark;
 };
 
 export type SyncMember = {
@@ -167,6 +175,8 @@ export type FolderSummary = {
   /** User-given name; creators set it at creation, joiners see the name the
    * creator set once the folder's registry is read. */
   name: string;
+  /** What the album holds. Unset: smaller copies, as every album before Originals albums. */
+  kind?: Exclude<AlbumKind, "copies">;
   /** This device's role in the folder. */
   role: Role;
   /** True while this device's writer enrollment is awaiting the creator's
@@ -381,7 +391,8 @@ export type PhotoChangedCause =
   | "deleted"
   | "dropped"
   | "blocks"
-  | "pictures";
+  | "pictures"
+  | "original";
 
 /** A role this phone can be moved between by the Admin. The Admin's own role never changes. */
 export type ChangedRole = "member" | "reader";
@@ -447,6 +458,8 @@ export type PhotoChanged = {
   deleted?: DeletedPhotos;
   /** For cause "dropped": who dropped the photo. */
   dropped?: DroppedPhoto;
+  /** For cause "original": which one, and where it stands now. */
+  original?: OriginalChange;
 };
 
 /** This phone's profile picture, and those of friends and people in its albums, as loopback URLs. */

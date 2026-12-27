@@ -8,6 +8,8 @@ export const DEVICE_PREF_KEYS = [
   "kid-mode",
   /** An invite link opened while Kid mode was on, kept until it is off. */
   "held-invite",
+  /** `on`: new albums can hold originals, and Settings shows what Justus keeps. Off until switched on. */
+  "originals-albums",
 ] as const;
 
 export type DevicePrefKey = (typeof DEVICE_PREF_KEYS)[number];

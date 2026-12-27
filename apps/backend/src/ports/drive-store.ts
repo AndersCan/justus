@@ -116,6 +116,16 @@ export type Drive = {
   /** Deletes this device's copy of the file's bytes; the entry stays, and a later read fetches the bytes from a peer again. */
   clear(path: string): Promise<void>;
   /**
+   * As `clear`, once no read of `path` is under way on this device; new reads wait until it is done.
+   * "busy": a read went on for `timeoutMs`, and nothing was cleared.
+   */
+  clearWhenIdle(path: string, opts: { timeoutMs: number }): Promise<"cleared" | "busy">;
+  /**
+   * True when a block of `path` was sent to a peer in the last `ms`, so clearing it now could cut that
+   * peer off. Never waits for a peer; false for a file that is not here.
+   */
+  sentWithin(path: string, ms: number): Promise<boolean>;
+  /**
    * Keeps this device's copy of `path` and of the drive's file index, now and as the drive
    * grows, so this device can serve `path` while the owner is away; deletes this device's
    * copy of every other file's bytes, also of files a later version deleted. Entries stay.
@@ -257,5 +267,11 @@ export type DriveStore = {
   purge(key: string, options?: PurgeOptions): Promise<void>;
   /** Drops one reference; the drive really closes at zero. */
   release(drive: Drive): Promise<void>;
+  /**
+   * Gives the disk back what cleared files took: up to five compactions with
+   * `{ blobGarbageCollectionPolicy: 1, blobGarbageCollectionAgeCutoff: 0.25, bottommostLevelCompaction: 2 }`,
+   * each only while 30% of the store's size is free. "owed": not all of it could run; call again at the next start.
+   */
+  giveSpaceBack(): Promise<"given" | "owed">;
   close(): Promise<void>;
 };
