@@ -13,6 +13,7 @@ import {
   webp,
   webpCanvas,
 } from "./inspect/testing-photo";
+import { latinText } from "./inspect/latin-text";
 import { isCleanConverted } from "./is-clean-converted";
 import { parseOriginalFacts } from "./parse-original-facts";
 
@@ -81,15 +82,25 @@ function damaged(base: Uint8Array, random: (limit: number) => number): Uint8Arra
   return random(4) === 0 ? bytes.slice(0, random(bytes.length) + 1) : bytes;
 }
 
+interface ReadLimitOptions {
+  size: number;
+}
+
+/** Only a progressive picture may be read past 4 MB, to count its scans. */
+function readLimit(bytes: Uint8Array, options: ReadLimitOptions): number {
+  const isProgressive = latinText(bytes).includes("\xff\xc2");
+  return MAX_HEADER_BYTES + (isProgressive ? options.size * 2 : 0);
+}
+
 describe("inspectPhoto with damaged files", () => {
-  it("never rejects, stays within 4 MB and writes only facts that parse", async () => {
+  it("never rejects, stays within its limits and writes only facts that parse", async () => {
     const random = createRandom(SEED);
     const seen = new Set<string>();
     for (let round = 0; round < ROUNDS; round += 1) {
       const bytes = damaged(BASES[round % BASES.length] ?? layer, random);
       const file = countedFile(bytes);
       const result = await inspectPhoto(file.read, { size: bytes.length });
-      expect(file.bytesRead()).toBeLessThanOrEqual(MAX_HEADER_BYTES);
+      expect(file.bytesRead()).toBeLessThanOrEqual(readLimit(bytes, { size: bytes.length }));
       if (result.ok) expect(parseOriginalFacts(result.facts)).toEqual(result.facts);
       seen.add(result.ok ? result.facts.format : result.why);
     }
@@ -97,7 +108,7 @@ describe("inspectPhoto with damaged files", () => {
     expect([...seen]).toEqual(expect.arrayContaining(reached));
   });
 
-  it("stays within 4 MB when damaged lengths point far into a large file", async () => {
+  it("stays within its limits when damaged lengths point far into a large file", async () => {
     const random = createRandom(SEED + 1);
     const large = new Uint8Array(TAIL_BYTES).fill(0x55);
     for (let round = 0; round < 300; round += 1) {
@@ -110,7 +121,7 @@ describe("inspectPhoto with damaged files", () => {
         return Promise.resolve(part);
       };
       await inspectPhoto(read, { size: large.length });
-      expect(total).toBeLessThanOrEqual(MAX_HEADER_BYTES);
+      expect(total).toBeLessThanOrEqual(readLimit(bytes, { size: large.length }));
     }
   });
 

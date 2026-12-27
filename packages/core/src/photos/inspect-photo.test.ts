@@ -42,6 +42,40 @@ function accepted(bytes: Uint8Array, options: Expected): InspectedPhoto {
   return { ok: true, facts: { v: 1, bytes: bytes.length, ...facts }, maybeMotion };
 }
 
+interface LongProgressiveOptions {
+  scans: number;
+  scanBytes: number;
+}
+
+/** A progressive photo of many megabytes that is made up while it is read. */
+function longProgressive(options: LongProgressiveOptions) {
+  const start = jpeg({ ...PHOTO, progressive: true, scans: 0 }).slice(0, -2);
+  const scanHead = segment(0xda, u8(1, 1, 0, 0, 63, 0));
+  const size = start.length + options.scans * options.scanBytes + 2;
+  let largestRead = 0;
+  let mostAtOnce = 0;
+  let atOnce = 0;
+  let bytesRead = 0;
+
+  function byteAt(offset: number): number {
+    if (offset < start.length) return start[offset] ?? 0;
+    if (offset >= size - 2) return offset === size - 2 ? 0xff : 0xd9;
+    return scanHead[(offset - start.length) % options.scanBytes] ?? 0x55;
+  }
+
+  async function read(offset: number, length: number): Promise<Uint8Array> {
+    atOnce += 1;
+    mostAtOnce = Math.max(mostAtOnce, atOnce);
+    largestRead = Math.max(largestRead, length);
+    bytesRead += length;
+    await Promise.resolve();
+    atOnce -= 1;
+    return Uint8Array.from({ length }, (_, index) => byteAt(offset + index));
+  }
+
+  return { size, read, usage: () => ({ largestRead, mostAtOnce, bytesRead }) };
+}
+
 describe("inspectPhoto: JPEG", () => {
   it("reads the size of a plain photo", async () => {
     const file = jpeg(PHOTO);
@@ -158,10 +192,34 @@ describe("inspectPhoto: JPEG", () => {
     expect(await inspect(file)).toEqual({ ok: false, why });
   });
 
-  it("stops at 4 MB in a progressive photo whose scans go on", async () => {
-    const start = jpeg({ ...PHOTO, progressive: true }).slice(0, -2);
-    const bytes = new Uint8Array(6 * 1024 * 1024);
-    bytes.set(start);
+  it.each([
+    ["accepts 10 scans", { scans: 10, scanBytes: 2_000_003 }, undefined],
+    ["accepts 100 scans", { scans: 100, scanBytes: 300_007 }, undefined],
+    ["refuses 101 scans", { scans: 200, scanBytes: 300_007 }, "too-many-scans"],
+  ] as const)("%s far past 4 MB, one piece at a time", async (_name, options, why) => {
+    const file = longProgressive(options);
+    const result = await inspectPhoto(file.read, { size: file.size });
+    const facts = { v: 1, format: "jpeg", bytes: file.size, ...PHOTO, hdr: "no" };
+    const expected =
+      why === undefined ? { ok: true, facts, maybeMotion: false } : { ok: false, why };
+    expect(result).toEqual(expected);
+    const { largestRead, mostAtOnce, bytesRead } = file.usage();
+    expect({ largestRead, mostAtOnce }).toEqual({ largestRead: 256 * 1024, mostAtOnce: 1 });
+    const scansRead = Math.min(options.scans, 101);
+    expect(bytesRead).toBeLessThan(scansRead * (options.scanBytes + 1100) + 256 * 1024);
+  });
+
+  it("refuses a large progressive photo that is cut off", async () => {
+    const file = longProgressive({ scans: 10, scanBytes: 2_000_003 });
+    const result = await inspectPhoto(file.read, { size: file.size - 2 });
+    expect(result).toEqual({ ok: false, why: "broken" });
+  });
+
+  it("keeps to 4 MB in a photo that is not progressive", async () => {
+    // Three colours in the frame but one in the scan: more scans have to follow.
+    const start = jpeg(PHOTO).slice(0, -2);
+    start[start.indexOf(0xc0) + 8] = 3;
+    const bytes = joined(start, new Uint8Array(5 * 1024 * 1024));
     const file = countedFile(bytes);
     const result = await inspectPhoto(file.read, { size: bytes.length });
     expect(result).toEqual({ ok: false, why: "header-too-large" });

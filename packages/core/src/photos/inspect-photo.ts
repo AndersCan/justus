@@ -34,8 +34,10 @@ const KIND_BYTES = 512;
 
 /**
  * What a photo file is, from its first bytes and headers, before any decoder sees it. Never
- * rejects, and reads 4 MB at most: a progressive JPEG whose scans go on after that is refused
- * as "header-too-large", since its scans cannot be counted.
+ * rejects. Reads 4 MB at most, except in a progressive JPEG: there it goes on through the file,
+ * a piece at a time, to count the scans, and stops at the first one over the limit.
+ *
+ * With `why: "unreadable"` the read failed and says nothing about the photo: try again later.
  */
 export async function inspectPhoto(
   readRange: ReadBytes,
@@ -47,6 +49,8 @@ export async function inspectPhoto(
   const reader = createHeaderReader(readRange, {
     size,
     maxBytes: MAX_HEADER_BYTES,
+    // The main picture, and the pictures it lists.
+    maxScanBytes: size * 2,
     maxParts: MAX_PARTS,
     windowBytes: WINDOW_BYTES,
   });

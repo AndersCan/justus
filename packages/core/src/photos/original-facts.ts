@@ -7,10 +7,13 @@ export interface OriginalFacts {
   /** "other" is stored and passed on, never opened by anybody but the one who added it. */
   format: "jpeg" | "heic" | "png" | "webp" | "other";
   bytes: number;
-  /** As stored in the file, before it is turned upright. Absent for "other". */
+  /**
+   * As stored in the file, before Exif or HEIC rotation: a portrait photo is often stored lying
+   * down, so on screen width and height may be swapped. Absent for "other".
+   */
   width?: number;
   height?: number;
-  /** "unknown": the file may be HDR in a way that is not one of the layers. */
+  /** "unknown": not opened, or HDR by its brightness curve (PQ, HLG) and not by a layer. */
   hdr: "yes" | "no" | "unknown";
   /** Present exactly when hdr is "yes". */
   hdrLayers?: HdrLayer[];

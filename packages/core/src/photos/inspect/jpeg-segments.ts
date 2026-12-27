@@ -1,5 +1,5 @@
 import { readU16, readU8 } from "../../video/mp4/byte-fields";
-import type { HeaderReader, OffsetOptions } from "./header-reader";
+import type { HeaderReader, OffsetOptions, OnwardOptions } from "./header-reader";
 
 /** One marker of a JPEG and the bytes that belong to it, without its length field. */
 export interface JpegSegment {
@@ -53,14 +53,16 @@ export async function nextSegment(
   return undefined;
 }
 
+export interface FindScanEndOptions extends OffsetOptions, OnwardOptions {}
+
 /** Where the marker after a scan's picture data is. undefined once the reader failed. */
 export async function findScanEnd(
   reader: HeaderReader,
-  options: OffsetOptions,
+  options: FindScanEndOptions,
 ): Promise<number | undefined> {
   let cursor = options.offset;
   while (reader.failure() === undefined) {
-    const chunk = await reader.readOnward(cursor);
+    const chunk = await reader.readOnward(cursor, { budget: options.budget });
     const found = findMarker(chunk);
     if (found !== undefined) return cursor + found;
     if (cursor + chunk.length >= reader.size) return reader.fail("broken");

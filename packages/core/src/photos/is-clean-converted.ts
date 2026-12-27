@@ -22,6 +22,12 @@ const WINDOW_BYTES = 1024;
  * Whether a JPEG somebody made from an original may be shown as the photo: the right size, HDR
  * kept, and nothing about place, time or camera in any picture inside. Reads the whole file, so
  * that no picture stays unseen. False when a read fails.
+ *
+ * Whoever writes such a file must leave these out of every picture in it, the HDR layer too:
+ * - Exif tags other than those for drawing (orientation, resolution, colour), and Exif thumbnails;
+ * - XMP with any vocabulary but those of gain maps, or with comments;
+ * - comments, Photoshop data and every other kind of segment that drawing does not need;
+ * - a film, or any bytes before, between or after the pictures.
  */
 export async function isCleanConverted(
   readRange: ReadBytes,
@@ -35,6 +41,7 @@ export async function isCleanConverted(
     size,
     // The headers, then the whole file; each part may fetch a window of its own.
     maxBytes: size * 2 + MAX_PARTS * WINDOW_BYTES,
+    maxScanBytes: size * 2,
     maxParts: MAX_PARTS,
     windowBytes: WINDOW_BYTES,
   });
@@ -79,7 +86,9 @@ async function findCleanEnd(
     if (segment.marker === MARKER.startOfPicture) return undefined;
     if (!(await isCleanSegment(reader, segment))) return undefined;
     const isScan = segment.marker === MARKER.startOfScan;
-    const next = isScan ? await findScanEnd(reader, { offset: segment.end }) : segment.end;
+    const next = isScan
+      ? await findScanEnd(reader, { offset: segment.end, budget: "header" })
+      : segment.end;
     segment = next === undefined ? undefined : await nextSegment(reader, { offset: next });
   }
   return undefined;

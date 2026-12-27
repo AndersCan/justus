@@ -64,7 +64,8 @@ export async function readJpegPicture(
       const inScan = readU8(await reader.read(segment.start, 1), 0);
       const isWhole = !frame.isProgressive && scans === 1 && inScan === frame.components;
       if (isWhole) return toPicture(frame, { offset, notes });
-      next = (await findScanEnd(reader, { offset: segment.end })) ?? reader.size;
+      const budget = frame.isProgressive ? "scans" : "header";
+      next = (await findScanEnd(reader, { offset: segment.end, budget })) ?? reader.size;
     }
     if (segment.marker === MARKER.app1) {
       notes.xmp += (await readAfter(reader, { segment, start: XMP_START })) ?? "";

@@ -1,6 +1,9 @@
 import { type ReadBytes, readExactly } from "../../video/mp4/read-exactly";
 
-/** Why a photo is refused. "unreadable" is about the read, not the photo: it may work later. */
+/**
+ * Why a photo is refused. "unreadable" is not a bad photo: the read failed and may work later, so
+ * never remember it as a verdict on the file. All others stay true for the same bytes.
+ */
 export type InspectRefusal =
   | "unreadable"
   | "broken"
@@ -19,8 +22,13 @@ export interface OffsetOptions {
   offset: number;
 }
 
+export interface OnwardOptions {
+  /** "scans" is for going through the picture data of a progressive JPEG to count its scans. */
+  budget: "header" | "scans";
+}
+
 /**
- * Reads parts of one file within a budget. The first failure sticks: from then on every read gives
+ * Reads parts of one file within a budget, holding one piece of it at a time. The first failure sticks: from then on every read gives
  * no bytes, takePart is false, and the parsers run out by themselves.
  */
 export interface HeaderReader {
@@ -28,7 +36,7 @@ export interface HeaderReader {
   /** Exactly length bytes, or none after a failure. */
   read(offset: number, length: number): Promise<Uint8Array>;
   /** Two bytes or more from here on: what is at hand, else a large piece. None after a failure. */
-  readOnward(offset: number): Promise<Uint8Array>;
+  readOnward(offset: number, options: OnwardOptions): Promise<Uint8Array>;
   /** Counts one part (segment, chunk, box). False when there are too many, or after a failure. */
   takePart(): boolean;
   fail(why: InspectRefusal): undefined;
@@ -38,6 +46,8 @@ export interface HeaderReader {
 export interface HeaderReaderOptions {
   size: number;
   maxBytes: number;
+  /** Bytes that may be read on top of maxBytes, only to count scans. */
+  maxScanBytes: number;
   maxParts: number;
   /** Small reads fetch this much, so that neighbouring ones need no second trip. */
   windowBytes: number;
@@ -52,7 +62,9 @@ interface PieceOptions {
   length: number;
 }
 
-const LARGE_PIECE_BYTES = 64 * 1024;
+interface FetchOptions extends PieceOptions, OnwardOptions {}
+
+const LARGE_PIECE_BYTES = 256 * 1024;
 
 export function createHeaderReader(
   readRange: ReadBytes,
@@ -60,7 +72,7 @@ export function createHeaderReader(
 ): HeaderReader {
   const { size } = options;
   const nothing = new Uint8Array(0);
-  let bytesLeft = options.maxBytes;
+  const bytesLeft = { header: options.maxBytes, scans: options.maxScanBytes };
   let partsLeft = options.maxParts;
   let failure: InspectRefusal | undefined;
   let held: Piece = { offset: 0, bytes: nothing };
@@ -80,28 +92,34 @@ export function createHeaderReader(
     if (failure !== undefined) return nothing;
     const known = fromHeld(offset, { length });
     if (known !== undefined) return known;
-    if (!canFetch(offset, { length })) return nothing;
-    const bytes = await fetchFrom(offset, { length: Math.max(length, options.windowBytes) });
+    if (!canFetch(offset, { length, budget: "header" })) return nothing;
+    const wanted = Math.max(length, options.windowBytes);
+    const bytes = await fetchFrom(offset, { length: wanted, budget: "header" });
     return bytes.subarray(0, length);
   }
 
-  function readOnward(offset: number): Promise<Uint8Array> {
+  function readOnward(offset: number, { budget }: OnwardOptions): Promise<Uint8Array> {
     if (failure !== undefined) return Promise.resolve(nothing);
     const known = fromHeld(offset, { length: 2 });
     if (known !== undefined) return Promise.resolve(held.bytes.subarray(offset - held.offset));
-    if (!canFetch(offset, { length: 2 })) return Promise.resolve(nothing);
-    return fetchFrom(offset, { length: LARGE_PIECE_BYTES });
+    if (!canFetch(offset, { length: 2, budget })) return Promise.resolve(nothing);
+    return fetchFrom(offset, { length: LARGE_PIECE_BYTES, budget });
   }
 
-  function canFetch(offset: number, piece: PieceOptions): boolean {
+  function canFetch(offset: number, piece: FetchOptions): boolean {
     if (offset < 0 || offset + piece.length > size) fail("broken");
-    if (piece.length > bytesLeft) fail("header-too-large");
+    if (piece.length > bytesLeft[piece.budget]) {
+      // Only pictures that are listed twice or overlap use up the budget for scans.
+      fail(piece.budget === "scans" ? "too-many-scans" : "header-too-large");
+    }
     return failure === undefined;
   }
 
-  async function fetchFrom(offset: number, piece: PieceOptions): Promise<Uint8Array> {
-    const wanted = Math.min(piece.length, size - offset, bytesLeft);
-    bytesLeft -= wanted;
+  async function fetchFrom(offset: number, piece: FetchOptions): Promise<Uint8Array> {
+    const wanted = Math.min(piece.length, size - offset, bytesLeft[piece.budget]);
+    bytesLeft[piece.budget] -= wanted;
+    // Let go of the last piece first, so that two are never in memory.
+    held = { offset: 0, bytes: nothing };
     const bytes = await readExactly({ size, read: readRange }, { offset, length: wanted });
     if (typeof bytes === "string") {
       fail("unreadable");
