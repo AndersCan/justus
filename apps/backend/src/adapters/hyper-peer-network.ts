@@ -103,10 +103,10 @@ function watchSwarm(swarm: any, log: P2pLog, traces: ConnectTraces) {
     const conn = connect(key, noted.opts, ...rest);
     const peer = short(key);
     const peerKey = toHex(key);
-    const trace = traces.ofPeer(peerKey);
+    const work = traces.dialStarted(peerKey);
     const startedAt = Date.now();
     let err: unknown;
-    log("connect.attempt", { peer, trace });
+    work.log("connect.attempt", { peer });
     function onError(thrown: unknown) {
       err = thrown;
       const { reached, mine: hookMine, theirs, wait } = noted.routers;
@@ -114,27 +114,26 @@ function watchSwarm(swarm: any, log: P2pLog, traces: ConnectTraces) {
       const mine = reached ? hookMine : ownRouter(dht);
       const theirsKnown = reached ? theirs : "unknown";
       const why = whyFailed({ code: codeOf(thrown), reached, mine, theirs: theirsKnown, wait });
-      log("connect.error", {
+      work.log("connect.error", {
         peer,
-        trace,
         ms: Date.now() - startedAt,
         why,
         mine,
         theirs: theirsKnown,
         err: errText(thrown),
       });
-      traces.endTry(peerKey);
+      traces.endTry(peerKey, work);
     }
-    const onClose = () => {
+    function onClose() {
       if (err) return;
-      log("connect.close", { peer, trace, ms: Date.now() - startedAt });
-      traces.endTry(peerKey);
-    };
+      work.log("connect.close", { peer, ms: Date.now() - startedAt });
+      traces.endTry(peerKey, work);
+    }
     conn.on("error", onError);
     conn.on("close", onClose);
     // Once open the dial is over: a later drop is `conn.close`, not a failed dial.
     conn.once("open", () => {
-      log("connect.open", { peer, trace, ms: Date.now() - startedAt });
+      work.log("connect.open", { peer, ms: Date.now() - startedAt });
       conn.off("error", onError);
       conn.off("close", onClose);
     });
@@ -185,7 +184,7 @@ function watchSwarm(swarm: any, log: P2pLog, traces: ConnectTraces) {
         const logged = peersLogged.get(hex) ?? new Set();
         peersLogged.set(hex, logged);
         if (!logged.has(key)) {
-          log("lookup.peer", { topic: short(topic), peer: short(key), trace: traces.ofPeer(key) });
+          traces.ofPeer(key).log("lookup.peer", { topic: short(topic), peer: short(key) });
         }
         logged.add(key);
       }
@@ -194,8 +193,9 @@ function watchSwarm(swarm: any, log: P2pLog, traces: ConnectTraces) {
   }
   swarm.on("ban", (info: { publicKey: Uint8Array }, e: unknown) => {
     const key = toHex(info.publicKey);
-    log("connect.ban", { peer: short(key), trace: traces.ofPeer(key), err: errText(e) });
-    traces.endTry(key);
+    const work = traces.ofPeer(key);
+    work.log("connect.ban", { peer: short(key), err: errText(e) });
+    traces.endTry(key, work);
   });
 }
 
@@ -243,12 +243,14 @@ export function createHyperPeerNetwork(deps: {
   openPicture?: typeof openPicture;
 }): PeerNetwork & PausableNetwork {
   const sink = deps.log ?? createP2pLog();
-  const traces = createConnectTraces(() => toHex(randomBytes(3)));
-  /** Lines about a connection carry its trace. */
+  const traces = createConnectTraces({ log: sink, newTrace: () => toHex(randomBytes(3)) });
+  /** Lines about a connection carry the trace of the try it came from. */
   const log: P2pLog = (event, fields = {}) =>
     sink(
       event,
-      typeof fields.conn === "number" ? { ...fields, trace: traces.ofConn(fields.conn) } : fields,
+      typeof fields.conn === "number" && fields.trace === undefined
+        ? { ...fields, trace: traces.ofConn(fields.conn)?.trace }
+        : fields,
     );
   const swarm: any = new Hyperswarm(deps.bootstrap ? { bootstrap: deps.bootstrap } : undefined);
   const addresses = deps.recordAddresses ? emptyAddressLog() : undefined;
@@ -381,7 +383,7 @@ export function createHyperPeerNetwork(deps: {
       initiator: conn.isInitiator,
       destroy: () => conn.destroy?.(),
     });
-    traces.connOpened(connId, noiseKey);
+    traces.connOpened(connId, { key: noiseKey });
     log("conn.open", { conn: connId, noise: short(noiseKey), initiator: conn.isInitiator });
     conn.on("error", (e: unknown) =>
       log("conn.error", { conn: connId, noise: short(noiseKey), err: errText(e) }),
@@ -389,7 +391,7 @@ export function createHyperPeerNetwork(deps: {
     conn.on("close", () => {
       conns.delete(connId);
       log("conn.close", { conn: connId, noise: short(noiseKey), ms: Date.now() - openedAt });
-      traces.connClosed(connId, noiseKey);
+      traces.connClosed(connId);
       if (noiseKey) emit({ type: "disconnected", conn: connId, peerKey: noiseKey });
     });
     replicateTo(conn, connId, emit);
