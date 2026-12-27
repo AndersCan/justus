@@ -17,6 +17,27 @@
       ]
     },
     {
+      "name": "Ben answers that he has neither photo, and both stay",
+      "end": "keptAll",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "notesWithdrawn",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "everyoneAnswered",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "notesPutBack",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Ben has both photos, and Ada's phone clears them",
       "end": "clearedAll",
       "steps": [
@@ -65,6 +86,45 @@
               "cabin"
             ]
           }
+        },
+        {
+          "kind": "event",
+          "event": "bytesCleared",
+          "payload": {
+            "ids": [
+              "beach"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "notesPutBack",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben has one of the two photos and nobody else is connected, so Ada's phone does not wait for the other",
+      "end": "clearedSome",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "notesWithdrawn",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneConfirmed",
+          "payload": {
+            "ids": [
+              "beach"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "everyoneAnswered",
+          "payload": {}
         },
         {
           "kind": "event",

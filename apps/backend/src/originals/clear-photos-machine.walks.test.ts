@@ -74,6 +74,31 @@ test("Nobody answers Ada's phone, and both photos stay", async () => {
   });
 });
 
+test("Ben has one of the two photos and nobody else is connected, so Ada's phone does not wait for the other", async () => {
+  const { done, port } = phone();
+  const actor = make.create({ clock: VirtualClock(), port });
+  await actor.settled();
+  actor.send(confirmed("beach"));
+  actor.send({ type: "everyoneAnswered" });
+  await actor.settled();
+  expect({ state: actor.state.name, done }).toEqual({
+    state: "clearedSome",
+    done: ["withdraw beach+cabin", "ask beach+cabin", "clear beach", "put back cabin"],
+  });
+});
+
+test("Ben answers that he has neither photo, and both stay", async () => {
+  const { done, port } = phone();
+  const actor = make.create({ clock: VirtualClock(), port });
+  await actor.settled();
+  actor.send({ type: "everyoneAnswered" });
+  await actor.settled();
+  expect({ state: actor.state.name, done }).toEqual({
+    state: "keptAll",
+    done: ["withdraw beach+cabin", "ask beach+cabin", "put back beach+cabin"],
+  });
+});
+
 test("Ben has both photos, but one is still being sent and stays", async () => {
   const { port } = phone({ clearBytes: async () => ["beach"] });
   const actor = make.create({ clock: VirtualClock(), port });
