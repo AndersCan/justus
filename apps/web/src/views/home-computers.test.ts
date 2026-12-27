@@ -89,6 +89,8 @@ describe("homeComputersView", () => {
   test("no computer: one line on how to choose one", async () => {
     await show([{ id: "f1", name: "Trip", role: "creator" } as FolderSummary]);
     expect(host.textContent).toContain("No computer yet.");
+    const links = [...host.querySelectorAll("main a")].map((link) => link.getAttribute("href"));
+    expect(links).toEqual(["/settings", "/albums"]);
   });
 
   test("Connected becomes Unreachable as time passes, with no other event", async () => {
@@ -105,7 +107,7 @@ describe("homeComputersRow", () => {
     await show([albumWith({ connected: false, lastSeenAt: T0 - 10_000 })]);
     expect(rowText()).toContain("Your computersConnected");
     await clockAt(T0 + 31_000);
-    expect(rowText()).toContain("Your computersUnreachable");
+    expect(rowText()?.trim()).toBe("Your computersUnreachable · last seen just now›");
   });
 
   test("says neither with no computer, or with two", async () => {
