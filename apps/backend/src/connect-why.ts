@@ -92,7 +92,7 @@ const WHY_SENTENCES = new Map<unknown, string>([
   ],
   [
     "both-routers-changing",
-    "Found the other phone, but the two networks probably block a direct link between them. Turning off Wi-Fi on one phone, so it uses 4G or 5G instead, may help.",
+    "Found the other phone, but the two networks probably block a direct link between them.",
   ],
   [
     "stopped-early",
