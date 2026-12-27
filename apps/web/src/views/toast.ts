@@ -8,6 +8,7 @@ import { gridMotion } from "./grid-motion";
  * or ~6s when they carry an action (`toast("Added", { action })`); `onClose` runs when the time is up, even after the action was tapped; the others
  * slide into place. A toast belongs to the page it was raised on: leaving that page closes it
  * (`onClose` still runs at its time). One raised right after `open()` belongs to the new page.
+ * They stand above the bar for sharing photos, whose height is in `--share-bar`.
  * The host is one always-present polite status line (`aria-atomic="false"`), on the page from load,
  * so a screen reader says each toast once as it is added; a toast has no role of its own. */
 
@@ -30,7 +31,7 @@ function ensureHost(): HTMLDivElement {
   host.setAttribute("role", "status");
   host.setAttribute("aria-atomic", "false");
   host.className =
-    "pointer-events-none fixed bottom-20 left-4 z-50 md:bottom-4 px-[max(1rem,env(safe-area-inset-left))] pb-[max(1rem,env(safe-area-inset-bottom))]";
+    "pointer-events-none fixed bottom-[calc(5rem+var(--share-bar,0px))] left-4 z-50 md:bottom-[calc(1rem+var(--share-bar,0px))] px-[max(1rem,env(safe-area-inset-left))] pb-[max(1rem,env(safe-area-inset-bottom))]";
   parent.appendChild(host);
   return host;
 }

@@ -138,7 +138,7 @@ function smallCopyPath(id: string): string {
 }
 
 /** The id in a photo's path: the file name without its extension. */
-function idOf(entry: DriveEntry): string {
+export function idOf(entry: DriveEntry): string {
   const name = entry.path.slice(DRIVE_PATH_PHOTOS.length + 1);
   return name.split(".", 1)[0] ?? name;
 }
@@ -147,7 +147,10 @@ interface FindPhotoOptions {
   matches: (entry: DriveEntry) => boolean;
 }
 
-async function findPhoto(drive: Drive, options: FindPhotoOptions): Promise<DriveEntry | undefined> {
+export async function findPhoto(
+  drive: Drive,
+  options: FindPhotoOptions,
+): Promise<DriveEntry | undefined> {
   for await (const entry of drive.list(DRIVE_PATH_PHOTOS)) {
     if (options.matches(entry)) return entry;
   }
