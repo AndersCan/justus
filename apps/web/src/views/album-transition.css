@@ -77,8 +77,24 @@ html[data-vt-page="album-close"]::view-transition-image-pair(cover) {
 }
 
 [data-photo-tile][data-vt="photo"],
-[data-lightbox] [data-part="photo"] {
+[data-slide="0"][data-vt="photo"],
+[data-lightbox]:not(:has([data-slide="0"][data-vt="photo"])) [data-part="photo"] {
   view-transition-name: photo;
+}
+
+/* The open photo's place, as large as the picture drawn in it. */
+[data-viewer-stage]:has(> [data-slide="0"][data-vt="photo"]) {
+  container-type: size;
+}
+
+[data-slide="0"][data-vt="photo"] {
+  width: min(100cqw, 100cqh * var(--photo-ratio));
+  height: min(100cqh, 100cqw / var(--photo-ratio));
+  margin: auto;
+}
+
+[data-slide="0"][data-vt="photo"] [data-small-copy] {
+  visibility: hidden;
 }
 
 ::view-transition-group(photo) {
@@ -91,4 +107,21 @@ html[data-vt-page="album-close"]::view-transition-image-pair(cover) {
 ::view-transition-new(photo) {
   height: 100%;
   object-fit: cover;
+}
+
+/* One photo all the way: the tile's square copy never lines up with it before the end. */
+html[data-vt-photo="open"]::view-transition-new(photo),
+html[data-vt-photo="close"]::view-transition-old(photo) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-vt-photo="open"]::view-transition-old(photo),
+html[data-vt-photo="close"]::view-transition-new(photo) {
+  display: none;
+}
+
+/* No tile to land in: the photo fades where it is. */
+html[data-vt-photo="close"]::view-transition-old(photo):only-child {
+  animation: page-out var(--duration-normal) linear both;
 }

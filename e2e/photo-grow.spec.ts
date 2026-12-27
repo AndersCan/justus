@@ -39,3 +39,43 @@ test("a tapped photo grows into the viewer and shrinks back", async ({ page }) =
   expect(groups).toContain("::view-transition-group(photo)");
   expect(groups).not.toContain("::view-transition-group(album)");
 });
+
+test("closing shrinks the photo itself, without the black around it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAlbum(page);
+  const tile = page.locator("[data-photo-tile]").first();
+  await tile.click();
+  await expect(page.locator("[data-open-photo]")).toBeVisible();
+  await expect(page.locator("html[data-vt-photo]")).toHaveCount(0);
+  const ratio = await tile
+    .locator("img")
+    .first()
+    .evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight);
+
+  const start = await page.evaluate(async (closeLabel) => {
+    const real = document.startViewTransition.bind(document);
+    const started = new Promise<ViewTransition>((resolve) => {
+      document.startViewTransition = (update) => {
+        const transition = real(update);
+        resolve(transition);
+        return transition;
+      };
+    });
+    document.querySelector<HTMLElement>(`[aria-label="${closeLabel}"]`)?.click();
+    await (
+      await started
+    ).ready;
+    const effects = document.getAnimations().map((a) => a.effect as KeyframeEffect);
+    const group = effects.find((e) => e.pseudoElement === "::view-transition-group(photo)");
+    const [first] = group?.getKeyframes() ?? [];
+    const tileCopy = getComputedStyle(document.documentElement, "::view-transition-new(photo)");
+    return {
+      width: parseFloat(String(first?.width)),
+      height: parseFloat(String(first?.height)),
+      tileCopy: tileCopy.display,
+    };
+  }, copyText("add_friend_sheet.close"));
+
+  expect(start.width / start.height).toBeCloseTo(ratio, 1);
+  expect(start.tileCopy).toBe("none");
+});

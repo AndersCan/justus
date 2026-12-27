@@ -138,13 +138,49 @@ function passPlayOn(transition: ViewTransition, opening: OpeningTap): void {
   transition.finished.catch(() => {}).finally(() => root.removeEventListener("click", press));
 }
 
+/** The open photo's own place in the viewer; none for a video. */
+function openSlide(): HTMLElement | undefined {
+  const slide = document.querySelector<HTMLElement>('[data-slide="0"]');
+  return slide?.querySelector("[data-open-photo]") ? slide : undefined;
+}
+
+/** Width over height of the first of these pictures that has loaded. */
+function ratioOf(pictures: (HTMLImageElement | undefined)[]): number | undefined {
+  const loaded = pictures.find((picture) => picture && picture.naturalHeight > 0);
+  return loaded ? loaded.naturalWidth / loaded.naturalHeight : undefined;
+}
+
+/**
+ * Names the open photo, and fits its place to the picture: the black around it must not
+ * shrink into the tile with it. The picture itself does not move.
+ */
+function nameOpenPhoto(tile: HTMLElement): void {
+  const slide = openSlide();
+  const ratio = ratioOf([
+    slide?.querySelector<HTMLImageElement>("[data-open-photo]") ?? undefined,
+    tile.querySelector("img") ?? undefined,
+  ]);
+  if (slide === undefined || ratio === undefined) return;
+  slide.style.setProperty("--photo-ratio", String(ratio));
+  slide.setAttribute(NAME, "photo");
+}
+
+function clearPhoto(): void {
+  document.documentElement.removeAttribute("data-vt-photo");
+  for (const named of document.querySelectorAll<HTMLElement>(`[${NAME}="photo"]`)) {
+    named.removeAttribute(NAME);
+    named.style.removeProperty("--photo-ratio");
+  }
+}
+
 /** The photo transition running now; a skipped one must not clear its names. */
 let photoTransition: ViewTransition | undefined;
 
 /**
  * Runs `apply` (opening or closing the viewer). Opening grows the tile of `key`
- * into the viewer's photo; closing shrinks it back into that tile. No tile, Reduce
- * motion or no view transitions: plain.
+ * into the viewer's photo; closing shrinks it back into that tile. A photo is one picture
+ * all the way: the viewer's, cropped to the tile's shape at the tile's end. No tile,
+ * Reduce motion or no view transitions: plain.
  */
 export function photoSwap(key: string, move: PhotoMove, apply: () => void): void {
   const tile = tileOf(key);
@@ -152,25 +188,28 @@ export function photoSwap(key: string, move: PhotoMove, apply: () => void): void
     return apply();
   }
   const root = document.documentElement;
+  const isOpening = move === "open";
   root.setAttribute("data-vt-photo", "");
   const opening = { at: performance.now(), tile: tile.getBoundingClientRect() };
-  if (move === "open") tile.setAttribute(NAME, "photo");
+  if (isOpening) tile.setAttribute(NAME, "photo");
+  else nameOpenPhoto(tile);
   const transition = document.startViewTransition(() => {
     tile.removeAttribute(NAME);
+    const wasNamed = openSlide()?.hasAttribute(NAME) ?? false;
     apply();
-    if (move === "close") tileOf(key)?.setAttribute(NAME, "photo");
+    if (isOpening) nameOpenPhoto(tile);
+    else tileOf(key)?.setAttribute(NAME, "photo");
+    const isOnePicture = wasNamed || (openSlide()?.hasAttribute(NAME) ?? false);
+    root.setAttribute("data-vt-photo", isOnePicture ? move : "");
   });
   photoTransition = transition;
-  if (move === "open") passPlayOn(transition, opening);
+  if (isOpening) passPlayOn(transition, opening);
   transition.ready.catch(() => {});
   transition.finished
     .catch(() => {})
     .finally(() => {
       if (photoTransition !== transition) return;
       photoTransition = undefined;
-      root.removeAttribute("data-vt-photo");
-      for (const el of document.querySelectorAll(`[data-photo-tile][${NAME}]`)) {
-        el.removeAttribute(NAME);
-      }
+      clearPhoto();
     });
 }
