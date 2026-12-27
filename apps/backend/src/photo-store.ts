@@ -6845,10 +6845,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return { folderId: rt.record.id, id, drive, path: `${DRIVE_PATH_PHOTOS}/${id}${ext}`, facts };
   }
 
+  /** Whether this person, not this phone's own, is in the album now and not blocked. What they said they have outlives that. */
+  function isOtherInAlbum(rt: FolderRuntime, key: string): boolean {
+    const isListed =
+      key === adminKeyOf(rt) || rt.viewers[key] !== undefined || rt.memberDrives.has(key);
+    const isOut = rt.keptAt.has(key) && rt.viewers[key] === undefined;
+    return isListed && !isOut && key !== selfKeyOf(rt) && !isBlockedIn(rt, { key });
+  }
+
   /** What the phones connected now say about having the photo. */
   function connectedHolderOf(rt: FolderRuntime, id: string): ConnectedHolder {
     const connected = [...rt.held].filter(
-      ([key]) => key !== selfKeyOf(rt) && memberPresence(presence, key).connected,
+      ([key]) => isOtherInAlbum(rt, key) && memberPresence(presence, key).connected,
     );
     if (connected.some(([, report]) => report.kind === "reports" && report.ids.has(id))) {
       return "yes";

@@ -62,8 +62,8 @@ async function album(over: Partial<AddOriginalDeps> = {}) {
     hashFile: (path) =>
       Promise.resolve(createHash("sha256").update(fs.readFileSync(path)).digest("hex")),
     freeBytes: () => 1024 * MEGABYTE,
-    listedAs: () => Promise.resolve(undefined),
-    isHeldByConnected: () => false,
+    listedAs: () => Promise.resolve([]),
+    isHeldByConnected: () => Promise.resolve(false),
     fetchAgain: () => Promise.resolve(),
     deleteEntry: () => Promise.resolve(),
     newId: () => "p1",
@@ -265,20 +265,48 @@ describe("a step of adding that fails leaves nothing of the photo", () => {
 
 describe("a photo the album has already", () => {
   const REF = { folderId: "f1", driveKey: "aa", id: "old" };
-  const mine: ListedOriginal = { ...REF, addedAt: 7, isMine: true };
+  const mine: ListedOriginal = { ...REF, addedAt: 7, isMine: true, isHere: true };
 
-  it("the same bytes added by somebody else: nothing is stored", async () => {
+  it.each([
+    { where: "on this phone", isHere: true },
+    { where: "on a connected phone", isHere: false },
+  ])("the same bytes added by somebody else, $where: nothing is stored", async ({ isHere }) => {
     const { drive, deps, staged } = await album({
+      isHeldByConnected: () => Promise.resolve(!isHere),
       listedAs: (sha256) =>
-        Promise.resolve(sha256 === SHA256 ? { ...mine, isMine: false } : undefined),
+        Promise.resolve(sha256 === SHA256 ? [{ ...mine, isMine: false, isHere }] : []),
     });
     expect(await addOriginal(FILE, deps)).toEqual({ kind: "alreadyHere", ref: REF });
     expect(await pathsOn(drive)).toEqual([]);
     expect(staged()).toEqual([]);
   });
 
+  it("somebody else's that no connected phone has: stored as an own photo, and theirs stays", async () => {
+    const deleted: ClearedRef[] = [];
+    const { drive, deps } = await album({
+      listedAs: () => Promise.resolve([{ ...mine, isMine: false, isHere: false }]),
+      deleteEntry: (ref) => Promise.resolve(void deleted.push(ref)),
+    });
+    expect(await addOriginal(FILE, deps)).toMatchObject({ kind: "added", id: "p1", addedAt: 50 });
+    expect(await pathsOn(drive)).toContain("/photos/p1.jpg");
+    expect(deleted).toEqual([]);
+  });
+
+  it("an own one is gone, but somebody else's is here: nothing is stored", async () => {
+    const theirs = { folderId: "f1", driveKey: "bb", id: "theirs" };
+    const { drive, deps } = await album({
+      listedAs: () =>
+        Promise.resolve([
+          { ...mine, isHere: false },
+          { ...mine, ...theirs, isMine: false },
+        ]),
+    });
+    expect(await addOriginal(FILE, deps)).toEqual({ kind: "alreadyHere", ref: theirs });
+    expect(await pathsOn(drive)).toEqual([]);
+  });
+
   it("an own photo that is still here: nothing is stored", async () => {
-    const { drive, deps } = await album({ listedAs: () => Promise.resolve(mine) });
+    const { drive, deps } = await album({ listedAs: () => Promise.resolve([mine]) });
     expect(await addOriginal(FILE, deps)).toEqual({ kind: "alreadyHere", ref: REF });
     expect(await pathsOn(drive)).toEqual([]);
   });
@@ -289,7 +317,7 @@ describe("a photo the album has already", () => {
     const cleared = fakeClearedList([REF]);
     const made = await album({
       cleared,
-      listedAs: () => Promise.resolve(mine),
+      listedAs: () => Promise.resolve([{ ...mine, isHere: false }]),
       async fetchAgain() {
         steps.push(cleared.has(REF) ? "fetch while listed" : "fetch");
       },
@@ -304,7 +332,7 @@ describe("a photo the album has already", () => {
 
   it("an own cleared photo a connected phone holds is taken off the list and fetched", async () => {
     const { drive, deps, cleared, steps, staged } = await clearedAlbum({
-      isHeldByConnected: () => true,
+      isHeldByConnected: () => Promise.resolve(true),
     });
     expect(await addOriginal(FILE, deps)).toEqual({ kind: "alreadyHere", ref: REF });
     expect(steps).toEqual(["fetch"]);
@@ -321,9 +349,16 @@ describe("a photo the album has already", () => {
     for await (const { metadata } of drive.list("/photos")) expect(metadata.addedAt).toBe(7);
   });
 
+  it("an own photo that is not here is stored again, also when the list of cleared ones lost it", async () => {
+    const { deps, cleared, steps } = await clearedAlbum();
+    cleared.remove(REF);
+    expect(await addOriginal(FILE, deps)).toMatchObject({ kind: "added", id: "p1", addedAt: 7 });
+    expect(steps).toEqual(["delete old after 3 files"]);
+  });
+
   it("the phone that holds it goes away meanwhile: the picked file is stored", async () => {
     const { deps, steps } = await clearedAlbum({
-      isHeldByConnected: () => true,
+      isHeldByConnected: () => Promise.resolve(true),
       fetchAgain: () => Promise.reject(new Error("gone")),
     });
     expect(await addOriginal(FILE, deps)).toMatchObject({ kind: "added", id: "p1", addedAt: 7 });
