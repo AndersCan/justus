@@ -1,5 +1,8 @@
 /** The Admin's side of naming a helper, by hand: the app itself has no switch for it yet. */
-import { writeCard } from "../src/membership/letters.ts";
+import { wireTextOf } from "../src/albums/keep-notes.ts";
+import { keyringNamespace } from "../src/albums/keyring.ts";
+import type { MembershipNote } from "../src/albums/membership-note.ts";
+import { type LetterText, writeCard, writeLetter } from "../src/membership/letters.ts";
 import type { HelpedAlbum, Signed } from "../src/membership/records.ts";
 import type { PhotoStore } from "../src/photo-store.ts";
 import type { DriveStore } from "../src/ports/drive-store.ts";
@@ -50,6 +53,68 @@ export async function albumsOf(admin: Phone): Promise<HelpedAlbum[]> {
       ? [{ album: admin.drives.discoveryKeyOf(shareKey), code: invite.code }]
       : [],
   );
+}
+
+interface YesOptions {
+  /** The Admin's saved state, as `justus.json` has it. */
+  saved: string;
+  folderId: string;
+  /** Identities. */
+  asker: string;
+  helper: string;
+  /** The drive the asker asked with. */
+  key: string;
+  askedAt: number;
+}
+
+/** What the Admin's letter says to somebody they let in. */
+export async function yesTo(admin: Phone, options: YesOptions): Promise<LetterText> {
+  const { saved, folderId, asker, helper, key, askedAt } = options;
+  const { folders } = JSON.parse(saved) as {
+    folders: {
+      id: string;
+      shareKey: string;
+      invite: { code: string };
+      notes?: Record<string, MembershipNote>;
+    }[];
+  };
+  const album = folders.find(({ id }) => id === folderId);
+  if (album === undefined) throw new Error("no such album");
+  const { shareKey, invite, notes = {} } = album;
+  const noteAbout = (identity: string) => {
+    const note = notes[identity];
+    if (note === undefined) throw new Error("the Admin signed no note yet");
+    return wireTextOf(note, (driveKey) => admin.drives.discoveryKeyOf(driveKey));
+  };
+  const keyring = await admin.drives.keyOf(keyringNamespace(folderId));
+  const { code } = invite;
+  return {
+    v: 1,
+    to: asker,
+    askedAt,
+    answeredAt: Date.now(),
+    key,
+    answer: { code, answer: "accepted", shareKey, keyring, note: noteAbout(asker) },
+    helperNote: noteAbout(helper),
+  };
+}
+
+interface GiveLetterOptions {
+  helper: string;
+  text: LetterText;
+}
+
+/** Signs `text` as `admin` and gives it to the helper. */
+export async function giveLetter(admin: Phone, options: GiveLetterOptions): Promise<Signed> {
+  const { helper, text } = options;
+  const sign: DriveStore["signAsIdentity"] = (message: Uint8Array) =>
+    admin.drives.signAsIdentity(message);
+  const [error, letter] = await writeLetter(sign, text);
+  if (error) throw error;
+  for (const conn of connectionsWith(admin, helper)) {
+    admin.network.sendAnswer(conn, { kind: "letter", ...letter });
+  }
+  return letter;
 }
 
 interface NameHelperOptions {

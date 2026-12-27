@@ -196,8 +196,8 @@ import {
   isHelperMessage,
   type WaitingAsk,
 } from "./membership/helper-messages";
-import { helpingFromJson, helpingToJson, NOT_HELPING } from "./membership/helping";
-import type { AskText } from "./membership/letters";
+import { type AlbumHere, helpingFromJson, helpingToJson, NOT_HELPING } from "./membership/helping";
+import { type AskText, isOlderLetter, type LetterText } from "./membership/letters";
 import { mergeOutboxes, relayedOutbox } from "./membership/relayed-asks";
 import { inviteTopic } from "./membership/invite";
 import { withoutFutureTimes } from "./membership/future-times";
@@ -333,6 +333,8 @@ import {
   receivedOwed,
   handedOverFirst,
   arrivingAnswer,
+  settledBy,
+  type SettledAsk,
   type AskedCode,
   deliverOwed,
   forgetSent,
@@ -355,6 +357,7 @@ import {
   listKeyringFiles,
   readKeyEntry,
   rotateKeyring,
+  wholeKeyring,
   writeFolderKeyring,
   writeKeyEntry,
 } from "./albums/keyring";
@@ -532,6 +535,10 @@ type AskRecord = Omit<AskSummary, "status" | "albumName" | "ownerName"> & {
   keyring?: string;
   /** The text of the "in" note the Admin sent with the accept. */
   note?: string;
+  /** The text of the "in" note of the helper that brought the accept, checked: the album comes from it. */
+  helperNote?: string;
+  /** When the Admin wrote the letter that settled this ask, when a helper brought one. */
+  answeredAt?: number;
   /** Joining this ask's album replaces the album with this local id: the
    * Admin moved it to new keys and this phone is following. */
   replaces?: string;
@@ -1162,6 +1169,8 @@ const MAX_TIMES_GIVEN_WAY = 2;
 const FOLLOW_TURN_MS = 120_000;
 /** How long one fetch of a drive's file index may take. */
 const INDEX_FETCH_MS = 30_000;
+/** Helper: the longest one look waits for one part of what an asker needs. It looks again while the Admin is here. */
+const HANDED_ON_READ_MS = 5_000;
 
 export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const fs = deps.fs;
@@ -2000,6 +2009,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           ? { keyring: a.keyring.toLowerCase() }
           : {}),
         ...(isNoteText(a.note) ? { note: a.note } : {}),
+        ...(isNoteText(a.helperNote) ? { helperNote: a.helperNote } : {}),
+        ...(typeof a.answeredAt === "number" ? { answeredAt: a.answeredAt } : {}),
         ...(linkEnd === undefined ? {} : { linkEnd }),
         ...(linkProtocol === undefined ? {} : { linkProtocol }),
         ...(linkAlbum === "" ? {} : { linkAlbum }),
@@ -2046,6 +2057,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       console.error(`[justus] failed to persist state: ${message}`);
     }
     return !isSaveOwed;
+  }
+
+  /** Ends once the state as it is now is on disk; a write that failed is tried again with the next one. */
+  async function stateSaved(): Promise<void> {
+    while (isSaveOwed) await new Promise<void>((resolve) => waitingForSave.add(resolve));
   }
 
   /**
@@ -2374,8 +2390,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const saved = [...held, ...gone];
     const joining = state.asks.flatMap((ask) => {
       if (ask.status !== "accepted" || ask.shareKey === undefined) return [];
-      const { code, owner, shareKey, keyring, adminDrive } = ask;
-      const answer = { code, owner, shareKey, keyring, adminDrive };
+      const { code, owner, shareKey, keyring, adminDrive, helperNote } = ask;
+      const answer = { code, owner, shareKey, keyring, adminDrive, helperNote };
       return [joiningAlbumOf({ ...answer, askDrive: askDriveKeys.get(code) }, { saved })];
     });
     return [...saved, ...joining];
@@ -2453,6 +2469,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     servingMayHaveChanged();
     // Somebody connected can be in the album now, and gets this phone's note.
     if (peopleListed(lists) !== listed) giveNotesToConnected();
+    helper.albumsMayHaveChanged();
   }
 
   function onPeerEvent(e: PeerEvent) {
@@ -8768,6 +8785,137 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  /** Helper: what of an album its askers would find here with the Admin's phone off. */
+  async function albumHere(album: string): Promise<AlbumHere | undefined> {
+    const runtime = runtimeOfAlbum(album);
+    if (!runtime || runtime.locked) return undefined;
+    const { record, folderDrive } = runtime;
+    const [lists, keyring] = await Promise.all([
+      listsHere(folderDrive).catch(() => undefined),
+      keyringHere(record.keyring).catch(() => undefined),
+    ]);
+    if (lists === undefined) return undefined;
+    const { listed, version: listsVersion } = lists;
+    return { shareKey: record.shareKey, listed, listsVersion, ...(keyring && { keyring }) };
+  }
+
+  interface ListsHere {
+    listed: Set<string>;
+    version: number;
+  }
+
+  /** The drives on the album's lists as they are now; undefined while a part of them is not on this phone. */
+  async function listsHere(drive: Drive): Promise<ListsHere | undefined> {
+    await withTimeout(drive.update(), 2_000);
+    // Before the read: what comes in between is news, and is looked at again.
+    const version = drive.version();
+    if ((await drive.fetchIndex({ timeoutMs: HANDED_ON_READ_MS })) === "timedOut") return undefined;
+    const lists = await readServingLists(drive, {
+      log,
+      timeoutMs: HANDED_ON_READ_MS,
+      before: undefined,
+    });
+    const limits = { timeoutMs: HANDED_ON_READ_MS, older: false } as const;
+    const about = await drive.readSmall(DRIVE_PATH_FOLDER, MAX_PEER_JSON_BYTES, limits);
+    if (!lists.areNewest || about === undefined) return undefined;
+    return { listed: new Set([...(lists.members ?? []), ...(lists.viewers ?? [])]), version };
+  }
+
+  async function keyringHere(key: string | undefined): Promise<AlbumHere["keyring"]> {
+    if (key === undefined) return undefined;
+    const keyring = await followKeyring(key);
+    await withTimeout(keyring.update(), 2_000);
+    const version = keyring.version();
+    const identities = await wholeKeyring(keyring, { timeoutMs: HANDED_ON_READ_MS });
+    return identities && { key, identities, version };
+  }
+
+  interface AnswerInAlbum {
+    album: string;
+  }
+
+  /** Helper: takes in the note of the asker in a yes, so this phone gives them the album. The letter is the Admin's word, so the asker need not show it themselves. True when they are in, and the letter has the note that lets them take the album from this phone. */
+  async function hearLetterNotes(letter: LetterText, options: AnswerInAlbum): Promise<boolean> {
+    const { to: identity, answer } = letter;
+    const runtime = runtimeOfAlbum(options.album);
+    const admin = runtime?.record.invite?.owner;
+    if (answer.answer !== "accepted" || !runtime || admin === undefined) return false;
+    if (answer.note !== undefined) {
+      await hearNote(runtime, { sender: identity, text: answer.note });
+    }
+    const isOurs = noteForHelper(letter, { admin })?.identity === ownDrive.key;
+    return isOurs && runtime.record.notes?.[identity]?.state === "in";
+  }
+
+  interface SignedByOptions {
+    admin: string;
+  }
+
+  /** The helper's note in a letter, when the Admin signed it for this album. */
+  function noteForHelper(letter: LetterText, options: SignedByOptions): MembershipNote | undefined {
+    const { answer, helperNote } = letter;
+    if (answer.answer !== "accepted" || helperNote === undefined) return undefined;
+    const [parseError, wire] = parseNote(helperNote);
+    if (parseError || wire.state !== "in") return undefined;
+    const [error] = receiveNote(wire, {
+      album: { shareKey: answer.shareKey, admin: options.admin.toLowerCase(), notes: {} },
+      sender: wire.identity,
+      self: ownDrive.key,
+      verify: verifyNote,
+      discoveryKeyOf,
+    });
+    if (error) log("note.refused", { from: short(wire.identity), reason: error.message });
+    return error ? undefined : wire;
+  }
+
+  /** Asker: the Admin's letter settles this phone's ask, as an answer from their own phone would. */
+  async function takeLetterAnswer(letter: LetterText): Promise<boolean> {
+    const { answer, answeredAt, askedAt, key } = letter;
+    if (answer.answer === "handedOver") return false;
+    if (key !== (await deps.drives.keyOf(`ask/${answer.code}`))) return false;
+    const ask = state.asks.find((each) => each.code === answer.code && each.askedAt === askedAt);
+    if (ask === undefined) return false;
+    const { answeredAt: seenAt } = ask;
+    // Let in by the Admin's own phone, or settled: no letter changes that.
+    const isOpen = () => {
+      const { status } = ask;
+      return status === "waiting" || (status === "accepted" && ask.answeredAt !== undefined);
+    };
+    if (!isOpen()) return false;
+    if (seenAt !== undefined && isOlderLetter(letter, { than: { askedAt, answeredAt: seenAt } })) {
+      return false;
+    }
+    const isGood = noteForHelper(letter, { admin: ask.owner }) !== undefined;
+    const helperNote = isGood ? letter.helperNote : undefined;
+    if (helperNote !== undefined) ask.helperNote = helperNote;
+    ask.answeredAt = answeredAt;
+    const known = [...runtimes.values()].find(
+      (rt) => answer.answer === "accepted" && rt.record.shareKey === answer.shareKey,
+    );
+    // Back in an album that is still here: its own record must know the helper too.
+    if (known && helperNote !== undefined) {
+      await hearSubjectNote(known, { text: helperNote });
+      // A newer answer can have come meanwhile, or the ask was taken back.
+      const isNewest = state.asks.includes(ask) && ask.answeredAt === answeredAt;
+      if (!isNewest || !isOpen()) return false;
+    }
+    void settleAsk(ask, settledBy(answer)).catch(answerErr("letter"));
+    // Until then only the helper has the answer: a restart would lose this one.
+    await stateSaved();
+    return true;
+  }
+
+  interface NoteTextOptions {
+    text: string;
+  }
+
+  /** Takes in a note that somebody else than its subject brought, under the Admin's signature. */
+  async function hearSubjectNote(runtime: FolderRuntime, options: NoteTextOptions): Promise<void> {
+    const { text } = options;
+    const [error, wire] = parseNote(text);
+    if (!error) await hearNote(runtime, { sender: wire.identity, text });
+  }
+
   const helper = createHelperMessages({
     ownIdentity: () => ownDrive.key,
     sign: (message) => deps.drives.signAsIdentity(message),
@@ -8796,6 +8944,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isCollaborator: isCollaboratorOf,
     hasAlbumOf,
     waitingAsks: () => state.asks.filter(({ status }) => status === "waiting"),
+    answerableAsks: () =>
+      state.asks.filter(({ status, answeredAt }) => {
+        return status === "waiting" || (status === "accepted" && answeredAt !== undefined);
+      }),
+    takeAnswer: takeLetterAnswer,
+    async xwingKey() {
+      const [error, key] = await deps.drives.xwingPublicKey();
+      return error ? undefined : key;
+    },
+    albumHere,
+    hearNotes: hearLetterNotes,
+    outCounterOf({ album, identity }) {
+      const note = runtimeOfAlbum(album)?.record.notes?.[identity];
+      return note?.state === "out" ? note.counter : undefined;
+    },
     fileSealed: askForHelper,
     mayRelay: mayRelayAsk,
     relayedChanged: announceRequestInbox,
@@ -9172,6 +9335,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return;
     }
     if (arrival.kind === "received") {
+      log("answer.received", { conn: connId, code: short(ask.code) });
+    }
+    await settleAsk(ask, arrival);
+  }
+
+  /** Makes of an ask what its Admin answered. */
+  async function settleAsk(ask: AskRecord, arrival: SettledAsk): Promise<void> {
+    if (arrival.kind === "received") {
       const names = { album: arrival.albumName, owner: arrival.ownerName };
       if (ask.names?.album === names.album && ask.names.owner === names.owner) return;
       ask.names = names;
@@ -9187,7 +9358,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             ),
         );
       }
-      log("answer.received", { conn: connId, code: short(arrival.code) });
       saveState();
       deps.onChanged({ cause: "ask", code: ask.code });
       return;
@@ -9428,6 +9598,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const affected = [...runtimes.values()].filter((runtime) => runtime.record.keyring === key);
     const refreshes = affected.map((runtime) => refreshAlbumKeys(runtime));
     await Promise.all(refreshes);
+    helper.albumsMayHaveChanged();
   }
 
   /** The keys to try for an album's share drive, newest first. */
@@ -9606,6 +9777,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         replaces: ask.replaces,
         adminDrive: ask.adminDrive,
         note: ask.note,
+        helperNote: ask.helperNote,
         keepAll: ask.keepAll,
         ...(ask.keyring && albumKeys ? { keyring: ask.keyring, albumKeys } : {}),
       });
@@ -10087,21 +10259,27 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     admin: string | undefined;
   }
 
-  /** The notes a newly joined album starts with: the "in" that came with the accept, when it is good. */
+  /** The notes a newly joined album starts with, when they are good: the "in" that came with the accept, and that of the helper who brought it. */
   function notesOfAccept(via: JoinVia | undefined, options: AcceptedAlbum): { notes?: SavedNotes } {
     const { shareKey, admin } = options;
-    if (!via?.note || admin === undefined) return {};
-    const [parseError, wire] = parseNote(via.note);
-    if (parseError) return {};
-    const [error, received] = receiveNote(wire, {
-      album: { shareKey, admin: admin.toLowerCase(), notes: {} },
-      sender: via.invite.owner,
-      self: ownDrive.key,
-      verify: verifyNote,
-      discoveryKeyOf,
-    });
-    if (error) log("note.refused", { from: short(via.invite.owner), reason: error.message });
-    return received ? { notes: received.notes } : {};
+    if (via === undefined || admin === undefined) return {};
+    let notes: SavedNotes = {};
+    for (const text of [via.note, via.helperNote]) {
+      const [parseError, wire] = parseNote(text);
+      if (parseError) continue;
+      const isHelpers = text === via.helperNote;
+      const [error, received] = receiveNote(wire, {
+        album: { shareKey, admin: admin.toLowerCase(), notes },
+        // The Admin's letter shows the helper's note in the helper's place.
+        sender: isHelpers ? wire.identity : via.invite.owner,
+        self: ownDrive.key,
+        verify: verifyNote,
+        discoveryKeyOf,
+      });
+      if (error) log("note.refused", { from: short(via.invite.owner), reason: error.message });
+      else ({ notes } = received);
+    }
+    return Object.keys(notes).length > 0 ? { notes } : {};
   }
 
   /**
@@ -10172,6 +10350,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!rt && (await keepFormerKeyNote(wire))) return;
     if (!rt) return log("note.refused", { from: short(sender), reason: "no such album" });
     await hearNote(rt, { sender, text });
+    const known = rt.record.notes?.[sender];
+    // Only who has the album shows their own "in". An old one, from before a Remove, says nothing.
+    const isIn = known?.state === "in" && known.counter === wire.counter;
+    if (isIn && wire.identity === sender) {
+      await helper.cameIn({ album: wire.album, identity: sender });
+    }
   }
 
   interface HearNoteOptions {
@@ -11455,6 +11639,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     albumKeys?: AlbumKey[];
     /** The text of the "in" note that came with the accept. */
     note?: string;
+    /** The text of the "in" note of the helper that brought the accept. */
+    helperNote?: string;
     /** The ask chose to download all of the album, and whether mobile data may be used. */
     keepAll?: AskSummary["keepAll"];
   }

@@ -739,8 +739,14 @@ export type FriendMessage =
 /** One album in a `help`: its share key's discovery key, and the code of its invite link. */
 export type HelpedAlbum = { album: string; code: string };
 
-/** Somebody whose ask through `code` the helper keeps. `kept`: the signature of the Admin's letter it can hand them. */
-export type Asker = { code: string; identity: string; kept?: string };
+/** Somebody whose ask through `code` the helper keeps. `kept`: the signature of the Admin's letter it can hand them. A yes brings the versions of the album's lists and keyring the helper has whole. */
+export type Asker = {
+  code: string;
+  identity: string;
+  kept?: string;
+  listsVersion?: number;
+  keyringVersion?: number;
+};
 
 /** A card, an ask or a letter: `text` is the exact text that was signed. Rules in membership/letters.ts. */
 export type Signed = { text: string } & IdentitySignature;
@@ -828,12 +834,23 @@ export function readHelpedAlbum(entry: Entry): HelpedAlbum | undefined {
   return { album: album.toLowerCase(), code: code.toLowerCase() };
 }
 
+function isVersion(value: unknown): value is number | undefined {
+  return value === undefined || (Number.isSafeInteger(value) && Number(value) >= 0);
+}
+
 function readAsker(entry: Entry): Asker | undefined {
-  const { code, identity, kept } = entry;
+  const { code, identity, kept, listsVersion, keyringVersion } = entry;
   if (!isHexOf(code, 64) || !isHexOf(identity, 64)) return undefined;
   const asker = { code: code.toLowerCase(), identity: identity.toLowerCase() };
   if (kept === undefined) return asker;
-  return isHexOf(kept, 128) ? { ...asker, kept: kept.toLowerCase() } : undefined;
+  if (!isHexOf(kept, 128)) return undefined;
+  if (!isVersion(listsVersion) || !isVersion(keyringVersion)) return undefined;
+  return {
+    ...asker,
+    kept: kept.toLowerCase(),
+    ...(listsVersion === undefined ? {} : { listsVersion }),
+    ...(keyringVersion === undefined ? {} : { keyringVersion }),
+  };
 }
 
 /** The signed text in `value`, or undefined when a field is wrong or the text is too long. The signature is not checked: membership/letters.ts does. */
