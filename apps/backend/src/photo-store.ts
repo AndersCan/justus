@@ -227,6 +227,8 @@ import type {
   PhotoHolders,
   ClearRequest,
   ClearResult,
+  LastCopiesShown,
+  LeaveResult,
   HolderMark,
   ShownFormat,
   StorageReport,
@@ -997,8 +999,10 @@ export interface PhotoStore {
   albumOfDrive(driveKey: string): string | undefined;
   /** Admin only: removes the album and its photos from every phone. */
   deleteAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
-  /** Member or Viewer: takes the album off this phone. A Member's own drive keeps telling the Admin until the Admin's list drops it. */
-  leaveAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
+  /**
+   * Member or Viewer: takes the album off this phone. A Member's own drive keeps telling the Admin until the Admin's list drops it.
+   * `ok` is false when more photos of others may be on no other phone than the person was shown: nothing changed then. */
+  leaveAlbum(folderId: string, shown?: LastCopiesShown): Promise<EitherResult<LeaveResult>>;
   /** Clears the line naming who handed the album to whom. */
   dismissAdminChanged(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   /** Clears the line naming who left an album (Admin). */
@@ -13263,7 +13267,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return changeLifecycle(rt, "deleteForEveryone");
     },
 
-    async leaveAlbum(folderId) {
+    async leaveAlbum(folderId, shown) {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
@@ -13278,7 +13282,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.record.lifecycle === "archived") {
         return err(PhotoError.ALBUM_ARCHIVED, "Restore the album before leaving it");
       }
-      return changeLifecycle(rt, "leave");
+      try {
+        const lastCopies = await holding.startLeaving(folderId);
+        if (lastCopies > (shown?.lastCopies ?? 0)) return ok({ ok: false, lastCopies });
+        return await changeLifecycle(rt, "leave");
+      } finally {
+        holding.endLeaving(folderId);
+      }
     },
 
     async askToAddPhotos(folderId) {

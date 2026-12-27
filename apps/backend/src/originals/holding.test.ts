@@ -7,7 +7,7 @@ import type { Files } from "../ports/files.ts";
 import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
 import { createClearedList } from "./cleared-list.ts";
 import type { HoldAnswer, HoldAsk } from "./hold-messages.ts";
-import { createHolding, type Holding, type HoldingAlbum } from "./holding.ts";
+import { createHolding, type Holding, type HoldingAlbum, YES_COUNTS_MS } from "./holding.ts";
 import type { OriginalRef } from "./open-original.ts";
 
 const ALBUM = "a".repeat(64);
@@ -268,6 +268,41 @@ test("somebody who is out of the album gets no answer, and theirs does not count
   await ada.holding.received(ask, { conn: 1, identity: "ben" });
   await moment();
   expect(heard).toEqual([]);
+});
+
+test("a phone that leaves counts what it said yes to a while ago, and confirms nothing from then on", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach"), whole("cabin"), whole("dune", "ben")]);
+  const ben = trip.join("ben", [whole("beach"), whole("cabin"), whole("dune", "ben")]);
+  const asked = ada.holding.clear({ folderId: TRIP, ids: ["beach", "dune"] });
+  await vi.waitFor(() => expect(ada.cleanups).toBe(1));
+  ada.endCleanup();
+  await asked;
+
+  // Ben's own photo goes with him.
+  expect(await ben.holding.startLeaving(TRIP)).toBe(1);
+  await clearOn(ada, ["cabin"]);
+  expect(bytesOn(ada, "cabin")).toBe("whole");
+
+  ben.holding.endLeaving(TRIP);
+  ben.clock.advance(YES_COUNTS_MS);
+  expect(await ben.holding.startLeaving(TRIP)).toBe(0);
+  ben.marks.set("cabin", "onlyHere");
+  expect(await ben.holding.startLeaving(TRIP)).toBe(1);
+});
+
+test("a phone that leaves waits for the yes it is about to give", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", ids: ["beach"] };
+  const answer = ben.holding.received(ask, { conn: 0, identity: "ada" });
+  const lastCopies = await ben.holding.startLeaving(TRIP);
+  await answer;
+  // Either the ask got a no, or the photo counts.
+  expect(lastCopies).toBe(0);
+  await clearOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("whole");
 });
 
 test("a copy on a drive that was replaced, or one of two photos with one id, is not confirmed and not cleared", async () => {

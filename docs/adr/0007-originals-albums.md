@@ -31,6 +31,8 @@ large, not every phone can open every format, and there is no server to hold the
    start, a listed photo that is still whole is always kept: its note comes back and it leaves the
    list. What is left of any other is deleted. So a list that a power cut brought back can only cost
    a second clear, never a copy.
+   A phone that said yes counts that photo as on no other phone for 10 minutes. When it leaves in that time, or
+   has more last copies than the Leave sheet said, it stays in the album and the sheet asks again.
 7. **A phone that cannot show a format asks for a JPEG.** Its own phone first, then one connected phone
    at a time. Only somebody who may add photos converts for others; a Viewer's phone converts only for itself. The JPEG is stored in that
    phone's own drive under `/made`, holds no place or camera data, keeps HDR when the original has it,

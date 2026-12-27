@@ -194,7 +194,7 @@ test("a Viewer who leaves hears of originals that are on no other phone", () => 
     adminName: "Ben",
     mine: [],
     people: [],
-    lastCopies: [original],
+    lastCopies: 1,
   });
   expect(detail).toContain("1 photo from others is only on this phone");
 });

@@ -921,7 +921,7 @@ describe("leaving an album", () => {
     mock.leaveAlbum.mockResolvedValue([null, { ok: true }]);
     folders.refresh();
     await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
-    folders.leave("a", "Summer", removed);
+    void folders.leave({ folderId: "a", name: "Summer", ...(removed ? { removed } : {}) });
     await vi.waitFor(() =>
       expect(foldersActor.snapshot().context.pendingChange?.kind).toBe("leave"),
     );

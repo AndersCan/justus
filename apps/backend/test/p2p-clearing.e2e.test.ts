@@ -131,6 +131,20 @@ it("clears 25 photos at once when another phone has them all", async () => {
   for (const name of names) await untilPhoto(ben, { name, isReady: isMarked("onlyHere") });
 }, 120_000);
 
+it("does not leave with the last copy before the person was told, also right after it said it has it", async () => {
+  const { ada, join: joinAlbum } = await newAlbum();
+  const ben = await joinAlbum("Ben", { role: "reader" });
+  await sharePhoto(ada, [ben]);
+  await untilPhoto(ben, { name: NAME, isReady: isMarked("elsewhere") });
+  await untilNotInUse();
+
+  expect(await clear(ada)).toMatchObject({ cleared: 1 });
+  const { leaveAlbum } = ben.peer.store;
+  expect(await leaveAlbum(ben.folderId)).toEqual([null, { ok: false, lastCopies: 1 }]);
+  expect(await isLoaded(ada)).toBe(true);
+  expect(await leaveAlbum(ben.folderId, { lastCopies: 1 })).toEqual([null, { ok: true }]);
+}, 90_000);
+
 it("clears nothing when no other phone has the photo", async () => {
   const { ada, join: joinAlbum } = await newAlbum();
   const ben = await joinAlbum("Ben");
@@ -167,7 +181,7 @@ it("still has every photo for a new member after the others cleared it or left",
   await sharePhoto(ada, [ben, cleo]);
   await untilNotInUse();
   expect(await clear(ada)).toMatchObject({ cleared: 1 });
-  const [failed] = await cleo.peer.store.leaveAlbum(cleo.folderId);
+  const [failed] = await cleo.peer.store.leaveAlbum(cleo.folderId, { lastCopies: 1 });
   expect(failed).toBeNull();
   await untilPhoto(ben, { name: NAME, isReady: isMarked("onlyHere") });
   expect(await clear(ben)).toMatchObject({ cleared: 0 });
