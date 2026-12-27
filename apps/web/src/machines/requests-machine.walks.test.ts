@@ -128,7 +128,7 @@ test("Three wedding guests ask, and Nils accepts all of them as Collaborators at
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [], declined: [] } });
   await actor.settled();
   expect(requestsViewModel(actor.snapshot()).state).toBe("showingRequests");
-  expect(accepted).toEqual([{ count: 3, role: "member" }]);
+  expect(accepted).toEqual([{ count: 3, role: "member", folderId: "f1" }]);
 });
 
 test("Nils's family asks to look, and he accepts all three as Viewers", async () => {

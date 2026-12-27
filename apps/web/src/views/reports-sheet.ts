@@ -2,7 +2,14 @@ import { html, nothing } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { onOutput } from "@mantaq/sugar";
 import type { Flag } from "@justus/core";
-import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
+import {
+  flags,
+  flagsActor,
+  flagsList,
+  flagsSheetOpen,
+  reportedPersonRemoved,
+} from "../machines/flags-machine";
+import { alertIfComputerUnreachable } from "./computer-alert";
 import { toast } from "./toast";
 import { modalDialog } from "./modal-dialog";
 import { confirmAction } from "./confirm";
@@ -18,6 +25,9 @@ interface ActOnOptions {
 
 onOutput(flagsActor, (e) => {
   if (e.type === "FLAG_ACTION_FAILED") toast(copy("reports_sheet.action_failed"));
+  if (!reportedPersonRemoved.is(e)) return;
+  const { folderId, memberKey, name } = e.payload;
+  alertIfComputerUnreachable([folderId], { removed: { name, keys: [memberKey] } });
 });
 
 function confirmFor(flag: Flag, options: ActOnOptions) {

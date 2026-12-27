@@ -72,22 +72,46 @@ describe("flags machine", () => {
   });
 
   test("act removePhoto removes the photo, then dismisses the report", async () => {
-    const { actor, port } = await setup({ flags: [flag("a", 1, "p9")] });
+    const { actor, port, outputs } = await setup({ flags: [flag("a", 1, "p9")] });
     actor.send({ type: "ACT_ON_REPORT", payload: { id: "a", action: "removePhoto" } } as never);
     await actor.settled();
     expect(port.remove).toHaveBeenCalledWith("p9", "f1");
     expect(port.removeMember).not.toHaveBeenCalled();
+    expect(outputs).toEqual([]);
     expect(port.dismissFlag).toHaveBeenCalledWith({ folderId: "f1", id: "a" });
     expect(ids(actor)).toEqual([]);
   });
 
   test("act removeMember removes the person, then dismisses the report", async () => {
-    const { actor, port } = await setup({ flags: [flag("a", 1, undefined)] });
+    const { actor, port, outputs } = await setup({ flags: [flag("a", 1, undefined)] });
     actor.send({ type: "ACT_ON_REPORT", payload: { id: "a", action: "removeMember" } } as never);
     await actor.settled();
     expect(port.removeMember).toHaveBeenCalledWith("f1", "d-kim");
     expect(port.dismissFlag).toHaveBeenCalledWith({ folderId: "f1", id: "a" });
     expect(ids(actor)).toEqual([]);
+    expect(outputs).toEqual([
+      expect.objectContaining({
+        type: "REPORTED_PERSON_REMOVED",
+        payload: { folderId: "f1", memberKey: "d-kim", name: "Kim" },
+      }),
+    ]);
+  });
+
+  test("a person removed is told of even when the report could not be dismissed", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { actor, outputs } = await setup({
+      flags: [flag("a", 1, undefined)],
+      dismiss: async () => [new Error("down"), null],
+    });
+    actor.send({ type: "ACT_ON_REPORT", payload: { id: "a", action: "removeMember" } } as never);
+    await actor.settled();
+    expect(outputs).toEqual([
+      expect.objectContaining({
+        type: "REPORTED_PERSON_REMOVED",
+        payload: { folderId: "f1", memberKey: "d-kim", name: "Kim" },
+      }),
+    ]);
+    errSpy.mockRestore();
   });
 
   test("a failed action emits FLAG_ACTION_FAILED and keeps the list", async () => {

@@ -24,15 +24,23 @@ function lastSeenWords(computer: HomeComputer, clock: PresenceClock): string | u
   return presenceOf(computer, clock) === "off" ? presenceWords(computer, clock) : undefined;
 }
 
-interface ComputerRowOptions {
+interface ComputerNameOptions {
   /** The people this phone saved as friends: identity to name. */
   names: Readonly<Record<string, string>>;
+}
+
+/** The name this phone saved for it, or else its name in the album. */
+export function computerName(computer: HomeComputer, options: ComputerNameOptions): string {
+  return options.names[computer.identity] || computer.name || copy("people.unknown_device");
+}
+
+interface ComputerRowOptions extends ComputerNameOptions {
   clock: PresenceClock;
 }
 
 function computerRow(computer: HomeComputer, options: ComputerRowOptions) {
   const { names, clock } = options;
-  const name = names[computer.identity] || computer.name || copy("people.unknown_device");
+  const name = computerName(computer, { names });
   const kind = presenceOf(computer, clock);
   const isConnected = kind === "connected";
   const words = computerStatusWords(computer, clock);

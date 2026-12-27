@@ -3,7 +3,7 @@ import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
 import type { AlbumHelper, FolderSummary, SyncStatus } from "../packages/core/src/photos/types.ts";
 import { albumCard, openAlbum, openPeople, startAlbum } from "./album-pages.ts";
 import { copyText } from "./copy.ts";
-import { openPersonSheet } from "./person-sheet.ts";
+import { askToRemove, openPersonSheet } from "./person-sheet.ts";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -24,6 +24,8 @@ class PretendAlbum {
   /** The backend refuses the next choice. */
   isFull = false;
   readonly chosen: (string | null)[] = [];
+  /** Calls that get this result and never reach the worklet, by event. */
+  readonly answers = new Map<string, object>();
   #page: WebSocketRoute | undefined;
 
   /** Every answer about the album gets these people and this choice; the rest is the real worklet's. */
@@ -41,6 +43,12 @@ class PretendAlbum {
             ? { error: { code: "HOST_ERROR", message } }
             : { result: { ok: true } };
           this.#send({ type: "INVOKE_RESPONSE", pluginId, event, requestId, ...answer });
+          return;
+        }
+        const result = header?.type === "INVOKE_REQUEST" && this.answers.get(header.event);
+        if (result) {
+          const { pluginId, event, requestId } = header;
+          this.#send({ type: "INVOKE_RESPONSE", pluginId, event, requestId, result });
           return;
         }
         worklet.send(frame);
@@ -93,7 +101,11 @@ class PretendAlbum {
   #status(status: SyncStatus): SyncStatus {
     if (status.folder.name !== "Trip") return status;
     const others = [HOME, WORK, { ...ODA, viewer: true }];
-    const members = others.map((person) => ({ ...person, admin: false, connected: true }));
+    const members = others.map((person) => {
+      const isHelper = person.identity === this.helper?.identity;
+      const { connected, lastSeenAt } = (isHelper && this.helper) || { connected: true };
+      return { ...person, admin: false, connected, lastSeenAt };
+    });
     return {
       ...status,
       folder: this.#album(status.folder),
@@ -240,4 +252,45 @@ test("Settings shows the computer, and whether this phone can reach it", async (
     .getByRole("link", { name: copyText("help.settings") })
     .click();
   await expect(row).toContainText(unreachable);
+});
+
+test("removing or letting in someone while the computer is off says it may not know yet", async ({
+  page,
+}) => {
+  const album = await openTrip(page);
+  album.answers.set("photos.removeMember", { ok: true });
+  album.helper = { ...HOME, answersOnTheWay: 0, connected: true, state: "ready" };
+  album.tell({});
+  const title = copyText("computer_alert.title", { computer: HOME.name });
+  const alert = page.getByRole("dialog", { name: title });
+  const ok = page.getByRole("button", { name: copyText("invite.ok"), exact: true });
+  const remove = page.getByRole("button", { name: copyText("album.remove_2"), exact: true });
+  const gone = copyText("album.no_longer_in_phone_on", { name: ODA.name, album: "Trip" });
+
+  await askToRemove(rowOf(page, ODA), { album: "Trip" });
+  await remove.click();
+  await expect(page.getByText(gone)).toBeVisible();
+  await expect(alert).toHaveCount(0);
+
+  album.tell({ connected: false, lastSeenAt: Date.now() - 3 * 60_000 }, { cause: "presence" });
+  await askToRemove(rowOf(page, ODA), { album: "Trip" });
+  await remove.click();
+  await expect(
+    page.getByText(copyText("computer_alert.removed", { name: ODA.name })),
+  ).toBeVisible();
+  await ok.click();
+  await expect(alert).toHaveCount(0);
+
+  const requesterKey = "4".repeat(64);
+  const ask = { requesterKey, requesterName: "Eli", folderName: "Trip", shareKey: "5".repeat(64) };
+  const folderId = decodeURIComponent(new URL(page.url()).pathname.split("/")[2] ?? "");
+  const request = { ...ask, folderId, requestedAt: Date.now(), viaInvite: true };
+  album.answers.set("photos.requests", { requests: [request], declined: [] });
+  album.answers.set("photos.respond", { ok: true });
+  album.tell({});
+  const accept = copyText("album.accept_as_viewer");
+  await page.getByRole("button", { name: accept, exact: true }).click();
+  await expect(page.getByText(copyText("computer_alert.let_in"))).toBeVisible();
+  await ok.click();
+  await expect(alert).toHaveCount(0);
 });
