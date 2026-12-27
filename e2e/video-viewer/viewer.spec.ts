@@ -641,7 +641,7 @@ test("Delete in the viewer stops the video and takes it out of the album", async
   await expect(page.getByRole("dialog", { name: title })).toBeVisible();
   expect((await spokenSheet(page)).name).toBe(title);
   await page
-    .getByRole("dialog", { name: title })
+    .locator("wa-dialog[open]", { hasText: title })
     .getByRole("button", { name: copyText("lightbox.delete_2"), exact: true })
     .click();
 
