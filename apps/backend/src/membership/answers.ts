@@ -211,6 +211,21 @@ export function answersOwed(
   return owed;
 }
 
+/** What withoutYesFor reads: the person whose accepted is taken out. */
+export interface WithoutYesForOptions {
+  identity: string;
+}
+
+/** The album with `identity`'s accepted taken out: a blocked person is owed no yes, even one saved before the block. */
+export function withoutYesFor(album: OwingAlbum, options: WithoutYesForOptions): OwingAlbum {
+  const { identity } = options;
+  if (album.answers?.[identity] !== "accepted") return album;
+  const answers = Object.fromEntries(
+    Object.entries(album.answers).filter(([id]) => id !== identity),
+  );
+  return { ...album, answers };
+}
+
 /** What keysSealedFor needs: the asker's device file and the album's keyring. */
 export type KeySealPorts = {
   /** `identity`'s `/device.json` text, or undefined when it cannot be read now. */
