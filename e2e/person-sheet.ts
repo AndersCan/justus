@@ -10,6 +10,11 @@ export async function openPersonSheet(row: Locator): Promise<Locator> {
   return sheet;
 }
 
+/** The switch that says whether the person can add photos; the sheet can also have "This is my computer". */
+export function collaboratorSwitch(sheet: Locator): Locator {
+  return sheet.getByRole("switch", { name: copyText("member.role_collaborator"), exact: true });
+}
+
 /** The Admin's way to remove someone: their sheet, then Remove. The question that follows is left open. */
 export async function askToRemove(row: Locator, options: { album: string }): Promise<void> {
   const sheet = await openPersonSheet(row);
