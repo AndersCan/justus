@@ -35,6 +35,17 @@ enum SharedCopies {
     return Copies(display: display, thumb: thumb, takenAt: takenAt(source))
   }
 
+  /// The grid picture and date of a photo whose bytes are kept as they are. Both nil when ImageIO
+  /// can't read it.
+  static func thumb(of original: URL, in dir: URL) -> (thumb: URL?, takenAt: String?) {
+    guard let source = CGImageSourceCreateWithURL(original as CFURL, nil) else { return (nil, nil) }
+    let stem = original.deletingPathExtension().lastPathComponent
+    let thumb = encode(
+      source, edge: thumbEdge, to: dir.appendingPathComponent("\(stem)-thumb"),
+      quality: thumbQuality)
+    return (thumb, takenAt(source))
+  }
+
   private static func encode(_ source: CGImageSource, edge: Int, to base: URL, quality: Double)
     -> URL?
   {
