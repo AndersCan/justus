@@ -10,6 +10,7 @@ import { pictures, picturesActor } from "../machines/pictures-machine";
 import { avatarBadge } from "./avatar";
 import { personBadge } from "./person-badge";
 import { cropAndSave, pickProfilePicture } from "./profile-picture-picker";
+import { lastKnownPhotos, lostOriginalsLines } from "./lost-originals";
 import { inNativeShell } from "./photo-picker";
 import { errorBanner } from "./error-banner";
 import { logsPanel } from "./logs";
@@ -194,6 +195,13 @@ async function readFriendAlbums(identity: string): Promise<FriendAlbum[]> {
   });
 }
 
+/** The originals an album loses with the friend, after the album's name. */
+function lostIn({ id, name: album, keys }: FriendAlbum, name: string): string[] {
+  const photos = lastKnownPhotos(id);
+  const lines = keys.flatMap((key) => lostOriginalsLines(photos, { key, name }));
+  return lines.length === 0 ? [] : [`${album}: ${lines.join(" ")}`];
+}
+
 let readingAlbums = false;
 
 async function removeFriend(options: RemoveFriendOptions) {
@@ -220,7 +228,10 @@ async function removeFriend(options: RemoveFriendOptions) {
     confirmLabel: copy("settings_friends.remove"),
     tone: "danger",
     checkboxLabel: copy("settings_friends.also_remove", { name, albums: albumNames }),
-    checkboxHint: copy("settings_friends.also_remove_hint", { name, n: albums.length }),
+    checkboxHint: [
+      copy("settings_friends.also_remove_hint", { name, n: albums.length }),
+      ...albums.flatMap((album) => lostIn(album, name)),
+    ].join(" "),
   });
   if (answer.ok) remove(identity, answer.checked ? albums : undefined);
 }

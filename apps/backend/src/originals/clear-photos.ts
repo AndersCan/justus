@@ -104,14 +104,16 @@ async function keepCopies(refs: readonly ClearedRef[], port: CopiesPort): Promis
   port.cleared.keep(settled);
 }
 
-/** Marked as owed first: closed on the way, the app goes on with it at the next start. */
-async function giveSpaceBack(port: CopiesPort): Promise<void> {
+/** Marked as owed first: closed on the way, the app goes on with it at the next start. Answers whether the space is back. */
+async function giveSpaceBack(port: CopiesPort): Promise<boolean> {
   try {
     port.cleared.setCleanupOwed(true);
     const end = await port.giveSpaceBack();
     if (end === "given") port.cleared.setCleanupOwed(false);
+    return end === "given";
   } catch (thrown: unknown) {
     console.error(`[justus] space not given back: ${String(thrown)}`);
+    return false;
   }
 }
 
@@ -245,8 +247,9 @@ async function clearInRounds(
     const done = wanted.length - askable.length + start + round.length;
     deps.onProgress({ folderId: round[0].folderId, done, total: wanted.length });
   }
-  if (sum.cleared > 0) await giveSpaceBack(deps);
-  const { cleared, freedBytes, inUse } = sum;
+  const isSpaceBack = sum.cleared > 0 && (await giveSpaceBack(deps));
+  const { cleared, inUse } = sum;
+  const freedBytes = isSpaceBack ? sum.freedBytes : 0;
   const nobodyConfirmed = wanted.length - cleared - inUse;
   return { cleared, freedBytes, kept: keptOf({ nobodyConfirmed, inUse }) };
 }

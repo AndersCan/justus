@@ -55,6 +55,7 @@ export type KeptWhy = "nobodyConfirmed" | "inUse";
 
 export type ClearResult = {
   cleared: number;
+  /** What the phone has back now: 0 while the space is still to come back (`StorageReport.isSpaceOwed`). */
   freedBytes: number;
   /** What stayed on this phone, counted by reason. Empty when all went. */
   kept: { why: KeptWhy; count: number }[];

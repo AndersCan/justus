@@ -363,6 +363,11 @@ export function flagsList(): Flag[] {
   return reportsOf(flagsActor.snapshot());
 }
 
+/** The album the reports are about. */
+export function flagsFolderId(): string | undefined {
+  return flagsActor.snapshot().context.folderId;
+}
+
 /** Whether the Reports sheet is open. */
 export function flagsSheetOpen(): boolean {
   return flagsActor.snapshot().context.sheetOpen;

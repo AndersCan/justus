@@ -10,14 +10,13 @@ const SAMPLES: Record<ShownFormat, string> = {
 
 const FORMATS: readonly ShownFormat[] = ["jpeg", "heic", "png", "webp"];
 
-function sampleOf(format: ShownFormat): Blob {
-  const bytes = Uint8Array.from(atob(SAMPLES[format]), (char) => char.charCodeAt(0));
-  return new Blob([bytes], { type: `image/${format}` });
+/** Inside its address: the page's security policy loads no picture from a `blob:` one. */
+function sampleUrl(format: ShownFormat): string {
+  return `data:image/${format};base64,${SAMPLES[format]}`;
 }
 
 /** Draws in an `<img>`, as the viewer does. */
-async function canDraw(sample: Blob): Promise<boolean> {
-  const url = URL.createObjectURL(sample);
+async function canDraw(url: string): Promise<boolean> {
   const image = new Image();
   image.src = url;
   try {
@@ -25,13 +24,11 @@ async function canDraw(sample: Blob): Promise<boolean> {
     return image.naturalWidth > 0;
   } catch {
     return false;
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 
 /** The photo formats this page can draw. */
 export async function readShownFormats(draws = canDraw): Promise<ShownFormat[]> {
-  const results = await Promise.all(FORMATS.map((format) => draws(sampleOf(format))));
+  const results = await Promise.all(FORMATS.map((format) => draws(sampleUrl(format))));
   return FORMATS.filter((_, index) => results[index]);
 }

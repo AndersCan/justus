@@ -14,7 +14,7 @@ import {
 import type { Photo } from "../../../packages/core/src/photos/types.ts";
 import type { ClearResult, HolderMark } from "../../../packages/core/src/photos/originals.ts";
 import { photoOf } from "./originals-files.ts";
-import { eventually } from "./real-peers.ts";
+import { eventually, openWithHeldKey } from "./real-peers.ts";
 
 const NAME = "beach.jpg";
 const BYTES = photoOf(500, 1);
@@ -199,8 +199,13 @@ it("keeps a whole photo that a stopped clear had listed, and says again that it 
   const ben = await joinAlbum("Ben");
   const id = await sharePhoto(ada, [ben]);
   const { member } = await untilPhoto(ada, { name: NAME });
+  const key = member.key;
+  const [failed, own] = await openWithHeldKey(ada.peer, { key, timeoutMs: 5_000 });
+  if (failed) throw failed;
+  await own.del(`/held/${id}`);
+  await untilPhoto(ben, { name: NAME, isReady: isMarked("onlyHere") });
   await ada.peer.stop();
-  const group = { folderId: ada.folderId, driveKey: member.key, ids: [id] };
+  const group = { folderId: ada.folderId, driveKey: key, ids: [id] };
   const list = { version: 1, isCleanupOwed: false, groups: [group] };
   writeFileSync(clearedFile(ada), JSON.stringify(list));
 
@@ -211,7 +216,7 @@ it("keeps a whole photo that a stopped clear had listed, and says again that it 
     (isOnList) => !isOnList,
     "the photo is off the list",
   );
-  await untilPhoto(back, { name: NAME, isReady: isMarked("elsewhere") });
+  await untilPhoto(ben, { name: NAME, isReady: isMarked("elsewhere") });
 }, 90_000);
 
 const STEPS = [

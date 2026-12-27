@@ -49,7 +49,7 @@ export function leaveDetail(input: {
     return copy("album.it_disappears_from_this_phone_2", { adminName }) + lost;
   }
   const comeBack = lost + copy("album.leave_come_back", { adminName });
-  if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName });
+  if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName }) + lost;
   if (mine.length === 0) return copy("album.leave_no_photos_added") + comeBack;
   const k = mine.length;
   const count = itemsText(countItems(mine));

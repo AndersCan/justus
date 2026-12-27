@@ -1,10 +1,20 @@
-import { html } from "lit-html";
+import { watch } from "@mantaq/lit";
+import { html, nothing } from "lit-html";
+import { foldersActor } from "../machines/folders-machine";
+import { prefsActor } from "../machines/prefs-machine";
 import { pathFor } from "../machines/router-machine";
 
 import { copy, t } from "../copy/copy";
 import { BUNDLED_SOFTWARE, type BundledSoftware } from "../software/bundled-software";
 
-export const HELP_QA: { q: string; a: string[] }[] = [
+interface HelpItem {
+  q: string;
+  a: string[];
+  /** One more line for whoever can meet an Originals album. */
+  withOriginals?: string;
+}
+
+export const HELP_QA: HelpItem[] = [
   {
     q: copy("help.what_is_justus"),
     a: [
@@ -16,6 +26,7 @@ export const HELP_QA: { q: string; a: string[] }[] = [
   {
     q: copy("help.are_the_photos_in"),
     a: [copy("help.no_when_you_add_a"), copy("help.your_original_stays_on")],
+    withOriginals: copy("help.originals_album"),
   },
   {
     q: copy("help.are_videos_full_size"),
@@ -92,6 +103,7 @@ export function helpView() {
             </summary>
             <div class="mt-2 space-y-2 text-sm text-fg">
               ${item.a.map((p) => html`<p>${p}</p>`)}
+              ${originalsLine(item)}
             </div>
           </details>`,
         )}
@@ -100,6 +112,16 @@ export function helpView() {
       ${softwareList()}
     </div>
   `;
+}
+
+function originalsLine({ withOriginals: text }: HelpItem) {
+  if (text === undefined) return nothing;
+  return watch(prefsActor, (prefs) =>
+    watch(foldersActor, (folders) => {
+      const isInOne = folders.context.folders.some(({ kind }) => kind === "originals");
+      return prefs.context.offersOriginals || isInOne ? html`<p>${text}</p>` : nothing;
+    }),
+  );
 }
 
 function softwareList() {

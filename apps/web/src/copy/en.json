@@ -3353,10 +3353,17 @@
     "screen": ""
   },
   "help.no_when_you_add_a": {
-    "text": "In most albums, no. Justus makes a smaller JPEG, up to 2560 pixels on its longest side. An album made for originals keeps every photo as it is.",
-    "status": "draft",
+    "text": "No. Justus makes a smaller JPEG for the album, up to 2560 pixels on its longest side. Plenty for any phone screen, but not the original.",
+    "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
+    "screen": ""
+  },
+  "help.originals_album": {
+    "text": "An album made for originals keeps every photo as it is.",
+    "status": "draft",
+    "where": "Help › text",
+    "who": "People who switched on Originals albums, or are in one",
     "screen": ""
   },
   "help.your_original_stays_on": {
@@ -5026,8 +5033,8 @@
     "screen": ""
   },
   "compare_photo.what_it_shows": {
-    "text": "The original and the smaller copy most albums get",
-    "status": "draft",
+    "text": "The original and the copy an album gets",
+    "status": "approved",
     "where": "Compare photo quality › link text",
     "who": "People who open Compare photo quality from Settings › Advanced",
     "screen": ""
@@ -6692,7 +6699,7 @@
     "screen": ""
   },
   "originals.could_not_get": {
-    "text": "Couldn't get the photo.",
+    "text": "Couldn't get the photo. Open it again.",
     "status": "draft",
     "where": "Photo › line over a photo without a small copy",
     "who": "People in an Originals album",
@@ -6710,6 +6717,13 @@
     "status": "draft",
     "where": "Album › Leave dialog",
     "who": "People leaving an Originals album",
+    "screen": ""
+  },
+  "originals.remove_gone_with_adder": {
+    "text": "{count} {name} added {n?isn't:aren't} on {name}'s phone, and {n?is:are} gone for everyone after this.",
+    "status": "draft",
+    "where": "Album › People › Remove dialog, the same from Reports and Settings › Friends",
+    "who": "The Admin of an Originals album, when the person cleared originals they added",
     "screen": ""
   },
   "originals.remove_last_copies": {
@@ -6916,7 +6930,7 @@
     "screen": ""
   },
   "storage.cache": {
-    "text": "JPEGs of originals",
+    "text": "Copies made to show originals",
     "status": "draft",
     "where": "Settings › Storage › what was made to show photos of a kind the phone can't show",
     "who": "People who open Storage from Settings",
@@ -6930,7 +6944,7 @@
     "screen": ""
   },
   "storage.empty_label": {
-    "text": "Empty JPEGs of originals",
+    "text": "Empty copies made to show originals",
     "status": "draft",
     "where": "Settings › Storage › button, for a screen reader",
     "who": "People who open Storage from Settings",

@@ -805,7 +805,11 @@ export function dropOverlay(page: PhotosPage, scope: PhotoScope) {
         ? [copy("gallery.getting_your_access")]
         : [
             copy("gallery.you_can_t_add_to", { name: plan.album.name }),
-            copy("gallery.ask_the_admin_or_start"),
+            plan.kind === "newer"
+              ? copy("originals.newer_line")
+              : plan.kind === "unread"
+                ? copy("originals.unread_line")
+                : copy("gallery.ask_the_admin_or_start"),
           ];
   return html`<div
     data-drop-overlay

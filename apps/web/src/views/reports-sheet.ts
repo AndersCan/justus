@@ -2,10 +2,17 @@ import { html, nothing } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { onOutput } from "@mantaq/sugar";
 import type { Flag } from "@justus/core";
-import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
+import {
+  flags,
+  flagsActor,
+  flagsFolderId,
+  flagsList,
+  flagsSheetOpen,
+} from "../machines/flags-machine";
 import { toast } from "./toast";
 import { modalDialog } from "./modal-dialog";
 import { confirmAction } from "./confirm";
+import { addedLeavesLine, lastKnownPhotos, lostOriginalsLines } from "./lost-originals";
 import { copy } from "../copy/copy";
 
 const reportsModal = modalDialog();
@@ -20,6 +27,15 @@ onOutput(flagsActor, (e) => {
   if (e.type === "FLAG_ACTION_FAILED") toast(copy("reports_sheet.action_failed"));
 });
 
+/** What an Originals album loses with the person; nothing in an album of smaller copies. */
+function lossLines(flag: Flag): string[] {
+  const { driveKey: key, name } = flag.about;
+  const photos = lastKnownPhotos(flagsFolderId() ?? "");
+  if (!photos.some(({ original }) => original !== undefined)) return [];
+  const person = { key, name };
+  return [addedLeavesLine(photos, person), ...lostOriginalsLines(photos, person)].filter(Boolean);
+}
+
 function confirmFor(flag: Flag, options: ActOnOptions) {
   if (options.action === "removePhoto") {
     return {
@@ -31,7 +47,7 @@ function confirmFor(flag: Flag, options: ActOnOptions) {
   }
   return {
     title: copy("reports_sheet.remove_member_confirm_title", { name: flag.about.name }),
-    detail: copy("reports_sheet.remove_member_confirm_detail"),
+    detail: [copy("reports_sheet.remove_member_confirm_detail"), ...lossLines(flag)].join("\n"),
     confirmLabel: copy("settings_friends.remove"),
     tone: "danger" as const,
   };
