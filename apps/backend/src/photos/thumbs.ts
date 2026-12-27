@@ -9,7 +9,7 @@ import { errText } from "../p2p-log.ts";
 /** One preview over a slow phone link. */
 export const THUMB_TIMEOUT_MS = 20_000;
 export const THUMBS_AT_ONCE = 4;
-/** A preview larger than this is never fetched. */
+/** A preview larger than this is never fetched, unless a caller says less. */
 export const THUMB_MAX_BYTES = 2 * 1024 * 1024;
 
 /** Previews refused for size, by drive key and path: not probed again for the rest of the session. */
@@ -58,10 +58,13 @@ export type ThumbsRun = { fetched: number; stopped?: "timedOut" | "error" };
 export async function fetchThumbs(input: {
   todo: ReadonlyArray<ThumbToFetch>;
   driveOf: (driveKey: string) => Drive | undefined;
+  /** A preview larger than this is never fetched. */
+  maxBytes?: number;
   /** Called once per preview that is now on this phone. */
   landed: (id: string) => Promise<void>;
   log: GalleryLog;
 }): Promise<ThumbsRun> {
+  const { maxBytes = THUMB_MAX_BYTES } = input;
   const run: ThumbsRun = { fetched: 0 };
   let next = 0;
   const worker = async () => {
@@ -84,7 +87,7 @@ export async function fetchThumbs(input: {
         }
         if (probe.kind === "missing") continue;
         if (probe.kind === "open") probe.stream.destroy();
-        if (probe.size > THUMB_MAX_BYTES) {
+        if (probe.size > maxBytes) {
           refusedThumbs.add(refusedKey);
           continue;
         }

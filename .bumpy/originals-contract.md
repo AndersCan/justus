@@ -4,4 +4,4 @@
 "@justus/web": patch
 ---
 
-Types, calls and machines for albums that hold originals. An album can be made as one and keeps its kind on every phone, but it takes no photos yet.
+Types, calls and machines for albums that hold originals. An album can be made as one and keeps its kind on every phone, and takes photos as they were picked: they are shared byte for byte and streamed from the drive.

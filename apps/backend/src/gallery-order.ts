@@ -1,5 +1,5 @@
-import { TAKEN_AT_RE, parseVideoRecord } from "@justus/core";
-import type { Photo, VideoRecord } from "@justus/core";
+import { parseOriginalFacts, parseVideoRecord, TAKEN_AT_RE } from "@justus/core";
+import type { OriginalFacts, Photo, VideoRecord } from "@justus/core";
 import { guessMime } from "./mime";
 import type { DriveEntry } from "./ports/drive-store";
 
@@ -65,6 +65,8 @@ export interface DerivedPhoto {
   hasThumb?: true;
   /** Set for a video, as the adding phone describes it. */
   video?: VideoRecord;
+  /** Set for a photo with a valid record of the untouched file. */
+  original?: OriginalFacts;
   /** Resolved display name for the owning member drive. */
   memberName: string;
 }
@@ -122,6 +124,7 @@ export function deriveGallery(
       const video = parseVideoRecord(meta.video);
       // A video whose record cannot be read is neither a photo nor playable.
       if (meta.video !== undefined && !video) continue;
+      const original = parseOriginalFacts(meta.original);
       out.push({
         driveKey: key,
         id,
@@ -137,6 +140,7 @@ export function deriveGallery(
           : {}),
         ...(meta.thumb === true ? { hasThumb: true as const } : {}),
         ...(video ? { video } : {}),
+        ...(original ? { original } : {}),
         memberName,
       });
     }
