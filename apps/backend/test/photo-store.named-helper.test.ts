@@ -185,12 +185,15 @@ it("shows who the helper is while it is off", async () => {
   const { ada, mac, folderId } = await world();
   const { members } = await ada.store.status();
   const place = members.find((each: { name: string }) => each.name === "Mac");
+  await until(async () => (await helperIn(ada, folderId))?.connected === true, "the helper here");
   await mac.stop();
   const adaAgain = await startAgain(ada);
   expect(await helperIn(adaAgain, folderId)).toEqual({
     identity: identityOf(mac),
     key: place?.key,
     name: "Mac",
+    connected: false,
+    lastSeenAt: expect.any(Number),
     ...NAMED,
   });
 }, 40_000);

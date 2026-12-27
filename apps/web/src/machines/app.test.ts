@@ -35,7 +35,7 @@ test("the factory returns every machine the app has, the router as its actor", (
   expect(made.actor.snapshot().context).toHaveProperty("page");
 });
 
-test("fuzzing finds exactly the sixteen wires between the app's machines", async () => {
+test("fuzzing finds exactly the seventeen wires between the app's machines", async () => {
   const loaded = await inspectFile(join(here, "app.ts"));
   const machine = loaded.machines.find((m) => m.id === "justus");
   expect(machine).toBeDefined();
@@ -46,6 +46,7 @@ test("fuzzing finds exactly the sixteen wires between the app's machines", async
   expect([...wires].toSorted()).toEqual([
     "folders → addVideo",
     "folders → join",
+    "folders → presenceClock",
     "folders → sync",
     "gallery → presenceClock",
     "listRefresh → folders",
@@ -179,6 +180,7 @@ test("the whole-app walk names who sent each of its messages, in order", async (
   }
   expect(seen).toEqual([
     ["onboarding", "NAME_SEEN", "folders"],
+    ["folders", "MEMBERS_CHANGED", "presenceClock"],
     ["folders", "requestChanged", "join"],
     ["folders", "STATUS_SEEN", "sync"],
     ["sync", "NAME_SEEN", "folders"],
@@ -191,6 +193,7 @@ test("the whole-app walk names who sent each of its messages, in order", async (
     ["photoAdd", "PHOTO_ADDED", "gallery"],
     ["gallery", "MEMBERS_CHANGED", "presenceClock"],
     ["photoAdd", "PHOTOS_ENDED", "addVideo"],
+    ["folders", "MEMBERS_CHANGED", "presenceClock"],
     ["folders", "requestChanged", "join"],
     ["folders", "ADD_RIGHT_LOST", "addVideo"],
   ]);

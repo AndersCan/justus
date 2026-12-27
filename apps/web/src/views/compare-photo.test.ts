@@ -79,10 +79,14 @@ test("the table names what differs", () => {
   compare();
   const cells = [...host.querySelectorAll("[data-compare-facts] tbody td")];
   expect(cells.map((cell) => cell.textContent)).toEqual([
-    ...["4032 × 3024", "2560 × 1920"],
-    ...["4.2 MB", "0.8 MB"],
-    ...["HEIC", "JPEG"],
-    ...["Yes", "No"],
+    "4032 × 3024",
+    "2560 × 1920",
+    "4.2 MB",
+    "0.8 MB",
+    "HEIC",
+    "JPEG",
+    "Yes",
+    "No",
   ]);
 });
 

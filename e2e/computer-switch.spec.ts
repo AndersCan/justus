@@ -13,6 +13,10 @@ const ODA = { identity: "c".repeat(64), key: "3".repeat(64), name: "Oda" };
 
 const protocol = new MessageProtocol();
 
+interface TellOptions {
+  cause: "presence";
+}
+
 /** The album as the backend tells of it, with people this one phone cannot have by itself. */
 class PretendAlbum {
   helper: AlbumHelper | undefined;
@@ -62,7 +66,7 @@ class PretendAlbum {
     this.chosen.push(identity);
     if (this.isFull) return;
     const person = [HOME, WORK].find((each) => each.identity === identity);
-    this.helper = person && { ...person, answersOnTheWay: 0, state: "waiting" };
+    this.helper = person && { ...person, answersOnTheWay: 0, connected: true, state: "waiting" };
   }
 
   #send(header: object) {
@@ -70,9 +74,9 @@ class PretendAlbum {
   }
 
   /** Something changed at the backend, and it says so. */
-  tell(change: Partial<AlbumHelper>) {
+  tell(change: Partial<AlbumHelper>, options?: TellOptions) {
     if (this.helper) this.helper = { ...this.helper, ...change };
-    const args = { cause: "enroll" };
+    const args = { cause: options?.cause ?? "enroll" };
     this.#send({ type: "DISPATCH", pluginId: "justus.photos", event: "photos.changed", args });
   }
 
@@ -211,4 +215,29 @@ test("the album, its People page and the list say to keep Justus open until the 
   await expect(line).toBeVisible();
   album.tell({ answersOnTheWay: 0 });
   await expect(line).toHaveCount(0);
+});
+
+test("Settings shows the computer, and whether this phone can reach it", async ({ page }) => {
+  const album = await openTrip(page);
+  const connected = copyText("home_computers.connected");
+  const unreachable = copyText("home_computers.unreachable");
+  await page.goto("/settings");
+  const row = page.getByRole("link", { name: copyText("home_computers.title") });
+  await expect(row).not.toContainText(connected);
+  await row.click();
+  await expect(page.getByText(copyText("home_computers.none"))).toBeVisible();
+
+  album.helper = { ...HOME, answersOnTheWay: 0, connected: true, state: "ready" };
+  album.tell({});
+  const listed = page.getByRole("main").getByRole("listitem").filter({ hasText: HOME.name });
+  await expect(listed).toContainText(connected);
+
+  // Only who is connected changed, and the phone lost it more than 30 s ago.
+  album.tell({ connected: false, lastSeenAt: Date.now() - 3 * 60_000 }, { cause: "presence" });
+  await expect(listed).toContainText(unreachable);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: copyText("help.settings") })
+    .click();
+  await expect(row).toContainText(unreachable);
 });
