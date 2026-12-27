@@ -71,3 +71,24 @@ describe("listing albums again with no page open", () => {
     expect(listed).toEqual([]);
   });
 });
+
+describe("listing albums again, stopped in the middle", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("lists no album queued behind one that is being listed when stop lands", async () => {
+    const { listed, list } = recorder();
+    const again = createListAgain({ list, log: ignore });
+    again.soon("a");
+    again.soon("b");
+    // "a" is listed from LIST_AGAIN_MS on and takes 50 ms: stop lands while it runs.
+    await vi.advanceTimersByTimeAsync(LIST_AGAIN_MS + 10);
+    again.stop();
+    await vi.advanceTimersByTimeAsync(10 * LIST_AGAIN_MS);
+    expect(listed).toEqual(["a"]);
+  });
+});
