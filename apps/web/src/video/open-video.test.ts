@@ -126,6 +126,17 @@ describe("starting by itself", () => {
     }).toEqual({ isSoundOff: true, isMuted: false, isStillOff: false });
   });
 
+  test("a mute the person chose after turning the sound on stays through a press on play", async () => {
+    const { element, emit, open } = await joined({ here: true });
+    Object.defineProperty(element, "videoWidth", { value: 720 });
+    emit("playing");
+    open.turnSoundOn();
+    element.muted = true;
+    emit("ended");
+    open.play();
+    expect(element.muted).toBe(true);
+  });
+
   test("a video closed before it starts does not start", async () => {
     const videos = viewer();
     const video = fakeVideo(document);

@@ -135,6 +135,7 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   }
   function turnSoundOn(): void {
     if (joined !== undefined) {
+      isMutedByStart = false;
       joined.video.muted = false;
       // The button leaves with the silence.
       joined.video.focus();
