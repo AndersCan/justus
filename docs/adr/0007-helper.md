@@ -1,0 +1,69 @@
+# 7. A helper keeps asks and carries signed answers while the Admin's phone is off
+
+Status: accepted (2026-12-27).
+
+## Context
+
+An ask needs the Admin's phone twice: to read the ask, and to give the answer. Both phones
+must be on at the same moment, each time. A person who opens a link in the evening waits
+until the two happen to meet. Many people have a computer that is on for longer than any phone,
+and it is often in the album already.
+
+## Decision
+
+1. **The Admin picks one helper.** It is a Collaborator, and one switch on that person holds
+   for every album this phone is Admin of and the helper is a Collaborator in, older ones too. A
+   phone follows `help` only from the proven Admin of an album it is in.
+2. **An ask goes in as a text the asker signs.** It is what the asker files in their own outbox
+   today: the code, the time, their name, and their album drive sealed to the Admin, so the helper
+   cannot open it. It also has the asker's X-Wing key, so the Admin can seal the album key to them
+   while they are off. The helper takes it only from the asker's own proven connection. It names a
+   version of the asker's identity drive that holds the ask, so the Admin's phone can tell a copy where
+   the ask is over from one that is older than the ask. Being connected does not tell: when a line is
+   cut, both sides can look level for a while.
+3. **The Admin's sealing key comes on a card the Admin signs.** The helper shows it to who asks. The
+   link names the Admin, so the asker checks who signed it, and links made before this work. The card
+   also names the one helper it is for, and the asker takes it from that proven phone only: an ask holds
+   the code and the Admin, so whoever could pass a card on would get the link for it.
+4. **Answers go out as a letter the Admin signs.** It names the asker's identity, the time of the
+   ask, the time of the answer, the asker's album drive and the answer: accepted, declined or link off.
+   The newest answer counts, and an asker takes none older than one it has seen. A yes can bring the
+   helper's own "in" note, so the asker takes the album from the helper.
+5. **Six messages carry it** on `justus/answer/v1`: `help` (Admin to helper: the card and the whole
+   set of albums and codes), `cardWanted` (asker to every phone it is connected to but the Admin's), `card` (helper to
+   asker), `ask` (asker to helper to Admin), `askers` (helper to Admin) and `letter` (Admin to
+   helper to asker). No new file on a drive, so the peer protocol stays 7. Versions without them
+   drop them.
+
+Each signed text is at most 8 KB. The signed bytes are `justus-card/v1:`, `justus-ask/v1:` or
+`justus-letter/v1:` and then the text, so none of them passes as another.
+
+## Consequences
+
+- **Who holds an invite link can see the helper**: its identity, its name and its IP address,
+  also when the Admin never answers. Before, a link showed only the Admin's phone. We accept
+  this for now. The switch must say it before the Admin turns it on.
+- The phones an asker is connected to get the topic of its link with `cardWanted`. They can find the
+  helper with it too, and its card tells them who the Admin is.
+- The helper learns the link's code, who asks, and what the Admin answered. As a member of the
+  album it would learn most of that later anyway.
+- The helper cannot let anybody in, change an answer, pretend an ask or swap the sealing key: all
+  three texts are signed. It can keep quiet, or say it has a letter when it has not. The asker then
+  waits, as without a helper, and the Admin's phone still answers itself.
+- An old yes cannot be used again: the asker, the code and the time of the ask must be those of
+  the ask that waits.
+- What a stranger can put on the helper is limited: one ask for each identity and code, 50 for one
+  code, 200 in all. A full list blocks others until asks end, or for at most 30 days.
+- Nobody gets an identity drive they did not get before.
+- A letter is not sealed. It holds no album key: that stays in the keyring, sealed to the asker.
+- An asker on v1.3.0 or older gains nothing: their phone never asks for the card, so it cannot seal
+  the ask while the Admin's phone is off.
+
+## Rejected
+
+- The helper serves the Admin's and the asker's identity drives, which prove both without a new
+  signature. A phone serves somebody's identity drive to that person only, and a refused drive stays
+  closed in both directions, so the rule would have to change on the asker's and the Admin's phone. It
+  decides for a whole drive, not for the two files that are needed.
+- The answer as a file on the Admin's drive: older versions would stop syncing.
+- Signing the code over to the helper, as a handover did (ADR 0003): the helper could then answer.
