@@ -5,6 +5,7 @@
  * on how the p2p libraries actually behave (#200): a fake would encode our
  * assumptions instead of checking them. The Bare twin is `test/bare/net.ts`.
  */
+import { freeBytesIn } from "../src/albums/move-space.ts";
 import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { createP2pLog, type P2pEvent } from "../src/p2p-log.ts";
@@ -126,7 +127,9 @@ export async function realNet(): Promise<Net> {
     if (!storageDir) dirs.push(dir);
     const changes: PhotoChanged[] = [];
     const events: P2pEvent[] = [];
-    const drives = createHyperDriveStore(join(dir, "corestore"));
+    const drives = createHyperDriveStore(join(dir, "corestore"), undefined, {
+      freeBytes: () => freeBytesIn(nodeFs, dir),
+    });
     const network = legacyNetwork(
       createHyperPeerNetwork({
         bootstrap: testnet.bootstrap,
@@ -189,6 +192,13 @@ export async function realNet(): Promise<Net> {
       answers,
       loseConnections: (identity) => network.servingChanged(identity),
       albumKeyOf: (driveKey) => albumKeyOn({ storageDir: dir }, driveKey),
+      stage(fileName, bytes) {
+        const folder = join(dir, "cache", "imports", "originals");
+        nodeFs.mkdirSync(folder, { recursive: true });
+        const path = join(folder, fileName);
+        nodeFs.writeFileSync(path, bytes);
+        return path;
+      },
       async stop() {
         if (stopped) return;
         stopped = true;

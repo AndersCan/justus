@@ -1,22 +1,17 @@
 /** Real phones that share an Originals album, for the tests of originals. */
-import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import {
-  GPS_EXIF,
-  jpeg,
-  segment,
-} from "../../../packages/core/src/photos/inspect/testing-photo.ts";
+import type {
+  AddedOriginal,
+  AddOriginalArgs,
+} from "../../../packages/core/src/photos/originals.ts";
+import type { FolderSummary, Photo } from "../../../packages/core/src/photos/types.ts";
 import type { HostConvert } from "../src/originals/convert-port.ts";
 import type { PhotoStoreDeps } from "../src/photo-store.ts";
 import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
+import { gridPicture } from "./originals-files.ts";
 import { albumIn, askToJoin, type Net, type Peer } from "./p2p-scenarios.ts";
 import { eventually, realNet } from "./real-peers.ts";
-
-type Store = Peer["store"];
-type Photo = Awaited<ReturnType<Store["list"]>>[number];
-type AddOriginalArgs = Parameters<Store["addOriginal"]>[0];
-type AddedOriginal = NonNullable<Awaited<ReturnType<Store["addOriginal"]>>[1]>;
-type AlbumRole = NonNullable<Awaited<ReturnType<typeof albumIn>>>["role"];
 
 /** One phone: its store, and the routes its page loads photos from. */
 export interface Phone {
@@ -51,7 +46,11 @@ export async function originalsAlbum(options: AlbumOptions = {}): Promise<Origin
   async function start(name: string, storageDir?: string) {
     const convert = name === ADMIN ? options.convert : undefined;
     const server = new FakeLoopbackServer();
-    const deps = { server: server as unknown as PhotoStoreDeps["server"], convert };
+    const deps = {
+      videoSwitch: "on",
+      server: server as unknown as PhotoStoreDeps["server"],
+      convert,
+    };
     const peer = await net.peer(name, storageDir, deps as Parameters<Net["peer"]>[2]);
     return { peer, server };
   }
@@ -61,7 +60,7 @@ export async function originalsAlbum(options: AlbumOptions = {}): Promise<Origin
   const { id: folderId, shareKey } = made.folder;
   const ada = { ...admin, folderId };
 
-  async function untilIn(peer: Peer, role: AlbumRole): Promise<string> {
+  async function untilIn(peer: Peer, role: FolderSummary["role"]): Promise<string> {
     const album = await eventually(
       () => albumIn(peer.store, shareKey),
       (found) => found?.role === role && !found.pending && found.kind === "originals",
@@ -92,16 +91,6 @@ export async function originalsAlbum(options: AlbumOptions = {}): Promise<Origin
   };
 }
 
-/** A photo of about `kilobytes` that names the place it was taken; `seed` makes its bytes its own. */
-export function photoOf(kilobytes: number, seed: number): Buffer {
-  const filler = Array.from({ length: Math.ceil(kilobytes / 60) }, () =>
-    segment(0xef, new Uint8Array(60 * 1024).fill(seed)),
-  );
-  return Buffer.from(jpeg({ width: 400, height: 300, extra: [GPS_EXIF, ...filler] }));
-}
-
-export const GRID_PICTURE = Buffer.from(jpeg({ width: 100, height: 75 }));
-
 export interface PickOptions {
   name: string;
   bytes: Uint8Array;
@@ -110,12 +99,8 @@ export interface PickOptions {
 /** Stages a photo and its grid picture as the phone's own picker does. */
 export function pick(phone: Phone, options: PickOptions): AddOriginalArgs {
   const { name, bytes } = options;
-  const folder = join(phone.peer.storageDir, "cache", "imports", "originals");
-  mkdirSync(folder, { recursive: true });
-  const path = join(folder, name);
-  const thumb = `${path}-thumb.jpg`;
-  writeFileSync(path, bytes);
-  writeFileSync(thumb, GRID_PICTURE);
+  const path = phone.peer.stage(name, bytes);
+  const thumb = phone.peer.stage(`${name}-thumb.jpg`, gridPicture());
   return { path, thumb, name, folderId: phone.folderId };
 }
 

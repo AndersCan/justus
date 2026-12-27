@@ -8,6 +8,7 @@
  * runner to one child process and exercises hyperdht under Bare too (it
  * supports it); the peers still talk over real UDP sockets on loopback.
  */
+import { freeBytesIn } from "../../src/albums/move-space.ts";
 import fs from "bare-fs";
 import path from "bare-path";
 import crypto from "bare-crypto";
@@ -79,7 +80,9 @@ export async function bareNet(root: string): Promise<Net> {
     fs.mkdirSync(cacheDir, { recursive: true });
     const changes: PhotoChanged[] = [];
     const events: P2pEvent[] = [];
-    const drives = createHyperDriveStore(path.join(dir, "corestore"));
+    const drives = createHyperDriveStore(path.join(dir, "corestore"), undefined, {
+      freeBytes: () => freeBytesIn(fs, dir),
+    });
     const network = legacyNetwork(
       createHyperPeerNetwork({
         bootstrap: testnet.bootstrap as never,
@@ -131,6 +134,13 @@ export async function bareNet(root: string): Promise<Net> {
       events,
       answers,
       loseConnections: (identity) => network.servingChanged(identity),
+      stage(fileName, bytes) {
+        const folder = path.join(cacheDir, "imports", "originals");
+        fs.mkdirSync(folder, { recursive: true });
+        const file = path.join(folder, fileName);
+        fs.writeFileSync(file, Buffer.from(bytes));
+        return file;
+      },
       async stop() {
         if (stopped) return;
         stopped = true;

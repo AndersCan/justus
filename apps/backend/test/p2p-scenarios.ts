@@ -4,6 +4,10 @@
  * Portable: no vitest or `node:*` imports, so esbuild can bundle it for Bare. A
  * runtime supplies a {@link Net} and a {@link Check}.
  */
+import { inspectPhoto } from "../../../packages/core/src/photos/inspect-photo.ts";
+import type { Photo } from "../../../packages/core/src/photos/types.ts";
+import { readerOfDrive } from "../src/originals/format-check.ts";
+import { createOriginalOpener } from "../src/originals/open-original.ts";
 import type { MayServe, PeerNetwork } from "../src/ports/peer-network.ts";
 import type { HostConvert } from "../src/originals/convert-port.ts";
 import type { PhotoStore, PhotoStoreDeps } from "../src/photo-store.ts";
@@ -11,6 +15,7 @@ import type { P2pEvent } from "../src/p2p-log.ts";
 import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import { PEER_PROTOCOL } from "../src/versions.ts";
 import { HEIC_AS_JPEG, HEIC_PHOTO } from "./heic-photo.ts";
+import { photoOf } from "./originals-files.ts";
 
 export type PhotoChanged = Parameters<PhotoStoreDeps["onChanged"]>[0];
 export type SyncStatus = Awaited<ReturnType<PhotoStore["status"]>>;
@@ -67,6 +72,8 @@ export type Peer = {
   answers: ServeAnswer[];
   /** Closes the connections to this identity as a lost network does: nothing is logged about serving. */
   loseConnections(identity: string): void;
+  /** Puts a file where the phone's own picker stages one for an Originals album; returns its path. */
+  stage(name: string, bytes: Uint8Array): string;
   /** Closes the store, keeping its storage (a device going offline). */
   stop(): Promise<void>;
   /** The album key this phone saved for a drive (read from its saved state), undefined for a plain album. */
@@ -306,7 +313,71 @@ export type Scenario = {
   run(net: Net, t: Check): Promise<void>;
 };
 
+/** All bytes of an original on `peer`, fetched, inspected and streamed as the page gets them. */
+async function openedOn(peer: Peer, photo: Photo): Promise<Uint8Array> {
+  const { id, original: facts, member } = photo;
+  if (facts === undefined) throw new Error(`${photo.name} is no original`);
+  const albumKey = peer.albumKeyOf(member.key);
+  const [failed, drive] = await peer.drives.open(member.key, { timeoutMs: 10_000, albumKey });
+  if (failed) throw failed;
+  const opener = createOriginalOpener({
+    inspect: ({ path }) => inspectPhoto(readerOfDrive(drive, { path }), { size: facts.bytes }),
+    waitMs: 5_000,
+  });
+  const ref = { folderId: photo.folderId ?? "", id, drive, path: `/photos/${id}.jpg`, facts };
+  const opened = await opener.open(ref, { isWanted: () => true });
+  if (opened.kind !== "open") throw new Error(`${photo.name} is ${opened.kind}`);
+  const pieces: Uint8Array[] = [];
+  for await (const piece of await opened.stream()) pieces.push(piece);
+  return Buffer.concat(pieces);
+}
+
 export const scenarios: Scenario[] = [
+  {
+    name: "a photo of an Originals album reaches the other phone byte for byte",
+    async run(net, t) {
+      const admin = await net.peer("Phone");
+      const joiner = await net.peer("Desktop");
+      const [failed, made] = await admin.store.createFolder("Trip", { kind: "originals" });
+      if (failed) throw failed;
+      const { id: folderId, shareKey } = made.folder;
+      await askToJoin(admin, folderId, joiner);
+      const { requests } = await eventually(
+        () => admin.store.requests(),
+        (waiting) => waiting.requests.length === 1,
+        "the ask on the Admin",
+      );
+      t.noErr(
+        await admin.store.respond(folderId, requests[0]?.requesterKey ?? "", true, "member"),
+        "accept",
+      );
+      const album = await eventually(
+        () => albumIn(joiner.store, shareKey),
+        (found) => found?.role === "member" && found.kind === "originals",
+        "the album and its kind on the other phone",
+      );
+      const bytes = photoOf(500, 1);
+      const path = admin.stage("beach.jpg", bytes);
+      t.noErr(await admin.store.addOriginal({ path, folderId, name: "beach.jpg" }), "add");
+
+      const [photo] = await eventually(
+        () => joiner.store.list(),
+        (listed) => listed.length === 1,
+        "the photo on the other phone",
+      );
+      if (photo === undefined) throw new Error("no photo");
+      t.eq(photo.original?.format, "jpeg", "the format on the other phone");
+      t.ok(bytes.equals(await openedOn(joiner, photo)), "the same bytes on the other phone");
+
+      const again = joiner.stage("same.jpg", bytes);
+      const [refused, added] = await joiner.store.addOriginal({
+        path: again,
+        folderId: album?.id ?? "",
+      });
+      t.noErr([refused, added], "the same photo again");
+      t.eq(added?.wasHere, true, "the album has the photo already");
+    },
+  },
   {
     name: "a Member's photo reaches the Admin",
     async run(net, t) {

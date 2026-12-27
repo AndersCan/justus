@@ -12,9 +12,10 @@ import {
 import fs from "bare-fs";
 import path from "bare-path";
 import crypto from "bare-crypto";
-import { freeBytesIn } from "./albums/move-space";
 import { resolveJustusConfig } from "./config";
-import { createPhotoStore, type PhotoStore } from "./photo-store";
+import { freeBytesIn } from "./albums/move-space";
+import { createP2pLog } from "./p2p-log";
+import { createPhotoStore, originalsFolder, type PhotoStore } from "./photo-store";
 import { createDownloadSpeed } from "./photos/download-speed";
 import { createPhotosPlugin } from "./photos-plugin";
 import { createLogsPlugin } from "./logs-plugin";
@@ -38,6 +39,7 @@ import { createSeenPlugin } from "./seen-plugin";
 import { createSeenStore } from "./seen-store";
 import { createDevInbox } from "./dev-inbox";
 import { registerUploadRoute } from "./upload-route";
+import { registerOriginalUploadRoute } from "./originals/upload-original";
 import { registerVideoUploadRoute } from "./video/video-upload-route";
 import { createLogCollector } from "./log-collector";
 import type { FsLike, PathLike } from "./log-collector";
@@ -315,6 +317,14 @@ registerVideoUploadRoute({
   store,
   uploadsDir: path.join(cacheDir, "uploads"),
   newId: () => crypto.randomBytes(8).toString("hex"),
+  ...createBareFiles(),
+});
+registerOriginalUploadRoute({
+  server: runtime.server,
+  stagingFolder: originalsFolder(path, cacheDir),
+  freeBytes: () => freeBytesIn(bareFiles.fs, storageDir) ?? Infinity,
+  newId: () => crypto.randomBytes(8).toString("hex"),
+  log: createP2pLog(),
   ...createBareFiles(),
 });
 

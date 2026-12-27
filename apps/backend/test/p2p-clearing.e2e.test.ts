@@ -9,11 +9,11 @@ import {
   type OriginalsAlbum,
   originalsAlbum,
   type Phone,
-  photoOf,
   untilPhoto,
 } from "./originals-album.ts";
 import type { Photo } from "../../../packages/core/src/photos/types.ts";
 import type { ClearResult, HolderMark } from "../../../packages/core/src/photos/originals.ts";
+import { photoOf } from "./originals-files.ts";
 import { eventually } from "./real-peers.ts";
 
 const NAME = "beach.jpg";
