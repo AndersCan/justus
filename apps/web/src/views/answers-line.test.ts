@@ -24,7 +24,13 @@ interface OwingOptions {
 
 /** An album with this many answers that the computer does not have yet. */
 function owing(answersOnTheWay: number, options: OwingOptions): FolderSummary {
-  const helper: AlbumHelper = { answersOnTheWay, identity: HOME, name: "Home", state: "ready" };
+  const helper: AlbumHelper = {
+    answersOnTheWay,
+    connected: true,
+    identity: HOME,
+    name: "Home",
+    state: "ready",
+  };
   return { helper, members: 2, name: "Trip", role: "creator", ...options } as FolderSummary;
 }
 

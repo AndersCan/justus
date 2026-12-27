@@ -115,6 +115,16 @@
         },
         {
           "kind": "event",
+          "event": "MEMBERS_CHANGED",
+          "payload": {
+            "someoneNotConnected": false
+          },
+          "actor": {
+            "region": "presenceClock"
+          }
+        },
+        {
+          "kind": "event",
           "event": "requestChanged",
           "payload": {
             "code": "c1",
@@ -246,6 +256,39 @@
           },
           "actor": {
             "region": "requests"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "BLOCKS_LOADED",
+          "payload": {
+            "blocked": []
+          },
+          "actor": {
+            "region": "blocks"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FRIENDS_LOADED",
+          "payload": {
+            "friends": []
+          },
+          "actor": {
+            "region": "friends"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SEEN_READ",
+          "payload": {
+            "seen": {
+              "version": 1,
+              "known": {}
+            }
+          },
+          "actor": {
+            "region": "seen"
           }
         },
         {
@@ -408,6 +451,16 @@
         },
         {
           "kind": "event",
+          "event": "MEMBERS_CHANGED",
+          "payload": {
+            "someoneNotConnected": true
+          },
+          "actor": {
+            "region": "presenceClock"
+          }
+        },
+        {
+          "kind": "event",
           "event": "requestChanged",
           "payload": {
             "code": "c1",
@@ -481,6 +534,46 @@
           "payload": {},
           "actor": {
             "region": "listRefresh"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LOAD_FAILED",
+          "payload": {
+            "message": "Unsupported event justus.photos.photos.requests on bare"
+          },
+          "actor": {
+            "region": "requests"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUM_CHECK_FAILED",
+          "payload": {
+            "message": "Unsupported event justus.photos.photos.status on bare"
+          },
+          "actor": {
+            "region": "sync"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LOAD_FAILED",
+          "payload": {
+            "message": "Unsupported event justus.photos.photos.folders on bare"
+          },
+          "actor": {
+            "region": "folders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LOAD_FAILED",
+          "payload": {
+            "message": "Unsupported event justus.photos.photos.list on bare"
+          },
+          "actor": {
+            "region": "gallery"
           }
         }
       ]

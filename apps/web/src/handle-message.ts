@@ -2,7 +2,7 @@ import type { WireMessage } from "@ekrooh/bare/core";
 import { type LinkOffWhy, type OriginalChange, photoSpecs } from "@justus/core";
 import { guardClearing, guardPush, guardSpeed } from "./contract-guard";
 import { flags } from "./machines/flags-machine";
-import { folders } from "./machines/folders-machine";
+import { folders, foldersActor } from "./machines/folders-machine";
 import { photoList } from "./machines/paced-reload";
 import { gallery } from "./machines/gallery-machine";
 import { requests } from "./machines/requests-machine";
@@ -108,6 +108,9 @@ export function handleMessage(msg: WireMessage) {
     // A presence change only moves the member list; skip the heavy reloads.
     if (changeCause(h) === "presence") {
       sync.refresh();
+      // Each album says whether the home computer is reachable.
+      const { folders: shown, archived } = foldersActor.snapshot().context;
+      if ([...shown, ...archived].some(({ helper }) => helper)) folders.refresh();
       return;
     }
     // Only a profile picture changed.

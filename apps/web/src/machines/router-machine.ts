@@ -20,6 +20,7 @@ export const ROUTES = {
   settings: "/settings",
   comparePhoto: "/settings/compare",
   storage: "/settings/storage",
+  computers: "/settings/computers",
   welcome: "/welcome",
 } as const;
 

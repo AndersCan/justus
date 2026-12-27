@@ -53,7 +53,7 @@ export const justusMachine = machine("justus", {
     wireOnboardingToFolders(onboarding, folders);
     wireFoldersToSync(folders, sync);
     wireReachToSync(reach, sync);
-    wirePresenceClock(presenceClock, { sync, gallery });
+    wirePresenceClock(presenceClock, { sync, gallery, folders });
     wireRequestsToSync(requests, sync);
     wirePeopleToRequests(people, { refresh: () => requests.send(refresh.create()) });
     wireAsksToJoin(folders, join);

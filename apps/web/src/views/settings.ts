@@ -28,6 +28,7 @@ import { kidModeCard } from "../kid-mode/kid-mode-card";
 import { isKidModeOn } from "../machines/kid-mode-machine";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
+import { homeComputersRow } from "./home-computers";
 import { toast } from "./toast";
 
 import { copy, t } from "../copy/copy";
@@ -381,7 +382,7 @@ function bindingsBody(options: SettingsBody) {
         onReload: fatal || foldersVm.fatal ? () => window.location.reload() : undefined,
       })}
       ${profileSection(foldersVm)} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
-      ${blockedSection()} ${storageSection()} ${helpSection()} ${advancedSection()}
+      ${homeComputersRow()} ${blockedSection()} ${storageSection()} ${helpSection()} ${advancedSection()}
     </div>
     ${friendSheetView()} ${addFriendSheetView()}
   `;

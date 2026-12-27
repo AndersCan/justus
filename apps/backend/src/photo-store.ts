@@ -7740,7 +7740,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const holders = Object.entries(rt.record.holders ?? {});
     const key = holders.find(([, identity]) => identity === helping.identity)?.[0];
     const name = key === undefined ? undefined : nameOf(rt, key);
+    const reach = key === undefined ? { connected: false } : memberPresence(presence, key);
     return {
+      ...reach,
       ...helping,
       ...(key === undefined ? {} : { key }),
       ...(name === undefined ? {} : { name }),

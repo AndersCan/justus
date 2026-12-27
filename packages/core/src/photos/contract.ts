@@ -283,6 +283,8 @@ export const folderSummarySchema = s.object({
       identity: s.string,
       key: s.optional(s.string),
       name: s.optional(s.string),
+      connected: s.boolean,
+      lastSeenAt: s.optional(s.number),
       state: s.oneOf("waiting", "ready"),
       answersOnTheWay: s.number,
     }),

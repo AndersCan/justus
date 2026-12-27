@@ -1,8 +1,9 @@
 import { VirtualClock } from "@mantaq/core";
-import type { Photo, SyncStatus } from "@justus/core";
+import type { FolderSummary, Photo, SyncStatus } from "@justus/core";
 import { describe, expect, test, vi } from "vite-plus/test";
 import { PRESENCE_TICK_MS } from "../utils/presence";
 import { membersChanged, presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
+import { foldersMachine } from "./folders-machine";
 import { galleryMachine } from "./gallery-machine";
 import { statusSeen, syncMachine } from "./sync-machine";
 
@@ -75,6 +76,18 @@ describe("wirePresenceClock", () => {
       id: "p",
       holders: { kind: "inAlbum", waiting: [{ key: "b", name: "Ben", connected }] },
     }) as unknown as Photo;
+  const helped = (connected: boolean) =>
+    ({
+      id: "f",
+      name: "Trip",
+      role: "creator",
+      helper: { identity: "c", state: "ready", answersOnTheWay: 0, connected },
+    }) as unknown as FolderSummary;
+  const loadedAlbums = (lists: { folders: FolderSummary[]; archived: FolderSummary[] }) =>
+    ({
+      type: "ALBUMS_LOADED",
+      payload: { ...lists, asks: [], offers: [], activeId: null },
+    }) as never;
   const listed = (photos: Photo[]) => ({ type: "PHOTOS_LOADED", payload: { photos } }) as never;
 
   function wired(first: SyncStatus | null) {
@@ -88,9 +101,13 @@ describe("wirePresenceClock", () => {
     const gallery = galleryMachine.create({
       gateway: { list: () => new Promise(() => {}) } as never,
     });
-    wirePresenceClock(actor, { sync, gallery });
+    const folders = foldersMachine.create({
+      gateway: { folders: () => new Promise(() => {}) } as never,
+    });
+    wirePresenceClock(actor, { sync, gallery, folders });
     gallery.send({ type: "LOAD" } as never);
-    return { sync, actor, gallery };
+    folders.send({ type: "REFRESH" } as never);
+    return { sync, actor, gallery, folders };
   }
 
   test("a friend not connected starts the clock", () => {
@@ -116,6 +133,24 @@ describe("wirePresenceClock", () => {
     expect(actor.state.name).toBe("everyoneConnected");
     gallery.inject(listed([photoWaiting(false)]));
     expect(actor.state.name).toBe("someoneNotConnected");
+  });
+
+  test.each([
+    { where: "a shown album", folders: [helped(false)], archived: [] },
+    { where: "an archived album", folders: [], archived: [helped(false)] },
+  ])("a home computer that is not connected starts it: $where", ({ folders, archived }) => {
+    const { folders: albums, actor } = wired(status([true]));
+    expect(actor.state.name).toBe("everyoneConnected");
+    albums.inject(loadedAlbums({ folders, archived }));
+    expect(actor.state.name).toBe("someoneNotConnected");
+  });
+
+  test("a home computer that is back stops it", () => {
+    const { folders: albums, actor } = wired(status([true]));
+    albums.inject(loadedAlbums({ folders: [helped(false)], archived: [] }));
+    albums.send({ type: "REFRESH" } as never);
+    albums.inject(loadedAlbums({ folders: [helped(true)], archived: [] }));
+    expect(actor.state.name).toBe("everyoneConnected");
   });
 
   test("a list where that friend is connected stops it", () => {
