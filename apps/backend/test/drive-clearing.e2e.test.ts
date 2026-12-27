@@ -1,6 +1,7 @@
 /** Real drives: clearing a file that is being fetched or sent, and getting its space back. */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { setImmediate } from "node:timers/promises";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -114,11 +115,8 @@ describe("clearWhenIdle on real drives", () => {
       await own.put(path, randomBytes(15 * MEGABYTE));
       const copy = await openOn(receiver.store, own);
       const download = copy.download(path, { timeoutMs: 300 });
-      await eventually(
-        () => own.sentWithin(path, 10_000),
-        (isSent) => isSent === true,
-        "the file is being sent",
-      );
+      // Asked without a pause: a fast phone sends the whole file between two slower looks.
+      while (!(await own.sentWithin(path, 10_000))) await setImmediate();
       expect(await own.clearWhenIdle(path, WAIT)).toBe("cleared");
       expect(await download).toBe("timedOut");
     }
