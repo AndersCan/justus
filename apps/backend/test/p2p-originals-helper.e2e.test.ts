@@ -1,5 +1,4 @@
 /** Real phones: somebody gets into an Originals album through the home computer while the Admin's phone is off. */
-import type { Member } from "../../../packages/core/src/photos/types.ts";
 import { afterEach, expect, it } from "vite-plus/test";
 import { identityOf } from "./help-messages.ts";
 import {
@@ -16,6 +15,12 @@ import { albumIn, type Peer } from "./p2p-scenarios.ts";
 import { eventually } from "./real-peers.ts";
 
 const NAME = "beach.jpg";
+
+interface Member {
+  name: string;
+  connected: boolean;
+}
+
 const albums: OriginalsAlbum[] = [];
 
 afterEach(async () => {
