@@ -170,3 +170,59 @@ it("a dial nobody answers says the other phone did not answer", async () => {
     })
     .toMatchObject({ why: "no-answer", theirs: "unknown", mine: expect.any(String) });
 }, 20_000);
+
+it("a connected dial shares one trace from its lookup to its close", async () => {
+  const net = await createTestnet(5);
+  cleanups.push(() => net.destroy());
+  const aLog: P2pEvent[] = [];
+  const bLog: P2pEvent[] = [];
+  const a = phone(net.bootstrap, aLog);
+  const b = phone(net.bootstrap, bLog);
+  const topic = "b".repeat(64);
+  a.network.join(topic, { server: true });
+  b.network.join(topic, { server: false });
+  b.network.findPeers(topic, () => false);
+  await Promise.all([a.connected, b.connected]);
+  // Either phone may dial the other first: take the dial's trace from the line that says it opened.
+  await expect.poll(() => bLog.some((e) => e.event === "connect.open")).toBe(true);
+  const trace = bLog.find((e) => e.event === "connect.open")?.fields.trace;
+  expect(trace).toMatch(/^[0-9a-f]{6}$/);
+  const named = (events: P2pEvent[]) => events.filter((e) => e.fields.trace === trace);
+  const names = () => named(bLog).map((e) => e.event);
+  expect(names()).toEqual(
+    expect.arrayContaining(["lookup.peer", "connect.attempt", "connect.open", "conn.open"]),
+  );
+  expect(names().indexOf("lookup.peer")).toBeLessThan(names().indexOf("connect.attempt"));
+  await a.network.close();
+  await expect.poll(() => names().includes("conn.close")).toBe(true);
+  for (const e of named(bLog)) {
+    if (
+      ["lookup.peer", "connect.attempt", "connect.open", "conn.open", "conn.close"].includes(
+        e.event,
+      )
+    ) {
+      expect(e.fields.trace).toBe(trace);
+    }
+  }
+}, 20_000);
+
+it("a dial nobody answers: its attempt and error share a trace, and a later try has another", async () => {
+  const net = await createTestnet(5);
+  cleanups.push(() => net.destroy());
+  const topic = "b".repeat(64);
+  await net.nodes[1].announce(Buffer.from(topic, "hex"), crypto.keyPair()).finished();
+  const events: P2pEvent[] = [];
+  const { network } = phone(net.bootstrap, events);
+  network.join(topic, { server: false });
+  await expect
+    .poll(() => events.find((event) => event.event === "connect.error")?.fields, {
+      timeout: 15_000,
+    })
+    .toMatchObject({ trace: expect.stringMatching(/^[0-9a-f]{6}$/) });
+  const attempts = () => events.filter((e) => e.event === "connect.attempt");
+  const error = events.find((e) => e.event === "connect.error");
+  expect(error?.fields.trace).toBe(attempts()[0].fields.trace);
+  // A second try, if one starts within 15 s, takes a new trace.
+  await expect.poll(() => attempts().length, { timeout: 15_000 }).toBeGreaterThan(1);
+  expect(attempts()[1].fields.trace).not.toBe(attempts()[0].fields.trace);
+}, 35_000);

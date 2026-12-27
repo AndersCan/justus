@@ -1,4 +1,5 @@
 import { errText, short, createP2pLog, type P2pLog } from "../p2p-log";
+import { createConnectTraces, type ConnectTraces } from "../connect-trace";
 import {
   mustWait,
   type MustWaitInput,
@@ -91,7 +92,7 @@ function codeOf(e: unknown): string | undefined {
 }
 
 /** Debug lines for #2058: what the DHT did on the way to a connection, so a run where no phone connects names why. The watch adds a hook that only notes the router types; Hyperswarm's behaviour is unchanged. */
-function watchSwarm(swarm: any, log: P2pLog) {
+function watchSwarm(swarm: any, log: P2pLog, traces: ConnectTraces) {
   const dht = swarm.dht;
   const peersSeen = new Map<string, number>();
   /** The peers named in the log since a topic's lookup began: many nodes answer with the same one. */
@@ -101,9 +102,11 @@ function watchSwarm(swarm: any, log: P2pLog) {
     const noted = noteRouters(dht, { dialOptions });
     const conn = connect(key, noted.opts, ...rest);
     const peer = short(key);
+    const peerKey = toHex(key);
+    const trace = traces.ofPeer(peerKey);
     const startedAt = Date.now();
     let err: unknown;
-    log("connect.attempt", { peer });
+    log("connect.attempt", { peer, trace });
     function onError(thrown: unknown) {
       err = thrown;
       const { reached, mine: hookMine, theirs, wait } = noted.routers;
@@ -113,21 +116,25 @@ function watchSwarm(swarm: any, log: P2pLog) {
       const why = whyFailed({ code: codeOf(thrown), reached, mine, theirs: theirsKnown, wait });
       log("connect.error", {
         peer,
+        trace,
         ms: Date.now() - startedAt,
         why,
         mine,
         theirs: theirsKnown,
         err: errText(thrown),
       });
+      traces.endTry(peerKey);
     }
     const onClose = () => {
-      if (!err) log("connect.close", { peer, ms: Date.now() - startedAt });
+      if (err) return;
+      log("connect.close", { peer, trace, ms: Date.now() - startedAt });
+      traces.endTry(peerKey);
     };
     conn.on("error", onError);
     conn.on("close", onClose);
     // Once open the dial is over: a later drop is `conn.close`, not a failed dial.
     conn.once("open", () => {
-      log("connect.open", { peer, ms: Date.now() - startedAt });
+      log("connect.open", { peer, trace, ms: Date.now() - startedAt });
       conn.off("error", onError);
       conn.off("close", onClose);
     });
@@ -177,15 +184,19 @@ function watchSwarm(swarm: any, log: P2pLog) {
         peersSeen.set(hex, (peersSeen.get(hex) ?? 0) + 1);
         const logged = peersLogged.get(hex) ?? new Set();
         peersLogged.set(hex, logged);
-        if (!logged.has(key)) log("lookup.peer", { topic: short(topic), peer: short(key) });
+        if (!logged.has(key)) {
+          log("lookup.peer", { topic: short(topic), peer: short(key), trace: traces.ofPeer(key) });
+        }
         logged.add(key);
       }
       return handlePeer(peer, topic);
     };
   }
-  swarm.on("ban", (info: { publicKey: Uint8Array }, e: unknown) =>
-    log("connect.ban", { peer: short(info.publicKey), err: errText(e) }),
-  );
+  swarm.on("ban", (info: { publicKey: Uint8Array }, e: unknown) => {
+    const key = toHex(info.publicKey);
+    log("connect.ban", { peer: short(key), trace: traces.ofPeer(key), err: errText(e) });
+    traces.endTry(key);
+  });
 }
 
 function dhtState(swarm: any) {
@@ -231,12 +242,19 @@ export function createHyperPeerNetwork(deps: {
   /** Tests only: replace the picture channel. */
   openPicture?: typeof openPicture;
 }): PeerNetwork & PausableNetwork {
-  const log = deps.log ?? createP2pLog();
+  const sink = deps.log ?? createP2pLog();
+  const traces = createConnectTraces(() => toHex(randomBytes(3)));
+  /** Lines about a connection carry its trace. */
+  const log: P2pLog = (event, fields = {}) =>
+    sink(
+      event,
+      typeof fields.conn === "number" ? { ...fields, trace: traces.ofConn(fields.conn) } : fields,
+    );
   const swarm: any = new Hyperswarm(deps.bootstrap ? { bootstrap: deps.bootstrap } : undefined);
   const addresses = deps.recordAddresses ? emptyAddressLog() : undefined;
   // Wrapped before dht-rpc's one-tick bind, so its first sockets are noted.
   if (addresses) watchAddresses(swarm.dht.udx, addresses);
-  watchSwarm(swarm, log);
+  watchSwarm(swarm, log, traces);
   const joins = new Map<string, Handle>();
   const servedTopics = new Set<string>();
   /** Later joins of a topic that upgraded it to serving; left with it. */
@@ -363,6 +381,7 @@ export function createHyperPeerNetwork(deps: {
       initiator: conn.isInitiator,
       destroy: () => conn.destroy?.(),
     });
+    traces.connOpened(connId, noiseKey);
     log("conn.open", { conn: connId, noise: short(noiseKey), initiator: conn.isInitiator });
     conn.on("error", (e: unknown) =>
       log("conn.error", { conn: connId, noise: short(noiseKey), err: errText(e) }),
@@ -370,6 +389,7 @@ export function createHyperPeerNetwork(deps: {
     conn.on("close", () => {
       conns.delete(connId);
       log("conn.close", { conn: connId, noise: short(noiseKey), ms: Date.now() - openedAt });
+      traces.connClosed(connId, noiseKey);
       if (noiseKey) emit({ type: "disconnected", conn: connId, peerKey: noiseKey });
     });
     replicateTo(conn, connId, emit);
