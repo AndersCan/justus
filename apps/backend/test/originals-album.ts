@@ -27,6 +27,10 @@ export interface JoinOptions {
 export interface AlbumOptions {
   /** Makes JPEGs on the Admin's phone; without it no phone converts. */
   convert?: HostConvert;
+  /** On every phone: the most bytes of JPEGs made for other phones. */
+  convertedCacheBytes?: number;
+  /** The disk of every phone. */
+  fs?: PhotoStoreDeps["fs"];
 }
 
 export interface OriginalsAlbum {
@@ -46,11 +50,9 @@ export async function originalsAlbum(options: AlbumOptions = {}): Promise<Origin
   async function start(name: string, storageDir?: string) {
     const convert = name === ADMIN ? options.convert : undefined;
     const server = new FakeLoopbackServer();
-    const deps = {
-      videoSwitch: "on",
-      server: server as unknown as PhotoStoreDeps["server"],
-      convert,
-    };
+    const { convertedCacheBytes, fs } = options;
+    const loopback = server as unknown as PhotoStoreDeps["server"];
+    const deps = { videoSwitch: "on", server: loopback, convert, convertedCacheBytes, fs };
     const peer = await net.peer(name, storageDir, deps as Parameters<Net["peer"]>[2]);
     return { peer, server };
   }

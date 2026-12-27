@@ -2,9 +2,10 @@ import { type FolderSummary, MAX_ORIGINAL_BYTES } from "@justus/core";
 import { html, nothing } from "lit-html";
 import { copy, t } from "../copy/copy";
 import { foldersActor } from "../machines/folders-machine";
+import { hasAgreedToOriginals, keepOriginalsAgreed } from "../utils/originals-agreed";
 import { confirmAction } from "./confirm";
 
-/** Albums that hold every photo as it was picked: what they say about themselves and before each add. */
+/** Albums that hold every photo as it was picked: what they say about themselves and before the first add. */
 
 function albumOf(folderId: string): FolderSummary | undefined {
   return foldersActor.snapshot().context.folders.find(({ id }) => id === folderId);
@@ -14,14 +15,20 @@ export function holdsOriginals(folderId: string): boolean {
   return albumOf(folderId)?.kind === "originals";
 }
 
-/** Says who gets the original and what it can tell them, before anything is picked. Answers whether to go on. */
-export function agreeToAddOriginals(folderId: string): Promise<boolean> {
-  return confirmAction({
+/**
+ * Says who gets the original and what it can tell them, before anything is picked. Answers whether to go on.
+ * A yes counts for every later add to the album on this phone.
+ */
+export async function agreeToAddOriginals(folderId: string): Promise<boolean> {
+  if (hasAgreedToOriginals(folderId)) return true;
+  const hasAgreed = await confirmAction({
     title: copy("originals.add_title", { album: albumOf(folderId)?.name ?? "" }),
     detail: copy("originals.add_detail"),
     confirmLabel: copy("originals.add_confirm"),
     cancelLabel: copy("invite.cancel"),
   });
+  if (hasAgreed) keepOriginalsAgreed(folderId);
+  return hasAgreed;
 }
 
 /** The line under an album's name. Nothing for an album of smaller copies, the usual kind. */

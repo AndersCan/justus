@@ -1,11 +1,14 @@
 /** Real phones: one that cannot show a HEIC photo gets it as a JPEG that another phone makes. */
 import { readFileSync, writeFileSync } from "node:fs";
+import * as nodeFs from "node:fs";
 import { join as joinPath } from "node:path";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { box } from "../../../packages/core/src/photos/inspect/testing-heic.ts";
 import type { ConvertAnswer, ConvertJob, HostConvert } from "../src/originals/convert-port.ts";
-import { DULL_JPEG, HEIC_AS_JPEG, HEIC_PHOTO } from "./heic-photo.ts";
+import { DULL_JPEG, HEIC_AS_JPEG, HEIC_PHOTO, PLAIN_HEIC, PLAIN_PNG } from "./heic-photo.ts";
 import {
   addTo,
+  type AlbumOptions,
   type JoinOptions,
   load,
   type OriginalsAlbum,
@@ -33,8 +36,8 @@ function converterTo(file: Uint8Array) {
 }
 
 /** An album whose Admin's phone shows HEIC and converts it. Whoever joins has a phone that does neither. */
-async function newAlbum(convert: HostConvert) {
-  const album = await originalsAlbum({ convert });
+async function newAlbum(convert: HostConvert, options: Omit<AlbumOptions, "convert"> = {}) {
+  const album = await originalsAlbum({ ...options, convert });
   albums.push(album);
   await showFormats(album.ada, "all");
   return {
@@ -231,3 +234,85 @@ it("downloads the JPEG and not the original with Download all", async () => {
   );
   expect((await filesOf(ben, { owner: ada, folder: "/photos" })).here).toEqual([]);
 }, 60_000);
+
+it("downloads and keeps more JPEGs with Download all than may be made for other phones", async () => {
+  const limit = Math.floor(HEIC_AS_JPEG.length * 1.5);
+  const convert = converterTo(HEIC_AS_JPEG);
+  const { ada, join } = await newAlbum(convert, { convertedCacheBytes: limit });
+  const ben = await join("Ben");
+  for (const seed of [1, 2, 3, 4]) {
+    const bytes = Buffer.concat([HEIC_PHOTO, box("free", Uint8Array.of(seed))]);
+    await addTo(ada, { name: `${seed}.heic`, bytes });
+  }
+  await ben.peer.store.setNetwork({ mobileData: false });
+  const change = { folderId: ben.folderId, isOn: true, mobileData: false };
+  expect((await ben.peer.store.setKeepAll(change))[0]).toBeNull();
+  const jpegs = () => filesOf(ben, { owner: ada, folder: "/made" });
+  async function listAndLook() {
+    await ben.peer.store.list({ all: true });
+    return jpegs();
+  }
+  await eventually(listAndLook, ({ here }) => here.length === 4, "all JPEGs on Ben's phone");
+  expect(await emptyCache(ben)).toBe(0);
+  await listAndLook();
+  expect((await jpegs()).here).toHaveLength(4);
+  expect(convert).toHaveBeenCalledTimes(4);
+
+  const [failed, storage] = await ben.peer.store.storage();
+  if (failed) throw failed;
+  const [album] = storage.albums;
+  expect(storage.cacheBytes).toBe(0);
+  expect(album?.bytes).toBeGreaterThanOrEqual(4 * HEIC_AS_JPEG.length);
+  expect(album?.marks?.elsewhere.count).toBe(0);
+  const photos = await ben.peer.store.list({ all: true });
+  expect(photos.map(({ holders }) => holders?.here)).toEqual([false, false, false, false]);
+
+  await ben.peer.store.setKeepAll({ ...change, isOn: false });
+  const [, off] = await ben.peer.store.storage();
+  expect(off?.cacheBytes).toBe(4 * HEIC_AS_JPEG.length);
+  expect(off?.albums[0]?.bytes).toBe((album?.bytes ?? 0) - 4 * HEIC_AS_JPEG.length);
+  expect(await emptyCache(ben)).toBe(off?.cacheBytes);
+}, 90_000);
+
+it("pauses Download all of JPEGs while the phone is short of space", async () => {
+  const disk = { free: 1e12 };
+  const fs = { ...nodeFs, statfsSync: () => ({ bavail: disk.free, bsize: 1 }) };
+  const { ada, join } = await newAlbum(converterTo(HEIC_AS_JPEG), {
+    fs: fs as unknown as AlbumOptions["fs"],
+  });
+  const ben = await join("Ben");
+  await addTo(ada, { name: NAME, bytes: HEIC_PHOTO });
+  disk.free = 1_000;
+  await ben.peer.store.setNetwork({ mobileData: false });
+  await ben.peer.store.setKeepAll({ folderId: ben.folderId, isOn: true, mobileData: false });
+  async function listAndSeePause() {
+    await ben.peer.store.list({ all: true });
+    const { folders } = await ben.peer.store.folders();
+    return folders[0]?.keepAll?.paused;
+  }
+  await eventually(listAndSeePause, (paused) => paused === "noSpace", "the pause");
+  expect((await filesOf(ben, { owner: ada, folder: "/made" })).here).toEqual([]);
+  disk.free = 1e12;
+  await eventually(listAndSeePause, (paused) => paused === undefined, "the pause gone");
+  expect((await filesOf(ben, { owner: ada, folder: "/made" })).here).toHaveLength(1);
+}, 60_000);
+
+it.each([
+  ["a HEIC without HDR", "plain.heic", PLAIN_HEIC],
+  ["a PNG", "screen.png", PLAIN_PNG],
+])(
+  "converts and opens %s",
+  async (_kind, name, bytes) => {
+    const convert = converterTo(DULL_JPEG);
+    const { ada, join } = await newAlbum(convert);
+    const ben = await join("Ben");
+    expect((await ben.peer.store.setShownFormats(["jpeg"]))[0]).toBeNull();
+    const { photo } = await addTo(ada, { name, bytes });
+    expect(photo.original?.hdr).toBe("no");
+
+    const { url } = await untilPhoto(ben, { name });
+    expect((await load(ben, url)).body).toEqual(Buffer.from(DULL_JPEG));
+    expect(convert.mock.calls[0]?.[0]).toMatchObject({ hdr: false });
+  },
+  60_000,
+);

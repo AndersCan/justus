@@ -6617,21 +6617,21 @@
   "originals.add_title": {
     "text": "Add originals to {album}?",
     "status": "draft",
-    "where": "Album › question before each add",
+    "where": "Album › question before the first add on this phone",
     "who": "People in an Originals album",
     "screen": ""
   },
   "originals.add_detail": {
     "text": "Everyone here, now and later, gets the original photos, which can include the place and the camera. Videos go in as smaller copies.",
     "status": "draft",
-    "where": "Album › question before each add",
+    "where": "Album › question before the first add on this phone",
     "who": "People in an Originals album",
     "screen": ""
   },
   "originals.add_confirm": {
     "text": "Add",
     "status": "draft",
-    "where": "Album › question before each add › button",
+    "where": "Album › question before the first add on this phone › button",
     "who": "People in an Originals album",
     "screen": ""
   },
@@ -6769,7 +6769,7 @@
     "screen": ""
   },
   "storage.only_here_about": {
-    "text": "If you lose this phone, they are gone.",
+    "text": "If you lose this phone, they're gone from the album.",
     "status": "draft",
     "where": "Settings › Storage › text under Only on this phone",
     "who": "People who open Storage from Settings",

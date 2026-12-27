@@ -61,6 +61,7 @@ async function world(
     fs,
     dir: "/data",
     name: "made.json",
+    isDownloadAll: () => false,
     now,
     driveOf: () => Promise.resolve(own),
   });
@@ -170,7 +171,7 @@ describe("an ask that is allowed", () => {
     const ben = await world();
     const photo = await ben.add("cake");
     const file = { drive: ben.adder, path: "/made/cake/9.jpg", bytes: 5 };
-    await ben.deps.madeFiles.keep(photo, { file, isOwn: false });
+    await ben.deps.madeFiles.keep(photo, { file, isOwn: false, isForPage: true });
     ben.maker.received("dan", askFor("cake"));
     await settle();
     expect(ben.answers[0]?.answer).toMatchObject({ path: "/made/cake/1.jpg" });

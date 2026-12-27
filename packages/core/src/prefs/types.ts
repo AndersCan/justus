@@ -10,6 +10,8 @@ export const DEVICE_PREF_KEYS = [
   "held-invite",
   /** `on`: new albums can hold originals, and Settings shows what Justus keeps. Off until switched on. */
   "originals-albums",
+  /** The albums, by id with a space between, whose question before adding originals was answered with yes. */
+  "originals-agreed",
 ] as const;
 
 export type DevicePrefKey = (typeof DEVICE_PREF_KEYS)[number];

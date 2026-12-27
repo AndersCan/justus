@@ -5,7 +5,7 @@ import { CACHE_BYTES, createMadeFiles, type MadeFiles } from "./made-files.ts";
 import type { OriginalRef } from "./open-original.ts";
 
 const MB = 1_000_000;
-const files = { fs: createFakeFiles(), now: 0 };
+const files = { fs: createFakeFiles(), now: 0, isDownloadAll: false };
 let drive: TestDrive;
 let cache: MadeFiles;
 
@@ -14,19 +14,27 @@ function openCache(): MadeFiles {
     fs: files.fs,
     dir: "/data",
     name: "made.json",
+    isDownloadAll: () => files.isDownloadAll,
     now: () => files.now,
     driveOf: ({ driveKey }) => Promise.resolve(driveKey === drive.key ? drive : undefined),
   });
 }
 
+interface KeepTestOptions {
+  n?: number;
+  megabytes?: number;
+  isForPage?: boolean;
+}
+
 /** Keeps a small file that counts as `megabytes`. */
-async function keep(id: string, options: { n?: number; megabytes?: number }): Promise<OriginalRef> {
-  const { n = 1, megabytes = 1 } = options;
+async function keep(id: string, options: KeepTestOptions): Promise<OriginalRef> {
+  const { n = 1, megabytes = 1, isForPage = false } = options;
   const path = `/made/${id}/${n}.jpg`;
   await drive.put(path, new Uint8Array(100));
   const photo = await putPhoto(drive, { id });
   files.now += 60_000;
-  await cache.keep(photo, { file: { drive, path, bytes: megabytes * MB }, isOwn: true });
+  const file = { drive, path, bytes: megabytes * MB };
+  await cache.keep(photo, { file, isOwn: true, isForPage });
   return photo;
 }
 
@@ -39,16 +47,52 @@ async function madeHere(): Promise<string[]> {
 beforeEach(async () => {
   files.fs = createFakeFiles();
   files.now = 1_000_000;
+  files.isDownloadAll = false;
   drive = testDrive(await createPhones().add().openOwn("summer"));
   cache = openCache();
 });
 
-describe("the 200 MB of converted photos", () => {
+describe("the files this phone's page shows", () => {
+  it("are kept over any limit, and count apart when Empty leaves them", async () => {
+    const ids = ["beach", "cake", "dog", "egg"];
+    for (const id of ids) await keep(id, { megabytes: 90, isForPage: true });
+    await keep("fish", { megabytes: 90 });
+    expect(await madeHere()).toHaveLength(5);
+    expect([cache.bytesKept("summer"), cache.bytes()]).toEqual([0, 450 * MB]);
+    files.isDownloadAll = true;
+    expect([cache.bytesKept("summer"), cache.bytes()]).toEqual([360 * MB, 90 * MB]);
+  });
+
+  it("include one that was made for another phone first, also after a restart", async () => {
+    files.isDownloadAll = true;
+    const beach = await keep("beach", {});
+    await cache.find(beach, { isOwn: true });
+    expect([await cache.isKept(beach), cache.bytesKept("summer")]).toEqual([false, 0]);
+    await cache.find(beach);
+    cache = openCache();
+    expect([await cache.isKept(beach), cache.bytesKept("summer")]).toEqual([true, MB]);
+    await keep("beach", { n: 2 });
+    expect(cache.bytesKept("summer")).toBe(MB);
+  });
+
+  it.each([
+    [true, ["/made/beach/1.jpg"]],
+    [false, []],
+  ])("are emptied only with Download all off: on is %s", async (isDownloadAll, left) => {
+    await keep("beach", { isForPage: true });
+    await keep("cake", {});
+    files.isDownloadAll = isDownloadAll;
+    await cache.empty();
+    expect(await madeHere()).toEqual(left);
+  });
+});
+
+describe("the 200 MB of photos converted for other phones", () => {
   it("deletes the one that was not used for the longest time", async () => {
     const beach = await keep("beach", { megabytes: 90 });
     await keep("cake", { megabytes: 90 });
     files.now += 1;
-    await cache.find(beach);
+    await cache.find(beach, { isOwn: true });
     await keep("dog", { megabytes: 90 });
     expect({ here: await madeHere(), bytes: cache.bytes() }).toEqual({
       here: ["/made/beach/1.jpg", "/made/dog/1.jpg"],
@@ -72,7 +116,7 @@ describe("the 200 MB of converted photos", () => {
   it("keeps one file for each photo, the newest", async () => {
     await keep("beach", { n: 1 });
     const beach = await keep("beach", { n: 2 });
-    const found = await cache.find(beach);
+    const found = await cache.find(beach, { isOwn: true });
     expect({ here: await madeHere(), found: found?.path, bytes: cache.bytes() }).toEqual({
       here: ["/made/beach/2.jpg"],
       found: "/made/beach/2.jpg",
@@ -118,7 +162,7 @@ describe("emptying it", () => {
 it("knows its files after a restart", async () => {
   const beach = await keep("beach", {});
   cache = openCache();
-  const found = await cache.find(beach);
+  const found = await cache.find(beach, { isOwn: true });
   expect({ path: found?.path, bytes: cache.bytes() }).toEqual({
     path: "/made/beach/1.jpg",
     bytes: MB,

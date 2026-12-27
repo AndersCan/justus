@@ -48,6 +48,7 @@ function convertWell(job: ConvertJob, fs: FakeFiles): ReturnType<HostConvert> {
 async function album(options: AlbumOptions = {}) {
   const { convert = convertWell } = options;
   const clock = VirtualClock();
+  const room = { isLeft: true };
   const phones = createPhones();
   const stores = new Map(NAMES.map((name) => [name, phones.add()]));
   const keys = new Map<Name, string>();
@@ -119,6 +120,8 @@ async function album(options: AlbumOptions = {}) {
       provenIdentity: (conn) => Promise.resolve(NAMES[conn]),
       albums: () => [summer],
       isSaved: () => true,
+      isDownloadAll: () => false,
+      hasRoom: () => room.isLeft,
       ownDriveOf: () => ownDrive,
       driveIn: ({ driveKey }) => [...drives.values()].find(({ key }) => key === driveKey),
       send(conn, message) {
@@ -148,7 +151,7 @@ async function album(options: AlbumOptions = {}) {
   function phonesChanged(): void {
     for (const { formats } of all.values()) formats.phonesChanged();
   }
-  return { clock, phone, standings, takenOut, online, holders, phonesChanged };
+  return { clock, room, phone, standings, takenOut, online, holders, phonesChanged };
 }
 
 /** Which paths of converted photos this phone has bytes of. */
@@ -319,7 +322,7 @@ it("empties the cache, and makes the JPEG again when it is opened", async () => 
 
 describe("Download all", () => {
   it("takes the JPEG, and leaves out a photo nobody can open now", async () => {
-    const { phone, clock, online, phonesChanged } = await album();
+    const { phone, clock, room, online, phonesChanged } = await album();
     const dan = phone("dan");
     online.clear();
     phonesChanged();
@@ -331,8 +334,15 @@ describe("Download all", () => {
     for (const name of NAMES) online.add(name);
     phonesChanged();
     await settle();
-    await dan.formats.keepJpegs("summer", { photos: [dan.photo], ...wanted });
-    expect([before, dan.formats.cacheBytes()]).toEqual([0, CONVERTED.length]);
+    room.isLeft = false;
+    const ends: unknown[] = [];
+    const pass = { photos: [dan.photo], ...wanted, onEnd: (why?: string) => ends.push(why) };
+    await dan.formats.keepJpegs("summer", pass);
+    const withoutRoom = dan.formats.cacheBytes();
+    room.isLeft = true;
+    await dan.formats.keepJpegs("summer", pass);
+    expect(ends).toEqual(["noSpace", undefined]);
+    expect([before, withoutRoom, dan.formats.cacheBytes()]).toEqual([0, 0, CONVERTED.length]);
   });
 });
 

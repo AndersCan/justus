@@ -24,7 +24,7 @@ import type { FullPhotoState } from "../machines/photo/full-photo-machine";
 import { onlyOnPhone } from "../utils/holders";
 import { leaveDetail } from "./album-menu";
 import { photoTile } from "./gallery";
-import { albumKindLine, refusalLines } from "./originals";
+import { agreeToAddOriginals, albumKindLine, refusalLines } from "./originals";
 import { addableAlbum, addFiles, startAdd } from "./photo-picker";
 import { addableAlbums } from "./share-to-album";
 import { startAlbum } from "./start-album";
@@ -67,6 +67,7 @@ afterEach(() => {
   prefs.switchOriginals(false);
   Reflect.deleteProperty(window, "BareShell");
   document.body.replaceChildren();
+  localStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -119,6 +120,19 @@ test("a phone says who gets the originals before it picks them, then adds the un
     "2 photos are over 100 MB and weren't added. 1 photo not added. This phone is out of space",
   );
   expect(said.join()).toContain("already in Trip");
+});
+
+test("a yes to adding originals counts for later adds to that album, and a no does not", async () => {
+  Object.assign(window, { BareShell: true });
+  hoisted.media.pickMedia.mockResolvedValue([null, { items: [] }]);
+  hoisted.confirmAction.mockResolvedValueOnce(false).mockResolvedValue(true);
+  await startAdd("trip");
+  await startAdd("trip");
+  await startAdd("trip");
+  expect(hoisted.confirmAction).toHaveBeenCalledTimes(2);
+  expect(hoisted.media.pickMedia).toHaveBeenCalledTimes(2);
+  expect(await agreeToAddOriginals("other")).toBe(true);
+  expect(hoisted.confirmAction).toHaveBeenCalledTimes(3);
 });
 
 test("shared and copied photos are offered only albums of smaller copies", () => {
