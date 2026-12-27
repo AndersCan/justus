@@ -6800,11 +6800,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       notes: () => ownNotes(rt),
       async writeNote(photoId, options) {
         checkOpen();
-        await writeOwnNote(rt, photoId, options);
+        await writeOwnNote(rt, { id: photoId, ...options });
       },
       async withdrawNote(photoId) {
         checkOpen();
-        await withdrawOwnNote(rt, photoId);
+        await withdrawOwnNote(rt, { id: photoId });
       },
       stopServing(photo) {
         const ext = photo.path.slice(`${DRIVE_PATH_PHOTOS}/${photo.id}`.length);

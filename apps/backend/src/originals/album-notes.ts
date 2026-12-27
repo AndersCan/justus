@@ -14,13 +14,19 @@ export interface NotedAlbum {
   unheld: ReadonlySet<string>;
 }
 
-interface OwnNotes {
+interface HeldPhoto {
+  id: string;
   drive: string;
   isHeld: boolean;
 }
 
-/** Changes what `held` says of one photo on this phone. A drive the album no longer writes to is left alone. */
-function setHeld(album: NotedAlbum, id: string, { drive, isHeld }: OwnNotes): void {
+export interface OwnNote extends WriteNoteOptions {
+  id: string;
+}
+
+/** Changes what `held` says of one photo on this phone. */
+function setHeld(album: NotedAlbum, options: HeldPhoto): void {
+  const { id, drive, isHeld } = options;
   const now = album.held.get(drive);
   const ids = new Set(now?.kind === "reports" ? now.ids : []);
   if (isHeld) ids.add(id);
@@ -37,22 +43,25 @@ export function ownNotes(album: NotedAlbum): ReadonlySet<string> | undefined {
 }
 
 /** As `HoldingAlbum.writeNote`. A photo that was deleted gets none. */
-export async function writeOwnNote(
-  album: NotedAlbum,
-  id: string,
-  options: WriteNoteOptions,
-): Promise<void> {
+export async function writeOwnNote(album: NotedAlbum, options: OwnNote): Promise<void> {
+  const { id, isCleared } = options;
   const drive = album.selfDrive;
-  const isRefused = () => album.unheld.has(id) || options.isCleared();
+  function isRefused(): boolean {
+    return album.unheld.has(id) || isCleared();
+  }
   const [failed, isWritten] = await markHeld(drive, id, { isCleared: isRefused });
   if (failed) throw new Error(failed.message);
-  if (isWritten) setHeld(album, id, { drive: drive.key, isHeld: true });
+  if (isWritten) setHeld(album, { id, drive: drive.key, isHeld: true });
 }
 
 /** As `HoldingAlbum.withdrawNote`. */
-export async function withdrawOwnNote(album: NotedAlbum, id: string): Promise<void> {
+export async function withdrawOwnNote(
+  album: NotedAlbum,
+  options: Pick<OwnNote, "id">,
+): Promise<void> {
+  const { id } = options;
   const drive = album.selfDrive;
   const [failed] = await unmarkFull(drive, id);
   if (failed) throw new Error(failed.message);
-  setHeld(album, id, { drive: drive.key, isHeld: false });
+  setHeld(album, { id, drive: drive.key, isHeld: false });
 }
