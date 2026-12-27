@@ -150,6 +150,45 @@ it("does not leave with the last copy before the person was told, also right aft
   expect(await leaveAlbum(ben.folderId, { lastCopies: 1 })).toEqual([null, { ok: true }]);
 }, 90_000);
 
+it.each(["Ada", "Cleo"])(
+  "does not leave with the last copy of a photo of %s right after the app was opened",
+  async (adder) => {
+    const { ada, join: joinAlbum, restart } = await newAlbum();
+    const ben = await joinAlbum("Ben");
+    const cleo = await joinAlbum("Cleo");
+    const from = adder === "Ada" ? ada : cleo;
+    await sharePhoto(from, [ben]);
+    await untilPhoto(ben, { name: NAME, isReady: isMarked("elsewhere") });
+    await untilNotInUse();
+    expect(await clear(from)).toMatchObject({ cleared: 1 });
+    await Promise.all([ada, ben, cleo].map(({ peer }) => peer.store.close()));
+
+    // Nobody is on, and nothing listed the album yet.
+    const again = await restart(ben);
+    await again.peer.store.ready();
+    const { leaveAlbum } = again.peer.store;
+    expect(await leaveAlbum(again.folderId)).toEqual([null, { ok: false, lastCopies: 1 }]);
+    expect(await leaveAlbum(again.folderId, { lastCopies: 1 })).toEqual([null, { ok: true }]);
+  },
+  90_000,
+);
+
+it("leaves without knowing about last copies only after the person was told", async () => {
+  const { join: joinAlbum, restart } = await newAlbum();
+  const ben = await joinAlbum("Ben");
+  await ben.peer.store.close();
+  writeFileSync(join(ben.peer.storageDir, "said-yes.json"), "damaged");
+
+  const again = await restart(ben);
+  await again.peer.store.ready();
+  const { leaveAlbum } = again.peer.store;
+  expect(await leaveAlbum(again.folderId, { lastCopies: 0 })).toEqual([
+    null,
+    { ok: false, isUnchecked: true },
+  ]);
+  expect(await leaveAlbum(again.folderId, { isUnchecked: true })).toEqual([null, { ok: true }]);
+}, 60_000);
+
 it("clears nothing when no other phone has the photo", async () => {
   const { ada, join: joinAlbum } = await newAlbum();
   const ben = await joinAlbum("Ben");

@@ -302,6 +302,7 @@ import type { AlbumAdder, FormatAlbum } from "./originals/format-album";
 import { parseFormatMessage } from "./originals/format-messages";
 import { createFormats } from "./originals/formats";
 import { createRealClock } from "./originals/real-clock";
+import { createSaidYes } from "./originals/said-yes";
 import { GRID_PICTURE_BYTES, isGridPicture } from "./originals/grid-picture";
 import { ownNotes, withdrawOwnNote, writeOwnNote } from "./originals/album-notes";
 import { parseHoldMessage } from "./originals/hold-messages";
@@ -7015,8 +7016,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
   }
 
+  const saidYes = createSaidYes({
+    fs,
+    file: path.join(deps.storageDir, "said-yes.json"),
+    clock: createRealClock(),
+    log,
+  });
   const holding = createHolding({
     cleared: originals.cleared,
+    saidYes,
     album(folderId) {
       const rt = runtimes.get(folderId);
       return rt && holdingAlbumOf(rt);
@@ -7050,6 +7058,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       album: deps.drives.discoveryKeyOf(shareKey),
       selfKey: selfKeyOf(rt),
       notes: () => ownNotes(rt),
+      async readNotes() {
+        await startHolding(rt);
+        if (ownNotes(rt)) return;
+        // A read that failed is kept for the run; somebody who tries again gets another.
+        rt.holding = undefined;
+        await startHolding(rt);
+      },
       async writeNote(photoId, options) {
         checkOpen();
         await writeOwnNote(rt, { id: photoId, ...options });
@@ -7069,7 +7084,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       phones: () => (isOpen() ? askablePhones(rt) : []),
       provePhones,
       marks: () => marksIn(rt),
+      lacksPhotos: (listed) => lacksPhotos(rt, listed),
     };
+  }
+
+  /** As `HoldingAlbum.lacksPhotos`. A note can outlive its photo, so one alone does not say that a drive is missing. */
+  async function lacksPhotos(rt: FolderRuntime, listed: ReadonlySet<string>): Promise<boolean> {
+    const noted = [...(ownNotes(rt) ?? [])];
+    if (noted.every((id) => listed.has(id) || rt.unheld.has(id))) return false;
+    const members = await readText(rt.folderDrive, DRIVE_PATH_MEMBERS, { timeout: 2_000 });
+    if (members === null) return true;
+    const people = listedDrives(rt, parseRegistry(members)).map(({ key }) => key);
+    const openable = people.filter((key) => holdsDriveKey(rt.record, key));
+    const drives = new Set([rt.folderDrive.key, ...openable, ...rt.memberDrives.keys()]);
+    return [...drives].some(
+      (key) => key !== selfKeyOf(rt) && !isBlockedIn(rt, { key }) && !rt.lastEntries.has(key),
+    );
   }
 
   /** The connected phones of people who are in the album and whose identity is proven. */
@@ -13447,7 +13477,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       try {
         const lastCopies = await holding.startLeaving(folderId);
-        if (lastCopies > (shown?.lastCopies ?? 0)) return ok({ ok: false, lastCopies });
+        if (lastCopies === "unknown") {
+          if (!shown?.isUnchecked) return ok({ ok: false, isUnchecked: true });
+        } else if (lastCopies > (shown?.lastCopies ?? 0)) return ok({ ok: false, lastCopies });
         return await changeLifecycle(rt, "leave");
       } finally {
         holding.endLeaving(folderId);
@@ -13686,6 +13718,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     async close() {
       closed = true;
       formats.close();
+      saidYes.close();
       stopHearingPlaced();
       for (const rt of runtimes.values()) rt.servingWatch?.stop();
       serving.close();

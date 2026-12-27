@@ -7,8 +7,9 @@ import type { Files } from "../ports/files.ts";
 import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
 import { createClearedList } from "./cleared-list.ts";
 import type { HoldAnswer, HoldAsk } from "./hold-messages.ts";
-import { createHolding, type Holding, type HoldingAlbum, YES_COUNTS_MS } from "./holding.ts";
+import { createHolding, type Holding, type HoldingAlbum, LEAVE_LOOK_MS } from "./holding.ts";
 import type { OriginalRef } from "./open-original.ts";
+import { createSaidYes, YES_COUNTS_MS } from "./said-yes.ts";
 
 const ALBUM = "a".repeat(64);
 const TRIP = "trip";
@@ -44,6 +45,10 @@ interface Phone {
   /** Ends the one that runs; until then it goes on. */
   endCleanup(): void;
   isReadFailing: boolean;
+  /** Reads the notes of an album that was not listed yet; undefined when they are read. */
+  readNotes?: (() => Promise<void>) | undefined;
+  areMarksFailing: boolean;
+  lacksPhotos: boolean;
 }
 
 /** Phones of one album in memory. Everything said between them arrives a moment later. */
@@ -90,7 +95,8 @@ function createTrip() {
       folderId: TRIP,
       album: ALBUM,
       selfKey: `${name}s-drive`,
-      notes: () => disk.notes,
+      notes: () => (phone.readNotes ? undefined : disk.notes),
+      readNotes: () => phone.readNotes?.() ?? Promise.resolve(),
       writeNote(id, { isCleared }) {
         if (!isCleared()) disk.notes.add(id);
         return Promise.resolve();
@@ -108,7 +114,11 @@ function createTrip() {
             : [],
         ),
       provePhones: () => Promise.resolve(),
-      marks: () => Promise.resolve(phone.marks),
+      marks: () =>
+        phone.areMarksFailing
+          ? Promise.reject(new Error("the list of people is not here"))
+          : Promise.resolve(phone.marks),
+      lacksPhotos: () => Promise.resolve(phone.lacksPhotos),
     };
     const clock = VirtualClock();
     let asks = 0;
@@ -124,8 +134,16 @@ function createTrip() {
       cleanups: 0,
       endCleanup() {},
       isReadFailing: false,
+      areMarksFailing: false,
+      lacksPhotos: false,
       holding: createHolding({
         cleared: createClearedList({ fs: disk.files, file: "/data/cleared.json" }),
+        saidYes: createSaidYes({
+          fs: disk.files,
+          file: "/data/said-yes.json",
+          clock,
+          log: () => {},
+        }),
         album: (folderId) => (folderId === TRIP ? album : undefined),
         albums: () => [album],
         listedIn: () => Promise.resolve(listOf()),
@@ -291,7 +309,7 @@ test("a phone that leaves counts what it said yes to a while ago, and confirms n
   expect(await ben.holding.startLeaving(TRIP)).toBe(1);
 });
 
-test("a phone that leaves waits for the yes it is about to give", async () => {
+test("a phone that leaves gives no yes any more, also to an ask it is looking at", async () => {
   const trip = createTrip();
   const ada = trip.join("ada", [whole("beach")]);
   const ben = trip.join("ben", [whole("beach")]);
@@ -299,10 +317,80 @@ test("a phone that leaves waits for the yes it is about to give", async () => {
   const answer = ben.holding.received(ask, { conn: 0, identity: "ada" });
   const lastCopies = await ben.holding.startLeaving(TRIP);
   await answer;
-  // Either the ask got a no, or the photo counts.
+  // The ask got a no, so the photo does not count.
   expect(lastCopies).toBe(0);
   await clearOn(ada);
   expect(bytesOn(ada, "beach")).toBe("whole");
+});
+
+test("a yes counts after the app was killed right after it, for 10 minutes", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+  await clearedOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("none");
+
+  // Ben's phone still thinks that Ada has it.
+  ben.marks.set("beach", "elsewhere");
+  const again = trip.restart(ben);
+  again.marks.set("beach", "elsewhere");
+  expect(await again.holding.startLeaving(TRIP)).toBe(1);
+  again.clock.advance(YES_COUNTS_MS);
+  expect(await again.holding.startLeaving(TRIP)).toBe(0);
+});
+
+test("a phone that cannot save its yes says no", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+  const savedWhenSent: boolean[] = [];
+  const { received } = ada.holding;
+  ada.holding.received = (message, from) => {
+    savedWhenSent.push(ben.disk.files.existsSync("/data/said-yes.json"));
+    return received(message, from);
+  };
+  const { renameSync } = ben.disk.files;
+  ben.disk.files.renameSync = () => {
+    throw new Error("no space left");
+  };
+  await clearOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("whole");
+
+  ben.disk.files.renameSync = renameSync;
+  await clearedOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("none");
+  expect(savedWhenSent).toEqual([false, true]);
+});
+
+test("a phone that leaves reads its notes first, also when the album was never listed", async () => {
+  const trip = createTrip();
+  const ben = trip.join("ben", [whole("beach")]);
+  ben.marks.set("beach", "onlyHere");
+  ben.readNotes = () => {
+    ben.readNotes = undefined;
+    return Promise.resolve();
+  };
+  expect(await ben.holding.startLeaving(TRIP)).toBe(1);
+});
+
+test.each<[string, Partial<Phone>]>([
+  ["its notes cannot be read", { readNotes: () => Promise.resolve() }],
+  ["reading its notes fails", { readNotes: () => Promise.reject(new Error("closed")) }],
+  ["it cannot tell who has what", { areMarksFailing: true }],
+  ["a drive with photos cannot be read", { lacksPhotos: true }],
+])("a phone that leaves does not say there are no last copies when %s", async (_why, broken) => {
+  const trip = createTrip();
+  const ben = Object.assign(trip.join("ben", [whole("beach")]), broken);
+  expect(await ben.holding.startLeaving(TRIP)).toBe("unknown");
+});
+
+test("a phone that leaves waits 10 seconds at most for its notes", async () => {
+  const trip = createTrip();
+  const ben = trip.join("ben", [whole("beach")]);
+  ben.readNotes = () => new Promise(() => {});
+  const lastCopies = ben.holding.startLeaving(TRIP);
+  ben.clock.advance(LEAVE_LOOK_MS);
+  expect(await lastCopies).toBe("unknown");
 });
 
 test("a copy on a drive that was replaced, or one of two photos with one id, is not confirmed and not cleared", async () => {

@@ -12,6 +12,8 @@ import {
 import type { ClearedRef, ClearingList } from "./cleared-list.ts";
 import { answerHoldAsk, type HoldAnswer, type HoldAsk } from "./hold-messages.ts";
 import type { OriginalRef } from "./open-original.ts";
+import { createRealClock } from "./real-clock.ts";
+import type { NotedPhoto, SaidYes } from "./said-yes.ts";
 
 export interface WriteNoteOptions {
   isCleared(): boolean;
@@ -26,6 +28,8 @@ export interface HoldingAlbum {
   selfKey: string;
   /** The photos this phone's own notes say it has; undefined until they were read. */
   notes(): ReadonlySet<string> | undefined;
+  /** Reads them unless they were, also when an earlier read failed. */
+  readNotes(): Promise<void>;
   /** Writes no note, or takes it back, when `isCleared` says so before or after the write. Rejects when it fails. */
   writeNote(id: string, options: WriteNoteOptions): Promise<void>;
   /** Rejects when it fails: other phones may still count on this one then. */
@@ -42,10 +46,13 @@ export interface HoldingAlbum {
   provePhones(): Promise<void>;
   /** Who else has each original on this phone, by photo id. */
   marks(): Promise<ReadonlyMap<string, HolderMark>>;
+  /** Whether this phone's notes name a photo that is not in `listed` and may be on a drive that could not be read. */
+  lacksPhotos(listed: ReadonlySet<string>): Promise<boolean>;
 }
 
 export interface HoldingPort {
   cleared: ClearingList;
+  saidYes: SaidYes;
   /** Undefined for an album that is not open here, or holds no originals. */
   album(folderId: string): HoldingAlbum | undefined;
   albums(): HoldingAlbum[];
@@ -72,12 +79,6 @@ export interface HoldMessageFrom {
   identity: string;
 }
 
-/** A photo as a note, an ask and a yes name it: without its drive. */
-export interface NotedPhoto {
-  folderId: string;
-  id: string;
-}
-
 export interface ListedAlbum {
   folderId: string;
   /** Every original the album shows now. */
@@ -99,10 +100,11 @@ export interface Holding {
   takeOffList(photo: ClearedRef): boolean;
   received(message: HoldAsk | HoldAnswer, options: HoldMessageFrom): Promise<void>;
   /**
-   * This phone is about to leave the album: from now on no ask is answered with a yes, and the answers that run
-   * are waited for. Resolves with how many photos of others may be on no other phone. Never rejects.
+   * This phone is about to leave the album: from now on no ask is answered with a yes, also one that is being
+   * answered. Resolves with how many photos of others may be on no other phone, or "unknown" when that could not
+   * be told within `LEAVE_LOOK_MS`. Never rejects.
    */
-  startLeaving(folderId: string): Promise<number>;
+  startLeaving(folderId: string): Promise<number | "unknown">;
   /** The album was not left after all, or it was: either way asks are answered again. */
   endLeaving(folderId: string): void;
   clear(request: ClearRequest): Promise<ClearResult>;
@@ -111,11 +113,8 @@ export interface Holding {
   start(): void;
 }
 
-/**
- * A phone may clear its copy on a yes from here, and its note is gone from this phone's view only later. For this
- * long a photo that got a yes counts as on this phone only when this phone leaves.
- */
-export const YES_COUNTS_MS = 10 * 60_000;
+/** The longest somebody who leaves waits to hear which photos may be on no other phone. */
+export const LEAVE_LOOK_MS = 10_000;
 
 const NOTHING: ClearResult = { cleared: 0, freedBytes: 0, kept: [] };
 
@@ -140,7 +139,7 @@ function checkKeyOf(album: HoldingAlbum, ref: ClearedRef): string {
 
 /** Puts holding and clearing originals together for the photo store. */
 export function createHolding(port: HoldingPort): Holding {
-  const { cleared, log } = port;
+  const { cleared, log, saidYes, clock = createRealClock() } = port;
   /** What each album listed last. */
   const lists = new Map<string, readonly OriginalRef[]>();
   /** The photos whose note was compared with their bytes in this run, by `checkKeyOf`. */
@@ -152,12 +151,7 @@ export function createHolding(port: HoldingPort): Holding {
   const answering = new Set<number>();
   /** The newest ask of a phone that is still being answered. */
   const nextAsks = new Map<number, HoldAsk>();
-  /** When a photo last got a yes, by album and photo id. */
-  const confirmed = new Map<string, Map<string, number>>();
-  /** The answers being worked out, by album. */
-  const answers = new Map<string, Set<Promise<void>>>();
   const leaving = new Set<string>();
-  const readClock = () => port.clock?.now() ?? Date.now();
   let progress: ClearProgress | undefined;
   let lastClear: Promise<unknown> = Promise.resolve();
   let cleanup: Promise<void> | undefined;
@@ -308,23 +302,9 @@ export function createHolding(port: HoldingPort): Holding {
 
   async function answer(ask: HoldAsk, options: HoldMessageFrom): Promise<void> {
     const { conn, identity } = options;
-    const album = port.albums().find((open) => open.album === ask.album);
-    if (album === undefined) return;
-    const { folderId } = album;
-    const job = answerFor(album, { ask, conn, identity });
-    const running = answers.get(folderId) ?? new Set();
-    answers.set(folderId, running.add(job));
-    try {
-      await job;
-    } finally {
-      running.delete(job);
-    }
-  }
-
-  async function answerFor(
-    { folderId }: HoldingAlbum,
-    { ask, conn, identity }: HoldMessageFrom & { ask: HoldAsk },
-  ): Promise<void> {
+    const asked = port.albums().find((open) => open.album === ask.album);
+    if (asked === undefined) return;
+    const { folderId } = asked;
     function isAskerInAlbum(): boolean {
       const phones = port.album(folderId)?.phones() ?? [];
       return phones.some((phone) => phone.conn === conn && phone.identity === identity);
@@ -341,40 +321,62 @@ export function createHolding(port: HoldingPort): Holding {
     if (held === undefined || !isAskerInAlbum()) return;
     // A clear may have begun here while the photos were looked at.
     const isLeaving = leaving.has(folderId);
-    const ids = isLeaving ? [] : held.ids.filter((id) => findNoted({ folderId, id }) !== undefined);
-    noteYes(folderId, ids);
+    const noted = held.ids.filter((id) => findNoted({ folderId, id }) !== undefined);
+    const isYes = !isLeaving && isYesSaved(noted.map((id) => ({ folderId, id })));
+    const ids = isYes ? noted : [];
     port.send(conn, { ...held, ids });
     log("holding.answered", { conn, asked: ask.ids.length, held: ids.length });
   }
 
-  function noteYes(folderId: string, ids: readonly string[]): void {
-    const now = readClock();
-    const kept = [...(confirmed.get(folderId) ?? [])].filter(([, at]) => now - at < YES_COUNTS_MS);
-    confirmed.set(folderId, new Map([...kept, ...ids.map((id): [string, number] => [id, now])]));
+  /** A yes that is not on the disk before it is sent would be forgotten when the app is killed. */
+  function isYesSaved(photos: readonly NotedPhoto[]): boolean {
+    try {
+      saidYes.add(photos);
+      return true;
+    } catch (thrown: unknown) {
+      logError("holding.sayYes")(thrown);
+      return false;
+    }
   }
 
-  async function countLastCopies(album: HoldingAlbum): Promise<number> {
+  async function countLastCopies(album: HoldingAlbum): Promise<number | "unknown"> {
     const { folderId, selfKey } = album;
-    noteYes(folderId, []);
-    const lately = confirmed.get(folderId);
-    const none: ReadonlyMap<string, HolderMark> = new Map();
-    function orElse<T>(known: T): (thrown: unknown) => T {
-      return (thrown) => {
-        logError("holding.countLastCopies")(thrown);
-        return known;
-      };
-    }
-    const photos = await list(folderId).catch(orElse(lists.get(folderId) ?? []));
-    const marks = await album.marks().catch(orElse(none));
+    await album.readNotes();
+    const photos = await list(folderId);
+    const marks = await album.marks();
+    const isLacking = await album.lacksPhotos(new Set(photos.map(({ id }) => id)));
     const notes = album.notes();
+    const isUncertain = isLacking || saidYes.isUnknown();
+    if (notes === undefined || isUncertain) return "unknown";
     const last = photos.filter(
       ({ id, drive }) =>
         // This person's own photos go with them: the page says so apart.
         drive.key !== selfKey &&
-        notes?.has(id) === true &&
-        (lately?.has(id) === true || marks.get(id) === "onlyHere"),
+        notes.has(id) &&
+        (saidYes.has({ folderId, id }) || marks.get(id) === "onlyHere"),
     );
     return last.length;
+  }
+
+  /** Ends with "unknown" when the count fails or takes too long. */
+  function countInTime(album: HoldingAlbum): Promise<number | "unknown"> {
+    return new Promise((resolve) => {
+      const timer = clock.setTimeout(LEAVE_LOOK_MS, {
+        cb() {
+          log("error", { where: "holding.countLastCopies", err: "timed out" });
+          resolve("unknown");
+        },
+      });
+      void countLastCopies(album)
+        .catch((thrown: unknown) => {
+          logError("holding.countLastCopies")(thrown);
+          return "unknown" as const;
+        })
+        .then((count) => {
+          clock.clearTimeout(timer);
+          resolve(count);
+        });
+    });
   }
 
   /** One ask of a phone at a time. Of those that come meanwhile only the newest is answered: the phone waits for no other. */
@@ -482,9 +484,8 @@ export function createHolding(port: HoldingPort): Holding {
     },
     async startLeaving(folderId) {
       leaving.add(folderId);
-      await Promise.allSettled(answers.get(folderId) ?? []);
       const album = port.album(folderId);
-      return album === undefined ? 0 : countLastCopies(album);
+      return album === undefined ? 0 : countInTime(album);
     },
     endLeaving: (folderId) => void leaving.delete(folderId),
     clear(request) {
