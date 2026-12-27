@@ -8,7 +8,7 @@
  * Set JUSTUS_HUB_DHT_PORT / JUSTUS_HUB_BASE_PORT when the defaults are taken.
  */
 import { albumCard, openAlbum, openPeopleOf, startAlbum } from "../album-pages.ts";
-import { askToRemove, openPersonSheet } from "../person-sheet.js";
+import { askToRemove, collaboratorSwitch, openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
 import { readFileSync } from "node:fs";
@@ -437,7 +437,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(row.locator(connectedDot())).toBeVisible({ timeout: 30_000 });
 
   const sheet = await openPersonSheet(row);
-  await sheet.getByRole("switch").click();
+  await collaboratorSwitch(sheet).click();
   await expect(
     b.getByRole("button", {
       name: copyText("gallery.add_photos_or_videos"),
@@ -513,7 +513,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   const other = members.getByRole("listitem").filter({ hasNot: a.getByText("(you)") });
   const sheet = await openPersonSheet(other);
   await expectSheetFits(sheet);
-  await sheet.getByRole("switch").click();
+  await collaboratorSwitch(sheet).click();
   await a.getByRole("button", { name: copyText("album.make_viewer"), exact: true }).click();
   await expect(a.getByText(/can only look now$/)).toBeVisible({ timeout: 60_000 });
 

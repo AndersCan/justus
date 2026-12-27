@@ -10,7 +10,7 @@
  */
 import { startAlbum } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
-import { openPersonSheet } from "../person-sheet.js";
+import { collaboratorSwitch, openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
@@ -69,7 +69,7 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   const row = members.locator("li", { hasText: copyText("albums.viewer") });
   await expect(row).toBeVisible({ timeout: 60_000 });
   const benSheet = await openPersonSheet(row);
-  await benSheet.getByRole("switch").click();
+  await collaboratorSwitch(benSheet).click();
   await expect(
     b.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
   ).toBeVisible({

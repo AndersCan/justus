@@ -419,6 +419,7 @@ export const photoResultSchemas = {
     archived: s.array(folderSummarySchema),
     deleted: s.array(deletedAlbumSchema),
     activeFolderId: s.string,
+    userName: s.string,
     asks: s.array(askSummarySchema),
     offers: s.array(offerSummarySchema),
   }),
