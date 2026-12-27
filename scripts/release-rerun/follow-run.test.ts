@@ -113,10 +113,19 @@ test("a call GitHub does not answer only means looking again later", async () =>
   });
   expect(verdict.reason).toBe("the run passed");
   expect(calls).toEqual([
-    ...["jobs", "wait"],
-    ...["jobs", "messages", "wait"],
-    ...["jobs", "messages", "rerun", "wait"],
-    ...["jobs", "messages", "rerun"],
-    ...["jobs", "messages"],
+    "jobs",
+    "wait",
+    "jobs",
+    "messages",
+    "wait",
+    "jobs",
+    "messages",
+    "rerun",
+    "wait",
+    "jobs",
+    "messages",
+    "rerun",
+    "jobs",
+    "messages",
   ]);
 });

@@ -174,6 +174,7 @@ describe("photo contract", () => {
         archived: [],
         deleted: [],
         activeFolderId: null,
+        userName: "Maya",
       }),
     ).toContain("result.activeFolderId: expected string, got null");
     expect(checkPhotoChanged({ cause: "rename" })).toContain("args.cause: expected one of");
@@ -235,6 +236,7 @@ describe("photo contract", () => {
         archived: [],
         deleted: [],
         activeFolderId: null,
+        userName: "Maya",
         asks: [ask],
       }),
     ).not.toContain("status");
@@ -262,6 +264,7 @@ describe("photo contract", () => {
       archived: [],
       deleted: [],
       activeFolderId: "",
+      userName: "Maya",
       asks: [ask],
       offers: [],
     };
@@ -305,6 +308,7 @@ describe("photo contract", () => {
         archived: [],
         deleted: [],
         activeFolderId: "f",
+        userName: "Maya",
         asks: [ask],
       }),
     ).toContain("checkCode");

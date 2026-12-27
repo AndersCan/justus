@@ -889,6 +889,8 @@ export interface PhotoStore {
     archived: FolderSummary[];
     deleted: DeletedAlbum[];
     activeFolderId: string;
+    /** This phone's own name, "" before it has one. */
+    userName: string;
     asks: AskSummary[];
     offers: OfferSummary[];
   }>;
@@ -12615,6 +12617,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         archived,
         deleted,
         activeFolderId: activeFolderId() ?? "",
+        userName: state.name,
         asks: state.asks
           .filter((a) => !followsMove(a))
           .filter((a) => !state.offers.some((o) => o.code === a.code && o.owner === a.owner))
