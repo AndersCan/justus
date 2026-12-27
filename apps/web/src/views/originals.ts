@@ -61,12 +61,13 @@ export function leftOutLines({ tooLarge = 0, noSpace = 0 }: LeftOutOriginals): s
   ];
 }
 
-/** Why originals were refused, one line per reason. Any other failure needs no more than its name and Retry. */
+/** Why photos were refused, one line per reason. Any other failure needs no more than its name and Retry. */
 export function refusalLines(failed: readonly { code?: string }[]): string[] {
   const codes = failed.map(({ code = "" }) => code);
   const noSpace = codes.filter((code) => code === "justus.photos/original-no-space").length;
   const cannotOpen = codes.filter((code) => CANNOT_OPEN.has(code)).length;
   return [
+    ...(codes.includes("justus.photos/store-locked") ? [copy("storage.needs_restart")] : []),
     ...(noSpace > 0 ? [copy("originals.no_space", { n: noSpace })] : []),
     ...(cannotOpen > 0 ? [copy("originals.not_a_photo", { n: cannotOpen })] : []),
   ];

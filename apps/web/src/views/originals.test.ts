@@ -213,6 +213,13 @@ test("only the originals that one phone alone has are counted when its owner is 
   ]);
 });
 
+test("a phone that takes no photos until Justus was reopened says so once, in any album", () => {
+  const code = "justus.photos/store-locked";
+  expect(refusalLines([{ code }, { code }])).toEqual([
+    "Close Justus and open it again to add or clear photos.",
+  ]);
+});
+
 test("a refused original says why, once for each reason", () => {
   const codes = [
     "original-no-space",

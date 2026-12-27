@@ -6766,6 +6766,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return err(ErrorCode.PLUGIN_ERROR, "Could not copy the photo: the app is closing");
   }
 
+  /** Undefined unless a failed clean-up locked the store and it still takes no writes. */
+  async function findLockRefusal(): Promise<EitherResult<never> | undefined> {
+    if (!(await deps.drives.isLocked())) return undefined;
+    return err(PhotoError.STORE_LOCKED, "Close Justus and open it again to add or clear photos");
+  }
+
   function refuseUnknownKind(record: FolderRecord): EitherResult<never> | undefined {
     if (record.kind === "newer")
       return err(PhotoError.UPDATE_REQUIRED, "This album needs a newer version of Justus");
@@ -7044,6 +7050,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (refusedKind) return refusedKind;
       if (rt.record.kind !== "originals")
         return err(PhotoError.FORBIDDEN, "This album takes smaller copies only");
+      const refusedLocked = await findLockRefusal();
+      if (refusedLocked) return refusedLocked;
       await startHolding(rt);
       const { path: picked, thumb } = args;
       const added = await originals.add(
@@ -7083,7 +7091,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (rt.record.handover?.written)
       return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
     await readKind(rt);
-    const refusedCopy = refuseSmallerCopy(rt, filePath);
+    const refusedCopy = (await findLockRefusal()) ?? refuseSmallerCopy(rt, filePath);
     if (refusedCopy) return refusedCopy;
     const [displayErr, display] = readImport(filePath);
     if (displayErr) return [displayErr, null];
@@ -12539,15 +12547,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!rt) return err(PhotoError.NO_ACTIVE_FOLDER, `No album ${request.folderId}`);
       if (rt.record.kind !== "originals")
         return err(PhotoError.FORBIDDEN, "Only photos of an Originals album can be cleared");
-      if (deps.drives.isLocked())
-        return err(ErrorCode.PLUGIN_ERROR, "Close Justus and open it again to clear photos");
+      const refused = await findLockRefusal();
+      if (refused) return refused;
       await startHolding(rt);
       return ok(await holding.clear(request));
     },
     async emptyCache() {
       await readyPromise;
-      if (deps.drives.isLocked())
-        return err(ErrorCode.PLUGIN_ERROR, "Close Justus and open it again to empty the cache");
+      const refused = await findLockRefusal();
+      if (refused) return refused;
       return ok({ freedBytes: await formats.emptyCache() });
     },
 

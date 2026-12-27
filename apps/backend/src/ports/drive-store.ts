@@ -78,12 +78,12 @@ export interface WholeHereOptions {
 export type HeldByPeer = "yes" | "no" | "unknown";
 
 /**
- * A clean-up of the store failed on a write, and the store takes no more writes or clears until the app starts
- * again. Reads go on. Tell the person to restart Justus.
+ * A clean-up of the store failed on a write, and the store still takes no writes or clears. Each one tries again
+ * first, so it can end by itself. Reads go on. Tell the person to close Justus and open it again.
  */
 export class StoreLockedError extends Error {
   constructor(options?: { cause: unknown }) {
-    super("the store takes no writes until the app starts again", options);
+    super("the store takes no writes", options);
     this.name = "StoreLockedError";
   }
 }
@@ -328,11 +328,11 @@ export type DriveStore = {
    * no file, then up to four that do while the store takes over 110% of what it keeps, each only with that much
    * and 64 MB free. "owed": something is still to come back; call again at the next start. A second call while
    * one runs waits and runs after it.
-   * Throws `StoreLockedError` when a pass failed and left the store locked. From then on `put`, `writeStream`,
-   * `del`, `clear` and `clearWhenIdle` of every drive throw it too.
+   * Throws `StoreLockedError` when a pass failed and left the store locked. `put`, `del`, `clear`, `clearWhenIdle`
+   * and what a `writeStream` writes reject with it too, until the store takes a write again.
    */
   giveSpaceBack(): Promise<"given" | "owed">;
-  /** Whether a clean-up locked the store, as `StoreLockedError` says. */
-  isLocked(): boolean;
+  /** Whether the store is locked, as `StoreLockedError` says. Tries a write first when it was. */
+  isLocked(): Promise<boolean>;
   close(): Promise<void>;
 };

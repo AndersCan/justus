@@ -984,7 +984,7 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       assertOpen();
       return "given";
     },
-    isLocked: () => false,
+    isLocked: () => Promise.resolve(false),
     async purge(key) {
       assertOpen();
       const entry = entries.get(key);

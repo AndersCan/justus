@@ -256,8 +256,8 @@ interface FileActivity {
 interface WrapOptions {
   readOnly?: boolean;
   activity: FileActivity;
-  /** Throws when the store takes no writes. */
-  assertUnlocked: () => void;
+  /** Rejects while the store takes no writes. */
+  untilUnlocked: () => Promise<void>;
   /** Told how many bytes of files were deleted from this device. */
   onCleared?: (bytes: number) => void;
   /** Told when files are read or written. */
@@ -844,7 +844,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       whileReading(path, () => readWithoutLimit(path, { maxBytes: Number.POSITIVE_INFINITY })),
     async put(path, bytes, opts) {
       if (readOnly) readOnlyCopy();
-      wrapOpts.assertUnlocked();
+      await wrapOpts.untilUnlocked();
       wrapOpts.onUsed?.();
       await raw.put(path, Buffer.from(bytes), opts?.metadata ? { metadata: opts.metadata } : {});
     },
@@ -863,23 +863,33 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     readRange: readRangeNow,
     writeStream(path, opts) {
       if (readOnly) readOnlyCopy();
-      wrapOpts.assertUnlocked();
       wrapOpts.onUsed?.();
-      return openDriveWriter(raw, {
+      const writer = openDriveWriter(raw, {
         path,
         metadata: opts?.metadata,
         onDropped: wrapOpts.onCleared,
       });
+      return {
+        async write(chunk) {
+          await wrapOpts.untilUnlocked();
+          await writer.write(chunk);
+        },
+        async end() {
+          await wrapOpts.untilUnlocked();
+          await writer.end();
+        },
+        abort: () => writer.abort(),
+      };
     },
     copyTo: (path, to, opts) => copyFile({ from: drive, to, path, timeoutMs: opts.timeoutMs }),
     async del(path) {
       if (readOnly) readOnlyCopy();
-      wrapOpts.assertUnlocked();
+      await wrapOpts.untilUnlocked();
       await raw.del(path);
     },
     async clear(path) {
       if (readOnly) readOnlyCopy();
-      wrapOpts.assertUnlocked();
+      await wrapOpts.untilUnlocked();
       // Only counts the bytes: the clear itself goes on when the lookup ran out of time.
       const wasHere = await hasFile(raw, path).catch(() => false);
       const node = wasHere ? await raw.entry(path) : undefined;
@@ -935,7 +945,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       }
     },
     async clearWhenIdle(path, { timeoutMs }) {
-      wrapOpts.assertUnlocked();
+      await wrapOpts.untilUnlocked();
       const cleared = await uses.alone(path, { timeoutMs, work: () => clearFile(path) });
       return cleared.kind === "done" ? "cleared" : "busy";
     },
@@ -1082,8 +1092,19 @@ export function createHyperDriveStore(
   // Whoever waits for it hears why it failed.
   started.catch(() => {});
 
-  function assertUnlocked(): void {
-    if (locked) throw locked;
+  /** Tries a locked store again before it refuses: with room on the disk the engine can recover by itself. */
+  async function untilUnlocked(): Promise<void> {
+    const lock = locked;
+    if (!lock) return;
+    const [refused] = await settled(tryWrite());
+    if (refused) throw lock;
+    if (locked === lock) log("store.unlocked", {});
+    locked = undefined;
+  }
+
+  /** A write that changes nothing. */
+  function tryWrite(): Promise<unknown> {
+    return corestore.storage.db.delete(Buffer.from("no such key"));
   }
 
   function activityOf(key: string): FileActivity {
@@ -1095,11 +1116,11 @@ export function createHyperDriveStore(
   }
 
   /**
-   * After a write error in a compaction the engine can refuse every write until the store is opened again.
-   * Every drive and connection hangs on the open store, so only a start of the app does that.
+   * After a write error in a compaction the engine can refuse every write, at times until the store is opened
+   * again. Every drive and connection hangs on the open store, so only a start of the app does that.
    */
   async function compact(options?: CompactOptions): Promise<void> {
-    assertUnlocked();
+    await untilUnlocked();
     try {
       await corestore.storage.compact(options);
     } catch (error: unknown) {
@@ -1110,10 +1131,10 @@ export function createHyperDriveStore(
     }
   }
 
-  /** Tries a write that changes nothing, a few times: with room again the engine can recover by itself. */
+  /** Tries a few times: some errors are over at once. */
   async function takesWrites(): Promise<boolean> {
     for (let attempt = 1; attempt <= WRITE_TRIES; attempt++) {
-      const [refused] = await settled(corestore.storage.db.delete(Buffer.from("no such key")));
+      const [refused] = await settled(tryWrite());
       if (!refused) return true;
       if (attempt < WRITE_TRIES) await sleep(WRITE_RETRY_MS);
     }
@@ -1241,7 +1262,7 @@ export function createHyperDriveStore(
     const copy = wrap(checkout, {
       readOnly: true,
       activity: activityOf(key),
-      assertUnlocked,
+      untilUnlocked,
       onCleared: (bytes) => compactor.cleared(bytes),
       onFileBytes: (arrival) => fileBytesListener?.(arrival),
     }).drive;
@@ -1259,7 +1280,7 @@ export function createHyperDriveStore(
   function track(raw: any, options: TrackOptions): Entry {
     const { drive, closeReads } = wrap(raw, {
       activity: activityOf(toHex(raw.key)),
-      assertUnlocked,
+      untilUnlocked,
       onCleared: (bytes) => compactor.cleared(bytes),
       onUsed: () => compactor.used(),
       onFileBytes: (arrival) => fileBytesListener?.(arrival),
@@ -1485,7 +1506,10 @@ export function createHyperDriveStore(
     open: (key, options) => open(key.toLowerCase(), options),
     openAt: (key, version, options) => openAt(key.toLowerCase(), { ...options, version }),
     giveSpaceBack,
-    isLocked: () => locked !== undefined,
+    async isLocked() {
+      const [refused] = await settled(untilUnlocked());
+      return refused !== null;
+    },
     release,
     async purge(key, options = {}) {
       const pending = byKey.get(key);
