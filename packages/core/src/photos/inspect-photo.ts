@@ -17,9 +17,18 @@ import {
   type OriginalFacts,
 } from "./original-facts";
 
-/** maybeMotion: the file seems to hold a short film, often with sound. */
 export type InspectedPhoto =
-  | { ok: true; facts: OriginalFacts; maybeMotion: boolean }
+  | {
+      ok: true;
+      facts: OriginalFacts;
+      /** The file seems to hold a short film, often with sound. */
+      maybeMotion: boolean;
+      /**
+       * Pixels of the largest picture a decoder works through, all tiles and what a crop hides included: more than
+       * the width and height in `facts` say. 0 for "other", which no decoder gets.
+       */
+      codedPixels: number;
+    }
   | { ok: false; why: InspectRefusal };
 
 export interface InspectPhotoOptions {
@@ -61,14 +70,14 @@ export async function inspectPhoto(
   if (header === undefined) return { ok: false, why: "broken" };
   if (header === "other") {
     const facts: OriginalFacts = { v: 1, format: "other", bytes: size, hdr: "unknown" };
-    return { ok: true, facts, maybeMotion: false };
+    return { ok: true, facts, maybeMotion: false, codedPixels: 0 };
   }
   const excess = findExcess(header);
   if (excess !== undefined) return { ok: false, why: excess };
-  const { format, width, height, hdr, hdrLayers, maybeMotion } = header;
+  const { format, width, height, hdr, hdrLayers, maybeMotion, codedPixels } = header;
   const facts: OriginalFacts = { v: 1, format, bytes: size, width, height, hdr };
   if (hdr === "yes") facts.hdrLayers = hdrLayers;
-  return { ok: true, facts, maybeMotion };
+  return { ok: true, facts, maybeMotion, codedPixels };
 }
 
 /** Whether a file somebody else added may be given to a decoder. */

@@ -1,5 +1,5 @@
 import type { ReadBytes } from "../../video/mp4/read-exactly";
-import { ISO_HDR_START, MPF_START, XMP_START } from "./jpeg-picture";
+import { EXTENDED_XMP_START, ISO_HDR_START, MPF_START, XMP_START } from "./jpeg-picture";
 
 /** Small photo files built in code, for the tests of this folder. */
 
@@ -75,6 +75,38 @@ export function jpeg(options: JpegOptions): Uint8Array {
 
 export function xmp(text: string): Uint8Array {
   return segment(0xe1, ascii(XMP_START + text));
+}
+
+export interface ExtendedXmpOptions {
+  /** Where each part ends. */
+  cuts?: number[];
+}
+
+/** One block of XMP in several segments, the last part first. */
+export function extendedXmp(text: string, options: ExtendedXmpOptions = {}): Uint8Array {
+  const ends = [...(options.cuts ?? []), text.length];
+  const parts: Uint8Array[] = [];
+  let start = 0;
+  for (const end of ends) {
+    const head = joined(ascii(EXTENDED_XMP_START + "A1".repeat(16)), u32(text.length, start));
+    parts.unshift(segment(0xe1, joined(head, ascii(text.slice(start, end)))));
+    start = end;
+  }
+  return joined(...parts);
+}
+
+/** Under a megabyte: 6,500 names for the address of Google's list, then 160,000 tags. */
+export function photoWithManyNames(size: Size): Uint8Array {
+  const extra: Uint8Array[] = [];
+  for (let part = 0; part < 8; part += 1) {
+    let names = "";
+    for (let at = 0; at < 810; at += 1) {
+      names += ` xmlns:p${part}x${at}="http://ns.google.com/photos/1.0/container/item/"`;
+    }
+    extra.push(xmp(`<a${names}>`));
+  }
+  for (let part = 0; part < 8; part += 1) extra.push(xmp("<a>".repeat(20_000)));
+  return jpeg({ ...size, extra });
 }
 
 export function xmpWith(namespace: string): Uint8Array {

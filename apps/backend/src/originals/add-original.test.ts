@@ -25,7 +25,7 @@ type Format = "jpeg" | "heic" | "png" | "webp" | "other";
 
 function accept(format: Format): InspectedPhoto {
   const facts = { v: 1, format, bytes: BYTES.length, hdr: "unknown" } as const;
-  return { ok: true, facts, maybeMotion: false };
+  return { ok: true, facts, maybeMotion: false, codedPixels: 0 };
 }
 
 /** The list in memory, which logs each change. */

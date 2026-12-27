@@ -2,7 +2,9 @@ import { readFourcc, readU16, readU32, readU8 } from "../../video/mp4/byte-field
 import { type Box, type BoxBudget, childBoxes } from "../../video/mp4/child-boxes";
 import { type ItemPlace, readItemPlaces } from "./heic-places";
 import { type CodedSize, readHevcSize } from "./hevc-size";
+import { isHdrTransfer } from "./inspect-png";
 import { latinText } from "./latin-text";
+import { readProfileTransfer } from "./profile-transfer";
 
 /** One item of a HEIF file with what its properties say. */
 export interface HeicItem {
@@ -15,8 +17,8 @@ export interface HeicItem {
   coded?: CodedSize;
   /** What an auxiliary picture is for. */
   purpose?: string;
-  /** Number of its brightness curve (ITU-T H.273). */
-  transfer?: number;
+  /** Its brightness curve is one of HDR, by its numbers or its colour profile. */
+  hasHdrCurve?: boolean;
 }
 
 export interface HeicReference {
@@ -47,12 +49,11 @@ export function readHeicItems(meta: Uint8Array, budget: BoxBudget): HeicItems | 
   const isComplete = pitm !== undefined && iinf !== undefined && ipco !== undefined;
   if (!isComplete) return undefined;
   const items = readItemTypes(iinf, budget);
-  const properties = childBoxes(ipco, { budget });
+  const properties = childBoxes(ipco, { budget })?.map(readProperty);
   if (items === undefined || properties === undefined) return undefined;
-  const sizes = new Map<Box, CodedSize | undefined>();
   for (const box of iprp) {
     if (box.type !== "ipma") continue;
-    if (!assignProperties(box.payload, { items, properties, sizes })) return undefined;
+    if (!assignProperties(box.payload, { items, properties })) return undefined;
   }
   const isUnique = ["iref", "iloc", "idat"].every((type) => countOf(boxes, { type }) <= 1);
   if (!isUnique) return undefined;
@@ -92,16 +93,54 @@ function readItemTypes(iinf: Uint8Array, budget: BoxBudget): Map<number, HeicIte
   return items;
 }
 
+/** What one box in ipco says. */
+type Property =
+  | { type: "stated" | "cropped"; size: CodedSize }
+  | { type: "coded"; size: CodedSize | undefined }
+  | { type: "purpose"; purpose: string }
+  | { type: "curve"; isHdr: boolean }
+  | { type: "other" };
+
+/** Each box is read once here: millions of entries may share one. */
+function readProperty(box: Box): Property {
+  const { type, payload } = box;
+  switch (type) {
+    case "ispe":
+      return {
+        type: "stated",
+        size: { width: readU32(payload, 4), height: readU32(payload, 8) },
+      };
+    case "hvcC":
+      return { type: "coded", size: readHevcSize(payload) };
+    case "clap":
+      return { type: "cropped", size: readCrop(payload) };
+    case "auxC": {
+      const text = latinText(payload.subarray(4, 4 + MAX_PURPOSE_BYTES));
+      return { type: "purpose", purpose: text.split("\0", 1)[0] ?? "" };
+    }
+    case "colr":
+      return { type: "curve", isHdr: isHdrTransfer(readTransfer(payload) ?? 0) };
+    default:
+      return { type: "other" };
+  }
+}
+
+/** The number of the brightness curve (ITU-T H.273) in a colr box. */
+function readTransfer(colr: Uint8Array): number | undefined {
+  const kind = readFourcc(colr, 0);
+  if (kind === "nclx") return readU16(colr, 6);
+  const isProfile = kind === "prof" || kind === "rICC";
+  return isProfile ? readProfileTransfer(colr.subarray(4)) : undefined;
+}
+
 interface AssignPropertiesOptions {
   items: Map<number, HeicItem>;
-  properties: Box[];
-  /** Many tiles share one hvcC box: it is read once. */
-  sizes: Map<Box, CodedSize | undefined>;
+  properties: Property[];
 }
 
 /** Gives each item the properties the ipma box lists for it. False when the list is damaged. */
 function assignProperties(ipma: Uint8Array, options: AssignPropertiesOptions): boolean {
-  const { items, properties, sizes } = options;
+  const { items, properties } = options;
   const hasWideIds = readU8(ipma, 0) >= 1;
   const hasWideIndexes = (readU8(ipma, 3) & 1) === 1;
   let cursor = 8;
@@ -114,50 +153,33 @@ function assignProperties(ipma: Uint8Array, options: AssignPropertiesOptions): b
     if (end > ipma.length) return false;
     for (; cursor < end; cursor += hasWideIndexes ? 2 : 1) {
       const index = hasWideIndexes ? readU16(ipma, cursor) & 0x7fff : readU8(ipma, cursor) & 0x7f;
-      const box = properties[index - 1];
-      if (item === undefined || box === undefined) continue;
-      if (!applyProperty(item, { box, sizes })) return false;
+      const property = properties[index - 1];
+      if (item === undefined || property === undefined) continue;
+      if (!applyProperty(item, property)) return false;
     }
   }
   return true;
 }
 
-interface ApplyPropertyOptions {
-  box: Box;
-  sizes: Map<Box, CodedSize | undefined>;
-}
-
-function applyProperty(item: HeicItem, options: ApplyPropertyOptions): boolean {
-  const { box, sizes } = options;
-  const { payload } = box;
-  switch (box.type) {
-    case "ispe": {
-      if (item.stated !== undefined) return false;
-      item.stated = { width: readU32(payload, 4), height: readU32(payload, 8) };
+/** False when the item has two sizes, or one that cannot be read. */
+function applyProperty(item: HeicItem, property: Property): boolean {
+  switch (property.type) {
+    case "stated":
+    case "cropped":
+    case "coded": {
+      const { type, size } = property;
+      if (item[type] !== undefined || size === undefined) return false;
+      item[type] = size;
       return true;
     }
-    case "hvcC": {
-      if (!sizes.has(box)) sizes.set(box, readHevcSize(payload));
-      const coded = sizes.get(box);
-      if (item.coded !== undefined || coded === undefined) return false;
-      item.coded = coded;
+    case "purpose":
+      item.purpose = property.purpose;
       return true;
-    }
-    case "clap": {
-      if (item.cropped !== undefined) return false;
-      item.cropped = readCrop(payload);
+    case "curve":
+      // A photo may name its colours twice, once for readers that know no profiles.
+      item.hasHdrCurve ||= property.isHdr;
       return true;
-    }
-    case "auxC": {
-      const text = latinText(payload.subarray(4, 4 + MAX_PURPOSE_BYTES));
-      item.purpose = text.split("\0", 1)[0];
-      return true;
-    }
-    case "colr": {
-      if (readFourcc(payload, 0) === "nclx") item.transfer = readU16(payload, 6);
-      return true;
-    }
-    default:
+    case "other":
       return true;
   }
 }

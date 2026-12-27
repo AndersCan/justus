@@ -70,6 +70,13 @@ export type ClearResult = {
 /** Backend → web push payload for the `photos.clearing` dispatch. `done` counts photos cleared or kept. */
 export type ClearProgress = { folderId: string; done: number; total: number };
 
+export type EmptyResult = {
+  /** What the phone has back now: 0 while the space is still to come back. */
+  freedBytes: number;
+  /** As in `StorageReport`. */
+  isSpaceOwed?: true;
+};
+
 export type MarkTotal = { count: number; bytes: number };
 
 export type AlbumStorage = {

@@ -13,6 +13,7 @@ import {
   joined,
   jpeg,
   jpegWithInner,
+  photoWithManyNames,
   png,
   segment,
   u16,
@@ -157,6 +158,29 @@ describe("isCleanConverted", () => {
     ["a cut photo", jpeg(PHOTO).slice(0, -1)],
   ])("refuses %s", async (_name, file) => {
     expect(await check(file)).toBe(false);
+  });
+
+  it(
+    "is quick with thousands of names for Google's list, and refuses them",
+    { timeout: 60_000 },
+    async () => {
+      const file = photoWithManyNames(PHOTO);
+      const start = Date.now();
+      expect(await check(file)).toBe(false);
+      expect(Date.now() - start).toBeLessThan(10_000);
+    },
+  );
+
+  it("refuses an Exif list named twice: one named thousands of times fills the memory", async () => {
+    const pointer = joined(u16(0x8769, 4), u32(1, 38));
+    const nested = joined(u16(1), u16(0x9101, 7), u32(4, 0), u32(0));
+    function withPointers(second: Uint8Array): Uint8Array {
+      const tiff = joined(ascii("MM"), u16(42), u32(8), u16(2), pointer, second, u32(0), nested);
+      return withInMain(segment(0xe1, joined(ascii("Exif\0\0"), tiff)));
+    }
+    const upright = joined(u16(0x0112, 3), u32(1, 1));
+    const results = [await check(withPointers(upright)), await check(withPointers(pointer))];
+    expect(results).toEqual([true, false]);
   });
 
   it("is false when the file cannot be read", async () => {

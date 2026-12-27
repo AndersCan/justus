@@ -6,7 +6,7 @@ import type { WholeHere } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 import { heldPath, markHeld } from "../photos/holders.ts";
 import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
-import { clearPhotos, type CopiesPort, finishClears } from "./clear-photos.ts";
+import { clearPhotos, type CopiesPort, emptyAndGiveBack, finishClears } from "./clear-photos.ts";
 import { type ClearedRef, type ClearingList, createClearedList } from "./cleared-list.ts";
 import { answerHoldAsk, type HoldAnswer, type HoldAsk, parseHoldMessage } from "./hold-messages.ts";
 
@@ -392,6 +392,28 @@ describe("clearing originals", () => {
       expect(await result).toEqual({ cleared: 1, freedBytes: 0, kept: [] });
       expect(ada.life.list.isCleanupOwed()).toBe(true);
     }
+  });
+
+  test("the space of emptied files that does not come back yet is owed, not free again", async () => {
+    const cleared = createClearedList({ fs: createFakeFiles(), file: "/cleared.json" });
+    function empty(): Promise<number> {
+      return Promise.resolve(300);
+    }
+    for (const giveSpaceBack of [
+      () => Promise.resolve("owed" as const),
+      () => Promise.reject(new Error("full")),
+    ]) {
+      const result = await emptyAndGiveBack({ cleared, giveSpaceBack }, { empty });
+      expect(result).toEqual({ freedBytes: 0, isSpaceOwed: true });
+      expect(cleared.isCleanupOwed()).toBe(true);
+    }
+    function giveSpaceBack(): Promise<"given"> {
+      return Promise.resolve("given");
+    }
+    expect(await emptyAndGiveBack({ cleared, giveSpaceBack }, { empty })).toEqual({
+      freedBytes: 300,
+    });
+    expect(cleared.isCleanupOwed()).toBe(false);
   });
 
   test("the notes are withdrawn, and the list is on disk, before anybody is asked", async () => {

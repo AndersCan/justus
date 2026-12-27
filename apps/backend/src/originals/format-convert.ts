@@ -63,8 +63,8 @@ export function createConvertPhoto(deps: ConvertPhotoDeps): ConvertPhoto {
     const copied = await copyOriginal(photo, copy);
     if (copied !== "copied") return copied;
     const inspected = await inspectPhoto(readerOfFile(fs, copy), { size: photo.facts.bytes });
-    if (inspected.ok) return mayConvert(inspected.facts) ? inspected.facts : "cannot";
-    return inspected.why === "unreadable" ? "later" : "cannot";
+    if (!inspected.ok) return inspected.why === "unreadable" ? "later" : "cannot";
+    return mayConvert(inspected.facts, inspected) ? inspected.facts : "cannot";
   }
 
   async function convertNoted(photo: OriginalRef, job: ConvertJob): Promise<ConvertAnswer> {
@@ -117,9 +117,16 @@ export function createConvertPhoto(deps: ConvertPhotoDeps): ConvertPhoto {
   };
 }
 
-function mayConvert(facts: OriginalFacts): boolean {
+interface MayConvertOptions {
+  /** As `inspectPhoto` found it. Not known yet for a photo that only its record describes. */
+  codedPixels?: number;
+}
+
+/** A crop or a grid can hide most of what a decoder works through, so that counts as well. */
+function mayConvert(facts: OriginalFacts, options: MayConvertOptions = {}): boolean {
   const { format, width = Infinity, height = Infinity } = facts;
-  return format !== "other" && width * height <= MAX_CONVERT_PIXELS;
+  const { codedPixels = 0 } = options;
+  return format !== "other" && Math.max(width * height, codedPixels) <= MAX_CONVERT_PIXELS;
 }
 
 function deleteLeftovers(deps: Pick<ConvertPhotoDeps, "fs" | "workFolder">): void {

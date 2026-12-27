@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import type { StorageReport } from "@justus/core";
+import type { EmptyResult, StorageReport } from "@justus/core";
 import { render } from "lit-html";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 
 const hoisted = vi.hoisted(() => ({
   storage: vi.fn(),
   clearSpace: vi.fn(),
+  emptyCache: vi.fn(),
   confirmAction: vi.fn(),
 }));
 vi.mock("../gateway", () => ({ gateway: hoisted }));
@@ -96,6 +97,24 @@ test("after Clear space the focus is where the result is said, not on a button t
 test("space that is not back yet is told", async () => {
   const host = await shown({ ...report, isSpaceOwed: true });
   expect(host.textContent).toContain("comes back the next time");
+});
+
+test.each([
+  [{ freedBytes: 4_800_000 }, "4.8 MB is free again."],
+  [
+    { freedBytes: 0, isSpaceOwed: true },
+    "Some cleared space comes back the next time Justus opens.",
+  ],
+] satisfies [EmptyResult, string][])("Empty says %o once, as it is", async (result, text) => {
+  const owed = "isSpaceOwed" in result ? { isSpaceOwed: result.isSpaceOwed } : {};
+  const host = await shown({ ...report, ...owed });
+  hoisted.emptyCache.mockResolvedValue([null, result]);
+  storage.emptyCache();
+  await vi.waitFor(() => expect(storageActor.snapshot().context.ending).toBeDefined());
+  await storageActor.settled();
+  render(storageView(), host);
+  expect(host.querySelector("[data-clearing] [role=status]")?.textContent).toBe(text);
+  expect(host.textContent.split(text)).toHaveLength(2);
 });
 
 test("a store that is locked says to open Justus again, and nothing can be cleared", async () => {

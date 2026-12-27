@@ -24,7 +24,7 @@ export interface MakerPhone {
 }
 
 /**
- * `waiting`: a phone is asked. `later`: none could just now, and one of them is asked again after a while. `nobody`:
+ * `waiting`: another phone is asked. `later`: none could just now, and one of them is asked again after a while. `nobody`:
  * none can; the next one that connects is asked.
  */
 export type AskState = "waiting" | "later" | "nobody";

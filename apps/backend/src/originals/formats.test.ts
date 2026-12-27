@@ -188,8 +188,11 @@ describe("a phone that cannot show a photo", () => {
 
   it("converts its own copy itself first", async () => {
     const { phone } = await album();
-    const media = await phone("ben").open();
+    const ben = phone("ben");
+    const media = await ben.open();
     expect([(await bytesOf(media)).equals(CONVERTED), phone("ada").jobs]).toEqual([true, []]);
+    // The page never says that another phone is asked.
+    expect(ben.states).toEqual([]);
   });
 
   it("is told that nobody can open it, and gets it from the next phone that connects", async () => {
@@ -200,18 +203,13 @@ describe("a phone that cannot show a photo", () => {
     const dan = phone("dan");
     const opening = dan.open();
     await settle();
-    expect(dan.formats.stateOf(dan.photo)).toBe("waitingForFormat");
+    expect(dan.formats.stateOf(dan.photo)).toBeUndefined();
     clock.advance(3_000);
     expect(dan.formats.stateOf(dan.photo)).toBe("nobodyCanOpen");
     online.add("ben");
     phonesChanged();
     expect((await bytesOf(await opening)).equals(CONVERTED)).toBe(true);
-    expect(dan.states).toEqual([
-      "waitingForFormat",
-      "nobodyCanOpen",
-      "waitingForFormat",
-      undefined,
-    ]);
+    expect(dan.states).toEqual(["nobodyCanOpen", "waitingForFormat", undefined]);
   });
 
   it("stops asking once nobody waits for the photo", async () => {

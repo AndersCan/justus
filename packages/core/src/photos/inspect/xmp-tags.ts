@@ -11,11 +11,16 @@ export interface XmpTags {
   tags: XmpTag[];
   /** False when the block is damaged, or holds a comment or another part that is neither a tag nor text. */
   isPlain: boolean;
+  /** Has more start tags than any camera or editor writes: they were not all read. */
+  isTooLong: boolean;
 }
 
-const TAG_NAME = /<(\/?)([^\s<>/=]+)/y;
-const ATTRIBUTE = /\s*([^\s<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
-const TAG_END = /\s*\/?>/y;
+/** Lightroom writes thousands for a photo with many brush strokes. */
+const MAX_TAGS = 100_000;
+// XML knows these four spaces only. `\s` also takes a byte of a letter such as "à" for one.
+const TAG_NAME = /<(\/?)([^ \t\r\n<>/=]+)/y;
+const ATTRIBUTE = /[ \t\r\n]*([^ \t\r\n<>/=]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/y;
+const TAG_END = /[ \t\r\n]*\/?>/y;
 /** Parts whose words are no tags, and how they end. */
 const SPECIAL_PARTS = [
   { start: "<!--", end: "-->", isText: false },
@@ -41,24 +46,27 @@ export function readXmpTags(xmp: string): XmpTags {
   while (cursor < source.length) {
     const start = source.indexOf("<", cursor);
     addText(withoutReferences(source.slice(cursor, start === -1 ? undefined : start)));
-    if (start === -1) return { tags, isPlain };
+    if (start === -1) return { tags, isPlain, isTooLong: false };
     const special = SPECIAL_PARTS.find((part) => source.startsWith(part.start, start));
     if (special !== undefined) {
       const from = start + special.start.length;
       const end = source.indexOf(special.end, from);
-      if (end === -1) return { tags, isPlain: false };
+      if (end === -1) return { tags, isPlain: false, isTooLong: false };
       isPlain &&= source.startsWith(PACKET_MARK, start);
       if (special.isText) addText(source.slice(from, end));
       cursor = end + special.end.length;
       continue;
     }
     const read = readTag(source, { start });
-    if (read === undefined) return { tags, isPlain: false };
+    if (read === undefined) return { tags, isPlain: false, isTooLong: false };
     current = read.tag;
-    if (current !== undefined) tags.push(current);
+    if (current !== undefined) {
+      if (tags.length === MAX_TAGS) return { tags, isPlain: false, isTooLong: true };
+      tags.push(current);
+    }
     cursor = read.end;
   }
-  return { tags, isPlain };
+  return { tags, isPlain, isTooLong: false };
 }
 
 interface ReadTagOptions {

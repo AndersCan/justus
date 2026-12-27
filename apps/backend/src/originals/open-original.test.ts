@@ -14,7 +14,7 @@ const FACTS: OriginalFacts = {
   height: 3,
   hdr: "no",
 };
-const ACCEPTED: InspectedPhoto = { ok: true, facts: FACTS, maybeMotion: false };
+const ACCEPTED: InspectedPhoto = { ok: true, facts: FACTS, maybeMotion: false, codedPixels: 0 };
 const wanted = { isWanted: () => true };
 
 async function album(inspected: InspectedPhoto = ACCEPTED) {
@@ -97,7 +97,7 @@ describe("an original that is never opened", () => {
     ["one that fails the inspection", { ok: false, why: "too-many-pixels" }],
     [
       "one of another kind than its record says",
-      { ok: true, facts: otherFacts, maybeMotion: false },
+      { ok: true, facts: otherFacts, maybeMotion: false, codedPixels: 0 },
     ],
   ])("%s is not streamed, is remembered, and keeps its bytes", async (_case, inspected) => {
     const { stored, asked, opener, photo } = await album(inspected);

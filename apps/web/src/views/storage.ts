@@ -220,7 +220,9 @@ function endingText(ending: StorageEnding): string {
     case "cleared":
       return clearedText(ending.result);
     case "emptied":
-      return copy("storage.emptied", { size: sizeText(ending.freedBytes) });
+      return ending.isSpaceOwed
+        ? copy("storage.owed")
+        : copy("storage.emptied", { size: sizeText(ending.freedBytes) });
     case "notCleared":
       return copy("storage.could_not_clear");
     case "notEmptied":
@@ -249,15 +251,22 @@ function clearingPart(state: string, { progress, ending }: StorageContext) {
 }
 
 /** Space that was cleared and is not back. A store that is locked is said first: nothing works until it is opened again. */
-function spaceNote({ needsRestart, isSpaceOwed }: StorageReport) {
+function spaceNote({ needsRestart, isSpaceOwed }: StorageReport, { ending }: StorageContext) {
   if (needsRestart) {
     return html`<p class="text-sm text-fg" role="alert">${t("storage.needs_restart")}</p>`;
   }
-  return isSpaceOwed ? html`<p class="text-sm text-muted">${t("storage.owed")}</p>` : nothing;
+  const isSaid = ending?.kind === "emptied" && ending.isSpaceOwed;
+  return isSpaceOwed && !isSaid
+    ? html`<p class="text-sm text-muted">${t("storage.owed")}</p>`
+    : nothing;
 }
 
-function reportPart(report: StorageReport, options: PageOptions) {
-  return html`${spaceNote(report)} ${totals(report)} ${marksCard(report)}
+interface ReportOptions extends PageOptions {
+  context: StorageContext;
+}
+
+function reportPart(report: StorageReport, options: ReportOptions) {
+  return html`${spaceNote(report, options.context)} ${totals(report)} ${marksCard(report)}
   ${albumsCard(report, options)} ${restCard(report, options)}`;
 }
 
@@ -270,8 +279,8 @@ function pageBody(state: string, context: StorageContext) {
     });
   }
   if (!report) return html`<p class="text-sm text-muted" role="status">${t("storage.reading")}</p>`;
-  return html`${clearingPart(state, context)}
-  ${reportPart(report, { isBusy: state !== "showingStorage" || report.needsRestart === true })}`;
+  const isBusy = state !== "showingStorage" || report.needsRestart === true;
+  return html`${clearingPart(state, context)} ${reportPart(report, { context, isBusy })}`;
 }
 
 export function storageView() {

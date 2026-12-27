@@ -4,6 +4,7 @@ import {
   APPLE_XMP,
   ascii,
   countedFile,
+  extendedXmp,
   GOOGLE_XMP,
   hiddenBehindBareMarker,
   ISO_NUMBERS,
@@ -13,6 +14,7 @@ import {
   jpegWithInner,
   losslessWebp,
   lossyWebp,
+  photoWithManyNames,
   png,
   pngChunk,
   segment,
@@ -30,6 +32,7 @@ import { parseOriginalFacts } from "./parse-original-facts";
 const PHOTO = { width: 64, height: 48 };
 const LAYER = { width: 32, height: 24 };
 const FOUR_MEGABYTES = 4 * 1024 * 1024;
+const MINUTE_MS = 60_000;
 
 function inspect(bytes: Uint8Array): Promise<InspectedPhoto> {
   return inspectPhoto(countedFile(bytes).read, { size: bytes.length });
@@ -40,7 +43,8 @@ type Expected = Pick<OriginalFacts, "format" | "hdr"> &
 
 function accepted(bytes: Uint8Array, options: Expected): InspectedPhoto {
   const { maybeMotion = false, ...facts } = options;
-  return { ok: true, facts: { v: 1, bytes: bytes.length, ...facts }, maybeMotion };
+  const codedPixels = (facts.width ?? 0) * (facts.height ?? 0);
+  return { ok: true, facts: { v: 1, bytes: bytes.length, ...facts }, maybeMotion, codedPixels };
 }
 
 interface LongProgressiveOptions {
@@ -136,6 +140,15 @@ describe("inspectPhoto: JPEG", () => {
     return `<C:Item><Item:Semantic>${semantic}</Item:Semantic><Item:Length>${hugeBytes}</Item:Length></C:Item>`;
   }
 
+  function listedInExtension(gainMap: string): Uint8Array {
+    const list = googleList(`<C:Item Item:Semantic="Primary"/>${gainMap}`);
+    const extra = [GOOGLE_XMP, extendedXmp(list, { cuts: [40, 90] })];
+    return joined(jpeg({ ...PHOTO, extra }), huge);
+  }
+
+  // In UTF-8 the second byte of "à" is A0, a space in Latin-1.
+  const foreignTag = "<rdf:x\xc3\xa0b/>";
+
   const small = jpeg(LAYER);
   const decoy = joined(small, new Uint8Array(huge.length - small.length));
   const junkList = segment(0xe2, ascii("MPF\0junk"));
@@ -143,11 +156,59 @@ describe("inspectPhoto: JPEG", () => {
     ["listed in elements", listedAs(inElements("GainMap"))],
     ["listed with a character code", listedAs(inAttributes("Gain&#77;ap"))],
     ["listed with a comment in the name", listedAs(inElements("Gain<!-- -->Map"))],
+    ["listed behind a tag with a letter such as à", listedAs(foreignTag + inElements("GainMap"))],
+    ["listed in extended XMP", listedInExtension(inAttributes("GainMap"))],
     ["with a byte behind it", joined(listedAs(inAttributes("GainMap")), u8(0))],
     ["with a small one where it should end", joined(listedAs(inAttributes("GainMap")), decoy)],
     ["in a second picture list", jpegWithInner({ ...PHOTO, extra: [junkList], inner: [huge] })],
   ])("refuses a layer larger than the photo %s", async (_name, file) => {
     expect(await inspect(file)).toEqual({ ok: false, why: "inner-too-large" });
+  });
+
+  it("finds a layer that only a list in extended XMP names", async () => {
+    const layer = jpeg({ ...LAYER, extra: [GOOGLE_XMP] });
+    const length = `Item:Length="${String(layer.length)}"`;
+    const list = googleList(
+      `<C:Item Item:Semantic="Primary"/><C:Item Item:Semantic="GainMap" ${length}/>`,
+    );
+    const extra = [GOOGLE_XMP, extendedXmp(list, { cuts: [30] })];
+    const file = joined(jpeg({ ...PHOTO, extra }), layer);
+    expect(await inspect(file)).toMatchObject({ ok: true, facts: { hdrLayers: ["google"] } });
+  });
+
+  it("refuses extended XMP that gives words a value of its own", async () => {
+    const extra = [extendedXmp('<!DOCTYPE a [<!ENTITY b "GainMap">]><a/>', { cuts: [5] })];
+    expect(await inspect(jpeg({ ...PHOTO, extra }))).toEqual({ ok: false, why: "broken" });
+  });
+
+  it(
+    "is quick with thousands of names for Google's list, and refuses them",
+    { timeout: MINUTE_MS },
+    async () => {
+      const file = photoWithManyNames(PHOTO);
+      const start = Date.now();
+      const result = await inspect(file);
+      expect(Date.now() - start).toBeLessThan(10_000);
+      expect(result).toEqual({ ok: false, why: "broken" });
+    },
+  );
+
+  it("refuses two names for Google's list, as readers may differ in which they take", async () => {
+    const list = googleList('<a xmlns:Other="http://ns.google.com/photos/1.0/container/item/"/>');
+    const file = jpeg({ ...PHOTO, extra: [xmp(list)] });
+    expect(await inspect(file)).toEqual({ ok: false, why: "broken" });
+  });
+
+  it("reads XMP with 100,000 tags, and refuses more", async () => {
+    function withTags(count: number): Uint8Array {
+      const extra: Uint8Array[] = [];
+      for (let left = count; left > 0; left -= 20_000) {
+        extra.push(xmp("<a>".repeat(Math.min(left, 20_000))));
+      }
+      return jpeg({ ...PHOTO, extra });
+    }
+    const results = [await inspect(withTags(100_000)), await inspect(withTags(100_001))];
+    expect(results).toMatchObject([{ ok: true }, { ok: false, why: "broken" }]);
   });
 
   it("reads the size a decoder draws, not one behind a marker without a length", async () => {
@@ -250,7 +311,9 @@ describe("inspectPhoto: JPEG", () => {
     const result = await inspectPhoto(file.read, { size: file.size });
     const facts = { v: 1, format: "jpeg", bytes: file.size, ...PHOTO, hdr: "no" };
     const expected =
-      why === undefined ? { ok: true, facts, maybeMotion: false } : { ok: false, why };
+      why === undefined
+        ? { ok: true, facts, maybeMotion: false, codedPixels: 64 * 48 }
+        : { ok: false, why };
     expect(result).toEqual(expected);
     const { largestRead, mostAtOnce, bytesRead } = file.usage();
     expect({ largestRead, mostAtOnce }).toEqual({ largestRead: 256 * 1024, mostAtOnce: 1 });

@@ -1,4 +1,4 @@
-import type { ClearProgress, ClearResult, KeptWhy } from "@justus/core";
+import type { ClearProgress, ClearResult, EmptyResult, KeptWhy } from "@justus/core";
 import type { Clock } from "@mantaq/core";
 import type { Drive, WholeHere } from "../ports/drive-store.ts";
 import { clearPhotosMachine, type ClearRoundPort } from "./clear-photos-machine.ts";
@@ -116,7 +116,9 @@ async function keepCopies(refs: readonly ClearedRef[], port: CopiesPort): Promis
 }
 
 /** Marked as owed first: closed on the way, the app goes on with it at the next start. Answers whether the space is back. */
-async function giveSpaceBack(port: CopiesPort): Promise<boolean> {
+async function giveSpaceBack(
+  port: Pick<CopiesPort, "cleared" | "giveSpaceBack">,
+): Promise<boolean> {
   try {
     port.cleared.setCleanupOwed(true);
     const end = await port.giveSpaceBack();
@@ -274,6 +276,23 @@ export function clearPhotos(
   deps: ClearPhotosDeps,
 ): Promise<ClearResult> {
   return inTurn(deps.cleared, () => clearInRounds(refs, deps));
+}
+
+export interface EmptyOptions {
+  /** Deletes the files, and answers with their bytes. */
+  empty(): Promise<number>;
+}
+
+/** Deletes files that no photo needs, and gives their space back at once, as `clearPhotos` does. Waits for a clear. */
+export function emptyAndGiveBack(
+  port: Pick<CopiesPort, "cleared" | "giveSpaceBack">,
+  options: EmptyOptions,
+): Promise<EmptyResult> {
+  return inTurn(port.cleared, async () => {
+    const freedBytes = await options.empty();
+    const isBack = freedBytes === 0 || (await giveSpaceBack(port));
+    return isBack ? { freedBytes } : { freedBytes: 0, isSpaceOwed: true };
+  });
 }
 
 /** What became of a photo that an earlier run left on the list. */

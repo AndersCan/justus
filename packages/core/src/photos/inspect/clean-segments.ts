@@ -83,8 +83,10 @@ function isDrawingExif(tiff: Uint8Array): boolean {
   // The next list describes a small picture of its own.
   if (first === undefined || first.next !== 0) return false;
   const lists = [first];
-  for (const { tag, value } of first.entries) {
-    if (tag !== EXIF_LIST_TAG) continue;
+  const pointers = first.entries.filter(({ tag }) => tag === EXIF_LIST_TAG);
+  // Thousands could point at one long list, which would be read again for each.
+  if (pointers.length > 1) return false;
+  for (const { value } of pointers) {
     const list = readTiffList(tiff, { offset: value });
     const isNested = list?.entries.some((entry) => entry.tag === EXIF_LIST_TAG) ?? true;
     if (list === undefined || isNested) return false;
