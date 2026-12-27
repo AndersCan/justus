@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { copyText } from "./copy.js";
 import { openAlbum } from "./add-photos.js";
+import { closeFrom } from "./closing-start.ts";
 
 /**
  * A tapped photo grows into the viewer and shrinks back. Records the names of
@@ -52,30 +53,7 @@ test("closing shrinks the photo itself, without the black around it", async ({ p
     .first()
     .evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight);
 
-  const start = await page.evaluate(async (closeLabel) => {
-    const real = document.startViewTransition.bind(document);
-    const started = new Promise<ViewTransition>((resolve) => {
-      document.startViewTransition = (update) => {
-        const transition = real(update);
-        resolve(transition);
-        return transition;
-      };
-    });
-    document.querySelector<HTMLElement>(`[aria-label="${closeLabel}"]`)?.click();
-    await (
-      await started
-    ).ready;
-    const effects = document.getAnimations().map((a) => a.effect as KeyframeEffect);
-    const group = effects.find((e) => e.pseudoElement === "::view-transition-group(photo)");
-    const [first] = group?.getKeyframes() ?? [];
-    const tileCopy = getComputedStyle(document.documentElement, "::view-transition-new(photo)");
-    return {
-      width: parseFloat(String(first?.width)),
-      height: parseFloat(String(first?.height)),
-      tileCopy: tileCopy.display,
-    };
-  }, copyText("add_friend_sheet.close"));
-
+  const start = await closeFrom(page);
   expect(start.width / start.height).toBeCloseTo(ratio, 1);
   expect(start.tileCopy).toBe("none");
 });

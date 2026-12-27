@@ -78,7 +78,9 @@ html[data-vt-page="album-close"]::view-transition-image-pair(cover) {
 
 [data-photo-tile][data-vt="photo"],
 [data-slide="0"][data-vt="photo"],
-[data-lightbox]:not(:has([data-slide="0"][data-vt="photo"])) [data-part="photo"] {
+[data-video-frame][data-vt="photo"],
+[data-lightbox]:not(:has([data-slide="0"][data-vt="photo"], [data-video-frame][data-vt="photo"]))
+  [data-part="photo"] {
   view-transition-name: photo;
 }
 

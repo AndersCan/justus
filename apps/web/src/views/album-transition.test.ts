@@ -353,7 +353,7 @@ function stubViewerTransition() {
   return seen;
 }
 
-describe("photoSwap of the viewer's photo", () => {
+describe("photoSwap of the open photo or video", () => {
   test("closing names the open slide with the photo's ratio, and the tile after", async () => {
     reduceMotion(false);
     const seen = stubViewerTransition();
@@ -390,18 +390,19 @@ describe("photoSwap of the viewer's photo", () => {
     expect(document.documentElement.hasAttribute("data-vt-photo")).toBe(false);
   });
 
-  test("a video slide is not named and the page is marked with no photo", () => {
+  test("closing a video names its frame, which has the video's shape already", async () => {
     reduceMotion(false);
-    const seen = stubViewerTransition();
-    const photoTile = tile();
-    photoTile.append(loaded({ width: 1600, height: 1000 }));
-    const slide = viewer(document.createElement("video"));
+    stubViewerTransition();
+    tile().append(loaded({ width: 400, height: 400 }));
+    const frame = document.createElement("div");
+    frame.dataset.videoFrame = "";
+    const slide = viewer(frame);
     photoSwap("/a", "close", () => {});
-    expect(seen).toEqual([{ slide: "", ratio: "", mark: "" }]);
-    expect({
-      named: slide.hasAttribute("data-vt"),
-      mark: document.documentElement.getAttribute("data-vt-photo"),
-    }).toEqual({ named: false, mark: "" });
+    expect(frame.getAttribute("data-vt")).toBe("photo");
+    expect(slide.hasAttribute("data-vt")).toBe(false);
+    expect(document.documentElement.getAttribute("data-vt-photo")).toBe("close");
+    await new Promise((r) => setTimeout(r));
+    expect(frame.hasAttribute("data-vt")).toBe(false);
   });
 
   test("a photo with no loaded picture is not named and the page is marked with no photo", async () => {
