@@ -73,6 +73,6 @@ on the phone alone.
 
 - Quiet catch-up, timed wake-ups or an always-on phone. Justus works in the background only once a
   transfer has started.
-- A home computer as part of an album, or a desktop product.
+- A desktop product, or a computer that answers for the Admin.
 - A server, a push relay, recovery phrases, albums in the browser or public albums.
 - Whole-library backup, chat, editing, AI captions, tracking or payments.
