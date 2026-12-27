@@ -102,7 +102,7 @@ appId: no.cankode.justus
           visible: "No photos or videos in this album yet."
           timeout: 15000
 # Send invite link makes a link and opens the system share sheet; Back closes it, and the page then
-# lists the link and offers Make a new link.
+# lists the link and offers Change time.
 - tapOn:
     text: "People"
     waitToSettleTimeoutMs: 500
@@ -158,10 +158,10 @@ appId: no.cankode.justus
             # Tap above the sheet (its top edge is about 300 pt of 874).
             - tapOn:
                 point: "50%,15%"
-# The tap above made a link: the invite sheet now also offers "Make a new link". Then the sheet is
+# The tap above made a link: the invite sheet now offers "Change time". Then the sheet is
 # closed, so the tabs under it can be tapped.
 - scrollUntilVisible:
-    element: "Make a new link"
+    element: "Change time"
     timeout: 15000
 - scrollUntilVisible:
     element: "Close"

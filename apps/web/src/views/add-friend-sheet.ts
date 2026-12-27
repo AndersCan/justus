@@ -8,6 +8,7 @@ import type {
   FriendChoice,
   FriendRole,
 } from "../machines/sharing/add-friend-machine";
+import { people } from "../machines/people-machine";
 import { nameList } from "../utils/people";
 import { toast } from "./toast";
 import { modalDialog } from "./modal-dialog";
@@ -41,8 +42,10 @@ export function openAddFriend(
   });
 }
 
+/** The picker is opened from the invite sheet, so closing it goes back there. */
 function closeSheet() {
   addFriend.closePicker();
+  people.openInvite();
 }
 
 interface RoleButtonOptions {
@@ -98,7 +101,7 @@ export function addFriendSheetView() {
       answers: FriendAnswer[];
     };
     const ticked = snapshot.context.ticked;
-    const title = copy("add_friend_sheet.add_a_friend_to", { albumName: p.albumName });
+    const title = copy("add_friend_sheet.add_a_friend_to");
     let body;
     if (state === "choosingFriends") {
       const names = nameList(

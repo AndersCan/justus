@@ -4,7 +4,7 @@ import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { gateway } from "../gateway";
 import { inviteLink } from "../machines/sharing/invite-link";
-import { invitePanel } from "./invite";
+import { inviteSheet } from "./invite-sheet";
 
 vi.mock("../gateway", () => ({
   gateway: {
@@ -19,24 +19,37 @@ vi.mock("@mantaq/lit", async (orig) => ({
   watch: (actor: { snapshot(): unknown }, fn: (s: unknown) => unknown) => fn(actor.snapshot()),
 }));
 
-const folder = (code: string) =>
-  ({
+function folder(code: string) {
+  return {
     id: "f1",
     name: "Lisbon trip",
     role: "creator",
     invite: { code, owner: "o" },
-  }) as unknown as FolderSummary;
+  } as unknown as FolderSummary;
+}
 
-const rowButtons = (code: string) => {
+function rowButtons(code: string) {
   const host = document.createElement("div");
   document.body.append(host);
-  render(invitePanel(folder(code), { myName: "Nils", admin: "Nils", qrShown: false }), host);
-  return [...host.querySelectorAll("button")].filter((b) =>
-    /^(Send|Copy) invite link$/.test(b.textContent?.trim() ?? ""),
+  render(
+    inviteSheet(folder(code), {
+      part: "link",
+      myName: "Nils",
+      memberIdentities: [],
+      friends: {},
+      requests: [],
+      isAlone: true,
+    }),
+    host,
   );
-};
+  return [...host.querySelectorAll("button")].filter((b) =>
+    /^(Send (new )?invite link|Copy (invite )?link)$/.test(b.textContent?.trim() ?? ""),
+  );
+}
 
-const settle = () => new Promise((r) => setTimeout(r, 0));
+function settle() {
+  return new Promise((r) => setTimeout(r, 0));
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -51,8 +64,8 @@ describe("invite buttons while links are turned off", () => {
     await settle();
     const buttons = rowButtons("c");
     expect(buttons.map((b) => b.textContent?.trim())).toEqual([
-      "Send invite link",
-      "Copy invite link",
+      "Send new invite link",
+      "Copy link",
     ]);
     expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
   });

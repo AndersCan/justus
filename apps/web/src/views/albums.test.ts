@@ -180,10 +180,11 @@ describe("albums wiring", () => {
     const { open } = await import("../machines/router-machine");
     open("/sharing/a");
     await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
-    people.showQr();
-    expect(peopleActor.snapshot().context.qrShown).toBe(true);
+    people.openInvite();
+    people.showInvitePart("qr");
+    expect(peopleActor.snapshot().context.invitePart).toBe("qr");
     open("/sharing/b");
-    await vi.waitFor(() => expect(peopleActor.snapshot().context.qrShown).toBe(false));
+    await vi.waitFor(() => expect(peopleActor.snapshot().context.invitePart).toBeUndefined());
     expect(peopleActor.snapshot().path[0]).toBe("showingPeople");
   });
 });

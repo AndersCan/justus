@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { FolderSummary, InviteLinkSummary } from "@justus/core";
+import type { inviteSheet as InviteSheet } from "./invite-sheet";
 
 const mock = vi.hoisted(() => ({
   endInviteLink: vi.fn(),
@@ -38,6 +39,7 @@ const folder = (links: InviteLinkSummary[], code = "c") =>
   }) as unknown as FolderSummary;
 
 let mod: typeof import("./invite");
+let inviteSheet: typeof InviteSheet;
 
 beforeEach(async () => {
   vi.resetModules();
@@ -45,6 +47,7 @@ beforeEach(async () => {
   mock.saveInviteLink.mockResolvedValue([null, { ok: true }]);
   mock.endInviteLink.mockResolvedValue([null, { ok: true }]);
   mod = await import("./invite");
+  ({ inviteSheet } = await import("./invite-sheet"));
 });
 
 afterEach(() => {
@@ -64,7 +67,7 @@ async function copiedLink(album: FolderSummary) {
 }
 
 describe("repro #948 r2: which link copying an album's link reuses", () => {
-  test("plan: the newest made link, the top row, even when an older one ends later", async () => {
+  test("plan: the link that ends last, even when a shorter one was made later", async () => {
     const copied = await copiedLink(
       folder([
         { madeAt: NOW, endsAt: SOON },
@@ -72,7 +75,8 @@ describe("repro #948 r2: which link copying an album's link reuses", () => {
       ]),
     );
     expect(mock.saveInviteLink).not.toHaveBeenCalled();
-    expect(copied).toContain(`e=${SOON / 1000}`);
+    const laterEnd = LATER / 1000;
+    expect(copied).toContain(`e=${laterEnd}`);
   });
 
   test("a link that ran out since the list was read is not reused: a new end is saved", async () => {
@@ -103,7 +107,17 @@ describe("after somebody was removed", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const host = document.createElement("div");
     document.body.append(host);
-    render(mod.invitePanel(folder([old]), { myName: "Nils", admin: "Nils", qrShown: false }), host);
+    render(
+      inviteSheet(folder([old]), {
+        part: "link",
+        myName: "Nils",
+        memberIdentities: [],
+        friends: {},
+        requests: [],
+        isAlone: true,
+      }),
+      host,
+    );
     expect(host.querySelectorAll("[data-link-row]")).toHaveLength(1);
     button(host, /Copy invite link/)?.click();
     await vi.waitFor(() => expect(mock.saveInviteLink).toHaveBeenCalledTimes(1));
@@ -128,19 +142,36 @@ describe("after somebody was removed", () => {
   test("the QR code shows a link the album already lists, not only one made just now", () => {
     const host = document.createElement("div");
     document.body.append(host);
-    const options = { myName: "Nils", admin: "Nils", qrShown: true };
-    render(mod.invitePanel(folder([{ madeAt: NOW, endsAt: NOW + 60_000 }]), options), host);
+    render(
+      inviteSheet(folder([{ madeAt: NOW, endsAt: NOW + 60_000 }]), {
+        part: "qr",
+        myName: "Nils",
+        memberIdentities: [],
+        friends: {},
+        requests: [],
+        isAlone: true,
+      }),
+      host,
+    );
     expect(host.querySelector('svg[role="img"]')).not.toBeNull();
   });
 
   test("the panel stops offering the QR code of the link it made before", async () => {
     const host = document.createElement("div");
     document.body.append(host);
-    const show = (links: InviteLinkSummary[]) =>
-      render(
-        mod.invitePanel(folder(links), { myName: "Nils", admin: "Nils", qrShown: true }),
+    function show(links: InviteLinkSummary[]) {
+      return render(
+        inviteSheet(folder(links), {
+          part: "qr",
+          myName: "Nils",
+          memberIdentities: [],
+          friends: {},
+          requests: [],
+          isAlone: true,
+        }),
         host,
       );
+    }
     show([]);
     const { inviteLink } = await import("../machines/sharing/invite-link");
     inviteLink.createLink("f1", "c");
@@ -158,7 +189,17 @@ test("the first link's Copy says so in a toast", async () => {
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   const host = document.createElement("div");
   document.body.append(host);
-  render(mod.invitePanel(folder([]), { myName: "Nils", admin: "Nils", qrShown: false }), host);
+  render(
+    inviteSheet(folder([]), {
+      part: "link",
+      myName: "Nils",
+      memberIdentities: [],
+      friends: {},
+      requests: [],
+      isAlone: true,
+    }),
+    host,
+  );
   button(host, /Copy invite link/)?.click();
   await vi.waitFor(() => expect(mock.toast).toHaveBeenCalledWith("Invite link copied"));
   expect(writeText).toHaveBeenCalledTimes(1);

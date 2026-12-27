@@ -317,10 +317,27 @@ test("A sees B's request on the album page, the line opens the card, Accept lets
   });
   await openInviteSheet(a);
   const row = a.locator("[data-link-row]").first();
-  await expect(row).toContainText("Link valid until");
+  await expect(row).toContainText("Valid until");
 });
 
 const LONG_NAME = "Alexandra Montgomery-Featherstonehaugh";
+
+/**
+ * Turns off every link at once. The button for that shows only with two or
+ * more links, so a longer second link is made first. Expects the invite sheet open.
+ */
+async function turnOffAllLinks(a: Page) {
+  await a.getByRole("button", { name: copyText("invite.change_time"), exact: true }).click();
+  await a
+    .getByRole("button", {
+      name: copyText("invite.time_from_now", { time: copyText("invite_link.7_days") }),
+      exact: true,
+    })
+    .click();
+  await a.getByRole("button", { name: copyText("invite.turn_off_all_links"), exact: true }).click();
+  await a.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
+  await expect(a.getByText(copyText("invite.link_is_off"))).toBeVisible();
+}
 
 /** On a narrow phone the Admin's rows in a person's sheet are tall enough to tap, and Remove looks like what it is. */
 async function expectSheetFits(sheet: Locator) {
@@ -740,8 +757,10 @@ test("Back trip: A removes B while C waits on the same link; the link and C's as
   });
 
   // The link and C's ask through it are as they were: A lets C in after the Remove.
+  // The link from before the Remove is still listed, but the sheet does not offer to send it.
   await openInviteSheet(a);
-  await expect(a.getByText("Link valid until")).toBeVisible();
+  await expect(a.locator("[data-link-row]")).toHaveCount(1);
+  await expect(a.locator('[data-invite-top="nothingSent"]')).toBeVisible();
   await closeInviteSheet(a);
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
@@ -974,8 +993,7 @@ test("B asks by link, A turns off the links: B is told the link no longer works 
     a.getByText(copyText("album.wants_to_join", { folderName: "Off trip" })),
   ).toBeVisible({ timeout: 60_000 });
   await openInviteSheet(a);
-  await a.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
-  await a.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
+  await turnOffAllLinks(a);
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: "Off trip" })),
   ).toHaveCount(0);
@@ -1064,9 +1082,7 @@ test("A turns off the links before anyone asks: C is told under the box, never s
   await createAlbum(a, { name: "Closed trip", file: PHOTO, colour: 33 });
   const link = await copyInviteLink(a);
   await openInviteSheet(a);
-  await a.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
-  await a.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
-  await expect(a.getByText(copyText("invite.links_turned_off_links_you"))).toBeVisible();
+  await turnOffAllLinks(a);
 
   await c.goto("/join");
   await c.getByLabel(copyText("albums.invite_link")).fill(link);

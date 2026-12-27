@@ -367,16 +367,17 @@ describe("Stop adding photos and videos", () => {
     expect(memberRows(host)[0].textContent).not.toContain("Not your friend");
   });
 
-  test("asking for the QR code sets the flag the invite panel reads", () => {
+  test("asking for the QR code sets the part the invite sheet reads", () => {
     people.close();
     people.open();
+    people.openInvite();
     const host = document.createElement("div");
     render(albumView("f1"), host);
-    expect(peopleActor.snapshot().context.qrShown).toBe(false);
-    people.showQr();
-    expect(peopleActor.snapshot().context.qrShown).toBe(true);
+    expect(peopleActor.snapshot().context.invitePart).toBe("link");
+    people.showInvitePart("qr");
+    expect(peopleActor.snapshot().context.invitePart).toBe("qr");
     people.close();
-    expect(peopleActor.snapshot().context.qrShown).toBe(false);
+    expect(peopleActor.snapshot().context.invitePart).toBeUndefined();
   });
 });
 
