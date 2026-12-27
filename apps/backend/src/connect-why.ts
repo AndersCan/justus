@@ -112,7 +112,10 @@ export function sentenceFor(
     case "connect.attempt":
       return "Trying to reach the other phone.";
     case "connect.open":
+    case "conn.open":
       return "Connected to the other phone.";
+    case "conn.close":
+      return "No longer connected to the other phone.";
     case "connect.close":
       return "Stopped trying before it finished, for example because Justus left the screen.";
     case "connect.ban":

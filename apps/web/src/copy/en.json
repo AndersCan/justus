@@ -4689,6 +4689,27 @@
     "who": "People troubleshooting, rarely",
     "screen": ""
   },
+  "logs.show_technical_entries": {
+    "text": "Show technical entries ({n})",
+    "status": "draft",
+    "where": "Settings › Advanced › Live logs › button",
+    "who": "People troubleshooting, rarely",
+    "screen": "settings"
+  },
+  "logs.hide_technical_entries": {
+    "text": "Hide technical entries ({n})",
+    "status": "draft",
+    "where": "Settings › Advanced › Live logs › button",
+    "who": "People troubleshooting, rarely",
+    "screen": "settings"
+  },
+  "logs.only_technical_lines": {
+    "text": "Only technical entries.",
+    "status": "draft",
+    "where": "Settings › Advanced › Live logs › text",
+    "who": "People troubleshooting, rarely",
+    "screen": ""
+  },
   "notices.now_in_album": {
     "text": "You're now in “{albumName}”.",
     "status": "approved",

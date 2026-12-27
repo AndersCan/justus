@@ -172,8 +172,20 @@ describe("sentenceFor", () => {
     }
   });
 
+  test("conn.open has the same sentence as connect.open", () => {
+    expect(sentenceFor("conn.open", {})).toEqual(expect.any(String));
+    expect(sentenceFor("conn.open", {})).toBe(sentenceFor("connect.open", {}));
+  });
+
+  test("conn.close has a sentence that differs from conn.open", () => {
+    const close = sentenceFor("conn.close", {});
+    expect(close).toEqual(expect.any(String));
+    expect(close).not.toBe("");
+    expect(close).not.toBe(sentenceFor("conn.open", {}));
+  });
+
   test("another event has no sentence", () => {
     expect(sentenceFor("lookup.done", {})).toBeUndefined();
-    expect(sentenceFor("conn.open", {})).toBeUndefined();
+    expect(sentenceFor("conn.error", {})).toBeUndefined();
   });
 });

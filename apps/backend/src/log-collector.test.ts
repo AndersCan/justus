@@ -266,6 +266,20 @@ describe("log-collector", () => {
     });
   });
 
+  test("print with a warn level keeps an entry with that level", () => {
+    const c = createLogCollector({ now: () => 1000, targetConsole: silentConsole() });
+    c.print({ message: "connect failed", level: "warn", trace: "t-2" });
+    const rows = c.entries();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ level: "warn", source: "backend", message: "connect failed" });
+  });
+
+  test("print without a level keeps an entry at info", () => {
+    const c = createLogCollector({ now: () => 1000, targetConsole: silentConsole() });
+    c.print({ message: "plain line" });
+    expect(c.entries()[0].level).toBe("info");
+  });
+
   test("print without a trace keeps an entry with no trace", () => {
     const c = createLogCollector({ now: () => 1000, targetConsole: silentConsole() });
     c.print({ message: "no trace" });
