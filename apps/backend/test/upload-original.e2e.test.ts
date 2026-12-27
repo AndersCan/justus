@@ -9,7 +9,7 @@ import {
   ORIGINAL_UPLOAD_ROUTE,
   type OriginalUploadDeps,
   registerOriginalUploadRoute,
-} from "./upload-original.ts";
+} from "../src/originals/upload-original.ts";
 
 const THUMB = Buffer.from("small");
 const PHOTO = Buffer.alloc(200_000, 7);
