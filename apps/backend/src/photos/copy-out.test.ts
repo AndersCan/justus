@@ -1,17 +1,7 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files.ts";
 import type { Drive, DriveEntry, RangeRead, RangeStream } from "../ports/drive-store.ts";
 import { DRIVE_PATH_PHOTOS } from "./gallery.ts";
 import {
@@ -22,27 +12,17 @@ import {
   sharedOutName,
 } from "./copy-out.ts";
 
-const files = {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-} as unknown as CopyOutOptions["fs"];
 const paths = { join };
 const BYTES = Buffer.from("hello photo");
 const SHARE_NAME = /^justus-[a-z0-9-]+\.[a-z0-9]+$/;
 
-let root: string;
-let shared: string;
+const root = "/cache";
+const shared = "/cache/shared-out";
+let files: FakeFiles;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "copy-out-"));
-  shared = join(root, "shared-out");
-});
-
-afterEach(() => {
-  rmSync(root, { recursive: true, force: true });
+  files = createFakeFiles();
+  files.mkdirSync(root);
 });
 
 interface PhotoOptions {
@@ -89,7 +69,7 @@ async function writeChunks(source: RangeStream, target: string): Promise<number>
   const chunks: Buffer[] = [];
   for await (const chunk of source) chunks.push(Buffer.from(chunk));
   const everything = Buffer.concat(chunks);
-  writeFileSync(target, everything);
+  files.writeFileSync(target, everything);
   return everything.length;
 }
 
@@ -112,7 +92,7 @@ describe("copyOwnPhotoOut", () => {
     const result = await copyOwnPhotoOut(copyOpts(fakeDrive([photo("k3f9a2")]), { batch: "../x" }));
 
     expect(result).toEqual({ kind: "failed", reason: "bad batch" });
-    expect(readdirSync(root)).toEqual([]);
+    expect(files.readdirSync(root)).toEqual([]);
   });
 
   it("an id with no photo on this drive gives not-found", async () => {
@@ -142,7 +122,7 @@ describe("copyOwnPhotoOut", () => {
 
     expect(result).toEqual({ kind: "no-room" });
     expect(seen).toEqual([BYTES.length]);
-    expect(readdirSync(join(shared, "b1"))).toEqual([]);
+    expect(files.readdirSync(join(shared, "b1"))).toEqual([]);
   });
 
   it("a photo of a cancelled share, still on its way, leaves the next share's files alone", async () => {
@@ -152,29 +132,29 @@ describe("copyOwnPhotoOut", () => {
 
     expect((await late).kind).toBe("failed");
     expect((await next).kind).toBe("copied");
-    expect(readdirSync(shared)).toEqual(["next"]);
-    expect(readdirSync(join(shared, "next"))).toHaveLength(1);
+    expect(files.readdirSync(shared)).toEqual(["next"]);
+    expect(files.readdirSync(join(shared, "next"))).toHaveLength(1);
   });
 
   it("a share whose first photo cannot go still clears the share before it", async () => {
-    mkdirSync(join(shared, "old"), { recursive: true });
+    files.mkdirSync(join(shared, "old"), { recursive: true });
 
     await copyOwnPhotoOut(copyOpts(fakeDrive([])));
 
-    expect(existsSync(join(shared, "old"))).toBe(false);
+    expect(files.existsSync(join(shared, "old"))).toBe(false);
   });
 
   it("a batch folder that does not exist yet clears the shared folder first", async () => {
-    mkdirSync(join(shared, "old"), { recursive: true });
-    writeFileSync(join(shared, "old", "a.jpg"), "x");
-    writeFileSync(join(shared, "stray.jpg"), "x");
+    files.mkdirSync(join(shared, "old"), { recursive: true });
+    files.writeFileSync(join(shared, "old", "a.jpg"), "x");
+    files.writeFileSync(join(shared, "stray.jpg"), "x");
 
     const result = await copyOwnPhotoOut(copyOpts(fakeDrive([photo("k3f9a2")]), { batch: "new" }));
 
     expect(result.kind).toBe("copied");
-    expect(existsSync(join(shared, "old"))).toBe(false);
-    expect(existsSync(join(shared, "stray.jpg"))).toBe(false);
-    expect(existsSync(join(shared, "new"))).toBe(true);
+    expect(files.existsSync(join(shared, "old"))).toBe(false);
+    expect(files.existsSync(join(shared, "stray.jpg"))).toBe(false);
+    expect(files.existsSync(join(shared, "new"))).toBe(true);
   });
 
   it("reads the whole file with the output wait limit", async () => {
@@ -223,7 +203,7 @@ describe("copyOwnPhotoOut", () => {
       copyOpts(fakeDrive([photo("k3f9a2")]), {
         writeFile: (source, target) => {
           partPath = target;
-          finalExisted = existsSync(join(folder, name));
+          finalExisted = files.existsSync(join(folder, name));
           return writeChunks(source, target);
         },
       }),
@@ -232,8 +212,8 @@ describe("copyOwnPhotoOut", () => {
     expect(partPath).toBe(join(folder, `${name}.part`));
     expect(finalExisted).toBe(false);
     expect(result).toEqual({ kind: "copied", name });
-    expect(readdirSync(folder)).toEqual([name]);
-    expect(readFileSync(join(folder, name))).toEqual(BYTES);
+    expect(files.readdirSync(folder)).toEqual([name]);
+    expect(files.readFileSync(join(folder, name))).toEqual(BYTES);
   });
 
   it("a copy that writes fewer bytes than the photo has is removed and fails with the counts", async () => {
@@ -261,7 +241,7 @@ describe("copyOwnPhotoOut", () => {
     const counts = `${size - 1} of ${size}`;
 
     expect(result).toEqual({ kind: "failed", reason: `copy: ${counts} bytes` });
-    expect(readdirSync(join(shared, "b1"))).toEqual([]);
+    expect(files.readdirSync(join(shared, "b1"))).toEqual([]);
     expect(readable.destroyed).toBe(true);
   });
 
@@ -269,28 +249,28 @@ describe("copyOwnPhotoOut", () => {
     const result = await copyOwnPhotoOut(
       copyOpts(fakeDrive([photo("k3f9a2")]), {
         writeFile: (_source, target) => {
-          writeFileSync(target, "half");
+          files.writeFileSync(target, "half");
           throw new Error("disk gone");
         },
       }),
     );
 
     expect(result).toEqual({ kind: "failed", reason: "disk gone" });
-    expect(readdirSync(join(shared, "b1"))).toEqual([]);
+    expect(files.readdirSync(join(shared, "b1"))).toEqual([]);
   });
 
   it("a write that fails with ENOSPC gives no-room and leaves no .part", async () => {
     const result = await copyOwnPhotoOut(
       copyOpts(fakeDrive([photo("k3f9a2")]), {
         writeFile: (_source, target) => {
-          writeFileSync(target, "half");
+          files.writeFileSync(target, "half");
           throw Object.assign(new Error("write ENOSPC"), { code: "ENOSPC" });
         },
       }),
     );
 
     expect(result).toEqual({ kind: "no-room" });
-    expect(readdirSync(join(shared, "b1"))).toEqual([]);
+    expect(files.readdirSync(join(shared, "b1"))).toEqual([]);
   });
 
   it("a write whose message says no space left gives no-room", async () => {
@@ -313,7 +293,7 @@ describe("copyOwnPhotoOut", () => {
 
     expect(first.kind).toBe("copied");
     expect(second).toEqual(first);
-    expect(readdirSync(join(shared, "b1"))).toHaveLength(1);
+    expect(files.readdirSync(join(shared, "b1"))).toHaveLength(1);
   });
 });
 
@@ -374,35 +354,35 @@ describe("sharedOutName", () => {
 describe("clearSharedOut", () => {
   it("a missing folder is left alone and nothing is created", () => {
     expect(() => clearSharedOut(shared, { fs: files, path: paths })).not.toThrow();
-    expect(existsSync(shared)).toBe(false);
+    expect(files.existsSync(shared)).toBe(false);
   });
 
   it("everything in the folder goes, folders with their files, and the folder stays", () => {
-    mkdirSync(join(shared, "a"), { recursive: true });
-    writeFileSync(join(shared, "a", "x.jpg"), "x");
-    writeFileSync(join(shared, "y.jpg"), "y");
+    files.mkdirSync(join(shared, "a"), { recursive: true });
+    files.writeFileSync(join(shared, "a", "x.jpg"), "x");
+    files.writeFileSync(join(shared, "y.jpg"), "y");
 
     clearSharedOut(shared, { fs: files, path: paths });
 
-    expect(existsSync(shared)).toBe(true);
-    expect(readdirSync(shared)).toEqual([]);
+    expect(files.existsSync(shared)).toBe(true);
+    expect(files.readdirSync(shared)).toEqual([]);
   });
 
   it("a file that cannot be removed is left and the others still go", () => {
-    mkdirSync(join(shared, "a"), { recursive: true });
-    writeFileSync(join(shared, "a", "x.jpg"), "x");
-    writeFileSync(join(shared, "stuck.jpg"), "x");
-    writeFileSync(join(shared, "b.jpg"), "x");
+    files.mkdirSync(join(shared, "a"), { recursive: true });
+    files.writeFileSync(join(shared, "a", "x.jpg"), "x");
+    files.writeFileSync(join(shared, "stuck.jpg"), "x");
+    files.writeFileSync(join(shared, "b.jpg"), "x");
     const stubborn = {
       ...files,
-      rmSync: (target: string, removeOptions?: Parameters<typeof rmSync>[1]) => {
+      rmSync: (target: string, removeOptions?: Parameters<FakeFiles["rmSync"]>[1]) => {
         if (target.endsWith("stuck.jpg")) throw new Error("EBUSY");
-        rmSync(target, removeOptions);
+        files.rmSync(target, removeOptions);
       },
     } as unknown as CopyOutOptions["fs"];
 
     expect(() => clearSharedOut(shared, { fs: stubborn, path: paths })).not.toThrow();
-    expect(readdirSync(shared)).toEqual(["stuck.jpg"]);
+    expect(files.readdirSync(shared)).toEqual(["stuck.jpg"]);
   });
 
   it("never throws when the folder cannot be read", () => {

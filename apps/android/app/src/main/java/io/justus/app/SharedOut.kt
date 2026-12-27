@@ -20,8 +20,9 @@ fun sharedOut(cache: File, batch: String, names: List<String>): List<File>? {
     }
 }
 
-/** The one MIME type for every file in a share: jpeg when all are jpeg, `image/*` when all are images,
- * video/mp4 when all are mp4, and any type otherwise. */
+// Line comments: Kotlin reads the slash and star of "any image" as the start of another comment.
+// The one MIME type for every file in a share: jpeg when all are jpeg, any image when all are images,
+// video/mp4 when all are mp4, and any type otherwise.
 fun sharedOutType(names: List<String>): String {
     val extensions = names.map { it.substringAfterLast('.') }
     return when {
