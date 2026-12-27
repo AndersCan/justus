@@ -1,0 +1,406 @@
+import type { ClearProgress, ClearRequest, ClearResult, HolderMark } from "@justus/core";
+import type { Clock } from "@mantaq/core";
+import { errText, type P2pLog } from "../p2p-log.ts";
+import {
+  type AskablePhone,
+  clearPhotos,
+  type CopiesPort,
+  finishClears,
+  type StoredCopy,
+} from "./clear-photos.ts";
+import type { ClearedRef, ClearingList } from "./cleared-list.ts";
+import { answerHoldAsk, type HoldAnswer, type HoldAsk } from "./hold-messages.ts";
+import type { OriginalRef } from "./open-original.ts";
+
+export interface WriteNoteOptions {
+  isCleared(): boolean;
+}
+
+/** An Originals album that is open on this phone. */
+export interface HoldingAlbum {
+  folderId: string;
+  /** The discovery key of the album's key, as an ask names it. */
+  album: string;
+  /** The key of this phone's own drive in the album. */
+  selfKey: string;
+  /** The photos this phone's own notes say it has; undefined until they were read. */
+  notes(): ReadonlySet<string> | undefined;
+  /** Writes no note, or takes it back, when `isCleared` says so before or after the write. Rejects when it fails. */
+  writeNote(id: string, options: WriteNoteOptions): Promise<void>;
+  /** Rejects when it fails: other phones may still count on this one then. */
+  withdrawNote(id: string): Promise<void>;
+  stopServing(photo: OriginalRef): void;
+  /**
+   * The photo is read from a drive its owner has replaced. Phones drop such a drive, and its photos with it, so a
+   * copy there counts for nobody.
+   */
+  isOnEarlierDrive(photo: OriginalRef): boolean;
+  /** The connected phones of people who proved who they are and are in the album now. None once this phone is out. */
+  phones(): AskablePhone[];
+  /** Has connected phones prove whose they are, as far as that takes a few seconds. */
+  provePhones(): Promise<void>;
+  /** Who else has each original on this phone, by photo id. */
+  marks(): Promise<ReadonlyMap<string, HolderMark>>;
+}
+
+export interface HoldingPort {
+  cleared: ClearingList;
+  /** Undefined for an album that is not open here, or holds no originals. */
+  album(folderId: string): HoldingAlbum | undefined;
+  albums(): HoldingAlbum[];
+  /** The originals an open album lists now. */
+  listedIn(folderId: string): Promise<readonly OriginalRef[]>;
+  /** Whether a photo that is whole here is what its record says. Rejects when it could not be read. */
+  isGood(photo: OriginalRef): Promise<boolean>;
+  /** Never the same twice, also after a restart. */
+  newAskId(): string;
+  send(conn: number, message: HoldAsk | HoldAnswer): void;
+  /** As `DriveStore.giveSpaceBack`. */
+  giveSpaceBack(): Promise<"given" | "owed">;
+  onProgress(progress: ClearProgress): void;
+  /** Who has the photos of the album is different now. */
+  onChanged(folderId: string): void;
+  log: P2pLog;
+  /** Real time unless given. */
+  clock?: Clock;
+}
+
+export interface HoldMessageFrom {
+  conn: number;
+  /** Proven. */
+  identity: string;
+}
+
+/** A photo as a note, an ask and a yes name it: without its drive. */
+export interface NotedPhoto {
+  folderId: string;
+  id: string;
+}
+
+export interface ListedAlbum {
+  folderId: string;
+  /** Every original the album shows now. */
+  photos: readonly OriginalRef[];
+}
+
+/** Which originals this phone has and says it has, and how they are cleared. */
+export interface Holding {
+  listed(album: ListedAlbum): void;
+  /**
+   * Makes this phone's notes true to its bytes, both ways, after what an earlier run left of a clear is settled.
+   * Looks at each photo once; one that could not be looked at is tried again the next time. Never rejects.
+   */
+  checkNotes(folderId: string): Promise<void>;
+  isCleared(photo: ClearedRef): boolean;
+  /** A photo with that id is on the cleared list, so no note is written for it. */
+  isNoteRefused(photo: NotedPhoto): boolean;
+  /** Somebody opens the photo, so it may be fetched again. False while it is being cleared. */
+  takeOffList(photo: ClearedRef): boolean;
+  received(message: HoldAsk | HoldAnswer, options: HoldMessageFrom): Promise<void>;
+  clear(request: ClearRequest): Promise<ClearResult>;
+  clearing(): ClearProgress | undefined;
+  /** Tries again to give back the space of an earlier clear, if any is owed. Call it once, at the start. */
+  start(): void;
+}
+
+const NOTHING: ClearResult = { cleared: 0, freedBytes: 0, kept: [] };
+
+function refOf(photo: OriginalRef): ClearedRef {
+  return { folderId: photo.folderId, driveKey: photo.drive.key, id: photo.id };
+}
+
+function keyOf(ref: ClearedRef): string {
+  return `${ref.folderId}/${ref.driveKey}/${ref.id}`;
+}
+
+/** Puts holding and clearing originals together for the photo store. */
+export function createHolding(port: HoldingPort): Holding {
+  const { cleared, log } = port;
+  /** What each album listed last. */
+  const lists = new Map<string, readonly OriginalRef[]>();
+  /** The photos whose note was compared with their bytes in this run. */
+  const checked = new Set<string>();
+  /** What an earlier run left of a clear, and this run has looked at. */
+  const settled = new Set<string>();
+  const settling = new Map<string, Promise<void>>();
+  const answerListeners = new Set<(answer: HoldAnswer, conn: number) => void>();
+  const answering = new Set<number>();
+  /** The newest ask of a phone that is still being answered. */
+  const nextAsks = new Map<number, HoldAsk>();
+  let progress: ClearProgress | undefined;
+  let lastClear: Promise<unknown> = Promise.resolve();
+  let cleanup: Promise<void> | undefined;
+  let cleanupsAsked = 0;
+
+  function logError(where: string): (thrown: unknown) => void {
+    return (thrown) => log("error", { where, err: errText(thrown) });
+  }
+
+  async function list(folderId: string): Promise<readonly OriginalRef[]> {
+    const photos = await port.listedIn(folderId);
+    lists.set(folderId, photos);
+    return photos;
+  }
+
+  function withId(named: NotedPhoto): OriginalRef[] {
+    return (lists.get(named.folderId) ?? []).filter((photo) => photo.id === named.id);
+  }
+
+  function find(ref: ClearedRef): OriginalRef | undefined {
+    return withId(ref).find((photo) => photo.drive.key === ref.driveKey);
+  }
+
+  function copyOf(ref: ClearedRef): StoredCopy | undefined {
+    const isOpen = port.album(ref.folderId) !== undefined;
+    const photo = isOpen ? find(ref) : undefined;
+    return photo && { drive: photo.drive, path: photo.path };
+  }
+
+  /** The one original an ask can mean. A yes names only an id, so two photos with one id are never cleared, nor confirmed. */
+  function findAskable(named: NotedPhoto): OriginalRef | undefined {
+    const [photo, ...others] = withId(named);
+    if (photo === undefined || others.length > 0) return undefined;
+    const album = port.album(named.folderId);
+    return album === undefined || album.isOnEarlierDrive(photo) ? undefined : photo;
+  }
+
+  function albumOf(ref: ClearedRef): HoldingAlbum {
+    const album = port.album(ref.folderId);
+    if (album === undefined) throw new Error("the album is not open");
+    return album;
+  }
+
+  const copies: Omit<CopiesPort, "giveSpaceBack"> = {
+    cleared,
+    fileOf: copyOf,
+    async withdrawNote(ref) {
+      await albumOf(ref).withdrawNote(ref.id);
+    },
+    async putNoteBack(ref) {
+      await albumOf(ref).writeNote(ref.id, { isCleared: () => false });
+    },
+    stopUsing(ref) {
+      const photo = find(ref);
+      if (photo) albumOf(ref).stopServing(photo);
+    },
+  };
+
+  async function cleanUp(): Promise<void> {
+    const asked = cleanupsAsked;
+    const end = await port.giveSpaceBack();
+    // Cleared since it began: that space is still owed.
+    const isDone = end === "given" && asked === cleanupsAsked && progress === undefined;
+    if (isDone) cleared.setCleanupOwed(false);
+  }
+
+  /** Once per run, and nothing at the start waits for it: it can take minutes. */
+  function cleanUpLater(): Promise<"owed"> {
+    cleanupsAsked++;
+    cleanup ??= cleanUp().catch(logError("holding.cleanUp"));
+    return Promise.resolve("owed");
+  }
+
+  /** Settles the photos of the album an earlier run left on the list, as soon as the album lists them. */
+  function settle(folderId: string): Promise<void> {
+    const before = settling.get(folderId) ?? Promise.resolve();
+    const due = cleared
+      .owed()
+      .filter((ref) => ref.folderId === folderId && !settled.has(keyOf(ref)) && copyOf(ref));
+    if (due.length === 0) return before;
+    for (const ref of due) settled.add(keyOf(ref));
+    const job = before
+      .then(() => finishClears({ ...copies, giveSpaceBack: cleanUpLater }))
+      .catch(logError("holding.settle"))
+      .then(() => port.onChanged(folderId));
+    settling.set(folderId, job);
+    return job;
+  }
+
+  /** Answers whether the note changed. */
+  async function checkNote(album: HoldingAlbum, photo: OriginalRef): Promise<boolean> {
+    const { id, drive, path } = photo;
+    function isCleared(): boolean {
+      return cleared.has(refOf(photo));
+    }
+    const isNoted = album.notes()?.has(id) === true;
+    const isWhole = await drive.has(path);
+    if (isWhole && !isNoted) {
+      const isMine = drive.key === album.selfKey;
+      if (isCleared() || !(isMine || (await port.isGood(photo)))) return false;
+      await album.writeNote(id, { isCleared });
+      return true;
+    }
+    if (isWhole || !isNoted) return false;
+    await album.withdrawNote(id);
+    // It may have arrived meanwhile, and then found its old note.
+    if (await drive.has(path)) await album.writeNote(id, { isCleared });
+    return true;
+  }
+
+  async function checkNotes(folderId: string): Promise<void> {
+    await settle(folderId);
+    const album = port.album(folderId);
+    if (album?.notes() === undefined) return;
+    let isChanged = false;
+    for (const photo of lists.get(folderId) ?? []) {
+      const key = keyOf(refOf(photo));
+      const isDue = !checked.has(key) && !cleared.has(refOf(photo));
+      if (!isDue || withId(photo).length > 1) continue;
+      checked.add(key);
+      try {
+        if (await checkNote(album, photo)) isChanged = true;
+      } catch (thrown: unknown) {
+        checked.delete(key);
+        logError("holding.checkNote")(thrown);
+      }
+    }
+    if (isChanged) port.onChanged(folderId);
+  }
+
+  /** The photo when this phone says it has it, by its note, and is not clearing it. */
+  function findNoted(named: NotedPhoto): OriginalRef | undefined {
+    const photo = findAskable(named);
+    if (photo === undefined || cleared.has(refOf(photo))) return undefined;
+    const isNoted = port.album(named.folderId)?.notes()?.has(named.id) === true;
+    return isNoted ? photo : undefined;
+  }
+
+  async function answer(ask: HoldAsk, options: HoldMessageFrom): Promise<void> {
+    const { conn, identity } = options;
+    const album = port.albums().find((open) => open.album === ask.album);
+    if (album === undefined) return;
+    const { folderId } = album;
+    function isAskerInAlbum(): boolean {
+      const phones = port.album(folderId)?.phones() ?? [];
+      return phones.some((phone) => phone.conn === conn && phone.identity === identity);
+    }
+    if (!isAskerInAlbum()) return;
+    if (!lists.has(folderId)) await list(folderId);
+    const held = await answerHoldAsk(ask, {
+      isAskerInAlbum,
+      async isHeld(_album, id) {
+        const photo = findNoted({ folderId, id });
+        return photo !== undefined && (await photo.drive.has(photo.path));
+      },
+    });
+    if (held === undefined || !isAskerInAlbum()) return;
+    // A clear may have begun here while the photos were looked at.
+    const ids = held.ids.filter((id) => findNoted({ folderId, id }) !== undefined);
+    port.send(conn, { ...held, ids });
+    log("holding.answered", { conn, asked: ask.ids.length, held: ids.length });
+  }
+
+  /** One ask of a phone at a time. Of those that come meanwhile only the newest is answered: the phone waits for no other. */
+  async function answerInTurn(ask: HoldAsk, options: HoldMessageFrom): Promise<void> {
+    const { conn } = options;
+    if (answering.has(conn)) {
+      nextAsks.set(conn, ask);
+      return;
+    }
+    answering.add(conn);
+    try {
+      let next: HoldAsk | undefined = ask;
+      while (next !== undefined) {
+        await answer(next, options);
+        next = nextAsks.get(conn);
+        nextAsks.delete(conn);
+      }
+    } finally {
+      answering.delete(conn);
+    }
+  }
+
+  function tellProgress(now: ClearProgress): void {
+    progress = now;
+    port.onProgress(now);
+  }
+
+  /** Without `ids`: every original here that another phone may have. A photo without a note is not counted as here. */
+  async function chooseFrom(album: HoldingAlbum, request: ClearRequest): Promise<ClearedRef[]> {
+    const { folderId, ids } = request;
+    const photos = await list(folderId);
+    // A photo that an earlier run was clearing gets its note back first.
+    await settle(folderId);
+    const wanted = ids && new Set(ids);
+    const marks = await album.marks();
+    const notes = album.notes();
+    const chosen: ClearedRef[] = [];
+    for (const photo of photos) {
+      const { id } = photo;
+      const isWanted = wanted ? wanted.has(id) : marks.get(id) !== "onlyHere";
+      if (isWanted && notes?.has(id) === true) chosen.push(refOf(photo));
+    }
+    return chosen;
+  }
+
+  async function clearNow(request: ClearRequest): Promise<ClearResult> {
+    const { folderId } = request;
+    const album = port.album(folderId);
+    if (album === undefined) return NOTHING;
+    const [refs] = await Promise.all([chooseFrom(album, request), album.provePhones()]);
+    if (refs.length === 0) return NOTHING;
+    const total = refs.length;
+    tellProgress({ folderId, done: 0, total });
+    try {
+      const result = await clearPhotos(refs, {
+        ...copies,
+        fileOf: (ref) => (findAskable(ref) ? copyOf(ref) : undefined),
+        giveSpaceBack() {
+          cleanupsAsked++;
+          return port.giveSpaceBack();
+        },
+        clock: port.clock,
+        album: album.album,
+        newAskId: () => port.newAskId(),
+        phones: () => port.album(folderId)?.phones() ?? [],
+        send: (conn, ask) => port.send(conn, ask),
+        onAnswer(listener) {
+          answerListeners.add(listener);
+          return () => void answerListeners.delete(listener);
+        },
+        onProgress(now) {
+          tellProgress(now);
+          port.onChanged(folderId);
+        },
+      });
+      const { cleared: gone, freedBytes } = result;
+      log("holding.cleared", { asked: total, cleared: gone, freedBytes });
+      return result;
+    } finally {
+      const isTold = progress?.done === total;
+      progress = undefined;
+      if (!isTold) port.onProgress({ folderId, done: total, total });
+      for (const ref of refs) checked.delete(keyOf(ref));
+      port.onChanged(folderId);
+    }
+  }
+
+  return {
+    listed: (album) => void lists.set(album.folderId, album.photos),
+    checkNotes,
+    isCleared: (photo) => cleared.has(photo),
+    isNoteRefused: (named) => withId(named).some((photo) => cleared.has(refOf(photo))),
+    takeOffList(photo) {
+      try {
+        cleared.remove(photo);
+      } catch (thrown: unknown) {
+        logError("holding.takeOffList")(thrown);
+      }
+      return !cleared.has(photo);
+    },
+    received(message, options) {
+      if (message.kind === "holdAsk") return answerInTurn(message, options);
+      for (const listener of [...answerListeners]) listener(message, options.conn);
+      return Promise.resolve();
+    },
+    clear(request) {
+      const result = lastClear.then(() => clearNow(request));
+      lastClear = result.catch(() => undefined);
+      return result;
+    },
+    clearing: () => progress,
+    start() {
+      if (cleared.isCleanupOwed()) void cleanUpLater();
+    },
+  };
+}
