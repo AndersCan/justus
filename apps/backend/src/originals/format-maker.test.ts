@@ -76,6 +76,7 @@ async function world(
     },
     photoFor: (sender, { photo }) =>
       Promise.resolve(sender === "stranger" ? undefined : photos.get(photo)),
+    mayAdd: () => true,
     ownDriveOf: () => Promise.resolve(own),
     madeFiles,
     send: (to, answer) => answers.push({ to, answer }),
@@ -181,7 +182,7 @@ describe("an ask that is not allowed", () => {
     const ben = await world();
     ben.maker.received("stranger", askFor("beach", { ask: "1" }));
     ben.maker.received("dan", askFor("unknown", { ask: "1" }));
-    ben.deps.photoFor = () => Promise.reject(new Error("album is closing"));
+    ben.deps.mayAdd = () => false;
     ben.maker.received("dan", askFor("beach", { ask: "1" }));
     await settle();
     const no = { kind: "formatNo", ask: "1", why: "no" };
@@ -197,6 +198,21 @@ describe("an ask that is not allowed", () => {
     await settle();
     expect([ben.answers.length, new Set(whys(ben))]).toEqual([1_000, new Set(["no"])]);
   });
+});
+
+it("a lookup that failed is answered with later, which nobody remembers", async () => {
+  const ben = await world();
+  ben.deps.photoFor = () => Promise.reject(new Error("album is closing"));
+  ben.maker.received("dan", askFor("beach"));
+  await settle();
+  expect([whys(ben), ben.jobs]).toEqual([["later"], []]);
+});
+
+it("a Viewer's own phone converts for its own page", async () => {
+  const ben = await world();
+  ben.deps.mayAdd = () => false;
+  const photo = await ben.add("cake");
+  expect(await ben.maker.makeHere(photo)).toMatchObject({ path: "/made/cake/1.jpg" });
 });
 
 describe("what this phone does not convert", () => {
@@ -251,7 +267,7 @@ describe("what this phone does not convert", () => {
     expect([whys(ben), ben.jobs]).toEqual([["cannot", "cannot"], []]);
   });
 
-  it("does nothing for an album it may not add to", async () => {
+  it("does nothing for an album that is gone", async () => {
     const ben = await world();
     ben.deps.ownDriveOf = () => Promise.resolve(undefined);
     const maker = createFormatMaker(ben.deps);

@@ -19,7 +19,7 @@ interface PhoneOptions {
   canConvert: boolean;
 }
 
-/** Four phones in one album, joined by the messages as they go over the wire. */
+/** Ben and Eva may add photos, Dan and Fay are Viewers. Their phones are joined by the messages as they go over the wire. */
 async function album(options: { broken?: string } = {}) {
   const clock = VirtualClock();
   const phones = createPhones();
@@ -68,6 +68,7 @@ async function album(options: { broken?: string } = {}) {
         return Promise.resolve("made");
       },
       photoFor: () => Promise.resolve(photo),
+      mayAdd: () => makers.includes(name),
       ownDriveOf: () => openDrive(keys.get(name) ?? ""),
       madeFiles,
       send: (to, message) => post(name, { to, message }),
@@ -76,7 +77,7 @@ async function album(options: { broken?: string } = {}) {
     const asker = createFormatAsker({
       clock,
       convertHere: (wanted) => maker.makeHere(wanted),
-      makers: () => makers.map((identity, conn) => ({ identity, conn })),
+      makers: () => makers.map((identity, conn) => ({ identity, conn, mayAdd: true })),
       onPhonesChanged: () => () => {},
       send: (conn, message) => post(name, { to: makers[conn] ?? "", message }),
       discoveryKeysOf: () => ({ album: ALBUM, drive: photo.drive.discoveryKey }),
@@ -109,7 +110,7 @@ async function album(options: { broken?: string } = {}) {
   return { converted, open };
 }
 
-it("two phones that ask at once get the file one maker made once", async () => {
+it("two Viewers whose phones ask at once get the file one maker made once", async () => {
   const { converted, open } = await album();
   const got = await Promise.all([open("dan"), open("fay")]);
   await settle();

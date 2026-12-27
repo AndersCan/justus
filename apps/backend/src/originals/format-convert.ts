@@ -24,7 +24,7 @@ export interface ConvertPhotoDeps {
   workFolder: string;
   note: CrashNote;
   convert: HostConvert;
-  /** This phone's own drive of the photo's album, or undefined when it may not add to it. */
+  /** This phone's own drive of the photo's album, or undefined when the album is gone. */
   ownDriveOf(photo: OriginalRef): Promise<Drive | undefined>;
 }
 

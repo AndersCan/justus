@@ -14,17 +14,19 @@ export interface MadeFile {
   bytes: number;
 }
 
-/** A connected phone that has the original and whose owner may add photos to the album. */
+/** A connected phone that has the original. */
 export interface MakerPhone {
   conn: number;
   identity: string;
+  /** Whether its owner may add photos to the album. A Viewer's phone makes nothing for others, so it is never asked. */
+  mayAdd: boolean;
 }
 
 export interface FormatAskerDeps {
   clock: Clock;
   /** This phone's own converter, tried before any other phone. `later` when the original is not here. */
   convertHere(photo: OriginalRef): Promise<MadeFile | "cannot" | "later">;
-  /** Connected makers now, in any order. */
+  /** The connected phones that have the original now, in any order. */
   makers(photo: OriginalRef): MakerPhone[];
   /** Calls `listener` when a phone connects or disconnects. Returns a stop function. */
   onPhonesChanged(listener: () => void): () => void;
@@ -55,7 +57,7 @@ export interface FormatAsker {
   received(sender: string, message: FormatMade | FormatNo): void;
 }
 
-/** Asks for a photo in a format this phone can show: this phone first, then one phone at a time. */
+/** Asks for a photo in a format this phone can show: this phone first, then one phone at a time. A Viewer's phone asks like any other. */
 export function createFormatAsker(deps: FormatAskerDeps): FormatAsker {
   /** By photo: everybody who wants the same one shares an ask. */
   const asks = new Map<string, PhotoAsk>();

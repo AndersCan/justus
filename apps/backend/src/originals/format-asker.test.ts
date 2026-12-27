@@ -19,6 +19,8 @@ interface WorldOptions {
   /** What this phone's own converter answers. */
   own?: "cannot" | "later" | "made" | "hangs";
   makers?: string[];
+  /** Which of the makers may only look at the album. */
+  viewers?: string[];
 }
 
 interface Answer {
@@ -29,7 +31,7 @@ interface Answer {
 
 /** Dan's phone, which cannot show Ada's photo. Ben and Eva have it. */
 async function world(options: WorldOptions = {}) {
-  const { own = "cannot", makers = ["ben", "eva"] } = options;
+  const { own = "cannot", makers = ["ben", "eva"], viewers = [] } = options;
   const fs = createFakeFiles();
   const clock = VirtualClock();
   const phones = createPhones();
@@ -75,7 +77,12 @@ async function world(options: WorldOptions = {}) {
         if (own === "hangs") return new Promise(() => {});
         return own === "made" ? putMade("dan") : own;
       },
-      makers: () => [...conns].map(([identity, conn]) => ({ conn, identity })),
+      makers: () =>
+        [...conns].map(([identity, conn]) => ({
+          conn,
+          identity,
+          mayAdd: !viewers.includes(identity),
+        })),
       onPhonesChanged(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -171,6 +178,13 @@ describe("who is asked", () => {
         drives: [dan.driveOf("eva").key],
       },
     );
+  });
+
+  it("is never a Viewer's phone, also not one that connects later", async () => {
+    const dan = await world({ makers: ["ben"], viewers: ["ben", "eva"] });
+    await dan.open();
+    await dan.joins("eva");
+    expect([dan.asked, dan.states]).toEqual([["dan"], ["waiting", "nobody"]]);
   });
 
   it("is nobody while the file of another ask is still here", async () => {

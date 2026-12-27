@@ -62,8 +62,8 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
 
   function findWilling(): Map<string, number> {
     const willing = new Map<string, number>();
-    for (const { conn, identity } of deps.makers(photo)) {
-      if (refusals.has(pairOf(identity))) continue;
+    for (const { conn, identity, mayAdd } of deps.makers(photo)) {
+      if (!mayAdd || refusals.has(pairOf(identity))) continue;
       const isKnown = connected.get(identity) === conn;
       if (isKnown || !willing.has(identity)) willing.set(identity, conn);
     }
