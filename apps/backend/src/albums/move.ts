@@ -315,36 +315,22 @@ export function idOfPath(path: string): string {
   return dot > 0 ? base.slice(0, dot) : base;
 }
 
-interface CopyOwnOptions {
-  /** Told each file that was skipped because this phone does not have it, as after its space was cleared. */
-  onNotHere?: (path: string) => void;
-}
-
 /** A Collaborator's phone moving with the album: copies its own photos and
  * thumbnails onto its new drive, leaving out the ones the album removed (their
- * ids in `removedIds`) and the ones that are not on this phone. Existing paths
- * of the same size are skipped, so a run cut short can be repeated. */
+ * ids in `removedIds`). Existing paths of the same size are skipped, so a run
+ * cut short can be repeated. */
 export async function copyOwnEntries(
   from: Drive,
   to: Drive,
   removedIds: ReadonlySet<string>,
-  options: CopyOwnOptions = {},
 ): Promise<number> {
   let copied = 0;
-  const skipped = new Set<string>();
   for (const dir of ["/photos", "/thumbs"]) {
     const have = new Map<string, number>();
     for await (const entry of to.list(dir)) have.set(entry.path, entry.size);
     for await (const entry of from.list(dir)) {
-      const id = idOfPath(entry.path);
-      // A photo that stays behind takes its grid picture with it.
-      if (removedIds.has(id) || skipped.has(id)) continue;
+      if (removedIds.has(idOfPath(entry.path))) continue;
       if (have.get(entry.path) === entry.size) continue;
-      if (!(await from.has(entry.path))) {
-        skipped.add(id);
-        options.onNotHere?.(entry.path);
-        continue;
-      }
       const copy = await from.copyTo(entry.path, to, { timeoutMs: COPY_STALL_MS });
       if (copy !== "copied") throw new Error(`follow: cannot read ${entry.path}`);
       if (dir === "/photos") copied++;

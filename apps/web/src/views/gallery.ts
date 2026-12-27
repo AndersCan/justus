@@ -82,6 +82,7 @@ import { stillToDropLine } from "./still-to-drop";
 import {
   adminChangedNotice,
   joinedNotice,
+  photosLeftOutNotice,
   whoJoinedNotice,
   whoJoinedNotices,
   whoLeftNotice,
@@ -1103,6 +1104,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
           : null,
       )}
       ${adminChangedNotice(album, !page.foldersCanChange)}
+      ${photosLeftOutNotice(album, !page.foldersCanChange)}
       ${whoJoinedNotice(album, !page.foldersCanChange)} ${whoLeftNotice(album, !page.foldersCanChange)}
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
       ${slot} ${album.notice === undefined && status ? stillToDropLine(status) : null}

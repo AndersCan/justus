@@ -295,6 +295,7 @@ import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
 import { type AddOriginalResult, isStagedOriginal } from "./originals/add-original";
 import { isAlbumKind, parseAlbumKind } from "./originals/album-kind";
+import { bringAlong, bringBack, type LeftOutPhoto, parseLeftOut } from "./originals/bring-along";
 import { appVersion } from "./app-version";
 import type { HostConvert } from "./originals/convert-port";
 import type { AlbumAdder, FormatAlbum } from "./originals/format-album";
@@ -705,6 +706,8 @@ type FolderRecord = {
   selfNs?: string;
   /** Keys of this device's own drives in earlier versions of the album (it followed moves), newest first. */
   formerSelf?: string[];
+  /** Own photos of an Originals album that were not on this phone when it went on with a new drive, until they are back or the person dismisses the line. */
+  photosLeftOut?: LeftOutPhoto[];
   /** Old drives this phone still has to clear once the new album's `/earlier.json` shows it no longer reads them. */
   unreadDrives?: string[];
   /** Creator: when this album moved to a new key (the rerun guard). */
@@ -1896,6 +1899,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (Object.keys(holders).length > 0) out.holders = holders;
     const standings = parseStandings(f.standings);
     if (standings) out.standings = standings;
+    const leftOut = parseLeftOut(f.photosLeftOut);
+    if (leftOut.length > 0) out.photosLeftOut = leftOut;
     if (Array.isArray(f.whoLeft)) {
       const names = f.whoLeft.flatMap((n) => {
         const name = typeof n === "string" ? peerName(n, "") : "";
@@ -3698,11 +3703,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     endCatchUp?: () => void;
   }
 
-  /** An own photo that this phone cleared stays on its old drive, so it leaves the album. */
-  function logNotHere(drivePath: string): void {
-    log("move.notHere", { photo: short(idOfPath(drivePath)) });
-  }
-
   /** The follower whose enrolment arrived after the join copies its photos here. */
   async function catchUpFormerSelf(
     runtime: FolderRuntime,
@@ -3714,7 +3714,83 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const id of Object.keys(removed)) {
       if (id.startsWith(prefix)) removedIds.add(id.slice(prefix.length));
     }
-    await copyOwnEntries(options.old, options.to, removedIds, { onNotHere: logNotHere });
+    if (runtime.record.kind !== "originals") {
+      await copyOwnEntries(options.old, options.to, removedIds);
+      return;
+    }
+    const own = await readDeleted(options.to, { timeoutMs: 2_000, log });
+    const deleted = new Set([...removedIds, ...(own ?? [])]);
+    const leftOut = await bringAlong({ from: options.old, to: options.to, deleted });
+    const others = runtime.record.photosLeftOut?.filter(({ driveKey }) => driveKey !== options.key);
+    saveLeftOut(runtime, [...(others ?? []), ...leftOut]);
+  }
+
+  function saveLeftOut(rt: FolderRuntime, photos: LeftOutPhoto[]): void {
+    patchRecord(rt, { photosLeftOut: photos.length > 0 ? photos : undefined });
+  }
+
+  /** Albums whose photos that were left out are being looked for, by local id. "first": the person was not told of them yet. */
+  const bringingBack = new Map<string, "first" | "again">();
+
+  /** Gets this phone's own photos that were left out from the phones that are connected now. */
+  async function bringLeftOutBack(rt: FolderRuntime, after?: Promise<unknown>): Promise<void> {
+    const { id } = rt.record;
+    if (bringingBack.has(id)) return;
+    bringingBack.set(id, after ? "first" : "again");
+    const isOpen = () =>
+      runtimes.get(id) === rt && rt.record.role === "member" && !freezesAlbum(rt.record);
+    try {
+      await after;
+      const driveKeys = new Set(rt.record.photosLeftOut?.map(({ driveKey }) => driveKey));
+      for (const key of driveKeys) if (isOpen()) await bringBackFrom(rt, { key, isOpen });
+    } finally {
+      bringingBack.delete(id);
+      if (after && isOpen()) deps.onChanged({ cause: "enroll", folderId: id });
+    }
+  }
+
+  interface BringBackFromOptions {
+    /** This phone's old drive. */
+    key: string;
+    isOpen: () => boolean;
+  }
+
+  async function bringBackFrom(rt: FolderRuntime, options: BringBackFromOptions): Promise<void> {
+    const { key, isOpen } = options;
+    const { id: folderId } = rt.record;
+    const albumKey = driveAlbumKey(rt.record, key);
+    const [openError, from] = await deps.drives.open(key, { timeoutMs: 2_000, albumKey });
+    if (openError) throw openError;
+    try {
+      await bringBack({
+        from,
+        to: rt.selfDrive,
+        photos: (rt.record.photosLeftOut ?? []).filter(({ driveKey }) => driveKey === key),
+        isNoted: (id) => isOpen() && connectedHolderOf(rt, id) === "yes",
+        async onBack(id) {
+          holding.takeOffList({ folderId, driveKey: key, id });
+          await noteHeld(rt, id);
+          const isOther = (photo: LeftOutPhoto) => photo.id !== id || photo.driveKey !== key;
+          saveLeftOut(rt, (rt.record.photosLeftOut ?? []).filter(isOther));
+          deps.onChanged({ cause: "add", folderId });
+        },
+      });
+      await clearOldDrive(from, { folderId, why: "own", copiedTo: rt.selfDrive });
+    } finally {
+      await deps.drives.release(from).catch(() => {});
+    }
+  }
+
+  function bringAllLeftOutBack(): void {
+    for (const rt of runtimes.values()) {
+      if (!rt.record.photosLeftOut || rt.record.role !== "member") continue;
+      void bringLeftOutBack(rt).catch(bringBackErr(rt));
+    }
+  }
+
+  function bringBackErr(rt: FolderRuntime) {
+    return (thrown: unknown) =>
+      log("error", { where: "return.fetch", folder: short(rt.record.id), err: errText(thrown) });
   }
 
   /** One former drive of a Collaborator's phone: the photo bytes its current drive holds are cleared. */
@@ -3801,11 +3877,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       awaitingEnrolment.delete(rt.record.id);
     }
     const endCatchUp = startCatchUp(rt.record.id);
-    void clearFormerSelf(rt, { endCatchUp })
+    const cleared = clearFormerSelf(rt, { endCatchUp })
       .finally(endCatchUp)
       .catch((e) =>
         log("error", { where: "move.clear", folder: short(rt.record.id), err: errText(e) }),
       );
+    if (rt.record.kind === "originals") {
+      void bringLeftOutBack(rt, cleared).catch(bringBackErr(rt));
+    }
     await pruneJoinRequests();
     if (wasViewer) roleChangePush(rt, "reader", "member", adminName);
     else deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: selfKey });
@@ -7415,6 +7494,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const { keepAll, kind } = rt.record;
     if (kind && kind !== "copies") summary.kind = kind;
+    const { photosLeftOut } = rt.record;
+    if (
+      photosLeftOut &&
+      rt.record.role === "member" &&
+      bringingBack.get(rt.record.id) !== "first"
+    ) {
+      summary.photosLeftOut = photosLeftOut.map(({ name }) => name);
+    }
     if (!keepAll) return summary;
     const paused = rt.keepAllPaused ?? rt.jpegsPaused;
     return { ...summary, keepAll: { ...keepAll, ...(paused ? { paused } : {}) } };
@@ -8327,6 +8414,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (c) c.identityKey = keyHex;
     tellFormatsOfPhones();
     refreshUnreadKinds();
+    bringAllLeftOutBack();
     if (keyHex !== ownDrive.key && setupDone) sendWaitingTo(keyHex);
     if (!isNew) return;
     peerIdentities.add(keyHex);
@@ -12277,7 +12365,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             deps.onChanged({ cause: "holders", folderId });
           }
           if (!own) return;
-          await copyOwnEntries(from, selfDrive, removedIds, { onNotHere: logNotHere });
+          await copyOwnEntries(from, selfDrive, removedIds);
           // The clear can wait long for a save, and nobody has to wait for it.
           endCatchUp();
           await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });
@@ -13410,7 +13498,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No such album ${folderId}`);
       for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
-        if (target) delete target.whoLeft;
+        if (!target) continue;
+        delete target.whoLeft;
+        delete target.photosLeftOut;
       }
       saveState();
       return ok({ ok: true });
@@ -13693,6 +13783,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     deleteAlbum: refuse,
     leaveAlbum: refuse,
     dismissAdminChanged: refuse,
+
     dismissWhoLeft: refuse,
     askToAddPhotos: refuse,
     putAskAway: refuse,

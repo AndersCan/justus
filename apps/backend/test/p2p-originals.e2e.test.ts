@@ -8,6 +8,7 @@ import {
   type OriginalsAlbum,
   originalsAlbum,
   type Phone,
+  removeAndReturn,
   untilPhoto,
 } from "./originals-album.ts";
 import { gridPicture, photoOf } from "./originals-files.ts";
@@ -32,44 +33,6 @@ async function namesOn(phone: Phone): Promise<string[]> {
   const photos = await phone.peer.store.list();
   const names = photos.map(({ name }) => name);
   return names.toSorted();
-}
-
-interface ReturnOptions {
-  admin: Phone;
-  /** The drive of the person who is removed. */
-  key: string;
-}
-
-/** The Admin removes the person of `phone` and lets them in again through a new link, which gives them a new drive. */
-async function removeAndReturn(phone: Phone, options: ReturnOptions): Promise<Phone> {
-  const { admin, key } = options;
-  const { store } = admin.peer;
-  await ok(store.removeMember(admin.folderId, key));
-  await eventually(
-    () => phone.peer.store.folders(),
-    ({ folders }) => folders[0]?.notice?.kind === "removed",
-    "the removed phone hears it",
-  );
-  await ok(store.turnOffInvite(admin.folderId));
-  const linkEnd = Date.now() + 60 * 60_000;
-  await ok(store.saveInviteLink(admin.folderId, linkEnd));
-  const { folders } = await store.folders();
-  const code = folders[0]?.invite?.code ?? "";
-  await ok(phone.peer.store.ask({ code, owner: store.identity() ?? "", linkEnd }));
-  const { requests } = await eventually(
-    () => store.requests(),
-    (waiting) => waiting.requests.length === 1,
-    "the new ask",
-  );
-  const askedBy = requests[0]?.requesterIdentity ?? "";
-  const requesterKey = requests[0]?.requesterKey ?? "";
-  await ok(store.respond(admin.folderId, requesterKey, true, "member", { askedBy }));
-  const { folders: back } = await eventually(
-    () => phone.peer.store.folders(),
-    (found) => found.folders[0]?.role === "member" && !found.folders[0].notice,
-    "they are in the album again",
-  );
-  return { ...phone, folderId: back[0]?.id ?? "" };
 }
 
 it("shares a photo byte for byte, with no second copy in the cache of either phone", async () => {
@@ -171,6 +134,13 @@ it("lets somebody removed come back with their photos, without one that is on no
   ]);
   const { member } = await untilPhoto(ada, { name: "kept.jpg" });
   expect(member.key).not.toBe(gone.member.key);
+  await eventually(
+    () => returned.peer.store.folders(),
+    ({ folders }) => folders[0]?.photosLeftOut?.join() === "gone.jpg",
+    "Cyrus reads what is not in the album any more",
+  );
+  await ok(returned.peer.store.dismissWhoLeft(returned.folderId));
+  expect((await returned.peer.store.folders()).folders[0]?.photosLeftOut).toBeUndefined();
 }, 120_000);
 
 it("shares a video as in any other album", async () => {
