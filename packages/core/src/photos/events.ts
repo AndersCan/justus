@@ -87,6 +87,8 @@ export type ListResult = { photos: Photo[]; next?: number; listId?: string };
 /** `isOn: false` stops the fetching; what is already on this phone stays. */
 export type KeepAllChange = KeepAllSetting & { folderId: string; isOn: boolean };
 
+export type MayTakeOutArgs = { folderId: string; identity: string; allowed: boolean };
+
 export const photoSpecs = {
   list: {
     pluginId: "justus.photos",
@@ -301,6 +303,12 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.setHelper",
     args: {} as { identity: string | null },
+    result: {} as { ok: boolean },
+  },
+  setMayTakeOut: {
+    pluginId: "justus.photos",
+    name: "photos.setMayTakeOut",
+    args: {} as MayTakeOutArgs,
     result: {} as { ok: boolean },
   },
   saveInviteLink: {
@@ -702,6 +710,12 @@ export const photoEvents = {
       identity: string | null,
     ): InvokeEnvelope<"photos.setHelper", { identity: string | null }, { ok: boolean }> {
       return invokeEvent(photoSpecs.setHelper, { identity }, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    /** Admin only: whether this person may take photos out of the album. */
+    setMayTakeOut(
+      args: MayTakeOutArgs,
+    ): InvokeEnvelope<"photos.setMayTakeOut", MayTakeOutArgs, { ok: boolean }> {
+      return invokeEvent(photoSpecs.setMayTakeOut, args, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     endInviteLink(
       folderId: string,

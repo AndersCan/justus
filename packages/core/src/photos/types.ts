@@ -206,6 +206,10 @@ export type FolderSummary = {
   keepAll?: KeepAll;
   /** Admin only: the device this phone named its helper, when it is a Collaborator in the album. */
   helper?: AlbumHelper;
+  /** Admin only: the identities that may not take photos out of the album. Unset when everybody may. */
+  staysFor?: string[];
+  /** The Admin said that this person may not take photos out of the album: no screenshots, recordings, saving or sharing. Never set on the Admin's phone. */
+  photosStay?: boolean;
   /** Everyone else in the album whose identity this phone has read: their key in the album and their identity key, the one friends are saved under. This phone and people not read yet are left out. Unset when none. */
   identities?: { key: string; identity: string }[];
 };

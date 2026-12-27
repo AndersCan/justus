@@ -23,6 +23,7 @@ import {
   type AddVideoArgs,
   type PickMediaArgs,
   type CopyToArgs,
+  type MayTakeOutArgs,
   type KeepAllChange,
   type NetworkStatus,
   networkEvents,
@@ -165,6 +166,7 @@ export const gateway = {
   turnOffInvite: (folderId: string) => invoke(photoEvents.photos.turnOffInvite(folderId)),
   /** Names the device that takes requests and hands on answers while this phone is off; `null` for none. */
   setHelper: (identity: string | null) => invoke(photoEvents.photos.setHelper(identity)),
+  setMayTakeOut: (change: MayTakeOutArgs) => invoke(photoEvents.photos.setMayTakeOut(change)),
   endInviteLink: (folderId: string, endsAt: number) =>
     invoke(photoEvents.photos.endInviteLink(folderId, endsAt)),
   saveInviteLink: (folderId: string, expiresAt: number) =>

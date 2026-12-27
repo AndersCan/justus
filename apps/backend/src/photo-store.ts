@@ -190,6 +190,12 @@ import {
   writeAddAsk,
   writePutAwayAsks,
 } from "./membership/add-ask";
+import {
+  changeStaysFor,
+  loadStaysFor,
+  photosStayFor,
+  type PhotosStayMessage,
+} from "./membership/photos-stay";
 import { checkCode } from "./membership/check-code";
 import {
   createHelperMessages,
@@ -675,6 +681,10 @@ type FolderRecord = {
   dismissedFlags?: string[];
   /** Creator: identity -> the old code for each friend invite open, and each ask with an answer tapped, when a Remove retired that code. Answering, Take back or Turn off links clears it. */
   heldAsks?: Record<string, string>;
+  /** Creator only: the identities that may not take photos out of the album. */
+  staysFor?: string[];
+  /** Not the Admin: the Admin said that this person may not take photos out of the album. */
+  photosStay?: true;
   /** Creator only: identities with an open friend invite to this album. */
   invited?: string[];
   /** Creator only: friend invites nobody answered yet, by identity, with when they started waiting. */
@@ -939,6 +949,12 @@ export interface PhotoStore {
   ): Promise<EitherResult<{ invite: { code: string; owner: string } }>>;
   /** Names the one device that takes asks and hands on answers while this phone is off, in every album this phone is Admin of and that device a Collaborator in. `null` ends it. */
   setHelper(change: { identity: string | null }): Promise<EitherResult<{ ok: boolean }>>;
+  /** Admin only: whether this person may take photos out of the album: screenshots, recordings, saving, sharing. Their phone is told now, or when the two phones next meet. */
+  setMayTakeOut(change: {
+    folderId: string;
+    identity: string;
+    allowed: boolean;
+  }): Promise<EitherResult<{ ok: boolean }>>;
   /** Admin only: remembers when a link just made stops working; asks sent outside every link's time are turned away. */
   saveInviteLink(folderId: string, expiresAt: number): Promise<EitherResult<{ ok: boolean }>>;
   /** Admin only: the album's link that ends at `endsAt` stops working now. Asks made with it are turned away and their askers told "ended"; its waiting requests leave the list. Other links and people already in are untouched. Ending an ended link changes nothing. */
@@ -1540,6 +1556,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       out.askedToAdd = f.askedToAdd;
     const keepAll = readKeepAll(f.keepAll);
     if (keepAll) out.keepAll = keepAll;
+    const staysFor = loadStaysFor(f.staysFor);
+    if (staysFor) out.staysFor = staysFor;
+    if (f.photosStay === true) out.photosStay = true;
     const putAwayAt = f.askPutAway;
     const isPutAwayAt =
       typeof putAwayAt === "number" && Number.isFinite(putAwayAt) && putAwayAt > 0;
@@ -7819,6 +7838,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Everything this phone has waiting for `identity`. Runs once start-up has ended: before, the albums are still loading. */
   function sendWaitingTo(identity: string) {
     named.meet(identity);
+    tellWhatStays(identity);
     void deliverAnswers(identity).catch(answerErr("deliver"));
     for (const ask of state.asks) {
       if (ask.status === "waiting" && ask.owner === identity) void sendAsk(ask);
@@ -8824,6 +8844,39 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
       return role === "creator" && !handover?.written && !isGoing ? [record] : [];
     });
+  }
+
+  interface PersonOptions {
+    identity: string;
+  }
+
+  /** Admin: this person is in the album, or on their way into it since it moved. */
+  function isPersonIn(record: FolderRecord, { identity }: PersonOptions): boolean {
+    const isIn = standingsIn(record)[identity]?.name === "inAlbum";
+    return isIn || record.moving?.[identity] !== undefined;
+  }
+
+  /** Admin: tells this person's phone, when it is connected, which albums' photos stay in Justus for them. Said at each meeting, so nothing waits for an answer. */
+  function tellWhatStays(identity: string): void {
+    const albums = albumsAsAdmin();
+    if (!albums.some((record) => isPersonIn(record, { identity }))) return;
+    const message = photosStayFor(albums, { identity, discoveryKeyOf });
+    for (const { conn, identity: connected } of openConnections()) {
+      if (connected === identity) network.sendAnswer(conn, message);
+    }
+  }
+
+  /** The Admin `sender` said which of their albums' photos stay in Justus for this person. Albums of another Admin are not theirs to name. */
+  async function hearWhatStays(sender: string, message: PhotosStayMessage): Promise<void> {
+    await readyPromise;
+    const staying = new Set(message.albums);
+    for (const rt of runtimes.values()) {
+      if (rt.record.role === "creator" || (await adminOf(rt)) !== sender) continue;
+      const photosStay = staying.has(discoveryKeyOf(rt.record.shareKey)) || undefined;
+      if (closed || photosStay === rt.record.photosStay) continue;
+      patchRecord(rt, { photosStay });
+      deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+    }
   }
 
   /** Admin: the album with this code, also when its link was turned off since. */
@@ -10114,6 +10167,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (message.kind === "handoverDone") return onHandoverDone(sender, message);
     if (message.kind === "membershipNote") return onMembershipNote(sender, message.note);
+    if (message.kind === "photosStay") return hearWhatStays(sender, message);
     if (isHelperMessage(message)) {
       // One that arrives while this phone starts waits: its albums are not here yet.
       await readyPromise;
@@ -10603,6 +10657,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isIn && wire.identity === sender) {
       if (rt.record.role === "creator") {
         named.cameIn({ folderId: rt.record.id, identity: sender });
+        // What was said before they had the album, or had its new key, was lost on them.
+        tellWhatStays(sender);
       }
       await helper.cameIn({ album: wire.album, identity: sender });
     }
@@ -10641,11 +10697,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Sets `patch` on the live record and the saved one, then saves. */
-  function patchRecord(rt: FolderRuntime, patch: Partial<FolderRecord>) {
+  /** False when it could not be saved. */
+  function patchRecord(rt: FolderRuntime, patch: Partial<FolderRecord>): boolean {
     for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
       if (target) Object.assign(target, patch);
     }
-    saveState();
+    return saveState();
   }
 
   function runtimeOfAlbum(album: string): FolderRuntime | undefined {
@@ -12788,6 +12845,31 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         : ok({ ok: true });
     },
 
+    async setMayTakeOut({ folderId, identity: given, allowed }) {
+      await readyPromise;
+      const identity = given.toLowerCase();
+      if (!isHexKey(identity) || identity === ownDrive.key) {
+        return err(PhotoError.INVALID_KEY, "Not the identity of somebody else");
+      }
+      const rt = runtimes.get(folderId);
+      if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      if (!albumsAsAdmin().includes(rt.record)) {
+        return err(PhotoError.NOT_CREATOR, "Only the Admin can say who may take photos out");
+      }
+      if (!isPersonIn(rt.record, { identity })) {
+        return err(PhotoError.NOT_FOUND, "Nobody in the album has this identity");
+      }
+      const before = rt.record.staysFor;
+      const staysFor = changeStaysFor(before, { identity, isAllowed: allowed });
+      if (!patchRecord(rt, { staysFor })) {
+        patchRecord(rt, { staysFor: before });
+        return err(ErrorCode.HOST_ERROR, "Cannot save who may take photos out");
+      }
+      tellWhatStays(identity);
+      deps.onChanged({ cause: "enroll", folderId });
+      return ok({ ok: true });
+    },
+
     async linkTurnedOff(code, owner) {
       await readyPromise;
       if (!isHexKey(code) || !isHexKey(owner)) return err(PhotoError.INVALID_KEY, "Invalid link");
@@ -13611,6 +13693,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     respond: refuse,
     turnOffInvite: refuse,
     setHelper: refuse,
+    setMayTakeOut: refuse,
     saveInviteLink: refuse,
     endInviteLink: refuse,
     offerAlbum: refuse,

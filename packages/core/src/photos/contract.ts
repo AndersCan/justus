@@ -257,6 +257,8 @@ export const folderSummarySchema = s.object({
       answersOnTheWay: s.number,
     }),
   ),
+  staysFor: s.optional(s.array(s.string)),
+  photosStay: s.optional(s.boolean),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 
@@ -460,6 +462,7 @@ export const photoResultSchemas = {
   "photos.linkTurnedOff": s.object({ turnedOff: s.boolean }),
   "photos.turnOffInvite": s.object({ invite: s.object({ code: s.string, owner: s.string }) }),
   "photos.setHelper": s.object({ ok: s.boolean }),
+  "photos.setMayTakeOut": s.object({ ok: s.boolean }),
   "photos.saveInviteLink": s.object({ ok: s.boolean }),
   "photos.endInviteLink": s.object({ ok: s.boolean }),
 } as const;

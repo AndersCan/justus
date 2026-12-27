@@ -7,6 +7,7 @@ import {
 } from "@justus/core";
 import type { IdentityProof, IdentitySignature } from "../ports/drive-store";
 import { parseColor } from "./colors";
+import { parsePhotosStay, type PhotosStayMessage } from "./photos-stay";
 
 export type RegistryFile = {
   version: 1;
@@ -734,7 +735,8 @@ export type FriendMessage =
   /** The helper to the Admin: everybody whose ask it keeps. `helpId`: this answers the `help` with that id, and is not one that was under way already. */
   | { kind: "askers"; askers: Asker[]; helpId?: number }
   /** An answer the Admin signed, on its way to the asker through the helper. */
-  | ({ kind: "letter" } & Signed);
+  | ({ kind: "letter" } & Signed)
+  | PhotosStayMessage;
 
 /** One album in a `help`: its share key's discovery key, and the code of its invite link. */
 export type HelpedAlbum = { album: string; code: string };
@@ -886,6 +888,7 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (kind === "copyDeleted" || kind === "copyDeletedSeen") {
     return typeof album === "string" && isHexKey(album) ? { kind, album } : undefined;
   }
+  if (kind === "photosStay") return parsePhotosStay(value);
   if (kind === "membershipNote") {
     return isNoteText(value.note) ? { kind, note: value.note } : undefined;
   }

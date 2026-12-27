@@ -135,6 +135,8 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
         }),
       turnOffInvite: async (args) => deps.store.turnOffInvite(args.folderId),
       setHelper: (args) => deps.store.setHelper({ identity: args.identity }),
+      setMayTakeOut: ({ folderId, identity, allowed }) =>
+        deps.store.setMayTakeOut({ folderId, identity, allowed }),
       saveInviteLink: async (args) => deps.store.saveInviteLink(args.folderId, args.expiresAt),
       endInviteLink: async (args) => deps.store.endInviteLink(args.folderId, args.endsAt),
       takeBackOffer: async (args) => deps.store.takeBackOffer(args.folderId, args.identity),

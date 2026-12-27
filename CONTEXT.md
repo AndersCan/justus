@@ -48,6 +48,10 @@ _Avoid_: share key, link
 A device's request to join an album through an invite code. It waits until the Admin answers: accepted, the share key travels to the asker over a verified connection and the asker joins; declined, that ask is closed; the device may ask again and the Admin answers the new ask. Both devices must be online at once to deliver the answer, unless the Admin has a helper.
 _Avoid_: join request (the older request made with a share key)
 
+**Photos stay**:
+What the Admin can say for one person in an album: they may not take its photos out of Justus, by screenshot, recording, saving or sharing. Everybody may until then. Only the Admin and that person see it.
+_Avoid_: private album, private photo, blocked person
+
 **Helper**:
 The one device the Admin picks to stand in while their own phone is off. It is a Collaborator in the album, keeps the asks it meets for the Admin and hands the Admin's letters on. It answers nothing itself.
 _Avoid_: server, relay, second Admin

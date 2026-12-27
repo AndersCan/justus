@@ -109,6 +109,8 @@ export type AlbumSummarySource = {
     movingUnknown?: Record<string, { key: string }>;
     notice?: FolderNotice;
     whoLeft?: string[];
+    staysFor?: string[];
+    photosStay?: true;
     askedToAdd?: number;
     askPutAway?: number;
     whoJoined?: { name: string }[];
@@ -203,6 +205,8 @@ export function albumSummary(
     ...(isViewer && record.askedToAdd !== undefined && record.askPutAway === record.askedToAdd
       ? { askPutAway: true }
       : {}),
+    ...(role === "creator" && record.staysFor ? { staysFor: [...record.staysFor] } : {}),
+    ...(role !== "creator" && record.photosStay ? { photosStay: true as const } : {}),
     ...(role === "creator" && record.whoLeft?.length ? { whoLeft: record.whoLeft } : {}),
     ...(role !== "creator" && !record.notice && record.whoJoined?.length
       ? { whoJoined: record.whoJoined.map((j) => j.name) }
