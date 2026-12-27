@@ -11,20 +11,26 @@ import { sentenceFor } from "./connect-why.ts";
  * ({@link short}); `conn` is a per-store, monotonic connection id that joins `conn.*`,
  * `identity.learned` and presence lines. Lookup lines leave out this phone.
  *
+ * `trace` is a 6-hex-char id that links the lines of one try to reach one phone: `lookup.peer`,
+ * the `connect.*` lines of its dial, and the `conn.*` and `identity.learned` lines of the
+ * connection it opened. A phone's next find or dial starts a new trace, so a later try has its own.
+ * Ids are random per app start, not counted, so kept logs span restarts. A trace is local to this
+ * phone: it is never sent to another phone.
+ *
  * Events:
- *   conn.open conn noise initiator        swarm connection established
- *   conn.close conn noise ms              swarm connection ended
- *   conn.error conn noise err             socket error (connection stays tracked until close)
- *   identity.learned conn identity new    peer told us its identity drive (conn -> identity)
+ *   conn.open conn noise initiator trace  swarm connection established
+ *   conn.close conn noise ms trace        swarm connection ended
+ *   conn.error conn noise err trace       socket error (connection stays tracked until close)
+ *   identity.learned conn identity new trace    peer told us its identity drive (conn -> identity)
  *   topic.join topic served table firewalled bootstrapped conns   first join of a swarm topic, with the DHT state then
- *   connect.attempt peer                  swarm dialled a peer
- *   connect.error peer ms why mine theirs err   a dial failed; why is a ConnectWhy code, mine and theirs are router kinds
- *   connect.open peer ms                  a dial succeeded
- *   connect.close peer ms                 a dial ended without an error
- *   connect.ban peer err                  swarm gave up on a peer
+ *   connect.attempt peer trace            swarm dialled a peer
+ *   connect.error peer trace ms why mine theirs err   a dial failed; why is a ConnectWhy code, mine and theirs are router kinds
+ *   connect.open peer trace ms            a dial succeeded
+ *   connect.close peer trace ms           a dial ended without an error
+ *   connect.ban peer trace err            swarm gave up on a peer
  *   network.suspend table firewalled bootstrapped conns   the app paused its network, with the DHT state then
  *   network.resume table firewalled bootstrapped conns    the app is using the network again, with the DHT state then
- *   lookup.peer topic peer                a lookup returned a peer (never this phone)
+ *   lookup.peer topic peer trace          a lookup returned a peer (never this phone)
  *   lookup.done kind topic peers closest ms   a lookup or announce finished
  *   lookup.error kind topic err           a lookup or announce failed
  *   topic.upgrade topic                   client-only topic now also announced

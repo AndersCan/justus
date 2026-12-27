@@ -107,6 +107,8 @@ export function sentenceFor(
   fields: Readonly<Record<string, unknown>>,
 ): string | undefined {
   switch (event) {
+    case "lookup.peer":
+      return "Found another phone.";
     case "connect.attempt":
       return "Trying to reach the other phone.";
     case "connect.open":
