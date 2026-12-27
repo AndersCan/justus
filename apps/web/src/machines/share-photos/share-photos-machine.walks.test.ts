@@ -104,6 +104,63 @@ test("The share sheet refuses to open, and Maya is told the reason and that noth
   expect(said).toEqual([{ shared: 0, failures: [], sheetError: "sheet unavailable" }]);
 });
 
+test("Maya's picked photos reach no share sheet, so they are still picked and she tries again", async () => {
+  let tries = 0;
+  const { actor, sheets, said } = setup({
+    openSheet: () => {
+      tries += 1;
+      return tries === 1 ? Promise.reject(new Error("sheet unavailable")) : Promise.resolve();
+    },
+  });
+  actor.send({ type: "START_PICKING", payload: hytta });
+  for (const id of ["lake", "fire"]) actor.send({ type: "TOGGLE_PHOTO", payload: { id } });
+  actor.send({ type: "SHARE_PICKED" });
+  await actor.settled();
+  expect(actor.state.name).toBe("pickingPhotos");
+  actor.send({ type: "SHARE_PICKED" });
+  await actor.settled();
+  const names = ["justus-lake.jpg", "justus-fire.jpg"];
+  expect({ state: actor.state.name, sheets, said }).toEqual({
+    state: "notSharing",
+    sheets: [
+      { batch: "batch-1", names },
+      { batch: "batch-2", names },
+    ],
+    said: [
+      { shared: 0, failures: [], sheetError: "sheet unavailable" },
+      { shared: 2, failures: [] },
+    ],
+  });
+});
+
+test("None of Maya's picked photos can be written, so they are still picked", async () => {
+  const { actor, sheets } = setup({ copyOut: () => Promise.reject(new Error("no space left")) });
+  actor.send({ type: "START_PICKING", payload: hytta });
+  actor.send({ type: "TOGGLE_PHOTO", payload: { id: "lake" } });
+  actor.send({ type: "SHARE_PICKED" });
+  await actor.settled();
+  expect({ state: actor.state.name, ids: actor.snapshot().context.ids, sheets }).toEqual({
+    state: "pickingPhotos",
+    ids: ["lake"],
+    sheets: [],
+  });
+});
+
+test("One of Maya's picked photos cannot be written, so the rest are shared and the picking is over", async () => {
+  const { actor, said } = setup({
+    copyOut: (id) =>
+      id === "fire" ? Promise.reject(new Error("timed out")) : Promise.resolve(`justus-${id}.jpg`),
+  });
+  actor.send({ type: "START_PICKING", payload: hytta });
+  for (const id of ["lake", "fire"]) actor.send({ type: "TOGGLE_PHOTO", payload: { id } });
+  actor.send({ type: "SHARE_PICKED" });
+  await actor.settled();
+  expect({ state: actor.state.name, said }).toEqual({
+    state: "notSharing",
+    said: [{ shared: 1, failures: ["timed out"] }],
+  });
+});
+
 test("Maya cancels while her first file is being written: no more files are written, and nothing more is said or opened", async () => {
   const first = hold();
   const { actor, copied, sheets, said } = setup({

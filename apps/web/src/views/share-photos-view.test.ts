@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { render } from "lit-html";
+import { html, render } from "lit-html";
 import type { Photo } from "@justus/core";
 import { sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
 import { gateway } from "../gateway";
 import { gallery, galleryActor } from "../machines/gallery-machine";
 import { open as openPage } from "../machines/router-machine";
 import { photoTile } from "./gallery";
-import { tapTile } from "./share-photos-view";
+import { albumToolsClass, tapTile } from "./share-photos-view";
 import { closeLightbox, lightboxView, openLightbox } from "./lightbox";
 
 vi.mock("../gateway", () => ({
@@ -115,6 +115,52 @@ describe("picking ends or shrinks by itself", () => {
     gallery.holdRemove("a", "f1");
     expect(sharePhotosActor.snapshot().context.ids).toEqual([]);
     expect(sharePhotosActor.snapshot().path[0]).toBe("pickingPhotos");
+  });
+});
+
+describe("a share of picked photos that reached no app", () => {
+  function shareAndFail() {
+    vi.spyOn(gateway, "copyOut").mockResolvedValue([new Error("no space left"), null] as never);
+    openPage("/albums/f1");
+    gallery.photoAdded({ id: "a", folderId: "f1" }, own);
+    gallery.photoAdded({ id: "c", folderId: "f1" }, photo({ id: "c" }));
+    sharePhotos.pick("f1");
+    sharePhotos.toggle("a");
+    sharePhotos.toggle("c");
+    sharePhotos.sharePicked();
+    return sharePhotosActor;
+  }
+
+  test("keeps the picks, and going to another page still clears them", async () => {
+    await shareAndFail().settled();
+    expect(sharePhotosActor.snapshot().path[0]).toBe("pickingPhotos");
+    expect(sharePhotosActor.snapshot().context.ids).toEqual(["a", "c"]);
+    openPage("/settings");
+    expect(sharePhotosActor.snapshot().path[0]).toBe("notSharing");
+    expect(sharePhotosActor.snapshot().context.ids).toEqual([]);
+  });
+
+  test("drops a photo that was deleted while the files were made", async () => {
+    const sharing = shareAndFail();
+    gallery.holdRemove("c", "f1");
+    await sharing.settled();
+    expect(sharePhotosActor.snapshot().context.ids).toEqual(["a"]);
+  });
+});
+
+describe("the album's top buttons", () => {
+  test("are unseen while the album's photos are shared, and back after Cancel", () => {
+    const host = document.createElement("div");
+    render(html`<div class=${albumToolsClass("f1")}></div>`, host);
+    const isUnseen = () => host.firstElementChild?.classList.contains("invisible");
+    const seen = [isUnseen()];
+    sharePhotos.pick("f1");
+    seen.push(isUnseen());
+    sharePhotos.cancel();
+    seen.push(isUnseen());
+    sharePhotos.pick("f2");
+    seen.push(isUnseen());
+    expect(seen).toEqual([false, true, false, false]);
   });
 });
 

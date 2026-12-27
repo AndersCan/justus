@@ -25,7 +25,14 @@ import {
   type GalleryActor,
 } from "../machines/gallery-machine";
 import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
-import { sharePhotosBar, tapTile, tileMark, tilePressed } from "./share-photos-view";
+import {
+  ALBUM_TOOLS,
+  albumToolsClass,
+  sharePhotosBar,
+  tapTile,
+  tileMark,
+  tilePressed,
+} from "./share-photos-view";
 import { photoTile as pictureTile } from "#design/components/photo-tile.ts";
 import { syncActor } from "../machines/sync-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -890,18 +897,21 @@ interface PageHeaderOptions {
   line: TemplateResult | undefined;
   /** What an open album has at the end of the line; its own title follows below. */
   tools?: unknown;
+  /** The open album, whose buttons are unseen while its photos are shared. */
+  albumId?: string;
 }
 
 /** One line with Refresh. What leads it stands in for the title, which only a screen reader still gets. */
 function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
-  const { line, tools } = options;
+  const { line, tools, albumId } = options;
+  const toolsClass = albumId === undefined ? ALBUM_TOOLS : albumToolsClass(albumId);
   const title = line ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
   // The album's own title follows close under its way back.
   const space = tools === undefined ? "" : "-mb-3";
   return html`<div class="relative flex items-center justify-between gap-3 ${space}">
     <h1 class=${title}>${t("gallery.photos")}</h1>
     ${line}
-    <div class="flex shrink-0 items-center gap-1">
+    <div class=${toolsClass} data-page-tools>
       ${refreshButton({ disabled: page.fatal })} ${tools}
     </div>
   </div>`;
@@ -1303,7 +1313,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
   const menu = isReading ? albumMenu(status, { sort: page.sort }) : nothing;
   const tools =
     album === null || page.isKidMode ? undefined : html`${albumAddButtons(page, album)} ${menu}`;
-  const header = pageHeader(page, { line, tools });
+  const header = pageHeader(page, { line, tools, albumId: album?.id });
   return html`
     <div
       class="space-y-5"

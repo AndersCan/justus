@@ -25,8 +25,12 @@ const examplePort: SharePhotosPort = {
   newBatch: () => "batch",
 };
 
-/** `failures`: why each photo without a file has none. */
-type SharePhotosContext = PhotosToShare & { names: string[]; failures: string[] };
+/** `failures`: why each photo without a file has none. `fromPicks`: the photos were picked in the album. */
+type SharePhotosContext = PhotosToShare & {
+  names: string[];
+  failures: string[];
+  fromPicks: boolean;
+};
 
 /** How the preparing ended, once the sheet is open or could not be. */
 export type ShareTally = {
@@ -65,7 +69,13 @@ const sheetTried = event("SHEET_TRIED")<{ error?: string }>();
 /** The sheet opened, or did not, so the app can say what was left out. */
 export const photosShared = event("PHOTOS_SHARED")<ShareTally>();
 
-export const nothingShared: SharePhotosContext = { folderId: "", ids: [], names: [], failures: [] };
+export const nothingShared: SharePhotosContext = {
+  folderId: "",
+  ids: [],
+  names: [],
+  failures: [],
+  fromPicks: false,
+};
 
 /** The port is injected so tests and the flow page can drive the machine. */
 export const sharePhotosMachine = machine("sharePhotos", {
@@ -124,7 +134,9 @@ export const sharePhotosMachine = machine("sharePhotos", {
           .on(sharePicked, {
             to: [preparingFiles],
             handler: (_e, { context }) => {
-              if (context.get().ids.length === 0) return {};
+              const now = context.get();
+              if (now.ids.length === 0) return {};
+              context.set({ ...now, fromPicks: true });
               return { state: preparingFiles };
             },
           })
@@ -199,19 +211,28 @@ export const sharePhotosMachine = machine("sharePhotos", {
               return {};
             },
           })
-          /** The app is told how many files the sheet got, and why any were left out. */
+          /**
+           * The app is told how many files the sheet got, and why any were left out. When it got none,
+           * the photos picked in the album are still picked, so the person can try again.
+           */
           .on(sheetTried, {
-            to: [notSharing],
+            to: [notSharing, pickingPhotos],
             handler: (e, { context }) => {
               const now = context.get();
               const { error } = e.payload;
-              context.set(nothingShared);
+              const shared = error === undefined ? now.names.length : 0;
+              const pickAgain = shared === 0 && now.fromPicks;
+              const { folderId, ids } = now;
+              context.set(pickAgain ? { ...nothingShared, folderId, ids } : nothingShared);
               const tally: ShareTally = {
-                shared: error === undefined ? now.names.length : 0,
+                shared,
                 failures: now.failures,
                 ...(error === undefined ? {} : { sheetError: error }),
               };
-              return { state: notSharing, emit: [photosShared.create(tally)] };
+              return {
+                state: pickAgain ? pickingPhotos : notSharing,
+                emit: [photosShared.create(tally)],
+              };
             },
           })
           /** Nothing more is written and the sheet never opens; nothing is said. */

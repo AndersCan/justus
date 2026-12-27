@@ -3219,6 +3219,83 @@
       ]
     },
     {
+      "name": "Maya's picked photos reach no share sheet, so they are still picked and she tries again",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-fire.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {
+            "error": "sheet unavailable"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-fire.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Maya's share writes her photos as files one at a time, in the order she picked them",
       "end": "notSharing",
       "steps": [
@@ -3297,6 +3374,94 @@
           "event": "FILE_READY",
           "payload": {
             "name": "justus-boat.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "None of Maya's picked photos can be written, so they are still picked",
+      "end": "pickingPhotos",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_FAILED",
+          "payload": {
+            "message": "no space left"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "One of Maya's picked photos cannot be written, so the rest are shared and the picking is over",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "hytta"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_FAILED",
+          "payload": {
+            "message": "timed out"
           }
         },
         {

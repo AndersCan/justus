@@ -15,6 +15,10 @@ import {
   type SharingNow,
 } from "./share-photos-bar";
 
+/** A page's buttons at the end of its top line. */
+export const ALBUM_TOOLS = "flex shrink-0 items-center gap-1";
+const UNSEEN_TOOLS = "invisible flex shrink-0 items-center gap-1";
+
 type Snapshot = ReturnType<typeof sharePhotosActor.snapshot>;
 
 function stepOf(name: string | undefined): SharingNow["step"] {
@@ -47,8 +51,20 @@ export function tapTile(photo: Photo, options: { open: () => void }): void {
 }
 
 onOutput(sharePhotosActor, (output) => {
-  if (output.type === photosShared.type) sayHowSharingEnded(output.payload as ShareTally);
+  if (output.type !== photosShared.type) return;
+  sayHowSharingEnded(output.payload as ShareTally);
+  // The picks may be back, and a photo deleted while the files were made is not one of them.
+  dropGonePicks();
 });
+
+/** The class of the album's top buttons: unseen while its photos are shared, with their room kept. */
+export function albumToolsClass(folderId: string) {
+  return watch(sharePhotosActor, (snapshot) => {
+    const { step, folderId: shared } = sharingIn(snapshot);
+    const isSharing = step !== "notSharing" && shared === folderId;
+    return isSharing ? UNSEEN_TOOLS : ALBUM_TOOLS;
+  });
+}
 
 interface AlbumOptions {
   folderId: string;
@@ -58,6 +74,18 @@ function isPageOf(page: AppPage | undefined, options: AlbumOptions): boolean {
   return page?.route === "photoAlbum" && page.params.id === options.folderId;
 }
 
+/** A picked photo that is deleted meanwhile is not shared. */
+function dropGonePicks(): void {
+  const sharing = sharingIn(sharePhotosActor.snapshot());
+  if (sharing.step !== "pickingPhotos" || sharing.ids.length === 0) return;
+  // Ids are unique only within an album.
+  const shown = shownPhotos(galleryActor.snapshot().context);
+  const inAlbum = shown.filter((p) => p.folderId === sharing.folderId);
+  const there = new Set(inAlbum.map(({ id }) => id));
+  const gone = sharing.ids.filter((id) => !there.has(id));
+  if (gone.length > 0) sharePhotos.gone(gone);
+}
+
 /** Sharing ends with the album page, where its bar is: no sheet opens later over another page. */
 function watchSharingEnds(): void {
   onPageChange((page) => {
@@ -65,17 +93,6 @@ function watchSharingEnds(): void {
     if (sharing.step === "notSharing" || isPageOf(page, sharing)) return;
     sharePhotos.cancel();
   });
-  // A picked photo that is deleted meanwhile is not shared.
-  galleryActor.on("change", {
-    fn: ({ context }) => {
-      const sharing = sharingIn(sharePhotosActor.snapshot());
-      if (sharing.step !== "pickingPhotos" || sharing.ids.length === 0) return;
-      // Ids are unique only within an album.
-      const inAlbum = shownPhotos(context).filter((p) => p.folderId === sharing.folderId);
-      const there = new Set(inAlbum.map(({ id }) => id));
-      const gone = sharing.ids.filter((id) => !there.has(id));
-      if (gone.length > 0) sharePhotos.gone(gone);
-    },
-  });
+  galleryActor.on("change", { fn: dropGonePicks });
 }
 watchSharingEnds();
