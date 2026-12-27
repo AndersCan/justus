@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { saveReason } from "../add-video/failure-reasons";
 import { highSwitchText, isLargeCopy, videoStateText } from "./video-add-words";
 
 it("names the quality a video starts again in", () => {
@@ -34,6 +35,12 @@ it("tells a person what to do about a file that Justus did not get", () => {
     "Not added. Justus wasn't allowed to open the video. If it isn't downloaded yet, download it first, then pick it again.",
     "Not added. This video is protected against copying, so no phone or computer can add it.",
   ]);
+});
+
+it("says of a store that takes no writes what it says for a photo", () => {
+  const reason = saveReason("justus.photos/store-locked");
+  const row = { state: "notAdded", reason, quality: "default", sizes: undefined } as const;
+  expect(videoStateText(row)).toBe("Close Justus and open it again to add or clear photos.");
 });
 
 it("goes by the copy being made, not by the picked file, to call a video large", () => {

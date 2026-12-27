@@ -1,6 +1,7 @@
 import { CoreError } from "@ekrooh/bare/core";
 import { errCode, errText } from "../p2p-log";
 import { PhotoError } from "../photo-error.ts";
+import { StoreLockedError } from "../ports/drive-store.ts";
 
 /** Why a video was not added. */
 export type VideoRefusalCode =
@@ -15,6 +16,7 @@ export type VideoRefusalCode =
   | "damaged"
   | "duplicate"
   | "no-space"
+  | "store-locked"
   | "album-moved"
   | "cancelled"
   | "failed";
@@ -38,6 +40,7 @@ const WIRE_CODES: Record<VideoRefusalCode, CoreError["code"]> = {
   damaged: PhotoError.VIDEO_DAMAGED,
   duplicate: PhotoError.VIDEO_DUPLICATE,
   "no-space": PhotoError.VIDEO_NO_SPACE,
+  "store-locked": PhotoError.STORE_LOCKED,
   "album-moved": PhotoError.ALBUM_NOT_CHANGED,
   cancelled: PhotoError.REQUEST_CANCELLED,
   failed: PhotoError.VIDEO_FAILED,
@@ -59,6 +62,9 @@ export function refuseThrown(thrown: unknown): VideoRefusal {
   // The database under the drives gives no code, only the system's text.
   if (code === "ENOSPC" || /no space left/i.test(errText(thrown))) {
     return refuse("no-space");
+  }
+  if (thrown instanceof StoreLockedError) {
+    return refuse("store-locked");
   }
   return refuse("failed", { detail: errCode(thrown) });
 }

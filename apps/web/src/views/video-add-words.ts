@@ -34,6 +34,7 @@ const REASONS: Readonly<Record<VideoReason, () => string>> = {
   soundLost: () => copy("video_add.sound_lost"),
   tooBig: () => copy("video_add.too_big", { size: videoSize(VIDEO_LIMITS.bytes) }),
   noSpace: () => copy("video_add.no_space"),
+  needsRestart: () => copy("storage.needs_restart"),
   alreadyThere: () => copy("video_add.already_there"),
   writeFailed: () => copy("video_add.write_failed"),
   interrupted: () => copy("video_add.interrupted"),
