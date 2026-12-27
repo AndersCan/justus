@@ -61,8 +61,13 @@ export interface OpenShownOptions extends WaitOptions {
   openOriginal(): Promise<StreamedMedia>;
 }
 
+/** Why a pass of `keepJpegs` left photos out: the phone is short of space, or `isWanted` said no. */
+export type KeepJpegsStop = "noSpace" | "notWanted";
+
 export interface KeepJpegsOptions extends WaitOptions {
   photos: readonly OriginalRef[];
+  /** The pass ended; without `why` it came to the end of the photos. */
+  onEnd?(why?: KeepJpegsStop): void;
 }
 
 /** Shows originals in a format this phone can draw, and makes JPEGs for phones that cannot. */
@@ -89,10 +94,10 @@ export interface Formats {
   dropDeleted(folderId: string): Promise<void>;
   /** Deletes the JPEGs made for other phones, and those the page shows in albums with Download all off. Returns the bytes freed. */
   emptyCache(): Promise<number>;
-  /** Of the JPEGs made for other phones only. */
+  /** What `emptyCache` frees. */
   cacheBytes(): number;
-  /** Of the JPEGs this phone has as its copy of an album's photos. */
-  bytesForPage(folderId: string): number;
+  /** Of an album's JPEGs that `emptyCache` leaves. */
+  bytesKept(folderId: string): number;
   close(): void;
 }
 
@@ -289,18 +294,20 @@ export function createFormats(port: FormatsPort): Formats {
   }
 
   /** Never rejects. */
-  async function keepPass(pass: KeepJpegsOptions): Promise<void> {
+  async function keepPass(pass: KeepJpegsOptions): Promise<KeepJpegsStop | undefined> {
     for (const photo of pass.photos) {
-      if (isClosed || !pass.isWanted()) return;
       if (await madeFiles.isKept(photo)) continue;
-      if (!port.hasRoom(photo.facts.bytes)) return;
+      if (isClosed || !pass.isWanted()) return "notWanted";
       if (makersOf(photo).length === 0) continue;
+      if (!port.hasRoom(photo.facts.bytes)) return "noSpace";
       const key = photoKeyOf(photo);
       const isWanted = () => pass.isWanted() && !givenUp.has(key);
       await want(photo, { isWanted }).catch((error: unknown) => {
         console.error(`[justus] a JPEG was not fetched ahead: ${errText(error)}`);
       });
+      if (!pass.isWanted()) return "notWanted";
     }
+    return undefined;
   }
 
   /** The entries go as well: the photo is never converted again, so no path gets other bytes. */
@@ -348,7 +355,8 @@ export function createFormats(port: FormatsPort): Formats {
       if (isRunning) return;
       let pass: KeepJpegsOptions | undefined = options;
       while (pass !== undefined) {
-        await keepPass(pass);
+        const why = await keepPass(pass);
+        pass.onEnd?.(why);
         const next = keeping.get(folderId);
         pass = next === pass ? undefined : next;
       }
@@ -366,7 +374,7 @@ export function createFormats(port: FormatsPort): Formats {
       madeFiles.forgetAlbums((folderId) => !port.isSaved(folderId));
       return maker.cacheBytes();
     },
-    bytesForPage: madeFiles.bytesForPage,
+    bytesKept: madeFiles.bytesKept,
     close() {
       isClosed = true;
       for (const key of givenUp.keys()) stopGivingUp(key);

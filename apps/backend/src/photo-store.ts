@@ -1140,6 +1140,8 @@ type FolderRuntime = {
   locked?: boolean;
   /** Why the last pass over an album kept in full ended early. */
   keepAllPaused?: KeepAllPause;
+  /** The same for the JPEGs of originals this phone cannot show. */
+  jpegsPaused?: KeepAllPause;
   /** The folder's share drive (creator drive): holds members.json, removed.json,
    * folder.json + the creator's own photos. */
   folderDrive: Drive;
@@ -5851,6 +5853,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ({ drive, facts }) => drive !== rt.selfDrive && formats.needsJpeg(facts) === true,
       ),
       isWanted: () => whyStopKeeping(rt) === undefined,
+      onEnd(why) {
+        const stopped = why === "notWanted" ? whyStopKeeping(rt) : why;
+        if (stopped === "ended" || rt.jpegsPaused === stopped) return;
+        rt.jpegsPaused = stopped;
+        deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+      },
     });
     return photos;
   }
@@ -6980,7 +6988,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           marks: () => (kind === "originals" ? marksIn(rt) : Promise.resolve(undefined)),
         });
         // Without a mark: a JPEG is not the original.
-        yield { bytesHere: formats.bytesForPage(id) };
+        yield { bytesHere: formats.bytesKept(id) };
       },
     };
   }
@@ -7322,7 +7330,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { keepAll, kind } = rt.record;
     if (kind) summary.kind = kind;
     if (!keepAll) return summary;
-    const paused = rt.keepAllPaused;
+    const paused = rt.keepAllPaused ?? rt.jpegsPaused;
     return { ...summary, keepAll: { ...keepAll, ...(paused ? { paused } : {}) } };
   }
 
@@ -13194,6 +13202,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         else delete target.keepAll;
       }
       rt.keepAllPaused = undefined;
+      rt.jpegsPaused = undefined;
       saveState();
       log("keepAll.set", {
         folder: short(folderId),

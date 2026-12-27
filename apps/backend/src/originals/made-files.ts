@@ -87,10 +87,10 @@ export interface MadeFiles {
   dropDeleted(folderId: string, options: DropDeletedOptions): Promise<void>;
   /** Forgets the files of albums that are no longer on this phone: their drives went with them. */
   forgetAlbums(isGone: (folderId: string) => boolean): void;
-  /** Of the files for other phones only. */
+  /** What `empty` deletes, when nothing was sent lately. */
   bytes(): number;
-  /** Of the files this phone's page shows. */
-  bytesForPage(folderId: string): number;
+  /** Of an album's files that `empty` leaves: with Download all on, those the page shows. */
+  bytesKept(folderId: string): number;
 }
 
 /** One name for an original on this phone, also after a restart. */
@@ -168,13 +168,13 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
     const forOthers = records.filter(({ isForPage }) => !isForPage);
     const oldestFirst = forOthers.toSorted((one, other) => one.usedAt - other.usedAt);
     for (const record of oldestFirst) {
-      if (bytes() <= limitBytes) return;
+      if (sumBytes(records.filter(({ isForPage }) => !isForPage)) <= limitBytes) return;
       if (record !== kept) await dropAll([record]);
     }
   }
 
-  function bytes(): number {
-    return sumBytes(records.filter(({ isForPage }) => !isForPage));
+  function mayEmpty({ isForPage, folderId }: MadeRecord): boolean {
+    return !isForPage || !deps.isDownloadAll(folderId);
   }
 
   async function openRecord(record: MadeRecord): Promise<MadeFile | undefined> {
@@ -232,10 +232,7 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
     },
     empty: () =>
       inTurn(async () => {
-        const chosen = records.filter(
-          ({ isForPage, folderId }) => !isForPage || !deps.isDownloadAll(folderId),
-        );
-        const freed = await dropAll(chosen);
+        const freed = await dropAll(records.filter(mayEmpty));
         save();
         return freed;
       }),
@@ -252,9 +249,9 @@ export function createMadeFiles(deps: MadeFilesDeps): MadeFiles {
       records = kept;
       save();
     },
-    bytes,
-    bytesForPage: (folderId) =>
-      sumBytes(records.filter((record) => record.isForPage && record.folderId === folderId)),
+    bytes: () => sumBytes(records.filter(mayEmpty)),
+    bytesKept: (folderId) =>
+      sumBytes(records.filter((record) => record.folderId === folderId && !mayEmpty(record))),
   };
 }
 

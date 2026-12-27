@@ -44,7 +44,7 @@ export interface FormatMaker {
   makeHere(photo: OriginalRef): Promise<MadeFile | "cannot" | "later">;
   /** `empty` of the converted files. Returns the bytes freed. */
   emptyCache(): Promise<number>;
-  /** Of the files made for other phones only. */
+  /** What `emptyCache` frees. */
   cacheBytes(): number;
 }
 

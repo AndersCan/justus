@@ -35,7 +35,7 @@ large, not every phone can open every format, and there is no server to hold the
    at a time. Only somebody who may add photos converts for others; a Viewer's phone converts only for itself. The JPEG is stored in that
    phone's own drive under `/made`, holds no place or camera data, keeps HDR when the original has it,
    and is checked on both sides. A phone that shows a photo as a JPEG keeps it like any photo, but never
-   counts as having the original. Only JPEGs made for other phones are a cache, of 200 MB at most.
+   counts as having the original. Only JPEGs made for other phones have a limit, 200 MB.
 8. **Coming back after a Remove** (ADR 0006, point 7): when the phone goes on with another drive, it
    copies its photos over first. A photo that is not on the phone is left out and no longer stops the copy.
 

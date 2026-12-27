@@ -81,7 +81,7 @@ export type StorageReport = {
   totalBytes: number;
   /** Free on the whole phone. */
   freeBytes: number;
-  /** Photos converted only for other phones. One this phone shows itself counts under its album. */
+  /** What "Empty" frees. A converted photo it leaves, as Download all is on, counts under its album. */
   cacheBytes: number;
   albums: AlbumStorage[];
   /** Set while photos are being cleared. */

@@ -1,5 +1,6 @@
 /** Real phones: one that cannot show a HEIC photo gets it as a JPEG that another phone makes. */
 import { readFileSync, writeFileSync } from "node:fs";
+import * as nodeFs from "node:fs";
 import { join as joinPath } from "node:path";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { box } from "../../../packages/core/src/photos/inspect/testing-heic.ts";
@@ -267,8 +268,34 @@ it("downloads and keeps more JPEGs with Download all than may be made for other 
   expect(photos.map(({ holders }) => holders?.here)).toEqual([false, false, false, false]);
 
   await ben.peer.store.setKeepAll({ ...change, isOn: false });
-  expect(await emptyCache(ben)).toBe(4 * HEIC_AS_JPEG.length);
+  const [, off] = await ben.peer.store.storage();
+  expect(off?.cacheBytes).toBe(4 * HEIC_AS_JPEG.length);
+  expect(off?.albums[0]?.bytes).toBe((album?.bytes ?? 0) - 4 * HEIC_AS_JPEG.length);
+  expect(await emptyCache(ben)).toBe(off?.cacheBytes);
 }, 90_000);
+
+it("pauses Download all of JPEGs while the phone is short of space", async () => {
+  const disk = { free: 1e12 };
+  const fs = { ...nodeFs, statfsSync: () => ({ bavail: disk.free, bsize: 1 }) };
+  const { ada, join } = await newAlbum(converterTo(HEIC_AS_JPEG), {
+    fs: fs as unknown as AlbumOptions["fs"],
+  });
+  const ben = await join("Ben");
+  await addTo(ada, { name: NAME, bytes: HEIC_PHOTO });
+  disk.free = 1_000;
+  await ben.peer.store.setNetwork({ mobileData: false });
+  await ben.peer.store.setKeepAll({ folderId: ben.folderId, isOn: true, mobileData: false });
+  async function listAndSeePause() {
+    await ben.peer.store.list({ all: true });
+    const { folders } = await ben.peer.store.folders();
+    return folders[0]?.keepAll?.paused;
+  }
+  await eventually(listAndSeePause, (paused) => paused === "noSpace", "the pause");
+  expect((await filesOf(ben, { owner: ada, folder: "/made" })).here).toEqual([]);
+  disk.free = 1e12;
+  await eventually(listAndSeePause, (paused) => paused === undefined, "the pause gone");
+  expect((await filesOf(ben, { owner: ada, folder: "/made" })).here).toHaveLength(1);
+}, 60_000);
 
 it.each([
   ["a HEIC without HDR", "plain.heic", PLAIN_HEIC],

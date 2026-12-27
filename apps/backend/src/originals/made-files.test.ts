@@ -53,23 +53,26 @@ beforeEach(async () => {
 });
 
 describe("the files this phone's page shows", () => {
-  it("are kept over any limit, and count apart from those for other phones", async () => {
+  it("are kept over any limit, and count apart when Empty leaves them", async () => {
     const ids = ["beach", "cake", "dog", "egg"];
     for (const id of ids) await keep(id, { megabytes: 90, isForPage: true });
     await keep("fish", { megabytes: 90 });
     expect(await madeHere()).toHaveLength(5);
-    expect([cache.bytesForPage("summer"), cache.bytes()]).toEqual([360 * MB, 90 * MB]);
+    expect([cache.bytesKept("summer"), cache.bytes()]).toEqual([0, 450 * MB]);
+    files.isDownloadAll = true;
+    expect([cache.bytesKept("summer"), cache.bytes()]).toEqual([360 * MB, 90 * MB]);
   });
 
   it("include one that was made for another phone first, also after a restart", async () => {
+    files.isDownloadAll = true;
     const beach = await keep("beach", {});
     await cache.find(beach, { isOwn: true });
-    expect([await cache.isKept(beach), cache.bytesForPage("summer")]).toEqual([false, 0]);
+    expect([await cache.isKept(beach), cache.bytesKept("summer")]).toEqual([false, 0]);
     await cache.find(beach);
     cache = openCache();
-    expect([await cache.isKept(beach), cache.bytesForPage("summer")]).toEqual([true, MB]);
+    expect([await cache.isKept(beach), cache.bytesKept("summer")]).toEqual([true, MB]);
     await keep("beach", { n: 2 });
-    expect(cache.bytesForPage("summer")).toBe(MB);
+    expect(cache.bytesKept("summer")).toBe(MB);
   });
 
   it.each([
