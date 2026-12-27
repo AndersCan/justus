@@ -324,7 +324,7 @@ export function onlyOnPhone(photos: readonly Photo[], key: string): Photo[] {
   });
 }
 
-/** The album photos someone else added that `key`'s phone has in full (others or quiet), as their phone last said: this phone's and other members'. A preview is not counted: it does not stay on a removed phone. Unknown while any photo's list is unknown, or `key` has not said for one. */
+/** The album photos someone else added that `key`'s phone has in full (others or quiet), as their phone last said: this phone's and other members'. An original they added themselves counts too, for they can have cleared it. A preview is not counted: it does not stay on a removed phone. Unknown while any photo's list is unknown, or `key` has not said for one. */
 export type MemberKeeps = { kind: "unknown" } | { kind: "known"; photos: readonly Photo[] };
 
 export function memberKeeps(photos: readonly Photo[], key: string): MemberKeeps {
@@ -333,7 +333,7 @@ export function memberKeeps(photos: readonly Photo[], key: string): MemberKeeps 
   for (const p of photos) {
     const h = p.holders;
     if (h?.kind !== "inAlbum") return { kind: "unknown" };
-    if (p.member?.key === key) continue;
+    if (p.member?.key === key && p.original === undefined) continue;
     const has = (ms: readonly PhotoMember[]) => ms.some((m) => m.key === key);
     if (has(h.others) || has(h.quiet)) {
       kept.push(p);

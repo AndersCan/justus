@@ -2819,6 +2819,58 @@ describe("the Remove sheet", () => {
     );
   });
 
+  describe("in an Originals album", () => {
+    const original = { v: 1, format: "heic", bytes: 5, hdr: "no" };
+    const originalOf = (by: string, h: Partial<PhotoHolders>) =>
+      ({ ...photo(by === "k0", by, holders(h)), original }) as unknown as Photo;
+
+    test("a photo Ben cleared off his phone is not one he keeps, and is told as gone for everyone", () => {
+      const photos = [originalOf("k1", { others: [hm("k2")], waiting: [hm("k1")] })];
+      expect(removeDetail({ person: ben, photos, people })).toBe(
+        lines(
+          "Ben's phone keeps no photos or videos from this album.",
+          "The 1 photo Ben added leaves this album on your phone now.",
+          "Cy's phone deletes it now.",
+          "1 photo Ben added isn't on Ben's phone, and is gone for everyone after this.",
+        ),
+      );
+    });
+
+    test("a photo of Ben's that is still on his phone is one he keeps", () => {
+      const photos = [originalOf("k1", { others: [hm("k1"), hm("k2")] })];
+      expect(removeDetail({ person: ben, photos, people })).toBe(
+        lines(
+          "Ben's phone keeps the 1 photo it already has.",
+          "The 1 photo Ben added leaves this album on your phone now.",
+          "Cy's phone deletes it now.",
+        ),
+      );
+    });
+
+    test("nothing is said to be gone while Ben's phone has not said what it has", () => {
+      const photos = [originalOf("k1", { unsure: [hm("k1")] })];
+      expect(removeDetail({ person: ben, photos, people })).toBe(
+        lines(
+          "Ben's phone keeps what it already has.",
+          "The 1 photo Ben added leaves this album on your phone now.",
+        ),
+      );
+    });
+
+    test("the last copy on Ben's phone is told, also while the list is read again", () => {
+      const lastKnown = [
+        originalOf("k0", { here: false, others: [hm("k1")], previews: [hm("k2")] }),
+      ];
+      expect(removeDetail({ person: ben, photos: undefined, lastKnown, people })).toBe(
+        lines(
+          "Ben's phone keeps what it already has.",
+          "What Ben added leaves this album on your phone now.",
+          "1 photo is only on Ben's phone, and no one else can get it after this.",
+        ),
+      );
+    });
+  });
+
   test("a name with a line break never adds a line", () => {
     const messy = [
       { key: "k0", name: "Ada", you: true, connected: true },

@@ -32,7 +32,7 @@ import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
-import { leaverHolders, memberKeeps, onlyOnPhone } from "../utils/holders";
+import { leaverHolders, memberKeeps } from "../utils/holders";
 import { countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
 import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../utils/time";
@@ -41,6 +41,7 @@ import { roleLabel } from "./album-rows";
 import { backToAlbum } from "./back-links";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
+import { addedLeavesLine, lastKnownPhotos, lostOriginalsLines, oneLine } from "./lost-originals";
 import { adminName, copyText, inviteSection } from "./invite";
 import { albumNotice } from "./notices";
 import { peoplePageButton } from "./people-page-button";
@@ -180,11 +181,6 @@ onOutput(requestsActor, (e) => {
   if (!a.approve) toast(declinedToast(a.requesterName));
 });
 
-/** A name from another phone on one line: whitespace collapsed so it cannot add a line to a sheet. */
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
-
 interface DropLineOptions {
   /** The phones drop the photos the next time they connect, not now. */
   later: boolean;
@@ -210,17 +206,20 @@ interface RemoveDetailOptions {
   person: Pick<Person, "key" | "name">;
   /** This album's photos on this phone; undefined while the photo list is not loaded. */
   photos: readonly Photo[] | undefined;
+  /** What was last read of them, also while the list is read again. */
+  lastKnown?: readonly Photo[];
   people: readonly Pick<Person, "key" | "name" | "you" | "connected">[];
 }
 
-/** What the Remove sheet says, one line per phone group joined by \n: what the person's phone keeps, whether the photos they added leave this phone, and which other phones drop them now or the next time they connect. */
+/** What the Remove sheet says, one line per phone group joined by \n: what the person's phone keeps, whether the photos they added leave this phone, which other phones drop them now or the next time they connect, and which originals nobody can get after it. */
 export function removeDetail(options: RemoveDetailOptions): string {
-  const { person, photos, people } = options;
+  const { person, photos, people, lastKnown = photos ?? [] } = options;
   // A name comes from another phone: collapse whitespace so it cannot add a line.
   const name = oneLine(person.name);
   const own = photos?.filter((p) => p.member?.key === person.key) ?? [];
   const keeps = photos === undefined ? undefined : memberKeeps(photos, person.key);
-  const kept = keeps?.kind === "known" ? [...keeps.photos, ...own] : undefined;
+  const ownCopies = own.filter(({ original }) => original === undefined);
+  const kept = keeps?.kind === "known" ? [...keeps.photos, ...ownCopies] : undefined;
   const line1 =
     kept === undefined
       ? copy("album.remove_phone_keeps_unknown", { name })
@@ -230,13 +229,7 @@ export function removeDetail(options: RemoveDetailOptions): string {
   const line2 =
     photos === undefined
       ? copy("album.remove_added_leave_now_unknown", { name })
-      : own.length === 0
-        ? ""
-        : copy("album.remove_added_leave_now", {
-            count: itemsText(countItems(own)),
-            name,
-            a: own.length,
-          });
+      : addedLeavesLine(photos, person);
   const holders = leaverHolders(own);
   const named =
     holders.kind !== "known"
@@ -250,12 +243,7 @@ export function removeDetail(options: RemoveDetailOptions): string {
   const lines = [line1];
   if (line2 !== "") lines.push(line2);
   if (line3 !== "") lines.push(line3);
-  const only = onlyOnPhone(photos ?? [], person.key);
-  if (only.length > 0) {
-    const count = itemsText(countItems(only));
-    lines.push(copy("originals.remove_last_copies", { count, name, n: only.length }));
-  }
-  return lines.join("\n");
+  return [...lines, ...lostOriginalsLines(lastKnown, person)].join("\n");
 }
 
 /** The words under an Admin's name: who left and handed the album on when it was handed on, else the plain role. */
@@ -403,7 +391,12 @@ function memberActions(page: PeopleVm, person: Member) {
     const inAlbum = settled ? photosInScope(photos, { kind: "album", id: folderId }) : undefined;
     const ok = await confirmAction({
       title: copy("album.remove", { name }),
-      detail: removeDetail({ person, photos: inAlbum, people: page.people }),
+      detail: removeDetail({
+        person,
+        photos: inAlbum,
+        lastKnown: lastKnownPhotos(folderId),
+        people: page.people,
+      }),
       confirmLabel: copy("album.remove_2"),
       tone: "danger",
     });

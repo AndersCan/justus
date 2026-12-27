@@ -6719,6 +6719,13 @@
     "who": "People leaving an Originals album",
     "screen": ""
   },
+  "originals.remove_gone_with_adder": {
+    "text": "{count} {name} added {n?isn't:aren't} on {name}'s phone, and {n?is:are} gone for everyone after this.",
+    "status": "draft",
+    "where": "Album › People › Remove dialog, the same from Reports and Settings › Friends",
+    "who": "The Admin of an Originals album, when the person cleared originals they added",
+    "screen": ""
+  },
   "originals.remove_last_copies": {
     "text": "{count} {n?is:are} only on {name}'s phone, and no one else can get {n?it:them} after this.",
     "status": "draft",
