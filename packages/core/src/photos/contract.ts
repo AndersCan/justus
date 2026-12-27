@@ -30,7 +30,8 @@ import type {
   OriginalState,
   StorageReport,
 } from "./originals";
-import { type OriginalFacts, parseOriginalFacts } from "./inspect-photo";
+import type { OriginalFacts } from "./original-facts";
+import { parseOriginalFacts } from "./parse-original-facts";
 import { type VideoRecord, parseVideoRecord } from "../video/video-record";
 
 export interface Schema<T> {

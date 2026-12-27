@@ -1,5 +1,5 @@
 import type { VideoRecord } from "../video/video-record";
-import type { OriginalFacts } from "./inspect-photo";
+import type { OriginalFacts } from "./original-facts";
 import type { AlbumKind, HolderMark, OriginalChange, OriginalState } from "./originals";
 
 export type Role = "creator" | "member" | "reader";

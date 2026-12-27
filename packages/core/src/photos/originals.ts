@@ -1,4 +1,4 @@
-import type { OriginalFacts } from "./inspect-photo";
+import type { OriginalFacts } from "./original-facts";
 import type { Photo } from "./types";
 
 /**
