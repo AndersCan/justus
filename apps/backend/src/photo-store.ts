@@ -1143,6 +1143,8 @@ const FOLLOW_WAIT_MS = 5_000;
 const LISTS_AGAIN_MS = 5_000;
 /** How long until an album kept in full tries the files whose bytes stopped coming. */
 const KEEP_AGAIN_MS = 60_000;
+/** How long until a computer with no page open looks again whether its full disk has room for an album kept in full. */
+const FULL_DISK_AGAIN_MS = 10 * 60_000;
 /** How often a copy to another album gives way to photos and people let in, before it keeps its turn. Two: a photo, and one thing after it. Each time throws away what was written, up to a whole video on the phone's flash; a row of photos waits once for the copy whatever the number is. */
 const MAX_TIMES_GIVEN_WAY = 2;
 /** How long one join of a moved album may keep a newer one waiting. */
@@ -5696,7 +5698,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       })
     : undefined;
 
-  /** The album may have photos to fetch now. */
+  /** The album may have photos to fetch now. A start needs no call: nothing can be fetched before somebody's phone is learned. */
   function keepSoon(rt: FolderRuntime) {
     if (rt.record.keepAll) listAgain?.soon(rt.record.id);
   }
@@ -5749,7 +5751,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         rt.keepAllPaused = stopped;
         deps.onChanged({ cause: "enroll", folderId: id });
       }
-      if (stopped === undefined && gaveUp > 0) keepAgainLater(rt);
+      if (stopped === undefined && gaveUp > 0) keepAgainLater(rt, KEEP_AGAIN_MS);
+      // Elsewhere the next look is when a page lists the album.
+      if (stopped === "noSpace" && listAgain) keepAgainLater(rt, FULL_DISK_AGAIN_MS);
     }
     const waiting = keepsWaiting.get(id);
     keepsWaiting.delete(id);
@@ -5757,18 +5761,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Nothing else starts a pass while the phones stay connected and no photo changes. */
-  const keepTimers = new Set<string>();
-  function keepAgainLater(rt: FolderRuntime) {
+  const keepTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; at: number }>();
+  function keepAgainLater(rt: FolderRuntime, waitMs: number) {
     const id = rt.record.id;
-    if (closed || keepTimers.has(id)) return;
-    keepTimers.add(id);
+    const at = Date.now() + waitMs;
+    const pending = keepTimers.get(id);
+    if (closed || (pending && pending.at <= at)) return;
+    if (pending) {
+      clearTimeout(pending.timer);
+      retryTimers.delete(pending.timer);
+    }
     const timer = setTimeout(() => {
       retryTimers.delete(timer);
       keepTimers.delete(id);
       if (whyStopKeeping(rt) === "ended") return;
       deps.onChanged({ cause: "holders", folderId: id });
       keepSoon(rt);
-    }, KEEP_AGAIN_MS);
+    }, waitMs);
+    keepTimers.set(id, { timer, at });
     retryTimers.add(timer);
   }
 
@@ -7220,7 +7230,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       check.retryOwed();
       // An album that was left or archived is not on the screen: its next listing looks again.
       if (runtimes.get(id) !== rt || !shownFolders().some((f) => f.id === id)) return;
-      void listPhotosIn(rt).catch((e) => {
+      // With no page open the "deleted" push would reach nobody. An open page lists the album on every change itself.
+      void listPhotosIn(rt, { isForScreen: !deps.isUnmetered }).catch((e) => {
         log("error", { where: "retryHeldCheck", err: errText(e) });
         retryHeldCheck(rt, check);
       });
@@ -8141,7 +8152,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // The first member refresh may wait on list bytes no phone online has; start-up goes on and the refresh finishes when they arrive (a drive change refreshes again).
       await withTimeout(refreshMembersFor(rt), 10_000);
       watchDrive(fd, record.id, fd.key, isCreator ? "enroll" : "add");
-      keepSoon(rt);
       if (!isCreator) void resumeReturn(rt).catch(answerErr("return"));
       // It may have arrived since the look above, before anything watched the drive.
       void checkDeleteNote(rt, 2_000).catch((e) =>
