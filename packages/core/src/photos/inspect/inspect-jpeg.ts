@@ -2,7 +2,8 @@ import type { HdrLayer } from "../original-facts";
 import { readU16, readU32 } from "../../video/mp4/byte-fields";
 import type { HeaderReader, OffsetOptions } from "./header-reader";
 import { type JpegPicture, readJpegPicture } from "./jpeg-picture";
-import { hasPictureAt } from "./jpeg-segments";
+import { findGainMaps } from "./gain-map-list";
+import { findPictureEnd, hasPictureAt } from "./jpeg-segments";
 import { latinText } from "./latin-text";
 import type { PhotoHeader } from "./photo-header";
 import { readTiffList, readTiffU32 } from "./tiff-entries";
@@ -53,8 +54,10 @@ export async function inspectJpeg(reader: HeaderReader): Promise<PhotoHeader | u
 export async function readJpegFile(reader: HeaderReader): Promise<JpegFile | undefined> {
   const main = await readJpegPicture(reader, { offset: 0 });
   if (main === undefined) return undefined;
-  const listed = await readPictureList(reader, main);
-  const offsets = new Set([...listed.offsets, ...gainMapOffsets(main.xmp, { size: reader.size })]);
+  // It could give every tag a value that is not in the text. No camera or editor writes one.
+  if (main.xmp.replaceAll("\0", "").includes("<!DOCTYPE")) return reader.fail("broken");
+  const listed = await readPictureLists(reader, main);
+  const offsets = new Set([...listed.offsets, ...(await gainMapOffsets(reader, main))]);
   if (offsets.size > MAX_INNER_PICTURES) return reader.fail("header-too-large");
   const inner: JpegPicture[] = [];
   for (const offset of offsets) {
@@ -85,42 +88,35 @@ interface PictureList {
   end: number;
 }
 
-/** The Multi-Picture Format list: offsets count from the start of its TIFF block. */
-async function readPictureList(reader: HeaderReader, main: JpegPicture): Promise<PictureList> {
+/** The Multi-Picture Format lists: offsets count from the start of their TIFF block. */
+async function readPictureLists(reader: HeaderReader, main: JpegPicture): Promise<PictureList> {
   const list: PictureList = { offsets: [], end: 0 };
-  const span = main.pictureList;
-  if (span === undefined) return list;
-  const tiff = await reader.read(span.start, span.end - span.start);
-  const tags = readTiffList(tiff, { offset: readTiffU32(tiff, 4) });
-  const table = tags?.entries.find((entry) => entry.tag === PICTURE_LIST_TAG);
-  if (table === undefined) return list;
-  const tableEnd = Math.min(table.value + table.count, tiff.length);
-  for (let at = table.value; at + PICTURE_ENTRY_BYTES <= tableEnd; at += PICTURE_ENTRY_BYTES) {
-    const bytes = readTiffU32(tiff, at + 4);
-    const offset = readTiffU32(tiff, at + 8);
-    const start = offset === 0 ? 0 : span.start + offset;
-    if (start > 0) list.offsets.push(start);
-    list.end = Math.max(list.end, start + bytes);
+  for (const span of main.pictureLists) {
+    const tiff = await reader.read(span.start, span.end - span.start);
+    const tags = readTiffList(tiff, { offset: readTiffU32(tiff, 4) });
+    const table = tags?.entries.find((entry) => entry.tag === PICTURE_LIST_TAG);
+    if (table === undefined) continue;
+    const tableEnd = Math.min(table.value + table.count, tiff.length);
+    for (let at = table.value; at + PICTURE_ENTRY_BYTES <= tableEnd; at += PICTURE_ENTRY_BYTES) {
+      const bytes = readTiffU32(tiff, at + 4);
+      const offset = readTiffU32(tiff, at + 8);
+      const start = offset === 0 ? 0 : span.start + offset;
+      if (start > 0) list.offsets.push(start);
+      list.end = Math.max(list.end, start + bytes);
+    }
   }
   return list;
 }
 
-interface GainMapOffsetsOptions {
-  size: number;
-}
-
-/** Google's list in XMP gives lengths only: the parts sit at the end of the file, in list order. */
-function gainMapOffsets(xmp: string, options: GainMapOffsetsOptions): number[] {
-  const parts = xmp.match(/<[\w.-]+:Item\s[^<>]*>/g) ?? [];
-  const offsets: number[] = [];
-  let end = options.size;
-  for (const part of parts.toReversed()) {
-    const length = Number(/:Length\s*=\s*["'](\d{1,10})["']/.exec(part)?.[1] ?? 0);
-    end -= length;
-    const isGainMap = /:Semantic\s*=\s*["']GainMap["']/.test(part);
-    if (isGainMap && end > 0) offsets.push(end);
-  }
-  return offsets;
+/** Of Google's list in XMP. Only for a photo that has one, the main picture is read through to where it ends. */
+async function gainMapOffsets(reader: HeaderReader, main: JpegPicture): Promise<number[]> {
+  const places = findGainMaps(main.xmp);
+  if (places.length === 0) return [];
+  const mainEnd = await findPictureEnd(reader, { offset: main.scanData });
+  if (mainEnd === undefined) return [];
+  return places.flatMap(({ afterMain, beforeEnd }) =>
+    [mainEnd + afterMain, reader.size - beforeEnd].filter((offset) => offset > 0),
+  );
 }
 
 async function hasFilmAt(reader: HeaderReader, options: OffsetOptions): Promise<boolean> {

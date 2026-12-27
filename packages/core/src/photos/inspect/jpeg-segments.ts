@@ -10,6 +10,8 @@ export interface JpegSegment {
 
 export const MARKER = {
   prefix: 0xff,
+  /** For arithmetic coding, but decoders skip it anywhere, and read on right behind it. */
+  temporary: 0x01,
   startOfPicture: 0xd8,
   endOfPicture: 0xd9,
   startOfScan: 0xda,
@@ -72,6 +74,22 @@ export async function findScanEnd(
   return undefined;
 }
 
+/** Where a picture ends, from the data of one of its scans on. undefined once the reader failed. */
+export async function findPictureEnd(
+  reader: HeaderReader,
+  options: OffsetOptions,
+): Promise<number | undefined> {
+  const budget = "scans";
+  let cursor = await findScanEnd(reader, { offset: options.offset, budget });
+  while (cursor !== undefined) {
+    const segment = await nextSegment(reader, { offset: cursor });
+    if (segment === undefined || segment.marker === MARKER.endOfPicture) return segment?.end;
+    const isScan = segment.marker === MARKER.startOfScan;
+    cursor = isScan ? await findScanEnd(reader, { offset: segment.end, budget }) : segment.end;
+  }
+  return undefined;
+}
+
 function findMarker(chunk: Uint8Array): number | undefined {
   let at = chunk.indexOf(MARKER.prefix);
   while (at !== -1 && at + 1 < chunk.length) {
@@ -86,7 +104,7 @@ function findMarker(chunk: Uint8Array): number | undefined {
 /** A marker with nothing after it, not even a length. */
 function isBare(marker: number): boolean {
   const isEdge = marker === MARKER.startOfPicture || marker === MARKER.endOfPicture;
-  return isEdge || isRestart(marker);
+  return isEdge || marker === MARKER.temporary || isRestart(marker);
 }
 
 function isRestart(marker: number): boolean {

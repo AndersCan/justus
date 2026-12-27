@@ -40,6 +40,11 @@ export function ispe(size: Size): Uint8Array {
   return fullBox("ispe", u32(size.width, size.height));
 }
 
+/** Shows a part of this size from the middle. */
+export function clap(size: Size): Uint8Array {
+  return box("clap", u32(size.width, 1, size.height, 1, 0, 1, 0, 1));
+}
+
 export function auxC(purpose: string): Uint8Array {
   return fullBox("auxC", ascii(`${purpose}\0`));
 }

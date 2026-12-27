@@ -5,6 +5,7 @@ import {
   ascii,
   countedFile,
   GOOGLE_XMP,
+  hiddenBehindBareMarker,
   ISO_NUMBERS,
   ISO_VERSION,
   joined,
@@ -76,6 +77,10 @@ function longProgressive(options: LongProgressiveOptions) {
   return { size, read, usage: () => ({ largestRead, mostAtOnce, bytesRead }) };
 }
 
+function googleList(items: string): string {
+  return `<rdf:Seq xmlns:Item="http://ns.google.com/photos/1.0/container/item/">${items}</rdf:Seq>`;
+}
+
 describe("inspectPhoto: JPEG", () => {
   it("reads the size of a plain photo", async () => {
     const file = jpeg(PHOTO);
@@ -102,7 +107,9 @@ describe("inspectPhoto: JPEG", () => {
   it("finds a layer that only Google's list names", async () => {
     const layer = jpeg({ ...LAYER, extra: [GOOGLE_XMP] });
     const length = `Item:Length="${String(layer.length)}"`;
-    const list = `<Container:Item Item:Semantic="Primary"/><Container:Item Item:Semantic="GainMap" ${length}/>`;
+    const list = googleList(
+      `<C:Item Item:Semantic="Primary"/><C:Item Item:Semantic="GainMap" ${length}/>`,
+    );
     const file = joined(jpeg({ ...PHOTO, extra: [xmp(list)] }), layer);
     const expected = accepted(file, {
       format: "jpeg",
@@ -111,6 +118,48 @@ describe("inspectPhoto: JPEG", () => {
       hdrLayers: ["google"],
     });
     expect(await inspect(file)).toEqual(expected);
+  });
+
+  const huge = jpeg({ width: 2000, height: 2000, extra: [GOOGLE_XMP] });
+  const hugeBytes = String(huge.length);
+
+  function listedAs(gainMap: string): Uint8Array {
+    const list = googleList(`<C:Item Item:Semantic="Primary"/>${gainMap}`);
+    return joined(jpeg({ ...PHOTO, extra: [xmp(list)] }), huge);
+  }
+
+  function inAttributes(semantic: string): string {
+    return `<C:Item Item:Semantic="${semantic}" Item:Length="${hugeBytes}"/>`;
+  }
+
+  function inElements(semantic: string): string {
+    return `<C:Item><Item:Semantic>${semantic}</Item:Semantic><Item:Length>${hugeBytes}</Item:Length></C:Item>`;
+  }
+
+  const small = jpeg(LAYER);
+  const decoy = joined(small, new Uint8Array(huge.length - small.length));
+  const junkList = segment(0xe2, ascii("MPF\0junk"));
+  it.each([
+    ["listed in elements", listedAs(inElements("GainMap"))],
+    ["listed with a character code", listedAs(inAttributes("Gain&#77;ap"))],
+    ["listed with a comment in the name", listedAs(inElements("Gain<!-- -->Map"))],
+    ["with a byte behind it", joined(listedAs(inAttributes("GainMap")), u8(0))],
+    ["with a small one where it should end", joined(listedAs(inAttributes("GainMap")), decoy)],
+    ["in a second picture list", jpegWithInner({ ...PHOTO, extra: [junkList], inner: [huge] })],
+  ])("refuses a layer larger than the photo %s", async (_name, file) => {
+    expect(await inspect(file)).toEqual({ ok: false, why: "inner-too-large" });
+  });
+
+  it("reads the size a decoder draws, not one behind a marker without a length", async () => {
+    const real = jpeg({ width: 320, height: 200 }).slice(2);
+    const file = jpeg({ ...PHOTO, extra: [hiddenBehindBareMarker(real)] });
+    expect(await inspect(file)).toEqual({ ok: false, why: "broken" });
+  });
+
+  it("counts the scans behind a marker without a length", async () => {
+    const real = jpeg({ width: 320, height: 200, progressive: true, scans: 101 }).slice(2, -2);
+    const file = jpeg({ ...PHOTO, extra: [hiddenBehindBareMarker(real)] });
+    expect(await inspect(file)).toEqual({ ok: false, why: "broken" });
   });
 
   it.each([
@@ -271,6 +320,11 @@ describe("inspectPhoto: PNG and WebP", () => {
       "size-mismatch",
     ],
     ["a PNG over 250 megapixels", png({ width: 20_000, height: 20_000 }), "too-many-pixels"],
+    [
+      "a PNG with a layer larger than the photo",
+      png({ ...PHOTO, extra: [pngChunk("gdAT", png({ width: 65, height: 48 }))] }),
+      "inner-too-large",
+    ],
     ["a PNG without a size", png({ width: 0, height: 48 }), "broken"],
   ])("refuses %s", async (_name, file, why) => {
     expect(await inspect(file)).toEqual({ ok: false, why });

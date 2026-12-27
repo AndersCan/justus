@@ -34,6 +34,8 @@ interface Phone {
 
 interface AlbumOptions {
   convert?: (job: ConvertJob, fs: FakeFiles) => ReturnType<HostConvert>;
+  /** Files already on every phone when the app starts. */
+  files?: Record<string, string>;
 }
 
 const NAMES: readonly Name[] = ["ada", "ben", "dan"];
@@ -46,7 +48,7 @@ function convertWell(job: ConvertJob, fs: FakeFiles): ReturnType<HostConvert> {
 
 /** Ada added a photo and Ben has it too. Dan is a Viewer whose phone converts nothing. */
 async function album(options: AlbumOptions = {}) {
-  const { convert = convertWell } = options;
+  const { convert = convertWell, files = {} } = options;
   const clock = VirtualClock();
   const room = { isLeft: true };
   const phones = createPhones();
@@ -83,6 +85,7 @@ async function album(options: AlbumOptions = {}) {
     if (holders.has(name)) await adaDrive.download(added.path, { timeoutMs: 100 });
     const fs = createFakeFiles();
     fs.mkdirSync("/data", { recursive: true });
+    for (const [path, text] of Object.entries(files)) fs.writeFileSync(path, text);
     const jobs: ConvertJob[] = [];
     const states: Phone["states"] = [];
     const summer: FormatAlbum = {
@@ -366,6 +369,13 @@ describe("Download all", () => {
     expect(ends).toEqual(["noSpace", undefined]);
     expect([before, withoutRoom, dan.formats.cacheBytes()]).toEqual([0, 0, CONVERTED.length]);
   });
+});
+
+it("an update forgets which photos the app ended on", async () => {
+  const note = { ends: [["summer/key/beach", 2]] };
+  const file = "/data/convert-crash-0.9.0.json";
+  const { phone } = await album({ files: { [file]: JSON.stringify(note) } });
+  expect(phone("dan").fs.existsSync(file)).toBe(false);
 });
 
 it("Download all gets the JPEG later from a phone that is busy now", async () => {

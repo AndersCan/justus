@@ -17,9 +17,13 @@ export interface JpegPicture {
   xmp: string;
   /** Holds the numbers of an ISO gain map, not only the note that the file has one. */
   hasIsoNumbers: boolean;
-  /** Where its list of the file's other pictures starts and ends. */
-  pictureList?: { start: number; end: number };
+  /** Where its lists of the file's other pictures start and end. A reader takes the first that it can read. */
+  pictureLists: { start: number; end: number }[];
+  /** Where the data of the last scan that was read starts. */
+  scanData: number;
 }
+
+type Notes = Pick<JpegPicture, "xmp" | "hasIsoNumbers" | "pictureLists" | "scanData">;
 
 interface Frame {
   width: number;
@@ -38,10 +42,7 @@ export async function readJpegPicture(
   options: OffsetOptions,
 ): Promise<JpegPicture | undefined> {
   const { offset } = options;
-  const notes: Pick<JpegPicture, "xmp" | "hasIsoNumbers" | "pictureList"> = {
-    xmp: "",
-    hasIsoNumbers: false,
-  };
+  const notes: Notes = { xmp: "", hasIsoNumbers: false, pictureLists: [], scanData: offset };
   let frame: Frame | undefined;
   let scans = 0;
   let segment = await nextSegment(reader, { offset: offset + 2 });
@@ -61,6 +62,7 @@ export async function readJpegPicture(
       if (frame === undefined) return reader.fail("broken");
       scans += 1;
       if (scans > MAX_SCANS) return reader.fail("too-many-scans");
+      notes.scanData = segment.end;
       const inScan = readU8(await reader.read(segment.start, 1), 0);
       const isWhole = !frame.isProgressive && scans === 1 && inScan === frame.components;
       if (isWhole) return toPicture(frame, { offset, notes });
@@ -78,7 +80,7 @@ export async function readJpegPicture(
 
 interface ToPictureOptions {
   offset: number;
-  notes: Pick<JpegPicture, "xmp" | "hasIsoNumbers" | "pictureList">;
+  notes: Notes;
 }
 
 function toPicture(frame: Frame, options: ToPictureOptions): JpegPicture {
@@ -128,7 +130,7 @@ async function readAfter(
 
 interface NoteApp2Options {
   segment: JpegSegment;
-  notes: Pick<JpegPicture, "hasIsoNumbers" | "pictureList">;
+  notes: Notes;
 }
 
 async function noteApp2(reader: HeaderReader, options: NoteApp2Options): Promise<void> {
@@ -136,7 +138,7 @@ async function noteApp2(reader: HeaderReader, options: NoteApp2Options): Promise
   const length = segment.end - segment.start;
   const head = await reader.read(segment.start, Math.min(length, ISO_HDR_START.length));
   if (startsWithText(head, { text: MPF_START })) {
-    notes.pictureList ??= { start: segment.start + MPF_START.length, end: segment.end };
+    notes.pictureLists.push({ start: segment.start + MPF_START.length, end: segment.end });
   }
   if (startsWithText(head, { text: ISO_HDR_START })) {
     notes.hasIsoNumbers ||= length > ISO_HDR_START.length + ISO_VERSION_BYTES;

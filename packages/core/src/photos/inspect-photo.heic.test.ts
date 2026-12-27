@@ -3,6 +3,7 @@ import { type InspectedPhoto, inspectPhoto } from "./inspect-photo";
 import {
   auxC,
   box,
+  clap,
   gridItem,
   heic,
   hvcC,
@@ -107,6 +108,30 @@ describe("inspectPhoto: HEIC", () => {
     const curve = box("colr", ascii("nclx"), u16(9, 18, 9), u8(0));
     const file = heic({ items: [{ ...MAIN, properties: [...MAIN.properties, curve] }] });
     expect(await inspect(file)).toEqual(accepted(file, { hdr: "unknown" }));
+  });
+
+  it("reads the size after the crop, which decoders make", async () => {
+    const shown = { width: 639, height: 479 };
+    const file = heic({ items: [{ ...MAIN, properties: [...MAIN.properties, clap(shown)] }] });
+    expect(await inspect(file)).toEqual(accepted(file, shown));
+  });
+
+  it.each([
+    ["empty", { width: 0, height: 0 }],
+    ["larger than the photo", { width: 641, height: 480 }],
+  ])("goes by the whole photo when its crop is %s, as decoders do", async (_name, crop) => {
+    const file = heic({ items: [{ ...MAIN, properties: [...MAIN.properties, clap(crop)] }] });
+    expect(await inspect(file)).toEqual(accepted(file));
+  });
+
+  it.each([
+    ["text", ascii('vivo{"a":1}vivo')],
+    ["Samsung's list", ascii("\0\0\x30\x0aImage_UTC_DataSEFHk\0\0\0SEFT")],
+    ["0xff", new Uint8Array(64).fill(255)],
+    ["zeros", new Uint8Array(64)],
+  ])("reads a photo with %s after its last box", async (_name, tail) => {
+    const file = heic({ items: [MAIN], after: [tail] });
+    expect(await inspect(file)).toEqual(accepted(file));
   });
 
   it("notices a film", async () => {
