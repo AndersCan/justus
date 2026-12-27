@@ -23,7 +23,10 @@ vi.mock("../machines/flags-machine", () => ({
   flagsSheetOpen: () => hoisted.open,
 }));
 vi.mock("../machines/gallery-machine", () => ({
-  galleryActor: { snapshot: () => undefined },
+  galleryActor: {
+    snapshot: () => ({ context: { photos: [] } }),
+    on: () => () => undefined,
+  },
   galleryViewModel: () => ({ photos: hoisted.photos }),
 }));
 vi.mock("./confirm", () => ({ confirmAction: hoisted.confirm }));
