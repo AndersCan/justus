@@ -6599,5 +6599,33 @@
     "where": "Album › text; Your albums › text; Album › People › text",
     "who": "Admins with a computer that takes requests, after they answered one",
     "screen": ""
+  },
+  "home_computers.title": {
+    "text": "Your computers",
+    "status": "draft",
+    "where": "Settings › row; Settings › Your computers › title",
+    "who": "Everyone",
+    "screen": ""
+  },
+  "home_computers.connected": {
+    "text": "Connected",
+    "status": "draft",
+    "where": "Settings › Your computers › under the row and beside each computer",
+    "who": "Admins with a computer that takes requests",
+    "screen": ""
+  },
+  "home_computers.unreachable": {
+    "text": "Unreachable",
+    "status": "draft",
+    "where": "Settings › Your computers › under the row and beside each computer",
+    "who": "Admins with a computer that takes requests, when this phone cannot reach it",
+    "screen": ""
+  },
+  "home_computers.none": {
+    "text": "No computer yet. In an album, tap People, tap your computer and turn on “This is my computer”.",
+    "status": "draft",
+    "where": "Settings › Your computers › text",
+    "who": "Everyone without a computer that takes requests",
+    "screen": ""
   }
 }

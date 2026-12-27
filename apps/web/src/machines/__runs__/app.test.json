@@ -115,6 +115,16 @@
         },
         {
           "kind": "event",
+          "event": "MEMBERS_CHANGED",
+          "payload": {
+            "someoneNotConnected": false
+          },
+          "actor": {
+            "region": "presenceClock"
+          }
+        },
+        {
+          "kind": "event",
           "event": "requestChanged",
           "payload": {
             "code": "c1",
@@ -216,22 +226,22 @@
         },
         {
           "kind": "event",
-          "event": "UNREACHABLE",
-          "payload": {
-            "name": "Maya"
-          },
-          "actor": {
-            "region": "reach"
-          }
-        },
-        {
-          "kind": "event",
           "event": "MEMBERS_CHANGED",
           "payload": {
             "someoneNotConnected": true
           },
           "actor": {
             "region": "presenceClock"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "UNREACHABLE",
+          "payload": {
+            "name": "Maya"
+          },
+          "actor": {
+            "region": "reach"
           }
         },
         {
@@ -404,6 +414,16 @@
           },
           "actor": {
             "region": "folders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "MEMBERS_CHANGED",
+          "payload": {
+            "someoneNotConnected": true
+          },
+          "actor": {
+            "region": "presenceClock"
           }
         },
         {

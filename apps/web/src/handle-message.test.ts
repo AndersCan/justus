@@ -15,7 +15,7 @@ import { roleToast } from "./views/role-toast";
 import { friendOffer } from "./machines/sharing/friend-offer";
 import { join } from "./machines/sharing/join-request";
 import { gallery } from "./machines/gallery-machine";
-import { folders } from "./machines/folders-machine";
+import { folders, foldersActor } from "./machines/folders-machine";
 import { sync, syncActor } from "./machines/sync-machine";
 import { downloadSpeedActor, shownSpeed } from "./machines/download-speed-machine";
 
@@ -30,6 +30,21 @@ const push = (args: unknown) =>
   }) as unknown as WireMessage;
 
 describe("handleMessage", () => {
+  it.each([
+    { what: "with a home computer", helper: { identity: "c" }, times: 1 },
+    { what: "with none", helper: undefined, times: 0 },
+  ])("a presence push reads the albums again $what: $times", ({ helper, times }) => {
+    const shown = vi
+      .spyOn(foldersActor, "snapshot")
+      .mockReturnValue({ context: { folders: [], archived: [{ id: "f", helper }] } } as never);
+    const read = vi.spyOn(folders, "refresh").mockImplementation(() => {});
+    const status = vi.spyOn(sync, "refresh").mockImplementation(() => {});
+    handleMessage(push({ cause: "presence", folderId: "f" }));
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(times);
+    for (const spy of [shown, read, status]) spy.mockRestore();
+  });
+
   it("passes the Admin's accepted answer to the friend invite and the join request", () => {
     const offer = vi.spyOn(friendOffer, "askAnswered").mockImplementation(() => {});
     const request = vi.spyOn(join, "requestAnswered").mockImplementation(() => {});

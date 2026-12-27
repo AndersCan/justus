@@ -217,6 +217,10 @@ export type AlbumHelper = {
   key?: string;
   /** Its name in this album, when known. */
   name?: string;
+  /** True while this phone can reach it. */
+  connected: boolean;
+  /** Last time this phone could reach it (ms epoch); unset if never. */
+  lastSeenAt?: number;
   /** "ready" once the helper takes requests through the album's invite link as it is now. "waiting" until this phone and the helper have met since the last change. */
   state: "waiting" | "ready";
   /** Each yes or No this phone gave that the helper cannot hand over yet: this phone has to stay on until it is 0. */

@@ -34,6 +34,7 @@ const WORK = "b".repeat(64);
 
 const helping: AlbumHelper = {
   answersOnTheWay: 0,
+  connected: true,
   identity: HOME,
   key: "k1",
   name: "Home",

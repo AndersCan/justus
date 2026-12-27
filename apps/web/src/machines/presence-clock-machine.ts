@@ -1,6 +1,7 @@
 import { Actor, event, state, machine, type Clock } from "@mantaq/core";
-import type { Photo, SyncStatus } from "@justus/core";
+import type { FolderSummary, Photo, SyncStatus } from "@justus/core";
 import { PRESENCE_TICK_MS, type PresenceClock } from "../utils/presence";
+import { foldersActor, type FoldersActor } from "./folders-machine";
 import { galleryActor, type GalleryActor } from "./gallery-machine";
 import { syncActor, type SyncActor } from "./sync-machine";
 
@@ -80,34 +81,54 @@ export const presenceClockActor = presenceClockMachine.create();
 
 export type PresenceClockActor = ReturnType<typeof presenceClockMachine.create>;
 
-/** Feeds the clock whether some friend's phone is not connected: a member of the open album, or someone a listed photo is waiting for.
- * It acts only on a new status or a new photo list, and once on the current ones. */
-export function wirePresenceClock(
-  clock: PresenceClockActor,
-  from: { sync: SyncActor; gallery: GalleryActor },
-): () => void {
+export interface PresenceSources {
+  sync: SyncActor;
+  gallery: GalleryActor;
+  folders: FoldersActor;
+}
+
+/** Feeds the clock whether some friend's phone is not connected: a member of the open album, someone a listed photo is waiting for, or the home computer.
+ * It acts only on a new status, photo list or album list, and once on the current ones. */
+export function wirePresenceClock(clock: PresenceClockActor, from: PresenceSources): () => void {
   let lastStatus: SyncStatus | null | undefined;
   let lastPhotos: Photo[] | undefined;
+  let lastAlbums: FolderSummary[] | undefined;
+  let lastArchived: FolderSummary[] | undefined;
   const act = () => {
     const status = from.sync.snapshot().context.status;
     const photos = from.gallery.snapshot().context.photos;
-    if (status === lastStatus && photos === lastPhotos) return;
+    const { folders: albums, archived } = from.folders.snapshot().context;
+    const isSame =
+      status === lastStatus &&
+      photos === lastPhotos &&
+      albums === lastAlbums &&
+      archived === lastArchived;
+    if (isSame) return;
     lastStatus = status;
     lastPhotos = photos;
+    lastAlbums = albums;
+    lastArchived = archived;
     const someoneAway =
       (status?.members.slice(1).some((m) => !m.connected) ?? false) ||
       photos.some(
         (p) => p.holders?.kind === "inAlbum" && p.holders.waiting.some((m) => !m.connected),
-      );
+      ) ||
+      [...albums, ...archived].some(({ helper }) => helper?.connected === false);
     clock.send(membersChanged.create({ someoneNotConnected: someoneAway }));
   };
   act();
   const stopSync = from.sync.on("change", { fn: act });
   const stopGallery = from.gallery.on("change", { fn: act });
+  const stopFolders = from.folders.on("change", { fn: act });
   return () => {
+    stopFolders();
     stopSync();
     stopGallery();
   };
 }
 
-wirePresenceClock(presenceClockActor, { sync: syncActor, gallery: galleryActor });
+wirePresenceClock(presenceClockActor, {
+  sync: syncActor,
+  gallery: galleryActor,
+  folders: foldersActor,
+});

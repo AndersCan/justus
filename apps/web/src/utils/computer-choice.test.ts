@@ -8,7 +8,10 @@ const WORK = "b".repeat(64);
 function albumWith(helper?: Partial<AlbumHelper>): FolderSummary {
   const album = { id: "f1", name: "Trip", role: "creator" } as FolderSummary;
   if (!helper) return album;
-  return { ...album, helper: { identity: HOME, state: "ready", answersOnTheWay: 0, ...helper } };
+  return {
+    ...album,
+    helper: { identity: HOME, state: "ready", answersOnTheWay: 0, connected: true, ...helper },
+  };
 }
 
 describe("the choice of a computer", () => {

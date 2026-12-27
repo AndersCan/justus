@@ -155,6 +155,8 @@ time-based; the app does not try to detect the network type.
   off, the text under it says who can see the computer's name and internet address. Remove,
   Report and Block come last. While an answer has not reached that computer,
   one line on the album list, the album and its People page says to keep Justus open.
+- **Your computers** in Settings lists the computers picked with that switch, each Connected
+  or Unreachable, by the same 30 second rule as the people of an album.
 - **Invite people** opens one sheet with every link tool. The main button opens the
   phone's share sheet; Copy stays.
 - **Sharing** shows who waits for you, then what you asked to join, then joining
