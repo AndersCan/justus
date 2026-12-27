@@ -6,11 +6,13 @@ import { openVideos } from "./open-video";
 interface Device {
   /** What the device answers when asked whether it can decode the shared format. */
   format: string;
+  isMotionReduced?: boolean;
 }
 
 function viewer(device: Device = { format: "probably" }) {
   return openVideos({
     canPlayType: () => device.format,
+    isMotionReduced: () => device.isMotionReduced ?? false,
     fetchPart: () => Promise.reject(new TypeError("offline")),
   });
 }
@@ -55,6 +57,70 @@ describe("opening a video", () => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("starting by itself", () => {
+  /** Joins a video element and waits until the view would be drawn. */
+  async function joined(facts: VideoFacts, device?: Device) {
+    const video = fakeVideo(document);
+    const open = viewer(device).openVideoFor(videoPhoto(facts));
+    open.joinElement(video.element);
+    await Promise.resolve();
+    return { ...video, open };
+  }
+
+  test("a video on this phone plays at once, without sound", async () => {
+    const { calls, element } = await joined({ here: true });
+    expect({ calls, isMuted: element.muted }).toEqual({
+      calls: ["src http://phone.test/a", "play"],
+      isMuted: true,
+    });
+  });
+
+  test("a video on another phone waits for a press, then plays with sound", async () => {
+    const { calls, element, open } = await joined({ here: false });
+    const before = [...calls];
+    open.play();
+    expect({ before, calls, isMuted: element.muted }).toEqual({
+      before: [],
+      calls: ["src http://phone.test/a", "play"],
+      isMuted: false,
+    });
+  });
+
+  test("nothing starts when the person asked for less motion", async () => {
+    const { calls } = await joined({ here: true }, { format: "probably", isMotionReduced: true });
+    expect(calls).toEqual([]);
+  });
+
+  test("a video this device cannot decode does not start", async () => {
+    const { calls } = await joined({ here: true }, { format: "" });
+    expect(calls).toEqual([]);
+  });
+
+  test("a press on play after its end plays it with sound", async () => {
+    const { element, emit, open } = await joined({ here: true });
+    Object.defineProperty(element, "videoWidth", { value: 720 });
+    emit("playing");
+    emit("ended");
+    const wasMuted = element.muted;
+    const state = open.actor.snapshot().path[0];
+    open.play();
+    expect({ state, wasMuted, isMuted: element.muted }).toEqual({
+      state: "poster",
+      wasMuted: true,
+      isMuted: false,
+    });
+  });
+
+  test("a video closed before it starts does not start", async () => {
+    const videos = viewer();
+    const video = fakeVideo(document);
+    videos.openVideoFor(videoPhoto({ here: true })).joinElement(video.element);
+    videos.closeVideo();
+    await Promise.resolve();
+    expect(video.calls).toEqual(["pause", "load"]);
+  });
 });
 
 describe("an open video", () => {

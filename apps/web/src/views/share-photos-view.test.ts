@@ -181,7 +181,7 @@ describe("the tile on the album page", () => {
   });
 });
 
-describe("the open photo's menu offers Share", () => {
+describe("the open photo shows Share", () => {
   function mountWith(p: Photo) {
     vi.spyOn(galleryActor, "snapshot").mockReturnValue({
       context: { photos: [p], heldRemoves: [] },
@@ -197,12 +197,12 @@ describe("the open photo's menu offers Share", () => {
   test("offers Share for an own photo in a phone app", () => {
     Object.assign(window, { BareShell: true });
     const host = mountWith(own);
-    expect(host.querySelector("wa-dropdown-item[value='share']")).not.toBeNull();
+    expect(host.querySelector("[data-part=info] button[aria-label='Share']")).not.toBeNull();
   });
 
   test("does not offer Share for somebody else's photo", () => {
     Object.assign(window, { BareShell: true });
     const host = mountWith(others);
-    expect(host.querySelector("wa-dropdown-item[value='share']")).toBeNull();
+    expect(host.querySelector("button[aria-label='Share']")).toBeNull();
   });
 });

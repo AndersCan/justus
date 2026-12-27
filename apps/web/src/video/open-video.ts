@@ -24,6 +24,8 @@ export interface OpenVideo {
 /** What the open video needs from the browser. */
 export interface VideoBrowser {
   canPlayType: (format: string) => string;
+  /** Whether the person asked for less motion, so nothing moves before a press. */
+  isMotionReduced: () => boolean;
   fetchPart: FetchPart;
 }
 
@@ -87,6 +89,16 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
     canDecode: browser.canPlayType(SHARED_FORMAT) !== "",
   });
   let joined: JoinedVideo | undefined;
+  let isMutedByStart = false;
+  // A video that is still on its way costs data, so it waits for a press.
+  let canStartItself = isHeld && !browser.isMotionReduced();
+  function startMuted(video: HTMLVideoElement): void {
+    canStartItself = false;
+    isMutedByStart = true;
+    video.muted = true;
+    // The view is still drawing the element, and playing draws the view again.
+    queueMicrotask(() => joined?.attached.play());
+  }
   function letGo(): void {
     joined?.stopFocus();
     joined?.attached.detach();
@@ -102,10 +114,14 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
         video: element,
         stopFocus: keepFocusInViewer({ video: element, actor }),
       };
+      if (canStartItself) startMuted(element);
     }
   }
   function play(): void {
     if (joined !== undefined) {
+      // A press asks for the sound too. Silence the person chose stays.
+      if (isMutedByStart) joined.video.muted = false;
+      isMutedByStart = false;
       joined.attached.play();
       focusAfterPress({ video: joined.video, actor });
     }

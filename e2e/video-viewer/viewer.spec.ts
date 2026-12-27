@@ -1,5 +1,6 @@
 import { expect, type JSHandle, type Locator, type Page, test } from "@playwright/test";
 import { closeFrom } from "../closing-start.ts";
+import type { Photo } from "../../packages/core/src/photos/types.ts";
 import { copyText } from "../copy.ts";
 import { spokenNames, spokenSheet } from "../spoken.ts";
 import { clip, type MediaServer, startMediaServer } from "./media-server.ts";
@@ -14,12 +15,30 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 let media: MediaServer;
 
-test.beforeEach(async ({ page }) => {
-  media = await startMediaServer();
+/** Another phone has the video, and it is connected. */
+const onAnotherPhone: Partial<Photo> = {
+  mine: false,
+  holders: {
+    kind: "inAlbum",
+    here: false,
+    previewHere: true,
+    others: [{ key: "b", name: "Ben", connected: true }],
+    quiet: [],
+    unsure: [],
+    waiting: [],
+    previews: [],
+    former: [],
+    left: [],
+  },
+};
+
+/** Makes the photo in the album a video, and says where it is. */
+async function showClip(page: Page, where: Partial<Photo>): Promise<void> {
   const { durationMs, width, height, bytes } = clip;
   await changePhotoInList(page, {
     name: NAME,
     change: {
+      ...where,
       url: media.url,
       thumbUrl: media.posterUrl,
       size: bytes,
@@ -27,6 +46,11 @@ test.beforeEach(async ({ page }) => {
     },
   });
   await page.goto("/");
+}
+
+test.beforeEach(async ({ page }) => {
+  media = await startMediaServer();
+  await showClip(page, onAnotherPhone);
 });
 
 test.afterEach(async () => {
@@ -39,7 +63,7 @@ function tileOf(page: Page): Locator {
 }
 
 function playButton(page: Page): Locator {
-  const label = copyText("lightbox.play_video", { length: LENGTH, size: SIZE });
+  const label = copyText("lightbox.play_video_data", { length: LENGTH, size: SIZE });
   return page.getByRole("button", { name: label, exact: true });
 }
 
@@ -63,6 +87,12 @@ async function playIt(page: Page): Promise<JSHandle<HTMLVideoElement>> {
 
 function timeOf(video: JSHandle<HTMLVideoElement>): Promise<number> {
   return video.evaluate((element) => element.currentTime);
+}
+
+function startOf(
+  video: JSHandle<HTMLVideoElement>,
+): Promise<{ isPlaying: boolean; muted: boolean }> {
+  return video.evaluate(({ currentTime, muted }) => ({ isPlaying: currentTime > 0.5, muted }));
 }
 
 function isPaused(video: JSHandle<HTMLVideoElement>): Promise<boolean> {
@@ -147,9 +177,10 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   await expect(tileOf(page)).toContainText(LENGTH);
   await tileOf(page).click();
   await expect(playButton(page)).toBeVisible();
-  // This phone has the video, so play names no data use; the details name the size.
+  // Another phone has the video, so play names the data it uses.
   const viewer = page.getByRole("dialog", { name: NAME });
-  await expect(viewer.getByText(LENGTH, { exact: true })).toBeVisible();
+  const uses = copyText("lightbox.video_uses_data", { length: LENGTH, size: SIZE });
+  await expect(viewer.getByText(uses, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
   const details = page.getByRole("dialog", { name: copyText("lightbox.details") });
   await expect(details.getByText(SIZE)).toBeVisible();
@@ -157,6 +188,17 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   await expect(details).toHaveCount(0);
   await page.waitForTimeout(1_000);
   expect(media.starts).toEqual([]);
+});
+
+test("a video on this phone starts by itself without sound, and closing stops it", async ({
+  page,
+}) => {
+  await showClip(page, { mine: true });
+  await tileOf(page).click();
+  const video = await videoOn(page);
+  await expect.poll(() => startOf(video)).toEqual({ isPlaying: true, muted: true });
+  await closeButton(page).click();
+  await expectStopped(video);
 });
 
 test("a press on play plays it with its sound, and it seeks", async ({ page }) => {
@@ -395,7 +437,7 @@ test("a screen reader hears a name for every button and for the video", async ({
   await tileOf(page).click();
   await expect(playButton(page)).toBeVisible();
   const before = await spokenNames(page, "button");
-  expect(before).toContain(copyText("lightbox.play_video", { length: LENGTH, size: SIZE }));
+  expect(before).toContain(copyText("lightbox.play_video_data", { length: LENGTH, size: SIZE }));
   expect(before).not.toContain("");
   expect(await spokenNames(page, "Video")).toEqual([]);
 
@@ -444,8 +486,7 @@ test("Back closes a photo's sheet, then the photo; a photo closed by hand leaves
   const photo = page.locator("[data-photo-tile]").last();
   await photo.click();
   await expect(viewer).toHaveCount(1);
-  await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
-  await page.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
+  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
   await expect(page.getByRole("dialog", { name: /^Delete/ })).toBeVisible();
 
   await page.goBack();
@@ -595,12 +636,14 @@ test("Delete in the viewer stops the video and takes it out of the album", async
   const count = await tiles.count();
   const video = await playIt(page);
 
-  await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
-  await page.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
+  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
   const title = copyText("lightbox.delete", { name: NAME });
   await expect(page.getByRole("dialog", { name: title })).toBeVisible();
   expect((await spokenSheet(page)).name).toBe(title);
-  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await page
+    .getByRole("dialog", { name: title })
+    .getByRole("button", { name: copyText("lightbox.delete_2"), exact: true })
+    .click();
 
   await expect(page.locator("video")).toHaveCount(0);
   await expectStopped(video);

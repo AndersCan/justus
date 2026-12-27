@@ -1,4 +1,4 @@
-import { html, nothing } from "lit-html";
+import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
@@ -349,118 +349,127 @@ interface LightboxBodyOptions {
   now: number;
 }
 
-/** What a person can do with the open photo: its details, and copy, report or delete behind the dots. */
+interface ViewerButton {
+  label: string;
+  icon: TemplateResult<2>;
+  isDisabled?: boolean;
+  onClick: () => void;
+}
+
+function viewerButton(button: ViewerButton): TemplateResult {
+  return html`<button
+    class="ui-icon-btn"
+    aria-label=${button.label}
+    ?disabled=${button.isDisabled ?? false}
+    @click=${button.onClick}
+  >
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      ${button.icon}
+    </svg>
+  </button>`;
+}
+
+const shareIcon = svg`<path d="M12 15V3" /><path d="M8 7l4-4 4 4" />
+  <path d="M7 11H5v10h14V11h-2" />`;
+
+const deleteIcon = svg`<path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M10 11v6" /><path d="M14 11v6" />`;
+
+/** Sends the open photo or video to another app. Only for your own, on a phone. */
+function shareButton(photo: Photo) {
+  const { folderId } = photo;
+  if (!canShareOut(photo) || folderId === undefined) return nothing;
+  return viewerButton({
+    label: copy("share_photos.one_photo"),
+    icon: shareIcon,
+    onClick: () => sharePhotos.now({ folderId, ids: [photo.id] }),
+  });
+}
+
+function deleteButton(photo: Photo) {
+  return watch(galleryActor, (s) => {
+    const isDisabled = galleryViewModel(s, null).state === "removingPhoto";
+    return viewerButton({
+      label: isDisabled ? copy("lightbox.deleting") : copy("lightbox.delete_2"),
+      icon: deleteIcon,
+      isDisabled,
+      onClick: () => void deleteFromLightbox(photo),
+    });
+  });
+}
+
+interface ChosenAction {
+  detail: { item: { value: string } };
+}
+
+/** What is used less: copying your own photo, or reporting someone else's. */
+function moreMenu(photo: Photo) {
+  if (photo.folderId === undefined) return nothing;
+  const from = { folderId: photo.folderId };
+  function chosen(event: ChosenAction): void {
+    const { value } = event.detail.item;
+    if (value === "report") reportPhoto(photo);
+    if (value === "copy") copyPhotos.start(photosToCopy([photo], from));
+  }
+  const lastAction = photo.mine
+    ? html`<wa-dropdown-item value="copy">${copy("copy_photos.one_photo")}</wa-dropdown-item>`
+    : html`<wa-dropdown-item value="report">${copy("lightbox.report")}</wa-dropdown-item>`;
+  return html`<wa-dropdown placement="top-end" @wa-select=${chosen}>
+    <button class="ui-icon-btn" slot="trigger" aria-label=${copy("lightbox.more_options")}>
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="5" r="2" />
+        <circle cx="12" cy="12" r="2" />
+        <circle cx="12" cy="19" r="2" />
+      </svg>
+    </button>
+    ${lastAction}
+  </wa-dropdown>`;
+}
+
+/** What a person can do with the open photo, in the order of the phone's own photo app: share, details, delete. The rest is behind the dots. */
 function viewerActions(photo: Photo) {
+  const remove = watch(foldersActor, (f) =>
+    canRemove(photo, roleFor(photo, f.context.folders)) ? deleteButton(photo) : nothing,
+  );
   return html`<div class="flex shrink-0 items-center gap-1">
-      ${detailsButton()}
-      ${watch(foldersActor, (f) => {
-        const removable = canRemove(photo, roleFor(photo, f.context.folders));
-        const reportable = !photo.mine && photo.folderId !== undefined;
-        const { folderId } = photo;
-        const copyable = photo.mine === true && folderId !== undefined;
-        const shareable = canShareOut(photo) && folderId !== undefined;
-        return removable || reportable || copyable
-          ? watch(galleryActor, (s) => {
-              const removing = galleryViewModel(s, null).state === "removingPhoto";
-              return html`<wa-dropdown
-                placement="top-end"
-                @wa-select=${(e: CustomEvent<{ item: { value: string } }>) => {
-                  if (e.detail.item.value === "delete") void deleteFromLightbox(photo);
-                  if (e.detail.item.value === "report") reportPhoto(photo);
-                  if (e.detail.item.value === "share" && shareable) {
-                    sharePhotos.now({ folderId, ids: [photo.id] });
-                  }
-                  if (e.detail.item.value === "copy" && copyable) {
-                    copyPhotos.start(photosToCopy([photo], { folderId }));
-                  }
-                }}
-              >
-                <button
-                  slot="trigger"
-                  class="ui-icon-btn"
-                  aria-label=${copy("lightbox.more_options")}
-                >
-                  <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="5" r="2" />
-                    <circle cx="12" cy="12" r="2" />
-                    <circle cx="12" cy="19" r="2" />
-                  </svg>
-                </button>
-                ${
-                  shareable
-                    ? html`<wa-dropdown-item value="share">${copy("share_photos.one_photo")}</wa-dropdown-item>`
-                    : nothing
-                }
-                ${
-                  copyable
-                    ? html`<wa-dropdown-item value="copy">${copy("copy_photos.one_photo")}</wa-dropdown-item>`
-                    : nothing
-                }
-                ${
-                  reportable
-                    ? html`<wa-dropdown-item value="report">${copy("lightbox.report")}</wa-dropdown-item>`
-                    : nothing
-                }
-                ${
-                  removable
-                    ? html`<wa-dropdown-item value="delete" variant="danger" ?disabled=${removing}>
-                  <svg
-                    slot="icon"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 6h18" />
-                    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                    <path d="M10 11v6" />
-                    <path d="M14 11v6" />
-                  </svg>
-                  ${removing ? copy("lightbox.deleting") : copy("lightbox.delete_2")}
-                </wa-dropdown-item>`
-                    : nothing
-                }
-              </wa-dropdown>`;
-            })
-          : nothing;
-      })}
-      </div>`;
+    ${shareButton(photo)} ${detailsButton()} ${remove} ${moreMenu(photo)}
+  </div>`;
 }
 
 function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
   const { people, sequence, isHidden, isKidMode, now } = options;
   const actions = isKidMode ? nothing : viewerActions(photo);
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
+  const adderEdge = adderFill === undefined ? "border border-muted bg-surface" : "";
   const info = html`
     <div class="flex items-center justify-between gap-3">
       <div class="min-w-0">
-        <div class="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+        <div class="flex items-center gap-1.5 text-xs text-fg">
           <span
-            class=${
-              adderFill === undefined
-                ? "inline-block h-2.5 w-2.5 rounded-full border border-muted bg-surface"
-                : "inline-block h-2.5 w-2.5 rounded-full"
-            }
+            class="inline-block h-2.5 w-2.5 shrink-0 rounded-full ${adderEdge}"
             style=${adderFill === undefined ? nothing : `background:${adderFill};`}
           ></span>
           <span class="truncate">${photo.member.name}</span>
-          <span>·</span>
-          <span title="${formatFullDate(photo.addedAt)}"
-            >${t("lightbox.added", { when: formatRelative(photo.addedAt) })}</span
-          >
         </div>
+        <p class="mt-0.5 truncate text-xs text-muted" title=${formatFullDate(photo.addedAt)}>
+          ${t("lightbox.added", { when: formatRelative(photo.addedAt) })}
+        </p>
         ${notHereYet(photo, now)}
       </div>
       ${actions}

@@ -19,6 +19,7 @@ function draw(facts: VideoFacts = {}, device: Device = {}) {
   const photo = { ...videoPhoto(facts), thumbUrl: "http://phone.test/poster" };
   const videos = openVideos({
     canPlayType: () => device.format ?? "probably",
+    isMotionReduced: () => true,
     fetchPart: () => Promise.reject(new TypeError("offline")),
   });
   const open = videos.openVideoFor(photo);
