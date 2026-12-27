@@ -1,5 +1,11 @@
-import { describe, expect, test } from "vite-plus/test";
-import { HELP_QA } from "./help";
+// @vitest-environment happy-dom
+import { render } from "lit-html";
+import { describe, expect, test, vi } from "vite-plus/test";
+
+vi.mock("../gateway", () => ({ gateway: {} }));
+
+import { prefs } from "../machines/prefs-machine";
+import { HELP_QA, helpView } from "./help";
 
 const answers = HELP_QA.flatMap((item) => item.a);
 const everything = HELP_QA.flatMap((item) => [item.q, ...item.a]);
@@ -27,4 +33,13 @@ describe("help copy", () => {
       expect(t).not.toMatch(/owner|online/i);
     }
   });
+});
+
+test("Help names Originals albums only to somebody who can meet one", () => {
+  const host = document.createElement("div");
+  render(helpView(), host);
+  expect(host.textContent).not.toContain("made for originals");
+  prefs.switchOriginals(true);
+  expect(host.textContent).toContain("An album made for originals keeps every photo as it is.");
+  prefs.switchOriginals(false);
 });
