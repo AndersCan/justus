@@ -9,6 +9,8 @@ export interface HeicItem {
   type: string;
   /** What the file says its size is. */
   stated?: CodedSize;
+  /** What is left of the picture after its crop. */
+  cropped?: CodedSize;
   /** What the decoder will find. Only for HEVC pictures. */
   coded?: CodedSize;
   /** What an auxiliary picture is for. */
@@ -141,6 +143,11 @@ function applyProperty(item: HeicItem, options: ApplyPropertyOptions): boolean {
       item.coded = coded;
       return true;
     }
+    case "clap": {
+      if (item.cropped !== undefined) return false;
+      item.cropped = readCrop(payload);
+      return true;
+    }
     case "auxC": {
       const text = latinText(payload.subarray(4, 4 + MAX_PURPOSE_BYTES));
       item.purpose = text.split("\0", 1)[0];
@@ -153,6 +160,13 @@ function applyProperty(item: HeicItem, options: ApplyPropertyOptions): boolean {
     default:
       return true;
   }
+}
+
+/** The size in a clean aperture box: two fractions. Where the part is does not matter here. */
+function readCrop(clap: Uint8Array): CodedSize {
+  const width = Math.round(readU32(clap, 0) / readU32(clap, 4));
+  const height = Math.round(readU32(clap, 8) / readU32(clap, 12));
+  return { width, height };
 }
 
 function readReferences(

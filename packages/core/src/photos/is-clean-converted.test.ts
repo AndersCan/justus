@@ -7,6 +7,7 @@ import {
   exif,
   GOOGLE_XMP,
   GPS_EXIF,
+  hiddenBehindBareMarker,
   ISO_NUMBERS,
   ISO_VERSION,
   joined,
@@ -14,6 +15,8 @@ import {
   jpegWithInner,
   png,
   segment,
+  u16,
+  u32,
   u8,
   xmp,
   xmpWith,
@@ -24,6 +27,18 @@ const PHOTO = { width: 64, height: 48 };
 const LAYER = { width: 32, height: 24 };
 const ORIENTATION = exif(0x0112);
 const ICC = segment(0xe2, ascii("ICC_PROFILE\0data"));
+const JFIF = joined(ascii("JFIF\0"), u8(1, 1, 0, 0, 1, 0, 1, 0, 0));
+const LONG_TAG = joined(
+  ascii("MM"),
+  u16(42),
+  u32(8),
+  u16(1),
+  u16(0x9000, 7),
+  u32(20, 26),
+  u32(0),
+  new Uint8Array(20),
+);
+const LEFTOVER_EXIF = joined(u16(ORIENTATION.length + 2), ORIENTATION.slice(4), new Uint8Array(4));
 const HDR_JPEG = jpegWithInner({
   ...PHOTO,
   extra: [ORIENTATION, GOOGLE_XMP, ICC, ISO_VERSION],
@@ -75,11 +90,21 @@ describe("isCleanConverted", () => {
     ["a camera", exif(0x0110)],
     ["a time", exif(0x9003)],
     ["XMP with other words", xmpWith("http://ns.adobe.com/exif/1.0/")],
-    ["XMP with a comment", xmp('<a xmlns:x="adobe:ns:meta/"><!-- 55.3 N --></a>')],
-    ["XMP in a wide encoding", xmp('<a xmlns:x="adobe:ns:meta/">\0</a>')],
+    ["XMP with a comment", xmp('<x:a xmlns:x="adobe:ns:meta/"><!-- 55.3 N --></x:a>')],
+    ["XMP in a wide encoding", xmp('<x:a xmlns:x="adobe:ns:meta/">\0</x:a>')],
     ["a comment", segment(0xfe, ascii("Pixel 9"))],
     ["Photoshop data", segment(0xed, ascii("Photoshop 3.0\0"))],
     ["damaged Exif", segment(0xe1, ascii("Exif\0\0MM"))],
+    ["a place behind a marker without a length", hiddenBehindBareMarker(GPS_EXIF)],
+    ["a marker that drawing does not need", segment(0xdc, ascii("59.9N 10.7E"))],
+    ["text behind the JFIF numbers", segment(0xe0, joined(JFIF, ascii("59.9N 10.7E")))],
+    ["Exif with bytes no tag points at", joined(u8(0xff, 0xe1), LEFTOVER_EXIF)],
+    ["a long text in a drawing tag", segment(0xe1, joined(ascii("Exif\0\0"), LONG_TAG))],
+    [
+      "XMP words nobody declared",
+      xmp('<x:a xmlns:x="adobe:ns:meta/" exif:GPSLatitude="59,54.0N"/>'),
+    ],
+    ["an XML instruction", xmp('<?place 59.9N?><x:a xmlns:x="adobe:ns:meta/"/>')],
   ])("refuses %s in the photo and in its layer", async (_name, extra) => {
     const results = [await check(withInMain(extra)), await check(withInLayer(extra))];
     expect(results).toEqual([false, false]);
@@ -98,6 +123,19 @@ describe("isCleanConverted", () => {
 
   it("refuses a place in a picture that no list names", async () => {
     expect(await check(joined(jpeg(PHOTO), jpeg({ ...LAYER, extra: [GPS_EXIF] })))).toBe(false);
+  });
+
+  it("accepts the JFIF numbers, resolution and packet marks that encoders write", async () => {
+    const entry = joined(u16(0x011a, 5), u32(1, 26));
+    const tiff = joined(ascii("MM"), u16(42), u32(8), u16(1), entry, u32(0), u32(72, 1));
+    const resolution = segment(0xe1, joined(ascii("Exif\0\0"), tiff));
+    const packet = xmp('<?xpacket begin=""?><x:a xmlns:x="adobe:ns:meta/" x:xmptk="XMP 5.1"/>');
+    const extra = [segment(0xe0, JFIF), resolution, packet];
+    expect(await check(jpeg({ ...PHOTO, extra }))).toBe(true);
+  });
+
+  it("refuses a clean picture that no list names: a decoder may know a list this does not", async () => {
+    expect(await check(joined(jpeg(PHOTO), jpeg(LAYER)))).toBe(false);
   });
 
   it("refuses a listed picture hidden inside another segment", async () => {

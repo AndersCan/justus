@@ -24,7 +24,7 @@ export interface AskForFormatPort {
 export interface AskForFormatContext {
   /** Phones still to ask, next one first. */
   waiting: readonly string[];
-  /** Phones that said they cannot, or sent a bad file: never asked for this photo again. */
+  /** Phones that said they cannot, or sent a bad file: not asked for this photo again. */
   refused: readonly string[];
 }
 
@@ -32,7 +32,7 @@ export interface AskForFormatContext {
 const askingPhone = state("askingPhone")<{ phone: string }>();
 /** The JPEG is fetched and checked: a clean picture, without place or camera data. */
 const checkingFile = state("checkingFile")<MadeOffer>();
-/** Every connected phone was asked and none could. The next one that connects is asked. */
+/** Every connected phone was asked and none could. The next one that connects is asked, and after a while one that said later. */
 const waitingForPhone = state("waitingForPhone")();
 /** The JPEG is on this phone and can be shown. */
 const gotJpeg = state("gotJpeg")<MadeOffer>().final();
@@ -46,7 +46,7 @@ const jpegMade = event("jpegMade")<{
   /** @example "/made/beach/1.jpg" */
   path: string;
 }>();
-/** A phone will not make it. `later`: not now, so it is asked again when it connects again. */
+/** A phone will not make it. After `no` and `later` it may be asked again, after `cannot` never. */
 const phoneRefused = event("phoneRefused")<{
   /** @example "ben" */
   phone: string;
@@ -59,6 +59,11 @@ const phoneConnected = event("phoneConnected")<{
 }>();
 /** A phone disconnected. */
 const phoneLeft = event("phoneLeft")<{
+  /** @example "ben" */
+  phone: string;
+}>();
+/** Some time after a phone said no or later, or took too long: it can be asked again. */
+const pauseOver = event("pauseOver")<{
   /** @example "ben" */
   phone: string;
 }>();
@@ -102,12 +107,18 @@ function refuseAndAskNext(context: ContextCell, options: { phone: string }) {
   return askNext(context);
 }
 
-/** Puts a phone that connected at the end of the row, once, unless it refused before. */
+/** Puts a phone at the end of the row, once, unless it cannot make the JPEG. */
 function addToRow(context: ContextCell, options: { phone: string; asked?: string }): void {
   const { phone, asked } = options;
   const now = context.get();
   const isKnown = [...now.waiting, ...now.refused, asked].includes(phone);
   if (!isKnown) context.set({ ...now, waiting: [...now.waiting, phone] });
+}
+
+/** Asks a phone that can be asked now, when none was left before. */
+function askNow(context: ContextCell, options: { phone: string }) {
+  addToRow(context, options);
+  return context.get().waiting.length > 0 ? askNext(context) : {};
 }
 
 function takeOffRow(context: ContextCell, options: { phone: string }): void {
@@ -130,7 +141,7 @@ export const askForFormatMachine = machine("askForFormat", {
     const start: AskForFormatContext = { waiting, refused: [] };
     return Actor({
       clock,
-      inputs: [jpegMade, phoneRefused, phoneConnected, phoneLeft, closePhoto],
+      inputs: [jpegMade, phoneRefused, phoneConnected, phoneLeft, pauseOver, closePhoto],
       internal: [makerTimeOver, fileAccepted, fileRefused, fileLost],
       outputs: [],
       states: [askingPhone, checkingFile, waitingForPhone, gotJpeg, photoClosed],
@@ -162,7 +173,7 @@ export const askForFormatMachine = machine("askForFormat", {
             handler: (e, { context, state: at }) => {
               const { phone, why } = e.payload;
               if (phone !== at.payload.phone) return {};
-              return why === "later" ? askNext(context) : refuseAndAskNext(context, { phone });
+              return why === "cannot" ? refuseAndAskNext(context, { phone }) : askNext(context);
             },
           })
           /** The phone took too long, so the next one is asked. */
@@ -181,6 +192,14 @@ export const askForFormatMachine = machine("askForFormat", {
           })
           /** Another phone with the original can be asked after this one. */
           .on(phoneConnected, {
+            to: [askingPhone],
+            handler: (e, { context, state: at }) => {
+              addToRow(context, { phone: e.payload.phone, asked: at.payload.phone });
+              return {};
+            },
+          })
+          /** A phone that said later gets another turn after this one. */
+          .on(pauseOver, {
             to: [askingPhone],
             handler: (e, { context, state: at }) => {
               addToRow(context, { phone: e.payload.phone, asked: at.payload.phone });
@@ -214,7 +233,7 @@ export const askForFormatMachine = machine("askForFormat", {
             handler: (_e, { context, state: at }) =>
               refuseAndAskNext(context, { phone: at.payload.phone }),
           })
-          /** The next phone is asked; this one can be asked again when it connects again. */
+          /** The next phone is asked; this one can be asked again after a while. */
           .on(fileLost, {
             to: [askingPhone, waitingForPhone],
             handler: (_e, { context }) => askNext(context),
@@ -234,18 +253,25 @@ export const askForFormatMachine = machine("askForFormat", {
               addToRow(context, { phone: e.payload.phone, asked: at.payload.phone });
               return {};
             },
+          })
+          /** A phone that said later gets another turn after this one. */
+          .on(pauseOver, {
+            to: [checkingFile],
+            handler: (e, { context, state: at }) => {
+              addToRow(context, { phone: e.payload.phone, asked: at.payload.phone });
+              return {};
+            },
           });
         m.state(waitingForPhone)
-          /** A phone that did not refuse before is asked. */
+          /** A phone that did not say it cannot is asked. */
           .on(phoneConnected, {
             to: [askingPhone],
-            handler: (e, { context }) => {
-              addToRow(context, e.payload);
-              const [phone] = context.get().waiting;
-              if (phone === undefined) return {};
-              takeOffRow(context, { phone });
-              return { state: askingPhone.create({ phone }) };
-            },
+            handler: (e, { context }) => askNow(context, e.payload),
+          })
+          /** A phone that said no or later is asked again. */
+          .on(pauseOver, {
+            to: [askingPhone],
+            handler: (e, { context }) => askNow(context, e.payload),
           });
       },
     });

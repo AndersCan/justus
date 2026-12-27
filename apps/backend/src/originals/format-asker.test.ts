@@ -2,6 +2,7 @@ import { VirtualClock } from "@mantaq/core";
 import { describe, expect, it } from "vite-plus/test";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
 import { createFormatAsker, type FormatAskerDeps, type MadeFile } from "./format-asker.ts";
+import { createFormatNoes } from "./format-noes.ts";
 import { createFormatRefusals } from "./format-refusals.ts";
 import { createTakeMade } from "./format-take.ts";
 import {
@@ -70,6 +71,8 @@ async function world(options: WorldOptions = {}) {
       Promise.resolve([...drives.values()].find(({ key }) => key === driveKey)),
   });
 
+  const noes = createFormatNoes({ now: () => clock.now() });
+
   function openAsker() {
     const deps: FormatAskerDeps = {
       clock,
@@ -103,6 +106,7 @@ async function world(options: WorldOptions = {}) {
       }),
       madeFiles,
       refusals: createFormatRefusals({ fs, dir: "/data", name: "refusals.json", version }),
+      noes,
       onState: (_photo, state) => states.push(state),
     };
     return createFormatAsker(deps);
@@ -255,7 +259,7 @@ describe("a phone that vanishes", () => {
     const dan = await world();
     await dan.open();
     await dan.leaves("eva");
-    await dan.says("ben", { why: "no" });
+    await dan.says("ben", { why: "cannot" });
     expect([dan.asked, dan.states]).toEqual([
       ["dan", "ben"],
       ["waiting", "nobody"],
@@ -279,7 +283,7 @@ describe("when every phone said no", () => {
     await dan.made("eva");
     expect({ asked: dan.asked, states: dan.states, paths: dan.paths() }).toEqual({
       asked: ["dan", "ben", "eva"],
-      states: ["waiting", "nobody", "waiting"],
+      states: ["waiting", "later", "waiting"],
       paths: ["/made/beach/1.jpg"],
     });
   });
@@ -293,11 +297,76 @@ describe("when every phone said no", () => {
   });
 });
 
-describe("a refusal", () => {
-  it.each(["no", "cannot"] as const)("%s is remembered until the app is updated", async (why) => {
+describe("a phone that said later", () => {
+  it("is asked again after half a minute, then after twice as long", async () => {
     const dan = await world({ makers: ["ben"] });
     await dan.open();
-    await dan.says("ben", { why });
+    const counts: number[] = [];
+    for (const ms of [29_000, 1_000, 59_000, 1_000]) {
+      await dan.says("ben", { why: "later" });
+      await dan.wait(ms);
+      counts.push(dan.asked.filter((name) => name === "ben").length);
+    }
+    await dan.made("ben");
+    expect([counts, dan.paths()]).toEqual([[1, 2, 2, 3], ["/made/beach/1.jpg"]]);
+  });
+
+  it("is not asked again once nobody wants the photo", async () => {
+    const dan = await world({ makers: ["ben"] });
+    await dan.open();
+    await dan.says("ben", { why: "later" });
+    dan.viewer.isWanted = false;
+    await dan.wait(60_000);
+    expect(dan.asked).toEqual(["dan", "ben"]);
+  });
+
+  it("is asked again too when it is this phone", async () => {
+    const dan = await world({ own: "later", makers: [] });
+    await dan.open();
+    await dan.wait(30_000);
+    expect(dan.asked).toEqual(["dan", "dan"]);
+  });
+});
+
+it("a phone that took too long is asked again later", async () => {
+  const dan = await world({ makers: ["ben"] });
+  await dan.open();
+  await dan.wait(150_000);
+  await dan.wait(30_000);
+  expect(dan.asked).toEqual(["dan", "ben", "ben"]);
+});
+
+describe("a no", () => {
+  it("holds for ten minutes, also when the photo is opened again", async () => {
+    const dan = await world({ makers: ["ben"] });
+    await dan.open();
+    await dan.says("ben", { why: "no" });
+    dan.viewer.isWanted = false;
+    await dan.wait(1_000);
+    await dan.open({ isWanted: true });
+    await dan.wait(598_000);
+    const before = [...dan.asked];
+    await dan.wait(1_000);
+    expect([before, dan.asked]).toEqual([
+      ["dan", "ben"],
+      ["dan", "ben", "ben"],
+    ]);
+  });
+
+  it("ends when that phone connects again", async () => {
+    const dan = await world({ makers: ["ben"] });
+    await dan.open();
+    await dan.says("ben", { why: "no" });
+    await dan.joins("ben");
+    expect(dan.asked).toEqual(["dan", "ben", "ben"]);
+  });
+});
+
+describe("a phone that cannot", () => {
+  it("is not asked again until the app is updated", async () => {
+    const dan = await world({ makers: ["ben"] });
+    await dan.open();
+    await dan.says("ben", { why: "cannot" });
     dan.restart({ version: "1.0" });
     await dan.open();
     await dan.joins("ben");

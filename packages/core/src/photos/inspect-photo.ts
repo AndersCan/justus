@@ -34,8 +34,9 @@ const KIND_BYTES = 512;
 
 /**
  * What a photo file is, from its first bytes and headers, before any decoder sees it. Never
- * rejects. Reads 4 MB at most, except in a progressive JPEG: there it goes on through the file,
- * a piece at a time, to count the scans, and stops at the first one over the limit.
+ * rejects. Reads 4 MB at most, except in two kinds of JPEG, where it goes on through the file a piece
+ * at a time: a progressive one, to count the scans, up to the first one over the limit, and one with
+ * Google's list of HDR layers, to find where the main picture ends.
  *
  * With `why: "unreadable"` the read failed and says nothing about the photo: try again later.
  */
@@ -81,7 +82,7 @@ function findExcess(header: PhotoHeader): InspectRefusal | undefined {
   if (pixels === 0) return "broken";
   if (Math.max(width, height) > MAX_ORIGINAL_SIDE) return "side-too-long";
   if (Math.max(pixels, header.codedPixels) > MAX_ORIGINAL_PIXELS) return "too-many-pixels";
-  if (header.innerPixels > pixels) return "inner-too-large";
+  if (header.innerPixels > (header.uncroppedPixels ?? pixels)) return "inner-too-large";
   if (header.progressivePixels > MAX_PROGRESSIVE_PIXELS) return "progressive-too-large";
   return undefined;
 }

@@ -23,12 +23,14 @@ export interface FormatMakerDeps {
   crashNote: string;
   convert: HostConvert;
   /**
-   * The photo, when the sender gets this album's drives, as a Viewer does too, and the photo is in it and whole here.
-   * Looks at the sender first: when it rejects the answer is `later`, which must tell nobody that a photo exists.
+   * Whether the sender gets this album's drives, as a Viewer does too, and this phone may add photos to it: a
+   * Viewer's phone converts for itself only.
    */
-  photoFor(sender: string, ask: FormatAsk): Promise<OriginalRef | undefined>;
-  /** Whether this phone may add photos to the album. A Viewer's phone converts for itself only. */
-  mayAdd(photo: OriginalRef): boolean;
+  mayAsk(sender: string, ask: FormatAsk): Promise<boolean>;
+  /** The photo, when it is in the album and whole here. When it rejects the answer is `later`. */
+  photoFor(ask: FormatAsk): Promise<OriginalRef | undefined>;
+  /** Whether this many bytes fit and leave the phone the free space it needs. */
+  hasRoom(bytes: number): boolean;
   /** This phone's own drive of the photo's album, which a Viewer's phone has too. Undefined when the album is gone. */
   ownDriveOf(photo: OriginalRef): Promise<Drive | undefined>;
   /** The same one as the asker's. */
@@ -49,7 +51,7 @@ export interface FormatMaker {
 }
 
 interface JobOptions {
-  /** For this phone's own page: it goes first and nobody gives it up. */
+  /** For this phone's own page: it goes before all that waits, and nobody gives it up. */
   isOwn: boolean;
 }
 
@@ -61,14 +63,14 @@ interface Job {
 
 /**
  * Converts originals this phone holds. One at a time, at most 50 megapixels, 60 an hour for one person; anything not
- * allowed gets the same `no`. Over a limit, or when looking up the photo failed, the answer is `later`: a `no` would
- * be remembered. A crash note found at the start means `cannot` for that photo. The cache holds 200 MB, the longest
+ * allowed gets the same `no`. Over a limit, or when looking up the photo failed, the answer is `later`. A photo that
+ * twice was being converted when the app ended is `cannot`. The cache holds 200 MB, the longest
  * unused goes first, never one sent in the last 10 s.
  */
 export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
-  const { fs, workFolder, convert, ownDriveOf, madeFiles, now } = deps;
-  const note = createCrashNote({ fs, file: deps.crashNote });
-  const convertPhoto = createConvertPhoto({ fs, workFolder, note, convert, ownDriveOf });
+  const { madeFiles, now } = deps;
+  const note = createCrashNote({ fs: deps.fs, file: deps.crashNote });
+  const convertPhoto = createConvertPhoto({ ...deps, note });
   const limits = createFormatLimits({ now });
   const turns = createTurns();
   const jobs = new Map<string, Job>();
@@ -113,14 +115,17 @@ export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
 
   async function answerTo(sender: string, message: FormatAsk): Promise<FormatMade | FormatNo> {
     const { ask } = message;
-    const photo = await deps.photoFor(sender, message);
-    const isAllowed = photo !== undefined && deps.mayAdd(photo);
-    if (!isAllowed) return { kind: "formatNo", ask, why: "no" };
+    if (!(await deps.mayAsk(sender, message))) return { kind: "formatNo", ask, why: "no" };
     if (!limits.open(sender)) return { kind: "formatNo", ask, why: "later" };
-    const made = await makeFor(sender, photo).finally(() => limits.close(sender));
-    if (typeof made === "string") return { kind: "formatNo", ask, why: made };
-    madeFiles.offered(made);
-    return { kind: "formatMade", ask, path: made.path, bytes: made.bytes };
+    try {
+      const photo = await deps.photoFor(message);
+      const made = photo === undefined ? "no" : await makeFor(sender, photo);
+      if (typeof made === "string") return { kind: "formatNo", ask, why: made };
+      madeFiles.offered(made);
+      return { kind: "formatMade", ask, path: made.path, bytes: made.bytes };
+    } finally {
+      limits.close(sender);
+    }
   }
 
   return {
@@ -138,6 +143,7 @@ export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
       if (kept !== undefined) return kept;
       const running = jobs.get(photoKeyOf(photo));
       if (running === undefined) return startJob(photo, { isOwn: true }).outcome;
+      // It keeps its place: at most a few wait before it.
       running.wantedAt = Infinity;
       const made = await running.outcome;
       // It can have been kept for the other phone just before.

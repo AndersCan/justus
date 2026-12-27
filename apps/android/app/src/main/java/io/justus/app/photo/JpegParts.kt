@@ -1,5 +1,7 @@
 package io.justus.app.photo
 
+import java.io.OutputStream
+
 /**
  * A JPEG as the system writes it: one picture, or two when it has an HDR layer. The layer is then a
  * second JPEG behind the first, found through the MPF segment of the first. Plain Kotlin, so JVM tests
@@ -27,38 +29,39 @@ internal class JpegParts(private val bytes: ByteArray) {
     /** The standard form, which Apple reads too. */
     val hasIsoLayer: Boolean get() = layer.any { it.startsWith(APP2, ISO_LAYER) }
 
-    /** The same file without the EXIF of either picture. */
-    fun withoutExif(): ByteArray {
-        val cuts = (photo + layer).filter { it.startsWith(APP1, EXIF) }
-        if (cuts.isEmpty()) return bytes
-        val edited = bytes.copyOf()
-        if (table != null && layerStart != null) correctSizes(edited, table, layerStart, cuts)
-        val kept = java.io.ByteArrayOutputStream(bytes.size)
+    private val exif = (photo + layer).filter { it.startsWith(APP1, EXIF) }
+    val hasExif: Boolean get() = exif.isNotEmpty()
+
+    /**
+     * Writes the same file without the EXIF of either picture. Corrects sizes in the bytes it was made
+     * from, since a second copy of a large photo can be more than the phone gives an app.
+     */
+    fun writeWithoutExif(out: OutputStream) {
+        if (hasExif && table != null && layerStart != null) correctSizes(table, layerStart)
         var at = 0
-        for (cut in cuts) {
-            kept.write(edited, at, cut.start - at)
+        for (cut in exif) {
+            out.write(bytes, at, cut.start - at)
             at = cut.end
         }
-        kept.write(edited, at, edited.size - at)
-        return kept.toByteArray()
+        out.write(bytes, at, bytes.size - at)
     }
 
     /** Both forms note how long the layer is, and the table also where it starts. */
-    private fun correctSizes(edited: ByteArray, table: PictureTable, layerStart: Int, cuts: List<Segment>) {
-        val (fromPhoto, fromLayer) = cuts.partition { it.start < layerStart }
+    private fun correctSizes(table: PictureTable, layerStart: Int) {
+        val (fromPhoto, fromLayer) = exif.partition { it.start < layerStart }
         val photoCut = fromPhoto.sumOf { it.end - it.start }
         val layerCut = fromLayer.sumOf { it.end - it.start }
         val beforeLayer = fromPhoto.filter { it.start > table.origin }.sumOf { it.end - it.start }
-        putInt32(edited, table.first + SIZE_FIELD, int32(table.first + SIZE_FIELD) - photoCut)
-        putInt32(edited, table.second + SIZE_FIELD, int32(table.second + SIZE_FIELD) - layerCut)
-        putInt32(edited, table.second + OFFSET_FIELD, int32(table.second + OFFSET_FIELD) - beforeLayer)
+        putInt32(table.first + SIZE_FIELD, int32(table.first + SIZE_FIELD) - photoCut)
+        putInt32(table.second + SIZE_FIELD, int32(table.second + SIZE_FIELD) - layerCut)
+        putInt32(table.second + OFFSET_FIELD, int32(table.second + OFFSET_FIELD) - beforeLayer)
 
         val xmp = photo.firstOrNull { it.startsWith(APP1, XMP) } ?: return
         val noted = LAYER_LENGTH.find(xmp.text()) ?: return
         val length = noted.groupValues[1].toInt() - layerCut
         // Spaces make up for a digit less, so nothing behind it moves.
         val corrected = "Item:Length=\"$length\"".padEnd(noted.value.length)
-        corrected.toByteArray(Charsets.ISO_8859_1).copyInto(edited, xmp.start + noted.range.first)
+        corrected.toByteArray(Charsets.ISO_8859_1).copyInto(bytes, xmp.start + noted.range.first)
     }
 
     /** The segments of the picture at [start], up to its pixels. */
@@ -106,8 +109,8 @@ internal class JpegParts(private val bytes: ByteArray) {
 
     private fun int32(at: Int): Int = uint16(at) shl 16 or uint16(at + 2)
 
-    private fun putInt32(target: ByteArray, at: Int, value: Int) {
-        for (i in 0 until 4) target[at + i] = (value shr (24 - 8 * i)).toByte()
+    private fun putInt32(at: Int, value: Int) {
+        for (i in 0 until 4) bytes[at + i] = (value shr (24 - 8 * i)).toByte()
     }
 
     private companion object {

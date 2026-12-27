@@ -4,6 +4,8 @@ import type { PhotoHeader } from "./photo-header";
 
 const FIRST_CHUNK = 8;
 const CHUNK_EXTRA_BYTES = 12;
+/** The file mark, and the size in its first chunk. */
+const LAYER_HEAD_BYTES = 24;
 
 /** Reads the chunks before the picture data: decoders look for the animation chunk only there. */
 export async function inspectPng(reader: HeaderReader): Promise<PhotoHeader | undefined> {
@@ -13,6 +15,7 @@ export async function inspectPng(reader: HeaderReader): Promise<PhotoHeader | un
   const width = readU32(head, 8);
   const height = readU32(head, 12);
   let hdr: PhotoHeader["hdr"] = "no";
+  let innerPixels = 0;
   let cursor = FIRST_CHUNK + CHUNK_EXTRA_BYTES + 13;
   while (reader.takePart()) {
     const chunk = await reader.read(cursor, 8);
@@ -28,13 +31,19 @@ export async function inspectPng(reader: HeaderReader): Promise<PhotoHeader | un
         hdrLayers: [],
         maybeMotion: false,
         codedPixels: pixels,
-        innerPixels: 0,
+        innerPixels,
         progressivePixels: 0,
       };
     }
     if (type === "cICP") {
       const transfer = readU8(await reader.read(cursor + 8, 2), 1);
       if (isHdrTransfer(transfer)) hdr = "unknown";
+    }
+    if (type === "gdAT") {
+      // A whole PNG: the HDR layer, which Android reads since version 16.
+      const layer = await reader.read(cursor + 8, Math.min(readU32(chunk, 0), LAYER_HEAD_BYTES));
+      innerPixels = Math.max(innerPixels, readU32(layer, 16) * readU32(layer, 20));
+      hdr = "unknown";
     }
     cursor += CHUNK_EXTRA_BYTES + readU32(chunk, 0);
   }

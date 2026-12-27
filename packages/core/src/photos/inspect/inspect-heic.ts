@@ -11,6 +11,8 @@ const APPLE_GAIN_MAP = "urn:com:apple:photo:2020:aux:hdrgainmap";
 /** Coded pictures are rounded up to whole blocks, 64 pixels at most. */
 const MAX_BLOCK = 64;
 const MAX_META_BOXES = 2000;
+/** Boxes that make the file cut when they run past its end. Anything else there is a tail some app added. */
+const PHOTO_BOXES = new Set(["mdat", "moov", "mpvd", "meta"]);
 
 /** "other" when the main picture is not HEVC, so the file is not a HEIC photo. */
 export async function inspectHeic(
@@ -27,7 +29,7 @@ export async function inspectHeic(
   const codedPixels = await measureItems(reader, heic);
   if (codedPixels === undefined || main.stated === undefined) return reader.fail("size-mismatch");
   const hdrLayers = layersOf(heic);
-  const { width, height } = main.stated;
+  const { width, height } = shownSize(main.stated, main);
   return {
     format: "heic",
     width,
@@ -36,9 +38,18 @@ export async function inspectHeic(
     hdrLayers,
     maybeMotion: file.hasFilm,
     codedPixels,
+    uncroppedPixels: pixelsOf(main.stated),
     innerPixels: innerPixelsOf(heic),
     progressivePixels: 0,
   };
+}
+
+/** Decoders pass over a crop that does not fit the picture. */
+function shownSize(stated: CodedSize, options: Pick<HeicItem, "cropped">): CodedSize {
+  const { cropped } = options;
+  if (cropped === undefined) return stated;
+  const isInside = cropped.width <= stated.width && cropped.height <= stated.height;
+  return isInside && cropped.width > 0 && cropped.height > 0 ? cropped : stated;
 }
 
 function hdrWithoutLayer(main: HeicItem): PhotoHeader["hdr"] {
@@ -63,11 +74,13 @@ async function readTopLevel(reader: HeaderReader): Promise<TopLevel | undefined>
     const size = isLarge ? readU64(await reader.read(cursor + 8, 8), 0) : readU32(head, 0);
     const length = size === 0 ? reader.size - cursor : (size ?? 0);
     if (length < headBytes) {
-      // Some phones add bytes of their own after the last box.
       if (meta !== undefined) break;
       return reader.fail("broken");
     }
-    if (cursor + length > reader.size) return reader.fail("broken");
+    if (cursor + length > reader.size) {
+      if (meta !== undefined && !PHOTO_BOXES.has(type)) break;
+      return reader.fail("broken");
+    }
     // A moov box makes the file a sequence of pictures; mpvd is a whole film beside the photo.
     if (type === "moov") return reader.fail("animated");
     if (type === "mpvd") hasFilm = true;

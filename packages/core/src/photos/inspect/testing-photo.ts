@@ -78,7 +78,7 @@ export function xmp(text: string): Uint8Array {
 }
 
 export function xmpWith(namespace: string): Uint8Array {
-  return xmp(`<x:xmpmeta xmlns:x="adobe:ns:meta/"><a xmlns:b="${namespace}"/></x:xmpmeta>`);
+  return xmp(`<x:xmpmeta xmlns:x="adobe:ns:meta/"><b:a xmlns:b="${namespace}"/></x:xmpmeta>`);
 }
 
 export const GOOGLE_XMP = xmpWith("http://ns.adobe.com/hdr-gain-map/1.0/");
@@ -93,6 +93,11 @@ export function exif(tag: number): Uint8Array {
 }
 
 export const GPS_EXIF = exif(0x8825);
+
+/** A marker without a length that decoders skip. Behind it stands what looks like its length, and a cover for `hidden`. */
+export function hiddenBehindBareMarker(hidden: Uint8Array): Uint8Array {
+  return joined(u8(0xff, 0x01), u16(hidden.length + 2), hidden);
+}
 
 export interface JpegFileOptions extends JpegOptions {
   inner: Uint8Array[];

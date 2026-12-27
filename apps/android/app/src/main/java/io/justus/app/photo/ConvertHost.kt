@@ -87,7 +87,7 @@ internal data class PhoneState(
     val inFront: Boolean,
 )
 
-/** Whether converting a photo for somebody else has to wait for a better moment. */
+/** Whether converting a photo has to wait for a better moment. */
 internal fun convertLater(phone: PhoneState): Boolean {
     val isLow = phone.batteryPercent in 0 until LOW_BATTERY_PERCENT && !phone.charging
     return phone.batterySaver || isLow || !phone.inFront

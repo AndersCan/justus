@@ -5,7 +5,6 @@ import java.nio.ByteBuffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,6 +49,9 @@ class JpegPartsTest {
         return photo(table(photoBytes, layer.size, photoBytes - origin)) + layer
     }
 
+    private fun withoutExif(photo: ByteArray): ByteArray =
+        ByteArrayOutputStream().also(JpegParts(photo)::writeWithoutExif).toByteArray()
+
     @Test
     fun tellsWhichLayersAFileHas() {
         val both = JpegParts(photoWithLayer(layer = picture("layer", googleLayer, isoLayer)))
@@ -64,7 +66,7 @@ class JpegPartsTest {
     @Test
     fun takesTheExifOutOfBothPicturesAndKeepsTheRestInStep() {
         val written = photoWithLayer(exif, layer = picture("layer".repeat(12), exif, googleLayer, isoLayer))
-        val clean = JpegParts(written).withoutExif()
+        val clean = withoutExif(written)
         assertArrayEquals(photoWithLayer(layer = picture("layer".repeat(12), googleLayer, isoLayer)), clean)
         assertTrue(JpegParts(clean).hasGoogleLayer && JpegParts(clean).hasIsoLayer)
     }
@@ -72,11 +74,12 @@ class JpegPartsTest {
     @Test
     fun aShorterLengthMovesNothingBehindIt() {
         val small = picture("x".repeat(100 - picture("", exif).size), exif)
-        val clean = JpegParts(photoWithLayer(layer = small)).withoutExif()
+        val clean = withoutExif(photoWithLayer(layer = small))
         val text = String(clean, Charsets.ISO_8859_1)
         assertEquals(100, small.size)
         assertTrue(text.contains("Item:Length=\"${100 - exif.size}\" />"))
-        assertSame(clean, JpegParts(clean).withoutExif())
+        assertFalse(JpegParts(clean).hasExif)
+        assertArrayEquals(clean, withoutExif(clean))
     }
 
     @Test
@@ -90,13 +93,13 @@ class JpegPartsTest {
         numbers.putInt(sizes + 4, numbers.getInt(sizes + 4) + exif.size)
         numbers.putInt(sizes + 24, numbers.getInt(sizes + 24) + exif.size)
         assertTrue(JpegParts(moved).hasIsoLayer)
-        assertArrayEquals(before, JpegParts(moved).withoutExif())
+        assertArrayEquals(before, withoutExif(moved))
     }
 
     @Test
     fun aPlainPhotoLosesOnlyItsExif() {
         val icc = segment(0xe2, "ICC_PROFILE\u0000")
-        assertArrayEquals(picture("photo", icc), JpegParts(picture("photo", exif, icc)).withoutExif())
+        assertArrayEquals(picture("photo", icc), withoutExif(picture("photo", exif, icc)))
     }
 
     @Test

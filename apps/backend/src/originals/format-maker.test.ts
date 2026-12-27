@@ -75,9 +75,9 @@ async function world(
       fs.writeFileSync(job.out, CONVERTED);
       return Promise.resolve("made");
     },
-    photoFor: (sender, { photo }) =>
-      Promise.resolve(sender === "stranger" ? undefined : photos.get(photo)),
-    mayAdd: () => true,
+    mayAsk: (sender) => Promise.resolve(sender !== "stranger"),
+    photoFor: ({ photo }) => Promise.resolve(photos.get(photo)),
+    hasRoom: () => true,
     ownDriveOf: () => Promise.resolve(own),
     madeFiles,
     send: (to, answer) => answers.push({ to, answer }),
@@ -183,12 +183,10 @@ describe("an ask that is not allowed", () => {
     const ben = await world();
     ben.maker.received("stranger", askFor("beach", { ask: "1" }));
     ben.maker.received("dan", askFor("unknown", { ask: "1" }));
-    ben.deps.mayAdd = () => false;
-    ben.maker.received("dan", askFor("beach", { ask: "1" }));
     await settle();
     const no = { kind: "formatNo", ask: "1", why: "no" };
     expect({ answers: ben.answers.map(({ answer }) => answer), jobs: ben.jobs }).toEqual({
-      answers: [no, no, no],
+      answers: [no, no],
       jobs: [],
     });
   });
@@ -211,7 +209,7 @@ it("a lookup that failed is answered with later, which nobody remembers", async 
 
 it("a Viewer's own phone converts for its own page", async () => {
   const ben = await world();
-  ben.deps.mayAdd = () => false;
+  ben.deps.mayAsk = () => Promise.resolve(false);
   const photo = await ben.add("cake");
   expect(await ben.maker.makeHere(photo)).toMatchObject({ path: "/made/cake/1.jpg" });
 });
@@ -339,6 +337,30 @@ async function slowWorld() {
 }
 
 describe("the limits", () => {
+  it("answers later when the phone has no space for the copy and the JPEG", async () => {
+    const ben = await world();
+    const asked: number[] = [];
+    ben.deps.hasRoom = (bytes) => {
+      asked.push(bytes);
+      return false;
+    };
+    createFormatMaker(ben.deps).received("dan", askFor("beach"));
+    await settle();
+    expect([whys(ben), ben.jobs, asked]).toEqual([["later"], [], [2 * ORIGINAL.length]]);
+  });
+
+  it("looks up 4 photos of one person at a time", async () => {
+    const ben = await world();
+    let lookups = 0;
+    ben.deps.photoFor = () => {
+      lookups += 1;
+      return new Promise(() => {});
+    };
+    for (let n = 0; n < 1_000; n++) ben.maker.received("dan", askFor("beach"));
+    await settle();
+    expect([lookups, ben.answers.length]).toEqual([4, 996]);
+  });
+
   it("converts one at a time, and shares the work for one photo", async () => {
     const { ben, running, finishOne } = await slowWorld();
     await ben.add("cake");
@@ -420,20 +442,55 @@ describe("the crash note", () => {
     expect([during.includes("beach"), after.includes("beach")]).toEqual([true, false]);
   });
 
-  it("found at the start means cannot for that photo, also after more starts", async () => {
+  /** The app ends in the middle of the beach photo this many times, and then converts well. */
+  async function endedMidway(options: { times: number }) {
     const { ben } = await slowWorld();
     await ben.add("cake");
-    ben.maker.received("dan", askFor("beach"));
-    await settle();
+    for (let start = 0; start < options.times; start++) {
+      createFormatMaker(ben.deps).received("dan", askFor("beach"));
+      await settle();
+    }
     ben.deps.convert = (job) => {
       ben.fs.writeFileSync(job.out, CONVERTED);
       return Promise.resolve("made");
     };
-    createFormatMaker(ben.deps).received("dan", askFor("cake"));
+    async function ask(photo: string): Promise<string | undefined> {
+      createFormatMaker(ben.deps).received("dan", askFor(photo));
+      await settle();
+      return whys(ben).at(-1);
+    }
+    return { ben, ask };
+  }
+
+  it("found once means nothing yet: the app may just have been closed", async () => {
+    const { ask } = await endedMidway({ times: 1 });
+    expect(await ask("beach")).toBe("made");
+  });
+
+  it("found twice means cannot for that photo, also after more starts", async () => {
+    const { ask } = await endedMidway({ times: 2 });
+    expect([await ask("cake"), await ask("beach"), await ask("beach")]).toEqual([
+      "made",
+      "cannot",
+      "cannot",
+    ]);
+  });
+
+  it("that cannot be taken back costs neither the JPEG nor the next try", async () => {
+    const ben = await world();
+    const { renameSync } = ben.fs;
+    ben.deps.convert = (job) => {
+      ben.fs.writeFileSync(job.out, CONVERTED);
+      ben.fs.renameSync = (from, to) => {
+        if (to === NOTE) throw new Error("disk full");
+        renameSync(from, to);
+      };
+      return Promise.resolve("made");
+    };
+    const maker = createFormatMaker(ben.deps);
+    maker.received("dan", askFor("beach"));
     await settle();
-    createFormatMaker(ben.deps).received("dan", askFor("beach"));
-    await settle();
-    expect(whys(ben)).toEqual(["made", "cannot"]);
+    expect(whys(ben)).toEqual(["made"]);
   });
 
   it("that cannot be written stops the conversion", async () => {

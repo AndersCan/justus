@@ -13,9 +13,11 @@ import {
   type FormatConnectionsDeps,
 } from "./format-connections.ts";
 import { createFormatMaker } from "./format-maker.ts";
+import { createFormatNoes } from "./format-noes.ts";
 import { type FormatAsk, type FormatMessage } from "./format-messages.ts";
 import { createFormatRefusals } from "./format-refusals.ts";
 import { createTakeMade } from "./format-take.ts";
+import { createGrowingPauses } from "./growing-pauses.ts";
 import {
   createMadeFiles,
   type DropDeletedOptions,
@@ -70,6 +72,8 @@ export interface KeepJpegsOptions extends WaitOptions {
   onEnd?(why?: KeepJpegsStop): void;
 }
 
+type PassOptions = Pick<OriginalRef, "folderId">;
+
 /** Shows originals in a format this phone can draw, and makes JPEGs for phones that cannot. */
 export interface Formats {
   /** The page told what it can draw. */
@@ -81,8 +85,8 @@ export interface Formats {
   /** Why the page has no JPEG of the photo yet, while somebody waits for it. */
   stateOf(photo: OriginalRef): OriginalState | undefined;
   /**
-   * For Download all: fetches the JPEG of each photo in turn, leaving out one that nobody can open now. Ends when
-   * the phone has too little free space. One pass at a time for an album; the newest call that came meanwhile runs
+   * For Download all: fetches the JPEG of each photo in turn, leaving out one that nobody can open now. When a phone
+   * said later, the pass runs again after a while. Ends when the phone has too little free space. One pass at a time for an album; the newest call that came meanwhile runs
    * after it.
    */
   keepJpegs(folderId: string, options: KeepJpegsOptions): Promise<void>;
@@ -105,7 +109,7 @@ const CRASH_NOTE = /^convert-crash-.*\.json$/;
 const MADE_DIR = "/made";
 const LOCAL_READ_MS = 5_000;
 const READS_END_MS = 2_000;
-/** After a start the album's lists take a moment. An ask waits, as a `no` would be remembered. */
+/** After a start the album's lists take a moment. An ask waits, as a `no` holds for ten minutes. */
 const LISTS_WAIT_MS = 60_000;
 const LOOK_AGAIN_MS = 500;
 const GIVEN_UP_MS = 3_000;
@@ -120,8 +124,19 @@ export function createFormats(port: FormatsPort): Formats {
   const states = new Map<string, OriginalState>();
   /** By `photoKeyOf`: wanted, but no phone that is here can make it. The timer tells the page. */
   const givenUp = new Map<string, number>();
+  /** By `photoKeyOf`: given up for now, as a phone said later. */
+  const askedLater = new Set<string>();
   /** By album: the newest call of `keepJpegs`, while a pass runs. */
   const keeping = new Map<string, KeepJpegsOptions>();
+  /** By album, for what `keepJpegs` left out because a phone said later. */
+  const lastPasses = new Map<string, KeepJpegsOptions>();
+  const passPauses = createGrowingPauses({
+    clock,
+    onOver(folderId) {
+      const pass = lastPasses.get(folderId);
+      if (pass !== undefined) void keepJpegs(folderId, pass);
+    },
+  });
   let isClosed = false;
 
   const madeFiles = createMadeFiles({
@@ -168,11 +183,18 @@ export function createFormats(port: FormatsPort): Formats {
     return standing === "in" ? "in" : "out";
   }
 
-  async function photoFor(sender: string, ask: FormatAsk): Promise<OriginalRef | undefined> {
-    const named = port.albums().find(({ discoveryKey }) => discoveryKey === ask.album);
-    if (named === undefined || (await standingOf(sender, named)) === "out") return undefined;
-    // From here on the sender may know: what is only missing for now rejects, which answers `later`.
-    const album = albumOf(named);
+  function albumNamedIn(ask: FormatAsk): FormatAlbum | undefined {
+    return port.albums().find(({ discoveryKey }) => discoveryKey === ask.album);
+  }
+
+  async function mayAsk(sender: string, ask: FormatAsk): Promise<boolean> {
+    const album = albumNamedIn(ask);
+    return album !== undefined && album.mayAdd && (await standingOf(sender, album)) === "in";
+  }
+
+  /** What is only missing for now rejects, which answers `later`. */
+  async function photoFor(ask: FormatAsk): Promise<OriginalRef | undefined> {
+    const album = albumNamedIn(ask);
     const drive = album?.drives.find(({ discoveryKey }) => discoveryKey === ask.drive);
     if (album === undefined || drive === undefined) throw new Error("the album is not open");
     const photo = await findOriginal(album, { drive, driveKey: drive.key, id: ask.photo });
@@ -186,8 +208,9 @@ export function createFormats(port: FormatsPort): Formats {
     workFolder: `${port.cacheDir}/converting`,
     crashNote: openCrashNote(port),
     convert: port.convert,
+    mayAsk,
     photoFor,
-    mayAdd: (photo) => albumOf(photo)?.mayAdd ?? false,
+    hasRoom: port.hasRoom,
     ownDriveOf: ({ folderId }) => Promise.resolve(port.ownDriveOf(folderId)),
     madeFiles: keptFiles,
     send(sender, answer) {
@@ -252,6 +275,7 @@ export function createFormats(port: FormatsPort): Formats {
       },
     }),
     madeFiles: keptFiles,
+    noes: createFormatNoes({ now }),
     refusals: createFormatRefusals({
       fs,
       dir: storageDir,
@@ -259,8 +283,11 @@ export function createFormats(port: FormatsPort): Formats {
       version: appVersion,
     }),
     onState: (photo, state) => {
+      const key = photoKeyOf(photo);
+      if (state === "later") askedLater.add(key);
+      else askedLater.delete(key);
       if (state !== "waiting") return giveUp(photo);
-      stopGivingUp(photoKeyOf(photo));
+      stopGivingUp(key);
       setState(photo, "waitingForFormat");
     },
   });
@@ -294,7 +321,11 @@ export function createFormats(port: FormatsPort): Formats {
   }
 
   /** Never rejects. */
-  async function keepPass(pass: KeepJpegsOptions): Promise<KeepJpegsStop | undefined> {
+  async function keepPass(
+    pass: KeepJpegsOptions,
+    { folderId }: PassOptions,
+  ): Promise<KeepJpegsStop | undefined> {
+    let isLeftForLater = false;
     for (const photo of pass.photos) {
       if (await madeFiles.isKept(photo)) continue;
       if (isClosed || !pass.isWanted()) return "notWanted";
@@ -305,9 +336,27 @@ export function createFormats(port: FormatsPort): Formats {
       await want(photo, { isWanted }).catch((error: unknown) => {
         console.error(`[justus] a JPEG was not fetched ahead: ${errText(error)}`);
       });
+      isLeftForLater ||= askedLater.has(key);
       if (!pass.isWanted()) return "notWanted";
     }
+    if (isLeftForLater) passPauses.start(folderId);
+    else passPauses.forget(folderId);
     return undefined;
+  }
+
+  async function keepJpegs(folderId: string, options: KeepJpegsOptions): Promise<void> {
+    const isRunning = keeping.has(folderId);
+    keeping.set(folderId, options);
+    if (isRunning) return;
+    let pass: KeepJpegsOptions | undefined = options;
+    while (pass !== undefined) {
+      lastPasses.set(folderId, pass);
+      const why = await keepPass(pass, { folderId });
+      pass.onEnd?.(why);
+      const next = keeping.get(folderId);
+      pass = next === pass ? undefined : next;
+    }
+    keeping.delete(folderId);
   }
 
   /** The entries go as well: the photo is never converted again, so no path gets other bytes. */
@@ -349,19 +398,7 @@ export function createFormats(port: FormatsPort): Formats {
       return toMedia(file);
     },
     stateOf: (photo) => states.get(photoKeyOf(photo)),
-    async keepJpegs(folderId, options) {
-      const isRunning = keeping.has(folderId);
-      keeping.set(folderId, options);
-      if (isRunning) return;
-      let pass: KeepJpegsOptions | undefined = options;
-      while (pass !== undefined) {
-        const why = await keepPass(pass);
-        pass.onEnd?.(why);
-        const next = keeping.get(folderId);
-        pass = next === pass ? undefined : next;
-      }
-      keeping.delete(folderId);
-    },
+    keepJpegs,
     received(from, message) {
       phones.proved(from);
       if (message.kind === "formatAsk") maker.received(from.identity, message);
@@ -377,6 +414,7 @@ export function createFormats(port: FormatsPort): Formats {
     bytesKept: madeFiles.bytesKept,
     close() {
       isClosed = true;
+      passPauses.close();
       for (const key of givenUp.keys()) stopGivingUp(key);
     },
   };

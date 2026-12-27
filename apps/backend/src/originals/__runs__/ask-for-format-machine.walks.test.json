@@ -122,6 +122,56 @@
       ]
     },
     {
+      "name": "Ben's phone saves its battery, and makes the JPEG when it is asked again",
+      "end": "gotJpeg",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneRefused",
+          "payload": {
+            "phone": "this phone",
+            "why": "cannot"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "phoneRefused",
+          "payload": {
+            "phone": "ben",
+            "why": "later"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "phoneRefused",
+          "payload": {
+            "phone": "eva",
+            "why": "cannot"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "pauseOver",
+          "payload": {
+            "phone": "ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "jpegMade",
+          "payload": {
+            "phone": "ben",
+            "path": "/made/beach/1.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "fileAccepted",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Ben's phone takes too long and Eva's goes away, so the photo waits for the next phone",
       "end": "gotJpeg",
       "steps": [

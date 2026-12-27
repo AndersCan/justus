@@ -20,14 +20,16 @@ const WINDOW_BYTES = 1024;
 
 /**
  * Whether a JPEG somebody made from an original may be shown as the photo: the right size, HDR
- * kept, and nothing about place, time or camera in any picture inside. Reads the whole file, so
- * that no picture stays unseen. False when a read fails.
+ * kept, and nothing about place, time or camera in any picture inside, in all parts where cameras and
+ * editors write it. Text inside the words of a gain map, a colour profile or the picture data itself is
+ * not looked at. Reads the whole file, so that no picture stays unseen. False when a read fails.
  *
  * Whoever writes such a file must leave these out of every picture in it, the HDR layer too:
- * - Exif tags other than those for drawing (orientation, resolution, colour), and Exif thumbnails;
+ * - Exif tags other than those for drawing (orientation, resolution, colour), Exif thumbnails, and
+ *   what an editor leaves behind in the block when it only drops a tag;
  * - XMP with any vocabulary but those of gain maps, or with comments;
  * - comments, Photoshop data and every other kind of segment that drawing does not need;
- * - a film, or any bytes before, between or after the pictures.
+ * - a film, a picture no list names, or any bytes before, between or after the pictures.
  */
 export async function isCleanConverted(
   readRange: ReadBytes,
@@ -48,7 +50,9 @@ export async function isCleanConverted(
   const file = await readJpegFile(reader);
   if (file === undefined) return false;
   const starts = await findCleanPictures(reader);
-  return [file.main, ...file.inner].every((picture) => starts.has(picture.offset));
+  const listed = [file.main, ...file.inner].map((picture) => picture.offset);
+  // A picture that this does not find in a list went past the limits on size.
+  return starts.size === listed.length && listed.every((offset) => starts.has(offset));
 }
 
 function isAskedPicture(facts: OriginalFacts, options: IsCleanConvertedOptions): boolean {
