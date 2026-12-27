@@ -5964,6 +5964,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.keepAllPaused !== stopped) {
         rt.keepAllPaused = stopped;
         deps.onChanged({ cause: "enroll", folderId: id });
+        const original = rt.originals?.get(`${file.driveKey}:${file.id}`);
+        // It would be refused once it is here, and a refused one can never be cleared.
+        if (original && size !== original.facts.bytes) return "tooLarge";
       }
       if (stopped === undefined && gaveUp > 0) keepAgainLater(rt);
     }
@@ -6008,7 +6011,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       thumbsWaiting.set(id, { rt, todo, driveByKey });
       return;
     }
-    if (runtimes.get(id) !== rt || freezesAlbum(rt.record)) return;
+    if (runtimes.get(id) !== rt || freezesAlbum(rt.record) || isKindUnknown(rt.record)) return;
     thumbRuns.add(id);
     try {
       await fetchThumbs({
