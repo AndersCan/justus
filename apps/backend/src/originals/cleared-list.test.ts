@@ -22,17 +22,15 @@ function filesWith(text: string): Files {
 test("what was changed is there after a restart, for the start to settle", () => {
   const fs = createFakeFiles();
   const list = createClearedList({ fs, file: FILE });
-  list.add([beach]);
+  list.add([beach, { ...beach, driveKey: "bens-drive" }]);
   list.add([cabin]);
-  list.confirm([cabin]);
-  list.add([{ ...beach, driveKey: "bens-drive" }]);
   list.setCleanupOwed(true);
   const next = createClearedList({ fs, file: FILE });
-  const owed = next.owed().map(({ driveKey, id, state }) => `${driveKey} ${id} ${state}`);
+  const owed = next.owed().map(({ driveKey, id }) => `${driveKey} ${id}`);
   expect(owed.sort((left, right) => left.localeCompare(right))).toEqual([
-    "adas-drive beach asking",
-    "adas-drive cabin cleared",
-    "bens-drive beach asking",
+    "adas-drive beach",
+    "adas-drive cabin",
+    "bens-drive beach",
   ]);
   expect(next.isCleanupOwed()).toBe(true);
 });
@@ -46,12 +44,6 @@ test("only what an earlier run left is owed", () => {
   list.remove(beach);
   list.add([beach]);
   expect(list.owed()).toEqual([]);
-});
-
-test("a photo not on the list is not confirmed", () => {
-  const list = createClearedList({ fs: createFakeFiles(), file: FILE });
-  list.confirm([beach]);
-  expect(list.has(beach)).toBe(false);
 });
 
 test("a held photo is not removed, only kept", () => {
@@ -78,12 +70,12 @@ test("killed while the file is written, the old content is there, whole", () => 
     },
   };
   const list = createClearedList({ fs: cut, file: FILE });
-  expect(() => list.confirm([beach])).toThrow("killed");
-  expect(list.owed()).toEqual([{ ...beach, state: "asking" }]);
-  expect(createClearedList({ fs, file: FILE }).owed()).toEqual([{ ...beach, state: "asking" }]);
+  expect(() => list.add([cabin])).toThrow("killed");
+  expect(list.has(cabin)).toBe(false);
+  expect(createClearedList({ fs, file: FILE }).owed()).toEqual([beach]);
 });
 
-const good = { folderId: "trip", driveKey: "adas-drive", state: "cleared", ids: ["beach"] };
+const good = { folderId: "trip", driveKey: "adas-drive", ids: ["beach"] };
 
 test.each([
   ["not JSON", '{"version":1,"gro'],
@@ -92,30 +84,14 @@ test.each([
   ["a newer version", { version: 2, isCleanupOwed: false, groups: [good] }],
   ["no groups", { version: 1, isCleanupOwed: false }],
   ["a clean-up that is no yes or no", { version: 1, isCleanupOwed: 1, groups: [good] }],
-  ["an unknown state", { version: 1, isCleanupOwed: false, groups: [{ ...good, state: "gone" }] }],
+  ["no drive", { version: 1, isCleanupOwed: false, groups: [{ ...good, driveKey: undefined }] }],
   ["one bad id", { version: 1, isCleanupOwed: false, groups: [{ ...good, ids: ["beach", 1] }] }],
   ["one bad group", { version: 1, isCleanupOwed: false, groups: [good, null] }],
-])("a damaged file clears nothing, now or later: %s", (_name, content) => {
+])("a damaged file clears nothing, and the list works again: %s", (_name, content) => {
   const fs = filesWith(typeof content === "string" ? content : JSON.stringify(content));
   const list = createClearedList({ fs, file: FILE });
   expect(list.owed()).toEqual([]);
   expect(list.has(beach)).toBe(false);
-  expect(String(fs.readFileSync(FILE, "utf8"))).toBe(
-    '{"version":1,"isCleanupOwed":false,"groups":[]}',
-  );
-});
-
-test("a file that can be neither read nor replaced: this phone says it has nothing", () => {
-  const fs: Files = {
-    ...filesWith(JSON.stringify({ version: 1, isCleanupOwed: false, groups: [good] })),
-    readFileSync() {
-      throw new Error("read failed");
-    },
-    renameSync() {
-      throw new Error("write failed");
-    },
-  };
-  const list = createClearedList({ fs, file: FILE });
-  expect(list.owed()).toEqual([]);
-  expect(list.has(beach)).toBe(true);
+  list.add([cabin]);
+  expect(createClearedList({ fs, file: FILE }).owed()).toEqual([cabin]);
 });
