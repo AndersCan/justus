@@ -13,5 +13,7 @@ export interface LogEntry {
   level: LogLevel;
   source: string;
   tag?: string;
+  /** Links the lines of one piece of work. */
+  trace?: string;
   message: string;
 }

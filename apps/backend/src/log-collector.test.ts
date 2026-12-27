@@ -252,4 +252,141 @@ describe("log-collector", () => {
     after.clear();
     expect(after.view()).toEqual([]);
   });
+
+  test("print keeps one backend info entry with the trace", () => {
+    const c = createLogCollector({ now: () => 1000, targetConsole: silentConsole() });
+    c.print({ message: "job started", trace: "t-1" });
+    const rows = c.entries();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      level: "info",
+      source: "backend",
+      message: "job started",
+      trace: "t-1",
+    });
+  });
+
+  test("print without a trace keeps an entry with no trace", () => {
+    const c = createLogCollector({ now: () => 1000, targetConsole: silentConsole() });
+    c.print({ message: "no trace" });
+    const rows = c.entries();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).not.toHaveProperty("trace");
+    expect(rows[0].message).toBe("no trace");
+  });
+
+  test("print with capture installed writes the message once to the console from before the capture", () => {
+    const calls: string[] = [];
+    const mockConsole = recordingConsole(calls);
+    const c = createLogCollector({ targetConsole: mockConsole, now: () => 1000 });
+    expect(c.installConsoleCapture()).toBe(true);
+    c.print({ message: "hello once" });
+    expect(calls).toEqual(["log:hello once"]);
+    expect(c.entries()).toHaveLength(1);
+    expect(c.entries()[0].message).toBe("hello once");
+  });
+
+  test("print without capture writes the message once to target.log", () => {
+    const calls: string[] = [];
+    const mockConsole = recordingConsole(calls);
+    const c = createLogCollector({ targetConsole: mockConsole, now: () => 1000 });
+    expect(c.captureInstalled).toBe(false);
+    c.print({ message: "plain" });
+    expect(calls).toEqual(["log:plain"]);
+    expect(c.entries()).toHaveLength(1);
+  });
+
+  test("print keeps the entry and throws nothing when the console throws", () => {
+    const broken: ConsoleLike = {
+      ...silentConsole(),
+      log: () => {
+        throw new Error("console down");
+      },
+    };
+    const c = createLogCollector({ targetConsole: broken, now: () => 1000 });
+    expect(() => c.print({ message: "still kept" })).not.toThrow();
+    expect(c.entries().map((e) => e.message)).toEqual(["still kept"]);
+  });
+
+  test("a trace printed to the log file is read back with a new collector on the same dir", () => {
+    const disk = memFs();
+    const first = createLogCollector({
+      dir: "/logs",
+      fs: disk,
+      path: memPath(),
+      now: () => 1000,
+      targetConsole: silentConsole(),
+    });
+    first.print({ message: "traced line", trace: "t-42" });
+
+    const reloaded = createLogCollector({
+      dir: "/logs",
+      fs: disk,
+      path: memPath(),
+      now: () => 2000,
+      targetConsole: silentConsole(),
+    });
+    reloaded.start();
+    const rows = reloaded.entries();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ message: "traced line", trace: "t-42" });
+  });
+
+  test("a stored line without a trace still loads", () => {
+    const disk = memFs();
+    const first = createLogCollector({
+      dir: "/logs",
+      fs: disk,
+      path: memPath(),
+      now: () => 1000,
+      targetConsole: silentConsole(),
+    });
+    first.append({ source: "backend", message: "untraced" });
+
+    const reloaded = createLogCollector({
+      dir: "/logs",
+      fs: disk,
+      path: memPath(),
+      now: () => 2000,
+      targetConsole: silentConsole(),
+    });
+    reloaded.start();
+    const rows = reloaded.entries();
+    expect(rows.map((e) => e.message)).toEqual(["untraced"]);
+    expect(rows[0]).not.toHaveProperty("trace");
+  });
+
+  test("a trace sent in a web batch is not kept", () => {
+    const c = createLogCollector({ now: () => 1000 });
+    const response = c.ingestBatch([{ source: "web", message: "from page", trace: "t-web" }]);
+    expect(response.accepted).toBe(1);
+    const rows = c.entries();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).not.toHaveProperty("trace");
+  });
 });
+
+/** A console whose every method does nothing, so tests never write to the real one. */
+function silentConsole(): ConsoleLike {
+  function noop() {}
+  return { log: noop, info: noop, warn: noop, error: noop, debug: noop };
+}
+
+interface RecordOptions {
+  args: unknown[];
+}
+
+/** A console that writes `level:text` into `calls` for every method. */
+function recordingConsole(calls: string[]): ConsoleLike {
+  function record(label: string, options: RecordOptions): void {
+    const text = options.args.join(" ");
+    calls.push(`${label}:${text}`);
+  }
+  return {
+    log: (...args) => record("log", { args }),
+    info: (...args) => record("info", { args }),
+    warn: (...args) => record("warn", { args }),
+    error: (...args) => record("error", { args }),
+    debug: (...args) => record("debug", { args }),
+  };
+}

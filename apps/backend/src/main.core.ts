@@ -39,6 +39,8 @@ import { registerVideoUploadRoute } from "./video/video-upload-route";
 import { createLogCollector } from "./log-collector";
 import type { FsLike, PathLike } from "./log-collector";
 import { registerLogRoutes } from "./log-routes";
+import { collectorSink } from "./log-sink";
+import { createP2pLog } from "./p2p-log";
 import { logUncaught } from "./uncaught-log";
 import { sendHandoff, watchParentDeath } from "./desktop";
 
@@ -68,6 +70,7 @@ const logCollector = createLogCollector({
   path: path as unknown as PathLike,
 });
 logCollector.start();
+const p2pSink = collectorSink(logCollector);
 logUncaught(Bare, (message) => {
   logCollector.append({ level: "error", source: "backend", message });
 });
@@ -125,6 +128,7 @@ function pushSpeed(speed: DownloadSpeed) {
 const drives = createHyperDriveStore(path.join(storageDir, "corestore"));
 
 const network = createHyperPeerNetwork({
+  log: createP2pLog(p2pSink),
   bootstrap: config.bootstrap,
   recordAddresses: config.dev,
   replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
@@ -156,6 +160,7 @@ const pictureStore = createPictureStore({
 });
 
 const store: PhotoStore = createPhotoStore({
+  log: p2pSink,
   pictureStore,
   isFriend: (identity) => {
     const [e, friends] = friendsStore.list();
