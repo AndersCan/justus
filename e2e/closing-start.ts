@@ -1,37 +1,74 @@
 import type { Page } from "@playwright/test";
 import { copyText } from "./copy.ts";
 
-/** How the open picture starts to shrink into its tile. */
+/** How the moving picture starts: its box at the first frame, and what the tile's copy shows. */
 export interface ClosingStart {
   width: number;
   height: number;
   /** The `display` of the tile's own copy, which would show the picture twice. */
   tileCopy: string;
+  /** The animation on the old picture, when it has one: `page-out` is the fade with no tile. */
+  oldAnimation: string;
 }
 
-/** Closes the viewer, and measures the moving picture at its first frame. */
-export function closeFrom(page: Page): Promise<ClosingStart> {
-  return page.evaluate(async (closeLabel) => {
+export interface MeasureStartOptions {
+  /** A click that opens or closes the viewer. */
+  act: () => Promise<void>;
+}
+
+/**
+ * Runs `act` (a click that opens or closes the viewer), and measures the moving picture at its
+ * first frame. Fails with a timeout if no view transition starts after `act`.
+ */
+export async function measureStart(
+  page: Page,
+  options: MeasureStartOptions,
+): Promise<ClosingStart> {
+  await page.evaluate(() => {
     const real = document.startViewTransition.bind(document);
-    const started = new Promise<ViewTransition>((resolve) => {
-      document.startViewTransition = (update) => {
-        const transition = real(update);
-        resolve(transition);
-        return transition;
-      };
+    Object.assign(window, {
+      startedTransition: new Promise<ViewTransition | undefined>((resolve) => {
+        setTimeout(() => resolve(undefined), 5000);
+        document.startViewTransition = (update) => {
+          const transition = real(update);
+          resolve(transition);
+          return transition;
+        };
+      }),
     });
-    document.querySelector<HTMLElement>(`[aria-label="${closeLabel}"]`)?.click();
-    await (
-      await started
-    ).ready;
+  });
+  await options.act();
+  const start = await page.evaluate(async () => {
+    const transition = await (
+      window as unknown as { startedTransition: Promise<ViewTransition | undefined> }
+    ).startedTransition;
+    if (transition === undefined) return undefined;
+    await transition.ready;
     const effects = document.getAnimations().map((a) => a.effect as KeyframeEffect);
     const group = effects.find((e) => e.pseudoElement === "::view-transition-group(photo)");
     const [first] = group?.getKeyframes() ?? [];
+    const old = document
+      .getAnimations()
+      .find((a) => (a.effect as KeyframeEffect).pseudoElement === "::view-transition-old(photo)");
     const tileCopy = getComputedStyle(document.documentElement, "::view-transition-new(photo)");
     return {
       width: parseFloat(String(first?.width)),
       height: parseFloat(String(first?.height)),
       tileCopy: tileCopy.display,
+      oldAnimation: (old as CSSAnimation | undefined)?.animationName ?? "",
     };
-  }, copyText("add_friend_sheet.close"));
+  });
+  if (start === undefined) throw new Error("no view transition started");
+  return start;
+}
+
+/** Closes the viewer by its own close button, and measures the moving picture. */
+export function closeFrom(page: Page): Promise<ClosingStart> {
+  return measureStart(page, {
+    act: () =>
+      page
+        .locator("[data-lightbox]")
+        .getByRole("button", { name: copyText("lightbox.close") })
+        .click({ timeout: 5000 }),
+  });
 }

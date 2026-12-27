@@ -125,5 +125,5 @@ html[data-vt-photo="close"]::view-transition-new(photo) {
 
 /* No tile to land in: the photo fades where it is. */
 html[data-vt-photo="close"]::view-transition-old(photo):only-child {
-  animation: page-out var(--duration-normal) linear both;
+  animation: page-out var(--duration-normal) var(--easing-standard) both;
 }

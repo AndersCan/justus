@@ -405,6 +405,39 @@ describe("photoSwap of the open photo or video", () => {
     expect(frame.hasAttribute("data-vt")).toBe(false);
   });
 
+  test("opening a video names its frame, with no ratio to set", async () => {
+    reduceMotion(false);
+    stubViewerTransition();
+    tile().append(loaded({ width: 400, height: 400 }));
+    const frame = document.createElement("div");
+    frame.dataset.videoFrame = "";
+    photoSwap("/a", "open", () => {
+      viewer(frame);
+    });
+    expect({
+      named: frame.getAttribute("data-vt"),
+      ratio: frame.style.getPropertyValue("--photo-ratio"),
+      page: document.documentElement.getAttribute("data-vt-photo"),
+    }).toEqual({ named: "photo", ratio: "", page: "open" });
+    await new Promise((r) => setTimeout(r));
+    expect(frame.hasAttribute("data-vt")).toBe(false);
+  });
+
+  test("closing with no viewer open names no picture and marks the page with no photo", async () => {
+    reduceMotion(false);
+    const seen = stubViewerTransition();
+    tile().append(loaded({ width: 400, height: 400 }));
+    let applied = 0;
+    photoSwap("/a", "close", () => {
+      applied += 1;
+    });
+    expect(applied).toBe(1);
+    expect(seen).toEqual([{ slide: "", ratio: "", mark: "" }]);
+    expect(document.documentElement.getAttribute("data-vt-photo")).toBe("");
+    await new Promise((r) => setTimeout(r));
+    expect(document.documentElement.hasAttribute("data-vt-photo")).toBe(false);
+  });
+
   test("a photo with no loaded picture is not named and the page is marked with no photo", async () => {
     reduceMotion(false);
     const seen = stubViewerTransition();
