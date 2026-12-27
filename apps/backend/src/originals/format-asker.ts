@@ -1,7 +1,10 @@
 import type { Clock } from "@mantaq/core";
 import type { Drive } from "../ports/drive-store.ts";
-import type { ConvertAnswer } from "./convert-port.ts";
+import type { FormatRefusals } from "./format-refusals.ts";
 import type { FormatAsk, FormatMade, FormatNo, WantedFormat } from "./format-messages.ts";
+import { type PhotoAsk, type SentAsk, startPhotoAsk } from "./format-photo-ask.ts";
+import type { TakeMade } from "./format-take.ts";
+import { type MadeFiles, photoKeyOf } from "./made-files.ts";
 import type { OriginalRef } from "./open-original.ts";
 
 /** A JPEG made from an original, checked and whole on this phone. */
@@ -11,17 +14,19 @@ export interface MadeFile {
   bytes: number;
 }
 
-/** A connected phone that has the original and whose owner may add photos to the album. */
+/** A connected phone that has the original. */
 export interface MakerPhone {
   conn: number;
   identity: string;
+  /** Whether its owner may add photos to the album. A Viewer's phone makes nothing for others, so it is never asked. */
+  mayAdd: boolean;
 }
 
 export interface FormatAskerDeps {
   clock: Clock;
-  /** This phone's own converter, tried before any other phone. */
-  convertHere(photo: OriginalRef): Promise<MadeFile | ConvertAnswer>;
-  /** Connected makers now, in any order. */
+  /** This phone's own converter, tried before any other phone. `later` when the original is not here. */
+  convertHere(photo: OriginalRef): Promise<MadeFile | "cannot" | "later">;
+  /** The connected phones that have the original now, in any order. */
   makers(photo: OriginalRef): MakerPhone[];
   /** Calls `listener` when a phone connects or disconnects. Returns a stop function. */
   onPhonesChanged(listener: () => void): () => void;
@@ -30,28 +35,52 @@ export interface FormatAskerDeps {
   newAskId(): string;
   /** Orders the makers: lowest hash(photo + identity) first. */
   hash(text: string): string;
-  /** Fetches the file from the maker's drive and checks it; undefined when it may not be shown as the photo. */
-  takeMade(
-    photo: OriginalRef,
-    made: FormatMade & { identity: string },
-  ): Promise<MadeFile | undefined>;
-  /** (maker, photo) pairs that said `no` or `cannot`, kept until the app is updated. */
-  refusals: { has(pair: string): boolean; add(pair: string): void };
+  /** Fetches the file from the maker's drive and checks it. */
+  takeMade: TakeMade;
+  /** The same one as the maker's. */
+  madeFiles: Pick<MadeFiles, "find" | "keep">;
+  /** (maker, photo) pairs that said `no` or `cannot`, or sent a bad file, kept until the app is updated. */
+  refusals: FormatRefusals;
   /** `waiting`: a phone is asked. `nobody`: every one said no; asked again when another connects. */
   onState(photo: OriginalRef, state: "waiting" | "nobody"): void;
 }
 
+export interface WantOptions {
+  format: WantedFormat;
+  isWanted(): boolean;
+}
+
 export interface FormatAsker {
   /** Resolves with the JPEG, or with undefined once `isWanted` is false. One `askForFormatMachine` per photo. */
-  want(
-    photo: OriginalRef,
-    options: { format: WantedFormat; isWanted(): boolean },
-  ): Promise<MadeFile | undefined>;
+  want(photo: OriginalRef, options: WantOptions): Promise<MadeFile | undefined>;
   /** An answer from a proven sender. One nobody waits for, or from another phone than the one asked, is ignored. */
   received(sender: string, message: FormatMade | FormatNo): void;
 }
 
-/** Asks for a photo in a format this phone can show: this phone first, then one phone at a time. */
-export function createFormatAsker(_deps: FormatAskerDeps): FormatAsker {
-  throw new Error("not built yet");
+/** Asks for a photo in a format this phone can show: this phone first, then one phone at a time. A Viewer's phone asks like any other. */
+export function createFormatAsker(deps: FormatAskerDeps): FormatAsker {
+  /** By photo: everybody who wants the same one shares an ask. */
+  const asks = new Map<string, PhotoAsk>();
+  /** By ask id: the asks that still wait for an answer. */
+  const sent = new Map<string, SentAsk>();
+
+  return {
+    async want(photo, options: WantOptions) {
+      const { format, isWanted } = options;
+      const kept = await deps.madeFiles.find(photo);
+      if (kept !== undefined || !isWanted()) return kept;
+      const key = photoKeyOf(photo);
+      const ask =
+        asks.get(key) ??
+        startPhotoAsk(photo, { deps, format, sent, onEnd: () => asks.delete(key) });
+      asks.set(key, ask);
+      return ask.join(isWanted);
+    },
+    received(sender, message) {
+      const waiting = sent.get(message.ask);
+      if (waiting?.phone !== sender) return;
+      sent.delete(message.ask);
+      waiting.answered(message);
+    },
+  };
 }

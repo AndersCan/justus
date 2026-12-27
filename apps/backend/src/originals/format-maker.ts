@@ -1,22 +1,38 @@
+import type { Drive } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
+import { errText } from "../p2p-log.ts";
+import { MAKER_TIME_MS } from "./ask-for-format-machine.ts";
 import type { HostConvert } from "./convert-port.ts";
-import type { FormatAsk, FormatMade, FormatNo } from "./format-messages.ts";
 import type { MadeFile } from "./format-asker.ts";
+import { createConvertPhoto, type NotMade } from "./format-convert.ts";
+import { createCrashNote } from "./format-crash-note.ts";
+import { createFormatLimits } from "./format-limits.ts";
+import type { FormatAsk, FormatMade, FormatNo } from "./format-messages.ts";
+import { createTurns } from "./format-turns.ts";
+import { type MadeFiles, photoKeyOf } from "./made-files.ts";
 import type { OriginalRef } from "./open-original.ts";
 
 export interface FormatMakerDeps {
   fs: Files;
   /** Where the original is spooled and the JPEG lands, in the app's cache. */
   workFolder: string;
-  /** Path of the note that names the photo being converted, on disk before the phone starts. */
+  /**
+   * Path of the note that names the photo being converted, on disk before the phone starts. Not in the app's cache,
+   * and with the app's version in its name: then an update tries again.
+   */
   crashNote: string;
   convert: HostConvert;
-  /** The photo, when the sender gets this album's drives, the photo is in it and whole here, and this phone may add. */
+  /**
+   * The photo, when the sender gets this album's drives, as a Viewer does too, and the photo is in it and whole here.
+   * Looks at the sender first: when it rejects the answer is `later`, which must tell nobody that a photo exists.
+   */
   photoFor(sender: string, ask: FormatAsk): Promise<OriginalRef | undefined>;
-  /** Passes the inspection, holds no place or camera data in any picture, and has HDR when the original has. */
-  isCleanConverted(path: string, options: { mustBeHdr: boolean }): Promise<boolean>;
-  /** Writes `/made/<photo>/<n>.jpg` with a new n into this phone's own drive of the album. */
-  store(photo: OriginalRef, path: string): Promise<MadeFile>;
+  /** Whether this phone may add photos to the album. A Viewer's phone converts for itself only. */
+  mayAdd(photo: OriginalRef): boolean;
+  /** This phone's own drive of the photo's album, which a Viewer's phone has too. Undefined when the album is gone. */
+  ownDriveOf(photo: OriginalRef): Promise<Drive | undefined>;
+  /** The same one as the asker's. */
+  madeFiles: MadeFiles;
   send(sender: string, answer: FormatMade | FormatNo): void;
   now(): number;
 }
@@ -31,11 +47,98 @@ export interface FormatMaker {
   cacheBytes(): number;
 }
 
+interface JobOptions {
+  /** For this phone's own page: it goes first and nobody gives it up. */
+  isOwn: boolean;
+}
+
+interface Job {
+  outcome: Promise<MadeFile | NotMade>;
+  /** When somebody last asked for it: after `MAKER_TIME_MS` they gave up. This phone's own page never does. */
+  wantedAt: number;
+}
+
 /**
  * Converts originals this phone holds. One at a time, at most 50 megapixels, 60 an hour for one person; anything not
- * allowed gets the same `no`. A crash note found at the start means `cannot` for that photo. The cache holds 200 MB,
- * the longest unused goes first, never one sent in the last 10 s.
+ * allowed gets the same `no`. Over a limit, or when looking up the photo failed, the answer is `later`: a `no` would
+ * be remembered. A crash note found at the start means `cannot` for that photo. The cache holds 200 MB, the longest
+ * unused goes first, never one sent in the last 10 s.
  */
-export function createFormatMaker(_deps: FormatMakerDeps): FormatMaker {
-  throw new Error("not built yet");
+export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
+  const { fs, workFolder, convert, ownDriveOf, madeFiles, now } = deps;
+  const note = createCrashNote({ fs, file: deps.crashNote });
+  const convertPhoto = createConvertPhoto({ fs, workFolder, note, convert, ownDriveOf });
+  const limits = createFormatLimits({ now });
+  const turns = createTurns();
+  const jobs = new Map<string, Job>();
+
+  async function convertAndKeep(photo: OriginalRef): Promise<MadeFile | NotMade> {
+    const made = await convertPhoto(photo);
+    if (typeof made !== "string") await madeFiles.keep(photo, { file: made, isOwn: true });
+    return made;
+  }
+
+  function startJob(photo: OriginalRef, options: JobOptions): Job {
+    const key = photoKeyOf(photo);
+    function work(): Promise<MadeFile | NotMade> {
+      const isGivenUp = now() - job.wantedAt >= MAKER_TIME_MS;
+      return isGivenUp ? Promise.resolve("later") : convertAndKeep(photo);
+    }
+    function notMade(error: unknown): NotMade {
+      console.error(`[justus] a photo was not converted: ${errText(error)}`);
+      return "later";
+    }
+    const outcome = turns
+      .take(() => work(), { isFirst: options.isOwn })
+      .catch(notMade)
+      .finally(() => jobs.delete(key));
+    const job: Job = { outcome, wantedAt: options.isOwn ? Infinity : now() };
+    jobs.set(key, job);
+    return job;
+  }
+
+  async function makeFor(sender: string, photo: OriginalRef): Promise<MadeFile | NotMade> {
+    const kept = await madeFiles.find(photo, { isOwn: true });
+    if (kept !== undefined) return kept;
+    const running = jobs.get(photoKeyOf(photo));
+    if (running !== undefined) {
+      running.wantedAt = Math.max(running.wantedAt, now());
+      return running.outcome;
+    }
+    return limits.start(sender) ? startJob(photo, { isOwn: false }).outcome : "later";
+  }
+
+  async function answerTo(sender: string, message: FormatAsk): Promise<FormatMade | FormatNo> {
+    const { ask } = message;
+    const photo = await deps.photoFor(sender, message);
+    const isAllowed = photo !== undefined && deps.mayAdd(photo);
+    if (!isAllowed) return { kind: "formatNo", ask, why: "no" };
+    if (!limits.open(sender)) return { kind: "formatNo", ask, why: "later" };
+    const made = await makeFor(sender, photo).finally(() => limits.close(sender));
+    if (typeof made === "string") return { kind: "formatNo", ask, why: made };
+    madeFiles.offered(made);
+    return { kind: "formatMade", ask, path: made.path, bytes: made.bytes };
+  }
+
+  return {
+    received(sender, message) {
+      answerTo(sender, message)
+        .catch((error: unknown): FormatNo => {
+          console.error(`[justus] an ask for a JPEG failed: ${errText(error)}`);
+          return { kind: "formatNo", ask: message.ask, why: "later" };
+        })
+        .then((answer) => deps.send(sender, answer))
+        .catch((error: unknown) => console.error(`[justus] no answer sent: ${errText(error)}`));
+    },
+    async makeHere(photo) {
+      const kept = await madeFiles.find(photo);
+      if (kept !== undefined) return kept;
+      const running = jobs.get(photoKeyOf(photo));
+      if (running === undefined) return startJob(photo, { isOwn: true }).outcome;
+      running.wantedAt = Infinity;
+      return running.outcome;
+    },
+    emptyCache: () => madeFiles.empty(),
+    cacheBytes: () => madeFiles.bytes(),
+  };
 }
