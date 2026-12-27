@@ -1,0 +1,261 @@
+{
+  "storage": [
+    {
+      "name": "Ada empties the JPEGs of originals",
+      "end": "showingStorage",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "cacheBytes": 3,
+              "albums": []
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "EMPTY_ASKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ENDED",
+          "payload": {
+            "ending": {
+              "kind": "emptied",
+              "freedBytes": 3
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "cacheBytes": 3,
+              "albums": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ada opens Storage and clears two photos of Trip",
+      "end": "showingStorage",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "cacheBytes": 3,
+              "albums": []
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CLEAR_ASKED",
+          "payload": {
+            "folderId": "trip"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PROGRESSED",
+          "payload": {
+            "folderId": "trip",
+            "done": 1,
+            "total": 2
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ENDED",
+          "payload": {
+            "ending": {
+              "kind": "cleared",
+              "result": {
+                "cleared": 2,
+                "freedBytes": 4,
+                "kept": []
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "cacheBytes": 3,
+              "albums": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ada reloads while photos are cleared, and the page follows it to the end",
+      "end": "showingStorage",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "cacheBytes": 3,
+              "albums": [],
+              "clearing": {
+                "folderId": "trip",
+                "done": 1,
+                "total": 3
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PROGRESSED",
+          "payload": {
+            "folderId": "trip",
+            "done": 2,
+            "total": 3
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PROGRESSED",
+          "payload": {
+            "folderId": "trip",
+            "done": 3,
+            "total": 3
+          }
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "cacheBytes": 3,
+              "albums": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ada's clearing fails, and the page says so",
+      "end": "showingStorage",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "cacheBytes": 3,
+              "albums": []
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CLEAR_ASKED",
+          "payload": {
+            "folderId": "trip"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ENDED",
+          "payload": {
+            "ending": {
+              "kind": "notCleared"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "cacheBytes": 3,
+              "albums": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ada's phone cannot count, and Retry counts again",
+      "end": "showingStorage",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "READ_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "cacheBytes": 3,
+              "albums": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

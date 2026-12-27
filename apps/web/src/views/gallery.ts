@@ -69,6 +69,7 @@ import {
   addableAlbum,
   addableVideos,
   refuseOtherFiles,
+  addDroppedFiles,
   addFiles,
   inNativeShell,
   pickerInput,
@@ -97,6 +98,7 @@ import { openLightbox } from "./lightbox";
 import { refreshButton } from "./pull-to-refresh";
 import { tabs } from "./tabs";
 import { lookedAt } from "./looked-at";
+import { albumKindLine, holdsOriginals } from "./originals";
 import "./joined-read";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
@@ -118,7 +120,7 @@ import { copy, t } from "../copy/copy";
 
 /** "New album" from Photos: name it in a sheet, then open it, ready for photos. */
 async function newAlbum() {
-  const id = await startAlbum(copy("start_album.create_album"));
+  const id = await startAlbum(copy("start_album.create_album"), { mayHoldOriginals: true });
   if (!id) return;
   open(`/albums/${id}`);
   // Only the phone's picker opens by itself; in a browser a file input needs a tap, so nothing opens.
@@ -143,7 +145,8 @@ function addDropped(scope: PhotoScope, files: FileList | File[] | null | undefin
   }
   const folderId = addableAlbum(scope.id);
   if (!folderId) return;
-  addFiles(folderId, { images, videos });
+  if (holdsOriginals(folderId)) void addDroppedFiles(folderId, { images, videos });
+  else addFiles(folderId, { images, videos });
 }
 
 const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
@@ -416,6 +419,15 @@ function tilePicture(photo: Photo): TemplateResult {
       class: "transition duration-200 group-hover:brightness-90",
     });
   }
+  // An original can be huge, on another phone, or of a kind the page cannot draw: only its grid picture is asked for.
+  if (photo.original !== undefined && photo.thumbUrl === undefined) {
+    return html`<div
+      class="flex aspect-square w-full items-center justify-center bg-subtle p-2 text-center text-xs text-muted"
+      data-no-picture
+    >
+      <span class="line-clamp-3 [overflow-wrap:anywhere]">${photo.name}</span>
+    </div>`;
+  }
   const src = photo.thumbUrl ?? photo.url;
   return html`<img
     class="aspect-square w-full object-cover transition duration-200 group-hover:brightness-90"
@@ -658,7 +670,8 @@ function addButton(page: PhotosPage, press: () => void) {
 
 /** Native shell only: snap a photo straight into the album. */
 function cameraButton(page: PhotosPage, album: FolderSummary) {
-  if (!inNativeShell()) return null;
+  // The camera in the app makes the smaller copy only.
+  if (!inNativeShell() || album.kind === "originals") return null;
   return html`<button
     class="ui-btn-ghost inline-flex shrink-0 items-center"
     aria-label=${copy("gallery.take_a_photo_for", { name: album.name })}
@@ -829,7 +842,7 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
   }
   if (page.error) return null;
   if (album) {
-    const canAdd = !page.isKidMode && addTargets([album]).length > 0;
+    const canAdd = !page.isKidMode && planAdd(album.id, [album], null).kind === "direct";
     return emptyState(copy("gallery.no_photos_in_this_album"), {
       body: canAdd
         ? copy("gallery.add_the_first_one_with")
@@ -1080,6 +1093,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
         ${albumTitle(album)}
         ${peopleLink(album, { status })}
       </div>
+      ${album.pending || album.notice?.kind === "removed" ? nothing : albumKindLine(album)}
       ${watch(joinActor, (j) =>
         joinedNow(j)?.folderId === album.id &&
         album.notice === undefined &&
@@ -1339,7 +1353,10 @@ function peopleCount({ members, notice }: FolderSummary) {
 }
 
 function albumCard(card: AlbumCard, waiting: number, fresh: number) {
-  const { folder, cover } = card;
+  const { folder } = card;
+  // An original is never loaded for a cover: only its grid picture is.
+  const isOriginalOnly = card.cover?.original !== undefined && card.cover.thumbUrl === undefined;
+  const cover = isOriginalOnly ? undefined : card.cover;
   const albumItems = itemsText(card.count);
   // Nobody can add to an album they were removed from.
   const plus =

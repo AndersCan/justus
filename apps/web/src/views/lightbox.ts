@@ -356,7 +356,8 @@ function viewerActions(photo: Photo) {
         const removable = canRemove(photo, roleFor(photo, f.context.folders));
         const reportable = !photo.mine && photo.folderId !== undefined;
         const { folderId } = photo;
-        const copyable = photo.mine === true && folderId !== undefined;
+        const album = f.context.folders.find(({ id }) => id === folderId);
+        const copyable = photo.mine === true && folderId !== undefined && !album?.kind;
         return removable || reportable || copyable
           ? watch(galleryActor, (s) => {
               const removing = galleryViewModel(s, null).state === "removingPhoto";
@@ -429,6 +430,12 @@ function viewerActions(photo: Photo) {
       </div>`;
 }
 
+/** The page draws HDR darker than the phone's own viewer does. Not said of a photo that is not on screen. */
+function hdrLine(photo: Photo) {
+  if (photo.original?.hdr !== "yes" || photo.originalState !== undefined) return nothing;
+  return html`<p class="mt-1 text-xs text-muted" data-hdr-line>${t("originals.hdr_line")}</p>`;
+}
+
 function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
   const { people, sequence, isHidden, isKidMode, now } = options;
   const actions = isKidMode ? nothing : viewerActions(photo);
@@ -451,7 +458,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
             >${t("lightbox.added", { when: formatRelative(photo.addedAt) })}</span
           >
         </div>
-        ${notHereYet(photo, now)}
+        ${notHereYet(photo, now)} ${hdrLine(photo)}
       </div>
       ${actions}
     </div>

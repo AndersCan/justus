@@ -97,6 +97,8 @@ function harness() {
     });
 
   const port: PhotoAddPort = {
+    addOriginal: () => Promise.reject(new Error("no Originals album here")),
+    uploadOriginal: () => Promise.reject(new Error("no Originals album here")),
     upload: (file, folderId) =>
       start("upload", file.name, folderId) as ReturnType<PhotoAddPort["upload"]>,
     add: (path, name, folderId, extras) =>

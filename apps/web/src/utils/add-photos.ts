@@ -11,6 +11,10 @@ export type AddPlan =
   | { kind: "viewer"; album: FolderSummary }
   /** The user is still waiting for the Admin's approval. */
   | { kind: "pending"; album: FolderSummary }
+  /** A newer Justus made the album, and it holds something this version does not know. */
+  | { kind: "newer"; album: FolderSummary }
+  /** What the album holds has not arrived yet. */
+  | { kind: "unread"; album: FolderSummary }
   /** Joined through an accepted ask; the Admin's lists have not yet said Collaborator or Viewer. */
   | { kind: "unknown"; album: FolderSummary };
 
@@ -22,7 +26,10 @@ export function planAdd(
   const album = folders.find((f) => f.id === folderId);
   if (!album) return { kind: "direct", folderId };
   if (album.pending) return { kind: "pending", album };
-  if (album.role !== "reader") return { kind: "direct", folderId: album.id };
+  if (album.role !== "reader") {
+    if (album.kind === "newer" || album.kind === "unread") return { kind: album.kind, album };
+    return { kind: "direct", folderId: album.id };
+  }
   if (album.notice?.kind === "removed") return { kind: "viewer", album };
   if (!album.invite?.owner) return { kind: "viewer", album };
   if (status?.folder.id === album.id && status.members[0]?.viewer === true) {

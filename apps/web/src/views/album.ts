@@ -32,7 +32,7 @@ import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
-import { leaverHolders, memberKeeps } from "../utils/holders";
+import { leaverHolders, memberKeeps, onlyOnPhone } from "../utils/holders";
 import { countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
 import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../utils/time";
@@ -250,6 +250,11 @@ export function removeDetail(options: RemoveDetailOptions): string {
   const lines = [line1];
   if (line2 !== "") lines.push(line2);
   if (line3 !== "") lines.push(line3);
+  const only = onlyOnPhone(photos ?? [], person.key);
+  if (only.length > 0) {
+    const count = itemsText(countItems(only));
+    lines.push(copy("originals.remove_last_copies", { count, name, n: only.length }));
+  }
   return lines.join("\n");
 }
 
