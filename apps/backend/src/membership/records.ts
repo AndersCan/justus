@@ -809,8 +809,8 @@ interface ParseAllOptions<T> {
   read: (entry: Entry) => T | undefined;
 }
 
-/** Every entry of a list off the wire, or undefined when it is longer than `most` or one entry cannot be read. */
-function parseAll<T>(value: unknown, options: ParseAllOptions<T>): T[] | undefined {
+/** Every entry of a list off the wire or off disk, or undefined when it is longer than `most` or one entry cannot be read. */
+export function parseAll<T>(value: unknown, options: ParseAllOptions<T>): T[] | undefined {
   if (!Array.isArray(value) || value.length > options.most) return undefined;
   const out: T[] = [];
   const entries: unknown[] = value;
@@ -822,7 +822,7 @@ function parseAll<T>(value: unknown, options: ParseAllOptions<T>): T[] | undefin
   return out;
 }
 
-function readHelpedAlbum(entry: Entry): HelpedAlbum | undefined {
+export function readHelpedAlbum(entry: Entry): HelpedAlbum | undefined {
   const { album, code } = entry;
   if (!isHexOf(album, 64) || !isHexOf(code, 64)) return undefined;
   return { album: album.toLowerCase(), code: code.toLowerCase() };
