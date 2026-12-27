@@ -65,7 +65,8 @@ const PIECE_BYTES = 64 * 1024;
 /** As far into a file as `readTakenAt` looks. */
 const DATE_BYTES = 256 * 1024;
 
-const FILE_KINDS = {
+/** How the file of each format is named and served. */
+export const FILE_KINDS = {
   jpeg: { ext: ".jpg", mime: "image/jpeg" },
   heic: { ext: ".heic", mime: "image/heic" },
   png: { ext: ".png", mime: "image/png" },

@@ -23,7 +23,7 @@ export interface CopyOwnPhotoOptions {
   to: Drive;
   id: string;
   /** What the two albums hold. A copy goes only between two albums known to hold smaller copies. */
-  kinds?: { from: AlbumKind; to: AlbumKind };
+  kinds: { from: AlbumKind; to: AlbumKind };
   newId: () => string;
   nextAddedAt: () => number;
   /** Whether the disk has room for a file this big. */
@@ -51,7 +51,7 @@ export type OwnPhotoCopy =
 /** Writes the small copy, then the photo, as a new photo on `to`. Anything but "copied" leaves nothing there. */
 export async function copyOwnPhoto(options: CopyOwnPhotoOptions): Promise<OwnPhotoCopy> {
   const { from, to, id, kinds } = options;
-  const isRefused = kinds !== undefined && (kinds.from !== "copies" || kinds.to !== "copies");
+  const isRefused = kinds.from !== "copies" || kinds.to !== "copies";
   if (isRefused) return refuseOriginals();
   const source = await findPhoto(from, { matches: (entry) => idOf(entry) === id });
   if (!source) return { kind: "not-found" };
