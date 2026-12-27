@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.4.0
+
+<sub>2026-12-27</sub>
+
+- _(minor)_
+  [user]: Share your own photos and videos from an album to other apps.
+  [user]: Add up to 200 photos and videos at once.
+  [user]: Your computer can take join requests while your phone is off.
+- _(minor)_ An album now shows how fast photos and videos arrive. With Download all on, it also counts how many are saved.
+- _(minor)_
+  Settings, under Advanced, can now show a photo and its album copy on top of each other, so you can see whether the copy looks different.
+- _(minor)_ Add more photos any time, even while others are still being added or downloaded. A Stop button ends an add.
+- _(minor)_
+  Pick or share up to 200 photos and videos at once, instead of 50. Your phone's own photo picker may allow fewer.
+
+  `MAX_PICK` is 200. On Android the picker opens with the phone's own limit when that is lower, since `PickMultipleVisualMedia` throws above it.
+
+- _(minor)_
+  Your computer can take join requests while your phone is off. In your album, tap the computer under People and turn on "This is my computer".
+- _(minor)_ Pick one or more of your own photos and videos in an album and share them to other apps.
+- _(patch)_
+  When your phone won't copy an invite link, the invite sheet now shows the link so you can select and copy it yourself.
+- _(patch)_ An empty album you were removed from no longer shows a plus sign, since you can't add photos there.
+- _(patch)_ Your phone code now stands first under Advanced on an album's People page, and one tap copies it.
+- _(patch)_
+  Your profile picture is now locked while it travels, in a way built to resist future quantum computers. New pictures only show between phones that both have this update.
+- _(patch)_
+  A photo that is only a small copy on your phone now says so when you open it, and whether the full photo is on its way.
+- _(patch)_
+  When you ask to join an album, you choose what this phone gets: all of it, or small copies to save data. Videos over 100 MB and mobile data are each a switch.
+  "Keep everything on this phone" in an album's menu is now "Download all", and it can leave out videos over 100 MB.
+- _(patch)_ The album's name now shows while you wait to join.
+- _(patch)_ Buttons no longer flicker while photos arrive.
+- _(patch)_
+  You now have an ID: six words that show friends it's really you. See yours in Settings, and check a friend's by tapping their name.
+- _(patch)_ The line that says you're now in an album goes away by itself.
+- _(patch)_ The photo you pick for your profile picture no longer leaves a copy behind in the app's own storage.
+- _(patch)_ When something fails, Justus says what, and Details has text you can copy to report it.
+- _(patch)_
+  The log says in plain words why two phones could not connect, with the router types, and no longer lists this phone as another one.
+- _(patch)_ The connection log tags each try to reach a phone with a trace id, so its lines can be linked.
+- _(patch)_ Log entries carry the trace id of the work they belong to, starting with each try to reach a phone.
+- _(patch)_
+  The log screen shows one entry for each try to reach a phone, in plain words, with the technical lines behind a tap or a button.
+- _(patch)_ Photos still show when an album's lists stopped coming partway.
+- _(patch)_ Someone you blocked after accepting them no longer gets into your album.
+- _(patch)_ Settings shows your home computer, and whether your phone can reach it.
+- _(patch)_ Your name in Settings no longer waits for an album that answers slowly.
+- _(patch)_ Opening and closing a photo or video now moves one picture smoothly, instead of showing it twice on the way.
+- _(patch)_ When you let someone in or remove someone while your home computer is out of reach, Justus says so.
+
 ## 1.3.0
 
 <sub>2026-12-25</sub>

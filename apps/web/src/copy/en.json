@@ -7015,161 +7015,161 @@
   },
   "share_photos.one_photo": {
     "text": "Share",
-    "status": "draft",
+    "status": "approved",
     "where": "Photo › •••",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.pick": {
     "text": "Share your photos",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › •••",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.picked": {
     "text": "{count} selected",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.share": {
     "text": "Share",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.cancel": {
     "text": "Cancel",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.preparing": {
     "text": "Getting {tried} of {count} ready",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.left_out": {
     "text": "{count} couldn't be shared.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.not_shared": {
     "text": "Couldn't share. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › Share your photos",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "computer.is_mine": {
     "text": "This is my computer",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › a person's sheet › switch",
     "who": "Admins, on the sheet of someone who can add photos and videos",
     "screen": ""
   },
   "computer.what_it_does": {
     "text": "It takes join requests while your phone is off.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › a person's sheet › under “This is my computer”, while it is off",
     "who": "Admins, on the sheet of someone who can add photos and videos",
     "screen": ""
   },
   "computer.who_can_see": {
     "text": "Anyone with an invite link can see its name and internet address.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › a person's sheet › under “This is my computer”, last, on or off",
     "who": "Admins, on the sheet of someone who can add photos and videos",
     "screen": ""
   },
   "computer.waiting": {
     "text": "Waiting for {name}. If this stays, update Justus there.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › a person's sheet › under “This is my computer”, until it is connected",
     "who": "Admins, on the sheet of someone who can add photos and videos",
     "screen": ""
   },
   "computer.ready": {
     "text": "Ready in your albums where it can add photos.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › a person's sheet › under “This is my computer”, once it is ready",
     "who": "Admins, on the sheet of someone who can add photos and videos",
     "screen": ""
   },
   "computer.replace": {
     "text": "Use {name} instead of {old}?",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › a person's sheet › “This is my computer” › question",
     "who": "Admins, on the sheet of someone who can add photos and videos, when another computer is on",
     "screen": ""
   },
   "computer.use": {
     "text": "Use {name}",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › a person's sheet › “This is my computer” › question › button",
     "who": "Admins, on the sheet of someone who can add photos and videos, when another computer is on",
     "screen": ""
   },
   "computer.keep_open": {
     "text": "Keep Justus open until {name} has your answer.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › text; Your albums › text; Album › People › text",
     "who": "Admins with a computer that takes requests, after they answered one",
     "screen": ""
   },
   "home_computers.title": {
     "text": "Your computers",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › row; Settings › Your computers › title",
     "who": "Everyone",
     "screen": ""
   },
   "home_computers.connected": {
     "text": "Connected",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › under the row and beside each computer",
     "who": "Admins with a computer that takes requests",
     "screen": ""
   },
   "home_computers.unreachable": {
     "text": "Unreachable",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › under the row and beside each computer",
     "who": "Admins with a computer that takes requests, when this phone cannot reach it",
     "screen": ""
   },
   "home_computers.none": {
     "text": "No computer yet. In an album, tap People, tap your computer and turn on “This is my computer”.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › text",
     "who": "Everyone without a computer that takes requests",
     "screen": ""
   },
   "computer_alert.title": {
     "text": "{computer} can't be reached",
-    "status": "draft",
+    "status": "approved",
     "where": "After letting someone in or removing someone › alert › title",
     "who": "Admins whose computer this phone cannot reach then",
     "screen": ""
   },
   "computer_alert.removed": {
     "text": "It may not know yet that you removed {name}, so they can still get photos from it. Justus tells it once it's back.",
-    "status": "draft",
+    "status": "approved",
     "where": "After removing someone › alert › text",
     "who": "Admins whose computer this phone cannot reach then",
     "screen": ""
   },
   "computer_alert.let_in": {
     "text": "It may not know yet who you let in, so they may get no photos from it. Justus tells it once it's back.",
-    "status": "draft",
+    "status": "approved",
     "where": "After letting someone in › alert › text",
     "who": "Admins whose computer this phone cannot reach then",
     "screen": ""
