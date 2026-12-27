@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import {
   addTo,
+  findPhoto,
   type JoinOptions,
   load,
   type OriginalsAlbum,
@@ -12,7 +13,11 @@ import {
   untilPhoto,
 } from "./originals-album.ts";
 import type { Photo } from "../../../packages/core/src/photos/types.ts";
-import type { ClearResult, HolderMark } from "../../../packages/core/src/photos/originals.ts";
+import type {
+  ClearResult,
+  HolderMark,
+  StorageReport,
+} from "../../../packages/core/src/photos/originals.ts";
 import { photoOf } from "./originals-files.ts";
 import { eventually, openWithHeldKey } from "./real-peers.ts";
 
@@ -111,6 +116,40 @@ it.each(ROLES)(
   90_000,
 );
 
+it("clears 25 photos at once when another phone has them all", async () => {
+  const { ada, join: joinAlbum } = await newAlbum();
+  const names = Array.from({ length: 25 }, (_, at) => `beach-${at}.jpg`);
+  for (const [at, name] of names.entries()) {
+    await addTo(ada, { name, bytes: photoOf(500, 10 + at) });
+  }
+  const ben = await joinAlbum("Ben");
+  for (const name of names) {
+    const { url } = await untilPhoto(ben, { name, isReady: hasGridPicture });
+    expect((await load(ben, url)).status).toBe(200);
+  }
+  for (const name of names) await untilPhoto(ada, { name, isReady: isMarked("elsewhere") });
+  await untilNotInUse();
+
+  // Taking 25 notes back makes the index of Ada's drive late on Ben's phone.
+  expect(await clear(ada)).toMatchObject({ cleared: 25, kept: [] });
+  for (const name of names) await untilPhoto(ada, { name, isReady: isCleared });
+  for (const name of names) await untilPhoto(ben, { name, isReady: isMarked("onlyHere") });
+}, 120_000);
+
+it("does not leave with the last copy before the person was told, also right after it said it has it", async () => {
+  const { ada, join: joinAlbum } = await newAlbum();
+  const ben = await joinAlbum("Ben", { role: "reader" });
+  await sharePhoto(ada, [ben]);
+  await untilPhoto(ben, { name: NAME, isReady: isMarked("elsewhere") });
+  await untilNotInUse();
+
+  expect(await clear(ada)).toMatchObject({ cleared: 1 });
+  const { leaveAlbum } = ben.peer.store;
+  expect(await leaveAlbum(ben.folderId)).toEqual([null, { ok: false, lastCopies: 1 }]);
+  expect(await isLoaded(ada)).toBe(true);
+  expect(await leaveAlbum(ben.folderId, { lastCopies: 1 })).toEqual([null, { ok: true }]);
+}, 90_000);
+
 it("clears nothing when no other phone has the photo", async () => {
   const { ada, join: joinAlbum } = await newAlbum();
   const ben = await joinAlbum("Ben");
@@ -147,7 +186,7 @@ it("still has every photo for a new member after the others cleared it or left",
   await sharePhoto(ada, [ben, cleo]);
   await untilNotInUse();
   expect(await clear(ada)).toMatchObject({ cleared: 1 });
-  const [failed] = await cleo.peer.store.leaveAlbum(cleo.folderId);
+  const [failed] = await cleo.peer.store.leaveAlbum(cleo.folderId, { lastCopies: 1 });
   expect(failed).toBeNull();
   await untilPhoto(ben, { name: NAME, isReady: isMarked("onlyHere") });
   expect(await clear(ben)).toMatchObject({ cleared: 0 });
@@ -162,6 +201,34 @@ async function removeFrom(admin: Phone, name: string): Promise<void> {
   const [failed] = await admin.peer.store.removeMember(admin.folderId, member?.key ?? "");
   expect(failed).toBeNull();
 }
+
+async function albumBytes(phone: Phone): Promise<number | undefined> {
+  const [failed, report] = await phone.peer.store.storage();
+  if (failed) throw failed;
+  const { albums }: StorageReport = report;
+  return albums.find(({ folderId }) => folderId === phone.folderId)?.bytes;
+}
+
+it("still counts what somebody who was removed had added, as it stays on the other phones", async () => {
+  const { ada, join: joinAlbum } = await newAlbum();
+  const ben = await joinAlbum("Ben");
+  const cleo = await joinAlbum("Cleo");
+  await addTo(ben, { name: NAME, bytes: BYTES });
+  expect(await isLoaded(ada)).toBe(true);
+  expect(await isLoaded(cleo)).toBe(true);
+  const before = { ada: await albumBytes(ada), cleo: await albumBytes(cleo) };
+  expect(before.ada).toBeGreaterThanOrEqual(BYTES.length);
+  await removeFrom(ada, "Ben");
+
+  for (const phone of [ada, cleo]) {
+    await eventually(
+      () => findPhoto(phone, NAME),
+      (photo) => photo === undefined,
+      `Ben's photo to leave ${phone.peer.name}'s phone`,
+    );
+  }
+  expect({ ada: await albumBytes(ada), cleo: await albumBytes(cleo) }).toEqual(before);
+}, 90_000);
 
 it("does not count the copy of somebody who was removed", async () => {
   const { ada, join: joinAlbum } = await newAlbum();

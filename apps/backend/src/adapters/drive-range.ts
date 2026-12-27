@@ -276,8 +276,8 @@ export async function localBytes(core: any, range: BlockRange): Promise<number> 
 }
 
 /**
- * True when the file's entry and every block are local. Never waits for a peer. Throws when the lookup
- * ran out of time: false would say the file is not here, and callers delete on that.
+ * True when the file's entry in this version and every block are local. Never waits for a peer. Throws when the
+ * lookup ran out of time: false would say the file is not here, and callers delete on that.
  */
 export async function hasFile(raw: any, path: string): Promise<boolean> {
   try {
@@ -298,28 +298,17 @@ export async function hasFile(raw: any, path: string): Promise<boolean> {
   }
 }
 
-/** Bytes of `path` whose blocks are on this device; 0 when its entry is false. Throws when the lookup ran out of time. */
-export async function countBytesHere(raw: any, path: string): Promise<number> {
-  try {
-    const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
-      ms: LOCAL_LOOKUP_MS,
-    });
-    const blob: Blob | null = node?.value.blob ?? null;
-    // As in `hasFile`: without block 0 `getBlobs` waits for a peer.
-    if (!blob || isFalseEntry({ blob, isOwn: raw.writable })) return 0;
-    if (!raw.blobs && !(await raw.core.has(0))) return 0;
-    const { core } = await raw.getBlobs();
-    const { blockOffset, blockLength, byteLength } = blob;
-    if (blockLength > 0 && (await core.has(blockOffset, blockOffset + blockLength))) {
-      return byteLength;
-    }
-    let here = 0;
-    for (let i = 0; i < blockLength; i++) if (await core.has(blockOffset + i)) here++;
-    return Math.min(byteLength, here * BLOCK_BYTES);
-  } catch (thrown: unknown) {
-    if (isTimeout(thrown)) throw thrown;
-    return 0;
-  }
+interface StoredFile {
+  blocks: BlockRange;
+  byteLength: number;
+}
+
+/** How many of a file's bytes are in the blocks on this device. */
+export async function countBytesHere(core: any, file: StoredFile): Promise<number> {
+  const { blocks, byteLength } = file;
+  // An own file can have blocks of any size.
+  if (blocks.from === blocks.to || (await core.has(blocks.from, blocks.to))) return byteLength;
+  return Math.min(byteLength, await localBytes(core, blocks));
 }
 
 export async function fetchFile(

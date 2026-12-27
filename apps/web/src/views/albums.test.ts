@@ -921,7 +921,7 @@ describe("leaving an album", () => {
     mock.leaveAlbum.mockResolvedValue([null, { ok: true }]);
     folders.refresh();
     await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
-    folders.leave("a", "Summer", removed);
+    void folders.leave({ folderId: "a", name: "Summer", ...(removed ? { removed } : {}) });
     await vi.waitFor(() =>
       expect(foldersActor.snapshot().context.pendingChange?.kind).toBe("leave"),
     );
@@ -938,6 +938,22 @@ describe("leaving an album", () => {
     expect(document.body.textContent).not.toContain("from this phone");
     (host.querySelector("[aria-label='Dismiss notice about Summer']") as HTMLElement).click();
     await vi.waitFor(() => expect(host.querySelector("[role=status]")).toBeNull());
+  });
+
+  test("a leave that would lose photos stays on the album without a toast, and says how many", async () => {
+    const host = document.createElement("div");
+    render(albumsNews(), host);
+    mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
+    folders.refresh();
+    await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
+    mock.leaveAlbum.mockResolvedValue([null, { ok: false, lastCopies: 2 }]);
+    const change = { folderId: "a", name: "Summer", lastCopies: 0 };
+    expect(await folders.leave(change)).toBe(2);
+    expect(host.querySelector("[role=status]")).toBeNull();
+    mock.leaveAlbum.mockResolvedValue([null, { ok: true }]);
+    expect(await folders.leave({ ...change, lastCopies: 2 })).toBeUndefined();
+    await vi.waitFor(() => expect(host.textContent).toContain("You left “Summer”."));
+    folders.dismissYouLeft();
   });
 
   test("a removed person gets the deleted toast and no line", async () => {

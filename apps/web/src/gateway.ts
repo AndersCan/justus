@@ -21,6 +21,7 @@ import {
   type AddedOriginal,
   type AddOriginalArgs,
   type ClearRequest,
+  type LastCopiesShown,
   type ShownFormat,
   type FlagReason,
   type LogLevel,
@@ -245,7 +246,8 @@ export const gateway = {
   clearSpace: (request: ClearRequest) => invoke(photoEvents.photos.clearSpace(request)),
   emptyCache: () => invoke(photoEvents.photos.emptyCache()),
   /** Takes the album and the photos this phone added off the phone; the Admin cannot leave. */
-  leaveAlbum: (folderId: string) => invoke(photoEvents.photos.leaveAlbum(folderId)),
+  leaveAlbum: (folderId: string, shown?: LastCopiesShown) =>
+    invoke(photoEvents.photos.leaveAlbum(folderId, shown)),
   /** Admin only: removes the album and every photo in it from every member's phone. */
   deleteAlbum: (folderId: string) => invoke(photoEvents.photos.deleteAlbum(folderId)),
   dismissWhoLeft: (folderId: string) => invoke(photoEvents.photos.dismissWhoLeft(folderId)),

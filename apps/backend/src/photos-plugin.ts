@@ -164,7 +164,8 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       clearSpace: async (args) => deps.store.clearSpace(args),
       emptyCache: async () => deps.store.emptyCache(),
       deleteAlbum: async (args) => deps.store.deleteAlbum(args.folderId),
-      leaveAlbum: async (args) => deps.store.leaveAlbum(args.folderId),
+      leaveAlbum: async ({ folderId, lastCopies }) =>
+        deps.store.leaveAlbum(folderId, { lastCopies }),
       dismissAlbumNotice: async (args) => deps.store.dismissAlbumNotice(args.folderId),
       dismissWhoJoined: async (args) => deps.store.dismissWhoJoined(args.folderId),
       dismissAdminChanged: async (args) => deps.store.dismissAdminChanged(args.folderId),

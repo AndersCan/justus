@@ -1,6 +1,6 @@
 import type { ClearProgress, ClearResult, KeptWhy } from "@justus/core";
 import type { Clock } from "@mantaq/core";
-import type { Drive } from "../ports/drive-store.ts";
+import type { Drive, WholeHere } from "../ports/drive-store.ts";
 import { clearPhotosMachine, type ClearRoundPort } from "./clear-photos-machine.ts";
 import type { ClearedRef, ClearingList } from "./cleared-list.ts";
 import { type HoldAnswer, type HoldAsk, MAX_ASKED_IDS } from "./hold-messages.ts";
@@ -17,8 +17,10 @@ export interface AskablePhone {
 }
 
 export interface StoredCopy {
-  drive: Pick<Drive, "bytesHere" | "clearWhenIdle" | "has" | "sentWithin">;
+  drive: Pick<Drive, "bytesHere" | "clearWhenIdle" | "sentWithin" | "wholeHere">;
   path: string;
+  /** Its size as its record says it. */
+  bytes: number;
 }
 
 /** What clearing does to this phone's own copies. */
@@ -53,7 +55,7 @@ export interface ClearPhotosDeps extends CopiesPort {
 type CopyEnd =
   | { kind: "gone"; freedBytes: number }
   | { kind: "inUse" }
-  /** How much of it is gone is not known. It stays on the list, and the next start settles it. */
+  /** How much of it is gone is not known. It stays on the list until it is settled. */
   | { kind: "unfinished" };
 
 interface RoundEnd {
@@ -74,6 +76,13 @@ function inTurn<Result>(list: ClearingList, job: () => Promise<Result>): Promise
   return result;
 }
 
+/** Whether the photo is whole on this phone; not known for one that is not listed now. */
+async function lookFor(ref: ClearedRef, port: CopiesPort): Promise<WholeHere> {
+  const file = port.fileOf(ref);
+  if (file === undefined) return "unknown";
+  return await file.drive.wholeHere(file.path, { bytes: file.bytes });
+}
+
 async function deleteCopy(ref: ClearedRef, port: CopiesPort): Promise<CopyEnd> {
   const file = port.fileOf(ref);
   if (file === undefined) return { kind: "inUse" };
@@ -88,14 +97,16 @@ async function deleteCopy(ref: ClearedRef, port: CopiesPort): Promise<CopyEnd> {
   }
 }
 
-/** Says again that this phone has them, where that is true, and takes them off the list. One that fails stays on it for the next start. */
+/**
+ * Says again that this phone has them, and takes them off the list. Only one that is certainly not whole loses its
+ * note. One that fails stays on the list for the next start.
+ */
 async function keepCopies(refs: readonly ClearedRef[], port: CopiesPort): Promise<void> {
   const settled: ClearedRef[] = [];
   for (const ref of refs.filter((listed) => port.cleared.has(listed))) {
     try {
-      const file = port.fileOf(ref);
-      const isWhole = file !== undefined && (await file.drive.has(file.path));
-      await (isWhole ? port.putNoteBack(ref) : port.withdrawNote(ref));
+      const isGone = (await lookFor(ref, port)) === "notHere";
+      await (isGone ? port.withdrawNote(ref) : port.putNoteBack(ref));
       settled.push(ref);
     } catch {
       // The entry stays, so this phone answers no for it until the next start.
@@ -147,15 +158,14 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
   }
 
   async function clearBytes(ids: readonly string[]): Promise<string[]> {
-    const idle: ClearedRef[] = [];
-    for (const ref of refsOf(ids)) {
-      const isInUse = await wasSentLately(ref).catch(() => true);
-      if (isInUse) end.inUse++;
-      else idle.push(ref);
-    }
     /** Not to be listed as held again: the photos that are gone, and those of which that is not known. */
     const notHeld: string[] = [];
-    for (const ref of idle) {
+    for (const ref of refsOf(ids)) {
+      const isInUse = await wasSentLately(ref).catch(() => true);
+      if (isInUse || (await lookFor(ref, deps)) === "unknown") {
+        end.inUse++;
+        continue;
+      }
       // Looked at right before each one: the phone that said yes may be gone by now, or out of the album.
       if (!hasYes(ref)) continue;
       const copy = await deleteCopy(ref, deps);
@@ -266,34 +276,44 @@ export function clearPhotos(
   return inTurn(deps.cleared, () => clearInRounds(refs, deps));
 }
 
-async function finishOwed(port: CopiesPort): Promise<void> {
-  const { cleared } = port;
-  const owed = cleared.owed().filter((ref) => port.fileOf(ref) !== undefined);
-  cleared.hold(owed);
-  const whole: ClearedRef[] = [];
-  let isFreed = false;
-  for (const ref of owed) {
-    const file = port.fileOf(ref);
-    const isWhole = await file?.drive.has(file.path).catch(() => undefined);
-    if (isWhole === true) whole.push(ref);
-    // What could not be looked at waits for the next start.
-    if (isWhole !== false) continue;
-    const bytesHere = await file?.drive.bytesHere(file.path).catch(() => undefined);
-    if (bytesHere === 0) continue;
-    const copy = await deleteCopy(ref, port);
-    if (copy.kind === "gone") isFreed = true;
+/** What became of a photo that an earlier run left on the list. */
+type OwedEnd = "settled" | "freed" | "undecided";
+
+async function finishOne(ref: ClearedRef, port: CopiesPort): Promise<OwedEnd> {
+  const whole = await lookFor(ref, port);
+  if (whole === "unknown") return "undecided";
+  if (whole === "here") {
+    await keepCopies([ref], port);
+    return port.cleared.has(ref) ? "undecided" : "settled";
   }
-  await keepCopies(whole, port);
-  cleared.letGo(owed);
+  const file = port.fileOf(ref);
+  if ((await file?.drive.bytesHere(file.path)) === 0) return "settled";
+  const copy = await deleteCopy(ref, port);
+  return copy.kind === "gone" ? "freed" : "undecided";
+}
+
+async function finishOwed(refs: readonly ClearedRef[], port: CopiesPort): Promise<ClearedRef[]> {
+  const { cleared } = port;
+  const undecided: ClearedRef[] = [];
+  let isFreed = false;
+  for (const ref of refs) {
+    // Opened meanwhile, so it is wanted here again.
+    if (!cleared.has(ref)) continue;
+    cleared.hold([ref]);
+    const end = await finishOne(ref, port).catch((): OwedEnd => "undecided");
+    cleared.letGo([ref]);
+    if (end === "undecided") undecided.push(ref);
+    if (end === "freed") isFreed = true;
+  }
   if (isFreed || cleared.isCleanupOwed()) await giveSpaceBack(port);
+  return undecided;
 }
 
 /**
- * Settles what an earlier run of the app left on the list, for the albums that are open. A photo that is whole here
- * is always kept, whatever happened before: the list can be an old one that a power cut brought back, and another
- * phone may have cleared its copy on this phone's word since. Any other stays on the list, and what is left of it is
- * deleted. Call it at the start, once an album is open, before that album's notes are checked against its bytes.
+ * Settles photos that an earlier run left on the list, before the notes are checked. One that is whole here is
+ * always kept: a power cut can bring back an old list, and another phone may have cleared its copy on this phone's
+ * word since. What is left of any other is deleted. Answers with those that could not be told, to be tried again.
  */
-export function finishClears(port: CopiesPort): Promise<void> {
-  return inTurn(port.cleared, () => finishOwed(port));
+export function finishClears(refs: readonly ClearedRef[], port: CopiesPort): Promise<ClearedRef[]> {
+  return inTurn(port.cleared, () => finishOwed(refs, port));
 }

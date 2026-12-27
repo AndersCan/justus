@@ -164,4 +164,23 @@ export const clearingCases: DriveCase[] = [
       t.eq(here, [false, true, true], "only the cleared file is gone");
     },
   },
+  {
+    name: "C9 wholeHere tells a photo that is here from one that is not, on the adder's phone and another",
+    async run(world, t) {
+      const { b, own, remote } = await shared(world, { paths: ["/a", "/b"], t });
+      await remote.fetchIndex(WAIT);
+      const look = (drive: Drive, path: string) =>
+        drive.wholeHere(path, { bytes: photoAt(path).byteLength });
+      for (const drive of [own, remote]) {
+        await drive.clearWhenIdle("/a", WAIT);
+        t.eq(await look(drive, "/a"), "notHere", "cleared");
+        t.eq(await look(drive, "/b"), "here", "whole");
+        t.eq(await look(drive, "/none"), "notHere", "no such file");
+        t.eq(await drive.wholeHere("/b", { bytes: 1 }), "unknown", "not the size it should have");
+      }
+      const copy = await openedAt({ from: b.store, drive: remote, version: remote.version() });
+      t.eq(await look(copy, "/b"), "here", "in a copy at a version");
+      t.eq(await look(copy, "/a"), "notHere", "cleared in a copy at a version");
+    },
+  },
 ];

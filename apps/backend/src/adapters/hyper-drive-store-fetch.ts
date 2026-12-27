@@ -19,6 +19,7 @@ export async function fetchStoppable(raw: any, options: FetchOptions): Promise<D
   const { path, timeoutMs, entryMs, download, onBlock } = options;
   let blob: Blob | undefined;
   let session: { close(): Promise<unknown> } | undefined;
+  let isOver = false;
   const source = {
     writable: raw.writable,
     async entry(name: string, lookup: object) {
@@ -31,7 +32,8 @@ export async function fetchStoppable(raw: any, options: FetchOptions): Promise<D
       // The drive's own session remembers wrong blocks for as long as the drive is open.
       watchBlocks(core, { onBlock });
       if (blob && hasWrongBlock(core, blob)) throw new WrongBlockError();
-      if (download.isStopped()) throw new Error("the download was stopped");
+      // What opens after the fetch gave up would never be closed.
+      if (isOver || download.isStopped()) throw new Error("the download has ended");
       const own = core.session();
       session = own;
       download.onStop(() => own.close());
@@ -47,6 +49,7 @@ export async function fetchStoppable(raw: any, options: FetchOptions): Promise<D
     if (error instanceof WrongBlockError) return "missing";
     throw error;
   } finally {
+    isOver = true;
     await session?.close();
   }
 }

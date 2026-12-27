@@ -34,16 +34,16 @@ export function leaveDetail(input: {
   /** This phone's own photos in the album; undefined while the photo list is not loaded. */
   mine: readonly Photo[] | undefined;
   people: readonly Pick<Person, "key" | "name" | "you" | "admin" | "connected">[];
-  /** Originals others added that no other phone has any more. */
-  lastCopies?: readonly Photo[];
+  /** How many originals others added may be on no other phone any more. */
+  lastCopies?: number;
 }): string {
-  const { adminName, mine, people, lastCopies = [] } = input;
+  const { adminName, mine, people, lastCopies = 0 } = input;
   const lost =
-    lastCopies.length === 0
+    lastCopies === 0
       ? ""
       : copy("originals.leave_last_copies", {
-          count: itemsText(countItems(lastCopies)),
-          n: lastCopies.length,
+          count: itemsText({ photos: lastCopies, videos: 0 }),
+          n: lastCopies,
         });
   if (input.role === "reader") {
     return copy("album.it_disappears_from_this_phone_2", { adminName }) + lost;
@@ -359,27 +359,33 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
       ...removedDeleteSheet(name, adminName(status)),
       tone: "danger",
     });
-    if (ok) folders.leave(id, name, true);
+    if (ok) void folders.leave({ folderId: id, name, removed: true });
     return;
   }
   if (value === "leave") {
     const g = galleryViewModel(galleryActor.snapshot(), null);
     const inAlbum = photosInScope(g.photos, { kind: "album", id });
     const mine = g.settled ? inAlbum.filter((p) => p.mine) : undefined;
-    const lastCopies = inAlbum.filter((p) => p.mark === "onlyHere" && !p.mine);
-    const ok = await confirmAction({
-      title: copy("album.leave", { name }),
-      detail: leaveDetail({
-        role: role === "member" ? "member" : "reader",
-        adminName: adminName(status),
-        mine,
-        people,
-        lastCopies,
-      }),
-      confirmLabel: copy("album.leave_2"),
-      tone: "danger",
-    });
-    if (ok) folders.leave(id, name);
+    let lastCopies: number | undefined = inAlbum.filter(
+      (p) => p.mark === "onlyHere" && !p.mine,
+    ).length;
+    while (lastCopies !== undefined) {
+      const ok = await confirmAction({
+        title: copy("album.leave", { name }),
+        detail: leaveDetail({
+          role: role === "member" ? "member" : "reader",
+          adminName: adminName(status),
+          mine,
+          people,
+          lastCopies,
+        }),
+        confirmLabel: copy("album.leave_2"),
+        tone: "danger",
+      });
+      if (!ok) return;
+      // Another phone may have cleared its copy meanwhile: then the sheet comes back with the new number.
+      lastCopies = await folders.leave({ folderId: id, name, lastCopies });
+    }
     return;
   }
   if (value === "delete") {
