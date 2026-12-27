@@ -189,7 +189,7 @@ describe("who is asked", () => {
     const dan = await world({ makers: ["ben"], viewers: ["ben", "eva"] });
     await dan.open();
     await dan.joins("eva");
-    expect([dan.asked, dan.states]).toEqual([["dan"], ["waiting", "nobody"]]);
+    expect([dan.asked, dan.states]).toEqual([["dan"], ["nobody"]]);
   });
 
   it("is nobody while the file of another ask is still here", async () => {

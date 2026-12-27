@@ -231,11 +231,9 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
   function followState(): void {
     switch (actor.state.name) {
       case "askingPhone":
-        // This phone tries again without a word: it said later a moment ago.
-        if (shown === undefined || turn?.phone !== OWN_PHONE) show("waiting");
-        return;
       case "checkingFile":
-        show("waiting");
+        // This phone makes its own JPEG without a word: what the page says is about other phones.
+        if (turn?.phone !== OWN_PHONE) show("waiting");
         return;
       case "waitingForPhone":
         endTurn();
