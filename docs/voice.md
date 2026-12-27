@@ -8,7 +8,8 @@ Sessions append rules from the owner's rewrites (see the `copy-review` skill).
 
 Private photo sharing for family and friends. One flow: make an album, send an invite link, accept the
 people who ask, add photos and see theirs. Photos go straight from phone to phone. So both phones need
-Justus open at the same time, and a photo is only on the phones that have received it.
+Justus open at the same time, and a photo is only on the phones that have received it. The Admin can choose
+a computer in the album that takes join requests while their phone is off.
 
 Readers: a parent who organises, a grandmother who joined through a link, a friend at a party. They are
 on a phone, half looking, and want the photos. They do not know or care how it works.
@@ -55,6 +56,7 @@ Use the word on the left, for that thing only. New words need the owner.
 | leave                                     | go out of an album yourself                                    | exit, drop off                                                 |
 | turn off                                  | an invite link                                                 | end, take back, revoke, replace                                |
 | phone                                     | what Justus runs on                                            | device                                                         |
+| computer                                  | what takes join requests while the Admin's phone is off        | helper, relay, server, device                                  |
 | connected / not connected                 | whether two phones reach each other now                        | online, reachable, nearby, phone off, syncing                  |
 | WiFi                                      | wireless internet                                              | Wi-Fi, wireless                                                |
 | ID                                        | the six words that identify a phone: "Your ID", "Ben's ID"     | public words, six words (as its name), code, account, password |
