@@ -304,8 +304,18 @@ describe("backend -> web contract, from real backend output", () => {
       (r: any) => r.folders.length === 1 && !r.folders[0].pending,
       "the asker in the album",
     );
-    // The asker declines a second invite, and the Admin clears it.
     const askerIdentity = (asker.store.debugState() as { identityDrive: string }).identityDrive;
+    // The Admin names them as the helper, and hears from their phone that it takes asks.
+    await a("photos.setHelper", { identity: askerIdentity });
+    await eventually(
+      () => a("photos.folders"),
+      (r: any) => {
+        const helper = r.folders.find((f: any) => f.id === folder.id)?.helper;
+        return helper?.state === "ready" && helper.key && helper.name;
+      },
+      "the helper to be ready",
+    );
+    // The asker declines a second invite, and the Admin clears it.
     const second = await a("photos.createFolder", { name: "Declined" });
     await a("photos.offerAlbum", { folderId: second.folder.id, identity: askerIdentity });
     const second_offers = await eventually(
@@ -333,6 +343,7 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.endInviteLink", { folderId: folder.id, endsAt: endedLink });
     await a("photos.saveInviteLink", { folderId: folder.id, expiresAt: Date.now() + 3_600_000 });
     await a("photos.turnOffInvite", { folderId: folder.id });
+    await a("photos.setHelper", { identity: null });
     await a("photos.dismissWhoLeft", { folderId: folder.id });
     await a("photos.dismissWhoJoined", { folderId: folder.id });
     await a("photos.dismissAdminChanged", { folderId: folder.id });

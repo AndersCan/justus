@@ -96,6 +96,7 @@ import {
 import { adminName, knownAdminName, waitingForAdmin } from "./invite";
 import { goneAlbumNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
+import { answersLine } from "./answers-line";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
 import { albumMenu, countSaved } from "./album-menu";
 import { peopleLink } from "./album-people-link";
@@ -1050,6 +1051,10 @@ function oldestRequestLine(albumId: string, options: OldestRequestOptions) {
   return requestLine(albumId, { text: requestLineText(row, waiting), badge });
 }
 
+function answersFor(albums: readonly FolderSummary[]) {
+  return watch(friendsActor, (saved) => answersLine(albums, { friends: saved.context.friends }));
+}
+
 /** The album's name, and all Kid mode shows above its photos. */
 function albumTitle(album: FolderSummary) {
   return html`<h2
@@ -1070,12 +1075,13 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
     (first, r) => (first === undefined || r.requestedAt < first.requestedAt ? r : first),
     undefined,
   );
+  const isOwing = album.role === "creator" && (album.helper?.answersOnTheWay ?? 0) > 0;
   const slot =
     album.notice?.kind === "removed"
       ? null
       : oldest !== undefined
         ? oldestRequestLine(album.id, { oldest, waiting })
-        : status
+        : status && !isOwing
           ? html`${watch(presenceClockActor, (pc) =>
               watch(reachActor, (r) =>
                 presenceLine(status, {
@@ -1104,7 +1110,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       ${adminChangedNotice(album, !page.foldersCanChange)}
       ${whoJoinedNotice(album, !page.foldersCanChange)} ${whoLeftNotice(album, !page.foldersCanChange)}
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
-      ${slot} ${album.notice === undefined && status ? stillToDropLine(status) : null}
+      ${slot} ${answersFor([album])} ${album.notice === undefined && status ? stillToDropLine(status) : null}
       ${albumAddRow(page, album)}
       ${watch(seenActor, (s) =>
         watch(downloadSpeedActor, (d) =>
@@ -1435,6 +1441,7 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
   const scope: PhotoScope = { kind: "all" };
   const cards = albumCards(page.folders, page.photos);
   const drop = dropHandlers(scope);
+  const answers = page.isKidMode ? nothing : answersFor([...page.folders, ...options.archived]);
   return html`
     <div
       class="space-y-5"
@@ -1446,6 +1453,7 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
       ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${pageHeader(page, { line: tabsOnceUseful(page, "album") })}
       ${pageNotices(page, { scope: "all", goneAlbums: options.notices })}
+      ${answers}
       ${page.foldersError === null ? null : loadErrorBanner(page)}
       ${
         cards.length === 0

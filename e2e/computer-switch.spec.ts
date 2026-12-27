@@ -1,0 +1,214 @@
+import { MessageProtocol, MessageType } from "@ekrooh/bare/core";
+import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import type { AlbumHelper, FolderSummary, SyncStatus } from "../packages/core/src/photos/types.ts";
+import { albumCard, openAlbum, openPeople, startAlbum } from "./album-pages.ts";
+import { copyText } from "./copy.ts";
+import { openPersonSheet } from "./person-sheet.ts";
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+const HOME = { identity: "a".repeat(64), key: "1".repeat(64), name: "Home" };
+const WORK = { identity: "b".repeat(64), key: "2".repeat(64), name: "Work" };
+const ODA = { identity: "c".repeat(64), key: "3".repeat(64), name: "Oda" };
+
+const protocol = new MessageProtocol();
+
+/** The album as the backend tells of it, with people this one phone cannot have by itself. */
+class PretendAlbum {
+  helper: AlbumHelper | undefined;
+  role: FolderSummary["role"] = "creator";
+  /** The backend refuses the next choice. */
+  isFull = false;
+  readonly chosen: (string | null)[] = [];
+  #page: WebSocketRoute | undefined;
+
+  /** Every answer about the album gets these people and this choice; the rest is the real worklet's. */
+  async standIn(page: Page) {
+    await page.routeWebSocket(/.*/, (socket) => {
+      this.#page = socket;
+      const worklet = socket.connectToServer();
+      socket.onMessage((frame) => {
+        const header = typeof frame === "string" ? undefined : protocol.decode(frame)?.header;
+        if (header?.type === "INVOKE_REQUEST" && header.event === "photos.setHelper") {
+          this.#choose((header.args as { identity: string | null }).identity);
+          const { pluginId, event, requestId } = header;
+          const message = "Cannot save the helper: disk full";
+          const answer = this.isFull
+            ? { error: { code: "HOST_ERROR", message } }
+            : { result: { ok: true } };
+          this.#send({ type: "INVOKE_RESPONSE", pluginId, event, requestId, ...answer });
+          return;
+        }
+        worklet.send(frame);
+      });
+      worklet.onMessage((frame) => {
+        const message = typeof frame === "string" ? undefined : protocol.decode(frame);
+        const header = message?.header;
+        const isStatus = header?.type === "INVOKE_RESPONSE" && header.event === "photos.status";
+        const isList = header?.type === "INVOKE_RESPONSE" && header.event === "photos.folders";
+        if (!message || !header || !(isStatus || isList) || !("result" in header)) {
+          socket.send(frame);
+          return;
+        }
+        const result = isStatus
+          ? this.#status(header.result as SyncStatus)
+          : this.#list(header.result as { folders: FolderSummary[] });
+        this.#send({ ...header, result });
+      });
+    });
+  }
+
+  #choose(identity: string | null) {
+    this.chosen.push(identity);
+    if (this.isFull) return;
+    const person = [HOME, WORK].find((each) => each.identity === identity);
+    this.helper = person && { ...person, answersOnTheWay: 0, state: "waiting" };
+  }
+
+  #send(header: object) {
+    this.#page?.send(Buffer.from(protocol.encode(MessageType.ENVELOPE, header as never)));
+  }
+
+  /** Something changed at the backend, and it says so. */
+  tell(change: Partial<AlbumHelper>) {
+    if (this.helper) this.helper = { ...this.helper, ...change };
+    const args = { cause: "enroll" };
+    this.#send({ type: "DISPATCH", pluginId: "justus.photos", event: "photos.changed", args });
+  }
+
+  #album(folder: FolderSummary): FolderSummary {
+    if (folder.name !== "Trip") return folder;
+    const identities = [HOME, WORK, ODA].map(({ identity, key }) => ({ identity, key }));
+    return { ...folder, helper: this.helper, identities, members: 4, role: this.role };
+  }
+
+  #list(list: { folders: FolderSummary[] }) {
+    return { ...list, folders: list.folders.map((folder) => this.#album(folder)) };
+  }
+
+  #status(status: SyncStatus): SyncStatus {
+    if (status.folder.name !== "Trip") return status;
+    const others = [HOME, WORK, { ...ODA, viewer: true }];
+    const members = others.map((person) => ({ ...person, admin: false, connected: true }));
+    return {
+      ...status,
+      folder: this.#album(status.folder),
+      members: [...status.members.slice(0, 1), ...members],
+    };
+  }
+}
+
+async function openTrip(page: Page): Promise<PretendAlbum> {
+  const album = new PretendAlbum();
+  await album.standIn(page);
+  await startAlbum(page, { name: "Trip" });
+  await openPeople(page);
+  return album;
+}
+
+function rowOf(page: Page, person: { key: string }) {
+  return page.locator(`[data-member-key="${person.key}"]`);
+}
+
+function computerSwitch(page: Page) {
+  return page.getByRole("switch", { name: copyText("computer.is_mine"), exact: true });
+}
+
+/** Closes the person's sheet. */
+async function closeSheet(page: Page) {
+  await page.getByRole("dialog").locator("[data-dismiss]").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+test("only the Admin has the switch, on someone who can add photos", async ({ page }) => {
+  const album = await openTrip(page);
+  await openPersonSheet(rowOf(page, HOME));
+  await expect(computerSwitch(page)).toHaveAttribute("aria-checked", "false");
+  const offText = `${copyText("computer.what_it_does")} ${copyText("computer.who_can_see")}`;
+  await expect(page.getByRole("dialog")).toContainText(offText);
+  await closeSheet(page);
+  await openPersonSheet(rowOf(page, ODA));
+  await expect(page.locator("[data-person-adding]")).toBeVisible();
+  await expect(computerSwitch(page)).toHaveCount(0);
+  await closeSheet(page);
+
+  album.role = "member";
+  album.tell({});
+  await openPersonSheet(rowOf(page, HOME));
+  // The Admin's other switch goes too, so the page has heard that this phone is not the Admin's.
+  await expect(page.locator("[data-person-adding]")).toHaveCount(0);
+  await expect(computerSwitch(page)).toHaveCount(0);
+});
+
+test("the switch goes from off to waiting to ready, and back when it cannot be saved", async ({
+  page,
+}) => {
+  const album = await openTrip(page);
+  const sheet = await openPersonSheet(rowOf(page, HOME));
+  await computerSwitch(page).click();
+  await expect(computerSwitch(page)).toHaveAttribute("aria-checked", "true");
+  await expect(sheet).toContainText(copyText("computer.waiting", { name: "Home" }));
+  await expect(sheet).toContainText(copyText("computer.who_can_see"));
+  album.tell({ state: "ready" });
+  await expect(sheet).toContainText(copyText("computer.ready"));
+  await expect(sheet).toContainText(copyText("computer.who_can_see"));
+
+  album.isFull = true;
+  await computerSwitch(page).click();
+  const action = copyText("albums.verb_change");
+  const notSaved = copyText("albums.couldn_t_try_again", { action, name: "Home" });
+  await expect(page.locator(".justus-toast", { hasText: notSaved })).toBeVisible();
+  await expect(computerSwitch(page)).toHaveAttribute("aria-checked", "true");
+
+  album.isFull = false;
+  await computerSwitch(page).click();
+  await expect(computerSwitch(page)).toHaveAttribute("aria-checked", "false");
+  expect(album.chosen).toEqual([HOME.identity, null, null]);
+});
+
+test("turning on another computer asks first", async ({ page }) => {
+  const album = await openTrip(page);
+  await openPersonSheet(rowOf(page, HOME));
+  await computerSwitch(page).click();
+  await expect(computerSwitch(page)).toHaveAttribute("aria-checked", "true");
+  await closeSheet(page);
+
+  await openPersonSheet(rowOf(page, WORK));
+  await computerSwitch(page).click();
+  const title = copyText("computer.replace", { name: "Work", old: "Home" });
+  const question = page.getByRole("dialog", { name: title });
+  await expect(question).toBeVisible();
+  // The question's buttons are slotted, so they are not found inside the dialog.
+  await page.getByRole("button", { name: copyText("invite.cancel"), exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(computerSwitch(page)).toHaveAttribute("aria-checked", "false");
+  expect(album.chosen).toEqual([HOME.identity]);
+
+  await computerSwitch(page).click();
+  const use = copyText("computer.use", { name: "Work" });
+  await page.getByRole("button", { name: use, exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(computerSwitch(page)).toHaveAttribute("aria-checked", "true");
+  await closeSheet(page);
+  await openPersonSheet(rowOf(page, HOME));
+  await expect(computerSwitch(page)).toHaveAttribute("aria-checked", "false");
+});
+
+test("the album, its People page and the list say to keep Justus open until the computer has every answer", async ({
+  page,
+}) => {
+  const album = await openTrip(page);
+  const line = page.getByRole("status").getByText(copyText("computer.keep_open", { name: "Home" }));
+  await openPersonSheet(rowOf(page, HOME));
+  await computerSwitch(page).click();
+  await closeSheet(page);
+  album.tell({ answersOnTheWay: 2, state: "ready" });
+  await expect(line).toBeVisible();
+  await openAlbum(page);
+  await expect(line).toBeVisible();
+  await page.getByRole("link", { name: copyText("gallery.all_albums") }).click();
+  await expect(albumCard(page, { name: "Trip" }).first()).toBeVisible();
+  await expect(line).toBeVisible();
+  album.tell({ answersOnTheWay: 0 });
+  await expect(line).toHaveCount(0);
+});

@@ -20,6 +20,7 @@ import {
   albumKeyIn,
   albumKeysIn,
   eventually,
+  type Line,
   recordAnswers,
   type Net,
   type Peer,
@@ -96,6 +97,11 @@ function legacyNetwork<N extends { drop(conn: number): void }>(network: N, legac
   return legacy ? { ...network, drop: () => {} } : network;
 }
 
+/** From now on nothing arrives through `line`, and neither side is told: a phone that went out of reach. */
+export function cutLine(line: Line): void {
+  line.rawStream.write = () => true;
+}
+
 export async function realNet(): Promise<Net> {
   const testnet = await createTestnet(5);
   const dirs: string[] = [];
@@ -117,8 +123,11 @@ export async function realNet(): Promise<Net> {
       isBlocked?: (identity: string) => boolean;
       server?: PhotoStoreDeps["server"];
       fs?: PhotoStoreDeps["fs"];
+      isUnmetered?: boolean;
       /** Profile pictures on disk under the storage dir; sharing is off without it. */
       pictures?: boolean;
+      /** Told each connection of this phone. */
+      onLine?: (line: Line) => void;
     } = {},
   ): Promise<Peer> {
     const dir = storageDir ?? trackTmpPath(mkdtempSync(join(tmpdir(), `justus-real-${name}-`)));
@@ -129,7 +138,10 @@ export async function realNet(): Promise<Net> {
     const network = legacyNetwork(
       createHyperPeerNetwork({
         bootstrap: testnet.bootstrap,
-        replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
+        replicate(conn, mayOffer) {
+          opts.onLine?.(conn as Line);
+          return drives.replicate(conn, mayOffer);
+        },
         identity: opts.isProtocol6 ? undefined : drives,
         log: createP2pLog((e: P2pEvent) => events.push(e)),
         // A legacy phone never opens the version channel.
@@ -161,6 +173,7 @@ export async function realNet(): Promise<Net> {
       videoSwitch: opts.videoSwitch,
       videoFetchBytes: opts.videoFetchBytes,
       isBlocked: opts.isBlocked,
+      isUnmetered: opts.isUnmetered,
       ...(opts.server ? { server: opts.server } : {}),
       ...(opts.pictures
         ? {
@@ -182,6 +195,7 @@ export async function realNet(): Promise<Net> {
       storageDir: dir,
       store,
       drives,
+      network,
       changes,
       events,
       answers,

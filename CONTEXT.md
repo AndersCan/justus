@@ -45,12 +45,24 @@ The secret that grants access to a folder — the creator drive's key. Anyone ho
 _Avoid_: link, password
 
 **Invite code**:
-A random per-album code in the invite link, in place of the share key. It names a swarm topic only the Admin's device serves, so a link holder meets nobody else and learns nothing of the album. It grants no access.
+A random per-album code in the invite link, in place of the share key. It names a swarm topic only the Admin's device and, when the Admin chose one, their helper serve, so a link holder meets nobody else and learns nothing of the album. With a helper they do learn its identity, name and IP address. It grants no access.
 _Avoid_: share key, link
 
 **Ask**:
-A device's request to join an album through an invite code. It waits until the Admin answers: accepted, the share key travels to the asker over a verified connection and the asker joins; declined, that ask is closed; the device may ask again and the Admin answers the new ask. Both devices must be online at once to deliver the answer.
+A device's request to join an album through an invite code. It waits until the Admin answers: accepted, the share key travels to the asker over a verified connection and the asker joins; declined, that ask is closed; the device may ask again and the Admin answers the new ask. Both devices must be online at once to deliver the answer, unless the Admin has a helper.
 _Avoid_: join request (the older request made with a share key)
+
+**Helper**:
+The one device the Admin picks to stand in while their own phone is off. It is a Collaborator in the album, keeps the asks it meets for the Admin and hands the Admin's letters on. It answers nothing itself.
+_Avoid_: server, relay, second Admin
+
+**Card**:
+The key an ask is sealed with, signed by the Admin for one helper. The helper shows it to an asker, whose link names the Admin who must have signed it; from any other phone it counts for nothing.
+_Avoid_: certificate, contact card
+
+**Letter**:
+The Admin's answer to one ask, signed, so the helper can hand it to the asker and cannot change it.
+_Avoid_: message, note (a membership note is something else)
 
 **Check code**:
 Six words from a 2048-word list, worked out from a phone's identity drive key. The asker's waiting screen and the Admin's request row show the same words, so the Admin can ask which words a person sees before accepting. It proves nothing alone. People see it as an "ID": "Your ID" in Settings, "Ben's ID" on Ben's sheet.

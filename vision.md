@@ -5,7 +5,8 @@
 justus is a **privacy-first photo-sharing app** and the reference app that
 demonstrates **Ekrooh** and **Mantaq** working together in a real application.
 
-The name _justus_ signals the core promise: **no servers are involved.** Photos
+The name _justus_ signals the core promise: **no servers are involved.** You may
+leave Justus on at your own computer; it is one more member, not a server. Photos
 move directly between peers over Ekrooh's p2p transport. There is no backend to
 trust, log, or leak - privacy is a property of the architecture, not a setting.
 

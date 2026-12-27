@@ -25,6 +25,19 @@ const ADMIN = "aa".repeat(32);
 const BEN = "bb".repeat(32);
 const CYRUS = "cc".repeat(32);
 
+function noteOf(identity: string, state: "in" | "out"): string {
+  const signed = { publicKey: "0".repeat(64), signature: "0".repeat(128) };
+  return JSON.stringify({
+    version: 1,
+    album: SHARE,
+    identity,
+    state,
+    counter: 1,
+    at: 1,
+    ...signed,
+  });
+}
+
 const identities = new Map([
   [SHARE, ADMIN],
   [BENS_DRIVE, BEN],
@@ -243,6 +256,18 @@ describe("an album being joined", () => {
     expect([...drives]).toEqual([SHARE, KEYRING, SELF]);
     expect(decideServing(ADMIN, serving).isServed).toBe(true);
     expect(decideServing(BEN, serving).isServed).toBe(false);
+  });
+
+  it("gives it to the helper whose note came with the yes, and to no other", () => {
+    const text = noteOf(BEN, "in");
+    const { serving } = joiningAlbumOf({ ...ask, helperNote: text }, { saved: [] });
+    expect(decideServing(BEN, serving).isServed).toBe(true);
+    expect(decideServing(CYRUS, serving).isServed).toBe(false);
+  });
+
+  it.each([noteOf(BEN, "out"), "not a note"])("gives nothing on another note (%#)", (text) => {
+    const { serving } = joiningAlbumOf({ ...ask, helperNote: text }, { saved: [] });
+    expect(serving.standings).toEqual({});
   });
 
   it("does not take a drive from an album this phone has, whatever the answer names", () => {

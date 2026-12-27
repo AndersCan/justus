@@ -73,6 +73,7 @@ export const KID_MODE_EVENTS = {
   "photos.dismissFlag": "refused",
   "photos.respond": "refused",
   "photos.turnOffInvite": "refused",
+  "photos.setHelper": "refused",
   "photos.saveInviteLink": "refused",
   "photos.endInviteLink": "refused",
   "photos.offerAlbum": "refused",

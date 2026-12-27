@@ -18,7 +18,8 @@
  *   node scripts/e2e-hub.ts --plan --count 3
  *   node scripts/e2e-hub.ts --count 3        # then run `playwright test`
  *
- * A worklet stopped with SIGKILL starts again on the same storage (a test restarting a phone).
+ * A worklet stopped with SIGKILL starts again on the same storage (a test restarting a phone), once its
+ * "stays off" file is gone (a test that keeps a phone off for a while).
  *
  * SIGTERM/SIGINT tears every child down in reverse-boot order (instances first,
  * then the DHT) so no orphaned process survives.
@@ -26,7 +27,7 @@
 
 import { spawn, execSync, type ChildProcess, type ChildProcessByStdio } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Readable } from "node:stream";
@@ -37,6 +38,7 @@ import {
   type OrchestratorPlan,
   type WorkletSpec,
 } from "../e2e/hub/orchestrator.ts";
+import { staysOffFile } from "../e2e/hub/registry-reader.ts";
 import { ensurePortFree, isPortInUse, portHeldBy } from "../apps/backend/scripts/port-utils.ts";
 
 const require = createRequire(import.meta.url);
@@ -170,10 +172,19 @@ async function main() {
         log(`${worklet.id} exited (code=${code}, signal=${signal})`);
         return;
       }
-      log(`${worklet.id} was stopped; starting it again on the same storage`);
+      log(`${worklet.id} was stopped`);
       rmSync(resolve(worklet.storageDir, "cache", "photos"), { recursive: true, force: true });
-      spawnWorklet(worklet);
+      startAgain(worklet);
     });
+  }
+  function startAgain(worklet: WorkletSpec): void {
+    if (shuttingDown) return;
+    if (existsSync(staysOffFile(worklet))) {
+      setTimeout(() => startAgain(worklet), 100);
+      return;
+    }
+    log(`starting ${worklet.id} again on the same storage`);
+    spawnWorklet(worklet);
   }
   const dht = spawn(plan.plan.dht.command, plan.plan.dht.args, {
     stdio: ["ignore", "pipe", "inherit"],
