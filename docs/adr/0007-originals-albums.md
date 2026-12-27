@@ -30,7 +30,7 @@ large, not every phone can open every format, and there is no server to hold the
    count on each other. `cleared.json` says how far it was: a photo still being asked for is kept after
    a restart, one with a yes is finished.
 7. **A phone that cannot show a format asks for a JPEG.** Its own phone first, then one connected phone
-   at a time. Only somebody who may add photos converts, never a Viewer. The JPEG is stored in that
+   at a time. Only somebody who may add photos converts for others; a Viewer's phone converts only for itself. The JPEG is stored in that
    phone's own drive under `/made`, holds no place or camera data, keeps HDR when the original has it,
    and is checked on both sides.
 8. **Coming back after a Remove** (ADR 0006, point 7): when the phone goes on with another drive, it
