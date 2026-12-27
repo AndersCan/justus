@@ -12,6 +12,12 @@ import {
 import { photoOf } from "./originals-files.ts";
 import { eventually } from "./real-peers.ts";
 
+interface Member {
+  key: string;
+  name: string;
+  connected: boolean;
+}
+
 const NAME = "beach.jpg";
 const BYTES = photoOf(500, 1);
 const albums: OriginalsAlbum[] = [];
@@ -50,14 +56,14 @@ async function clearedPhoto(owner: Phone, other: Phone): Promise<string> {
 async function isGone(phone: Phone, name: string): Promise<void> {
   await eventually(
     () => phone.peer.store.status(),
-    ({ members }) => members.every((member) => member.name !== name || !member.connected),
+    ({ members }) => members.every((member: Member) => member.name !== name || !member.connected),
     `${name}'s phone away from ${phone.peer.name}'s`,
   );
 }
 
 async function memberKey(phone: Phone, name: string): Promise<string> {
   const { members } = await phone.peer.store.status();
-  return members.find((member) => member.name === name)?.key ?? "";
+  return members.find((member: Member) => member.name === name)?.key ?? "";
 }
 
 /** Fails when the add does not end in `ms`. */
