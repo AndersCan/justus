@@ -74,5 +74,5 @@ it("refuses a photo another person added", async () => {
 
   const [refused] = await ben.store.copyOut(photo.id, { folderId: bens, batch: "one" });
   expect(refused?.code).toBe(PhotoError.NOT_FOUND);
-  expect(ben.deps.fs.existsSync(join(ben.deps.cacheDir, "shared-out", "one"))).toBe(false);
+  expect(ben.deps.fs.readdirSync(join(ben.deps.cacheDir, "shared-out", "one"))).toEqual([]);
 });

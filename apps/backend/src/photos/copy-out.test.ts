@@ -129,7 +129,7 @@ describe("copyOwnPhotoOut", () => {
     expect(result).toEqual({ kind: "no-small-copy" });
   });
 
-  it("no room for the file's size gives no-room and creates no batch folder", async () => {
+  it("no room for the file's size gives no-room and writes no file", async () => {
     const seen: number[] = [];
     const result = await copyOwnPhotoOut(
       copyOpts(fakeDrive([photo("k3f9a2")]), {
@@ -142,7 +142,26 @@ describe("copyOwnPhotoOut", () => {
 
     expect(result).toEqual({ kind: "no-room" });
     expect(seen).toEqual([BYTES.length]);
-    expect(existsSync(join(shared, "b1"))).toBe(false);
+    expect(readdirSync(join(shared, "b1"))).toEqual([]);
+  });
+
+  it("a photo of a cancelled share, still on its way, leaves the next share's files alone", async () => {
+    const drive = fakeDrive([photo("k3f9a2")]);
+    const late = copyOwnPhotoOut(copyOpts(drive, { batch: "cancelled" }));
+    const next = copyOwnPhotoOut(copyOpts(drive, { batch: "next" }));
+
+    expect((await late).kind).toBe("failed");
+    expect((await next).kind).toBe("copied");
+    expect(readdirSync(shared)).toEqual(["next"]);
+    expect(readdirSync(join(shared, "next"))).toHaveLength(1);
+  });
+
+  it("a share whose first photo cannot go still clears the share before it", async () => {
+    mkdirSync(join(shared, "old"), { recursive: true });
+
+    await copyOwnPhotoOut(copyOpts(fakeDrive([])));
+
+    expect(existsSync(join(shared, "old"))).toBe(false);
   });
 
   it("a batch folder that does not exist yet clears the shared folder first", async () => {

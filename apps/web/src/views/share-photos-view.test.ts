@@ -3,13 +3,21 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { Photo } from "@justus/core";
 import { sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
+import { gateway } from "../gateway";
 import { gallery, galleryActor } from "../machines/gallery-machine";
 import { open as openPage } from "../machines/router-machine";
 import { tapTile } from "./share-photos-view";
 import { closeLightbox, lightboxView, openLightbox } from "./lightbox";
 
 vi.mock("../gateway", () => ({
-  gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn(), folders: vi.fn() },
+  gateway: {
+    list: vi.fn(),
+    add: vi.fn(),
+    upload: vi.fn(),
+    remove: vi.fn(),
+    folders: vi.fn(),
+    copyOut: vi.fn(),
+  },
 }));
 vi.mock("./confirm", () => ({ confirmAction: vi.fn(async () => true) }));
 vi.mock("./toast", () => ({ toast: vi.fn() }));
@@ -84,6 +92,15 @@ describe("picking ends or shrinks by itself", () => {
   test("going to another page ends the picking", () => {
     openPage("/albums/f1");
     sharePhotos.pick("f1");
+    openPage("/settings");
+    expect(sharePhotosActor.snapshot().path[0]).toBe("notSharing");
+  });
+
+  test("going to another page stops files that are being prepared", () => {
+    openPage("/albums/f1");
+    vi.spyOn(gateway, "copyOut").mockReturnValue(new Promise(() => {}));
+    sharePhotos.now({ folderId: "f1", ids: ["a"] });
+    expect(sharePhotosActor.snapshot().path[0]).toBe("preparingFiles");
     openPage("/settings");
     expect(sharePhotosActor.snapshot().path[0]).toBe("notSharing");
   });

@@ -42,16 +42,21 @@ export type PhotoCopiedOut =
 export async function copyOwnPhotoOut(options: CopyOutOptions): Promise<PhotoCopiedOut> {
   const { from, id, batch, dir, hasRoom, writeFile, fs, path } = options;
   if (!/^[a-z0-9-]{1,64}$/.test(batch)) return { kind: "failed", reason: "bad batch" };
+  const folder = path.join(dir, batch);
+  // Before the first wait: a photo of a cancelled share, still on its way, then never clears this one.
+  try {
+    if (!fs.existsSync(folder)) {
+      clearSharedOut(dir, { fs, path });
+      fs.mkdirSync(folder, { recursive: true });
+    }
+  } catch (thrown: unknown) {
+    return refusedCopy(thrown);
+  }
   const entry = await findPhoto(from, { matches: (e) => idOf(e) === id });
   if (!entry) return { kind: "not-found" };
   if (entry.metadata.thumb !== true) return { kind: "no-small-copy" };
   if (!hasRoom(entry.size)) return { kind: "no-room" };
 
-  const folder = path.join(dir, batch);
-  if (!fs.existsSync(folder)) {
-    clearSharedOut(dir, { fs, path });
-    fs.mkdirSync(folder, { recursive: true });
-  }
   const read = await from.readRange(entry.path, {
     start: 0,
     end: Infinity,
@@ -78,9 +83,13 @@ export async function copyOwnPhotoOut(options: CopyOutOptions): Promise<PhotoCop
     } catch {
       // Nothing more to do: the next share clears the folder anyway.
     }
-    if (refuseThrown(thrown).code === "no-space") return { kind: "no-room" };
-    return { kind: "failed", reason: errText(thrown) };
+    return refusedCopy(thrown);
   }
+}
+
+function refusedCopy(thrown: unknown): PhotoCopiedOut {
+  if (refuseThrown(thrown).code === "no-space") return { kind: "no-room" };
+  return { kind: "failed", reason: errText(thrown) };
 }
 
 /**

@@ -52,11 +52,11 @@ function isPageOf(page: AppPage | undefined, options: AlbumOptions): boolean {
   return page?.route === "photoAlbum" && page.params.id === options.folderId;
 }
 
-/** Picking ends with the album page: a tap elsewhere, or on the way back, opens photos as always. */
+/** Sharing ends with the album page, where its bar is: no sheet opens later over another page. */
 function watchSharingEnds(): void {
   onPageChange((page) => {
     const sharing = sharingIn(sharePhotosActor.snapshot());
-    if (sharing.step !== "pickingPhotos" || isPageOf(page, sharing)) return;
+    if (sharing.step === "notSharing" || isPageOf(page, sharing)) return;
     sharePhotos.cancel();
   });
   // A picked photo that is deleted meanwhile is not shared.
