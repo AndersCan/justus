@@ -189,12 +189,18 @@ it("a connected dial shares one trace from its lookup to its close", async () =>
   expect(trace).toMatch(/^[0-9a-f]{6}$/);
   const named = (events: P2pEvent[]) => events.filter((e) => e.fields.trace === trace);
   const names = () => named(bLog).map((e) => e.event);
-  expect(names()).toEqual(expect.arrayContaining(["lookup.peer", "connect.attempt", "connect.open", "conn.open"]));
+  expect(names()).toEqual(
+    expect.arrayContaining(["lookup.peer", "connect.attempt", "connect.open", "conn.open"]),
+  );
   expect(names().indexOf("lookup.peer")).toBeLessThan(names().indexOf("connect.attempt"));
   await a.network.close();
   await expect.poll(() => names().includes("conn.close")).toBe(true);
   for (const e of named(bLog)) {
-    if (["lookup.peer", "connect.attempt", "connect.open", "conn.open", "conn.close"].includes(e.event)) {
+    if (
+      ["lookup.peer", "connect.attempt", "connect.open", "conn.open", "conn.close"].includes(
+        e.event,
+      )
+    ) {
       expect(e.fields.trace).toBe(trace);
     }
   }
