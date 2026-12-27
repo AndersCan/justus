@@ -53,7 +53,18 @@ Each signed text is at most 8 KB. The signed bytes are `justus-card/v1:`, `justu
 - An old yes cannot be used again: the asker, the code and the time of the ask must be those of
   the ask that waits.
 - What a stranger can put on the helper is limited: one ask for each identity and code, 50 for one
-  code, 200 in all. A full list blocks others until asks end, or for at most 30 days.
+  code of one Admin, 100 for one Admin, 200 in all. A full list blocks others until asks end, or for
+  at most 30 days, but an ask through a link the Admin turned off makes way first. An asker replaces
+  one ask a minute.
+- The helper cannot tell whose code it is that an Admin names. It shows the card of every Admin that
+  names it, and the asker takes the one of the Admin in its link.
+- An asker sends `cardWanted` to every phone it is connected to, since a connection does not tell which
+  topic it came from. The message holds no code, but the asker's own identity drive shows the code to
+  those phones today already. It asks again every two minutes, since a helper does not say that it is
+  full.
+- Somebody who takes an ask back while the helper is off still shows as asking, until their phone
+  meets the Admin's or 30 days are over. After any cancel the ask can show until a later read of the
+  asker's drive.
 - Nobody gets an identity drive they did not get before.
 - A letter is not sealed. It holds no album key: that stays in the keyring, sealed to the asker.
 - An asker on v1.3.0 or older gains nothing: their phone never asks for the card, so it cannot seal
