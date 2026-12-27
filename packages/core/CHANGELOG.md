@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0
+
+<sub>2026-12-27</sub>
+
+- _(minor)_ [user]: An album now shows how fast photos and videos arrive. With Download all on, it also counts how many are saved.
+- _(minor)_
+  [user]: Settings, under Advanced, can now show a photo and its album copy on top of each other, so you can see whether the copy looks different.
+- _(minor)_ [user]: Pick one or more of your own photos and videos in an album and share them to other apps.
+- _(patch)_
+  [user]: You now have an ID: six words that show friends it's really you. See yours in Settings, and check a friend's by tapping their name.
+- _(patch)_
+  [user]: Pick or share up to 200 photos and videos at once, instead of 50. Your phone's own photo picker may allow fewer.
+
+  `MAX_PICK` is 200. On Android the picker opens with the phone's own limit when that is lower, since `PickMultipleVisualMedia` throws above it.
+
+- _(patch)_ Log entries carry the trace id of the work they belong to, starting with each try to reach a phone.
+- _(patch)_ [user]: Settings shows your home computer, and whether your phone can reach it.
+- _(patch)_ [user]: Your name in Settings no longer waits for an album that answers slowly.
+
 ## 0.3.0
 
 <sub>2026-12-25</sub>
