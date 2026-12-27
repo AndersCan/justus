@@ -4,6 +4,8 @@ import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
 import { copy } from "../copy/copy";
 import { blocksActor } from "../machines/blocks-machine";
+import { sharePhotos } from "../machines/share-photos/share-photos";
+import { isStoreApp } from "../utils/is-store-app";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
 import type { PhotosToCopy } from "../machines/copy-photos/copy-photos-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -332,6 +334,10 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     );
     return;
   }
+  if (value === "sharePhotos") {
+    sharePhotos.pick(id);
+    return;
+  }
   if (value === "copyPhotos") {
     copyPhotos.start(ownPhotosIn(id));
     return;
@@ -429,7 +435,14 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     status.folder.name,
     peopleToAsk(people, { blocked }).length,
   );
-  const [first, ...rest]: MenuItem[] = canCopy ? [copyItem, ...others] : others;
+  const shareItem = {
+    value: "sharePhotos",
+    label: copy("share_photos.pick"),
+    hint: undefined,
+    danger: false,
+  };
+  const ownItems = canCopy ? [...(isStoreApp() ? [shareItem] : []), copyItem] : [];
+  const [first, ...rest]: MenuItem[] = [...ownItems, ...others];
   const isOut = Boolean(status.folder.pending) || status.folder.notice?.kind === "removed";
   const keep = isOut ? [] : keepItems(status.folder, { saved, isPhone: inNativeShell() });
   const sorting = sort === undefined ? [] : sortItems(sort);

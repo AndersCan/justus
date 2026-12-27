@@ -44,7 +44,13 @@ import {
   TAKEN_AT_RE,
   type VideoSwitch,
 } from "@justus/core";
-import type { CopyToArgs, Flag, FlagReason } from "@justus/core";
+import {
+  type CopyOutArgs,
+  SHARED_OUT_DIR,
+  type CopyToArgs,
+  type Flag,
+  type FlagReason,
+} from "@justus/core";
 import {
   FLAGS_PATH,
   dismissFlag as dismissReport,
@@ -295,6 +301,7 @@ import {
   parseRegistry,
 } from "./membership/records";
 import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover";
+import { clearSharedOut, copyOwnPhotoOut } from "./photos/copy-out.ts";
 import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
@@ -835,6 +842,7 @@ export type PhotoStoreDeps = {
 };
 
 export type CopyToAlbums = Omit<CopyToArgs, "id">;
+export type CopyOutShare = Omit<CopyOutArgs, "id">;
 
 export interface PhotoStore {
   ready(): Promise<void>;
@@ -866,6 +874,8 @@ export interface PhotoStore {
   remove(id: string, folderId?: string): Promise<EitherResult<{ id: string }>>;
   /** Copies one of this phone's own photos to another album. `copied` is false when that album has it already. `cancelAddVideo` with its `jobId` stops it, also while it waits for another copy. */
   copyTo(id: string, albums: CopyToAlbums): Promise<EitherResult<{ copied: boolean }>>;
+  /** Writes one of this phone's own photos to `<cacheDir>/shared-out/<batch>/` and answers with the file's name. */
+  copyOut(id: string, share: CopyOutShare): Promise<EitherResult<{ name: string }>>;
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
   join(key: string, nameHint?: string): Promise<EitherResult<SyncStatus>>;
@@ -1194,6 +1204,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   // #93/#97: `add(path)` must only import files the picker actually placed in
   // an allowed root (the native picker copies selections into `cacheDir`).
   const importRoots = deps.importRoots ?? [deps.cacheDir];
+  // Files from a share before this start were read by the other app long ago.
+  const sharedOutDir = path.join(deps.cacheDir, SHARED_OUT_DIR);
+  clearSharedOut(sharedOutDir, { fs, path });
   /** True when `resolved` is `root` itself or nested under it; avoids prefix
    * false-positives (e.g. `/cache` matching `/cache-evil`). */
   const isWithinRoot = (resolved: string, root: string): boolean => {
@@ -12467,6 +12480,40 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return error ? [error, null] : ok({ copied: done.copied });
     },
 
+    async copyOut(id, share) {
+      await readyPromise;
+      const { folderId, batch } = share;
+      const album = runtimeFor(folderId);
+      if (!album || album.locked) return err(PhotoError.NOT_FOUND, `No photo ${id} to share`);
+      const out = await copyOwnPhotoOut({
+        // Only this phone's own drive: another person's photo is not this person's to send on.
+        from: album.selfDrive,
+        id,
+        batch,
+        dir: sharedOutDir,
+        hasRoom(bytes) {
+          const free = freeBytesIn(fs, deps.cacheDir);
+          return free === undefined || free >= bytes + SPARE_BYTES;
+        },
+        writeFile: (source, to) => pumpToFile(source, to, undefined, fs),
+        fs,
+        path,
+      });
+      log("photo.copiedOut", { folder: short(folderId), photo: short(id), outcome: out.kind });
+      switch (out.kind) {
+        case "copied":
+          return ok({ name: out.name });
+        case "not-found":
+          return err(PhotoError.NOT_FOUND, `No photo ${id} of this phone's`);
+        case "no-small-copy":
+          return err(PhotoError.UNSUPPORTED_FORMAT, "The photo has no small copy");
+        case "no-room":
+          return err(PhotoError.VIDEO_NO_SPACE, "disk full: no room for the file to share");
+        case "failed":
+          return err(ErrorCode.PLUGIN_ERROR, `Could not share the photo: ${out.reason}`);
+      }
+    },
+
     async remove(id, folderId) {
       await readyPromise;
       const rt = runtimeFor(folderId);
@@ -13606,6 +13653,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     cancelAddVideo: () => Promise.resolve(false),
     remove: refuse,
     copyTo: refuse,
+    copyOut: refuse,
     join: refuse,
     enroll: refuse,
     status: fail,

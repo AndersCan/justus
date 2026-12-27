@@ -23,6 +23,7 @@ describe("calls that wait while a video is written", () => {
   test.each([
     photos.add("p.jpg"),
     photos.copyTo({} as never),
+    photos.copyOut({} as never),
     photos.remove("p1", "f1"),
     photos.respond("f1", "k1", true, "member"),
     photos.respond("f1", "k1", false),

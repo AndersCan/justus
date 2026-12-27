@@ -19,6 +19,7 @@ import { formatFullDate, formatRelative } from "../utils/time";
 import { memberColor } from "../utils/palette";
 import { confirmAction } from "./confirm";
 import { openReportSheet } from "./report-sheet";
+import { canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
 import { toast } from "./toast";
@@ -357,6 +358,7 @@ function viewerActions(photo: Photo) {
         const reportable = !photo.mine && photo.folderId !== undefined;
         const { folderId } = photo;
         const copyable = photo.mine === true && folderId !== undefined;
+        const shareable = canShareOut(photo) && folderId !== undefined;
         return removable || reportable || copyable
           ? watch(galleryActor, (s) => {
               const removing = galleryViewModel(s, null).state === "removingPhoto";
@@ -365,6 +367,9 @@ function viewerActions(photo: Photo) {
                 @wa-select=${(e: CustomEvent<{ item: { value: string } }>) => {
                   if (e.detail.item.value === "delete") void deleteFromLightbox(photo);
                   if (e.detail.item.value === "report") reportPhoto(photo);
+                  if (e.detail.item.value === "share" && shareable) {
+                    sharePhotos.now({ folderId, ids: [photo.id] });
+                  }
                   if (e.detail.item.value === "copy" && copyable) {
                     copyPhotos.start(photosToCopy([photo], { folderId }));
                   }
@@ -387,6 +392,11 @@ function viewerActions(photo: Photo) {
                     <circle cx="12" cy="19" r="2" />
                   </svg>
                 </button>
+                ${
+                  shareable
+                    ? html`<wa-dropdown-item value="share">${copy("share_photos.one_photo")}</wa-dropdown-item>`
+                    : nothing
+                }
                 ${
                   copyable
                     ? html`<wa-dropdown-item value="copy">${copy("copy_photos.one_photo")}</wa-dropdown-item>`
