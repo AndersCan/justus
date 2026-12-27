@@ -3,8 +3,16 @@ import {
   ascii,
   joined,
   jpeg,
+  type Size,
   u32,
 } from "../../../../packages/core/src/photos/inspect/testing-photo.ts";
+import {
+  clap,
+  gridItem,
+  heic,
+  photoItem,
+  type TestItem,
+} from "../../../../packages/core/src/photos/inspect/testing-heic.ts";
 import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files.ts";
 import type { ConvertJob, HostConvert } from "./convert-port.ts";
 import { createFormatMaker, type FormatMaker, type FormatMakerDeps } from "./format-maker.ts";
@@ -29,6 +37,34 @@ function askFor(photo: string, options: { ask?: string } = {}): FormatAsk {
   const { ask = photo } = options;
   const key = "a".repeat(64);
   return { kind: "formatAsk", ask, album: key, drive: key, photo, want: "jpeg-1" };
+}
+
+function cropped(item: TestItem, shown: Size): TestItem {
+  return { ...item, properties: [...item.properties, clap(shown)] };
+}
+
+interface TiledHeicOptions {
+  tile: Size;
+  shown: Size;
+  /** Of the grid before its crop. All tiles together when left out. */
+  whole?: Size;
+}
+
+function tiledHeic(options: TiledHeicOptions): Uint8Array {
+  const { tile, shown } = options;
+  const columns = Math.ceil(shown.width / tile.width);
+  const rows = Math.ceil(shown.height / tile.height);
+  const all = { width: columns * tile.width, height: rows * tile.height };
+  const { whole = all } = options;
+  const ids = Array.from({ length: rows * columns }, (_, at) => at + 2);
+  const first = photoItem(2, tile);
+  return heic({
+    items: [
+      cropped(gridItem(1, { ...whole, rows, columns }), shown),
+      ...ids.map((id) => ({ ...first, id })),
+    ],
+    references: [{ type: "dimg", from: 1, to: ids }],
+  });
 }
 
 interface World {
@@ -239,6 +275,34 @@ describe("what this phone does not convert", () => {
     ben.maker.received("dan", askFor("beach"));
     await settle();
     expect(ben.jobs).toHaveLength(1);
+  });
+
+  it.each([
+    ["an iPhone", { width: 8064, height: 6048 }],
+    ["a Samsung", { width: 8160, height: 6120 }],
+  ])("converts a HEIC of %s with 50 megapixels in tiles", async (_name, shown) => {
+    const ben = await world();
+    await ben.add("beach", tiledHeic({ tile: { width: 512, height: 512 }, shown }));
+    ben.maker.received("dan", askFor("beach"));
+    await settle();
+    expect(ben.jobs).toHaveLength(1);
+  });
+
+  const large = { width: 15_000, height: 15_000 };
+  const small = { width: 64, height: 48 };
+  it.each([
+    ["a crop", heic({ items: [cropped(photoItem(1, large), small)] })],
+    ["a grid", tiledHeic({ tile: large, shown: small, whole: small })],
+  ])("counts what %s hides: a decoder works through it", async (_name, bytes) => {
+    const ben = await world();
+    await ben.add("wall", bytes);
+    ben.maker.received("dan", askFor("wall"));
+    await settle();
+    expect([ben.photos.get("wall")?.facts, whys(ben), ben.jobs]).toMatchObject([
+      small,
+      ["cannot"],
+      [],
+    ]);
   });
 
   it("looks at the bytes, not only at what the record says", async () => {

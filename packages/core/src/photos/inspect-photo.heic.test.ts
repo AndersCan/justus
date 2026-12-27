@@ -32,12 +32,15 @@ interface ExpectedOptions {
   width?: number;
   height?: number;
   maybeMotion?: boolean;
+  codedPixels?: number;
 }
 
+const PHOTO_PIXELS = PHOTO.width * PHOTO.height;
+
 function accepted(bytes: Uint8Array, options: ExpectedOptions = {}): InspectedPhoto {
-  const { maybeMotion = false, ...facts } = options;
+  const { maybeMotion = false, codedPixels = PHOTO_PIXELS, ...facts } = options;
   const base = { v: 1, format: "heic", bytes: bytes.length, ...PHOTO, hdr: "no" } as const;
-  return { ok: true, facts: { ...base, ...facts }, maybeMotion };
+  return { ok: true, facts: { ...base, ...facts }, maybeMotion, codedPixels };
 }
 
 /** A colour profile that names a brightness curve, and nothing else. */
@@ -70,7 +73,8 @@ describe("inspectPhoto: HEIC", () => {
       items: [gridItem(1, { ...size, rows: 2, columns: 2 }), ...tiles],
       references: [{ type: "dimg", from: 1, to: [2, 3, 4, 5] }],
     });
-    expect(await inspect(file)).toEqual(accepted(file, size));
+    const codedPixels = 4 * TILE.width * TILE.height;
+    expect(await inspect(file)).toEqual(accepted(file, { ...size, codedPixels }));
   });
 
   it("names Apple's layer", async () => {
@@ -206,7 +210,7 @@ describe("inspectPhoto: HEIC", () => {
   it("stores a HEIF file with another coding as other", async () => {
     const file = heic({ items: [{ ...MAIN, type: "av01" }], brands: ["mif1", "mif1"] });
     const facts = { v: 1, format: "other", bytes: file.length, hdr: "unknown" };
-    expect(await inspect(file)).toEqual({ ok: true, facts, maybeMotion: false });
+    expect(await inspect(file)).toEqual({ ok: true, facts, maybeMotion: false, codedPixels: 0 });
   });
 
   const huge = { width: 20_000, height: 20_000 };

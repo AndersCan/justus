@@ -43,7 +43,8 @@ type Expected = Pick<OriginalFacts, "format" | "hdr"> &
 
 function accepted(bytes: Uint8Array, options: Expected): InspectedPhoto {
   const { maybeMotion = false, ...facts } = options;
-  return { ok: true, facts: { v: 1, bytes: bytes.length, ...facts }, maybeMotion };
+  const codedPixels = (facts.width ?? 0) * (facts.height ?? 0);
+  return { ok: true, facts: { v: 1, bytes: bytes.length, ...facts }, maybeMotion, codedPixels };
 }
 
 interface LongProgressiveOptions {
@@ -311,7 +312,7 @@ describe("inspectPhoto: JPEG", () => {
     const facts = { v: 1, format: "jpeg", bytes: file.size, ...PHOTO, hdr: "no" };
     const expected =
       why === undefined
-        ? { ok: true, facts, maybeMotion: false }
+        ? { ok: true, facts, maybeMotion: false, codedPixels: 64 * 48 }
         : { ok: false, why };
     expect(result).toEqual(expected);
     const { largestRead, mostAtOnce, bytesRead } = file.usage();
