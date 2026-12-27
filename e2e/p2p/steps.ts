@@ -3,11 +3,11 @@ import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
 import { expect } from "../hub/fixtures.ts";
-import type { HubInstance } from "../hub/registry-reader.ts";
+import { type HubInstance, staysOffFile } from "../hub/registry-reader.ts";
 import type { CopyParams } from "../../apps/web/src/copy/fill.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { listenerPids, portHeldBy } from "../../apps/backend/scripts/port-utils.ts";
-import { readFileSync } from "node:fs";
+import { isPortInUse, listenerPids, portHeldBy } from "../../apps/backend/scripts/port-utils.ts";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { initialsOf } from "../../apps/web/src/utils/avatar.ts";
 
 export async function skipIntro(pages: Page[]) {
@@ -219,6 +219,33 @@ export async function restartPhone(page: Page, options: RestartPhoneOptions) {
     sessionStorage.clear();
   });
   await page.goto("/index.html");
+}
+
+const off = new Set<HubInstance>();
+
+/** Closes Justus on a phone: its backend stops, and stays off until `startPhone` or `startAllPhones`. */
+export async function stopPhone(instance: HubInstance): Promise<void> {
+  const pids = (await listenerPids(instance.port)).map(Number);
+  if (pids.length === 0 || !(await portHeldBy(instance.port, WORKLET))) {
+    throw new Error(`port ${instance.port} is not a Justus worklet`);
+  }
+  writeFileSync(staysOffFile(instance), "");
+  off.add(instance);
+  for (const pid of pids) process.kill(pid, "SIGKILL");
+  await expect.poll(() => isPortInUse(instance.port), { timeout: 15_000 }).toBe(false);
+}
+
+/** Opens Justus again on a phone that `stopPhone` closed, on the same storage. Its open page is of the run before: load one after this. */
+export async function startPhone(instance: HubInstance): Promise<void> {
+  rmSync(staysOffFile(instance), { force: true });
+  off.delete(instance);
+  // 30 s: the worklet binds again in 0.2-0.4 s; one stuck reading an absent phone never binds.
+  await expect.poll(() => portHeldBy(instance.port, WORKLET), { timeout: 30_000 }).toBe(true);
+}
+
+/** Leaves no phone off for the tests after this one. */
+export async function startAllPhones(): Promise<void> {
+  for (const instance of off) await startPhone(instance);
 }
 
 function resume(pids: number[]) {

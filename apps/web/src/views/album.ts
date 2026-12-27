@@ -50,6 +50,10 @@ import { acceptAllSheetView } from "./accept-all-sheet";
 import { addByCodeProblem, addByCodeSection } from "./add-by-code.ts";
 import { toast } from "./toast";
 import { gridMotion } from "./grid-motion";
+import { answersLine } from "./answers-line.ts";
+import { computerSwitch } from "./computer-switch.ts";
+import { isKnownIn } from "../utils/computer-choice.ts";
+import { switchTrack } from "./switch-track.ts";
 
 import { copy, t } from "../copy/copy";
 type PeopleVm = ReturnType<typeof peopleViewModel>;
@@ -443,11 +447,9 @@ function albumPartOf(page: PeopleVm, person: Member): AlbumPart {
   const actions = memberActions(page, person);
   if (!actions) {
     const role = memberLine(person, album) ?? nothing;
-    return { memberKey, color, role, adding: nothing, remove: nothing };
+    return { memberKey, color, role, adding: nothing, computer: nothing, remove: nothing };
   }
   const canAdd = !person.viewer;
-  const track = canAdd ? "bg-accent border-accent" : "bg-surface border-muted";
-  const knob = canAdd ? "translate-x-5 bg-white" : "bg-muted";
   const checked = canAdd ? "true" : "false";
   const adding = html`<button
     class=${SHEET_ROW}
@@ -459,9 +461,7 @@ function albumPartOf(page: PeopleVm, person: Member): AlbumPart {
     @click=${actions.toggleAdding}
   >
     <span>${t("member.role_collaborator")}</span>
-    <span class="h-7 w-12 shrink-0 rounded-full border-2 border-solid p-0.5 ${track}" aria-hidden="true">
-      <span class="block h-5 w-5 rounded-full transition ${knob}"></span>
-    </span>
+    ${switchTrack(canAdd)}
   </button>`;
   const remove = html`<button
     class="${SHEET_ROW} text-danger-fg"
@@ -472,7 +472,16 @@ function albumPartOf(page: PeopleVm, person: Member): AlbumPart {
   >
     ${t("album.remove_from", { album })}
   </button>`;
-  return { memberKey, color, role: nothing, adding, remove };
+  const computer = canAdd ? computerPart(page, person) : nothing;
+  return { memberKey, color, role: nothing, adding, computer, remove };
+}
+
+/** Nothing until this phone has read who the person is: the choice is saved by identity. */
+function computerPart(page: PeopleVm, person: Member) {
+  const { identity, name } = person;
+  if (identity === undefined || !page.folder) return nothing;
+  if (!isKnownIn(page.folder, { identity })) return nothing;
+  return computerSwitch({ identity, name });
 }
 
 function notNowButton(page: PeopleVm, person: Member) {
@@ -982,7 +991,7 @@ function albumBody(
         onRetry: state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
         onReload: fatal ? () => window.location.reload() : undefined,
       })}`,
-      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, reqVm, friends)}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
+      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, reqVm, friends)}${answersLine([status.folder], { friends })}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
       invite: html`<div data-motion-key="section:invite">
         ${inviteSection(status.folder, {
           myName: status.name,

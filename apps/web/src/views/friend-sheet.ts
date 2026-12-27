@@ -292,6 +292,8 @@ export interface AlbumPart {
   role: TemplateResult | typeof nothing;
   /** Rows for what this phone can change; nothing when it can change nothing. */
   adding: TemplateResult | typeof nothing;
+  /** The Admin's switch for the computer that takes requests, with its line; nothing for everyone else. */
+  computer: TemplateResult | typeof nothing;
   remove: TemplateResult | typeof nothing;
 }
 
@@ -331,7 +333,8 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
       const primary = isFriend ? t("friend_sheet.rename") : t("friend_sheet.add_to_friends");
       const openName = isFriend ? () => friends.rename() : () => friends.add();
       body = html`<div class="mt-3 divide-y divide-line border-y border-line">
-          ${albumPart?.adding} ${wordsRow({ name: title, words: target.words })}
+          ${albumPart?.adding} ${albumPart?.computer}
+          ${wordsRow({ name: title, words: target.words })}
           <button
             class=${SHEET_ROW}
             type="button"
@@ -341,10 +344,7 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
           >
             ${primary}
           </button>
-          ${albumPart?.remove}
-        </div>
-        <div class="mt-6 divide-y divide-line border-y border-line">
-          ${reportControl(friend)} ${blockControl(friend)}
+          ${albumPart?.remove} ${reportControl(friend)} ${blockControl(friend)}
         </div>
         ${albums}
         <div class="mt-4 flex justify-end">

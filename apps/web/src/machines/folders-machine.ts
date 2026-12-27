@@ -34,6 +34,7 @@ export const FOLDERS_STATES = [
   "dismissingAdminChanged",
   "askingToAddPhotos",
   "settingKeepAll",
+  "choosingComputer",
   "couldNotLoadAlbums",
   "couldNotCreateAlbum",
   "couldNotOpenAlbum",
@@ -72,7 +73,8 @@ export function foldersViewModel(s: Snapshot<FoldersContext>) {
       state === "dismissingWhoJoined" ||
       state === "dismissingAdminChanged" ||
       state === "askingToAddPhotos" ||
-      state === "settingKeepAll",
+      state === "settingKeepAll" ||
+      state === "choosingComputer",
     /** The albums are listed and nothing is in flight: fine, or the last action failed. */
     settled:
       state === "showingAlbums" ||
@@ -125,6 +127,8 @@ const dismissingAdminChanged = state("dismissingAdminChanged")();
 const askingToAddPhotos = state("askingToAddPhotos")();
 /** The album's keep-everything setting (and its mobile data choice) is being saved on this phone. */
 const settingKeepAll = state("settingKeepAll")();
+/** The Admin's choice of the computer that takes requests while this phone is off is being saved. */
+const choosingComputer = state("choosingComputer")();
 /** The albums could not be loaded; the person can try again. */
 const couldNotLoadAlbums = state("couldNotLoadAlbums")();
 
@@ -169,6 +173,8 @@ const dismissAdminChanged = event("DISMISS_ADMIN_CHANGED")<AlbumTarget>();
 const askToAddPhotos = event("ASK_TO_ADD_PHOTOS")<AlbumTarget>();
 /** The person turns keeping everything in an album on or off, or changes whether that also uses mobile data. */
 const setKeepAll = event("SET_KEEP_ALL")<KeepAllTarget>();
+/** The Admin turns "This is my computer" on or off on a person's sheet. */
+const chooseComputer = event("CHOOSE_COMPUTER")<ComputerTarget>();
 /** The person dismisses the line saying they left an album. */
 const dismissYouLeft = event("DISMISS_YOU_LEFT")();
 /** Archiving, restoring, leaving, deleting, dismissing or asking to add photos did not work. */
@@ -207,6 +213,12 @@ type AlbumTarget = {
   removed?: true;
 };
 type KeepAllTarget = AlbumTarget & KeepAllChange;
+type ComputerTarget = {
+  /** Whose computer takes requests in the albums this phone runs where they can add photos; null for nobody's. */
+  identity: string | null;
+  /** The person on the sheet, for the toast. */
+  name: string;
+};
 type PlainChange =
   | "archive"
   | "restore"
@@ -218,7 +230,10 @@ type PlainChange =
   | "dismissAdminChanged"
   | "askToAdd";
 /** A change in flight or just finished: each kind carries exactly the data it needs. */
-type AlbumChange = (AlbumTarget & { kind: PlainChange }) | (KeepAllTarget & { kind: "keepAll" });
+type AlbumChange =
+  | (AlbumTarget & { kind: PlainChange })
+  | (KeepAllTarget & { kind: "keepAll" })
+  | (ComputerTarget & { kind: "computer" });
 
 type FoldersContext = {
   /** The name others see; the backend holds it, so status and onboarding report it here. */
@@ -241,7 +256,7 @@ type FoldersContext = {
   reloadAfterName: boolean;
   /** The album this person left last, until dismissed or the next leave replaces it. */
   youLeft: AlbumTarget | undefined;
-  /** The last archive, restore, leave, delete, dismiss, ask to add photos or keep-everything change, kept after it ends so the screen can toast it. */
+  /** The last archive, restore, leave, delete, dismiss, ask to add photos, keep-everything change or choice of a computer, kept after it ends so the screen can toast it. */
   pendingChange: AlbumChange | null;
 };
 type FoldersPort = Pick<
@@ -260,6 +275,7 @@ type FoldersPort = Pick<
   | "dismissAdminChanged"
   | "askToAddPhotos"
   | "setKeepAll"
+  | "setHelper"
 >;
 
 /** The states where the album list is shown and the person can act on it. */
@@ -294,6 +310,7 @@ const changeStates = [
   ["dismissAdminChanged", dismissingAdminChanged, dismissAdminChanged],
   ["askToAdd", askingToAddPhotos, askToAddPhotos],
   ["keepAll", settingKeepAll, setKeepAll],
+  ["computer", choosingComputer, chooseComputer],
 ] as const;
 
 type ChangeState = (typeof changeStates)[number][1];
@@ -327,6 +344,20 @@ function startKeepAll(
   return { state: settingKeepAll };
 }
 
+/** Starts saving the choice; it stays in the context, so the switch shows it meanwhile. */
+function startComputer(
+  e: { payload: ComputerTarget },
+  opts: { context: { get(): FoldersContext; set(next: FoldersContext): void } },
+) {
+  opts.context.set({
+    ...opts.context.get(),
+    ...noPending,
+    error: null,
+    pendingChange: { kind: "computer", ...e.payload },
+  });
+  return { state: choosingComputer };
+}
+
 function runChange(
   port: FoldersPort,
   {
@@ -358,6 +389,7 @@ function runChange(
     askToAdd: port.askToAddPhotos,
   };
   function run(change: AlbumChange) {
+    if (change.kind === "computer") return port.setHelper(change.identity);
     if (change.kind !== "keepAll") return calls[change.kind](change.folderId);
     const { folderId, isOn, mobileData, skipsBigVideos } = change;
     return port.setKeepAll({ folderId, isOn, mobileData, skipsBigVideos });
@@ -416,6 +448,7 @@ export const foldersMachine = machine("folders", {
         nameSeen,
         archiveAlbum,
         setKeepAll,
+        chooseComputer,
         restoreAlbum,
         leaveAlbum,
         deleteAlbum,
@@ -455,6 +488,7 @@ export const foldersMachine = machine("folders", {
         dismissingAdminChanged,
         askingToAddPhotos,
         settingKeepAll,
+        choosingComputer,
         couldNotLoadAlbums,
         couldNotCreateAlbum,
         couldNotOpenAlbum,
@@ -958,6 +992,18 @@ export const foldersMachine = machine("folders", {
             sends: [loaded, albumChangeFailed],
             fn: (args) => runChange(port, args),
           });
+        for (const at of actableStates) {
+          m.state(at)
+            /** The Admin picks the computer that takes requests while this phone is off, or none. */
+            .on(chooseComputer, { to: [choosingComputer], handler: startComputer });
+        }
+        m.state(choosingComputer)
+          /** The choice is saved, then the lists are loaded again so each album says who it is. */
+          .effect({
+            name: "choosingComputer",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
         for (const [, inFlight] of changeStates) {
           m.state(inFlight)
             /** The change is done and the lists are current. */
@@ -1062,4 +1108,5 @@ export const folders = {
     foldersActor.send(askToAddPhotos.create({ folderId, name })),
   setKeepAll: (change: KeepAllChange, name: string) =>
     foldersActor.send(setKeepAll.create({ ...change, name })),
+  chooseComputer: (choice: ComputerTarget) => foldersActor.send(chooseComputer.create(choice)),
 };

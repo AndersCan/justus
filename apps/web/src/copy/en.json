@@ -1942,7 +1942,7 @@
     "text": "change the setting for",
     "status": "approved",
     "where": "Your albums › toast",
-    "who": "People whose choice to keep everything in an album could not be saved",
+    "who": "People whose choice to keep everything in an album could not be saved; Admins whose choice of a computer could not be saved",
     "screen": ""
   },
   "albums.couldn_t_try_again": {
@@ -6542,6 +6542,62 @@
     "status": "approved",
     "where": "Album › •••, when a video is among it",
     "who": "Everyone, about photos and videos they added",
+    "screen": ""
+  },
+  "computer.is_mine": {
+    "text": "This is my computer",
+    "status": "draft",
+    "where": "Album › People › a person's sheet › switch",
+    "who": "Admins, on the sheet of someone who can add photos and videos",
+    "screen": ""
+  },
+  "computer.what_it_does": {
+    "text": "It takes join requests while your phone is off.",
+    "status": "draft",
+    "where": "Album › People › a person's sheet › under “This is my computer”, while it is off",
+    "who": "Admins, on the sheet of someone who can add photos and videos",
+    "screen": ""
+  },
+  "computer.who_can_see": {
+    "text": "Anyone with an invite link can see its name and internet address.",
+    "status": "draft",
+    "where": "Album › People › a person's sheet › under “This is my computer”, last, on or off",
+    "who": "Admins, on the sheet of someone who can add photos and videos",
+    "screen": ""
+  },
+  "computer.waiting": {
+    "text": "Waiting for {name}. If this stays, update Justus there.",
+    "status": "draft",
+    "where": "Album › People › a person's sheet › under “This is my computer”, until it is connected",
+    "who": "Admins, on the sheet of someone who can add photos and videos",
+    "screen": ""
+  },
+  "computer.ready": {
+    "text": "Ready in your albums where it can add photos.",
+    "status": "draft",
+    "where": "Album › People › a person's sheet › under “This is my computer”, once it is ready",
+    "who": "Admins, on the sheet of someone who can add photos and videos",
+    "screen": ""
+  },
+  "computer.replace": {
+    "text": "Use {name} instead of {old}?",
+    "status": "draft",
+    "where": "Album › People › a person's sheet › “This is my computer” › question",
+    "who": "Admins, on the sheet of someone who can add photos and videos, when another computer is on",
+    "screen": ""
+  },
+  "computer.use": {
+    "text": "Use {name}",
+    "status": "draft",
+    "where": "Album › People › a person's sheet › “This is my computer” › question › button",
+    "who": "Admins, on the sheet of someone who can add photos and videos, when another computer is on",
+    "screen": ""
+  },
+  "computer.keep_open": {
+    "text": "Keep Justus open until {name} has your answer.",
+    "status": "draft",
+    "where": "Album › text; Your albums › text; Album › People › text",
+    "who": "Admins with a computer that takes requests, after they answered one",
     "screen": ""
   }
 }

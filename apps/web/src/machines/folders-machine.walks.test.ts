@@ -49,3 +49,27 @@ test("Asking to add photos fails and the button comes back", async () => {
   await actor.settled();
   expect(actor.state.name).toBe("couldNotChangeAlbum");
 });
+
+const home = { type: "CHOOSE_COMPUTER", payload: { identity: "home", name: "Home" } } as const;
+
+test("Anna picks her computer to take requests while her phone is off", async () => {
+  const actor = make.create();
+  actor.send({ type: "REFRESH" });
+  actor.inject(listed);
+  await actor.settled();
+  actor.send(home);
+  actor.inject(listed);
+  await actor.settled();
+  expect(actor.state.name).toBe("showingAlbums");
+});
+
+test("Anna's choice of a computer is not saved and the switch goes back", async () => {
+  const actor = make.create();
+  actor.send({ type: "REFRESH" });
+  actor.inject(listed);
+  await actor.settled();
+  actor.send(home);
+  actor.inject({ type: "ALBUM_CHANGE_FAILED", payload: { message: "disk full" } });
+  await actor.settled();
+  expect(actor.state.name).toBe("couldNotChangeAlbum");
+});

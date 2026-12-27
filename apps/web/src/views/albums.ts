@@ -81,6 +81,7 @@ const changeVerbs = {
   dismissWhoLeft: copy("albums.dismiss_the_notice_for"),
   askToAdd: copy("albums.verb_ask_to_add"),
   keepAll: copy("albums.verb_change"),
+  computer: copy("albums.verb_change"),
   dismissWhoJoined: copy("albums.dismiss_the_notice_for"),
   dismissAdminChanged: copy("albums.dismiss_the_notice_for"),
 } as const;
@@ -90,12 +91,13 @@ const changeVerbs = {
 onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   const change = foldersActor.snapshot().context.pendingChange;
   if (!change) return;
-  const { kind, folderId, name } = change;
+  const { kind, name } = change;
   if (next === "couldNotChangeAlbum") {
     toast(copy("albums.couldn_t_try_again", { action: changeVerbs[kind], name }));
     return;
   }
-  if (next !== "showingAlbums") return;
+  if (next !== "showingAlbums" || kind === "computer") return;
+  const { folderId } = change;
   if (prev === "archivingAlbum") {
     open("/albums", { replace: true });
     toast(copy("albums.archived", { name }), {
