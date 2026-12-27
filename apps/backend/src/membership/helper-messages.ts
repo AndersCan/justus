@@ -1,7 +1,8 @@
 /**
  * The messages of a helper, for each of the three phones: the helper keeps asks
- * and hands them to the Admin, the asker asks for the Admin's card and sends its
- * ask, and the Admin takes the asks. Rules in helping.ts and relayed-asks.ts;
+ * and hands them to the Admin, and the Admin's letters to the askers; the asker
+ * asks for the Admin's card, sends its ask and takes the letter; the Admin takes
+ * the asks. Rules in helping.ts and relayed-asks.ts;
  * photo-store keeps the connections, topics, drives and saved asks.
  */
 import type { KeptJsonFile } from "../kept-json-file";
@@ -10,17 +11,26 @@ import { errText, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import { createAskPace } from "./ask-pace";
 import {
+  type AlbumHere,
   type AlbumOfAdmin,
   askersFor,
   asksFor,
   cardsFor,
   codesServed,
+  dropArrived,
+  heldFor,
   type Helping,
+  isHandedOn,
   keepCurrent,
+  type KeptAsk,
+  lettersFor,
+  markHeld,
   takeAsk,
   takeHelp,
+  takeLetter,
+  yesLetters,
 } from "./helping";
-import { type AskText, readAsk, readCard, writeAsk } from "./letters";
+import { type AskText, type LetterText, readAsk, readCard, readLetter, writeAsk } from "./letters";
 import type { Asker, FriendMessage, Signed } from "./records";
 import { endMissing, keepListed, type RelayedAsk, takeRelayed } from "./relayed-asks";
 
@@ -66,8 +76,26 @@ interface SawOutboxOptions {
   version: number;
 }
 
+interface CheckOptions {
+  here: AlbumHere | undefined;
+}
+
+interface GiveUpOptions {
+  conn: number;
+}
+
 interface SealOptions {
   boxKey: string;
+}
+
+interface LetterNotesOptions {
+  /** The discovery key of the album's share key. */
+  album: string;
+}
+
+interface PersonInAlbum {
+  album: string;
+  identity: string;
 }
 
 export interface HelperPorts {
@@ -92,6 +120,18 @@ export interface HelperPorts {
   waitingAsks(): WaitingAsk[];
   /** Seals the ask to the Admin's key, files it in this phone's outbox, and gives it as filed; undefined when it is over. */
   fileSealed(ask: WaitingAsk, options: SealOptions): Promise<AskText | undefined>;
+  /** The asks of this phone a letter can settle: those that wait, and each with a yes that did not open the album yet. */
+  answerableAsks(): WaitingAsk[];
+  /** Asker: settles this phone's ask with the Admin's letter, and is true once that is saved: the helper forgets its copy then. False when the ask is over, the letter is not about its drive, or a newer one came before. */
+  takeAnswer(letter: LetterText): Promise<boolean>;
+  /** This phone's key for album keys, as its asks carry it. */
+  xwingKey(): Promise<string | undefined>;
+  /** Helper: what of the album is here as it is now; undefined while it is closed. */
+  albumHere(album: string): Promise<AlbumHere | undefined>;
+  /** Helper: takes in the note of the asker a yes brings. True when this device gives them the album now, and the letter shows them that it may. */
+  hearNotes(letter: LetterText, options: LetterNotesOptions): Promise<boolean>;
+  /** Helper: the counter of the Admin's newest note on this person when it says they are out of the album. */
+  outCounterOf(options: PersonInAlbum): number | undefined;
   /** This phone is Admin of the album with this code, and `helper` is in it. */
   mayRelay(options: RelayOptions): boolean;
   /** The asks a helper brought changed. */
@@ -102,12 +142,12 @@ export interface HelperPorts {
 
 type HelperMessage = Extract<
   FriendMessage,
-  { kind: "help" | "cardWanted" | "card" | "ask" | "askers" }
+  { kind: "help" | "cardWanted" | "card" | "ask" | "askers" | "letter" }
 >;
 
 type HelpMessage = Extract<FriendMessage, { kind: "help" }>;
 
-const HELPER_KINDS: readonly string[] = ["help", "cardWanted", "card", "ask", "askers"];
+const HELPER_KINDS: readonly string[] = ["help", "cardWanted", "card", "ask", "askers", "letter"];
 
 /** True for a message that {@link HelperMessages.hear} takes. */
 export function isHelperMessage(message: FriendMessage): message is HelperMessage {
@@ -117,8 +157,10 @@ export function isHelperMessage(message: FriendMessage): message is HelperMessag
 export interface HelperMessages {
   /** The albums are open: the helper goes on the topics it serves. */
   start(): void;
-  /** An album may have changed: what this device no longer helps with ends. */
+  /** An album, its lists or its keyring may have changed: what this device no longer helps with ends, and what each yes needs is looked for again. */
   albumsMayHaveChanged(): void;
+  /** Helper: this person showed this device that they are in the album, so their ask is over, also when their own word about it was lost. */
+  cameIn(person: PersonInAlbum): Promise<void>;
   hear(message: HelperMessage, arrival: Arrival): Promise<void>;
   /**
    * Asks everybody connected, or only `identity`, for the card of each ask that waits, and
@@ -144,9 +186,22 @@ const SEND_AGAIN_MS = 1_000;
 const SEND_TRIES = 5;
 /** A helper may have had no card yet, or no place: it does not say. An ask it has already changes nothing there. */
 export const ASK_AGAIN_MS = 2 * 60_000;
+/** A burst of changes to an album ends in one look at what the letters need. */
+const CHECK_SETTLE_MS = 200;
+/** How soon to look again for what is still on its way from the Admin. */
+const CHECK_AGAIN_MS = 2_000;
+/** The Admin signs a new yes when the ask comes back. When that one is too old as well, the clocks are days apart, and the same ask would go round for as long as its asker is here. */
+const TOO_OLD_MOST = 2;
+
+function askName(ask: Pick<KeptAsk, "code" | "identity" | "askedAt">): string {
+  return `${ask.code}:${ask.identity}:${ask.askedAt}`;
+}
 
 export function createHelperMessages(ports: HelperPorts): HelperMessages {
-  const { kept, log, verify } = ports;
+  const { kept: file, log, verify } = ports;
+  /** What a helper keeps now, while the disk refuses it. */
+  let unsaved: Helping | undefined;
+  const kept = { load: () => unsaved ?? file.load() };
   const served = new Set<string>();
   /** By connection: the topics this phone asked it for a card with, by the time of the ask. */
   const wanted = new Map<number, Map<string, number>>();
@@ -154,20 +209,37 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
   const given = new Map<number, Map<string, AskText>>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const pace = createAskPace();
+  /** By ask: how many yeses came for it that were too old already. */
+  const tooOld = new Map<string, number>();
   let relayed: readonly RelayedAsk[] = [];
   let isStarted = false;
+  let checkTimer: ReturnType<typeof setTimeout> | undefined;
+  let isChecking = false;
 
-  /** Saves what a helper keeps; false when nothing changed or the disk refused, and then the old value stands. */
-  function keep(next: Helping): boolean {
-    if (next === kept.load()) return false;
+  function save(next: Helping): boolean {
     try {
-      kept.save(next);
+      file.save(next);
+      unsaved = undefined;
+      return true;
     } catch (error: unknown) {
       log("error", { where: "helper.save", err: errText(error) });
       return false;
     }
+  }
+
+  /** Saves what a helper keeps; false when nothing changed or the disk refused, and then the old value stands. */
+  function keep(next: Helping): boolean {
+    if (next === kept.load() || !save(next)) return false;
     syncTopics();
     return true;
+  }
+
+  /** The same for what ended, or what this device has no longer. It holds also when the disk refuses: the old value would hand on a yes that is over. True when it is new. */
+  function keepAnyway(next: Helping): boolean {
+    const isNew = next !== kept.load();
+    if (next !== file.load() && !save(next)) unsaved = next;
+    if (isNew) syncTopics();
+    return isNew;
   }
 
   /** Answers for this moment, each once: many asks are for one album. */
@@ -197,9 +269,11 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
 
   function endOld(): void {
     const hasAlbumOf = (owner: string) => ports.hasAlbumOf(owner);
-    const next = keepCurrent(kept.load(), { now: ports.now(), isIn: isInNow(), hasAlbumOf });
+    const outCounterOf = (each: PersonInAlbum) => ports.outCounterOf(each);
+    const isIn = isInNow();
+    const next = keepCurrent(kept.load(), { now: ports.now(), isIn, outCounterOf, hasAlbumOf });
     // An album this device came into, or left, changes the topics and not what is kept.
-    if (!keep(next)) syncTopics();
+    if (!keepAnyway(next)) syncTopics();
   }
 
   function setRelayed(next: readonly RelayedAsk[]): void {
@@ -214,6 +288,151 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
     ports.send(conn, { kind: "askers", askers: askersFor(kept.load(), { owner }) });
     for (const ask of asks) ports.send(conn, { kind: "ask", ...ask });
     log("helper.handedOver", { conn, owner: short(owner), asks: asks.length });
+  }
+
+  /** Helper: `connections` of `identity`, once proven to be theirs. */
+  async function provenConnections(identity: string): Promise<number[]> {
+    const claimed = ports.connections().filter((each) => each.identity === identity);
+    const proven = await Promise.all(
+      claimed.map(async ({ conn }) => {
+        return (await ports.provenIdentity(conn)) === identity ? [conn] : [];
+      }),
+    );
+    return proven.flat();
+  }
+
+  /** Helper: looks once a burst of changes is over. An earlier look that waits stays: one that never came would tell the Admin nothing. */
+  function checkSoon(waitMs = CHECK_SETTLE_MS): void {
+    if (checkTimer !== undefined || !isStarted) return;
+    if (yesLetters(kept.load()).length === 0) return;
+    checkTimer = setTimeout(() => {
+      checkTimer = undefined;
+      void checkLetters().catch((error: unknown) => {
+        log("error", { where: "helper.check", err: errText(error) });
+      });
+    }, waitMs);
+  }
+
+  /** Helper: marks each yes with what this device has for its asker, tells the Admin what changed and hands on what it can. */
+  async function checkLetters(): Promise<void> {
+    if (isChecking) return checkSoon();
+    isChecking = true;
+    try {
+      endOld();
+      const albums = new Set(yesLetters(kept.load()).map(({ album }) => album));
+      const changed = (await Promise.all([...albums].map(checkAlbum))).flat();
+      if (!isStarted) return;
+      const owners = new Set(changed.map(({ owner }) => owner));
+      await Promise.all([...owners].map((owner) => tellAdmin(owner)));
+      // A newer version of what was here before is news for the Admin only.
+      const news = changed.filter(({ letter }) => !isHandedOn(letter));
+      const askers = new Set(news.map(({ identity }) => identity));
+      await Promise.all([...askers].map((identity) => handLetters(identity)));
+    } finally {
+      isChecking = false;
+    }
+    const here = new Set(ports.connections().map(({ identity }) => identity));
+    const isMissing = yesLetters(kept.load()).some(({ owner, letter }) => {
+      return !isHandedOn(letter) && here.has(owner);
+    });
+    if (isMissing) checkSoon(CHECK_AGAIN_MS);
+  }
+
+  type YesLetter = ReturnType<typeof yesLetters>[number];
+
+  /** Looks once for all the yeses about this album. Those whose mark changed, as they were. */
+  async function checkAlbum(album: string): Promise<YesLetter[]> {
+    const here = await ports.albumHere(album);
+    const letters = yesLetters(kept.load()).filter((yes) => yes.album === album);
+    const changed: YesLetter[] = [];
+    for (const yes of letters) {
+      if (await checkLetter(yes, { here })) changed.push(yes);
+    }
+    return changed;
+  }
+
+  /** True when the mark changed. */
+  async function checkLetter(yes: YesLetter, options: CheckOptions): Promise<boolean> {
+    if (!isStarted) return false;
+    const { here } = options;
+    const { owner, album, letter } = yes;
+    const { signed } = letter;
+    const said = readLetter(signed, { from: owner, verify });
+    const isHeard = said !== undefined && (await ports.hearNotes(said, { album }));
+    if (!isStarted) return false;
+    const held = isHeard && here ? heldFor(said, here) : undefined;
+    return keepAnyway(markHeld(kept.load(), { signature: signed.signature, held }));
+  }
+
+  async function tellAdmin(owner: string): Promise<void> {
+    const conns = await provenConnections(owner);
+    endOld();
+    for (const conn of conns) handOver([], { conn, owner });
+  }
+
+  async function handLetters(identity: string): Promise<void> {
+    const conns = await provenConnections(identity);
+    endOld();
+    for (const conn of conns) {
+      for (const { signed } of lettersFor(kept.load(), { identity })) {
+        ports.send(conn, { kind: "letter", ...signed });
+      }
+    }
+  }
+
+  function onLetter(letter: Signed, arrival: Arrival): Promise<void> | void {
+    const { conn, sender } = arrival;
+    for (const ask of ports.answerableAsks()) {
+      const said = readLetter(letter, { from: ask.owner, verify });
+      const isMine = said?.to === ports.ownIdentity() && said.askedAt === ask.askedAt;
+      if (isMine && said.answer.code === ask.code) {
+        return onAnswer(said, { conn, owner: ask.owner });
+      }
+    }
+    if (kept.load().admins[sender] === undefined) return log("helper.letterIgnored", { conn });
+    endOld();
+    const before = kept.load();
+    const next = takeLetter(before, { letter, sender, now: ports.now(), verify });
+    const isTooOld = next.asks.length < before.asks.length;
+    const isKeptNow = isTooOld ? keepAnyway(next) : keep(next);
+    log("helper.letter", { conn, isNew: isKeptNow, isTooOld });
+    for (const each of isTooOld ? before.asks : []) {
+      if (next.asks.includes(each)) continue;
+      const name = askName(each);
+      tooOld.set(name, (tooOld.get(name) ?? 0) + 1);
+    }
+    // Also for one that was here already: the Admin may have missed the last word.
+    handOver([], { conn, owner: sender });
+    if (!isKeptNow) return;
+    checkSoon();
+    const said = readLetter(letter, { from: sender, verify });
+    if (said !== undefined) return handLetters(said.to);
+  }
+
+  /** Asker: the Admin's answer came through a helper, who has done its part for this ask. */
+  async function onAnswer(letter: LetterText, options: HandOverOptions): Promise<void> {
+    const { conn, owner } = options;
+    const { answer, askedAt } = letter;
+    const { code } = answer;
+    if (!(await ports.takeAnswer(letter))) {
+      return log("helper.answerRefused", { conn, code: short(code) });
+    }
+    log("helper.answered", { conn, code: short(code), answer: answer.answer });
+    given.get(conn)?.delete(code);
+    const xwingKey = await ports.xwingKey();
+    if (xwingKey === undefined) return;
+    const from = ports.ownIdentity();
+    // The helper keeps no ask that is over, so nobody compares the version.
+    const over = { v: 1, from, to: owner, code, askedAt, name: "", outboxVersion: 1 } as const;
+    await giveUp({ ...over, xwingKey }, { conn });
+  }
+
+  /** Asker: tells the helper on `conn` that this ask is over. */
+  async function giveUp(ask: AskText, options: GiveUpOptions): Promise<void> {
+    const { sealedKey: _over, ...text } = ask;
+    const [signError, signed] = await writeAsk(ports.sign, text);
+    if (signError) return log("error", { where: "helper.giveUp", err: errText(signError) });
+    ports.send(options.conn, { kind: "ask", ...signed });
   }
 
   function onHelp(message: HelpMessage, arrival: Arrival): void {
@@ -231,9 +450,14 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
 
   function onCardWanted(topic: string, arrival: Arrival): void {
     endOld();
+    const { conn, sender } = arrival;
     const isWanted = (code: string) => ports.topicOf(code) === topic;
+    const letters = lettersFor(kept.load(), { identity: sender });
+    const answer = letters.find(({ code }) => isWanted(code));
+    if (answer) ports.send(conn, { kind: "letter", ...answer.signed });
+    // The card too: the answer can be to an earlier ask of theirs, and then this one still has to come here.
     for (const card of cardsFor(kept.load(), { isWanted, isIn: isInNow() })) {
-      ports.send(arrival.conn, { kind: "card", ...card });
+      ports.send(conn, { kind: "card", ...card });
     }
   }
 
@@ -285,7 +509,10 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
     endOld();
     const said = readAsk(ask, { verify });
     if (said === undefined) return log("helper.ask", { conn, from: short(sender), isKept: false });
-    const { to: owner, code, sealedKey } = said;
+    const { to: owner, code, askedAt, sealedKey } = said;
+    if ((tooOld.get(askName({ code, identity: sender, askedAt })) ?? 0) >= TOO_OLD_MOST) {
+      return log("helper.ask", { conn, from: short(sender), isKept: false });
+    }
     const now = ports.now();
     const before = kept.load();
     const next = takeAsk(before, { ask, sender, now, verify, isIn: isInNow() });
@@ -298,15 +525,13 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
     log("helper.ask", { conn, from: short(sender), isKept });
     if (!isKept) return;
     if (sealedKey !== undefined) pace.took(paced);
-    const admins = ports.connections().filter(({ identity }) => identity === owner);
-    await Promise.all(
-      admins.map(async (admin) => {
-        if ((await ports.provenIdentity(admin.conn)) !== owner) return;
-        // None when the ask was taken back: `askers` tells that.
-        const isHere = asksFor(kept.load(), { owner }).includes(ask);
-        handOver(isHere ? [ask] : [], { conn: admin.conn, owner });
-      }),
-    );
+    const admins = await provenConnections(owner);
+    endOld();
+    for (const admin of admins) {
+      // None when the ask was taken back: `askers` tells that.
+      const isHere = asksFor(kept.load(), { owner }).includes(ask);
+      handOver(isHere ? [ask] : [], { conn: admin, owner });
+    }
   }
 
   function onAskers(askers: readonly Asker[], arrival: Arrival): void {
@@ -346,9 +571,21 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
       isStarted = true;
       endOld();
       syncTopics();
+      checkSoon();
     },
     albumsMayHaveChanged() {
-      if (isStarted) endOld();
+      if (!isStarted) return;
+      endOld();
+      checkSoon();
+    },
+    async cameIn(person) {
+      if (!isStarted) return;
+      const before = kept.load();
+      const next = dropArrived(before, person);
+      if (!keep(next)) return;
+      const over = before.asks.filter((each) => !next.asks.includes(each));
+      const owners = new Set(over.map(({ owner }) => owner));
+      await Promise.all([...owners].map((owner) => tellAdmin(owner)));
     },
     async hear(message, arrival) {
       if (!isStarted) return;
@@ -357,6 +594,7 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
       if (message.kind === "askers") return onAskers(message.askers, arrival);
       const { text, publicKey, signature } = message;
       const signed = { text, publicKey, signature };
+      if (message.kind === "letter") return onLetter(signed, arrival);
       return message.kind === "card" ? onCard(signed, arrival) : onAsk(signed, arrival);
     },
     wantCards(options) {
@@ -375,14 +613,7 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
         asks.delete(code);
         return ask === undefined ? [] : [{ conn, ask }];
       });
-      await Promise.all(
-        taken.map(async ({ conn, ask }) => {
-          const { sealedKey: _over, ...text } = ask;
-          const [signError, signed] = await writeAsk(ports.sign, text);
-          if (signError) log("error", { where: "helper.takeBack", err: errText(signError) });
-          else ports.send(conn, { kind: "ask", ...signed });
-        }),
-      );
+      await Promise.all(taken.map(({ conn, ask }) => giveUp(ask, { conn })));
     },
     relayed: () => relayed,
     sawOutbox(outbox, options) {
@@ -396,6 +627,7 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
     close() {
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
+      clearTimeout(checkTimer);
       isStarted = false;
     },
   };

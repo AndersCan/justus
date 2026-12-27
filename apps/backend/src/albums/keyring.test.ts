@@ -8,6 +8,7 @@ import {
   readKeyEntry,
   type RotatedKeyring,
   rotateKeyring,
+  wholeKeyring,
   writeFolderKeyring,
   writeKeyEntry,
 } from "./keyring.ts";
@@ -664,4 +665,38 @@ describe("listKeyringFiles", () => {
     };
     expect((await listKeyringFiles(broken)).listError).toBe("keyring: cannot list the entries");
   });
+});
+
+describe("wholeKeyring", () => {
+  const HERE = "a1".repeat(32);
+  const OTHER = "a2".repeat(32);
+
+  /** Somebody else's keyring with two entries, read by a phone that cannot get what `missing` names. */
+  async function keyringWithout(missing: { path?: string; index?: boolean }): Promise<Drive> {
+    const hub = createFakeHub();
+    const keyring = await phone(hub).drives.openOwn(keyringNamespace("trip"));
+    await keyring.put(entryPath(HERE), Buffer.from("0a"));
+    await keyring.put(entryPath(OTHER), Buffer.from("0b"));
+    const drive = must(await phone(hub).drives.open(keyring.key, { timeoutMs: 1_000 }));
+    const reader: Drive = Object.create(drive);
+    reader.fetchIndex = async () => (missing.index ? "timedOut" : "fetched");
+    reader.readSmall = async (...asked) => {
+      if (asked[0] === missing.path) throw new Error("not here");
+      return drive.readSmall(...asked);
+    };
+    return reader;
+  }
+
+  it("names everybody with an entry once every entry and the whole index are here", async () => {
+    const keyring = await keyringWithout({});
+    expect(await wholeKeyring(keyring, { timeoutMs: 50 })).toEqual(new Set([HERE, OTHER]));
+  });
+
+  it.each([{ index: true }, { path: entryPath(HERE) }, { path: entryPath(OTHER) }])(
+    "is not whole while a part is missing (%#)",
+    async (missing) => {
+      const keyring = await keyringWithout(missing);
+      expect(await wholeKeyring(keyring, { timeoutMs: 50 })).toBeUndefined();
+    },
+  );
 });

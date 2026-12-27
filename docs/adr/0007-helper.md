@@ -29,6 +29,12 @@ and it is often in the album already.
    ask, the time of the answer, the asker's album drive and the answer: accepted, declined or link off.
    The newest answer counts, and an asker takes none older than one it has seen. A yes can bring the
    helper's own "in" note, so the asker takes the album from the helper.
+   The helper takes in the asker's "in" note from the same letter, so it gives them the album. It
+   says it has a yes, and hands it on, only once the letter has its own note and the album's lists and
+   the whole keyring as they are now are on it: before that the asker would wait for the Admin's phone
+   all the same. With that word it names the versions of the lists and the keyring it has. The Admin
+   counts the answer as arrived only when they are at or past its own last write to both, as an entry
+   added since would not open. A yes ends with a Remove, unless its note is newer than the Remove.
 5. **Six messages carry it** on `justus/answer/v1`: `help` (Admin to helper: the card and the whole
    set of albums and codes), `cardWanted` (asker to every phone it is connected to but the Admin's), `card` (helper to
    asker), `ask` (asker to helper to Admin), `askers` (helper to Admin) and `letter` (Admin to
@@ -52,10 +58,23 @@ Each signed text is at most 8 KB. The signed bytes are `justus-card/v1:`, `justu
   waits, as without a helper, and the Admin's phone still answers itself.
 - An old yes cannot be used again: the asker, the code and the time of the ask must be those of
   the ask that waits.
+- **Somebody who was accepted, is not in the album yet, and is then removed while the helper cannot be
+  reached can still collect the yes there and get in.** They get what the helper has of the album, until it
+  hears of the Remove. We accept this, because a helper that is cut off cannot know of a Remove. The time
+  is bounded: the helper hands on no yes 2 days after the Admin signed it, also when it was off in between
+  or its disk is full, and takes none in that is older. When the Admin's clock runs ahead, the 2 days count from when the yes
+  came to the helper. One that was collected in time stays good.
+- When a yes was not collected in time, the ask ends on the helper with it. The asker still waits, and gets
+  in when their phone meets the Admin's. Their phone also brings the ask to the helper again. That
+  one waits there like a new ask until the Admin's phone is on.
 - What a stranger can put on the helper is limited: one ask for each identity and code, 50 for one
-  code of one Admin, 100 for one Admin, 200 in all. A full list blocks others until asks end, or for
-  at most 30 days, but an ask through a link the Admin turned off makes way first. An asker replaces
-  one ask a minute.
+  code of one Admin, 100 for one Admin, 200 in all. When a list is full, the
+  oldest No or link-off makes way first, and then an unanswered ask through a link the Admin turned off.
+  A yes stays for its asker. Beyond that a full list blocks others until asks end: an ask waits at most
+  30 days for its answer, a No or a link-off at most 30 days for its asker, and a yes at most 2 days. An
+  asker replaces one ask a minute.
+  An ask also ends when its asker shows the helper their own "in" note: they are in the album, and their
+  word that the ask is over can be lost. So the guests of one link do not fill it.
 - The helper cannot tell whose code it is that an Admin names. It shows the card of every Admin that
   names it, and the asker takes the one of the Admin in its link.
 - An asker sends `cardWanted` to every phone it is connected to, since a connection does not tell which
