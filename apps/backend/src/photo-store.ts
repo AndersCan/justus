@@ -294,7 +294,7 @@ import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-ow
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
 import { type AddOriginalResult, isStagedOriginal } from "./originals/add-original";
-import { parseAlbumKind } from "./originals/album-kind";
+import { isAlbumKind, parseAlbumKind } from "./originals/album-kind";
 import { appVersion } from "./app-version";
 import type { HostConvert } from "./originals/convert-port";
 import type { AlbumAdder, FormatAlbum } from "./originals/format-album";
@@ -649,8 +649,8 @@ type FolderRecord = {
   id: string;
   name: string;
   role: Role;
-  /** Missing for an album of smaller copies. The first kind read from the Admin's drive stays. */
-  kind?: Exclude<AlbumKind, "copies">;
+  /** The first kind read from the Admin's drive stays. Missing when no version that knows kinds read it yet: then it counts as "copies". */
+  kind?: AlbumKind;
   /** The album's keys, newest first (at most 10). Missing for a plain album. */
   albumKeys?: AlbumKey[];
   /** Saved album keys that could not be read, kept as they were until a key is held. */
@@ -1589,7 +1589,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   function loadFolderExtras(f: { [k: string]: unknown }): Partial<FolderRecord> {
     const out: Partial<FolderRecord> = {};
-    if (f.kind === "originals" || f.kind === "newer" || f.kind === "unread") out.kind = f.kind;
+    if (isAlbumKind(f.kind)) out.kind = f.kind;
     if (typeof f.askedToAdd === "number" && Number.isFinite(f.askedToAdd))
       out.askedToAdd = f.askedToAdd;
     const keepAll = readKeepAll(f.keepAll);
@@ -3067,22 +3067,46 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return record.kind === "unread" || record.kind === "newer";
   }
 
-  /** Reads the album's kind until it is one this app knows. True when it changed. */
-  async function readKind(rt: FolderRuntime): Promise<boolean> {
+  /**
+   * Reads the album's kind until it is one this app knows. True when it changed for the page. An album without a
+   * kind counts as one of smaller copies, and is read too: a version from before the kinds does not save it.
+   */
+  async function readKind(rt: FolderRuntime, options = { timeoutMs: 2_000 }): Promise<boolean> {
     const before = rt.record.kind;
-    if (!isKindUnknown(rt.record)) return false;
-    const text = await readText(rt.folderDrive, DRIVE_PATH_FOLDER, { timeout: 2_000 }).catch(
-      () => undefined,
-    );
+    if (before === "copies" || before === "originals") return false;
+    const waited = { timeout: options.timeoutMs };
+    const text = await readText(rt.folderDrive, DRIVE_PATH_FOLDER, waited).catch(() => undefined);
     const read = parseAlbumKind(text ?? undefined);
     if (read === "unread" || read === before || rt.record.kind !== before) return false;
-    patchRecord(rt, { kind: read === "copies" ? undefined : read });
-    return true;
+    patchRecord(rt, { kind: read });
+    return before !== undefined || read !== "copies";
+  }
+
+  /** Albums whose kind is being read, by local id. */
+  const readingKind = new Set<string>();
+
+  /** The kind can arrive late: it is looked for again whenever somebody connects and when the album is listed. */
+  async function refreshKind(rt: FolderRuntime): Promise<void> {
+    const { id } = rt.record;
+    if (readingKind.has(id)) return;
+    readingKind.add(id);
+    try {
+      const isNew = await readKind(rt, { timeoutMs: 30_000 });
+      if (isNew && runtimes.get(id) === rt) deps.onChanged({ cause: "enroll", folderId: id });
+    } finally {
+      readingKind.delete(id);
+    }
+  }
+
+  function refreshUnreadKinds(): void {
+    for (const rt of runtimes.values()) {
+      if (rt.record.kind === "unread" && !rt.locked) void refreshKind(rt).catch(nameErr(rt));
+    }
   }
 
   async function refreshAlbumName(rt: FolderRuntime) {
+    await refreshKind(rt);
     if (rt.record.role === "creator") return;
-    if (await readKind(rt)) deps.onChanged({ cause: "enroll", folderId: rt.record.id });
     const name = await albumNameUpdate(rt.folderDrive, {
       role: rt.record.role,
       current: rt.record.name,
@@ -5741,6 +5765,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       lastEntries: rt.lastEntries,
     });
     for (const source of gallery.unread) void fetchUnread(rt, source);
+    if (rt.record.kind === "unread") void refreshKind(rt).catch(nameErr(rt));
     const registry = await readRegistryIn(rt.folderDrive);
     const shown = showPhotos(gallery.photos, { kind: rt.record.kind ?? "copies" });
     const derived = withoutCopiedEarlier(rt, registry.members, shown);
@@ -5939,6 +5964,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       whyNotFetch: async (file, { size, isRunning }) => {
         const drive = driveByKey.get(file.driveKey);
         if (!drive) return undefined;
+        const original = rt.originals?.get(`${file.driveKey}:${file.id}`);
+        // It would be refused once it is here, and a refused one can never be cleared.
+        if (original && size !== original.facts.bytes) return "tooLarge";
         return whyNotFetchVideo({
           drive,
           path: file.path,
@@ -5964,9 +5992,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.keepAllPaused !== stopped) {
         rt.keepAllPaused = stopped;
         deps.onChanged({ cause: "enroll", folderId: id });
-        const original = rt.originals?.get(`${file.driveKey}:${file.id}`);
-        // It would be refused once it is here, and a refused one can never be cleared.
-        if (original && size !== original.facts.bytes) return "tooLarge";
       }
       if (stopped === undefined && gaveUp > 0) keepAgainLater(rt);
     }
@@ -7384,7 +7409,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       identityOf: (key) => presence.identities.get(key) ?? movingIdentities.get(key),
     });
     const { keepAll, kind } = rt.record;
-    if (kind) summary.kind = kind;
+    if (kind && kind !== "copies") summary.kind = kind;
     if (!keepAll) return summary;
     const paused = rt.keepAllPaused ?? rt.jpegsPaused;
     return { ...summary, keepAll: { ...keepAll, ...(paused ? { paused } : {}) } };
@@ -8296,6 +8321,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (keyHex !== ownDrive.key) noteVersionGap(keyHex, false);
     if (c) c.identityKey = keyHex;
     tellFormatsOfPhones();
+    refreshUnreadKinds();
     if (keyHex !== ownDrive.key && setupDone) sendWaitingTo(keyHex);
     if (!isNew) return;
     peerIdentities.add(keyHex);
@@ -8732,8 +8758,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         void checkRemovedNote(rt, 2_000).catch((e) =>
           log("error", { where: "checkRemovedNote", folder: short(record.id), err: errText(e) }),
         );
-        void refreshAlbumName(rt).catch(nameErr(rt));
       }
+      // The Admin's own drive answers at once, and the moves below need it: an album of originals keeps its drives.
+      if (isCreator) await refreshKind(rt);
+      else void refreshAlbumName(rt).catch(nameErr(rt));
       if (isCreator) {
         // The swarm key changes every boot; keep this folder drive's copy current.
         try {
@@ -8900,7 +8928,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         id: folderId,
         name,
         role: "creator",
-        ...(kind ? { kind } : {}),
+        kind: kind ?? "copies",
         shareKey: newDrive.key,
         driveKey: newDrive.key,
         albumKeys: [albumKey],
