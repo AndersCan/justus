@@ -34,6 +34,7 @@ import {
 } from "./photos/holders";
 import { fetchThumbs, thumbsToFetch, type ThumbToFetch } from "./photos/thumbs";
 import { filesToKeep, type FileToKeep, keepFiles, type KeepStop } from "./keep-all/keep-files";
+import { createListAgain } from "./keep-all/list-again";
 import { readKeepAll } from "./keep-all/read-keep-all";
 import {
   RENDITION_EXT,
@@ -760,6 +761,11 @@ export type PhotoStoreDeps = {
   deviceName: string;
   /** Push a backend → web `photos.changed` dispatch. */
   onChanged: (change: PhotoChanged) => void;
+  /**
+   * A computer without mobile data (`network=unmetered`): the network counts as "not mobile data" until a page
+   * says otherwise, and albums kept in full are fetched with no page open.
+   */
+  isUnmetered?: boolean;
   /** Dev only: a fresh install starts a "Sample photos" album, and every new
    * album gets sample photos. */
   seedOnEmpty: boolean;
@@ -1137,6 +1143,8 @@ const FOLLOW_WAIT_MS = 5_000;
 const LISTS_AGAIN_MS = 5_000;
 /** How long until an album kept in full tries the files whose bytes stopped coming. */
 const KEEP_AGAIN_MS = 60_000;
+/** How long until a computer with no page open looks again whether its full disk has room for an album kept in full. */
+const FULL_DISK_AGAIN_MS = 10 * 60_000;
 /** How often a copy to another album gives way to photos and people let in, before it keeps its turn. Two: a photo, and one thing after it. Each time throws away what was written, up to a whole video on the phone's flash; a row of photos waits once for the copy whatever the number is. */
 const MAX_TIMES_GIVEN_WAY = 2;
 /** How long one join of a moved album may keep a newer one waiting. */
@@ -2130,7 +2138,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           timeoutMs: 1500,
           log,
           verify: (p) => deps.drives.verifyIdentity(p),
-          onLearned: () => tellWhoIsWho(rt),
+          onLearned: () => {
+            tellWhoIsWho(rt);
+            keepSoon(rt);
+          },
           onNamed: (named) => tellNewName(rt, named),
         })) || learned;
     }
@@ -2469,9 +2480,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function onPeerUp(peerKey: string) {
     for (const rt of runtimes.values()) catchUpMembers(rt);
     peerConnected(presence, { peerKey, log });
+    for (const rt of runtimes.values()) if (hasPeer(rt, peerKey)) keepSoon(rt);
     announcePresence();
     announceHolders();
     refreshPresence();
+  }
+
+  /** Whether somebody in the album is known to use `peerKey`. */
+  function hasPeer(rt: FolderRuntime, peerKey: string): boolean {
+    const people = [adminKeyOf(rt), ...rt.memberDrives.keys(), ...Object.keys(rt.viewers)];
+    return people.some((key) => presence.peerKeys.get(key) === peerKey);
   }
 
   function onPeerDown(peerKey: string) {
@@ -2687,6 +2705,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Drive metadata changed locally or via replication — the gallery is
         // derived, so a refresh always suffices.
         deps.onChanged({ cause, folderId, memberKey: label });
+        // Not for this phone's own drive: a pass writes its held marks there, and would start the next one.
+        if (rt && drive !== rt.selfDrive) keepSoon(rt);
       }, 400);
     };
     const off = drive.onChange(handler);
@@ -5315,6 +5335,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /**
+   * A listing no page asked for lacks a photo the last page was shown: an open page lists the album
+   * again, and that listing tells of the delete. With no page open nobody hears this, and the delete
+   * is told to the next page.
+   */
+  function havePageList(rt: FolderRuntime, seen: { seq: number; gallery: Gallery }) {
+    const { seq, gallery } = seen;
+    const shown = rt.listing;
+    if (!shown || seq <= shown.seq || !gallery.complete) return;
+    const listed = new Set(gallery.photos.map((d) => `${d.driveKey}:${d.id}`));
+    const isGone = [...shown.photos.keys()].some((key) => !listed.has(key));
+    if (isGone) deps.onChanged({ cause: "remove", folderId: rt.record.id });
+  }
+
   /** Tells the screen about photos someone else deleted since this album was last listed. */
   function tellScreenOfDeletes(
     rt: FolderRuntime,
@@ -5501,14 +5535,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return;
       }
       rt.indexFetches.set(key, length);
-      if (runtimes.get(id) === rt) deps.onChanged({ cause: "add", folderId: id, memberKey: key });
+      if (runtimes.get(id) !== rt) return;
+      deps.onChanged({ cause: "add", folderId: id, memberKey: key });
+      keepSoon(rt);
     } catch (thrown: unknown) {
       rt.indexFetches.delete(key);
       log("error", { where: "drive.fetchIndex", drive: short(key), err: errText(thrown) });
     }
   }
 
-  async function listPhotosIn(rt: FolderRuntime): Promise<Photo[]> {
+  /** `isForScreen: false`: no page asked, so photos deleted since the last list stay to be told to the next page. */
+  async function listPhotosIn(rt: FolderRuntime, { isForScreen = true } = {}): Promise<Photo[]> {
     const seq = ++rt.listSeq;
     const selfKey = selfKeyOf(rt);
     const removed = rt.record.notice?.kind === "removed";
@@ -5533,13 +5570,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const people = await albumPeople(rt);
     // The own record is read before any photo says who holds it: no guessing.
     await startHolding(rt).catch((e) => log("error", { where: "startHolding", err: errText(e) }));
-    tellScreenOfDeletes(rt, {
-      seq,
-      selfKey,
-      gallery,
-      sources: driveByKey,
-      adminName: people.find((p) => p.admin)?.name,
-    });
+    if (isForScreen) {
+      tellScreenOfDeletes(rt, {
+        seq,
+        selfKey,
+        gallery,
+        sources: driveByKey,
+        adminName: people.find((p) => p.admin)?.name,
+      });
+    } else havePageList(rt, { seq, gallery });
     const photos: Photo[] = [];
     const now = Date.now();
     const listed: { id: string; ext: string; driveKey: string }[] = [];
@@ -5643,8 +5682,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return photos;
   }
 
-  /** What the page said last about this phone's connection; undefined until it says. */
-  let onMobileData: boolean | undefined;
+  /** What the page said last about this phone's connection. Until it says: undefined, or false for a computer started as `isUnmetered`. */
+  let onMobileData: boolean | undefined = deps.isUnmetered === true ? false : undefined;
 
   function whyStopKeeping(rt: FolderRuntime): KeepStop | undefined {
     const { keepAll, lifecycle } = rt.record;
@@ -5653,6 +5692,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!isShown || !keepAll || onMobileData === undefined) return "ended";
     const mayFetch = !onMobileData || keepAll.mobileData;
     return mayFetch ? undefined : "mobileData";
+  }
+
+  /**
+   * Set only on a computer without mobile data; everywhere else an open page lists the albums. An album
+   * not kept in full is left alone, previews too: nobody asked for its photos here, and its page
+   * fetches the previews when it is opened.
+   */
+  const listAgain = deps.isUnmetered
+    ? createListAgain({
+        async list(id) {
+          await readyPromise;
+          const rt = runtimes.get(id);
+          if (!rt || whyStopKeeping(rt) !== undefined) return;
+          log("keepAll.list", { folder: short(id) });
+          await listPhotosIn(rt, { isForScreen: false });
+        },
+        log,
+      })
+    : undefined;
+
+  /** The album may have photos to fetch now. A start needs no call: nothing can be fetched before somebody's phone is learned. */
+  function keepSoon(rt: FolderRuntime) {
+    if (rt.record.keepAll) listAgain?.soon(rt.record.id);
   }
 
   /**
@@ -5703,7 +5765,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         rt.keepAllPaused = stopped;
         deps.onChanged({ cause: "enroll", folderId: id });
       }
-      if (stopped === undefined && gaveUp > 0) keepAgainLater(rt);
+      if (stopped === undefined && gaveUp > 0) keepAgainLater(rt, KEEP_AGAIN_MS);
+      // Elsewhere the next look is when a page lists the album.
+      if (stopped === "noSpace" && listAgain) keepAgainLater(rt, FULL_DISK_AGAIN_MS);
     }
     const waiting = keepsWaiting.get(id);
     keepsWaiting.delete(id);
@@ -5711,16 +5775,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Nothing else starts a pass while the phones stay connected and no photo changes. */
-  const keepTimers = new Set<string>();
-  function keepAgainLater(rt: FolderRuntime) {
+  const keepTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; at: number }>();
+  function keepAgainLater(rt: FolderRuntime, waitMs: number) {
     const id = rt.record.id;
-    if (closed || keepTimers.has(id)) return;
-    keepTimers.add(id);
+    const at = Date.now() + waitMs;
+    const pending = keepTimers.get(id);
+    if (closed || (pending && pending.at <= at)) return;
+    if (pending) {
+      clearTimeout(pending.timer);
+      retryTimers.delete(pending.timer);
+    }
     const timer = setTimeout(() => {
       retryTimers.delete(timer);
       keepTimers.delete(id);
-      if (whyStopKeeping(rt) !== "ended") deps.onChanged({ cause: "holders", folderId: id });
-    }, KEEP_AGAIN_MS);
+      if (whyStopKeeping(rt) === "ended") return;
+      deps.onChanged({ cause: "holders", folderId: id });
+      keepSoon(rt);
+    }, waitMs);
+    keepTimers.set(id, { timer, at });
     retryTimers.add(timer);
   }
 
@@ -6878,6 +6950,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (sameReport(prev, next)) return;
     rt.held.set(key, next);
     deps.onChanged({ cause: "holders", folderId: rt.record.id });
+    keepSoon(rt);
     await tellDropped(rt, key, prev, next);
   }
 
@@ -7171,7 +7244,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       check.retryOwed();
       // An album that was left or archived is not on the screen: its next listing looks again.
       if (runtimes.get(id) !== rt || !shownFolders().some((f) => f.id === id)) return;
-      void listPhotosIn(rt).catch((e) => {
+      // With no page open the "deleted" push would reach nobody, so the listing of an open page tells it.
+      void listPhotosIn(rt, { isForScreen: !deps.isUnmetered }).catch((e) => {
         log("error", { where: "retryHeldCheck", err: errText(e) });
         retryHeldCheck(rt, check);
       });
@@ -12543,6 +12617,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         skipsBigVideos: skipsBigVideos === true,
       });
       deps.onChanged({ cause: "enroll", folderId });
+      keepSoon(rt);
       return ok({ ok: true });
     },
 
@@ -12554,6 +12629,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const rt of runtimes.values()) {
         // The page lists the album again, and that starts a pass.
         if (rt.record.keepAll) deps.onChanged({ cause: "holders", folderId: rt.record.id });
+        keepSoon(rt);
       }
       return ok({ ok: true });
     },
@@ -12832,6 +12908,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     async close() {
       closed = true;
+      listAgain?.stop();
       stopHearingPlaced();
       for (const rt of runtimes.values()) rt.servingWatch?.stop();
       serving.close();

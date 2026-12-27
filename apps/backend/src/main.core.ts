@@ -190,6 +190,7 @@ const store: PhotoStore = createPhotoStore({
   drives,
   network,
   peerProtocol: config.peerProtocol,
+  isUnmetered: config.unmetered,
 });
 
 // Reports how fast each album's photos arrive, from the bytes the drive store reads.
