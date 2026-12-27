@@ -56,6 +56,8 @@ import {
   type ListOptions,
   type OpenResult,
   type RangeRead,
+  type WholeHere,
+  type WholeHereOptions,
   StoreLockedError,
 } from "../ports/drive-store";
 import Corestore from "corestore";
@@ -291,11 +293,20 @@ interface EveryFile {
   complete: boolean;
 }
 
-interface FileHere {
+interface FoundFile {
+  kind: "file";
   core: any;
   span: BlockSpan;
   byteLength: number;
 }
+
+/** What the index on this device says of a file. */
+type FileLookup =
+  | FoundFile
+  /** The newest version has no such file. */
+  | { kind: "none" }
+  /** Its entry, or the block that names the store of its bytes, is not on this device. */
+  | { kind: "unknown" };
 
 function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Promise<void> } {
   const readOnly = wrapOpts.readOnly === true;
@@ -670,28 +681,68 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     }
   }
 
-  /** Where the bytes of `path` are stored, by the entry on this device; undefined when that says nothing. */
-  async function findHere(path: string): Promise<FileHere | undefined> {
-    for (const from of [raw, ...(await Promise.all(behind.values()))]) {
-      const lookup: Promise<any> = from.entry(path, { wait: false });
-      const node = await withinOrThrow(lookup, { ms: LOCAL_LOOKUP_MS }).catch((error: unknown) => {
-        if (isTimeout(error)) throw error;
-        return undefined;
-      });
-      const blob: Blob | undefined = node?.value.blob ?? undefined;
-      if (!blob || !(raw.core.writable || hasOurShape(blob))) continue;
-      // As in `hasFile`: without block 0 `getBlobs` waits for a peer.
-      if (!from.blobs && !(await from.core.has(0))) continue;
-      const { core } = await from.getBlobs();
-      const span = { from: blob.blockOffset, to: blob.blockOffset + blob.blockLength };
-      return { core, span, byteLength: blob.byteLength };
+  /** The entry of `path` in the newest version that can be read here for it. */
+  async function entryHere(path: string): Promise<{ node: any; isNewest: boolean } | undefined> {
+    // A drive written here has its whole index, and a copy at a version stays at it.
+    if (readOnly || raw.core.writable) {
+      return { node: await raw.entry(path, { wait: false }), isNewest: true };
     }
-    return undefined;
+    const newest: number = raw.core.length;
+    let node: any;
+    async function need(from: any, lookup: object): Promise<undefined> {
+      node = await from.entry(path, lookup);
+    }
+    const version = await versions.find({ need, waitMs: 0 });
+    return version === undefined ? undefined : { node, isNewest: version >= newest };
+  }
+
+  async function lookUp(path: string): Promise<FileLookup> {
+    const found = await entryHere(path);
+    if (!found) return { kind: "unknown" };
+    const { node, isNewest } = found;
+    const blob: Blob | undefined = node?.value.blob ?? undefined;
+    const isFile = blob !== undefined && (raw.core.writable || hasOurShape(blob));
+    if (!isFile) return { kind: isNewest ? "none" : "unknown" };
+    // Block 0 names the store of the bytes; without it `getBlobs` waits for a peer.
+    if (!raw.blobs && !(await raw.core.has(0))) return { kind: "unknown" };
+    const { core } = await raw.getBlobs();
+    const span = { from: blob.blockOffset, to: blob.blockOffset + blob.blockLength };
+    return { kind: "file", core, span, byteLength: blob.byteLength };
+  }
+
+  /** Never waits for a peer. Throws a timeout when it ran out of time, and "unknown" for any other failure. */
+  function findHere(path: string): Promise<FileLookup> {
+    const lookup = lookUp(path).catch((thrown: unknown): FileLookup => {
+      if (isTimeout(thrown)) throw thrown;
+      return { kind: "unknown" };
+    });
+    return withinOrThrow(lookup, { ms: LOCAL_LOOKUP_MS });
+  }
+
+  /** `findHere` for what needs to know: throws a timeout when it cannot be told. Undefined when there is no such file. */
+  async function findOrThrow(path: string): Promise<FoundFile | undefined> {
+    const found = await findHere(path);
+    if (found.kind === "unknown") throw noAnswerWithin(0);
+    return found.kind === "file" ? found : undefined;
+  }
+
+  async function wholeHere(path: string, options: WholeHereOptions): Promise<WholeHere> {
+    try {
+      const found = await findHere(path);
+      if (found.kind === "unknown") return "unknown";
+      if (found.kind === "none") return "notHere";
+      const { core, span, byteLength } = found;
+      const isHere = span.from === span.to || (await core.has(span.from, span.to));
+      if (!isHere) return "notHere";
+      return byteLength === options.bytes ? "here" : "unknown";
+    } catch {
+      return "unknown";
+    }
   }
 
   /** Clears a file nobody reads here, and disconnects the phones that were in the middle of getting it. */
   async function clearFile(path: string): Promise<void> {
-    const file = await findHere(path);
+    const file = await findOrThrow(path);
     if (!file) return;
     const { core, span } = file;
     const receiving = [...sent.receivers(span, RECEIVING_MS)].filter(
@@ -803,11 +854,11 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       for (const older of behind.values()) if (await hasFile(await older, path)) return true;
       return false;
     },
+    wholeHere,
     async bytesHere(path) {
-      const newest = await countBytesHere(raw, path);
-      if (newest > 0) return newest;
-      const counts = [...behind.values()].map(async (older) => countBytesHere(await older, path));
-      return Math.max(0, ...(await Promise.all(counts)));
+      const found = await findHere(path);
+      if (found.kind !== "file") return 0;
+      return countBytesHere(found.core, { blocks: found.span, byteLength: found.byteLength });
     },
     readRange: readRangeNow,
     writeStream(path, opts) {
@@ -889,12 +940,12 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       return cleared.kind === "done" ? "cleared" : "busy";
     },
     async sentWithin(path, ms) {
-      const file = await findHere(path);
+      const file = await findOrThrow(path);
       return file !== undefined && sent.receivers(file.span, ms).size > 0;
     },
     async heldByPeer(path, { timeoutMs }) {
       const file = await findHere(path);
-      if (!file) return "unknown";
+      if (file.kind !== "file") return "unknown";
       return findHolder({ index: raw.core, files: file.core }, { span: file.span, timeoutMs });
     },
     async clearEveryVersion(ids, { timeoutMs }): Promise<OpenResult<{ cleared: number }>> {
