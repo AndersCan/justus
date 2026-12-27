@@ -5,7 +5,7 @@ import { errText } from "../p2p-log.ts";
 import type { Drive } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 import type { HostConvert } from "./convert-port.ts";
-import { createDeletedLook, type FormatAlbum, findOriginal } from "./format-album.ts";
+import { createDeletedLook, findOriginal, type FormatAlbum } from "./format-album.ts";
 import { createFormatAsker, type MadeFile, type MakerPhone } from "./format-asker.ts";
 import {
   type Connection,
@@ -184,12 +184,12 @@ export function createFormats(port: FormatsPort): Formats {
   function makersOf(photo: OriginalRef): MakerPhone[] {
     const album = albumOf(photo);
     const adders = album?.adders() ?? [];
-    return adders
-      .filter(({ identity }) => album?.standingOf(identity) === "in")
-      .filter(({ holds }) => holds(photo.id))
-      .flatMap(({ identity }) =>
-        phones.of(identity).map((conn) => ({ conn, identity, mayAdd: true })),
-      );
+    const holders = adders.filter(
+      ({ identity, holds }) => album?.standingOf(identity) === "in" && holds(photo.id),
+    );
+    return holders.flatMap(({ identity }) =>
+      phones.of(identity).map((conn) => ({ conn, identity, mayAdd: true })),
+    );
   }
 
   function setState(photo: OriginalRef, state?: OriginalState): void {
@@ -204,8 +204,10 @@ export function createFormats(port: FormatsPort): Formats {
   function giveUp(photo: OriginalRef): void {
     const key = photoKeyOf(photo);
     if (givenUp.has(key)) return;
-    const cb = () => setState(photo, "nobodyCanOpen");
-    givenUp.set(key, clock.setTimeout(GIVEN_UP_MS, { cb }));
+    const timer = clock.setTimeout(GIVEN_UP_MS, {
+      cb: () => setState(photo, "nobodyCanOpen"),
+    });
+    givenUp.set(key, timer);
   }
 
   function stopGivingUp(key: string): void {

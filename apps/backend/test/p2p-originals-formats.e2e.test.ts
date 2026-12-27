@@ -26,9 +26,9 @@ afterEach(async () => {
 
 /** A phone whose own code makes `file` of every photo. */
 function converterTo(file: Uint8Array) {
-  return vi.fn<HostConvert>(async ({ out }: ConvertJob): Promise<ConvertAnswer> => {
+  return vi.fn<HostConvert>(({ out }: ConvertJob): Promise<ConvertAnswer> => {
     writeFileSync(out, file);
-    return "made";
+    return Promise.resolve("made");
   });
 }
 
