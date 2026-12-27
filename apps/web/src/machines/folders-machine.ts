@@ -35,6 +35,7 @@ export const FOLDERS_STATES = [
   "askingToAddPhotos",
   "settingKeepAll",
   "choosingComputer",
+  "savingMayTakeOut",
   "couldNotLoadAlbums",
   "couldNotCreateAlbum",
   "couldNotOpenAlbum",
@@ -74,7 +75,8 @@ export function foldersViewModel(s: Snapshot<FoldersContext>) {
       state === "dismissingAdminChanged" ||
       state === "askingToAddPhotos" ||
       state === "settingKeepAll" ||
-      state === "choosingComputer",
+      state === "choosingComputer" ||
+      state === "savingMayTakeOut",
     /** The albums are listed and nothing is in flight: fine, or the last action failed. */
     settled:
       state === "showingAlbums" ||
@@ -129,6 +131,8 @@ const askingToAddPhotos = state("askingToAddPhotos")();
 const settingKeepAll = state("settingKeepAll")();
 /** The Admin's choice of the computer that takes requests while this phone is off is being saved. */
 const choosingComputer = state("choosingComputer")();
+/** A person's take-out switch (photos stay in Justus) is being saved on this phone. */
+const savingMayTakeOut = state("savingMayTakeOut")();
 /** The albums could not be loaded; the person can try again. */
 const couldNotLoadAlbums = state("couldNotLoadAlbums")();
 
@@ -175,6 +179,8 @@ const askToAddPhotos = event("ASK_TO_ADD_PHOTOS")<AlbumTarget>();
 const setKeepAll = event("SET_KEEP_ALL")<KeepAllTarget>();
 /** The Admin turns "This is my computer" on or off on a person's sheet. */
 const chooseComputer = event("CHOOSE_COMPUTER")<ComputerTarget>();
+/** The Admin turns "Can take photos out of Justus" on or off for one person. */
+const setMayTakeOut = event("SET_MAY_TAKE_OUT")<MayTakeOutTarget>();
 /** The person dismisses the line saying they left an album. */
 const dismissYouLeft = event("DISMISS_YOU_LEFT")();
 /** Archiving, restoring, leaving, deleting, dismissing or asking to add photos did not work. */
@@ -219,6 +225,15 @@ type ComputerTarget = {
   /** The person on the sheet, for the toast. */
   name: string;
 };
+type MayTakeOutTarget = {
+  folderId: string;
+  /** The person whose switch this is. */
+  identity: string;
+  /** The person on the sheet, for the toast. */
+  name: string;
+  /** True when this person may take photos out. */
+  allowed: boolean;
+};
 type PlainChange =
   | "archive"
   | "restore"
@@ -233,7 +248,8 @@ type PlainChange =
 type AlbumChange =
   | (AlbumTarget & { kind: PlainChange })
   | (KeepAllTarget & { kind: "keepAll" })
-  | (ComputerTarget & { kind: "computer" });
+  | (ComputerTarget & { kind: "computer" })
+  | (MayTakeOutTarget & { kind: "mayTakeOut" });
 
 type FoldersContext = {
   /** The name others see; the backend holds it, so status and onboarding report it here. */
@@ -256,7 +272,7 @@ type FoldersContext = {
   reloadAfterName: boolean;
   /** The album this person left last, until dismissed or the next leave replaces it. */
   youLeft: AlbumTarget | undefined;
-  /** The last archive, restore, leave, delete, dismiss, ask to add photos, keep-everything change or choice of a computer, kept after it ends so the screen can toast it. */
+  /** The last archive, restore, leave, delete, dismiss, ask to add photos, keep-everything change or choice of a computer or a take-out setting, kept after it ends so the screen can toast it. */
   pendingChange: AlbumChange | null;
 };
 type FoldersPort = Pick<
@@ -276,6 +292,7 @@ type FoldersPort = Pick<
   | "askToAddPhotos"
   | "setKeepAll"
   | "setHelper"
+  | "setMayTakeOut"
 >;
 
 /** The states where the album list is shown and the person can act on it. */
@@ -311,6 +328,7 @@ const changeStates = [
   ["askToAdd", askingToAddPhotos, askToAddPhotos],
   ["keepAll", settingKeepAll, setKeepAll],
   ["computer", choosingComputer, chooseComputer],
+  ["mayTakeOut", savingMayTakeOut, setMayTakeOut],
 ] as const;
 
 type ChangeState = (typeof changeStates)[number][1];
@@ -358,6 +376,25 @@ function startComputer(
   return { state: choosingComputer };
 }
 
+interface MayTakeOutReceived {
+  payload: MayTakeOutTarget;
+}
+interface MayTakeOutOptions {
+  context: { get(): FoldersContext; set(next: FoldersContext): void };
+}
+
+/** Starts saving one person's take-out switch; it stays in the context, so the switch shows it meanwhile. */
+function startMayTakeOut(received: MayTakeOutReceived, options: MayTakeOutOptions) {
+  const { context } = options;
+  context.set({
+    ...context.get(),
+    ...noPending,
+    error: null,
+    pendingChange: { kind: "mayTakeOut", ...received.payload },
+  });
+  return { state: savingMayTakeOut };
+}
+
 function runChange(
   port: FoldersPort,
   {
@@ -390,6 +427,10 @@ function runChange(
   };
   function run(change: AlbumChange) {
     if (change.kind === "computer") return port.setHelper(change.identity);
+    if (change.kind === "mayTakeOut") {
+      const { folderId, identity, allowed } = change;
+      return port.setMayTakeOut({ folderId, identity, allowed });
+    }
     if (change.kind !== "keepAll") return calls[change.kind](change.folderId);
     const { folderId, isOn, mobileData, skipsBigVideos } = change;
     return port.setKeepAll({ folderId, isOn, mobileData, skipsBigVideos });
@@ -449,6 +490,7 @@ export const foldersMachine = machine("folders", {
         archiveAlbum,
         setKeepAll,
         chooseComputer,
+        setMayTakeOut,
         restoreAlbum,
         leaveAlbum,
         deleteAlbum,
@@ -489,6 +531,7 @@ export const foldersMachine = machine("folders", {
         askingToAddPhotos,
         settingKeepAll,
         choosingComputer,
+        savingMayTakeOut,
         couldNotLoadAlbums,
         couldNotCreateAlbum,
         couldNotOpenAlbum,
@@ -995,12 +1038,21 @@ export const foldersMachine = machine("folders", {
         for (const at of actableStates) {
           m.state(at)
             /** The Admin picks the computer that takes requests while this phone is off, or none. */
-            .on(chooseComputer, { to: [choosingComputer], handler: startComputer });
+            .on(chooseComputer, { to: [choosingComputer], handler: startComputer })
+            /** The Admin turns the take-out switch of one person on or off. */
+            .on(setMayTakeOut, { to: [savingMayTakeOut], handler: startMayTakeOut });
         }
         m.state(choosingComputer)
           /** The choice is saved, then the lists are loaded again so each album says who it is. */
           .effect({
             name: "choosingComputer",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        m.state(savingMayTakeOut)
+          /** The setting is saved, then the lists are loaded again. */
+          .effect({
+            name: "savingMayTakeOut",
             sends: [loaded, albumChangeFailed],
             fn: (args) => runChange(port, args),
           });
@@ -1109,4 +1161,5 @@ export const folders = {
   setKeepAll: (change: KeepAllChange, name: string) =>
     foldersActor.send(setKeepAll.create({ ...change, name })),
   chooseComputer: (choice: ComputerTarget) => foldersActor.send(chooseComputer.create(choice)),
+  setMayTakeOut: (change: MayTakeOutTarget) => foldersActor.send(setMayTakeOut.create(change)),
 };

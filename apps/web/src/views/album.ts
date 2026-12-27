@@ -52,6 +52,7 @@ import { toast } from "./toast";
 import { gridMotion } from "./grid-motion";
 import { answersLine } from "./answers-line.ts";
 import { computerSwitch } from "./computer-switch.ts";
+import { mayTakeOutSwitch } from "./may-take-out-switch.ts";
 import { isKnownIn } from "../utils/computer-choice.ts";
 import { switchTrack } from "./switch-track.ts";
 
@@ -300,6 +301,10 @@ export function handingLine(folder: Pick<FolderSummary, "name" | "handingOver">)
   </div>`;
 }
 
+/** On your own row, when the Admin has said that this album's photos stay in Justus for you. */
+const photosStayLine = () =>
+  html`<p class="text-xs text-muted" data-photos-stay>${t("take_out.photos_stay")}</p>`;
+
 function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
   const identity = p.identity;
   const dot = presenceDot({
@@ -316,7 +321,7 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
         ${p.you ? null : p.showPresence ? html`<span aria-hidden="true">${dot}</span>` : dot}
         ${p.friend ? html`<span class="shrink-0 text-xs font-normal text-muted">${t("album.friend")}</span>` : null}
       </p>
-      ${memberLine(p, vm.folder?.name ?? "")}${askLine(p)}${p.showPresence ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>` : null}
+      ${memberLine(p, vm.folder?.name ?? "")}${p.you && vm.folder?.photosStay ? photosStayLine() : null}${askLine(p)}${p.showPresence ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>` : null}
       ${
         p.clash
           ? html`<p class="truncate text-xs font-semibold text-warn-fg">
@@ -444,10 +449,11 @@ function memberControls(page: PeopleVm, person: Member) {
 function albumPartOf(page: PeopleVm, person: Member): AlbumPart {
   const { key: memberKey, color } = person;
   const album = page.folder?.name ?? "";
+  const takeOut = takeOutPart(page, person);
   const actions = memberActions(page, person);
   if (!actions) {
     const role = memberLine(person, album) ?? nothing;
-    return { memberKey, color, role, adding: nothing, computer: nothing, remove: nothing };
+    return { memberKey, color, role, adding: nothing, takeOut, computer: nothing, remove: nothing };
   }
   const canAdd = !person.viewer;
   const checked = canAdd ? "true" : "false";
@@ -473,7 +479,16 @@ function albumPartOf(page: PeopleVm, person: Member): AlbumPart {
     ${t("album.remove_from", { album })}
   </button>`;
   const computer = canAdd ? computerPart(page, person) : nothing;
-  return { memberKey, color, role: nothing, adding, computer, remove };
+  return { memberKey, color, role: nothing, adding, takeOut, computer, remove };
+}
+
+/** The Admin's switch for whether another person may take photos out; nothing until this phone has read who they are. */
+function takeOutPart(page: PeopleVm, person: Member) {
+  const { identity, name } = person;
+  if (!page.isAdmin || person.you || person.admin) return nothing;
+  if (identity === undefined || !page.folder) return nothing;
+  if (!isKnownIn(page.folder, { identity })) return nothing;
+  return mayTakeOutSwitch({ folderId: page.folder.id, identity, name });
 }
 
 /** Nothing until this phone has read who the person is: the choice is saved by identity. */

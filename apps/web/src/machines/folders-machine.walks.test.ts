@@ -73,3 +73,30 @@ test("Anna's choice of a computer is not saved and the switch goes back", async 
   await actor.settled();
   expect(actor.state.name).toBe("couldNotChangeAlbum");
 });
+
+const keepForBo = {
+  type: "SET_MAY_TAKE_OUT",
+  payload: { folderId: "trip", identity: "bo", name: "Bo", allowed: false },
+} as const;
+
+test("Anna keeps photos in Justus for Bo", async () => {
+  const actor = make.create();
+  actor.send({ type: "REFRESH" });
+  actor.inject(listed);
+  await actor.settled();
+  actor.send(keepForBo);
+  actor.inject(listed);
+  await actor.settled();
+  expect(actor.state.name).toBe("showingAlbums");
+});
+
+test("Anna's setting for Bo is not saved and the switch goes back", async () => {
+  const actor = make.create();
+  actor.send({ type: "REFRESH" });
+  actor.inject(listed);
+  await actor.settled();
+  actor.send(keepForBo);
+  actor.inject({ type: "ALBUM_CHANGE_FAILED", payload: { message: "disk full" } });
+  await actor.settled();
+  expect(actor.state.name).toBe("couldNotChangeAlbum");
+});

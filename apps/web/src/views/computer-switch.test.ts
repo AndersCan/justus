@@ -147,14 +147,19 @@ test("only the Admin has the switch, and only on somebody who can add photos", a
   expect(computerSwitch()).toBeNull();
 });
 
-test("the switch is right under the one for adding, and Remove, Report and Block are last", async () => {
+test("the take-out switch is right under the one for adding, then this computer, and Remove, Report and Block are last", async () => {
   await show(albumOf());
   await openSheet("Home");
   const last = ["Add to friends", "Remove from Trip", "Report", "Block"];
-  expect(rows()).toEqual(["Can add photos and videos", "This is my computer", ...last]);
+  expect(rows()).toEqual([
+    "Can add photos and videos",
+    "Can take photos out of Justus",
+    "This is my computer",
+    ...last,
+  ]);
   friends.close();
   await openSheet("Oda");
-  expect(rows()).toEqual(["Can add photos and videos", ...last]);
+  expect(rows()).toEqual(["Can add photos and videos", "Can take photos out of Justus", ...last]);
   expect(host.querySelectorAll("dialog .divide-y")).toHaveLength(1);
 });
 

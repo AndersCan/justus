@@ -78,6 +78,47 @@
       ]
     },
     {
+      "name": "Anna keeps photos in Justus for Bo",
+      "end": "showingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SET_MAY_TAKE_OUT",
+          "payload": {
+            "folderId": "trip",
+            "identity": "bo",
+            "name": "Bo",
+            "allowed": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        }
+      ]
+    },
+    {
       "name": "Anna picks her computer to take requests while her phone is off",
       "end": "showingAlbums",
       "steps": [
@@ -141,6 +182,44 @@
           "payload": {
             "identity": "home",
             "name": "Home"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUM_CHANGE_FAILED",
+          "payload": {
+            "message": "disk full"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anna's setting for Bo is not saved and the switch goes back",
+      "end": "couldNotChangeAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SET_MAY_TAKE_OUT",
+          "payload": {
+            "folderId": "trip",
+            "identity": "bo",
+            "name": "Bo",
+            "allowed": false
           }
         },
         {

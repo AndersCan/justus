@@ -470,6 +470,7 @@ describe("album lifecycle in the folders machine", () => {
       askToAddPhotos: ok(),
       setKeepAll: ok(),
       setHelper: ok(),
+      setMayTakeOut: ok(),
       ...port,
     };
     const actor = foldersMachine.create({ gateway: gw as any });
@@ -534,6 +535,24 @@ describe("album lifecycle in the folders machine", () => {
     send(actor, "CHOOSE_COMPUTER", { identity: null, name: "Home" });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.setHelper).toHaveBeenLastCalledWith(null);
+  });
+
+  test("a take-out switch passes the identity and the choice on", async () => {
+    const { actor, gw } = await loaded();
+    send(actor, "SET_MAY_TAKE_OUT", {
+      folderId: "f1",
+      identity: "a1",
+      name: "Home",
+      allowed: false,
+    });
+    expect(path(actor)).toBe("savingMayTakeOut");
+    expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(gw.setMayTakeOut).toHaveBeenCalledWith({
+      folderId: "f1",
+      identity: "a1",
+      allowed: false,
+    });
   });
 
   test("a setting that could not be saved says so and the album stays", async () => {

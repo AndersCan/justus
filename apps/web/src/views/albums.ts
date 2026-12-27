@@ -82,6 +82,7 @@ const changeVerbs = {
   askToAdd: copy("albums.verb_ask_to_add"),
   keepAll: copy("albums.verb_change"),
   computer: copy("albums.verb_change"),
+  mayTakeOut: copy("albums.verb_change"),
   dismissWhoJoined: copy("albums.dismiss_the_notice_for"),
   dismissAdminChanged: copy("albums.dismiss_the_notice_for"),
 } as const;
@@ -96,7 +97,7 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
     toast(copy("albums.couldn_t_try_again", { action: changeVerbs[kind], name }));
     return;
   }
-  if (next !== "showingAlbums" || kind === "computer") return;
+  if (next !== "showingAlbums" || kind === "computer" || kind === "mayTakeOut") return;
   const { folderId } = change;
   if (prev === "archivingAlbum") {
     open("/albums", { replace: true });

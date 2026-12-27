@@ -6544,6 +6544,27 @@
     "who": "Everyone, about photos and videos they added",
     "screen": ""
   },
+  "take_out.is_allowed": {
+    "text": "Can take photos out of Justus",
+    "status": "draft",
+    "where": "Album › People › a person's sheet › switch",
+    "who": "Admins, on the sheet of someone else in the album",
+    "screen": ""
+  },
+  "take_out.what_it_does": {
+    "text": "Covers screenshots, recordings, saving and sharing.",
+    "status": "draft",
+    "where": "Album › People › a person's sheet › under “Can take photos out of Justus”",
+    "who": "Admins, on the sheet of someone else in the album",
+    "screen": ""
+  },
+  "take_out.photos_stay": {
+    "text": "Photos stay in Justus: no screenshots, recordings, saving or sharing.",
+    "status": "draft",
+    "where": "Album › People › your own row, under “Can only look”",
+    "who": "Members whose photos stay in Justus, on their own phone",
+    "screen": ""
+  },
   "computer.is_mine": {
     "text": "This is my computer",
     "status": "draft",
