@@ -31,7 +31,7 @@ function allowedIn(snapshot: FoldersSnapshot, options: MayTakeOutSwitchOptions) 
   return !(folder?.staysFor ?? []).includes(identity);
 }
 
-/** "Can take photos out of Justus" on the sheet of someone else in the album. It flips at once, without a question. */
+/** "Can share photos" on the sheet of someone else in the album. It flips at once, without a question. */
 export function mayTakeOutSwitch(options: MayTakeOutSwitchOptions) {
   const { folderId, identity, name } = options;
   const following = watch(foldersActor, (snapshot) => {

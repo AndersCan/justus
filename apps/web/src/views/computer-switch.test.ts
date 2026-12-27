@@ -153,13 +153,13 @@ test("the take-out switch is right under the one for adding, then this computer,
   const last = ["Add to friends", "Remove from Trip", "Report", "Block"];
   expect(rows()).toEqual([
     "Can add photos and videos",
-    "Can take photos out of Justus",
+    "Can share photos",
     "This is my computer",
     ...last,
   ]);
   friends.close();
   await openSheet("Oda");
-  expect(rows()).toEqual(["Can add photos and videos", "Can take photos out of Justus", ...last]);
+  expect(rows()).toEqual(["Can add photos and videos", "Can share photos", ...last]);
   expect(host.querySelectorAll("dialog .divide-y")).toHaveLength(1);
 });
 

@@ -102,7 +102,7 @@ async function openSheet(name: string) {
   await foldersActor.settled();
 }
 
-const WHAT_IT_DOES = "Covers screenshots, recordings, saving and sharing.";
+const WHAT_IT_DOES = "Share files out of Justus";
 const PHOTOS_STAY = "Photos stay in Justus: no screenshots, recordings, saving or sharing.";
 
 beforeEach(() => {

@@ -6545,16 +6545,16 @@
     "screen": ""
   },
   "take_out.is_allowed": {
-    "text": "Can take photos out of Justus",
-    "status": "draft",
+    "text": "Can share photos",
+    "status": "approved",
     "where": "Album › People › a person's sheet › switch",
     "who": "Admins, on the sheet of someone else in the album",
     "screen": ""
   },
   "take_out.what_it_does": {
-    "text": "Covers screenshots, recordings, saving and sharing.",
-    "status": "draft",
-    "where": "Album › People › a person's sheet › under “Can take photos out of Justus”",
+    "text": "Share files out of Justus",
+    "status": "approved",
+    "where": "Album › People › a person's sheet › under “Can share photos”",
     "who": "Admins, on the sheet of someone else in the album",
     "screen": ""
   },

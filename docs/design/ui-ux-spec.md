@@ -150,7 +150,7 @@ time-based; the app does not try to detect the network type.
   page: requests to join first, then the members, then Advanced. A request also
   shows as a row above the photos and as a count on Sharing.
 - Tapping a person opens one sheet with everything about them, in one list with a line
-  between rows. The Admin's "Can take photos out of Justus" switch comes right under "Can
+  between rows. The Admin's "Can share photos" switch comes right under "Can
   add photos and videos", and holds for this album. "This is my computer" comes next. It holds for all the Admin's albums where that person can add photos. On or
   off, the text under it says who can see the computer's name and internet address. Remove,
   Report and Block come last. While an answer has not reached that computer,

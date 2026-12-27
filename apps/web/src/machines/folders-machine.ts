@@ -179,7 +179,7 @@ const askToAddPhotos = event("ASK_TO_ADD_PHOTOS")<AlbumTarget>();
 const setKeepAll = event("SET_KEEP_ALL")<KeepAllTarget>();
 /** The Admin turns "This is my computer" on or off on a person's sheet. */
 const chooseComputer = event("CHOOSE_COMPUTER")<ComputerTarget>();
-/** The Admin turns "Can take photos out of Justus" on or off for one person. */
+/** The Admin turns "Can share photos" on or off for one person. */
 const setMayTakeOut = event("SET_MAY_TAKE_OUT")<MayTakeOutTarget>();
 /** The person dismisses the line saying they left an album. */
 const dismissYouLeft = event("DISMISS_YOU_LEFT")();
