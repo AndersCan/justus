@@ -221,11 +221,26 @@ it("a phone that was off at the Remove refuses the removed one too once it has h
   expect(await cysOnBen.download(cys.photo, REFUSED)).toBe("timedOut");
 }, 120_000);
 
+interface NamesWithinOptions {
+  /** How long one list may take before it counts as not back yet. */
+  ms: number;
+}
+
+/** Ben's list, or `[]` when it has not come back in time: a list cut off partway can stay open for a while. */
+function namesWithin(peer: Peer, options: NamesWithinOptions): Promise<string[]> {
+  const late = new Promise<string[]>((resolve) => setTimeout(() => resolve([]), options.ms));
+  return Promise.race([namesOn(peer), late]);
+}
+
 it("a removed phone still lists its own photo when the lists it was getting stopped partway", async () => {
   const { ben } = await removedWhileCyIsOff();
-  const { timeoutMs } = REFUSED;
-  const late = new Promise<string[]>((resolve) =>
-    setTimeout(() => resolve(["no answer"]), timeoutMs),
+  // Each try is bounded; a try that hangs on the cut-off lists is followed by another.
+  // What Ben's phone keeps listing: his own photo, Side's, and Cy's, not the Trip photos Ada and Cy now refuse.
+  const names = await eventually(
+    () => namesWithin(ben, { ms: REFUSED.timeoutMs }),
+    (found) => found.join() === "ben.jpg,control.jpg,cy.jpg",
+    "Ben lists his own photo and what he kept",
+    60_000,
   );
-  expect(await Promise.race([namesOn(ben), late])).toContain("ben.jpg");
+  expect(names).toEqual(["ben.jpg", "control.jpg", "cy.jpg"]);
 }, 120_000);
