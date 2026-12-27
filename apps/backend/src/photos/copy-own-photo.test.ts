@@ -22,6 +22,7 @@ async function albums(metadata: DriveEntry["metadata"] = METADATA) {
     from,
     to,
     id: "p1",
+    kinds: { from: "copies", to: "copies" },
     newId: () => "p2",
     nextAddedAt: () => 50,
     hasRoom: () => true,
