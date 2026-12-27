@@ -77,6 +77,46 @@ describe("waiting friend invites", () => {
     await store.close();
   });
 
+  /** Ada's store, whose first look at who is in the album takes until `finish`. */
+  async function slowFirstLook() {
+    const deps = fakeStoreDeps({ hub: createFakeHub(), deviceName: "Admin", offerReachMs: 50 });
+    const { drives } = deps;
+    let looks = Number.POSITIVE_INFINITY;
+    let finish = () => {};
+    const isFinished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const openOwn = drives.openOwn.bind(drives);
+    drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
+      const drive = await openOwn(...args);
+      const readSmall = drive.readSmall.bind(drive);
+      drive.readSmall = async (...asked: Parameters<typeof readSmall>) => {
+        const isFirst = asked[0] === "/members.json" && (looks += 1) === 1;
+        if (isFirst) await isFinished;
+        return readSmall(...asked);
+      };
+      return drive;
+    };
+    const store = createPhotoStore(deps);
+    await store.ready();
+    const [, created] = await store.createFolder("Trip");
+    const folderId = created?.folder.id ?? "";
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    looks = 0;
+    return { store, folderId, finish };
+  }
+
+  it("the first of two calls sends the invite, also when its look at the album takes longer", async () => {
+    const { store, folderId, finish } = await slowFirstLook();
+    const first = store.offerAlbum(folderId, FRIEND, "reader");
+    const [refused] = await store.offerAlbum(folderId, FRIEND);
+    expect(refused?.code).toBe(PhotoError.OFFER_PENDING);
+    finish();
+    expect(await first).toEqual([null, { ok: true, waiting: true }]);
+    expect((store.debugState() as Owed).folders[0]?.invitedRoles).toEqual({ [FRIEND]: "reader" });
+    await store.close();
+  });
+
   it("turning links off drops the waiting invite", async () => {
     const { deps, store, folderId } = await waiting();
     await store.turnOffInvite(folderId);
@@ -96,10 +136,11 @@ describe("waiting friend invites", () => {
     const [, created] = await store.createFolder("Trip");
     const folderId = created?.folder.id ?? "";
     const sending = store.offerAlbum(folderId, FRIEND);
-    // The second tap is refused once the first is on its way.
+    // It is on its way once it is saved: before that it takes the album's new link.
     await expect
-      .poll(async () => (await store.offerAlbum(folderId, FRIEND))[0]?.code)
-      .toBe(PhotoError.OFFER_PENDING);
+      .poll(() => (store.debugState() as Owed).folders[0]?.offerOwed ?? {})
+      .toHaveProperty(FRIEND);
+    expect((await store.offerAlbum(folderId, FRIEND))[0]?.code).toBe(PhotoError.OFFER_PENDING);
     await store.turnOffInvite(folderId);
     const [refused] = await sending;
     expect(refused?.code).toBe(PhotoError.FRIEND_UNREACHABLE);

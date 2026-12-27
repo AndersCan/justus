@@ -1,4 +1,4 @@
-/** The Admin's side of naming a helper, by hand: the app itself has no switch for it yet. */
+/** The Admin's side of a helper, message by message, for tests of what the helper and the asker make of each. The app's own side: `setHelper` of the store. */
 import { wireTextOf } from "../src/albums/keep-notes.ts";
 import { keyringNamespace } from "../src/albums/keyring.ts";
 import type { MembershipNote } from "../src/albums/membership-note.ts";

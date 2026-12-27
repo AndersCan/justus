@@ -65,7 +65,7 @@ function phoneOf(options: PhoneOptions) {
   const saves: Helping[] = [];
   const albums: AlbumOfPhone[] = [];
   const reads: string[] = [];
-  const phone: { here?: AlbumHere } = {};
+  const phone: { here?: AlbumHere; unsure?: { code: string; identity: string }[] } = {};
   const notesHeard: string[] = [];
   /** What reading the album, hearing the notes of a letter, and the proof of who somebody is wait for. */
   const wait = { album: Promise.resolve(), notes: Promise.resolve(), proof: Promise.resolve() };
@@ -116,6 +116,8 @@ function phoneOf(options: PhoneOptions) {
       return true;
     },
     outCounterOf: () => undefined,
+    isMyHelper: () => true,
+    heardAskers: () => phone.unsure ?? [],
     mayRelay: () => true,
     relayedChanged() {},
     now: () => Date.now(),
@@ -312,6 +314,31 @@ it("shows the card beside an older answer, so somebody can ask again after a No"
   const before = mac.kindsTo(ZOE).length;
   await mac.hear(ZOE, { kind: "cardWanted", topic: TRIP.code });
   expect(mac.kindsTo(ZOE).slice(before)).toEqual(["letter", "card"]);
+});
+
+it("keeps an ask that a list lacks while the helper may not have had it", async () => {
+  const ann = phoneOf({ own: ANN, peers: [MAC] });
+  await ann.hear(MAC, { kind: "ask", ...signed(askText()) });
+  const asks = () => ann.messages.relayed().map(({ ask }) => ask.from);
+  ann.phone.unsure = [{ code: TRIP.code, identity: ZOE }];
+  await ann.hear(MAC, { kind: "askers", askers: [] });
+  expect(asks()).toEqual([ZOE]);
+  ann.phone.unsure = [];
+  await ann.hear(MAC, { kind: "askers", askers: [] });
+  expect(asks()).toEqual([]);
+});
+
+it("takes an ask again that this phone said is over, when the helper brings it once more", async () => {
+  const ann = phoneOf({ own: ANN, peers: [MAC] });
+  const relay = () => ann.hear(MAC, { kind: "ask", ...signed(askText()) });
+  await relay();
+  const [before] = ann.messages.relayed();
+  ann.messages.endRelayed([{ code: TRIP.code, identity: ZOE, askedAt: 4999 }]);
+  expect(ann.messages.relayed()).toEqual([before]);
+  ann.messages.endRelayed([{ code: TRIP.code, identity: ZOE, askedAt: 5000 }]);
+  expect(ann.messages.relayed()).toEqual([]);
+  await relay();
+  expect(ann.messages.relayed()).toEqual([before]);
 });
 
 interface YesesOptions {
