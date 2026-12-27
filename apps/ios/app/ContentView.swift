@@ -29,7 +29,11 @@ struct BareWebView: UIViewRepresentable {
     let configuration = WKWebViewConfiguration()
     // An iPhone otherwise plays every video in the system's full-screen player.
     configuration.allowsInlineMediaPlayback = true
+    let handler = ScreenshotTestHandler()
+    configuration.userContentController.addScriptMessageHandler(
+      handler, contentWorld: .page, name: "screenshotTest")
     let webView = WKWebView(frame: .zero, configuration: configuration)
+    handler.webView = webView
 
     runtime.attach(webView: webView, lock: lock)
 

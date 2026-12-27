@@ -6,9 +6,25 @@ struct JustusApp: App {
 
   var body: some Scene {
     WindowGroup {
-      ContentView(runtime: appDelegate.runtime, lock: appDelegate.lock)
-        .onOpenURL { url in appDelegate.runtime.openInvite(url.absoluteString) }
+      root
     }
+  }
+
+  @ViewBuilder private var root: some View {
+    #if DEBUG
+    if let mode = UserDefaults.standard.string(forKey: "ScreenshotProbe") {
+      ScreenshotProbe(mode: mode).ignoresSafeArea()
+    } else {
+      appContent
+    }
+    #else
+    appContent
+    #endif
+  }
+
+  private var appContent: some View {
+    ContentView(runtime: appDelegate.runtime, lock: appDelegate.lock)
+      .onOpenURL { url in appDelegate.runtime.openInvite(url.absoluteString) }
   }
 }
 

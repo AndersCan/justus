@@ -1,0 +1,90 @@
+name: ios-screenshot-test
+
+# Throwaway: does an iPhone screenshot get blocked while a photo is open in the web view.
+on:
+  push:
+    branches: [ios-screenshot-test]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ios screenshot probe
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.22.0
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+          cache: pnpm
+
+      - name: Install xcodegen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the iOS inputs and project
+        run: node apps/ios/scripts/build-ios.ts
+
+      - name: Resolve Swift packages (retry on download errors)
+        run: |
+          for attempt in 1 2 3 4; do
+            xcodebuild -resolvePackageDependencies -project apps/ios/justus.xcodeproj -scheme justus \
+              -derivedDataPath apps/ios/build/dd && exit 0
+            echo "Package resolution failed (attempt $attempt)"; sleep $((attempt * 15))
+          done
+          exit 1
+
+      - name: Build the Debug simulator app
+        run: |
+          xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
+
+      # Each runtime gets one iPhone; a failing mode is logged and the rest still run.
+      - name: Take the probe screenshots
+        run: |
+          mkdir -p out
+          app=apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app
+          BUNDLE_ID=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          runtimes=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | contains("iOS")))] | sort_by(.version) | reverse | .[0:3][] | [.identifier, .version] | @tsv')
+          device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | startswith("iPhone"))][0].identifier')
+          while IFS=$'\t' read -r runtime_id version <&3; do
+            label="ios-${version//./-}"
+            UDID=$(xcrun simctl list devices available -j | jq -r --arg rt "$runtime_id" '[.devices[$rt][]? | select(.name | startswith("iPhone"))][0].udid // empty')
+            if [ -z "$UDID" ]; then
+              UDID=$(xcrun simctl create "probe-$label" "$device_type" "$runtime_id") || { echo "No device for $runtime_id"; continue; }
+            fi
+            xcrun simctl boot "$UDID" || true
+            xcrun simctl bootstatus "$UDID" -b || true
+            xcrun simctl install "$UDID" "$app" || { echo "Install failed on $label"; continue; }
+            for mode in off native web window web-restored web-twice; do
+              xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" -ScreenshotProbe "$mode" \
+                || echo "Launch failed: $label $mode"
+              sleep 10
+              xcrun simctl io "$UDID" screenshot "out/$label-$mode.png" || echo "Screenshot failed: $label $mode"
+            done
+            xcrun simctl spawn "$UDID" log show --last 10m --predicate 'process == "Justus"' > "out/$label.log" \
+              || echo "Log read failed: $label"
+          done 3<<< "$runtimes"
+
+      - name: Upload the probe output
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ios-screenshot-test
+          path: out/
+          if-no-files-found: warn

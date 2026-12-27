@@ -42,6 +42,8 @@ const NOT_COPY = [
   /^hsl\(/,
   /^translate\(/,
   /^aspect-ratio:/,
+  /^Test (A|B|off)$/,
+  /^z-index:31;/,
   /^\(prefers/,
   /^input, textarea/,
   /^wa-dropdown/,

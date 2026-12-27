@@ -39,6 +39,7 @@ import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
 import { closeDetails, detailsButton, detailsSheet, notHereYet } from "./photo-holders";
 import { viewerBack } from "./viewer-back";
+import { watchScreenshotTest } from "./screenshot-test";
 import { kidModeActor } from "../kid-mode/kid-mode";
 import { isKidModeOn } from "../machines/kid-mode-machine";
 import { pageHold } from "../machines/router-machine";
@@ -47,6 +48,7 @@ import { copy, t } from "../copy/copy";
 /** Full-screen photo detail. The open photo lives in the lightbox machine. */
 
 export function openLightbox(photo: Photo, within?: Photo[]): void {
+  watchScreenshotTest();
   photoSwap(photoKey(photo), "open", () =>
     lightboxActor.send(lightboxEvents.opened.create({ photo, within })),
   );
