@@ -6,7 +6,6 @@ import {
   blobsWithin,
   countBytesHere,
   eachWithin,
-  fetchFile,
   hasFile,
   listenBlocks,
   localBytes,
@@ -17,11 +16,24 @@ import {
 import { isTimeout } from "../ports/drive-timeout";
 import { untilSilent } from "./until-silent";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
+import { type Blob, hasOurShape } from "./file-blocks";
+import { fetchStoppable } from "./hyper-drive-store-fetch";
+import {
+  type BlockSpan,
+  type LateBlocks,
+  type SentLog,
+  createLateBlocks,
+  createSentLog,
+  findHolder,
+  hasSpan,
+} from "./hyper-drive-store-peers";
+import { type PathUses, createPathUses } from "./hyper-drive-store-uses";
 import { createIdleCompactor } from "./idle-compactor";
 import { keepProofs } from "./kept-proofs";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
 import { emptyPlainOwnDrive, forgetPlainCopy } from "./plain-drive";
+import { type CompactOptions, returnSpace } from "./space-returner";
 import { storedDrivesUnder } from "./stored-drives";
 import { keepUsedCoresOpen } from "./used-cores";
 import {
@@ -32,18 +44,19 @@ import {
   smallFile,
   wholeFolder,
 } from "./readable-version";
-import type {
-  ReadRangeOptions,
-  Drive,
-  DownloadResult,
-  DriveEntry,
-  DriveStore,
-  FileBytes,
-  IdentityProof,
-  IdentitySignature,
-  ListOptions,
-  OpenResult,
-  RangeRead,
+import {
+  type ReadRangeOptions,
+  type Drive,
+  type DownloadResult,
+  type DriveEntry,
+  type DriveStore,
+  type FileBytes,
+  type IdentityProof,
+  type IdentitySignature,
+  type ListOptions,
+  type OpenResult,
+  type RangeRead,
+  StoreLockedError,
 } from "../ports/drive-store";
 import Corestore from "corestore";
 import Hypercore from "hypercore";
@@ -228,8 +241,21 @@ interface ReadBudget {
 const COMPACT_MIN_BYTES = 64 * 1024 * 1024;
 const COMPACT_IDLE_MS = 30_000;
 
+const WRITE_TRIES = 3;
+const WRITE_RETRY_MS = 500;
+
+/** What went on lately with the files of one drive: kept when the drive closes, shared by its copies. */
+interface FileActivity {
+  uses: PathUses;
+  sent: SentLog;
+  late: LateBlocks;
+}
+
 interface WrapOptions {
   readOnly?: boolean;
+  activity: FileActivity;
+  /** Throws when the store takes no writes. */
+  assertUnlocked: () => void;
   /** Told how many bytes of files were deleted from this device. */
   onCleared?: (bytes: number) => void;
   /** Told when files are read or written. */
@@ -241,6 +267,11 @@ interface WrapOptions {
 /** Folders a photo's files and thumbnails are stored in. */
 const DRIVE_DIR_PHOTOS = "/photos";
 const DRIVE_DIR_THUMBS = "/thumbs";
+/** JPEGs made of a photo for phones that cannot show it. */
+const DRIVE_DIR_MADE = "/made";
+
+/** A phone sent part of a file this lately can still be waiting for the rest. */
+const RECEIVING_MS = 10_000;
 
 /** What Hyperdrive puts before a file's path in its index. */
 const INDEX_KEY_PREFIX = "files\0";
@@ -260,8 +291,17 @@ interface EveryFile {
   complete: boolean;
 }
 
-function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(): Promise<void> } {
+interface FileHere {
+  core: any;
+  span: BlockSpan;
+  byteLength: number;
+}
+
+function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Promise<void> } {
   const readOnly = wrapOpts.readOnly === true;
+  const { uses, sent, late } = wrapOpts.activity;
+  if (raw.blobs) sent.watch(raw.blobs.core);
+  else raw.on("blobs", (blobs: any) => sent.watch(blobs.core));
   /** Whatever this or the listener throws stays here, out of hypercore. */
   function onBlock(bytes: number): void {
     try {
@@ -306,9 +346,9 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     }
     return { files, complete };
   }
-  /** True when a photo or thumbnail entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`) belongs to one of the ids. */
+  /** True when an entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`, `/made/<id>/1.jpg`) belongs to one of the ids. */
   function namesId(key: string, options: NamesIdOptions): boolean {
-    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS]) {
+    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS, DRIVE_DIR_MADE]) {
       if (!key.startsWith(`${dir}/`)) continue;
       const base = key.slice(dir.length + 1);
       if (
@@ -318,9 +358,13 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     }
     return false;
   }
-  async function whileReading<T>(read: () => Promise<T>): Promise<T> {
-    while (clearing) await clearing;
+  async function whileReading<T>(path: string, read: () => Promise<T>): Promise<T> {
+    for (let hold = clearing ?? uses.held(path); hold; hold = clearing ?? uses.held(path)) {
+      await hold;
+    }
     wrapOpts.onUsed?.();
+    late.wanted(path);
+    const leave = uses.enter(path);
     const running = read();
     const tracked = running.then(
       () => {},
@@ -331,6 +375,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       return await running;
     } finally {
       reading.delete(tracked);
+      leave();
     }
   }
   /** Runs `clear` while no read is under way and holds new reads back; an error when reads outlast `timeoutMs`. */
@@ -609,18 +654,78 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
 
   async function downloadNow(path: string, timeoutMs: number): Promise<DownloadResult> {
     const started = Date.now();
-    const from = await readFileFrom(path, { need: entryOf(raw, path), waitMs: timeoutMs });
-    return fetchFile(from, path, { timeoutMs, entryMs: left({ timeoutMs, started }) });
+    const download = uses.download(path);
+    async function fetchNow(): Promise<DownloadResult> {
+      const from = await readFileFrom(path, { need: entryOf(raw, path), waitMs: timeoutMs });
+      const entryMs = left({ timeoutMs, started });
+      return fetchStoppable(from, { path, timeoutMs, entryMs, download, onBlock });
+    }
+    const fetching = fetchNow();
+    // A stopped one ends later, when nobody listens.
+    fetching.catch(() => {});
+    try {
+      return await Promise.race([fetching, download.stopped.then(() => "timedOut" as const)]);
+    } finally {
+      download.end();
+    }
+  }
+
+  /** Where the bytes of `path` are stored, by the entry on this device; undefined when that says nothing. */
+  async function findHere(path: string): Promise<FileHere | undefined> {
+    for (const from of [raw, ...(await Promise.all(behind.values()))]) {
+      const lookup: Promise<any> = from.entry(path, { wait: false });
+      const node = await withinOrThrow(lookup, { ms: LOCAL_LOOKUP_MS }).catch((error: unknown) => {
+        if (isTimeout(error)) throw error;
+        return undefined;
+      });
+      const blob: Blob | undefined = node?.value.blob ?? undefined;
+      if (!blob || !(raw.core.writable || hasOurShape(blob))) continue;
+      // As in `hasFile`: without block 0 `getBlobs` waits for a peer.
+      if (!from.blobs && !(await from.core.has(0))) continue;
+      const { core } = await from.getBlobs();
+      const span = { from: blob.blockOffset, to: blob.blockOffset + blob.blockLength };
+      return { core, span, byteLength: blob.byteLength };
+    }
+    return undefined;
+  }
+
+  /** Clears a file nobody reads here, and disconnects the phones that were in the middle of getting it. */
+  async function clearFile(path: string): Promise<void> {
+    const file = await findHere(path);
+    if (!file) return;
+    const { core, span } = file;
+    const receiving = [...sent.receivers(span, RECEIVING_MS)].filter(
+      (peer) => !hasSpan(peer, span),
+    );
+    const bytes = await localBytes(core, span);
+    late.drop(core, { path, span });
+    await core.clear(span.from, span.to);
+    for (const peer of receiving) peer.stream.destroy();
+    wrapOpts.onCleared?.(Math.min(bytes, file.byteLength));
+  }
+
+  /** For a picture a page loads. It can wait without an end, so only `clearWhenIdle` waits for it. */
+  async function readPictureRange(path: string, opts: ReadRangeOptions): Promise<RangeRead> {
+    for (let hold = uses.held(path); hold; hold = uses.held(path)) await hold;
+    wrapOpts.onUsed?.();
+    late.wanted(path);
+    const leave = uses.enter(path);
+    try {
+      const read = await openRange(lastListed, path, opts);
+      if (read.kind === "open") read.stream.on("close", leave);
+      else leave();
+      return read;
+    } catch (error: unknown) {
+      leave();
+      throw error;
+    }
   }
 
   /** Counts as a read under way until the stream closes, so `clearDeleted` waits for it. */
   function readRangeNow(path: string, opts: ReadRangeOptions): Promise<RangeRead> {
-    if (opts.patient) {
-      wrapOpts.onUsed?.();
-      return openRange(lastListed, path, opts);
-    }
+    if (opts.patient) return readPictureRange(path, opts);
     return new Promise((resolve, reject) => {
-      whileReading(async () => {
+      whileReading(path, async () => {
         const from = await readFileFrom(path, { need: entryOf(raw, path), waitMs: opts.timeoutMs });
         const read = await openRange(from, path, opts);
         const closed =
@@ -678,16 +783,17 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     key: toHex(raw.key),
     discoveryKey: toHex(raw.discoveryKey),
     readSmall: (path, maxBytes, opts) =>
-      whileReading(() =>
+      whileReading(path, () =>
         opts?.older === false
           ? readNewestNow(path, { maxBytes, timeoutMs: opts.timeoutMs })
           : readSmallNow(path, maxBytes, opts),
       ),
-    download: (path, opts) => whileReading(() => downloadNow(path, opts.timeoutMs)),
+    download: (path, opts) => whileReading(path, () => downloadNow(path, opts.timeoutMs)),
     readBytes: (path) =>
-      whileReading(() => readWithoutLimit(path, { maxBytes: Number.POSITIVE_INFINITY })),
+      whileReading(path, () => readWithoutLimit(path, { maxBytes: Number.POSITIVE_INFINITY })),
     async put(path, bytes, opts) {
       if (readOnly) readOnlyCopy();
+      wrapOpts.assertUnlocked();
       wrapOpts.onUsed?.();
       await raw.put(path, Buffer.from(bytes), opts?.metadata ? { metadata: opts.metadata } : {});
     },
@@ -706,6 +812,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     readRange: readRangeNow,
     writeStream(path, opts) {
       if (readOnly) readOnlyCopy();
+      wrapOpts.assertUnlocked();
       wrapOpts.onUsed?.();
       return openDriveWriter(raw, {
         path,
@@ -716,10 +823,12 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     copyTo: (path, to, opts) => copyFile({ from: drive, to, path, timeoutMs: opts.timeoutMs }),
     async del(path) {
       if (readOnly) readOnlyCopy();
+      wrapOpts.assertUnlocked();
       await raw.del(path);
     },
     async clear(path) {
       if (readOnly) readOnlyCopy();
+      wrapOpts.assertUnlocked();
       // Only counts the bytes: the clear itself goes on when the lookup ran out of time.
       const wasHere = await hasFile(raw, path).catch(() => false);
       const node = wasHere ? await raw.entry(path) : undefined;
@@ -774,8 +883,20 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
         return [e instanceof Error ? e : new Error(String(e)), null];
       }
     },
-    clearWhenIdle: () => Promise.reject(new Error("not built yet")),
-    sentWithin: () => Promise.reject(new Error("not built yet")),
+    async clearWhenIdle(path, { timeoutMs }) {
+      wrapOpts.assertUnlocked();
+      const cleared = await uses.alone(path, { timeoutMs, work: () => clearFile(path) });
+      return cleared.kind === "done" ? "cleared" : "busy";
+    },
+    async sentWithin(path, ms) {
+      const file = await findHere(path);
+      return file !== undefined && sent.receivers(file.span, ms).size > 0;
+    },
+    async heldByPeer(path, { timeoutMs }) {
+      const file = await findHere(path);
+      if (!file) return "unknown";
+      return findHolder({ index: raw.core, files: file.core }, { span: file.span, timeoutMs });
+    },
     async clearEveryVersion(ids, { timeoutMs }): Promise<OpenResult<{ cleared: number }>> {
       try {
         const version: number = raw.version;
@@ -840,7 +961,10 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       }
     },
     createReadStream(path) {
-      return lastListed.createReadStream(path);
+      late.wanted(path);
+      const stream = lastListed.createReadStream(path);
+      stream.on("close", uses.enter(path));
+      return stream;
     },
     /** Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). */
     onChange(cb) {
@@ -872,12 +996,25 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   return { drive, closeReads };
 }
 
-export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): HyperDriveStore {
+export interface HyperDriveStoreOptions {
+  /** Free bytes on the disk that holds the store. Without it, or undefined, `giveSpaceBack` copies nothing. */
+  freeBytes?: () => number | undefined;
+}
+
+export function createHyperDriveStore(
+  dir: string,
+  log: P2pLog = () => {},
+  options: HyperDriveStoreOptions = {},
+): HyperDriveStore {
   const corestore = new Corestore(dir);
   keepUsedCoresOpen(corestore);
   keepProofs(corestore);
+  let locked: StoreLockedError | undefined;
+  let isClosing = false;
+  /** By drive key. */
+  const activities = new Map<string, FileActivity>();
   const compactor = createIdleCompactor({
-    compact: () => corestore.storage.compact(),
+    compact: () => compact(),
     minBytes: COMPACT_MIN_BYTES,
     idleMs: COMPACT_IDLE_MS,
     onDone: ({ ms, clearedBytes, error }) => {
@@ -893,6 +1030,71 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   const started = corestore.ready().then(() => placedCores.placeStored(corestore.storage));
   // Whoever waits for it hears why it failed.
   started.catch(() => {});
+
+  function assertUnlocked(): void {
+    if (locked) throw locked;
+  }
+
+  function activityOf(key: string): FileActivity {
+    const known = activities.get(key);
+    if (known) return known;
+    const activity = { uses: createPathUses(), sent: createSentLog(), late: createLateBlocks() };
+    activities.set(key, activity);
+    return activity;
+  }
+
+  /**
+   * After a write error in a compaction the engine can refuse every write until the store is opened again.
+   * Every drive and connection hangs on the open store, so only a start of the app does that.
+   */
+  async function compact(options?: CompactOptions): Promise<void> {
+    assertUnlocked();
+    try {
+      await corestore.storage.compact(options);
+    } catch (error: unknown) {
+      if (await takesWrites()) throw error;
+      locked = new StoreLockedError({ cause: error });
+      log("error", { where: "store.locked", err: errText(error) });
+      throw locked;
+    }
+  }
+
+  /** Tries a write that changes nothing, a few times: with room again the engine can recover by itself. */
+  async function takesWrites(): Promise<boolean> {
+    for (let attempt = 1; attempt <= WRITE_TRIES; attempt++) {
+      const [refused] = await settled(corestore.storage.db.delete(Buffer.from("no such key")));
+      if (!refused) return true;
+      if (attempt < WRITE_TRIES) await sleep(WRITE_RETRY_MS);
+    }
+    return false;
+  }
+
+  async function storeSizes(): Promise<{ heldBytes: number; keptBytes: number }> {
+    const names = ["live-blob-file-size", "live-blob-file-garbage-size", "total-sst-files-size"];
+    const [files = 0, deleted = 0, index = 0] = await Promise.all(
+      names.map(async (name) => Number(await corestore.storage.db.getProperty(`rocksdb.${name}`))),
+    );
+    return { heldBytes: files + index, keptBytes: files - deleted + index };
+  }
+
+  async function giveSpaceBack(): Promise<"given" | "owed"> {
+    await started;
+    const startedAt = Date.now();
+    const [error, result] = await settled(
+      compactor.run(() =>
+        returnSpace({
+          compact,
+          sizes: storeSizes,
+          freeBytes: options.freeBytes ?? (() => undefined),
+          isClosing: () => isClosing,
+        }),
+      ),
+    );
+    if (error instanceof StoreLockedError) throw error;
+    if (error) log("error", { where: "store.space", err: errText(error) });
+    else log("store.space", { ms: Date.now() - startedAt, result });
+    return result ?? "owed";
+  }
 
   async function closeEntry(entry: Entry): Promise<void> {
     byKey.delete(entry.drive.key);
@@ -987,6 +1189,9 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     }
     const copy = wrap(checkout, {
       readOnly: true,
+      activity: activityOf(key),
+      assertUnlocked,
+      onCleared: (bytes) => compactor.cleared(bytes),
       onFileBytes: (arrival) => fileBytesListener?.(arrival),
     }).drive;
     copies.set(copy, { raw: checkout, live });
@@ -1002,6 +1207,8 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
 
   function track(raw: any, options: TrackOptions): Entry {
     const { drive, closeReads } = wrap(raw, {
+      activity: activityOf(toHex(raw.key)),
+      assertUnlocked,
       onCleared: (bytes) => compactor.cleared(bytes),
       onUsed: () => compactor.used(),
       onFileBytes: (arrival) => fileBytesListener?.(arrival),
@@ -1226,7 +1433,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     // One drive has one name here, however a list from another phone writes its key.
     open: (key, options) => open(key.toLowerCase(), options),
     openAt: (key, version, options) => openAt(key.toLowerCase(), { ...options, version }),
-    giveSpaceBack: () => Promise.reject(new Error("not built yet")),
+    giveSpaceBack,
     release,
     async purge(key, options = {}) {
       const pending = byKey.get(key);
@@ -1250,6 +1457,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
       }
     },
     async close() {
+      isClosing = true;
       const entries = await Promise.all(
         Array.from(byKey.values(), (p) => p.catch(() => undefined)),
       );
