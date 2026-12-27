@@ -98,8 +98,23 @@ export async function readRecord(
   }
 }
 
-export async function readRegistry(drive: Drive, options: { log: JoinLog }): Promise<RegistryFile> {
-  return parseRegistry(await readRecord(drive, { path: DRIVE_PATH_MEMBERS, log: options.log }));
+export interface ReadRegistryOptions {
+  log: JoinLog;
+  /** Longest the read may take; without it the read waits as long as the drive takes. */
+  timeoutMs?: number;
+}
+
+export async function readRegistry(
+  drive: Drive,
+  options: ReadRegistryOptions,
+): Promise<RegistryFile> {
+  return parseRegistry(
+    await readRecord(drive, {
+      path: DRIVE_PATH_MEMBERS,
+      log: options.log,
+      timeoutMs: options.timeoutMs,
+    }),
+  );
 }
 
 export async function readViewers(drive: Drive, options: { log: JoinLog }): Promise<ViewersFile> {
