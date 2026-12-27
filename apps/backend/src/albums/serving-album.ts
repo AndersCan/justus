@@ -15,6 +15,9 @@ import { DRIVE_PATH_REMOVED, removedPeopleIn, type RemovedPerson } from "./remov
 import type { AlbumServing } from "./serve-rule";
 import type { ServingAlbum } from "./serving";
 
+/** How many drives that left an album's lists are saved with it. */
+export const MAX_LEFT_DRIVES = 100;
+
 /** The lists on the Admin's drive. A list that could not be read is undefined. */
 export type ServingLists = {
   /** Drive keys of the Collaborators and Viewers. */
@@ -103,6 +106,8 @@ export type ServingRecord = {
   earlier?: { key: string }[];
   formerSelf?: string[];
   unreadDrives?: string[];
+  /** Drives that left the lists of an Originals album, see `leftDrivesOf`. */
+  leftDrives?: string[];
   answers?: Record<string, "accepted" | "declined">;
   removals?: Record<string, unknown>;
   moving?: Record<string, { key: string }>;
@@ -177,6 +182,7 @@ function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Readonly
     ...(record.earlier ?? []).map(({ key }) => key),
     ...(record.formerSelf ?? []),
     ...(record.unreadDrives ?? []),
+    ...(record.leftDrives ?? []),
     // Before the lists are read: another album must not be the only one that names them.
     ...Object.keys(record.holders ?? {}),
     ...Object.values(record.moving ?? {}).map(({ key }) => key),
@@ -300,6 +306,33 @@ export function holdersOf(record: ServingRecord, options: ServingAlbumOptions): 
       return identity === undefined ? [] : [[key, identity]];
     }),
   );
+}
+
+interface LeftDrivesOptions extends ServingAlbumOptions {
+  /** The lists read before `lists`. */
+  before: ServingLists | undefined;
+}
+
+/**
+ * The drives to save as having left the album's lists: of removed people, and those replaced by another one. The
+ * lists do not name them any more once their holder is back, and the photos on them may be on this phone only.
+ */
+export function leftDrivesOf(record: ServingRecord, options: LeftDrivesOptions): string[] {
+  const { lists, before, selfDrive } = options;
+  const { leftDrives = [], holders = {} } = record;
+  if (lists?.members === undefined) return leftDrives;
+  const stillListed = keysAmong([...listedDrives(record, options), selfDrive]);
+  const ownDrives = ownDrivesOf(record, options);
+  const wereListed = [
+    ...Object.keys(holders),
+    ...(before?.members ?? []),
+    ...(before?.viewers ?? []),
+  ];
+  // Removed people come last: the list of them can be long, and must not push out drives that only this phone names.
+  const removed = (lists.removed ?? []).map(({ key }) => key);
+  const named = [...keysAmong([...wereListed, ...leftDrives, ...removed])];
+  const left = named.filter((key) => !stillListed.has(key) && !ownDrives.has(key));
+  return left.slice(0, MAX_LEFT_DRIVES);
 }
 
 interface PlaceOptions {
