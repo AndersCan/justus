@@ -14,6 +14,8 @@ export type ServingAlbum = {
   shareKey: string;
   /** This phone put the album away, and only owes its people some news. */
   isPutAway: boolean;
+  /** An accepted ask, kept until joining ends. It knows only who accepted. */
+  isJoining?: true;
   /** Every drive of the album, also earlier ones and this phone's own. Other drives come as another set: one is never changed. */
   drives: ReadonlySet<string>;
   /** The drives among them that this phone made for this album. No other album can have them. */
@@ -172,10 +174,20 @@ export function createServing(ports: ServingPorts): Serving {
     return albums.filter(({ id }) => ids?.has(id));
   }
 
+  /**
+   * Once the album is saved, it decides instead of the ask that brought it. Joining can wait for what only
+   * another member has, and the ask would refuse them.
+   */
+  function withoutSavedAsks(holding: ServingAlbum[]): ServingAlbum[] {
+    const saved = holding.filter(({ isPutAway, isJoining }) => !isPutAway && !isJoining);
+    const isSaved = new Set(saved.map(({ shareKey }) => shareKey));
+    return holding.filter(({ isJoining, shareKey }) => !isJoining || !isSaved.has(shareKey));
+  }
+
   function holdingOf(drive: string, look: Look): ServingAlbum[] {
     const known = look.holding.get(drive);
     if (known) return known;
-    const holding = holdingAmong(look.albums, { drive });
+    const holding = withoutSavedAsks(holdingAmong(look.albums, { drive }));
     look.holding.set(drive, holding);
     return holding;
   }

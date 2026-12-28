@@ -29,6 +29,8 @@ export interface OpenedJsonFile<Value> extends KeptJsonFile<Value> {
   acceptCopy: () => boolean;
   /** How the file was found damaged since the app started, for the person to know. */
   damage: () => SavedDamage | undefined;
+  /** The same, and "lost" too for as long as the file cannot be read and has no whole copy: `load` gives nothing then. Reads the file. */
+  damageToTell: () => SavedDamage | undefined;
 }
 
 type Found<Value> =
@@ -170,6 +172,11 @@ export function createKeptJsonFile<Value>(
     }
   }
 
+  function damageToTell(): SavedDamage | undefined {
+    load();
+    return damage ?? (isUnreadable && damageOnSave === "lost" ? "lost" : undefined);
+  }
+
   return {
     load,
     save(value) {
@@ -188,5 +195,6 @@ export function createKeptJsonFile<Value>(
     isUnreadable: () => isUnreadable,
     acceptCopy,
     damage: () => damage,
+    damageToTell,
   };
 }

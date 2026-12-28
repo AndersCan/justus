@@ -172,6 +172,7 @@ test("turnOffOne asks, then ends only that link", async () => {
     {
       title: copy("invite.end_this_link_title"),
       detail: copy("invite.end_link_detail"),
+      cancelLabel: copy("invite.cancel"),
       confirmLabel: copy("invite.turn_off"),
       tone: "danger",
     },

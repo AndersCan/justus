@@ -17,7 +17,10 @@ export type FriendOfferPort = {
 /** An invite from a friend, as the albums list shows it. */
 export type FriendOffer = { code: string; owner: string; albumName: string; ownerName: string };
 
-/** How long "Joining..." lasts before the row goes back to Join. */
+/** How long "Joining..." lasts before the row says that it waits for the Admin's phone. */
+export const JOINING_MS = 5_000;
+
+/** How long after Join the album still opens by itself. Later it only shows up in the list. */
 export const JOIN_WAIT_MS = 30_000;
 
 /** The backend's code for an invite the Admin no longer offers. */
@@ -25,8 +28,10 @@ export const OFFER_GONE_CODE = "justus.photos/offer-gone";
 
 /** The invite rows show Join. */
 const showingFriendOffers = state("showingFriendOffers")();
-/** "Joining <album>..." The row's button is disabled until the Admin answers or 30 seconds pass. */
+/** "Joining <album>..." The rows' buttons are disabled until the Admin's phone answers or 5 seconds pass. */
 const joiningFriendsAlbum = state("joiningFriendsAlbum")<{ offer: FriendOffer }>();
+/** "Waiting for <owner>" The other rows can be answered again, and the album still opens by itself. */
+const waitingForAdminsPhone = state("waitingForAdminsPhone")<{ offer: FriendOffer }>();
 
 /** The friend taps Join on an invite row. */
 export const join = event("join")<{ offer: FriendOffer }>();
@@ -39,8 +44,12 @@ export const askAnswered = event("askAnswered")<{
 
 /** The invite is gone: the Admin took it back before the friend joined. */
 const offerGone = event("offerGone")();
-/** The join could not go out, or no answer came within `JOIN_WAIT_MS`. */
+/** The join could not go out. */
 const joinFailed = event("joinFailed")();
+/** No answer came within `JOINING_MS`. */
+const noAnswerYet = event("noAnswerYet")();
+/** No answer came within `JOIN_WAIT_MS`. */
+const waitedLong = event("waitedLong")();
 
 /** Asks the app to show the album. */
 export const openAlbum = event("openAlbum")<{ folderId: string }>();
@@ -55,18 +64,33 @@ export const friendOfferMachine = machine("friendOffer", {
 
     return Actor({
       inputs: [join, askAnswered],
-      internal: [offerGone, joinFailed],
+      internal: [offerGone, joinFailed, noAnswerYet, waitedLong],
       outputs: [openAlbum, couldNotJoin],
-      states: [showingFriendOffers, joiningFriendsAlbum],
+      states: [showingFriendOffers, joiningFriendsAlbum, waitingForAdminsPhone],
       initial: showingFriendOffers,
       clock,
       setup: (m) => {
-        m.state(showingFriendOffers)
-          /** "Join": the request goes out and the row shows "Joining...". */
-          .on(join, {
-            to: [joiningFriendsAlbum],
-            handler: (e) => ({ state: joiningFriendsAlbum.create({ offer: e.payload.offer }) }),
-          });
+        for (const from of [showingFriendOffers, waitingForAdminsPhone]) {
+          m.state(from)
+            /** "Join": the request goes out and the row shows "Joining...". */
+            .on(join, {
+              to: [joiningFriendsAlbum],
+              handler: (e) => ({ state: joiningFriendsAlbum.create({ offer: e.payload.offer }) }),
+            });
+        }
+        for (const from of [joiningFriendsAlbum, waitingForAdminsPhone]) {
+          m.state(from)
+            /** The Admin's phone accepted this invite: the album opens. An answer for another invite or a decline changes nothing: the join is not sent again. */
+            .on(askAnswered, {
+              to: [showingFriendOffers],
+              handler: (e, { state: current }) => {
+                const { code, answer, folderId } = e.payload;
+                const isIn = code === current.payload.offer.code && answer === "accepted";
+                if (!isIn || folderId === undefined) return {};
+                return { state: showingFriendOffers, emit: [openAlbum.create({ folderId })] };
+              },
+            });
+        }
         m.state(joiningFriendsAlbum)
           /** The request goes to the Admin's phone. A refusal ends the wait at once. */
           .effect({
@@ -83,30 +107,25 @@ export const friendOfferMachine = machine("friendOffer", {
               });
             },
           })
-          /** Waits 30 seconds for the Admin's answer. */
+          /** Waits 5 seconds for the Admin's phone. */
           .effect({
             name: "waitForAnswer",
-            sends: [joinFailed],
-            fn: (input) => withTimeout(JOIN_WAIT_MS, { input, event: () => joinFailed.create() }),
+            sends: [noAnswerYet],
+            fn: (input) => withTimeout(JOINING_MS, { input, event: () => noAnswerYet.create() }),
           })
-          /** The Admin's phone accepted this invite: the album opens. An answer for another invite or a decline is ignored. */
-          .on(askAnswered, {
-            to: [showingFriendOffers, joiningFriendsAlbum],
-            handler: (e, { state: current }) => {
-              const { offer } = current.payload;
-              const { code, answer, folderId } = e.payload;
-              if (code !== offer.code || answer !== "accepted" || folderId === undefined) {
-                return { state: joiningFriendsAlbum.create(current.payload) };
-              }
-              return { state: showingFriendOffers, emit: [openAlbum.create({ folderId })] };
-            },
+          /** The request is out and stays: the row says whom it waits for. */
+          .on(noAnswerYet, {
+            to: [waitingForAdminsPhone],
+            handler: (_e, { state: current }) => ({
+              state: waitingForAdminsPhone.create(current.payload),
+            }),
           })
           /** The invite is gone: the row disappears with it, with no message. */
           .on(offerGone, {
             to: [showingFriendOffers],
             handler: () => ({ state: showingFriendOffers }),
           })
-          /** The join failed or timed out: the row returns to Join and the app says the Admin needs Justus open. */
+          /** The join failed: the row returns to Join and the app says the Admin needs Justus open. */
           .on(joinFailed, {
             to: [showingFriendOffers],
             handler: (_e, { state: current }) => ({
@@ -118,6 +137,19 @@ export const friendOfferMachine = machine("friendOffer", {
                 }),
               ],
             }),
+          });
+        m.state(waitingForAdminsPhone)
+          /** Waits until 30 seconds after Join. */
+          .effect({
+            name: "waitLonger",
+            sends: [waitedLong],
+            fn: (input) =>
+              withTimeout(JOIN_WAIT_MS - JOINING_MS, { input, event: () => waitedLong.create() }),
+          })
+          /** The person may do something else by now: the album no longer opens by itself. The row goes on waiting. */
+          .on(waitedLong, {
+            to: [showingFriendOffers],
+            handler: () => ({ state: showingFriendOffers }),
           });
       },
     });

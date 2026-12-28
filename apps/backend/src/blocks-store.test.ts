@@ -56,9 +56,9 @@ describe("blocks store", () => {
   test("remove unblocks and survives a restart", async () => {
     const store = open();
     await store.add(A, "Sam");
-    expect(await store.remove(A)).toEqual([null, { removed: true }]);
+    expect(await store.remove([A])).toEqual([null, { removed: true }]);
     expect(store.has(A)).toBe(false);
-    expect(await store.remove(A)).toEqual([null, { removed: false }]);
+    expect(await store.remove([A])).toEqual([null, { removed: false }]);
     expect(open().list()).toEqual([null, []]);
   });
 
@@ -84,7 +84,7 @@ describe("blocks store", () => {
   test("bad identity is INVALID_KEY and has is false", async () => {
     const store = open();
     expect((await store.add("nope", "Sam"))[0]?.code).toBe(BlockError.INVALID_KEY);
-    expect((await store.remove("nope"))[0]?.code).toBe(BlockError.INVALID_KEY);
+    expect((await store.remove(["nope"]))[0]?.code).toBe(BlockError.INVALID_KEY);
     expect(store.has("nope")).toBe(false);
   });
 

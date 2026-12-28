@@ -81,6 +81,7 @@ function deletedPhotos(options: Partial<DeletedPhotosPorts> = {}) {
     files,
     paths: { join },
     digest: (text) => Buffer.from(text).toString("hex").slice(-32),
+    hashFile: async (path) => files.readFileSync(path).toString(),
     hasRoom: () => true,
     writeFile: writeFile as unknown as DeletedPhotosPorts["writeFile"],
     changed: () => void (changes += 1),
@@ -245,6 +246,21 @@ test("a copy the person changed stays, and the photo is saved next to it once", 
   expect(files.readFileSync(join(DOWNLOADS, name)).toString()).toBe("with a hat on");
   const second = name.replace(/(\.\w+)$/, " (2)$1");
   expect(files.readdirSync(DOWNLOADS).toSorted()).toEqual([name, second].toSorted());
+});
+
+test("another file of the same name and size stays, and the photo is saved next to it once", async () => {
+  await deletedPhotos().keep(deleted({ before: driveWith([BEACH]) }));
+  const [{ name }] = list;
+  files.mkdirSync(DOWNLOADS, { recursive: true });
+  const other = BEACH.replace("beach", "sleep");
+  files.writeFileSync(join(DOWNLOADS, name), other);
+  const photos = deletedPhotos();
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 1, failed: 0 });
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 1, failed: 0 });
+  const second = name.replace(/(\.\w+)$/, " (2)$1");
+  expect(files.readdirSync(DOWNLOADS)).toHaveLength(2);
+  expect(files.readFileSync(join(DOWNLOADS, name)).toString()).toBe(other);
+  expect(files.readFileSync(join(DOWNLOADS, second)).toString()).toBe(BEACH);
 });
 
 test("a photo that could not be copied is told, and leaves no part of itself", async () => {

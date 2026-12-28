@@ -125,10 +125,13 @@ describe("a delete confirmed during a reload, next to an upload", () => {
   });
 });
 
-describe("a second delete confirmed while one waits", () => {
-  it("is ignored: the first keeps its place", async () => {
+describe("a second delete while the first one is not done", () => {
+  beforeEach(() => {
     vi.mocked(toast).mockClear();
     hoisted.gateway.remove.mockReset();
+  });
+
+  it("runs after one that waits for the list", async () => {
     const land = await reloadHeld();
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     await deleteFromLightbox(b);
@@ -136,11 +139,27 @@ describe("a second delete confirmed while one waits", () => {
     await deleteFromLightbox(a);
     await closeToast();
     land();
-    await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalled());
+    await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalledTimes(2));
+    expect(hoisted.gateway.remove.mock.calls.map(([id]) => id)).toEqual(["b", "a"]);
+  });
+
+  it("runs after one that is being sent", async () => {
+    (await reloadHeld())();
     await vi.waitFor(() => expect(gallery.state()).toBe("showingPhotos"));
-    expect(hoisted.gateway.remove).toHaveBeenCalledTimes(1);
-    expect(hoisted.gateway.remove.mock.calls[0][0]).toBe("b");
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Deleted “b”.", expect.anything()));
+    let answer: () => void = () => {};
+    hoisted.gateway.remove
+      .mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve([null, undefined]))))
+      .mockResolvedValue([null, undefined]);
+    await deleteFromLightbox(b);
+    vi.mocked(toast).mock.lastCall?.[1]?.onClose?.();
+    expect(gallery.state()).toBe("removingPhoto");
+    await deleteFromLightbox(a);
+    expect(toast).toHaveBeenLastCalledWith("Deleted “a”.", expect.anything());
+    vi.mocked(toast).mock.lastCall?.[1]?.onClose?.();
+    answer();
+    await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalledTimes(2));
+    expect(hoisted.gateway.remove.mock.calls.map(([id]) => id)).toEqual(["b", "a"]);
+    await vi.waitFor(() => expect(gallery.state()).toBe("showingPhotos"));
   });
 });
 

@@ -13,7 +13,8 @@ const hoisted = vi.hoisted(() => ({
   blocksAdd: vi.fn(),
   blocksRemove: vi.fn(),
   folders: vi.fn(),
-  friendLink: vi.fn(),
+  linkHolders: vi.fn(),
+  link: vi.fn(),
 }));
 vi.mock("./toast", () => ({ toast: vi.fn() }));
 vi.mock("./report-sheet", () => ({ openReportSheet: vi.fn() }));
@@ -30,8 +31,9 @@ vi.mock("../gateway", () => ({
       add: vi.fn(),
       rename: vi.fn(),
       remove: vi.fn(),
-      words: vi.fn(),
-      link: hoisted.friendLink,
+      words: async () => [null, {}],
+      linkHolders: hoisted.linkHolders,
+      link: hoisted.link,
     },
     blocks: { list: hoisted.blocksList, add: hoisted.blocksAdd, remove: hoisted.blocksRemove },
   },
@@ -39,7 +41,8 @@ vi.mock("../gateway", () => ({
 
 beforeEach(() => {
   hoisted.confirmAction.mockReset();
-  hoisted.friendLink.mockResolvedValue([null, { link: {}, heldBy: [BEN] }]);
+  hoisted.link.mockReset().mockResolvedValue([null, { link: {} }]);
+  hoisted.linkHolders.mockResolvedValue([null, { heldBy: [BEN] }]);
   hoisted.blocksAdd.mockReset().mockResolvedValue([null, {}]);
   hoisted.blocksRemove.mockReset().mockResolvedValue([null, {}]);
   hoisted.folders.mockResolvedValue([null, { folders: [], archived: [] }]);
@@ -50,7 +53,13 @@ beforeEach(() => {
 const BEN = "b".repeat(64);
 const CAL = "c".repeat(64);
 
-async function open(identity: string, blockedNow: { identity: string; name: string }[] = []) {
+interface BlockedNow {
+  identity: string;
+  name: string;
+  otherPhones?: string[];
+}
+
+async function open(identity: string, blockedNow: BlockedNow[] = []) {
   hoisted.blocksList.mockResolvedValue([
     null,
     { blocked: blockedNow.map((b) => ({ ...b, at: 1 })) },
@@ -85,6 +94,28 @@ describe("friend sheet Block and Unblock", () => {
     expect(blockButton(host)?.textContent?.trim()).toBe("Unblock");
   });
 
+  test("a person blocked through their new phone gets Unblock under their first one", async () => {
+    const { host, blocksActor } = await open(BEN, [
+      { identity: CAL, name: "Ben B", otherPhones: [BEN] },
+    ]);
+    expect(blockButton(host)?.textContent?.trim()).toBe("Unblock");
+    blockButton(host)!.click();
+    await blocksActor.settled();
+    expect(hoisted.blocksRemove).toHaveBeenCalledWith(BEN);
+    expect(blockButton(host)?.textContent?.trim()).toBe("Block");
+  });
+
+  test("opening the sheet reads the blocked list again", async () => {
+    const { host, blocksActor } = await open(BEN, [{ identity: CAL, name: "Ben B" }]);
+    expect(blockButton(host)?.textContent?.trim()).toBe("Block");
+    const blocked = [{ identity: CAL, name: "Ben B", at: 1, otherPhones: [BEN] }];
+    hoisted.blocksList.mockResolvedValue([null, { blocked }]);
+    const { rememberFocus } = await import("./friend-sheet");
+    rememberFocus(document.createElement("button"));
+    await blocksActor.settled();
+    expect(blockButton(host)?.textContent?.trim()).toBe("Unblock");
+  });
+
   test("Block asks to confirm, and only a yes blocks the person", async () => {
     hoisted.confirmAction.mockResolvedValue(false);
     const { host, blocksActor } = await open(CAL);
@@ -98,12 +129,12 @@ describe("friend sheet Block and Unblock", () => {
   });
 
   test.each([
-    ["somebody who has the friend link", BEN, [null, { link: {}, heldBy: [BEN] }], true],
-    ["somebody else", CAL, [null, { link: {}, heldBy: [BEN] }], false],
+    ["somebody who has the friend link", BEN, [null, { heldBy: [BEN] }], true],
+    ["somebody else", CAL, [null, { heldBy: [BEN] }], false],
     ["anybody when the link cannot be read", BEN, [{ message: "no answer" }, null], false],
   ])("blocking %s says whether the friend link stops working", async (_who, id, answer, says) => {
     hoisted.confirmAction.mockResolvedValue(false);
-    hoisted.friendLink.mockResolvedValue(answer);
+    hoisted.linkHolders.mockResolvedValue(answer);
     const { host } = await open(id);
     blockButton(host)!.click();
     blockButton(host)!.click();
@@ -111,7 +142,55 @@ describe("friend sheet Block and Unblock", () => {
     expect(hoisted.confirmAction).toHaveBeenCalledTimes(1);
     const { detail } = hoisted.confirmAction.mock.calls[0]![0] as { detail: string };
     expect(detail.includes("Your friend link and its QR code stop working too")).toBe(says);
-    expect(detail).toContain("They won't know.");
+    expect(detail).toContain("Justus doesn't tell them.");
+  });
+
+  test("the question says that they go on seeing new photos, and has a Cancel", async () => {
+    hoisted.confirmAction.mockResolvedValue(false);
+    const { host } = await open(CAL);
+    blockButton(host)!.click();
+    await vi.waitFor(() => expect(hoisted.confirmAction).toHaveBeenCalled());
+    const question = hoisted.confirmAction.mock.calls[0]![0] as Record<string, string>;
+    expect(question.detail).toContain("They still see new photos in albums you share.");
+    expect(question.cancelLabel).toBe("Cancel");
+  });
+
+  test.each([
+    ["a friend", [], true],
+    ["a blocked friend", [{ identity: BEN, name: "Ben B" }], false],
+  ])("%s is offered an album to join or not", async (_who, blockedNow, isOffered) => {
+    const album = { id: "a", name: "Winter", role: "creator", members: 1, identities: [] };
+    const both = { ...album, id: "b", members: 2, identities: [{ identity: BEN, key: "k" }] };
+    hoisted.folders.mockResolvedValue([
+      null,
+      { folders: [album, both], archived: [], asks: [], offers: [] },
+    ]);
+    const { host } = await open(BEN, blockedNow);
+    const { foldersActor, folders } = await import("../machines/folders-machine");
+    folders.refresh();
+    await vi.waitFor(() => expect(foldersActor.snapshot().context.folders).toHaveLength(2));
+    await vi.waitFor(() => expect(host.querySelector("[data-friend-shared]")).not.toBeNull());
+    expect(host.querySelector("[data-friend-addable]") !== null).toBe(isOffered);
+  });
+
+  test.each([
+    ["fails", () => Promise.reject(new Error("no answer"))],
+    ["takes long", () => new Promise(() => {})],
+  ])("Block still asks to confirm when reading who has the link %s", async (_how, read) => {
+    hoisted.confirmAction.mockResolvedValue(true);
+    hoisted.linkHolders.mockImplementation(read);
+    const { host } = await open(BEN);
+    blockButton(host)!.click();
+    await vi.waitFor(() => expect(hoisted.blocksAdd).toHaveBeenCalled(), { timeout: 3_000 });
+  });
+
+  test("asking to block makes no friend link", async () => {
+    hoisted.confirmAction.mockResolvedValue(false);
+    const { host } = await open(CAL);
+    blockButton(host)!.click();
+    await vi.waitFor(() => expect(hoisted.confirmAction).toHaveBeenCalled());
+    // The backend makes the link when it is asked for one.
+    expect(hoisted.link).not.toHaveBeenCalled();
   });
 
   test("confirming Block writes the person to the blocked list", async () => {

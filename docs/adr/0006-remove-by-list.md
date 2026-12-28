@@ -90,3 +90,7 @@ All that cost fell on the people who stay.
 - A member's phone passes the news of a deleted album on. It keeps the signed notes for that when
   the album listed somebody it never met: the two then learn from each other's "in" note.
 - Part of peer protocol 7.
+- In an album from v0.6.0 or older a listed drive can have no known holder. While one is listed, the
+  Admin signs no "out" for somebody who only might have held a drive that went: it could put out
+  somebody who stayed. Until then the other members can go on sending new photos to the person who
+  left; the Admin's phone stops at once. This ends when such albums are no longer opened.

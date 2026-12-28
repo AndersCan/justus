@@ -51,7 +51,7 @@ describe("removed-album status line (#1105)", () => {
     expect(root.querySelector("[role=status]")).toBe(before);
     expect({ class: before.className, text: (before.textContent ?? "").trim() }).toEqual({
       class: "text-sm text-muted",
-      text: "You're no longer in Trip. You can still see what you have.",
+      text: "You're no longer in this album. Only what this phone has in full is left.",
     });
   });
 });

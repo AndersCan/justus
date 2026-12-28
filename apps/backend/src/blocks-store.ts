@@ -12,7 +12,8 @@ export type BlocksStore = {
   /** Sync read, for the photo path: is this identity blocked on this phone. */
   has(identity: string): boolean;
   add(identity: string, name: string): Promise<[null, Blocked] | [CoreError, null]>;
-  remove(identity: string): Promise<[null, { removed: boolean }] | [CoreError, null]>;
+  /** Takes all of them off in one save. */
+  remove(identities: readonly string[]): Promise<[null, { removed: boolean }] | [CoreError, null]>;
   /** How the file was found damaged since the app started. Reads it when nothing has yet. */
   damage(): SavedDamage | undefined;
 };
@@ -47,7 +48,7 @@ function blocksToJson(blocked: Map<string, Blocked>) {
  * Writes go to a temp file and are renamed over the real one, so a crash keeps
  * the old file. A damaged file is kept beside the new one. */
 export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
-  const { load, save, damage, isUnreadable } = createKeptJsonFile<Map<string, Blocked>>({
+  const { load, save, damageToTell } = createKeptJsonFile<Map<string, Blocked>>({
     ...opts,
     name: "blocked.json",
     empty: new Map(),
@@ -56,12 +57,7 @@ export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
   });
 
   return {
-    damage() {
-      const blocked = load();
-      // Until it can be read nobody counts as blocked, and the person has to know.
-      const isNobodyKnown = isUnreadable() && blocked.size === 0;
-      return damage() ?? (isNobodyKnown ? "lost" : undefined);
-    },
+    damage: damageToTell,
     list() {
       return ok([...load().values()]);
     },
@@ -88,15 +84,14 @@ export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
       }
       return ok(entry);
     },
-    async remove(identity) {
-      if (!isHexKey(identity)) {
+    async remove(identities) {
+      if (!identities.every(isHexKey)) {
         return err(BlockError.INVALID_KEY, "identity must be 64 hex characters");
       }
-      const key = identity.toLowerCase();
       const blocked = load();
-      if (!blocked.has(key)) return ok({ removed: false });
       const next = new Map(blocked);
-      next.delete(key);
+      for (const identity of identities) next.delete(identity.toLowerCase());
+      if (next.size === blocked.size) return ok({ removed: false });
       try {
         save(next);
       } catch (e) {

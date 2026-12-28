@@ -632,6 +632,55 @@
       ]
     },
     {
+      "name": "The backend is too slow to say that it looks for Home Mac, and Home Mac is added all the same",
+      "end": "codeWorked",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openCodeSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "waitedTooLong",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "attemptRead",
+          "payload": {
+            "attempt": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "added"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "The code isn't taken after the 30 seconds, and the sheet that is still open says so",
       "end": "codeRefused",
       "steps": [

@@ -251,11 +251,8 @@ function reportPhoto(photo: Photo) {
 }
 
 export async function deleteFromLightbox(photo: Photo) {
-  if (gallery.state() === "removingPhoto") return;
-  // A delete confirmed during a reload is already waiting: a second would replace it.
-
-  if (galleryActor.snapshot().context.pendingRemove) return;
-  const item = isVideoPhoto(photo) ? "video" : "photo";
+  // Its own delete is on its way already. That of another photo does not hold this one back: `removeWhenFree` waits.
+  if (isHeld(photo)) return;
   // What somebody else added goes from the person's computer at once.
   const isOnOwnComputer = photo.mine === true && hasComputerWithEverything();
   const ok = await confirmAction({
@@ -277,10 +274,15 @@ export async function deleteFromLightbox(photo: Photo) {
   let undone = false;
   closeLightbox();
   const { friends } = friendsActor.snapshot().context;
-  const dismissToast = toast(deletedMessage(photo.name, holders, friends, now, item), {
+  const dismissToast = toast(deletedMessage(photo.name, holders, friends, now), {
     action: {
       label: copy("albums.undo"),
-      run: () => gallery.undoRemove(photo.id, photo.folderId),
+      run: () => {
+        gallery.undoRemove(photo.id, photo.folderId);
+        // Undo goes with its toast, so focus goes to the photo's tile, unless another photo is open over it.
+        if (lightboxActor.snapshot().context.photo) return;
+        queueMicrotask(() => focusTile(photoKey(photo), []));
+      },
     },
     // Undo takes the hold out first, so a window closed after Undo sends nothing.
     onClose: () => {

@@ -34,6 +34,8 @@ interface Phone {
   blocked: Set<string>;
   /** Whose device it is, for the devices this phone knows are somebody's. */
   persons: Map<string, string>;
+  /** The other phones of a person, for the people this phone knows more than one of. */
+  otherPhones: Map<string, string[]>;
   /** Devices their person shut out: a lost phone, or a computer taken off the list. */
   shutOut: Set<string>;
   /** Another phone took its place, or it was refused. */
@@ -70,6 +72,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
   const friends = new Map<string, string>();
   const blocked = new Set<string>();
   const persons = new Map<string, string>();
+  const otherPhones = new Map<string, string[]>();
   const shutOut = new Set<string>();
   const heard: FriendLinkMessage[] = [];
   const links = createFriendLinkMessages({
@@ -109,6 +112,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     isFriend: (each) => friends.has(each),
     friendCount: () => friends.size,
     isBlocked: (each) => blocked.has(each),
+    identitiesOf: (each) => [each, ...(otherPhones.get(each) ?? [])],
     isShutOut: (each) => shutOut.has(each),
     personOf: (each) => persons.get(each) ?? each,
     isResting: () => phones.get(identity)?.isResting ?? false,
@@ -127,6 +131,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     friends,
     blocked,
     persons,
+    otherPhones,
     shutOut,
     isResting: false,
     heard,
@@ -500,6 +505,45 @@ it("sends no accept to somebody who was blocked while they were off", async () =
   expect(ben.links.accepted()).toEqual([]);
 });
 
+it("shows no waiting accept of a friend's link, also when the friend blocked this person", async () => {
+  const link = linkOf(anders);
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  ben.links.forget({ secret: link.secret });
+  anders.blocked.add(ben.identity);
+  anders.links.peopleChanged();
+  ben.links.accept(link);
+  await timePasses();
+  expect(ben.links.accepted()).toEqual([]);
+  anders.blocked.clear();
+  anders.links.peopleChanged();
+  await timePasses();
+  expect(ben.links.accepted()).toEqual([]);
+});
+
+it("brings back a friend who removed this person and sent a new link", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  ben.links.forget({ secret: linkOf(anders).secret });
+  anders.friends.delete(ben.identity);
+  anders.links.friendGone({ identity: ben.identity });
+  anders.links.renew();
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  expect([...anders.friends.keys()]).toEqual([ben.identity]);
+  expect(stateAt(ben)).toBe("friends");
+});
+
+it("shows nothing when friends open each other's link again", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  ben.links.forget({ secret: linkOf(anders).secret });
+  acceptLinkOf(anders, { by: ben });
+  expect(ben.links.accepted()).toEqual([]);
+  await timePasses();
+  expect([ben.links.accepted(), ben.saved().accepted]).toEqual([[], []]);
+});
+
 it("keeps a friend who was added again before the removal was done", async () => {
   acceptLinkOf(anders, { by: ben });
   await timePasses();
@@ -613,6 +657,25 @@ it.each(["still a friend", "removed before"])(
     expect(anders.saved().off).toEqual([]);
   },
 );
+
+it("names who came by the link by each of their phones", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.otherPhones.set(ben.identity, [key(0xb2)]);
+  expect(anders.links.heldBy()).toEqual([ben.identity, key(0xb2)]);
+});
+
+it("has no holders and makes no link when nobody asked for one", () => {
+  expect(anders.links.heldBy()).toEqual([]);
+  expect(anders.saved().link).toBeUndefined();
+});
+
+it("names nobody while the links rest: a block does not end the link then", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.isResting = true;
+  expect(anders.links.heldBy()).toEqual([]);
+});
 
 it("keeps the link when somebody is blocked who did not come by it", () => {
   const { secret } = linkOf(anders);

@@ -514,6 +514,7 @@ export function joiningAlbumOf(ask: AcceptedAsk, options: JoiningAlbumOptions): 
     id: `ask/${code}`,
     shareKey,
     isPutAway: false,
+    isJoining: true,
     drives,
     ownDrives,
     provenDrives: ownDrives,

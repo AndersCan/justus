@@ -165,9 +165,17 @@ describe("justus.friends plugin", () => {
       }
     });
 
-    test("the link comes with who has it", async () => {
-      const [, answer] = await invoke(plugin, "friends.link", {});
-      expect(answer).toMatchObject({ heldBy: [A] });
+    test("asking who has the link makes none", async () => {
+      const kept = await links();
+      let made = 0;
+      const counted = createFriendsPlugin({
+        store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
+        ownIdentity: () => B,
+        crypto,
+        links: async () => ({ ...kept, link: () => ((made += 1), kept.link()) }),
+      });
+      expect(await invoke(counted, "friends.linkHolders", {})).toEqual([null, { heldBy: [A] }]);
+      expect(made).toBe(0);
     });
 
     test("a new link takes the place of the one before", async () => {

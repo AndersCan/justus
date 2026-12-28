@@ -8,6 +8,7 @@ import {
 import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
 import { gateway } from "../../gateway";
+import { isAnswer } from "../../utils/is-answer";
 import { askBackend, type Reply } from "../actor-utils";
 import type { PhoneUnlock } from "../kid-mode-machine";
 
@@ -102,9 +103,9 @@ const phoneUnlocked = event("phoneUnlocked")();
 const phoneNotUnlocked = event("phoneNotUnlocked")();
 /** The backend took the code. */
 const codeTaken = event("codeTaken")<Attempted>();
-/** The backend did not take the code, or said nothing. */
+/** The backend did not take the code. */
 const codeNotTaken = event("codeNotTaken")<{ why: RefusedWhy }>();
-/** The computer did not answer in time. */
+/** The computer did not answer in time, or the backend was too slow to say that it looks. */
 const waitedTooLong = event("waitedTooLong")();
 
 /** Tells the app to stop looking for the computer, or that its answer was shown. */
@@ -291,7 +292,7 @@ export const bringCodeMachine = machine("bringCode", {
           /** The backend brings the code to the computer, and goes on until the code ran out. */
           .effect({
             name: "bringingCode",
-            sends: [codeTaken, codeNotTaken],
+            sends: [codeTaken, codeNotTaken, waitedTooLong],
             fn: async (input) => {
               const { attempt, asked } = input.context.get();
               // It looks for this one already: the sheet was opened again.
@@ -299,7 +300,11 @@ export const bringCodeMachine = machine("bringCode", {
               await askBackend(input, {
                 ask: () => port.bring(asked),
                 done: (attempted) => codeTaken.create(attempted),
-                failed: ({ code }) => codeNotTaken.create({ why: whyRefused(code) }),
+                failed({ code }) {
+                  // The backend can have taken it all the same, so nobody knows yet.
+                  if (!isAnswer({ code })) return waitedTooLong.create();
+                  return codeNotTaken.create({ why: whyRefused(code) });
+                },
               });
             },
           })

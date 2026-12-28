@@ -298,6 +298,20 @@ describe("Delete", () => {
     first?.onClose?.();
     await new Promise((r) => setTimeout(r, 20));
     expect(hoisted.gateway.remove).not.toHaveBeenCalled();
+    // The second delete is still held, and a reload keeps what is held.
+    vi.mocked(toast).mock.lastCall?.[1]?.action?.run();
+  });
+
+  it("a photo that Undo brought back can be deleted again, also after a reload, and that delete is sent", async () => {
+    await reload([a, b]);
+    hoisted.gateway.remove.mockResolvedValue([null, undefined]);
+    await deleteFromLightbox(b);
+    vi.mocked(toast).mock.lastCall?.[1]?.action?.run();
+    await reload([a, b]);
+    await deleteFromLightbox(b);
+    expect(galleryViewModel(galleryActor.snapshot(), null).photos.map((p) => p.id)).toEqual(["a"]);
+    await closeToast();
+    await vi.waitFor(() => expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]));
   });
 
   describe("a deleted photo picked again", () => {
@@ -326,6 +340,19 @@ describe("Delete", () => {
       await closeToast();
       expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]);
       expect(shown()).toEqual(["a"]);
+    });
+
+    it("can be deleted again, also after a reload, and that delete is sent", async () => {
+      await reload([a, b]);
+      hoisted.gateway.remove.mockResolvedValue([null, undefined]);
+      await deleteFromLightbox(b);
+      pickAgain("b");
+      await vi.waitFor(() => expect(shown()).toContain("b"));
+      await reload([a, b]);
+      await deleteFromLightbox(b);
+      expect(shown()).toEqual(["a"]);
+      await closeToast();
+      await vi.waitFor(() => expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]));
     });
 
     it("windows that close while photos are added send each delete at once, one after the other; a photo picked again is not sent", async () => {
@@ -483,7 +510,7 @@ describe("Delete", () => {
       context: { status: { folder: { id }, members: [] } },
     } as never);
 
-  it("names who has the full photo and who sees it's gone later", async () => {
+  it("names who sees it's gone later", async () => {
     await reload([a, b]);
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     await deleteFromLightbox({
@@ -497,14 +524,14 @@ describe("Delete", () => {
     await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith(
-      "Deleted “b”. Ben and Cara have the full photo. Cara will see it's gone when connected.",
+      "Deleted “b”. Cara will see it's gone when connected.",
       expect.anything(),
     );
   });
 
   it.each([
-    [10_000, "Deleted “b”. Cara has the full photo."],
-    [60_000, "Deleted “b”. Cara has the full photo. Cara will see it's gone when connected."],
+    [10_000, "Deleted “b”."],
+    [60_000, "Deleted “b”. Cara will see it's gone when connected."],
   ])("a friend lost %i ms ago follows the 30 s rule in the delete toast", async (ago, text) => {
     await reload([a, b]);
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
@@ -527,11 +554,16 @@ describe("Delete", () => {
     await deleteFromLightbox({
       ...b,
       folderId: "f1",
-      holders: holdersOf([entry("Ben", { identity: "id-ben" })]),
+      holders: holdersOf([
+        entry("Ben", { identity: "id-ben", connected: false, lastSeenAt: Date.now() - 60_000 }),
+      ]),
     });
     await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(toast).toHaveBeenCalledWith("Deleted “b”. Benny has the full photo.", expect.anything());
+    expect(toast).toHaveBeenCalledWith(
+      "Deleted “b”. Benny will see it's gone when connected.",
+      expect.anything(),
+    );
     vi.mocked(friendsActor.snapshot).mockRestore();
   });
 
@@ -570,7 +602,7 @@ describe("Delete", () => {
     await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith(
-      "Deleted “b”. Cara has the full photo. Cara will see it's gone when connected.",
+      "Deleted “b”. Cara will see it's gone when connected.",
       expect.anything(),
     );
   });

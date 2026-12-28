@@ -118,6 +118,11 @@ export function isAgreed(naming: NewPhone): boolean {
   return answers.some((each) => each.said.from === said.old && each.said.answer === "yes");
 }
 
+/** Whether this device ever took it for the person's phone, by silence or by a yes. */
+export function isFollowed(naming: NewPhone): boolean {
+  return naming.followedAt !== undefined || isAgreed(naming);
+}
+
 interface PhoneOptions {
   phone: string;
 }

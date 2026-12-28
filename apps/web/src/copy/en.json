@@ -540,7 +540,7 @@
   },
   "error.couldn_t_read_your_albums": {
     "text": "Couldn't read your albums. Close Justus and open it again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Error messages › text",
     "who": "Anyone whose phone or computer gives an error when Justus reads its saved albums at the start. Nothing is written then",
     "screen": ""
@@ -2745,7 +2745,7 @@
   },
   "gallery.other_files_left_out": {
     "text": "{n} {n?file:files} not added. Albums hold only photos and videos.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › toast after a pick, a drop or a paste",
     "who": "People who add photos in a browser or on a computer",
     "screen": ""
@@ -3073,10 +3073,10 @@
     "screen": ""
   },
   "gallery.you_re_no_longer_in": {
-    "text": "You're no longer in {name}. You can still see what you have.",
+    "text": "You're no longer in this album. Only what this phone has in full is left.",
     "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
+    "where": "Album › text",
+    "who": "People who were removed, inside the album",
     "screen": ""
   },
   "gallery.you_can_add_photos_once": {
@@ -3831,8 +3831,8 @@
   "invite.add_a_friend": {
     "text": "Invite from friends list",
     "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins sending invites; people joining by a link",
+    "where": "Invite & join › button; Sharing › album you tapped Join on",
+    "who": "Admins sending invites; people joining by a link or a friend's invite",
     "screen": ""
   },
   "invite.all_friends_in_or_invited": {
@@ -4397,7 +4397,7 @@
   },
   "lightbox.your_computer_keeps_it": {
     "text": "Your computer keeps a copy for 30 days.",
-    "status": "draft",
+    "status": "approved",
     "where": "Photo viewer › Delete › text",
     "who": "People who delete a photo they added, while their own computer is connected and has everything",
     "screen": ""
@@ -4705,14 +4705,14 @@
   },
   "notices.saved_data_restored": {
     "text": "Saved data was damaged. Newest changes may be missing.",
-    "status": "draft",
+    "status": "approved",
     "where": "Banners › text, until Justus is opened again",
     "who": "Anyone whose saved albums, friends, blocked people or devices were damaged, when the last good copy is used",
     "screen": ""
   },
   "notices.saved_data_lost": {
     "text": "Saved data was damaged. Check for missing albums, friends, blocked people and computers.",
-    "status": "draft",
+    "status": "approved",
     "where": "Banners › text, until Justus is opened again",
     "who": "Anyone whose saved albums, friends, blocked people or devices were damaged, when there is no good copy",
     "screen": ""
@@ -5461,7 +5461,7 @@
   },
   "settings_friends.out_of_reach": {
     "text": "{name} needs your friend link to get album invites.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Friends › line under a friend",
     "who": "People with a friend their phone can't find, as after a move to a new phone",
     "screen": ""
@@ -5739,13 +5739,6 @@
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },
-  "full_photo.names_have": {
-    "text": "{list} {n?has:have} the full photo.",
-    "status": "approved",
-    "where": "Photo viewer › Delete › text, Deleted toast",
-    "who": "People who tap the photo's holders or delete a photo",
-    "screen": ""
-  },
   "full_photo.only_preview": {
     "text": "Has a small copy",
     "status": "approved",
@@ -5779,13 +5772,6 @@
     "status": "approved",
     "where": "Photo viewer › Details › under the list, on a photo someone else added",
     "who": "People removed from an album who open a photo they kept",
-    "screen": ""
-  },
-  "full_photo.names_preview": {
-    "text": "The photo no longer shows for {list}.",
-    "status": "approved",
-    "where": "Photo viewer › Delete › text, Deleted toast",
-    "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
   "full_photo.names_lack": {
@@ -6020,7 +6006,7 @@
     "screen": ""
   },
   "friend_sheet.block_confirm_detail": {
-    "text": "They won't know. Their photos and videos are hidden on this phone, and they can't join your albums.",
+    "text": "Their photos and videos are hidden on this phone, and they can't join your albums. They still see new photos in albums you share. Justus doesn't tell them.",
     "status": "approved",
     "where": "Friend sheet › block confirm › text",
     "who": "People you can block",
@@ -6028,7 +6014,7 @@
   },
   "friend_sheet.block_ends_friend_link": {
     "text": "Your friend link and its QR code stop working too.",
-    "status": "draft",
+    "status": "approved",
     "where": "Friend sheet › block confirm › text, under the other one",
     "who": "People blocking somebody who came by their friend link. Everyone else stays a friend, and a new link is made",
     "screen": ""
@@ -6532,7 +6518,7 @@
   },
   "originals.originals_about": {
     "text": "Photos stay as they are, which can include where they were taken. Videos are smaller copies. Neither can be saved or shared outside Justus yet.",
-    "status": "draft",
+    "status": "approved",
     "where": "New album sheet › text on the choice",
     "who": "People who switched on Originals albums in Settings › Advanced",
     "screen": ""
@@ -6587,8 +6573,8 @@
     "screen": ""
   },
   "originals.add_detail": {
-    "text": "Everyone here, now and later, gets the original photos, which can include where they were taken and the camera. Videos are smaller copies. Neither can be saved or shared outside Justus yet.",
-    "status": "draft",
+    "text": "Everyone here, now and later, gets the original photos, which can include where they were taken. Nothing here can be saved or shared outside Justus yet.",
+    "status": "approved",
     "where": "Album › question before the first add on this phone",
     "who": "People in an Originals album",
     "screen": ""
@@ -6623,7 +6609,7 @@
   },
   "originals.added_unopened": {
     "text": "{n} {n?photo:photos} added, but Justus can't open {n?it:them}.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › toast after an add",
     "who": "People in an Originals album",
     "screen": ""
@@ -6679,7 +6665,7 @@
   },
   "originals.leave_last_copies": {
     "text": " {count} from others may be only on this phone, and gone for everyone after you leave.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Leave dialog",
     "who": "People leaving an Originals album",
     "screen": ""
@@ -6699,8 +6685,8 @@
     "screen": ""
   },
   "originals.remove_last_copies": {
-    "text": "{count} may be only on {name}'s phone, and gone for everyone after this.",
-    "status": "draft",
+    "text": "{count} may be only on {name}'s phone, and gone for everyone else after this.",
+    "status": "approved",
     "where": "Album › People › Remove dialog",
     "who": "Admins of an Originals album",
     "screen": ""
@@ -6825,8 +6811,8 @@
     "screen": ""
   },
   "storage.clear_detail": {
-    "text": "Up to {n} {n?original:originals} ({size}) can go: only those a connected phone has. Open one to get it back from a connected phone.",
-    "status": "draft",
+    "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} this phone, if a connected phone has {n?it:them}. Open one while connected to get it back.",
+    "status": "approved",
     "where": "Settings › Storage › question",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -7050,14 +7036,14 @@
   },
   "computer.takes_requests": {
     "text": "Take join requests while your phone is off",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › a computer › switch",
     "who": "Admins with a computer",
     "screen": ""
   },
   "computer.ready_in_all": {
-    "text": "Ready in your albums.",
-    "status": "draft",
+    "text": "Ready.",
+    "status": "approved",
     "where": "Settings › Your computers › a computer › under “Take join requests while your phone is off”, once it is ready",
     "who": "Admins with a computer",
     "screen": ""
@@ -7085,7 +7071,7 @@
   },
   "computer.none_now": {
     "text": "No computer takes join requests while your phone is off. Choose one in Settings, or in an album under People.",
-    "status": "draft",
+    "status": "approved",
     "where": "Photos › notice above the photos; Album › notice",
     "who": "Admins on a new phone in place of a lost one, or whose computer for requests was lost, until they choose one or dismiss it",
     "screen": ""
@@ -7274,7 +7260,7 @@
   },
   "home_computers.unreachable": {
     "text": "Not connected",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › under the row and beside each computer",
     "who": "Admins with a computer that takes requests, when this phone cannot reach it",
     "screen": ""
@@ -7443,7 +7429,7 @@
   "friend_link.waiting_for": {
     "text": "Waiting for {name}",
     "status": "approved",
-    "where": "Opened friend link › title; Settings › Friends › row",
+    "where": "Opened friend link › title; Settings › Friends › row; Sharing › album you tapped Join on",
     "who": "People opening a friend link",
     "screen": ""
   },
@@ -7470,7 +7456,7 @@
   },
   "friend_link.couldn_t_stop_waiting": {
     "text": "Couldn't stop waiting for {name}. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Toast after Stop waiting in the friends list, when the phone could not save it",
     "who": "People with saved friends",
     "screen": ""
@@ -7512,28 +7498,28 @@
   },
   "friend_link.link_full": {
     "text": "This link is full. Make a new one.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Friends › Add a friend, and the sheet when somebody accepted › text",
     "who": "People adding a friend",
     "screen": ""
   },
   "friend_link.list_full": {
     "text": "Your friends list is full. Remove someone first.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Friends › Add a friend, the sheet when somebody accepted, and an opened friend link › text",
     "who": "People adding a friend; People opening a friend link",
     "screen": ""
   },
   "friend_link.from_somebody_blocked": {
-    "text": "This link is from someone you blocked.",
-    "status": "draft",
+    "text": "You blocked {name}.",
+    "status": "approved",
     "where": "Opened friend link › title",
     "who": "People opening a friend link",
     "screen": ""
   },
   "friend_link.unblock_first": {
     "text": "Unblock them in Settings, then open the link again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Opened friend link › text",
     "who": "People opening a friend link",
     "screen": ""
@@ -7665,8 +7651,8 @@
     "screen": ""
   },
   "own_computers.check_the_computer": {
-    "text": "Check that the computer has internet and Justus is open there. If it was closed, show a new code.",
-    "status": "draft",
+    "text": "Check the computer's internet and open Justus there. If it was closed, scan a new code.",
+    "status": "approved",
     "where": "Add a computer › text",
     "who": "People adding their computer",
     "screen": ""
@@ -7981,14 +7967,14 @@
   },
   "deleted_photos.save_photo_label": {
     "text": "Save photo {name} from {album}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, button under each deleted photo, for a screen reader",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "deleted_photos.save_video_label": {
     "text": "Save video {name} from {album}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, button under each deleted video, for a screen reader",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
@@ -8044,7 +8030,7 @@
   },
   "deleted_photos.photo": {
     "text": "Photo",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, in place of the picture of a deleted photo without one",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""

@@ -42,6 +42,8 @@ export interface Reach {
   signedFor?: { driveKey: string; text: string };
   /** No note about anybody arrives from other phones. */
   isWithoutNotes?: boolean;
+  /** Notes from other phones arrive once this is done. */
+  notesAfter?: Promise<void>;
   /** The phone cannot sign notes now. */
   isUnsigned?: boolean;
   /** Runs before this phone's own drive opens, with its namespace. */
@@ -57,6 +59,8 @@ export interface Reach {
 /** The parts of a saved album these tests change. */
 export interface SavedAlbum {
   id?: string;
+  shareKey?: string;
+  lifecycle?: string;
   answers?: Record<string, string>;
   holders?: Record<string, string>;
   notes?: Record<string, { state: string; counter?: number }>;
@@ -102,7 +106,9 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   deps.network.start = (...[identityKey, onEvent, ...rest]: Parameters<PeerNetwork["start"]>) => {
     function hear(event: PeerEvent): void {
       const isNote = event.type === "answer" && kindOf(event.value) === "membershipNote";
-      if (!reach.isWithoutNotes || !isNote) onEvent(event);
+      if (isNote && reach.isWithoutNotes) return;
+      if (isNote && reach.notesAfter) void reach.notesAfter.then(() => onEvent(event));
+      else onEvent(event);
     }
     start(identityKey, hear, ...rest);
   };

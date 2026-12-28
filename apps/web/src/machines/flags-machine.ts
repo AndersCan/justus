@@ -18,11 +18,11 @@ type FlagsContext = {
   folderId: string | undefined;
   flags: Flag[];
   sheetOpen: boolean;
-  /** Another album was opened while a report was dismissed or acted on; its reports are read after that. */
+  /** Another album was opened, or its reports changed, while a report was dismissed or acted on; they are read after that. */
   isLoadWaiting: boolean;
 };
 
-/** Nothing is being read or written; the Reports sheet can open and close. */
+/** Nothing is being read or written. */
 const flagsIdle = state("flagsIdle")();
 /** The album's reports are being read from the backend. */
 const loadingFlags = state("loadingFlags")<{ folderId: string }>();
@@ -88,7 +88,7 @@ function personRemoved(done: ReportedPerson & { action: FlagAction }) {
   return [reportedPersonRemoved.create({ folderId, memberKey, name })];
 }
 
-/** After a dismiss or an action: reads the reports of an album opened meanwhile, else waits. */
+/** After a dismiss or an action: reads the reports if a read was asked for meanwhile, else waits. */
 function afterReport(store: FlagsStore) {
   const context = store.get();
   const { folderId, isLoadWaiting } = context;
@@ -109,6 +109,21 @@ export const flagsMachine = machine("flags", {
       initial: flagsIdle,
       context: initialContext,
       setup: (m) => {
+        m.any()
+          /** The Admin opened the Reports sheet; it is shown, whatever is being read or written. */
+          .on(openReports, {
+            handler: (_e, options) => {
+              options.context.set({ ...options.context.get(), sheetOpen: true });
+              return {};
+            },
+          })
+          /** The Admin closed the Reports sheet; it is hidden, and what is running goes on. */
+          .on(closeReports, {
+            handler: (_e, options) => {
+              options.context.set({ ...options.context.get(), sheetOpen: false });
+              return {};
+            },
+          });
         m.state(flagsIdle)
           /** Loading the album just opened: a new album starts with no reports shown. */
           .on(loadFlags, {
@@ -127,22 +142,6 @@ export const flagsMachine = machine("flags", {
               const folderId = options.context.get().folderId;
               if (folderId === undefined) return { state: flagsIdle };
               return { state: loadingFlags.create({ folderId }) };
-            },
-          })
-          /** The Admin opened the Reports sheet; the sheet is shown. */
-          .on(openReports, {
-            to: [flagsIdle],
-            handler: (_e, options) => {
-              options.context.set({ ...options.context.get(), sheetOpen: true });
-              return { state: flagsIdle };
-            },
-          })
-          /** The Admin closed the Reports sheet; it is hidden. */
-          .on(closeReports, {
-            to: [flagsIdle],
-            handler: (_e, options) => {
-              options.context.set({ ...options.context.get(), sheetOpen: false });
-              return { state: flagsIdle };
             },
           })
           /** Dismiss starts only for a report in the list. */
@@ -247,6 +246,13 @@ export const flagsMachine = machine("flags", {
               return {};
             },
           })
+          /** A report was added or dismissed elsewhere: the list is read again once this is over. */
+          .on(refreshFlags, {
+            handler: (_e, options) => {
+              options.context.set({ ...options.context.get(), isLoadWaiting: true });
+              return {};
+            },
+          })
           /** The report was dismissed; it is removed from the list. */
           .on(reportDismissed, {
             to: [loadingFlags, flagsIdle],
@@ -310,6 +316,13 @@ export const flagsMachine = machine("flags", {
               const { folderId } = e.payload;
               if (options.context.get().folderId === folderId) return {};
               options.context.set({ ...initialContext, folderId, isLoadWaiting: true });
+              return {};
+            },
+          })
+          /** A report was added or dismissed elsewhere: the list is read again once this is over. */
+          .on(refreshFlags, {
+            handler: (_e, options) => {
+              options.context.set({ ...options.context.get(), isLoadWaiting: true });
               return {};
             },
           })

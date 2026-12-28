@@ -25,6 +25,7 @@ import {
   type JoinScreen,
   dismissDecline,
   dismissExpired,
+  type HeldLink,
   notNow,
   openLink,
   reopenRequest,
@@ -76,6 +77,8 @@ export type JoinView = {
 /** What the join screens draw, as a pure function of the actor snapshot. */
 export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
   const name = snapshot.path[0] as JoinView["state"];
+  const isHeldProblem =
+    name === "holdingInviteUntilWelcomeEnds" && "problem" in (snapshot.payload as HeldLink);
   return {
     state: name,
     invite:
@@ -84,7 +87,8 @@ export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
       name === "showingLinkProblem" ||
       name === "showingHowToCopy" ||
       name === "joinedAlbum" ||
-      name === "alreadyInAlbum"
+      name === "alreadyInAlbum" ||
+      isHeldProblem
         ? null
         : (snapshot.payload as JoinScreen),
     error: (snapshot.context as { error: string }).error,

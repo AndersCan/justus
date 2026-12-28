@@ -22,6 +22,7 @@ export async function turnOffOne(folder: FolderSummary, options: TurnOffOneOptio
     title: copy("invite.end_this_link_title"),
     detail: copy("invite.end_link_detail"),
     confirmLabel: copy("invite.turn_off"),
+    cancelLabel: copy("invite.cancel"),
     tone: "danger",
   });
   if (ok) inviteLink.endLink(folder.id, { endsAt: options.endsAt });
@@ -38,6 +39,7 @@ export async function turnOffAll(folder: FolderSummary, options: TurnOffAllOptio
     title: copy("invite.turn_off_all_title"),
     detail,
     confirmLabel: copy("invite.turn_off"),
+    cancelLabel: copy("invite.cancel"),
     tone: "danger",
   });
   if (ok) inviteLink.turnOffLink(folder.id, folder.invite.code);

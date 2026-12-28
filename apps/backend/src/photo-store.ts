@@ -5,6 +5,7 @@ import {
   DRIVE_PATH_REMOVED,
   DRIVE_PATH_THUMBS,
   SCAN_TIMEOUT_MS,
+  asItIsHere,
   addPhoto,
   galleryDrives,
   listGallery,
@@ -349,6 +350,7 @@ import { createRealClock } from "./originals/real-clock";
 import { createSaidYes } from "./originals/said-yes";
 import { checkPictureFile, PICTURE_LIMITS } from "./photos/others-picture.ts";
 import { ownNotes, withdrawOwnNote, writeOwnNote } from "./originals/album-notes";
+import { hashFile } from "./originals/hash-file";
 import { parseHoldMessage } from "./originals/hold-messages";
 import { createHolding, type HoldingAlbum } from "./originals/holding";
 import { markOf } from "./originals/marks";
@@ -542,10 +544,13 @@ import {
   holdOwed,
   holdUnsure,
   withoutUnsure,
+  isBeingDeleted,
+  isCopyOnly,
   liveOwed,
   answerToOffer,
   OFFER_REACH_MS,
   OFFER_RESEND_MS,
+  SECOND_OFFER_MS,
   withoutDeclinedFriend,
   type OwedOffers,
   type UnsureOffer,
@@ -1130,6 +1135,8 @@ export interface PhotoStore {
   requests(): Promise<{ requests: JoinRequest[]; declined: DeclinedAsk[] }>;
   /** A block was added or removed on this phone: every shown album lists again. */
   blocksChanged(): void;
+  /** The same person's other phones, as far as this phone knows: a block of one covers them all. */
+  otherPhonesOf(identity: string): string[];
   /** A block is about to be lifted. Resolves once no yes from before it is left: they have to ask again. */
   blockEnding(options: { identity: string }): Promise<void>;
   /** This phone's profile picture, and those of friends and people in its albums. */
@@ -2785,19 +2792,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return whoseDevice(identity).isShutOut || isTheirsBlocked(identity);
   }
 
-  /** Whether the person of the device is blocked, by any of their phones, or whose computer it was: they can take it off their list. */
-  function isTheirsBlocked(identity: string): boolean {
-    return blockedAs(identity).some((each) => deps.isBlocked?.(each) ?? false);
-  }
-
-  /** Everybody whose block counts for the device. */
-  function blockedAs(identity: string): string[] {
+  /** The device, its person, their phones, and whose computer it was: they can take it off their list. */
+  function identitiesOfPerson(identity: string): string[] {
     const { person, formerly = [] } = whoseDevice(identity);
     const people = [person, ...formerly];
     const phones = people.flatMap((each) => {
       return [...newPhones.phonesFor(each), ...newPhones.phonesThatBroke(each)];
     });
-    return [identity, ...people, ...phones];
+    return [...new Set([identity, ...people, ...phones])];
+  }
+
+  /** Whether the person of the device is blocked, by any of their phones. */
+  function isTheirsBlocked(identity: string): boolean {
+    return identitiesOfPerson(identity).some((each) => deps.isBlocked?.(each) ?? false);
   }
 
   function mayHearAboutDevices(identity: string, options: AboutPersonOptions): boolean {
@@ -5381,21 +5388,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
-  /**
-   * Admin: signs the "out" notes that the leave of somebody unnamed owes. With another drive on the lists that
-   * nobody has named, one of them can be about its person: they stay owed, so that a name still comes in time.
-   */
-  async function signUnnamedOut(runtime: FolderRuntime): Promise<string | undefined> {
-    await refreshViewers(runtime);
-    await refreshServing(runtime);
-    const holders = holdersOf(runtime.record, servingOptionsOf(runtime));
-    function isUnnamed(key: string): boolean {
-      return (holders[key] ?? presence.identities.get(key)) === undefined;
-    }
-    const others = [...(await listedKeys(runtime))].filter((key) => key !== selfKeyOf(runtime));
-    return others.some(isUnnamed) ? undefined : signOutsOwed(runtime);
-  }
-
   interface MarkLeftOptions {
     key: string;
     drive: Drive;
@@ -5470,7 +5462,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     // Every phone still has their "in" note, which would go on giving them the album.
     const unsigned =
-      identity === undefined ? await signUnnamedOut(rt) : await writeOutNote(rt, { key, identity });
+      identity === undefined ? await signOutsOwed(rt) : await writeOutNote(rt, { key, identity });
     if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
     else if (identity !== undefined) dropOutOwed(rt, { identity });
     if (leaver !== undefined && !isToldAlready) {
@@ -6346,6 +6338,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function markRemoved(rt: FolderRuntime) {
     const versions = isKeptForPerson(rt.record) ? await versionsToKeep(rt) : undefined;
     if (rt.record.notice?.kind === "removed") return;
+    const { invite } = rt.record;
+    invitedWhileIn.delete(`${invite?.owner}:${invite?.code}`);
     const persisted = state.folders.find((f) => f.id === rt.record.id);
     const keptUntil: Record<string, number> = {};
     for (const [key, drive] of rt.memberDrives) {
@@ -6651,15 +6645,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       memberDrives: rt.memberDrives,
       removed,
     });
+    /* Nobody gives a removed phone anything any more. It can know of a newer version, as the one with its own
+     * Remove, whose index never comes: a read that waits for it holds up the photos of every album. */
+    const shownNow = (drive: Drive) => (removed ? asItIsHere(drive) : drive);
+    const listsDrive = shownNow(adminDrive);
     /* An empty registry here (not read in time) only means that until the next listing a photo
      * copied to a new drive may show twice, and the people who have a photo may be missing. */
-    const registryRead = readRegistry(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
+    const registryRead = readRegistry(listsDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
     const listsRead =
       rt.record.givenAs === undefined
         ? undefined
         : readNewestLists(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
-    const gallery = await listGallery(sources, {
-      removedFrom: adminDrive,
+    const readable = sources.map(({ key, drive }) => ({ key, drive: shownNow(drive) }));
+    const gallery = await listGallery(readable, {
+      removedFrom: listsDrive,
       memberName: (k) => (k === selfKey ? state.name : nameOf(rt, k)),
       log,
       lastEntries: rt.lastEntries,
@@ -9361,8 +9360,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       savedState.damage(),
       deps.friendsDamage?.(),
       deps.blocksDamage?.(),
-      devicesFile.damage(),
-      newPhonesFile.damage(),
+      devicesFile.damageToTell(),
+      newPhonesFile.damageToTell(),
     ];
     const isLost = found.includes("lost");
     const savedDamage = isLost ? "lost" : found.find((damage) => damage !== undefined);
@@ -11051,6 +11050,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isFriend: (identity) => deps.isFriend?.(identity) ?? false,
     friendCount: () => deps.friends?.().length ?? 0,
     isBlocked: isTheirsBlocked,
+    identitiesOf: identitiesOfPerson,
     isShutOut: (identity) => whoseDevice(identity).isShutOut,
     personOf: (identity) => whoseDevice(identity).person,
     serveTopic: serveMeetingTopic,
@@ -11080,6 +11080,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     files: fs,
     paths: path,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    hashFile: (file) => hashFile(file, { fs, createHash: () => crypto.createHash("sha-256") }),
     hasRoom: (bytes) => (freeBytesIn(fs, deps.storageDir) ?? Infinity) >= bytes + SPARE_BYTES,
     writeFile: (source, to) => pumpToFile(source, to, undefined, fs),
     changed: () => deps.onChanged({ cause: "computers" }),
@@ -11882,12 +11883,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const [other, decline] of Object.entries(record.declines ?? {})) {
         if (now - decline.at < DECLINE_SHOWN_MS) kept[other] = decline;
       }
-      kept[asked.identity] = {
-        requesterKey: asked.request.requesterKey,
-        name: asked.request.requesterName,
-        at: now,
-        ...(asked.linkEnd !== undefined && { linkEnd: asked.linkEnd }),
-      };
+      // The person declined nobody they blocked.
+      if (!isTheirsBlocked(asked.identity)) {
+        kept[asked.identity] = {
+          requesterKey: asked.request.requesterKey,
+          name: asked.request.requesterName,
+          at: now,
+          ...(asked.linkEnd !== undefined && { linkEnd: asked.linkEnd }),
+        };
+      }
       record.declines = kept;
     }
     saveState();
@@ -12250,6 +12254,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       .catch(answerErr("endAtHelper"));
   }
 
+  /** The invite of the same Admin that the ask answers, while its card is here. */
+  function offerBehind(ask: AskRecord): OfferSummary | undefined {
+    return state.offers.find(({ code, owner }) => code === ask.code && owner === ask.owner);
+  }
+
+  /** The invite as the page shows it. */
+  function shownOffer(offer: OfferSummary): OfferSummary {
+    const isAsked = state.asks.some(
+      (ask) => ask.status === "waiting" && offerBehind(ask) === offer,
+    );
+    return isAsked ? { ...offer, asked: true } : offer;
+  }
+
   /** Makes of an ask what its Admin answered. */
   async function settleAsk(ask: AskRecord, arrival: SettledAsk): Promise<void> {
     if (arrival.kind === "received") {
@@ -12288,6 +12305,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return;
     }
     if (arrival.kind === "declined") {
+      // Somebody invited needs no yes: their Join waits, as it does while the Admin's phone is off.
+      if (offerBehind(ask) !== undefined) {
+        log("answer.ignored", { code: short(ask.code), reason: "invited" });
+        return;
+      }
       ask.status = "declined";
       saveState();
       endAtHelper(ask.code);
@@ -12661,6 +12683,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     completing.add(ask.code);
     try {
       askDriveKeys.set(ask.code, await deps.drives.keyOf(`ask/${ask.code}`));
+      // The old copy is still being deleted: joined now, the album would go with it.
+      const copy = state.folders.find((f) => f.shareKey === ask.shareKey && isBeingDeleted(f));
+      if (copy) await lifecycles.get(copy.id)?.settled();
+      if (closed) return;
       const albumKeys = ask.keyring
         ? await ownAlbumKeys(ask.keyring, { code: short(ask.code) })
         : undefined;
@@ -13085,14 +13111,45 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return undefined;
   }
 
-  /** Admin: signs the "out" of each identity whose drive turned out to be somebody else's. Runs inside `oneChangePerAlbum`. Resolves to why one failed; it stays owed. */
+  /** Admin: they get nothing because a drive that went could have been theirs, and nobody asked to remove or block them. */
+  function isOnlySuspected(runtime: FolderRuntime, options: OutOnListOptions): boolean {
+    const { identity } = options;
+    if (runtime.record.removals?.[identity] || isTheirsBlocked(identity)) return false;
+    return standingsIn(runtime.record)[identity]?.name === "removing";
+  }
+
+  /** Whether the lists, read anew, name a drive that stays and that nobody is known to hold. So do lists that cannot be read. */
+  async function hasUnnamedDrive(runtime: FolderRuntime): Promise<boolean> {
+    await refreshViewers(runtime);
+    await refreshServing(runtime);
+    if (!runtime.servingLists?.areNewest) return true;
+    const listed = await listedKeys(runtime);
+    const holders = holdersOf(runtime.record, servingOptionsOf(runtime));
+    const { moveOwed = [], movingUnknown = {} } = runtime.record;
+    const waiting = Object.values(movingUnknown).map(({ key }) => key);
+    return [...listed, ...waiting].some((key) => {
+      if (key === selfKeyOf(runtime) || moveOwed.includes(key)) return false;
+      return (holders[key] ?? presence.identities.get(key)) === undefined;
+    });
+  }
+
+  /**
+   * Admin: signs each "out" still owed. Runs inside `oneChangePerAlbum`. Somebody only suspected stays owed while an
+   * unnamed drive is listed, as it can be theirs. Resolves to why one failed; it stays owed.
+   */
   async function signOutsOwed(rt: FolderRuntime): Promise<string | undefined> {
+    let isDriveUnnamed: boolean | undefined;
     for (const identity of rt.record.outOwed ?? []) {
+      if (isOnlySuspected(rt, { identity })) isDriveUnnamed ??= await hasUnnamedDrive(rt);
       if (closed || !signsNotes(rt)) return undefined;
       const holders = holdersOf(rt.record, servingOptionsOf(rt));
       const going = rt.record.moveOwed ?? [];
+      const isSuspected = isOnlySuspected(rt, { identity });
       // Let in with a drive of their own meanwhile: they stay.
-      if (!hasPlace(rt.record, { identity, holders, going })) {
+      if (hasPlace(rt.record, { identity, holders, going })) {
+        if (isSuspected) tell(rt, { identity, news: { type: "removeTakenBack" } });
+      } else {
+        if (isSuspected && isDriveUnnamed) continue;
         dropWaysBackIn(rt, { identity });
         const [error] = await writeNote(rt, (album) =>
           claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),
@@ -15238,6 +15295,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const { connId, sender, offer } of waiting) receiveOffer(connId, sender, offer);
   }
 
+  /** When an invite came one time to an album this phone is in, by sender and code. */
+  const invitedWhileIn = new Map<string, number>();
+
   /** The friend side of an invite: show it, or turn it down when the sender is a stranger. */
   function receiveOffer(
     connId: number,
@@ -15275,21 +15335,31 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       network.sendAnswer(connId, { kind: "offerDeclined", code: offer.code });
       return;
     }
-    const alreadyIn = state.folders.some(
-      (f) => f.invite?.code === offer.code && f.invite.owner === sender,
-    );
-    if (!alreadyIn) {
-      state.offers = holdOffer(state.offers, {
-        code: offer.code,
-        owner: sender,
-        albumName: offer.albumName,
-        ownerName: offer.ownerName,
-        ...withOthers(offer.others),
-      });
-      saveState();
-      // A blocked person is not told: the invite is kept, and shows if they are let back in.
-      if (!isTheirsBlocked(sender)) deps.onChanged({ cause: "offer" });
+    const isIn = state.folders.some((f) => {
+      return f.invite?.code === offer.code && f.invite.owner === sender && !isCopyOnly(f);
+    });
+    const invite = `${sender}:${offer.code}`;
+    const isSecond = Date.now() - (invitedWhileIn.get(invite) ?? 0) < SECOND_OFFER_MS;
+    invitedWhileIn.delete(invite);
+    if (isIn && !isSecond) {
+      // The Remove before this invite can still be on its way. Unanswered, the invite is sent again after `OFFER_RESEND_MS`.
+      invitedWhileIn.set(invite, Date.now());
+      return;
     }
+    if (isIn) {
+      network.sendAnswer(connId, { kind: "offerSeen", code: offer.code });
+      return;
+    }
+    state.offers = holdOffer(state.offers, {
+      code: offer.code,
+      owner: sender,
+      albumName: offer.albumName,
+      ownerName: offer.ownerName,
+      ...withOthers(offer.others),
+    });
+    saveState();
+    // A blocked person is not told: the invite is kept, and shows if they are let back in.
+    if (!isTheirsBlocked(sender)) deps.onChanged({ cause: "offer" });
     network.sendAnswer(connId, { kind: "offerSeen", code: offer.code });
   }
 
@@ -16207,7 +16277,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // The album's key goes only to a proven identity: nobody else is listed or invited.
       // Somebody removed is refused as well: their code may prove who they are until a restart, and not after it.
       const isRemoved =
-        holder.kind === "notInAlbum" && rt.record.removals?.[holder.identity] !== undefined;
+        holder.kind === "notInAlbum" &&
+        identitiesOfPerson(holder.identity).some((each) => rt.record.removals?.[each]);
       const isRefused = isBlocked || isRemoved;
       if (holder.kind === "unknown" || isRefused) {
         return err(PhotoError.PHONE_CODE_UNKNOWN, "Nobody known has this phone code");
@@ -16242,7 +16313,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const off = phonesOffStillToDrop(g);
         return off.length > 0 ? [{ ...notice, stillToDrop: off }] : [];
       });
-      const offers = state.offers.filter(({ owner }) => !isTheirsBlocked(owner));
+      const visible = state.offers.filter(({ owner }) => !isTheirsBlocked(owner));
+      const offers = visible.map(shownOffer);
       return {
         folders,
         archived,
@@ -16429,8 +16501,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           unknownRemovals: rt.record.unknownRemovals,
         });
         out.push(...pending);
+        const declines = Object.entries(rt.record.declines ?? {});
+        const shown = declines.filter(([identity]) => !isTheirsBlocked(identity));
         declined.push(
-          ...declinesShown(rt.record.declines, {
+          ...declinesShown(Object.fromEntries(shown), {
             folderId: rt.record.id,
             now: Date.now(),
             listed: new Set(pending.map((r) => r.requesterIdentity ?? "")),
@@ -16448,14 +16522,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       recheckPictures();
       friendLinks.peopleChanged();
       tellOfDevices();
+      // Somebody let back in may have tapped Join on an invite meanwhile.
+      if (setupDone) for (const identity of connectedIdentities()) acceptExpected(identity);
       if (setupDone) void endBlockedAccepts().catch(answerErr("blockedAccept"));
+    },
+
+    otherPhonesOf(identity) {
+      if (!setupDone) return [];
+      // A computer, or a phone that still waits, is covered by the person's block and covers nobody.
+      return identitiesOfPerson(identity).filter((each) => {
+        return each !== identity && identitiesOfPerson(each).includes(identity);
+      });
     },
 
     async blockEnding({ identity: blocked }) {
       await readyPromise;
       void named.dropBlockedYeses().catch(answerErr("blockedYes"));
       const identity = blocked.toLowerCase();
-      const theirs = acceptedPeople().filter((each) => blockedAs(each).includes(identity));
+      const theirs = acceptedPeople().filter((each) => identitiesOfPerson(each).includes(identity));
       // Saved before the block goes. What it is about can take as long as their phone is off.
       for (const each of theirs) {
         for (const rt of runtimes.values()) {
@@ -17533,6 +17617,7 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     setName: refuse,
     requests: fail,
     blocksChanged: () => {},
+    otherPhonesOf: () => [],
     blockEnding: async () => {},
     friendsChanged: () => {},
     pictures: fail,

@@ -10,7 +10,14 @@ import type { FriendMessage, NewPhoneNews } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import { writePhoneAnswer } from "./new-phone-texts";
-import { hearNewPhone, isAgreed, type NewPhone, type NewPhones, newsOf } from "./namings";
+import {
+  hearNewPhone,
+  isAgreed,
+  isFollowed,
+  type NewPhone,
+  type NewPhones,
+  newsOf,
+} from "./namings";
 import {
   isReplacedAgain,
   namingsBefore,
@@ -147,10 +154,6 @@ export interface NewPhoneMessages {
 function versionOf(naming: NewPhone): string {
   const signatures = naming.answers.map(({ signed }) => signed.signature);
   return signatures.join();
-}
-
-function isFollowed(naming: NewPhone): boolean {
-  return naming.followedAt !== undefined || isAgreed(naming);
 }
 
 export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMessages {

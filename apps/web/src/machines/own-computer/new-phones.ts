@@ -1,7 +1,7 @@
 import type { NewPhoneSummary } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
-import { gateway } from "../../gateway";
+import { gateway, type NewPhoneAnswer } from "../../gateway";
 import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseNewPhoneLink } from "../../utils/computer-link";
@@ -62,9 +62,8 @@ export const newPhoneActor = bringBack.actor;
 
 export const newPhoneQuestion = {
   open: () => phonePlaceActor.send(openQuestion.create()),
-  later: () => phonePlaceActor.send(answerLater.create()),
-  yes: () => phonePlaceActor.send(answerNewPhone.create({ isMine: true })),
-  no: () => phonePlaceActor.send(answerNewPhone.create({ isMine: false })),
+  later: (asked: Pick<NewPhoneAnswer, "phone">) => phonePlaceActor.send(answerLater.create(asked)),
+  answer: (said: NewPhoneAnswer) => phonePlaceActor.send(answerNewPhone.create(said)),
 };
 
 /** Whether this is a new phone that can only look at its albums yet. */

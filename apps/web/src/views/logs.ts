@@ -401,7 +401,7 @@ function groupRow(group: LogGroup) {
   const time = new Date(group.ts).toLocaleTimeString();
   return html`
     <details class="border-l-2 pl-2 ${severityClasses(group.level)}">
-      <summary class="cursor-pointer list-none text-sm text-fg">
+      <summary class="min-h-11 cursor-pointer list-none py-1 text-sm text-fg">
         ${group.sentence}
         <span class="block text-xs text-muted">
           ${time} · ${t("error_details.details")}

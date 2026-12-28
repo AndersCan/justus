@@ -10,8 +10,12 @@ import { runInvoke } from "./actor-utils";
 
 export type BlocksPort = Pick<typeof gateway.blocks, "list" | "add" | "remove">;
 
-/** The blocked people, keyed by identity, with the name each had when blocked. */
-type BlocksContext = { blocked: Record<string, string> };
+type BlocksContext = {
+  /** The blocked people, keyed by identity, with the name each had when blocked. */
+  blocked: Record<string, string>;
+  /** The other phones each block covers, by the blocked identity. */
+  otherPhones: Record<string, readonly string[]>;
+};
 
 /** The blocked list is being read from this device; nothing can be blocked yet. */
 const loadingBlocks = state("loadingBlocks")();
@@ -26,6 +30,8 @@ const removingBlock = state("removingBlock")<{ identity: string; name: string }>
 const block = event("BLOCK")<{ identity: string; name: string }>();
 /** The person confirmed unblocking someone. */
 const unblock = event("UNBLOCK")<{ identity: string }>();
+/** A person's sheet opens: whose phones are whose can have changed since the list was read. */
+const refresh = event("REFRESH_BLOCKS")();
 /** The blocked list was read from this device. */
 const loaded = event("BLOCKS_LOADED")<{ blocked: Blocked[] }>();
 /** The blocked list could not be read. */
@@ -44,14 +50,26 @@ const personNotBlocked = event("PERSON_NOT_BLOCKED")<{ name: string }>();
 /** A person could not be unblocked, so the app can say so. */
 const personNotUnblocked = event("PERSON_NOT_UNBLOCKED")<{ name: string }>();
 
-const initialContext: BlocksContext = { blocked: {} };
+const initialContext: BlocksContext = { blocked: {}, otherPhones: {} };
+
+interface PersonOptions {
+  identity: string;
+}
+
+/** The entries that block this person: under this identity, or another phone of theirs. */
+function entriesOf(context: BlocksContext, options: PersonOptions): string[] {
+  const { identity } = options;
+  return Object.keys(context.blocked).filter((entry) => {
+    return entry === identity || context.otherPhones[entry]?.includes(identity);
+  });
+}
 
 /** The blocks port is injected so tests and the flow inspector can drive the machine. */
 export const blocksMachine = machine("blocks", {
   create: (options: { port?: BlocksPort }) => {
     const { port = gateway.blocks } = options;
     return Actor({
-      inputs: [block, unblock],
+      inputs: [block, unblock, refresh],
       internal: [loaded, loadFailed, blocked, blockFailed, unblocked, unblockFailed],
       outputs: [personNotBlocked, personNotUnblocked],
       states: [loadingBlocks, blocksIdle, savingBlock, removingBlock],
@@ -59,7 +77,7 @@ export const blocksMachine = machine("blocks", {
       context: initialContext,
       setup: (m) => {
         m.state(loadingBlocks)
-          /** The blocked list is read from this device; if that fails, nobody is shown as blocked. */
+          /** The blocked list is read from this device; if that fails, it stays as it was. */
           .effect({
             name: "loadingBlocks",
             sends: [loaded, loadFailed],
@@ -83,24 +101,33 @@ export const blocksMachine = machine("blocks", {
           .on(loaded, {
             to: [blocksIdle],
             handler: (e, opts) => {
-              const found: Record<string, string> = {};
-              for (const b of e.payload.blocked) found[b.identity] = b.name;
-              opts.context.set({ blocked: found });
+              const { blocked: found } = e.payload;
+              opts.context.set({
+                blocked: Object.fromEntries(found.map((each) => [each.identity, each.name])),
+                otherPhones: Object.fromEntries(
+                  found.map((each) => [each.identity, each.otherPhones ?? []]),
+                ),
+              });
               return { state: blocksIdle };
             },
           })
-          /** Reading failed: the app carries on with nobody blocked. */
+          /** Reading failed: the app carries on with the list it had, at the start with nobody blocked. */
           .on(loadFailed, {
             to: [blocksIdle],
             handler: () => ({ state: blocksIdle }),
           });
         m.state(blocksIdle)
+          /** The list is read again. */
+          .on(refresh, {
+            to: [loadingBlocks],
+            handler: () => ({ state: loadingBlocks }),
+          })
           /** Blocking starts for anyone; blocking someone already blocked does nothing. */
           .on(block, {
             to: [savingBlock, blocksIdle],
             handler: (e, opts) => {
               const { identity, name } = e.payload;
-              if (opts.context.get().blocked[identity] !== undefined) {
+              if (entriesOf(opts.context.get(), { identity }).length > 0) {
                 return { state: blocksIdle };
               }
               return { state: savingBlock.create({ identity, name }) };
@@ -111,8 +138,10 @@ export const blocksMachine = machine("blocks", {
             to: [removingBlock, blocksIdle],
             handler: (e, opts) => {
               const { identity } = e.payload;
-              const name = opts.context.get().blocked[identity];
-              if (name === undefined) return { state: blocksIdle };
+              const context = opts.context.get();
+              const [entry] = entriesOf(context, { identity });
+              if (entry === undefined) return { state: blocksIdle };
+              const name = context.blocked[entry] ?? "";
               return { state: removingBlock.create({ identity, name }) };
             },
           });
@@ -144,9 +173,11 @@ export const blocksMachine = machine("blocks", {
           .on(blocked, {
             to: [blocksIdle],
             handler: (e, opts) => {
-              const ctx = opts.context.get();
+              const { blocked: known, otherPhones } = opts.context.get();
+              const { identity, name, otherPhones: theirs = [] } = e.payload.blocked;
               opts.context.set({
-                blocked: { ...ctx.blocked, [e.payload.blocked.identity]: e.payload.blocked.name },
+                blocked: { ...known, [identity]: name },
+                otherPhones: { ...otherPhones, [identity]: theirs },
               });
               return { state: blocksIdle };
             },
@@ -176,9 +207,10 @@ export const blocksMachine = machine("blocks", {
           .on(unblocked, {
             to: [blocksIdle],
             handler: (_e, opts) => {
-              const rest = { ...opts.context.get().blocked };
-              delete rest[opts.state.payload.identity];
-              opts.context.set({ blocked: rest });
+              const context = opts.context.get();
+              const blockedNow = { ...context.blocked };
+              for (const entry of entriesOf(context, opts.state.payload)) delete blockedNow[entry];
+              opts.context.set({ ...context, blocked: blockedNow });
               return { state: blocksIdle };
             },
           })
@@ -197,9 +229,9 @@ export const blocksMachine = machine("blocks", {
 
 export type BlocksState = "loadingBlocks" | "blocksIdle" | "savingBlock" | "removingBlock";
 
-/** Whether this person is on the blocked list. */
+/** Whether this person is on the blocked list, by this or another phone of theirs. */
 export function isBlocked(snapshot: Snapshot<BlocksContext>, identity: string): boolean {
-  return snapshot.context.blocked[identity] !== undefined;
+  return entriesOf(snapshot.context, { identity }).length > 0;
 }
 
 /** The blocked people as rows, sorted by name; the Settings section is hidden when there are none. */
@@ -215,5 +247,6 @@ export const blocksActor = blocksMachine.create({});
 
 export const blocks = {
   block: (identity: string, name: string) => blocksActor.send(block.create({ identity, name })),
+  refresh: () => blocksActor.send(refresh.create()),
   unblock: (identity: string) => blocksActor.send(unblock.create({ identity })),
 };

@@ -877,6 +877,43 @@ describe("album join requests", () => {
     expect(row()!.querySelectorAll("button")).toHaveLength(1);
   });
 
+  test("the rows of everybody Accept all just let in open their sheets at once too", async () => {
+    const host = await show([ask("nils", true), ask("ola", true)]);
+    const [admin] = status.members;
+    const joined = ["nils", "ola"].map((key) => {
+      return { ...admin!, key, name: key, admin: false, viewer: true, identity: undefined };
+    });
+    const answers: ((outcome: unknown) => void)[] = [];
+    const answer = () => new Promise((resolve) => answers.push(resolve)) as never;
+    vi.mocked(gateway.respond).mockImplementationOnce(answer).mockImplementationOnce(answer);
+    heldReloads.push(() => answers.forEach((resolve) => resolve([null, { ok: true }])));
+    const rows = () => [
+      ...host.querySelectorAll('[data-member-key="nils"], [data-member-key="ola"]'),
+    ];
+    const areAsTheyStay = () =>
+      rows().map((row) => {
+        return (
+          row.querySelectorAll("button").length === 1 && !!row.querySelector("[data-person-open]")
+        );
+      });
+    button(host, "Accept all 2, can only look")!.click();
+    await vi.waitFor(() => expect(requests.state()).toBe("confirmingAcceptAll"));
+    requests.confirmAcceptAll();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    syncActor.send(statusSeen.create({ status: { ...status, members: [admin!, joined[0]!] } }));
+    await vi.waitFor(() => expect(areAsTheyStay()).toEqual([true]));
+
+    answers[0]!([null, { ok: true }]);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    syncActor.send(statusSeen.create({ status: { ...status, members: [admin!, ...joined] } }));
+    await vi.waitFor(() => expect(areAsTheyStay()).toEqual([true, true]));
+
+    vi.mocked(gateway.requests).mockResolvedValue([null, { requests: [] }] as never);
+    answers[1]!([null, { ok: true }]);
+    await vi.waitFor(() => expect(requests.state()).toBe("showingRequests"));
+    expect(areAsTheyStay()).toEqual([true, true]);
+  });
+
   test("focus moves to See the album after Accept, and stays through a re-render", async () => {
     const host = await show([ask("nils", true)]);
     document.body.append(host);
@@ -2887,7 +2924,7 @@ describe("the Remove sheet", () => {
       ];
       expect(removeDetail({ person: ben, photos: undefined, lastKnown, people })).toBe(
         lines(
-          "1 photo may be only on Ben's phone, and gone for everyone after this.",
+          "1 photo may be only on Ben's phone, and gone for everyone else after this.",
           "Ben's phone keeps what it already has.",
           "What Ben added leaves this album on your phone now.",
         ),
