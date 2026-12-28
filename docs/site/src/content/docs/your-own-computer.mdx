@@ -9,16 +9,20 @@ Anders has a phone and a computer, Home Mac. Maya is the Admin of an album he jo
 
 ## Add a computer
 
-| Moment                              | On Home Mac                                                                                    | On Anders's phone                                                                                             |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Anders opens Your computers on both | "Save your phone's albums here", with Show code `computerCode.noComputerCode`                  | The list, with "Add a computer" `addComputer.noAddComputerSheet`                                              |
-| He taps Show code on Home Mac       | A QR code and a link that work once, for 15 minutes `computerCode.showingCode`                 | Nothing                                                                                                       |
-| He scans it with the phone's camera | The same                                                                                       | Justus opens and asks first: "Add Home Mac?" `addComputer.confirmingComputer`                                 |
-| He agrees                           | "This is Anders's computer. It saves every album Anders is in." `computerCode.belongsToPerson` | "Looking for Home Mac" `addComputer.reachingComputer`, then "Home Mac is added" `addComputer.computerIsAdded` |
-| Home Mac saves his albums           | The same                                                                                       | "42 photos left to save to Home Mac", then "Home Mac has everything" `ownComputers.showingComputer`           |
-| The code ran out before he came     | "The code ran out.", and a button for a new one `computerCode.codeRanOut`                      | "This code no longer works. Show a new one on the computer." `addComputer.computerNotAdded`                   |
-| Somebody else was first             | "This is Kim's computer." `computerCode.belongsToPerson`                                       | "This computer already belongs to someone else." `addComputer.computerNotAdded`                               |
-| Home Mac doesn't answer             | Nothing                                                                                        | "Couldn't find Home Mac yet" after 30 seconds, and the phone keeps looking `addComputer.computerNotReached`   |
+| Moment                              | On Home Mac                                                                                    | On Anders's phone                                                                                           |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Anders opens Your computers on both | "Save your phone's albums here", with Show code `computerCode.noComputerCode`                  | The list, with "Add a computer" `addComputer.noAddComputerSheet`                                            |
+| He taps Show code on Home Mac       | A QR code and a link that work once, for 15 minutes `computerCode.showingCode`                 | Nothing                                                                                                     |
+| He scans it with the phone's camera | The same                                                                                       | Justus opens and asks first: "Add Home Mac?" `addComputer.confirmingComputer`                               |
+| He agrees                           | "This is Anders's computer. It saves every album Anders is in." `computerCode.belongsToPerson` | "Looking for Home Mac" `addComputer.reachingComputer`, then "Added Home Mac" `addComputer.computerIsAdded`  |
+| Home Mac saves his albums           | The same                                                                                       | "42 photos left to save", then "Has everything" `ownComputers.showingComputer`                              |
+| The code ran out before he came     | "The code ran out.", and a button for a new one `computerCode.codeRanOut`                      | "This code no longer works. Show a new one on the computer." `addComputer.computerNotAdded`                 |
+| Somebody else was first             | "This is Kim's computer." `computerCode.belongsToPerson`                                       | "This computer already belongs to someone else." `addComputer.computerNotAdded`                             |
+| Home Mac doesn't answer             | Nothing                                                                                        | "Couldn't find Home Mac yet" after 30 seconds, and the phone keeps looking `addComputer.computerNotReached` |
+
+While Home Mac is off, the phone says "Had everything when last connected": it can't know about photos Home Mac hasn't heard of.
+
+Home Mac shows his albums and nothing to start, join, add to or leave: he does that on his phone. An album he left says until when Home Mac keeps it.
 
 The phone asks before it adds a computer because anybody can send a link: the computer behind it could belong to somebody else.
 
