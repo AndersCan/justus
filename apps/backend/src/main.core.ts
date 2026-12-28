@@ -435,6 +435,7 @@ if (config.handoffFd !== undefined) {
     run: createCommands({
       version: appVersion,
       hasWindow: config.hasWindow !== false,
+      folder: storageDir,
       computers: store.computers,
       savedAlbums: store.savedAlbums,
       freeBytes: () => freeBytesIn(fs, storageDir),
