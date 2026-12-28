@@ -7,6 +7,8 @@ import { Actor, event, machine, state } from "@mantaq/core";
  * albums refuses the computer once it has heard, as after a Remove (ADR 0006).
  */
 
+/** Settings › Your computers. */
+const showingYourComputers = state("showingYourComputers")();
 /** Settings › Your computers › this computer. */
 const showingComputer = state("showingComputer")<{ computer: string }>();
 /** The sheet says what shutting out does, and that photos already on the computer stay there until it connects. */
@@ -20,6 +22,13 @@ const everyPhoneRefuses = state("everyPhoneRefuses")<{ computer: string }>().fin
 /** The new phone is the person's phone now. The albums are gone from this one. */
 const movedToNewPhone = state("movedToNewPhone")().final();
 
+/** The person taps a computer on the list. */
+export const openComputer = event("openComputer")<{
+  /** @example "Home Mac" */
+  computer: string;
+}>();
+/** The person goes back to the list. */
+export const closeComputer = event("closeComputer")();
 /** The person taps "Remove computer". */
 export const askToShutOut = event("askToShutOut")();
 /** The person keeps the computer. */
@@ -31,6 +40,8 @@ export const confirmShutOut = event("confirmShutOut")<{
 }>();
 /** The computer brought in a new phone for this person. */
 export const newPhoneAsked = event("newPhoneAsked")<{
+  /** @example "Home Mac" */
+  computer: string;
   /** @example "new phone" */
   newPhone: string;
 }>();
@@ -62,6 +73,8 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
   create: () =>
     Actor({
       inputs: [
+        openComputer,
+        closeComputer,
         askToShutOut,
         keepComputer,
         confirmShutOut,
@@ -73,6 +86,7 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
       ],
       outputs: [shutOut, refuseNewPhone, agreeToNewPhone, deleteAlbumsOnOldPhone],
       states: [
+        showingYourComputers,
         showingComputer,
         confirmingShutOut,
         askingAboutNewPhone,
@@ -80,9 +94,21 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
         everyPhoneRefuses,
         movedToNewPhone,
       ],
-      initial: showingComputer.create({ computer: "Home Mac" }),
+      initial: showingYourComputers,
       setup: (m) => {
+        m.state(showingYourComputers)
+          /** The computer's own page opens. */
+          .on(openComputer, {
+            to: [showingComputer],
+            handler: (e) => ({ state: showingComputer.create(e.payload) }),
+          });
+
         m.state(showingComputer)
+          /** Back to the list. */
+          .on(closeComputer, {
+            to: [showingYourComputers],
+            handler: () => ({ state: showingYourComputers }),
+          })
           /** The sheet asks first. */
           .on(askToShutOut, {
             to: [confirmingShutOut],
@@ -115,21 +141,21 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
             },
           });
 
-        for (const from of [showingComputer, confirmingShutOut]) {
+        for (const from of [showingYourComputers, showingComputer, confirmingShutOut]) {
           m.state(from)
             /** The computer brought in a new phone: this phone asks at once. */
             .on(newPhoneAsked, {
               to: [askingAboutNewPhone],
-              handler: (e, { state: current }) => ({
-                state: askingAboutNewPhone.create({
-                  computer: current.payload.computer,
-                  newPhone: e.payload.newPhone,
-                }),
-              }),
+              handler: (e) => ({ state: askingAboutNewPhone.create(e.payload) }),
             });
         }
 
-        for (const from of [showingComputer, confirmingShutOut, askingAboutNewPhone]) {
+        for (const from of [
+          showingYourComputers,
+          showingComputer,
+          confirmingShutOut,
+          askingAboutNewPhone,
+        ]) {
           m.state(from)
             /** This phone was off or silent for too long: the albums go from it. */
             .on(newPhoneTookOver, {

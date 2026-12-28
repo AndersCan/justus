@@ -8,6 +8,7 @@
           "kind": "event",
           "event": "newPhoneAsked",
           "payload": {
+            "computer": "Home Mac",
             "newPhone": "new phone"
           }
         },
@@ -39,6 +40,7 @@
           "kind": "event",
           "event": "newPhoneAsked",
           "payload": {
+            "computer": "Home Mac",
             "newPhone": "new phone"
           }
         },
@@ -53,6 +55,13 @@
       "name": "Home Mac is stolen, and Anders shuts it out from his phone",
       "end": "everyPhoneRefuses",
       "steps": [
+        {
+          "kind": "event",
+          "event": "openComputer",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
         {
           "kind": "event",
           "event": "askToShutOut",

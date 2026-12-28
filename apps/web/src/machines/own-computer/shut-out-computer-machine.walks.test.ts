@@ -5,6 +5,7 @@ import {
   confirmShutOut,
   newPhoneAsked,
   newPhoneTookOver,
+  openComputer,
   phonesLeftToTell,
   sayNewPhoneIsMine,
   sayNewPhoneIsNotMine,
@@ -19,6 +20,7 @@ const newPhone = "new phone";
 test("Home Mac is stolen, and Anders shuts it out from his phone", () => {
   const actor = make.create({});
   const end = watchWalk(actor);
+  actor.send(openComputer.create({ computer }));
   actor.send(askToShutOut.create());
   actor.send(confirmShutOut.create({ phonesLeft: 3 }));
   expect(actor.state.name).toBe("tellingOtherPhones");
@@ -29,7 +31,7 @@ test("Home Mac is stolen, and Anders shuts it out from his phone", () => {
 test("A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his", () => {
   const actor = make.create({});
   const end = watchWalk(actor);
-  actor.send(newPhoneAsked.create({ newPhone }));
+  actor.send(newPhoneAsked.create({ computer, newPhone }));
   actor.send(sayNewPhoneIsNotMine.create({ phonesLeft: 3 }));
   expect(end()).toEqual({
     state: "tellingOtherPhones",
@@ -41,7 +43,7 @@ test("A thief brings in a phone with the stolen Home Mac, and Anders says it isn
 test("Anders has both phones and says the new one is his", () => {
   const actor = make.create({});
   const end = watchWalk(actor);
-  actor.send(newPhoneAsked.create({ newPhone }));
+  actor.send(newPhoneAsked.create({ computer, newPhone }));
   actor.send(sayNewPhoneIsMine.create());
   expect(end()).toEqual({
     state: "movedToNewPhone",
