@@ -29,7 +29,11 @@ beforeEach(() => {
   fs.mkdirSync(path.join(storageDir, "corestore", "db"), { recursive: true });
   fs.mkdirSync(path.join(storageDir, "cache"));
   fs.writeFileSync(path.join(storageDir, "corestore", "db", "photos"), "photos");
-  for (const file of ["devices.json", "justus.json", "justus.json.damaged-17", ...NOT_SAVED]) {
+  const saved = ["devices.json", "justus.json", "friends.json.last"];
+  // Each can hold album keys too.
+  const besides = ["last", "last.tmp", "tmp", "fresh", "fresh.tmp", "damaged-17"];
+  const copies = besides.map((ending) => `justus.json.${ending}`);
+  for (const file of [...saved, ...copies, ...NOT_SAVED]) {
     fs.writeFileSync(path.join(storageDir, file), file);
   }
 });

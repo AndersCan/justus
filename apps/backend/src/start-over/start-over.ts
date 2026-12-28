@@ -50,7 +50,7 @@ function isInCache(name: string): boolean {
 /** Whether Justus saved this in its folder. The lock, the log and the socket of the running program are not saved for anybody. */
 export function isSaved(name: string): boolean {
   if (CRASH_NOTE.test(name)) return true;
-  // Also "justus.json.tmp" and "justus.json.damaged-1766900000000".
+  // Also "justus.json.last", "justus.json.tmp" and "justus.json.damaged-1766900000000": they hold album keys too.
   const [file, ending] = name.split(".", 2);
   if (ending === undefined) return FOLDERS.includes(name);
   return ending === "json" && file !== undefined && JSON_FILES.includes(file);

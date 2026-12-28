@@ -121,7 +121,7 @@ describe("blocks store", () => {
   test("a file that could not be read once keeps its people blocked, also after a new block", async () => {
     await open().add(A, "Sam");
     const store = createBlocksStore({ dir, files: failingReads(files, { times: 1 }), paths });
-    expect(store.has(A)).toBe(false);
+    expect(store.has(A)).toBe(true);
     expect(store.has(A)).toBe(true);
     await store.add(B, "Kari");
     expect(open().has(A)).toBe(true);

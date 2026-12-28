@@ -216,4 +216,16 @@ export const cases: FilesCase[] = [
       t.ok(errorOf(() => fs.openSync(p, "r")) !== undefined, "opening a missing file throws");
     },
   },
+  {
+    name: "F11 fsyncSync takes a file that was just written, and leaves it as it is",
+    async run({ fs, path, dir }, t) {
+      const p = path.join(dir, "synced");
+      fs.writeFileSync(p, "hello");
+      const handle = fs.openSync(p, "r");
+      fs.fsyncSync(handle);
+      fs.closeSync(handle);
+      t.eq(text(fs.readFileSync(p)), "hello", "content");
+      t.eq(errorOf(() => fs.fsyncSync(handle)) !== undefined, true, "a closed one is refused");
+    },
+  },
 ];

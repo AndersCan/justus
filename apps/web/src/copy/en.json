@@ -538,6 +538,13 @@
     "who": "Anyone when an action fails",
     "screen": ""
   },
+  "error.couldn_t_read_your_albums": {
+    "text": "Couldn't read your albums. Close Justus, then open it again.",
+    "status": "draft",
+    "where": "Error messages › text",
+    "who": "Anyone whose phone or computer gives an error when Justus reads its saved albums at the start. Nothing is written then",
+    "screen": ""
+  },
   "error.couldn_t_load_your_photos": {
     "text": "Couldn't load your photos. Try again.",
     "status": "approved",
@@ -4680,6 +4687,20 @@
     "status": "approved",
     "where": "Banners › text; Photos › text",
     "who": "Everyone, when an album changes or Justus needs an update; Everyone, on the Photos tab and inside an album",
+    "screen": ""
+  },
+  "notices.saved_data_restored": {
+    "text": "Saved data was damaged. Newest changes may be missing.",
+    "status": "draft",
+    "where": "Banners › text, until Justus is opened again",
+    "who": "Anyone whose saved albums or friends were damaged, when the last good copy is used",
+    "screen": ""
+  },
+  "notices.saved_data_lost": {
+    "text": "Saved data was damaged. Albums or friends may be missing.",
+    "status": "draft",
+    "where": "Banners › text, until Justus is opened again",
+    "who": "Anyone whose saved albums or friends were damaged, when there is no good copy",
     "screen": ""
   },
   "notices.update_justus_to_keep_syncing": {

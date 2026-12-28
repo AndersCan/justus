@@ -354,6 +354,11 @@ export function createFakeFiles(): FakeFiles {
       return lastHandle;
     },
 
+    /** Nothing to do: there is no disk that could be behind. */
+    fsyncSync(handle: number) {
+      requireOpen(handle, { syscall: "fsync" });
+    },
+
     closeSync(handle: number) {
       requireOpen(handle, { syscall: "close" });
       openFiles.delete(handle);

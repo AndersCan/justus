@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vite-plus/test";
+import { copy } from "../copy/copy";
 import { render } from "lit-html";
 import {
   adminChangedText,
@@ -184,4 +185,15 @@ describe("adminChangedText", () => {
       "Ada handed “Summer” to The Admin. The Admin is the Admin now and accepts new people.",
     );
   });
+});
+
+it("what was saved was damaged: a line says so, also when a phone runs another version", () => {
+  const status = { updateNeeded: true, peersBehind: [] };
+  expect(updateLines({ ...status, savedDamage: "restored" })).toEqual([
+    copy("notices.saved_data_restored"),
+    copy("notices.update_justus_to_keep_syncing"),
+  ]);
+  expect(updateLines({ ...status, updateNeeded: false, savedDamage: "lost" })).toEqual([
+    copy("notices.saved_data_lost"),
+  ]);
 });
