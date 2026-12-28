@@ -1,0 +1,79 @@
+// @vitest-environment happy-dom
+import type { Photo } from "@justus/core";
+import { html, render } from "lit-html";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+
+const hoisted = vi.hoisted(() => ({
+  gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn(), folders: vi.fn() },
+}));
+vi.mock("../gateway", () => ({ bus: {}, gateway: hoisted.gateway }));
+vi.mock("./confirm", () => ({ confirmAction: vi.fn(async () => true) }));
+vi.mock("./toast", () => ({ toast: vi.fn(() => () => {}) }));
+
+import { gallery, galleryActor, photoKey, shownPhotos } from "../machines/gallery-machine";
+import { lightboxActor } from "../machines/lightbox-machine";
+import { scopePhotos } from "./gallery";
+import { deleteFromLightbox, lightboxView, openLightbox } from "./lightbox";
+
+/** Newest first, as the grid shows them. */
+const [first, middle, last] = ["first", "middle", "last"].map(
+  (id, at): Photo => ({
+    id,
+    url: `blob:${id}`,
+    name: id,
+    mime: "image/jpeg",
+    size: 1,
+    addedAt: 1000 - at,
+    member: { key: "m", name: "M" },
+  }),
+);
+
+async function albumHolds(photos: Photo[]) {
+  hoisted.gateway.list.mockResolvedValueOnce([null, { photos }]);
+  gallery.load();
+  await vi.waitFor(() => expect(galleryActor.snapshot().context.photos).toEqual(photos));
+}
+
+beforeEach(() => {
+  const empty = () => html`<p>No photos yet</p>`;
+  const grid = { scope: { kind: "all" }, sort: "added", density: "comfortable", empty } as const;
+  render(html`${scopePhotos(galleryActor, grid)} ${lightboxView()}`, document.body);
+});
+
+afterEach(() => {
+  for (const { id, folderId } of [first, middle, last]) gallery.undoRemove(id, folderId);
+  render(null, document.body);
+});
+
+function focusedTile() {
+  const { activeElement } = document;
+  return activeElement instanceof HTMLElement ? activeElement.dataset.photoTile : undefined;
+}
+
+test.each([
+  { deleted: first, focused: middle },
+  { deleted: middle, focused: last },
+  { deleted: last, focused: middle },
+])("after deleting $deleted.id, focus is on $focused.id", async ({ deleted, focused }) => {
+  await albumHolds([first, middle, last]);
+  openLightbox(deleted, shownPhotos(galleryActor.snapshot().context));
+  await deleteFromLightbox(deleted);
+  await vi.waitFor(() => expect(focusedTile()).toBe(photoKey(focused)));
+});
+
+test("after deleting the only photo, focus is on the empty grid", async () => {
+  await albumHolds([first]);
+  openLightbox(first, [first]);
+  await deleteFromLightbox(first);
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(document.querySelector("[data-album-photos]")),
+  );
+});
+
+test("when somebody else deletes the open photo, focus is on the photo after it", async () => {
+  await albumHolds([first, middle, last]);
+  openLightbox(middle, [first, middle, last]);
+  await albumHolds([first, last]);
+  expect(lightboxActor.snapshot().context.photo).toBeUndefined();
+  await vi.waitFor(() => expect(focusedTile()).toBe(photoKey(last)));
+});

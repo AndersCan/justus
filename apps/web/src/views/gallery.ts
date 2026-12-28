@@ -599,7 +599,8 @@ export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
     const settle = photoSettle(view.scope, view);
     const shown = photos.length === 0 ? view.empty() : sortedPhotos(photos, view);
     return html`<div
-      class="space-y-5"
+      class="space-y-5 outline-none"
+      tabindex="-1"
       data-album-photos
       ${gridMotion({ keys, settle, hold: holdAnchor })}
     >
