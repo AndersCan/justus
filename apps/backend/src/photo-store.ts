@@ -136,7 +136,7 @@ import {
   readFormerKeyNotes,
   withFormerKeyNote,
 } from "./albums/former-key-notes";
-import { decideServing, isAbout, mayBeInAlbum, peopleServed } from "./albums/serve-rule";
+import { decideServing, isAbout, isOut, mayBeInAlbum, peopleServed } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   holdersOf,
@@ -1178,7 +1178,7 @@ export interface PhotoStore {
   turnOffInvite(
     folderId: string,
   ): Promise<EitherResult<{ invite: { code: string; owner: string } }>>;
-  /** Names the one device that takes asks and hands on answers while this phone is off, in every album this phone is Admin of and that device a Collaborator in. `null` ends it. */
+  /** Names the one device that takes asks and hands on answers while this phone is off, in every album this phone is Admin of and that device a Collaborator in; a computer of this person helps in all of them. `null` ends it. */
   setHelper(change: { identity: string | null }): Promise<EitherResult<{ ok: boolean }>>;
   /** Admin only: remembers when a link just made stops working; asks sent outside every link's time are turned away. */
   saveInviteLink(folderId: string, expiresAt: number): Promise<EitherResult<{ ok: boolean }>>;
@@ -2714,6 +2714,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     giveNotesToConnected();
     reviewAdmins();
     friendLinks.peopleChanged();
+    // The helper can be a computer that was just shut out.
+    named.albumsMayHaveChanged();
+    helper.albumsMayHaveChanged();
   }
 
   /** On a computer that belongs to somebody, and on nothing else: whose phone it is, also after it was shut out. */
@@ -8484,8 +8487,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (helping === undefined) return undefined;
     const holders = Object.entries(rt.record.holders ?? {});
     const key = holders.find(([, identity]) => identity === helping.identity)?.[0];
-    const name = key === undefined ? undefined : nameOf(rt, key);
-    const reach = key === undefined ? { connected: false } : memberPresence(presence, key);
+    // A computer of this person has no drive in the album.
+    const name =
+      key === undefined ? nameOnList(ownPerson(), { identity: helping.identity }) : nameOf(rt, key);
+    const reach =
+      key === undefined
+        ? { connected: connectedIdentities().has(helping.identity) }
+        : memberPresence(presence, key);
     return {
       ...reach,
       ...helping,
@@ -8581,9 +8589,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** What the person calls this computer, or what it calls itself. */
   function ownNameOnList(person: string): string {
+    return nameOnList(person, { identity: ownDrive.key }) ?? deps.computerName ?? state.name;
+  }
+
+  interface ListedOptions {
+    identity: string;
+  }
+
+  /** What the person calls this computer of theirs. */
+  function nameOnList(person: string, options: ListedOptions): string | undefined {
     const listed = computersOf(devices.trusted(), { person: newPhones.phoneNow(person) });
-    const own = listed.find(({ identity }) => identity === ownDrive.key);
-    return own?.name ?? deps.computerName ?? state.name;
+    return listed.find(({ identity }) => identity === options.identity)?.name;
   }
 
   /** Everyone in the album as this phone sees it: this phone, the Admin, the
@@ -10604,12 +10620,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return { v: 1, from: ownDrive.key, to: owner, ...filed };
   }
 
-  /** This device is a Collaborator in the album whose share key has this discovery key, and `owner` its Admin. */
+  /** `owner` is the Admin of the album whose share key has this discovery key, and this device a Collaborator in it or a computer of `owner`. */
   function isCollaboratorOf({ owner, album }: { owner: string; album: string }): boolean {
     return state.folders.some((saved) => {
-      const { role, invite, lifecycle, notice, shareKey } = runtimes.get(saved.id)?.record ?? saved;
-      const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
-      const isIn = role === "member" && !isGoing && notice?.kind !== "removed";
+      const record = runtimes.get(saved.id)?.record ?? saved;
+      const { role, invite, lifecycle, notice, shareKey, endsAt } = record;
+      const isGoing = lifecycle === "leaving" || lifecycle === "deleting" || endsAt !== undefined;
+      const mayHelpIn = role === "member" || isComputerOf(owner);
+      const isIn = mayHelpIn && !isGoing && notice?.kind !== "removed";
       return isIn && invite?.owner?.toLowerCase() === owner && discoveryKeyOf(shareKey) === album;
     });
   }
@@ -10666,14 +10684,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return newPhones.all().length > 0 && newPhones.phoneNow(identity) !== identity;
   }
 
-  /** Admin: the albums `helper` is a Collaborator in. One that moved counts at once under its new key: the helper drops the asks for an album it no longer hears of. */
+  /** Admin: `helper` is this person's own computer, by their list and its word, which gets every album of theirs but one it was taken out of. */
+  function isOwnComputerIn(record: FolderRecord, options: HelperOptions): boolean {
+    const { helper: identity } = options;
+    const { name = "unknown" } = standingsIn(record)[identity] ?? {};
+    return isOwnComputer(identity) && !isOut(name);
+  }
+
+  /** Admin: the albums `helper` is a Collaborator in, and for a computer of this person all of them. One that moved counts at once under its new key: the helper drops the asks for an album it no longer hears of. */
   function albumsToHelp({ helper: identity }: HelperOptions): AlbumToHelp[] {
-    if (isPhoneReplaced(identity)) return [];
+    if (isPhoneReplaced(identity) || whoseDevice(identity).isShutOut) return [];
     const albums = albumsAsAdmin().flatMap((record) => {
       const { id, shareKey, invite, moving } = record;
       if (invite === undefined) return [];
       // The saved standing: a helper is often there before this phone read its lists again.
-      const isIn = standingsIn(record)[identity]?.name === "inAlbum";
+      const isListed = standingsIn(record)[identity]?.name === "inAlbum";
+      const isIn = isListed || isOwnComputerIn(record, { helper: identity });
       const isComing = moving?.[identity] !== undefined;
       if (isViewerIn(record, { helper: identity }) || (!isIn && !isComing)) return [];
       const album = discoveryKeyOf(shareKey);
@@ -10682,11 +10708,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return albums.slice(0, MAX_HELPED_ALBUMS);
   }
 
-  /** Admin: `helper` can add photos to an album of this phone, or may be on its way into one that moved. */
+  /** Admin: `helper` can add photos to an album of this phone, is a computer of this person, or may be on its way into one that moved. */
   function isInOwnAlbum({ helper: identity }: HelperOptions): boolean {
-    if (isPhoneReplaced(identity)) return false;
+    if (isPhoneReplaced(identity) || whoseDevice(identity).isShutOut) return false;
     return albumsAsAdmin().some((record) => {
       if (isViewerIn(record, { helper: identity })) return false;
+      if (isOwnComputerIn(record, { helper: identity })) return true;
       const standing = standingsIn(record)[identity]?.name;
       const isComing = record.moving?.[identity] !== undefined;
       const unknown = Object.values(record.movingUnknown ?? {});
@@ -10732,6 +10759,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const record = runtimes.get(folderId)?.record;
     if (!record) return false;
     return record.holders?.[key] === identity || record.standings?.[identity]?.seat?.key === key;
+  }
+
+  /** A phone that was replaced, or a computer that was shut out, helps nobody. */
+  function mayHelp(): boolean {
+    return !isOutOfPlace() && !whoseDevice(ownDrive.key).isShutOut;
   }
 
   /** Helper: what of an album its askers would find here with the Admin's phone off. */
@@ -10783,7 +10815,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     album: string;
   }
 
-  /** Helper: takes in the note of the asker in a yes, so this phone gives them the album. The letter is the Admin's word, so the asker need not show it themselves. True when they are in, and the letter has the note that lets them take the album from this phone. */
+  /** Helper: takes in the note of the asker in a yes, so this phone gives them the album. The letter is the Admin's word, so the asker need not show it themselves. True when they are in, and they can take the album from this device: the letter has its note, or it is a computer of the Admin, whose list of computers says so. */
   async function hearLetterNotes(letter: LetterText, options: AnswerInAlbum): Promise<boolean> {
     const { to: identity, answer } = letter;
     const runtime = runtimeOfAlbum(options.album);
@@ -10792,8 +10824,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (answer.note !== undefined) {
       await hearNote(runtime, { sender: identity, text: answer.note });
     }
-    const isOurs = noteForHelper(letter, { admin })?.identity === ownDrive.key;
-    return isOurs && runtime.record.notes?.[identity]?.state === "in";
+    const isNoted = noteForHelper(letter, { admin })?.identity === ownDrive.key;
+    const mayGive = isNoted || isComputerOf(admin);
+    return mayGive && runtime.record.notes?.[identity]?.state === "in";
+  }
+
+  /** Whether this device is a computer of the person with this phone. */
+  function isComputerOf(phone: string): boolean {
+    const { person, isShutOut } = whoseDevice(ownDrive.key);
+    return isSomebodysComputer() && !isShutOut && whoseDevice(phone).person === person;
   }
 
   interface SignedByOptions {
@@ -10896,9 +10935,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // This phone's own ask waits on the same topic.
       if (!state.asks.some((ask) => ask.code === code)) leaveTopic(hex(inviteTopic(code, crypto)));
     },
-    // A phone that was replaced helps nobody.
-    isCollaborator: (asked) => !isOutOfPlace() && isCollaboratorOf(asked),
-    hasAlbumOf: (owner) => !isOutOfPlace() && hasAlbumOf(owner),
+    isCollaborator: (asked) => mayHelp() && isCollaboratorOf(asked),
+    hasAlbumOf: (owner) => mayHelp() && hasAlbumOf(owner),
     waitingAsks: () => state.asks.filter(({ status }) => status === "waiting"),
     answerableAsks: () =>
       state.asks.filter(({ status, answeredAt }) => {
@@ -16440,7 +16478,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           return err(PhotoError.INVALID_KEY, "Not the identity of somebody else");
         }
         if (albumsToHelp({ helper: chosen }).length === 0) {
-          return err(PhotoError.NOT_FOUND, "Not a Collaborator in an album of this phone");
+          return err(
+            PhotoError.NOT_FOUND,
+            "Not a Collaborator in an album of this phone, nor a computer of its person",
+          );
         }
       }
       const [error] = named.choose(chosen);

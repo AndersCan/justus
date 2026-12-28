@@ -11,7 +11,8 @@ and it is often in the album already.
 
 ## Decision
 
-1. **The Admin picks one helper.** It is a Collaborator, and one switch on that person holds
+1. **The Admin picks one helper.** It is a Collaborator, or the Admin's own computer
+   ([ADR 0009](0009-a-person-has-devices.md), rule 10), and one switch on that person holds
    for every album this phone is Admin of and the helper is a Collaborator in, older ones too. A
    phone follows `help` only from the proven Admin of an album it is in, and the Admin takes asks, and
    word of whose asks are kept, only from the helper they picked. The choice ends with the last album

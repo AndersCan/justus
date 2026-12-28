@@ -1,5 +1,5 @@
 import { watch } from "@mantaq/lit";
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
 import { copy, t } from "../copy/copy";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
@@ -12,6 +12,8 @@ interface ComputerSwitchOptions {
   /** The person on the sheet, by the name their row has. */
   identity: string;
   name: string;
+  /** Whether it is on this person's own list of computers: it is in all their albums, and adds nothing to them. */
+  isPaired?: boolean;
 }
 
 type FoldersSnapshot = ReturnType<typeof foldersActor.snapshot>;
@@ -47,21 +49,23 @@ async function turnOn(options: ComputerSwitchOptions) {
   folders.chooseComputer({ identity, name });
 }
 
-function statusText(state: ComputerChoice["state"], options: Pick<ComputerSwitchOptions, "name">) {
-  const { name } = options;
+function statusText(state: ComputerChoice["state"], options: ComputerSwitchOptions) {
+  const { name, isPaired } = options;
   switch (state) {
     case "off":
-      return t("computer.what_it_does");
+      // The switch of a paired computer says so itself.
+      return isPaired ? nothing : t("computer.what_it_does");
     case "waiting":
       return t("computer.waiting", { name });
     case "ready":
-      return t("computer.ready");
+      return isPaired ? t("computer.ready_in_all") : t("computer.ready");
   }
 }
 
-/** "This is my computer" on the sheet of somebody who can add photos: it takes join requests while this phone is off. */
+/** "This is my computer" on the sheet of somebody who can add photos, and its own words on that of a paired computer: it takes join requests while this phone is off. */
 export function computerSwitch(options: ComputerSwitchOptions) {
-  const { identity, name } = options;
+  const { identity, name, isPaired } = options;
+  const label = isPaired ? t("computer.takes_requests") : t("computer.is_mine");
   const following = watch(foldersActor, (snapshot) => {
     const { state } = choiceIn(snapshot, { identity });
     const isOn = state !== "off";
@@ -80,14 +84,14 @@ export function computerSwitch(options: ComputerSwitchOptions) {
         aria-describedby="person-computer-line"
         @click=${toggle}
       >
-        <span>${t("computer.is_mine")}</span>
+        <span>${label}</span>
         ${switchTrack(isOn)}
       </button>
       <p
         id="person-computer-line"
         class="pb-3 text-sm text-muted [overflow-wrap:anywhere]"
       >
-        <span class=${ownLine} role="status">${statusText(state, { name })}</span>
+        <span class=${ownLine} role="status">${statusText(state, options)}</span>
         <span>${t("computer.who_can_see")}</span>
       </p>
     </div>`;
