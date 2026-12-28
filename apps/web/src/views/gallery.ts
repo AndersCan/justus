@@ -858,7 +858,6 @@ function openAlbumAction(folders: FolderSummary[]) {
       >`;
 }
 
-/** What stands where the photos would; nothing under a load error, which does not know there are none. */
 /** A new phone whose albums are on their way from the person's computer. */
 function albumsComing(): TemplateResult {
   return emptyState(copy("new_phone.coming_back"), {
@@ -881,6 +880,7 @@ function startAlbumState(): TemplateResult {
   });
 }
 
+/** What stands where the photos would; nothing under a load error, which does not know there are none. */
 export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: FolderSummary | null) {
   if (album?.notice?.kind === "removed") {
     return emptyState(copy("gallery.removed_empty_title"), {
