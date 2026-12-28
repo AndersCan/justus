@@ -94,6 +94,8 @@ export interface NamedHelperPorts {
   hasPlace(options: AlbumDriveOptions): boolean;
   /** Looks at the asks of `identity` and brings each answer to {@link NamedHelper.answer}. */
   deliver(identity: string): void;
+  /** The help is about to end by itself, as `isAround` says no. */
+  helpEnds(options: HelperOptions): void;
   /** The device named as the helper is another one now, or none. */
   helperChanged(): void;
   /** What the summary of these albums says changed; every album when unset. */
@@ -129,6 +131,7 @@ export interface NamedHelper {
   /** Names the helper, or ends the help. An error when it cannot be saved. */
   choose(helper: string | undefined): OpenResult<void>;
   isHelper(identity: string): boolean;
+  hasHelper(): boolean;
   /** The helper, when an ask of `identity` came through it. */
   helperOf(identity: string): string | undefined;
   /** Who is in the albums, or a link, may have changed: the helper hears what is new. */
@@ -385,7 +388,10 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     const { helper } = load();
     if (helper === undefined) return;
     // The switch is on their person sheet: without an album together nobody could turn it off.
-    if (!ports.isAround({ helper })) return void choose(undefined);
+    if (!ports.isAround({ helper })) {
+      ports.helpEnds({ helper });
+      return void choose(undefined);
+    }
     const folders = new Set(ports.albums({ helper }).map(({ folderId }) => folderId));
     keep(dropAnswers(load(), ({ folderId }) => !folders.has(folderId)));
   }
@@ -720,6 +726,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     },
     choose,
     isHelper: (identity) => load().helper === identity,
+    hasHelper: () => load().helper !== undefined,
     helperOf: (identity) => (openAsksOf(identity).length > 0 ? load().helper : undefined),
     albumsMayHaveChanged: () => roundSoon(),
     versionsMayHaveChanged() {

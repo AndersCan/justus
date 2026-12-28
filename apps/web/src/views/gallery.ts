@@ -90,6 +90,7 @@ import { stillToDropLine } from "./still-to-drop";
 import {
   adminChangedNotice,
   joinedNotice,
+  noHelperNotice,
   photosLeftOutNotice,
   whoJoinedNotice,
   whoJoinedNotices,
@@ -1151,6 +1152,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
           : null,
       )}
       ${adminChangedNotice(album, !page.foldersCanChange)}
+      ${noHelperNotice([album], !page.foldersCanChange)}
       ${photosLeftOutNotice(album, !page.foldersCanChange)}
       ${whoJoinedNotice(album, !page.foldersCanChange)} ${whoLeftNotice(album, !page.foldersCanChange)}
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
@@ -1334,7 +1336,10 @@ function pageNotices(page: PhotosPage, options: PageNoticesOptions) {
   if (page.isKidMode) return nothing;
   const asks = options.scope === "album" ? nothing : pendingAsks();
   const joined =
-    options.scope === "all" ? whoJoinedNotices(page.folders, !page.foldersCanChange) : nothing;
+    options.scope === "all"
+      ? html`${noHelperNotice(page.folders, !page.foldersCanChange)}
+        ${whoJoinedNotices(page.folders, !page.foldersCanChange)}`
+      : nothing;
   return html`${waitingForAdmin()} ${asks} ${options.goneAlbums ?? nothing} ${joined}`;
 }
 

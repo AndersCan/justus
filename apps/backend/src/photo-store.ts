@@ -222,6 +222,7 @@ import {
 } from "./membership/helping";
 import { choiceFromJson, choiceToJson, NO_HELPER } from "./membership/helper";
 import { type AlbumToHelp, createNamedHelper } from "./membership/named-helper";
+import { NO_NOTICE, noticeFromJson, noticeToJson } from "./membership/no-helper-notice";
 import { type AskText, isOlderLetter, type LetterText } from "./membership/letters";
 import { mergeOutboxes, relayedOutbox } from "./membership/relayed-asks";
 import { inviteTopic } from "./membership/invite";
@@ -3873,10 +3874,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!listed()) return;
     const adminName = await adminNameOf(rt);
     if (!listed()) return;
-    rt.record.role = "reader";
-    rt.record.driveKey = "";
-    rt.record.pending = false;
-    saveState();
+    patchRecord(rt, { role: "reader", driveKey: "", pending: false });
     roleChangePush(rt, "member", "reader", adminName);
   }
 
@@ -4492,10 +4490,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     // A second watcher tick may have flipped the role while we waited.
     if (!isStillReader()) return false;
-    rt.record.role = "member";
     rt.upgradingViewer = false;
-    rt.record.pending = false;
-    rt.record.driveKey = selfKey;
+    patchRecord(rt, { role: "member", driveKey: selfKey, pending: false });
     try {
       await forgetAddAsk(rt);
       await refreshMembersFor(rt);
@@ -8498,6 +8494,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const helping = helperSummaryOf(rt);
     if (helping !== undefined) summary.helper = helping;
+    if (isNoHelperNews(rt)) summary.hasNoHelper = true;
     const { endsAt } = rt.record;
     const isKept = isKeptForPerson(rt.record) || mayOnlyLook(rt.record) || endsAt !== undefined;
     if (isKept) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
@@ -11620,6 +11617,33 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  const noHelperNotice = createKeptJsonFile({
+    dir: deps.storageDir,
+    name: "no-helper-notice.json",
+    files: fs,
+    paths: path,
+    empty: NO_NOTICE,
+    fromJson: noticeFromJson,
+    toJson: noticeToJson,
+  });
+
+  /** Whether the Admin has to hear that no computer takes the requests, saved; an error when the disk refused. */
+  function saveNoHelper(isDue: boolean): Error | null {
+    if (noHelperNotice.load().isDue === isDue) return null;
+    try {
+      noHelperNotice.save({ isDue });
+      return null;
+    } catch (error: unknown) {
+      log("error", { where: "noHelper.save", err: errText(error) });
+      return error instanceof Error ? error : new Error(errText(error));
+    }
+  }
+
+  function isNoHelperNews({ record }: FolderRuntime): boolean {
+    if (record.role !== "creator" || !noHelperNotice.load().isDue) return false;
+    return !named.hasHelper() && !isReplaced();
+  }
+
   const named = createNamedHelper({
     ownIdentity: () => ownDrive.key,
     sign: (message) => deps.drives.signAsIdentity(message),
@@ -11651,6 +11675,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deliver(identity) {
       acceptExpected(identity);
       void deliverAnswers(identity).catch(answerErr("deliver"));
+    },
+    helpEnds({ helper: identity }) {
+      if (isPhoneReplaced(identity)) saveNoHelper(true);
     },
     helperChanged: () => helper.helperChanged(),
     summaryChanged(folderId) {
@@ -13611,20 +13638,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deps.onChanged({ cause: "enroll", folderId: rt.record.id });
   }
 
-  /** This phone's own drive has the album's lists now: it is the Admin. */
+  /** Puts `patch` in the saved record only. False when the disk refuses, and then that record is as it was. */
+  function saveFirst(rt: FolderRuntime, patch: Partial<FolderRecord>): boolean {
+    const saved = state.folders.find(({ id }) => id === rt.record.id);
+    if (saved === undefined) return false;
+    const before = new Map<string, unknown>(Object.entries(saved));
+    Object.assign(saved, patch);
+    if (saveState()) return true;
+    for (const field of Object.keys(patch)) Object.assign(saved, { [field]: before.get(field) });
+    return false;
+  }
+
+  /** This phone's own drive has the album's lists now: it is the Admin. False, and nothing changed, when that could not be saved. */
   async function leadFromHere(
     rt: FolderRuntime,
     patch: Partial<FolderRecord> & Pick<Required<FolderRecord>, "invite">,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const earlier = rt.folderDrive;
-    rt.pastAdmins = [...(rt.pastAdmins ?? []), earlier];
-    joinTopic(topicOf(earlier), { server: true });
     const kept = parseEarlier(await readText(rt.selfDrive, DRIVE_PATH_EARLIER));
-    const left = kept.find((e) => e.key === earlier.key);
-    // Their drive is read before the swap, so no gallery pass runs without their photos.
-    if (left) await loadEarlierDrive(rt, left);
-    rt.folderDrive = rt.selfDrive;
-    patchRecord(rt, {
+    const led: Partial<FolderRecord> = {
       earlier: kept.length > 0 ? kept : undefined,
       role: "creator",
       driveKey: selfKeyOf(rt),
@@ -13632,7 +13664,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       adminChain: [...(rt.record.adminChain ?? [rt.record.shareKey]), selfKeyOf(rt)],
       keyring: undefined,
       ...patch,
-    });
+    };
+    // Before anything changes on these lists: a start that does not know of them copies the earlier Admin's over them.
+    if (!saveFirst(rt, led)) return false;
+    rt.pastAdmins = [...(rt.pastAdmins ?? []), earlier];
+    joinTopic(topicOf(earlier), { server: true });
+    const left = kept.find((e) => e.key === earlier.key);
+    // Their drive is read before the swap, so no gallery pass runs without their photos.
+    if (left) await loadEarlierDrive(rt, left);
+    rt.folderDrive = rt.selfDrive;
+    patchRecord(rt, led);
     // An encrypted album gets this phone's own keyring: members read its key from /folder.json.
     if (rt.record.albumKeys?.length) await publishOwnKeyring(rt.record, rt.folderDrive);
     joinTopic(topicOf(rt.folderDrive), { server: true });
@@ -13641,6 +13682,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     lifecycleOf(rt).send({ type: "roleSeen", payload: { role: "creator" } });
     await refreshMembersFor(rt);
     armFolderWatchers(rt);
+    return true;
   }
 
   /** This phone's drive now holds the album's lists: it is the Admin, with the invite state the earlier Admin handed over. */
@@ -13649,7 +13691,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     taking: NonNullable<FolderRecord["takingOver"]>,
   ): Promise<void> {
     const { admin } = taking;
-    await leadFromHere(rt, {
+    const isLed = await leadFromHere(rt, {
       invite: {
         code: admin.invite.code,
         ...(admin.invite.links
@@ -13666,6 +13708,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       notice: { kind: "madeAdmin", fromName: taking.fromName },
       takingOver: undefined,
     });
+    if (!isLed) return reviewLater(rt);
     log("handover.became", { folder: short(rt.record.id), from: short(taking.from) });
     roleChangePush(rt, "member", "creator", taking.fromName);
     deps.onChanged({ cause: "enroll", folderId: rt.record.id });
@@ -13944,6 +13987,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await oneChangePerAlbum(id, async () => {
       const old = adminIdentityOf(rt.record);
       if (closed || old === undefined || !isOwnToLead(rt)) return;
+      // A disk that refuses: another copy of the lists would only fill it.
+      if (isSaveOwed && !saveState()) return reviewLater(rt);
       const from = rt.folderDrive;
       // An earlier version handed the album on: it goes to the Admin the lost phone named.
       const isGone = await hasHandedOn(from).catch(() => undefined);
@@ -13978,7 +14023,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // It can have been refused while the lists were copied.
       if (closed || !isOwnToLead(rt)) return;
       const before = knownBefore(rt.record);
-      await leadFromHere(rt, {
+      const hasLed = [...runtimes.values()].some(({ record }) => {
+        return record.role === "creator" && record.takeovers !== undefined;
+      });
+      // Whom the lost phone had picked is not known here. Once is enough, also when more albums follow.
+      if (!hasLed && !named.hasHelper()) saveNoHelper(true);
+      const isLed = await leadFromHere(rt, {
         invite: { code: newInviteCode() },
         adminWords: withWord(adminWords, { word, isFollowed: isFollowedAdmin }),
         takeovers: [...takeovers, { word, before, seen: copied.seen }],
@@ -13988,6 +14038,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         joinedUpTo: undefined,
         whoJoined: undefined,
       });
+      if (!isLed) return reviewLater(rt);
       log("newPhone.admin", { folder: short(id), from: short(old) });
       deps.onChanged({ cause: "enroll", folderId: id });
       adminTeller.mayTellMore();
@@ -16347,9 +16398,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         }
       }
       const [error] = named.choose(chosen);
-      return error
-        ? err(ErrorCode.HOST_ERROR, `Cannot save the helper: ${error.message}`)
-        : ok({ ok: true });
+      const isNews = noHelperNotice.load().isDue;
+      const unsaved = error ?? saveNoHelper(false);
+      if (unsaved) return err(ErrorCode.HOST_ERROR, `Cannot save the helper: ${unsaved.message}`);
+      for (const { record } of isNews ? runtimes.values() : []) {
+        if (record.role === "creator") deps.onChanged({ cause: "enroll", folderId: record.id });
+      }
+      return ok({ ok: true });
     },
 
     async linkTurnedOff(code, owner) {
@@ -16688,7 +16743,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return err(PhotoError.INVALID_KEY, "Member key must be a 64-char hex key");
       const key = memberKey.toLowerCase();
       return oneChangePerAlbum(folderId, async () => {
-        for (const each of [key, ...otherDrivesOf(rt, { key })]) {
+        // The one on the sheet last: until all are done it shows a Collaborator, to try again.
+        for (const each of [...otherDrivesOf(rt, { key }), key]) {
           const made = await makeViewerNow(rt, { key: each });
           if (made[0]) return made;
         }
