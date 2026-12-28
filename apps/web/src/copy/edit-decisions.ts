@@ -141,8 +141,7 @@ export const BANNER_TEXT = "Editing text. Click any text to change it. Alt+E to 
 
 /** The banner's messages, and how long each stays. */
 export const MESSAGES = {
-  refused:
-    "This text has a blank in it or isn't in the catalogue. Edit it in the copy-review session.",
+  refused: "This text has a blank in it or isn't in the catalogue. Edit it in en.json.",
   empty: "Text can't be empty. Type something, or press Escape to keep the old text.",
   unchanged: "No change.",
   cancelled: "Cancelled. Nothing changed.",
