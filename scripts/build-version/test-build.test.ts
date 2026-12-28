@@ -1,0 +1,81 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vite-plus/test";
+import { buildVersion } from "./build-version.ts";
+import { parseTestCommit } from "./config.ts";
+
+function read(name: string): string {
+  return readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), "utf8");
+}
+
+interface JobOptions {
+  job: string;
+}
+
+/** The `if:` lines of one job in a workflow file, its steps included. */
+function conditionsOf(workflow: string, options: JobOptions): string[] {
+  const [, jobs = ""] = workflow.split("\njobs:\n");
+  const texts = jobs.split(/^(?= {2}[\w-]+:$)/m);
+  const job = texts.find((text) => text.startsWith(`  ${options.job}:\n`)) ?? "";
+  return [...job.matchAll(/^ +if: (.+)$/gm)].map(([, condition]) => condition);
+}
+
+interface OrderOptions {
+  texts: string[];
+}
+
+/** The texts a workflow has, in the order it has them. */
+function orderIn(workflow: string, options: OrderOptions): string[] {
+  const found = options.texts.filter((text) => workflow.includes(text));
+  return found.toSorted((a, b) => workflow.indexOf(a) - workflow.indexOf(b));
+}
+
+function readPackage(): string {
+  return '{ "version": "2.0.0" }';
+}
+
+test("a test build adds its commit to the version", () => {
+  expect(buildVersion({ commit: "a3c89ba", readPackage })).toEqual("2.0.0+a3c89ba");
+});
+
+test("a release has the plain version", () => {
+  expect(buildVersion({ readPackage })).toEqual("2.0.0");
+});
+
+test("an empty or missing test commit means a release", () => {
+  expect([parseTestCommit(""), parseTestCommit()]).toEqual([undefined, undefined]);
+});
+
+test("a test commit that is no hash stops the build", () => {
+  expect(() => parseTestCommit("main")).toThrow(
+    new Error('JUSTUS_TEST_COMMIT must be a commit hash, got "main"'),
+  );
+});
+
+test("a test build gets no tag, so the next one can have the same version", () => {
+  expect(conditionsOf(read("release.yml"), { job: "tag" })).toEqual(["${{ !inputs.test_build }}"]);
+});
+
+test("a test build with production ticked stops first", () => {
+  const [first] = conditionsOf(read("release.yml"), { job: "preflight" });
+  expect(first).toEqual("${{ inputs.test_build && inputs.production }}");
+});
+
+test("a release run is a test build only when test_build is ticked", () => {
+  const [, input = ""] = read("release.yml").split("      test_build:\n");
+  expect(/default: \w+/.exec(input)?.[0]).toEqual("default: false");
+});
+
+const nextVersion = [
+  "pnpm exec bumpy version",
+  'echo "JUSTUS_TEST_COMMIT=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"',
+];
+
+test("Android gets the next version after its tests and before its build", () => {
+  const texts = ["vp run -r test", ...nextVersion, "check-release-version.ts", "fastlane internal"];
+  expect(orderIn(read("release-android.yml"), { texts })).toEqual(texts);
+});
+
+test("iOS gets the next version before its build", () => {
+  const texts = [...nextVersion, "build-ios.ts", "fastlane beta"];
+  expect(orderIn(read("release-ios.yml"), { texts })).toEqual(texts);
+});

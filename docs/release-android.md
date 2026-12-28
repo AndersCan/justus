@@ -40,12 +40,26 @@ second upload.
 
 Inputs:
 
+- `test_build` is off by default: see [Test builds](#test-builds).
 - `production` is off by default: the run stops after Play internal and TestFlight, and nothing reaches public users.
 - `android_rollout`: keep `1`. Phones sync only on equal `PEER_PROTOCOL`, so a partial rollout splits users.
 
 With `production` on, Android goes live in the run. iOS waits after approval until a person presses
 **Release this version** in App Store Connect, so the stores can run different versions for a while. Phones on different protocols
 do not sync in between.
+
+### Test builds
+
+To try `main` before a release: Actions > `release` > Run workflow with `test_build` ticked, or
+`gh workflow run release.yml -f test_build=true`. No version PR is needed. Repeat it as often as you like.
+
+- The version is the one the pending bump files give (`pnpm exec bumpy status`), applied in the run only: nothing is
+  committed or tagged. So every test build is, say, 2.0.0, with a new build number and version code.
+- The TestFlight and Play notes name the commit. So does the version in the app's error details: `2.0.0+a3c89ba`.
+- Do not merge the version PR before the last test build: after it, the next fix gives a new version (2.0.1).
+- Never promote or submit a test build. Merge the version PR and run `release` without `test_build` instead: that
+  builds the version again, with the whole release note, and tags it.
+- Once Apple has approved a version, it takes no more builds.
 
 The version must be above the live App Store version (1.0 when this was written),
 or preflight refuses.
