@@ -123,3 +123,29 @@ test("a copy that cannot be saved fails nothing", () => {
   open(noCopies).save(["ada"]);
   expect(open().load()).toEqual(["ada"]);
 });
+
+test("a file from a Justus that kept no copy gets one when it is read, before any change", () => {
+  files.mkdirSync("/saved", { recursive: true });
+  files.writeFileSync("/saved/users.json", '["ada"]');
+  expect(open().load()).toEqual(["ada"]);
+  files.writeFileSync("/saved/users.json", '["ad');
+  const later = open();
+  expect([later.load(), later.damage()]).toEqual([["ada"], "restored"]);
+});
+
+test("a copy older than the whole file is replaced when the file is read", () => {
+  open().save(["ada"]);
+  files.writeFileSync("/saved/users.json", '["ben"]');
+  expect(open().load()).toEqual(["ben"]);
+  expect(textOf("users.json.last")).toBe('["ben"]');
+});
+
+test("a file is read also when its copy cannot be written", () => {
+  files.mkdirSync("/saved", { recursive: true });
+  files.writeFileSync("/saved/users.json", '["ada"]');
+  function writeFileSync() {
+    throw new Error("ENOSPC");
+  }
+  const users = open({ ...files, writeFileSync });
+  expect([users.load(), users.damage()]).toEqual([["ada"], undefined]);
+});
