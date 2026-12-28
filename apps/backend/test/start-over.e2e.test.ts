@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
-import type { Files } from "../ports/files";
-import { createStartOver, isSaved, type StartOverOptions } from "./start-over";
+import type { Files } from "../src/ports/files.ts";
+import { createStartOver, isSaved, type StartOverOptions } from "../src/start-over/start-over.ts";
 
 let parent: string;
 let storageDir: string;

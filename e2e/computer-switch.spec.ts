@@ -231,6 +231,8 @@ test("the album, its People page and the list say to keep Justus open until the 
 
 test("Settings shows the computer, and whether this phone can reach it", async ({ page }) => {
   const album = await openTrip(page);
+  // The worklet here runs on a computer, which offers its own code instead.
+  album.answers.set("computers.read", { isComputer: false, computers: [] });
   const connected = copyText("home_computers.connected");
   const unreachable = copyText("home_computers.unreachable");
   await page.goto("/settings");
