@@ -5,6 +5,7 @@
  * in docs/adr/0009-a-person-has-devices.md and docs/adr/0011-a-lost-phone.md.
  */
 import { SHARED_IN_DIR } from "@justus/core";
+import { isUnfinishedMove } from "../albums/unfinished-moves";
 import type { Files, Paths } from "../ports/files";
 
 /** Its presence asks for it. It goes last, so a start that was cut off is done again. */
@@ -49,7 +50,7 @@ function isInCache(name: string): boolean {
 
 /** Whether Justus saved this in its folder. The lock, the log and the socket of the running program are not saved for anybody. */
 export function isSaved(name: string): boolean {
-  if (CRASH_NOTE.test(name)) return true;
+  if (CRASH_NOTE.test(name) || isUnfinishedMove(name)) return true;
   // Also "justus.json.tmp" and "justus.json.damaged-1766900000000".
   const [file, ending] = name.split(".", 2);
   if (ending === undefined) return FOLDERS.includes(name);

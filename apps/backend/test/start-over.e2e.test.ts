@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { unfinishedMoves } from "../src/albums/unfinished-moves.ts";
 import type { Files } from "../src/ports/files.ts";
 import { createStartOver, isSaved, type StartOverOptions } from "../src/start-over/start-over.ts";
 
@@ -96,6 +97,17 @@ test("a folder that is not there yet has nothing to clear", () => {
   expect(fs.existsSync(storageDir)).toBe(false);
 });
 
+test("the keys of an album whose move did not finish go too", () => {
+  const moves = unfinishedMoves(fs as unknown as Files, { dir: storageDir, join: path.join });
+  const albumId = "mjq1x2ab-5f0c2a9b";
+  moves.add(albumId, { targets: [{ driveKey: "b".repeat(64), albumKey: "c".repeat(64) }] });
+  expect(moves.albums()).toEqual([albumId]);
+  startOver().ask();
+  startOver().finish();
+  startOver().clearLeft();
+  expect(left()).toEqual(NOT_SAVED);
+});
+
 test("a file with a name of its own is not Justus's", () => {
   const names = [
     "corestore",
@@ -104,6 +116,7 @@ test("a file with a name of its own is not Justus's", () => {
     "justus",
     "corestore.old",
     "photos.json",
+    "unfinished",
     "x",
   ];
   expect(names.filter(isSaved)).toEqual(["corestore", "seen.json.tmp", "convert-crash-1.2.3.json"]);
