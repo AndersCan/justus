@@ -5,7 +5,7 @@ import { render } from "lit-html";
 import { inspectFile } from "@mantaq/inspect";
 import type { LinkOffWhy } from "@justus/core";
 import type { JoinView } from "./join-request";
-import { albumNoticeText, joinedText, whoLeftText } from "../../views/notices";
+import { albumNoticeText, whoLeftText } from "../../views/notices";
 import { renderJoinSheet } from "../../views/join-sheet";
 
 const ROOT = join(import.meta.dirname, "../../../../..");
@@ -52,12 +52,6 @@ const NO_SHEET: Record<string, string> = {
   checkingPastedLink: "the paste box button reads Checking the link…",
   showingLinkProblem: "the paste box shows the problem line",
   showingHowToCopy: "the paste box shows steps for copying the link",
-  alreadyInAlbum: "the album this phone is already in opens",
-};
-
-/** Join states whose words are not on the join sheet, and the line that shows them. */
-const OFF_SHEET: Record<string, () => string[]> = {
-  joinedAlbum: () => [joinedText("Holiday")],
 };
 
 /** Endings that show no words today. The list only shrinks; it is empty now. */
@@ -110,7 +104,7 @@ function row(name: string, lines: () => string[]): Row {
 }
 
 const rows = [
-  ...joinStates.map((s) => row(`joinRequest.${s}`, OFF_SHEET[s] ?? (() => joinLines(s)))),
+  ...joinStates.map((s) => row(`joinRequest.${s}`, () => joinLines(s))),
   ...WHYS.map((why) =>
     row(`joinRequest.linkStopped ${why ?? "without a reason"}`, () =>
       joinLines("linkStopped", why),

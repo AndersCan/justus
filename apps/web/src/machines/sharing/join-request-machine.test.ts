@@ -56,6 +56,8 @@ function setup(
 }
 
 type Setup = ReturnType<typeof setup>;
+/** What the machine asks for when an accept for album f9 comes. */
+const OPENED = { type: "openAlbum", payload: { folderId: "f9", isJustIn: true } };
 /** The open screen's payload without the step, which `screenOf` tells. */
 function payload(s: Setup): unknown {
   const shown = s.actor.snapshot().payload;
@@ -135,7 +137,7 @@ describe("openLink", () => {
     async (kind) => {
       const s = setup({ known: { kind, folderId: "f1" } });
       await s.send("openLink", { text: LINK });
-      expect(s.actor.state.name).toBe("alreadyInAlbum");
+      expect(s.actor.state.name).toBe("noInviteOpen");
       expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f1" } }]);
     },
   );
@@ -329,8 +331,8 @@ describe("waiting for the Admin", () => {
   test("accepted opens the album", async () => {
     const s = await waitingSetup();
     await s.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f9" });
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f9" } }]);
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs).toEqual([OPENED]);
   });
 
   test("declined shows declined", async () => {
@@ -461,8 +463,8 @@ describe("a link past its end time", () => {
   });
 
   test.each([
-    [{ kind: "own", folderId: "f1" }, "alreadyInAlbum"],
-    [{ kind: "member", folderId: "f1" }, "alreadyInAlbum"],
+    [{ kind: "own", folderId: "f1" }, "noInviteOpen"],
+    [{ kind: "member", folderId: "f1" }, "noInviteOpen"],
     [{ kind: "waiting" }, "waitingToJoin"],
   ] as const)("a late link for a known %j shows %s", async (known, name) => {
     const s = setup({ known });
@@ -484,7 +486,7 @@ describe("a link past its end time", () => {
     await s.send("askToJoin");
     s.clock.advance(END * 2);
     await s.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
-    expect(s.actor.state.name).toBe("joinedAlbum");
+    expect(s.actor.state.name).toBe("noInviteOpen");
   });
 
   test("OK goes to noInvite; a garbled paste keeps the expired screen", async () => {
@@ -654,8 +656,8 @@ describe("ask again", () => {
     s.actor.send({ type: "askAgain" } as never);
     await s.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
     release();
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f1" } }]);
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f1", isJustIn: true } }]);
   });
 });
 
@@ -719,7 +721,7 @@ describe("link states", () => {
     const s = setup({ known: { kind: "own", folderId: "f1" } });
     await s.send("openLink", { text: LINK });
     await s.send("openLink", { text: LINK });
-    expect(s.actor.state.name).toBe("alreadyInAlbum");
+    expect(s.actor.state.name).toBe("noInviteOpen");
     expect(s.outputs).toHaveLength(2);
   });
 
@@ -756,8 +758,8 @@ describe("answers with no sheet open", () => {
   test("accepted after closeWaiting opens the album", async () => {
     const s = await closed();
     await s.send("requestAnswered", accepted);
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f9" } }]);
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs).toEqual([OPENED]);
   });
 
   test("declined after closeWaiting shows the decline with the stored ask", async () => {
@@ -797,7 +799,7 @@ describe("answers with no sheet open", () => {
     const s = setup();
     await s.send("openLink", { text: "justus://join/not-a-link" });
     await s.send("requestAnswered", accepted);
-    expect(s.actor.state.name).toBe("joinedAlbum");
+    expect(s.actor.state.name).toBe("noInviteOpen");
     expect(error(s)).toBe(GARBLED_LINK);
     await s.send("openLink", { text: LINK });
     expect(error(s)).toBe("");
@@ -808,69 +810,19 @@ describe("answers with no sheet open", () => {
     await machine.send("pasteFoundNothing");
     await machine.send("requestAnswered", accepted);
     expect({ state: machine.actor.state.name, outputs: machine.outputs }).toEqual({
-      state: "joinedAlbum",
-      outputs: [{ type: "openAlbum", payload: { folderId: "f9" } }],
-    });
-  });
-
-  test("an accept names the album it opened", async () => {
-    const s = setup();
-    await s.send("openLink", { text: LINK });
-    await s.send("askToJoin");
-    await s.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f9" });
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.actor.snapshot().payload).toEqual({ folderId: "f9" });
-  });
-
-  test("moving on after an accept clears the line; in any other state it changes nothing", async () => {
-    const s = setup();
-    await s.send("openLink", { text: LINK });
-    await s.send("joinerMovedOn");
-    expect(s.actor.state.name).toBe("decidingToAsk");
-    await s.send("askToJoin");
-    await s.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f9" });
-    await s.send("joinerMovedOn");
-    expect(s.actor.state.name).toBe("noInviteOpen");
-  });
-
-  test("the line goes by itself 10 seconds after the accept", async () => {
-    const joiner = setup();
-    await joiner.send("openLink", { text: LINK });
-    await joiner.send("askToJoin");
-    await joiner.send("requestAnswered", accepted);
-    joiner.clock.advance(9_999);
-    await joiner.actor.settled();
-    const beforeTimer = joiner.actor.state.name;
-    joiner.clock.advance(1);
-    await joiner.actor.settled();
-    expect({ beforeTimer, afterTimer: joiner.actor.state.name }).toEqual({
-      beforeTimer: "joinedAlbum",
-      afterTimer: "noInviteOpen",
-    });
-  });
-
-  test("moving on ends the line, and its timer never fires later", async () => {
-    const joiner = setup();
-    await joiner.send("openLink", { text: LINK });
-    await joiner.send("askToJoin");
-    await joiner.send("requestAnswered", accepted);
-    await joiner.send("joinerMovedOn");
-    joiner.clock.advance(10_000);
-    await joiner.actor.settled();
-    expect({ state: joiner.actor.state.name, outputs: joiner.outputs.map((o) => o.type) }).toEqual({
       state: "noInviteOpen",
-      outputs: ["openAlbum"],
+      outputs: [OPENED],
     });
   });
 
-  test("an answer with no row while the line shows keeps the line's album", async () => {
+  test("an answer with no row after an accept opens nothing more", async () => {
     const s = await closed({ asked: () => undefined });
     await s.send("requestAnswered", accepted);
     await s.send("requestAnswered", { code: "other", answer: "declined" });
     await s.send("requestAnswered", { code: "other", answer: "linkOff" });
     await s.send("requestAnswered", { code: "other", answer: "accepted" });
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.actor.snapshot().payload).toEqual({ folderId: "f9" });
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs).toEqual([OPENED]);
   });
 
   test("an accept over another open sheet names the album it opened", async () => {
@@ -878,16 +830,19 @@ describe("answers with no sheet open", () => {
     await s.send("openLink", { text: LINK });
     expect(s.actor.state.name).toBe("decidingToAsk");
     await s.send("requestAnswered", accepted);
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.actor.snapshot().payload).toEqual({ folderId: "f9" });
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs).toEqual([OPENED]);
   });
 
-  test("a second accept from joinedAlbum opens a second album", async () => {
+  test("a second accept opens a second album", async () => {
     const s = await closed();
     await s.send("requestAnswered", accepted);
     await s.send("requestAnswered", { ...accepted, folderId: "f10" });
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.outputs.map((o) => o.payload)).toEqual([{ folderId: "f9" }, { folderId: "f10" }]);
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs.map((o) => o.payload)).toEqual([
+      { folderId: "f9", isJustIn: true },
+      { folderId: "f10", isJustIn: true },
+    ]);
   });
 
   test("a decline in decidingToAsk leaves the sheet alone", async () => {
@@ -903,8 +858,8 @@ describe("answers with no sheet open", () => {
     const s = setup();
     await s.send("openLink", { text: LINK });
     await s.send("requestAnswered", accepted);
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f9" } }]);
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs).toEqual([OPENED]);
   });
 
   test("an accept over an expired link opens the album", async () => {
@@ -913,8 +868,8 @@ describe("answers with no sheet open", () => {
     await s.send("openLink", { text: buildInviteLink({ ...INVITE, expiresAt: 600_000 }) });
     expect(screenOf(s.actor)).toBe("expired");
     await s.send("requestAnswered", accepted);
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f9" } }]);
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs).toEqual([OPENED]);
   });
 });
 
@@ -1000,7 +955,7 @@ describe("the welcome", () => {
     await s.send("welcomeStarted");
     await s.send("openLink", { text: LINK });
     await s.send("welcomeEnded");
-    expect(s.actor.state.name).toBe("alreadyInAlbum");
+    expect(s.actor.state.name).toBe("noInviteOpen");
     expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f1" } }]);
   });
 
@@ -1297,7 +1252,7 @@ describe("askWithPastedLink", () => {
   test.each(["own", "member"] as const)("a link to an album already %s opens it", async (kind) => {
     const s = setup({ known: { kind, folderId: "f1" } });
     await s.send("askWithPastedLink", { text: LINK });
-    expect(s.actor.state.name).toBe("alreadyInAlbum");
+    expect(s.actor.state.name).toBe("noInviteOpen");
     expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f1" } }]);
   });
 
@@ -1338,8 +1293,8 @@ describe("askWithPastedLink", () => {
       }
       expect(s.actor.state.name).toBe(during);
       await s.send("requestAnswered", { code: "d".repeat(64), answer: "accepted", folderId: "f9" });
-      expect(s.actor.state.name).toBe("joinedAlbum");
-      expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f9" } }]);
+      expect(s.actor.state.name).toBe("noInviteOpen");
+      expect(s.outputs).toEqual([OPENED]);
     },
   );
 
@@ -1378,7 +1333,7 @@ test("Maya asks to join, and Nils accepts her as a Collaborator", async () => {
     await send("askWithPastedLink", { text: LINK });
     await send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
   });
-  expect(actor.state.name).toBe("joinedAlbum");
+  expect(actor.state.name).toBe("noInviteOpen");
 });
 
 test("Joe opens Tom's link during the welcome and asks once his name is saved", async () => {
@@ -1389,7 +1344,7 @@ test("Joe opens Tom's link during the welcome and asks once his name is saved", 
     await send("askToJoin");
     await send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
   });
-  expect(actor.state.name).toBe("joinedAlbum");
+  expect(actor.state.name).toBe("noInviteOpen");
 });
 
 test("Joe taps Paste with nothing copied", async () => {
@@ -1416,7 +1371,7 @@ test("Ana is declined and asks again in one tap", async () => {
     await send("askAgain");
     await send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
   });
-  expect(actor.state.name).toBe("joinedAlbum");
+  expect(actor.state.name).toBe("noInviteOpen");
 });
 
 test("Ben is declined twice and can only close", async () => {
@@ -1530,7 +1485,7 @@ test("Maya: asks in time, the link ends, Nils accepts", async () => {
   await send("askToJoin");
   clock.advance(700_000);
   await send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
-  expect(actor.state.name).toBe("joinedAlbum");
+  expect(actor.state.name).toBe("noInviteOpen");
 });
 
 describe("stopped links", () => {
@@ -1673,8 +1628,11 @@ describe("stopped links", () => {
   test.each(REASONS)("an accept for another request opens the album over %s", async (why) => {
     const s = await screen(why);
     await s.send("requestAnswered", { code: "c".repeat(64), answer: "accepted", folderId: "f9" });
-    expect(s.actor.state.name).toBe("joinedAlbum");
-    expect(s.outputs.at(-1)).toEqual({ type: "openAlbum", payload: { folderId: "f9" } });
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs.at(-1)).toEqual({
+      type: "openAlbum",
+      payload: { folderId: "f9", isJustIn: true },
+    });
   });
 });
 
@@ -1801,10 +1759,9 @@ describe("joiner design", () => {
   test("has no design errors", { timeout: 30_000 }, () => {
     expectNoDesignErrors(target);
   });
-  // The design target knows no albums, so only the unit tests above reach alreadyInAlbum.
   test("reaches every state a link to a new album can reach", { timeout: 30_000 }, () => {
     const { machine } = inspect(target);
-    const states = machine.states.map((s) => s.id).filter((id) => id !== "alreadyInAlbum");
+    const states = machine.states.map((s) => s.id);
     expect(missedReach(machine, { states })).toEqual([]);
   });
 });
@@ -1816,7 +1773,7 @@ test("Maya: closes the waiting screen and Nils accepts", async () => {
     await send("closeWaiting");
     await send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f9" });
   });
-  expect(actor.state.name).toBe("joinedAlbum");
+  expect(actor.state.name).toBe("noInviteOpen");
 });
 
 test("Maya: closes the waiting screen and Nils declines", async () => {
@@ -1975,7 +1932,7 @@ test("Nils accepts after both phones match", async () => {
     await send("requestChanged", { code: INVITE.code, step: "adminToAccept" });
     await send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
   });
-  expect(actor.state.name).toBe("joinedAlbum");
+  expect(actor.state.name).toBe("noInviteOpen");
 });
 
 test("Maya is told Nils accepted while the album is on its way, then it opens", async () => {
@@ -1983,7 +1940,7 @@ test("Maya is told Nils accepted while the album is on its way, then it opens", 
   await joiner.send("requestChanged", { code: INVITE.code, step: "gettingAlbum" });
   expect(screenOf(joiner.actor)).toBe("gettingAlbum");
   await joiner.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
-  expect(joiner.actor.state.name).toBe("joinedAlbum");
+  expect(joiner.actor.state.name).toBe("noInviteOpen");
 });
 
 test("Maya is told when Nils accepted but her phone cannot open the album, and cancels", async () => {
@@ -2144,7 +2101,7 @@ describe("pasted link: branches the review found untested", () => {
       port: { ask: async (i) => (asks.push(i), [undefined, {}]) },
     });
     await s.send("askWithPastedLink", { text: LINK });
-    expect(s.actor.state.name).toBe("alreadyInAlbum");
+    expect(s.actor.state.name).toBe("noInviteOpen");
     await s.send("askWithPastedLink", { text: buildInviteLink(other) });
     await s.send("askToJoin", { keepAll: false });
     expect(screenOf(s.actor)).toBe("adminToAccept");

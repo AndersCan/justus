@@ -480,8 +480,8 @@ describe("joining on Sharing", () => {
     folders.refresh();
     await vi.waitFor(() => expect(foldersActor.snapshot().context.folders.length).toBe(1));
     const input = submit(host, goodLink);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("alreadyInAlbum"));
-    expect(input.value).toBe("");
+    await vi.waitFor(() => expect(input.value).toBe(""));
+    expect(joinActor.snapshot().path[0]).toBe("noInviteOpen");
     join.closeWaiting();
     host.remove();
     await load([]);

@@ -4622,7 +4622,7 @@
   "notices.now_in_album": {
     "text": "You're now in “{albumName}”.",
     "status": "approved",
-    "where": "Album › notice",
+    "where": "Album › toast",
     "who": "People who wanted to join, once accepted",
     "screen": ""
   },

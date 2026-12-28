@@ -53,8 +53,6 @@ const NO_SHEET_STATES: readonly JoinView["state"][] = [
   "holdingInviteUntilWelcomeEnds",
   "showingLinkProblem",
   "showingHowToCopy",
-  "joinedAlbum",
-  "alreadyInAlbum",
   "checkingPastedLink",
 ];
 

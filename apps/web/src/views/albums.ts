@@ -16,6 +16,7 @@ import {
   requestStep,
   SEND_FAILED,
   type RequestStep,
+  openAlbum,
 } from "../machines/sharing/join-request-machine";
 import { requests } from "../machines/requests-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
@@ -489,13 +490,16 @@ export function clearPasteBoxes(root: ParentNode) {
   }
 }
 
-/** The link was used: its request is on this phone, or its album is open. */
-const LINK_USED_STATES: readonly string[] = ["waitingToJoin", "joinedAlbum", "alreadyInAlbum"];
-
 onStateChange(joinActor, JOIN_STATES, (next) => {
-  if (LINK_USED_STATES.includes(next)) clearPasteBoxes(document);
+  // The link was used: its request is on this phone.
+  if (next === "waitingToJoin") clearPasteBoxes(document);
   const { error } = joinViewOf(joinActor.snapshot());
   if (next === "showingLinkProblem" && error !== SEND_FAILED) markRefusedLinks(document);
+});
+
+/** The link was used, or a request was accepted: its album opens. */
+onOutput(joinActor, (output) => {
+  if (output.type === openAlbum.type) clearPasteBoxes(document);
 });
 
 /** Requests still waiting for an answer, shown on the start screen and on Photos. */

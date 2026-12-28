@@ -1,11 +1,10 @@
 import type { Snapshot } from "@mantaq/core";
 import { onOutput } from "@mantaq/sugar";
 import { gateway } from "../../gateway";
-import { currentPage, onPageChange, open } from "../router-machine";
+import { currentPage, open } from "../router-machine";
 import { classifyInvite } from "../../utils/classify-invite";
 import type { AskSummary, KeepAllChoice } from "@justus/core";
 import { folders, foldersActor } from "../folders-machine";
-import { lightboxActor } from "../lightbox-machine";
 import {
   requestAnswered,
   requestStep,
@@ -16,7 +15,6 @@ import {
   askAgain,
   askToJoin,
   askWithPastedLink,
-  joinerMovedOn,
   linkEdited,
   cancelRequest,
   closeStoppedLink,
@@ -36,8 +34,6 @@ export const JOIN_STATES = [
   "noInviteOpen",
   "showingLinkProblem",
   "showingHowToCopy",
-  "joinedAlbum",
-  "alreadyInAlbum",
   "checkingLink",
   "checkingPastedLink",
   "decidingToAsk",
@@ -80,21 +76,12 @@ export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
       name === "showingWelcome" ||
       name === "showingLinkProblem" ||
       name === "showingHowToCopy" ||
-      name === "joinedAlbum" ||
-      name === "alreadyInAlbum" ||
       isHeldProblem
         ? null
         : (snapshot.payload as OpenInvite),
     error: (snapshot.context as { error: string }).error,
     detail: (snapshot.context as { detail: string }).detail || undefined,
   };
-}
-
-/** The album this phone was just let into, while the join screen is in that state. */
-export function joinedNow(snapshot: Snapshot<unknown>): { folderId: string } | undefined {
-  return snapshot.path[0] === "joinedAlbum"
-    ? (snapshot.payload as { folderId: string })
-    : undefined;
 }
 
 /** The backend refuses an ask for an album this phone has. */
@@ -162,25 +149,6 @@ onOutput(joinActor, (e) => {
   if (e.type === "cancelAsk") {
     void gateway.cancelAsk((e.payload as { code: string }).code).then(() => folders.refresh());
   }
-});
-
-onPageChange((_page, old) => {
-  const now = joinedNow(joinActor.snapshot());
-  if (now !== undefined && old?.route === "photoAlbum" && old.params.id === now.folderId) {
-    joinActor.send(joinerMovedOn.create());
-  }
-});
-
-/** Opening a photo on the album the accept opened is the first look: the line goes. */
-lightboxActor.on("change", {
-  fn: (s, prev) => {
-    if (prev.context.photo !== undefined || s.context.photo === undefined) return;
-    const now = joinedNow(joinActor.snapshot());
-    const page = currentPage();
-    if (now !== undefined && page?.route === "photoAlbum" && page.params.id === now.folderId) {
-      joinActor.send(joinerMovedOn.create());
-    }
-  },
 });
 
 interface AsksSource {

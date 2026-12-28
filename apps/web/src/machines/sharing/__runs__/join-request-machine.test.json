@@ -50,7 +50,7 @@
     },
     {
       "name": "Ana is declined and asks again in one tap",
-      "end": "joinedAlbum",
+      "end": "noInviteOpen",
       "steps": [
         {
           "kind": "event",
@@ -381,7 +381,7 @@
     },
     {
       "name": "Joe opens Tom's link during the welcome and asks once his name is saved",
-      "end": "joinedAlbum",
+      "end": "noInviteOpen",
       "steps": [
         {
           "kind": "event",
@@ -509,7 +509,7 @@
     },
     {
       "name": "Maya asks to join, and Nils accepts her as a Collaborator",
-      "end": "joinedAlbum",
+      "end": "noInviteOpen",
       "steps": [
         {
           "kind": "event",
@@ -1243,7 +1243,7 @@
     },
     {
       "name": "Maya: asks in time, the link ends, Nils accepts",
-      "end": "joinedAlbum",
+      "end": "noInviteOpen",
       "steps": [
         {
           "kind": "event",
@@ -1301,7 +1301,7 @@
     },
     {
       "name": "Maya: closes the waiting screen and Nils accepts",
-      "end": "joinedAlbum",
+      "end": "noInviteOpen",
       "steps": [
         {
           "kind": "event",
@@ -1577,7 +1577,7 @@
     },
     {
       "name": "Nils accepts after both phones match",
-      "end": "joinedAlbum",
+      "end": "noInviteOpen",
       "steps": [
         {
           "kind": "event",

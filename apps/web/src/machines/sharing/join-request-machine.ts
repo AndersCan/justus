@@ -1,6 +1,5 @@
 import { Actor, event, state, machine } from "@mantaq/core";
 import type { Clock } from "@mantaq/core";
-import { withTimeout } from "@mantaq/sugar";
 import { runInvoke } from "../actor-utils";
 import { ownerShown, parseInviteLink } from "../../utils/invite-link";
 import type { JoinInvite } from "../../utils/invite-link";
@@ -143,13 +142,6 @@ const declinedTwiceByAdmin = state("declinedTwiceByAdmin")<JoinScreen>();
 export type StoppedInvite = JoinScreen & { why?: LinkOffWhy };
 /** The link does not work any more: its time ran out, or the Admin turned it off, ended or replaced it, or deleted the album. The sheet says which and what to do; nothing is sent. */
 const linkStopped = state("linkStopped")<StoppedInvite>();
-/** The Admin accepted this phone just now; the app opens the album and says so. Not final: this screen machine takes the next link. */
-const joinedAlbum = state("joinedAlbum")<{ folderId: string }>();
-/** How long the quiet "You're now in" line stays under the album title. */
-const JOINED_LINE_MS = 10_000;
-/** A link to an album this phone is already in: the app opens it. */
-const alreadyInAlbum = state("alreadyInAlbum")<{ folderId: string }>();
-
 /** The screen of a request that is still on this phone and not turned down. */
 function pendingScreen(step: RequestStep, invite: JoinScreen) {
   return waitingToJoin.create({ ...invite, step });
@@ -187,10 +179,6 @@ export const openLink = event("openLink")<{ text: string }>();
 export const reopenRequest = event("reopenRequest")<{ ask: AskSummary }>();
 /** The joiner taps "Join" under the paste box. */
 export const askWithPastedLink = event("askWithPastedLink")<{ text: string }>();
-/** The joiner moved on from the album page the accept opened: they left it, or opened a photo on it. The line saying they were let in goes. */
-export const joinerMovedOn = event("joinerMovedOn")();
-/** The line saying they were let in has been up for its time: it goes by itself. */
-const joinedLineRanOut = event("joinedLineRanOut")();
 /** The joiner changed the text in the paste box. */
 export const linkEdited = event("linkEdited")();
 /** The joiner taps "Join". */
@@ -229,8 +217,8 @@ const requestSent = event("requestSent")();
 /** The request could not be sent. */
 const requestFailed = event("requestFailed")<{ message: string; detail: string }>();
 
-/** Asks the app to show the album: the joiner is already in, or was just accepted. */
-const openAlbum = event("openAlbum")<{ folderId: string }>();
+/** Asks the app to show the album: the joiner is already in, or was just accepted (`isJustIn`). */
+export const openAlbum = event("openAlbum")<{ folderId: string; isJustIn?: boolean }>();
 /** Asks the app to take the declined request off this phone. */
 export const dismissDeclinedAsk = event("dismissDeclinedAsk")<{ code: string }>();
 /** Asks the app to take the request off this phone: a waiting one stops reaching the Admin; a dead one leaves Waiting to join. */
@@ -331,7 +319,7 @@ export const joinRequestMachine = machine("joinRequest", {
       const found = classify(invite);
       if (found.kind === "own" || found.kind === "member") {
         return {
-          state: alreadyInAlbum.create({ folderId: found.folderId }),
+          state: noInviteOpen,
           emit: [openAlbum.create({ folderId: found.folderId })],
         };
       }
@@ -349,7 +337,7 @@ export const joinRequestMachine = machine("joinRequest", {
       const found = classify(invite);
       if (found.kind === "own" || found.kind === "member") {
         return {
-          state: alreadyInAlbum.create({ folderId: found.folderId }),
+          state: noInviteOpen,
           emit: [openAlbum.create({ folderId: found.folderId })],
         };
       }
@@ -375,7 +363,6 @@ export const joinRequestMachine = machine("joinRequest", {
         openLink,
         askWithPastedLink,
         linkEdited,
-        joinerMovedOn,
         reopenRequest,
         askToJoin,
         notNow,
@@ -387,7 +374,7 @@ export const joinRequestMachine = machine("joinRequest", {
         requestAnswered,
         requestChanged,
       ],
-      internal: [requestSent, requestFailed, linkChecked, screenChosen, joinedLineRanOut],
+      internal: [requestSent, requestFailed, linkChecked, screenChosen],
       outputs: [openAlbum, dismissDeclinedAsk, cancelAsk],
       states: [
         choosingWhichScreenToShow,
@@ -396,8 +383,6 @@ export const joinRequestMachine = machine("joinRequest", {
         holdingInviteUntilWelcomeEnds,
         showingLinkProblem,
         showingHowToCopy,
-        joinedAlbum,
-        alreadyInAlbum,
         checkingLink,
         checkingPastedLink,
         decidingToAsk,
@@ -412,8 +397,8 @@ export const joinRequestMachine = machine("joinRequest", {
       clock,
       context: { error: "", detail: "", asks: {} } as JoinContext,
       setup: (m) => {
-        const openLinkFrom = [showingLinkProblem, showingHowToCopy, joinedAlbum, alreadyInAlbum];
-        for (const from of [noInviteOpen, ...openLinkFrom]) {
+        const noSheetStates = [noInviteOpen, showingLinkProblem, showingHowToCopy] as const;
+        for (const from of noSheetStates) {
           m.state(from)
             /** A link opens the screen that fits what this phone knows about it, picked by the routing step. */
             .on(openLink, {
@@ -456,11 +441,7 @@ export const joinRequestMachine = machine("joinRequest", {
         }
 
         for (const from of [
-          noInviteOpen,
-          showingLinkProblem,
-          showingHowToCopy,
-          joinedAlbum,
-          alreadyInAlbum,
+          ...noSheetStates,
           checkingLink,
           checkingPastedLink,
           decidingToAsk,
@@ -477,13 +458,7 @@ export const joinRequestMachine = machine("joinRequest", {
             });
         }
 
-        for (const from of [
-          noInviteOpen,
-          showingLinkProblem,
-          showingHowToCopy,
-          joinedAlbum,
-          alreadyInAlbum,
-        ]) {
+        for (const from of noSheetStates) {
           m.state(from)
             /** "Join" under the paste box, or Paste with an invite link: problems show under the box, a good link opens the question. Dropped while a check runs. */
             .on(askWithPastedLink, {
@@ -523,25 +498,6 @@ export const joinRequestMachine = machine("joinRequest", {
               },
             });
         }
-        m.state(joinedAlbum)
-          /** The joiner left the album or looked at a photo: the line is done. */
-          .on(joinerMovedOn, {
-            to: [noInviteOpen],
-            handler: () => ({ state: noInviteOpen }),
-          })
-          /** The line runs out by itself after 10 seconds on the clock. */
-          .effect({
-            name: "joinedLine",
-            sends: [joinedLineRanOut],
-            fn: (input) =>
-              withTimeout(JOINED_LINE_MS, { input, event: () => joinedLineRanOut.create() }),
-          })
-          /** The 10 seconds ran out: the line is done. */
-          .on(joinedLineRanOut, {
-            to: [noInviteOpen],
-            handler: () => ({ state: noInviteOpen }),
-          });
-
         for (const from of [showingLinkProblem, showingHowToCopy]) {
           m.state(from)
             /** Typing in the box clears the problem under it. */
@@ -604,7 +560,7 @@ export const joinRequestMachine = machine("joinRequest", {
                 : choose({ kind: "link", invite: held });
             },
           });
-        for (const from of [noInviteOpen, showingLinkProblem, showingHowToCopy, alreadyInAlbum]) {
+        for (const from of noSheetStates) {
           m.state(from)
             /** Paste with nothing copied shows how to copy the link, as help under the box. */
             .on(pasteFoundNothing, {
@@ -909,8 +865,7 @@ export const joinRequestMachine = machine("joinRequest", {
         m.state(choosingWhichScreenToShow).on(screenChosen, {
           to: [
             showingLinkProblem,
-            alreadyInAlbum,
-            joinedAlbum,
+            noInviteOpen,
             checkingLink,
             checkingPastedLink,
             waitingToJoin,
@@ -944,8 +899,8 @@ export const joinRequestMachine = machine("joinRequest", {
                 return { state: pendingScreen(choice.step, choice.invite) };
               case "accepted":
                 return {
-                  state: joinedAlbum.create({ folderId: choice.folderId }),
-                  emit: [openAlbum.create({ folderId: choice.folderId })],
+                  state: noInviteOpen,
+                  emit: [openAlbum.create({ folderId: choice.folderId, isJustIn: true })],
                 };
               case "declined":
                 return { state: declinedScreen(asked(choice.invite.code, context), choice.invite) };

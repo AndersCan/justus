@@ -30,7 +30,6 @@ const noSheet: JoinView["state"][] = [
   "noInviteOpen",
   "showingLinkProblem",
   "showingHowToCopy",
-  "joinedAlbum",
   "showingWelcome",
   "holdingInviteUntilWelcomeEnds",
   "checkingPastedLink",

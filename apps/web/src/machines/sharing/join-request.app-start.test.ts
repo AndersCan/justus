@@ -50,7 +50,7 @@ test.each(["member", "creator"])(
     await app.joinActor.settled();
     expect(app.state()).toBe("noInviteOpen");
     await app.listAnswers([null, { ...NO_ALBUMS, folders: [albumOf(role)] }]);
-    expect(app.state()).toBe("alreadyInAlbum");
+    expect(app.state()).toBe("noInviteOpen");
     expect(location.pathname).toBe("/albums/f1");
   },
 );
@@ -86,5 +86,5 @@ test("an album list that does not load keeps the link, and Join opens an album t
   calls.ask.mockResolvedValue([refused, null]);
   app.join.askToJoin({ keepAll: false });
   await vi.waitFor(() => expect(location.pathname).toBe("/albums/f1"));
-  expect(app.state()).toBe("alreadyInAlbum");
+  expect(app.state()).toBe("noInviteOpen");
 });
