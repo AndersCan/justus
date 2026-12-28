@@ -32,6 +32,12 @@ import {
 export const LOOK_AGAIN_MS = 60_000;
 /** Somebody who just connected can bring a no that waited: they are heard first, before a silence counts. */
 export const HEAR_FIRST_MS = 5_000;
+/**
+ * Longest that those who just connected can keep a silence that is over from counting, in time this device is
+ * connected: one peer that connects again and again must not stop it for good. Phones that come and go leave a
+ * quiet moment long before that. A no that comes later still undoes it.
+ */
+export const HEAR_ALL_MS = 10 * 60_000;
 /** The shortest wait before it looks again. */
 const SOON_MS = 1_000;
 /** The oldest goes first. */
@@ -50,7 +56,7 @@ export interface NewPhoneMessagePorts {
   ownIdentity(): string;
   verify: DriveStore["verifyIdentity"];
   sign: DriveStore["signAsIdentity"];
-  connections(): Connected[];
+  connections(): (Connected & { isProven?: boolean })[];
   provenIdentity(conn: number): Promise<string | undefined>;
   send(conn: number, message: NewPhoneMessage): boolean;
   kept: KeptJsonFile<NewPhones>;
@@ -153,6 +159,9 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Since when this device knows each open connection. */
   let connectedAt = new Map<number, number>();
+  /** How long a silence that is over has waited for those who just connected. */
+  let waitedMs = 0;
+  let lookedAt = 0;
   let isStarted = false;
   let isClosed = false;
 
@@ -242,15 +251,32 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     }
   }
 
-  /** Whether somebody is connected, and all of them had the time to tell what they know. */
+  /** Whether somebody is connected, and all of them had the time to tell what they know, or others came for too long. */
   function isEverybodyHeard(): boolean {
     const now = ports.now();
     const open = ports.connections().map(({ conn }): [number, number] => {
       // A clock that was set back must not make the wait longer.
       return [conn, Math.min(connectedAt.get(conn) ?? now, now)];
     });
+    const wasConnected = connectedAt.size > 0;
     connectedAt = new Map(open);
-    return open.length > 0 && open.every(([, since]) => now - since >= HEAR_FIRST_MS);
+    const isQuiet = open.length > 0 && open.every(([, since]) => now - since >= HEAR_FIRST_MS);
+    const end = nextSilenceEnds(view());
+    if (isQuiet || end === undefined || end > now) waitedMs = 0;
+    // A phone that slept looks again hours later: only as long as somebody can be new counts.
+    else if (wasConnected) waitedMs += Math.min(Math.max(now - lookedAt, 0), HEAR_FIRST_MS);
+    lookedAt = now;
+    return isQuiet || (open.length > 0 && waitedMs >= HEAR_ALL_MS);
+  }
+
+  /** Whether that phone connected a moment ago, and proved that it is that phone. */
+  function isJustHere(phone: string): boolean {
+    const theirs = ports.connections().filter(({ identity, isProven }) => {
+      return isProven && identity === phone;
+    });
+    return theirs.some(({ conn }) => {
+      return ports.now() - (connectedAt.get(conn) ?? ports.now()) < HEAR_FIRST_MS;
+    });
   }
 
   function settled(phones: NewPhones): NewPhones {
@@ -258,7 +284,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     const isConnected = connectedAt.size > 0;
     // This phone knows its own answer: once it was replaced, it may not act as before for a moment.
     function mayStillHear(old: string): boolean {
-      return !isHeard && old !== ports.ownIdentity();
+      return old !== ports.ownIdentity() && (!isHeard || isJustHere(old));
     }
     const isClose = (phone: string) => ports.isClose(phone);
     const now = ports.now();

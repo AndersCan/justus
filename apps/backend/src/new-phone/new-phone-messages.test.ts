@@ -5,6 +5,7 @@ import type { NewPhoneNews } from "../membership/records";
 import type { DriveStore } from "../ports/drive-store";
 import {
   createNewPhoneMessages,
+  HEAR_ALL_MS,
   HEAR_FIRST_MS,
   LOOK_AGAIN_MS,
   type NewPhoneMessage,
@@ -23,9 +24,17 @@ interface Device {
   changes: () => number;
 }
 
+/** More than are ever on at once. */
+const CONNS = 100;
+/** Too short for a connection to count as heard. */
+const RECONNECT_MS = 4_000;
+
 const hub = createFakeHub();
 /** The devices that are on, by their connection number. */
 let online: Device[];
+/** The device whose connection is a new one each time `reconnects` goes up. */
+let restless: Device | undefined;
+let reconnects: number;
 let isDiskFull: boolean;
 /** Whether the others have the old phone's list with the computer on it. */
 let isMacListed: boolean;
@@ -64,13 +73,16 @@ async function deviceOf(): Promise<Device> {
     sign: (message) => drives.signAsIdentity(message),
     connections() {
       if (!online.some((each) => each.identity === identity)) return [];
-      const all = online.map((each, conn) => ({ conn, identity: each.identity }));
+      const all = online.map((each, index) => {
+        const conn = each === restless ? index + reconnects * CONNS : index;
+        return { conn, identity: each.identity, isProven: true };
+      });
       return all.filter((each) => each.identity !== identity);
     },
-    provenIdentity: (conn) => Promise.resolve(online[conn]?.identity),
+    provenIdentity: (conn) => Promise.resolve(online[conn % CONNS]?.identity),
     send(conn, message) {
       sent.push(message);
-      online[conn]?.messages.hear(message, { sender: identity });
+      online[conn % CONNS]?.messages.hear(message, { sender: identity });
       return true;
     },
     kept: {
@@ -100,6 +112,8 @@ async function deviceOf(): Promise<Device> {
 beforeEach(async () => {
   [old, mac, fresh, maya] = await Promise.all([deviceOf(), deviceOf(), deviceOf(), deviceOf()]);
   vi.useFakeTimers();
+  restless = undefined;
+  reconnects = 0;
   isDiskFull = false;
   isMacListed = true;
   strangers = [];
@@ -116,18 +130,19 @@ afterEach(() => {
 });
 
 interface NamingOptions {
+  counter?: number;
   replaces?: Device;
   by?: Device;
 }
 
 async function naming(options: NamingOptions = {}): Promise<NewPhoneNews> {
-  const { replaces = old, by = mac } = options;
+  const { replaces = old, by = mac, counter = 1 } = options;
   const text = {
     v: 1,
     old: replaces.identity,
     phone: fresh.identity,
     computer: by.identity,
-    counter: 1,
+    counter,
   } as const;
   const [macError, byComputer] = await writeNewPhone((m) => by.drives.signAsIdentity(m), text);
   const [phoneError, byPhone] = await writeNewPhone((m) => fresh.drives.signAsIdentity(m), text);
@@ -213,6 +228,46 @@ it("takes a silence that is over for a yes as soon as somebody connects", async 
   expect(followedBy(maya)).toBe(old.identity);
   await vi.advanceTimersByTimeAsync(HEAR_FIRST_MS);
   expect(followedBy(maya)).toBe(fresh.identity);
+});
+
+interface ChurnOptions {
+  forMs: number;
+}
+
+/** The computer connects to Maya's phone again and again. */
+async function computerChurns(options: ChurnOptions): Promise<void> {
+  restless = mac;
+  for (let passed = 0; passed < options.forMs; passed += RECONNECT_MS) {
+    reconnects += 1;
+    maya.messages.mayTellMore();
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS);
+  }
+}
+
+it("takes a silence for a yes though one peer connects again every few seconds", async () => {
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS - RECONNECT_MS);
+  await computerChurns({ forMs: HEAR_ALL_MS / 2 });
+  expect(followedBy(maya)).toBe(old.identity);
+  await computerChurns({ forMs: HEAR_ALL_MS });
+  expect(followedBy(maya)).toBe(fresh.identity);
+});
+
+it("hears the old phone first, also when others kept a silence waiting for too long", async () => {
+  const news = await naming();
+  maya.messages.put(news);
+  old.messages.put(news);
+  await vi.advanceTimersByTimeAsync(SILENCE_MS - RECONNECT_MS);
+  await computerChurns({ forMs: HEAR_ALL_MS });
+  expect(followedBy(maya)).toBe(old.identity);
+  // The wait is over the moment the old phone comes.
+  online = [...online, old];
+  await computerChurns({ forMs: RECONNECT_MS });
+  expect(followedBy(maya)).toBe(old.identity);
+  await old.messages.answer({ phone: fresh.identity, answer: "no" });
+  await newsSpreads();
+  await computerChurns({ forMs: HEAR_ALL_MS });
+  expect(maya.saved().map(({ followedAt }) => followedAt)).toEqual([undefined]);
 });
 
 it("knows at once that it was replaced itself, when the silence is over and somebody connects", async () => {
