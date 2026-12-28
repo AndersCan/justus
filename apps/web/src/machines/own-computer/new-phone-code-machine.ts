@@ -1,6 +1,7 @@
-import type { ComputerCode, NewPhoneSummary } from "@justus/core";
+import type { NewPhoneSummary, ShownComputerCode } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
 import { gateway } from "../../gateway";
+import { watchCodeEnd } from "./code-end";
 
 /**
  * The person lost their phone: their computer shows a code for the new one. Somebody at the computer has
@@ -20,7 +21,7 @@ const noNewPhoneCode = state("noNewPhoneCode")();
 /** The backend makes a code. */
 const makingNewPhoneCode = state("makingNewPhoneCode")();
 /** The code shows as a QR code and as a link. */
-const showingNewPhoneCode = state("showingNewPhoneCode")<{ code: ComputerCode }>();
+const showingNewPhoneCode = state("showingNewPhoneCode")<{ code: ShownComputerCode }>();
 /** Nobody used the code in time. */
 const newPhoneCodeRanOut = state("newPhoneCodeRanOut")();
 /** No code could be made. */
@@ -37,6 +38,8 @@ export const newPhoneStandRead = event("newPhoneStandRead")<Stand>();
 const newPhoneCodeMade = event("newPhoneCodeMade")<Stand>();
 /** The backend made no code. */
 const newPhoneCodeFailed = event("newPhoneCodeFailed")();
+/** The time of the code is over. */
+const newPhoneCodeEnded = event("newPhoneCodeEnded")();
 
 /** Tells the app to end the code. */
 export const endNewPhoneCode = event("endNewPhoneCode")();
@@ -63,7 +66,7 @@ export const newPhoneCodeMachine = machine("newPhoneCode", {
     const { port = gateway.newPhone } = options;
     return Actor({
       inputs: [showNewPhoneCode, hideNewPhoneCode, newPhoneStandRead],
-      internal: [newPhoneCodeMade, newPhoneCodeFailed],
+      internal: [newPhoneCodeMade, newPhoneCodeFailed, newPhoneCodeEnded],
       outputs: [endNewPhoneCode],
       states: [
         noNewPhoneCode,
@@ -137,6 +140,22 @@ export const newPhoneCodeMachine = machine("newPhoneCode", {
           });
 
         m.state(showingNewPhoneCode)
+          /** The backend can be late to say so when the computer slept. */
+          .effect({
+            name: "watchingNewPhoneCodeEnd",
+            sends: [newPhoneCodeEnded],
+            fn: ({ signal, emit, state: current }) => {
+              watchCodeEnd(current.payload.code, {
+                signal,
+                isOver: () => emit(newPhoneCodeEnded.create()),
+              });
+            },
+          })
+          /** The code is refused from now on, so it goes. */
+          .on(newPhoneCodeEnded, {
+            to: [newPhoneCodeRanOut],
+            handler: () => ({ state: newPhoneCodeRanOut }),
+          })
           /** A phone used the code, or nobody came within 15 minutes. */
           .on(newPhoneStandRead, {
             to: [noNewPhoneCode, newPhoneCodeRanOut],

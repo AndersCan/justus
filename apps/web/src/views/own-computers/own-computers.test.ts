@@ -33,6 +33,16 @@ const backend = vi.hoisted(() => ({
   isSilent: false,
   /** How many of the photos could not be saved. */
   failed: 0,
+  /** Whether this is the phone app, and whether its person unlocks the phone when asked. */
+  isPhoneApp: false,
+  isUnlocked: false,
+  /** What adding a computer answers, when that takes a while. */
+  adding: undefined as Promise<unknown> | undefined,
+}));
+
+vi.mock("../../utils/is-store-app", async (original) => ({
+  ...(await original<typeof import("../../utils/is-store-app")>()),
+  isStoreApp: () => backend.isPhoneApp,
 }));
 
 function done(name: string, ...args: unknown[]) {
@@ -43,9 +53,12 @@ function done(name: string, ...args: unknown[]) {
 
 vi.mock("../../gateway", () => ({
   gateway: {
+    lock: {
+      confirm: () => Promise.resolve([null, { available: true, confirmed: backend.isUnlocked }]),
+    },
     computers: {
       read: () => Promise.resolve([null, backend.summary]),
-      add: (code: unknown) => done("add", code),
+      add: (code: unknown) => backend.adding ?? done("add", code),
       stopAdding: () => done("stopAdding"),
       showCode: () => done("showCode"),
       hideCode: () => done("hideCode"),
@@ -308,4 +321,56 @@ test("a phone shows no deleted photos", async () => {
   await backendSays({ computers: [HOME_MAC] });
   await settled();
   expect(document.querySelector("[data-deleted-photos]")).toBeNull();
+});
+
+test("a computer is added only once the phone is unlocked", async () => {
+  await backendSays({});
+  backend.isPhoneApp = true;
+  openLinkFromOutside(buildComputerLink(CODE));
+  tap("Add Home Mac");
+  await settled();
+  expect(backend.calls).toEqual([]);
+  expect(textOf("dialog h3")).toBe("Add Home Mac?");
+  backend.isUnlocked = true;
+  tap("Add Home Mac");
+  await settled();
+  expect(backend.calls).toEqual([["add", CODE]]);
+  tap("Stop looking");
+  await settled();
+  backend.isPhoneApp = false;
+});
+
+test("a computer that is refused after the sheet was closed says so", async () => {
+  await backendSays({});
+  let refuse = () => {};
+  backend.adding = new Promise((resolve) => {
+    refuse = () => resolve([{ code: "justus.computers/is-owned", message: "" }, null]);
+  });
+  openLinkFromOutside(buildComputerLink(CODE));
+  tap("Add Home Mac");
+  await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Looking for Home Mac"));
+  tap("Keep looking");
+  expect(textOf("dialog h3")).toBe("");
+  refuse();
+  await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Couldn't add Home Mac"));
+  expect(textOf("dialog [role=alert]")).toContain("This computer belongs to a phone.");
+  tap("Close");
+  await settled();
+  backend.adding = undefined;
+});
+
+test("a computer the person stopped looking for says nothing when it is refused", async () => {
+  await backendSays({});
+  let refuse = () => {};
+  backend.adding = new Promise((resolve) => {
+    refuse = () => resolve([{ code: "justus.computers/is-owned", message: "" }, null]);
+  });
+  openLinkFromOutside(buildComputerLink(CODE));
+  tap("Add Home Mac");
+  await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Looking for Home Mac"));
+  tap("Stop looking");
+  refuse();
+  await settled();
+  expect(textOf("dialog h3")).toBe("");
+  backend.adding = undefined;
 });

@@ -7412,6 +7412,13 @@
     "who": "People opening a friend link",
     "screen": ""
   },
+  "friend_link.couldn_t_stop_waiting": {
+    "text": "Couldn't stop waiting for {name}. Try again.",
+    "status": "draft",
+    "where": "Toast after Stop waiting in the friends list, when the phone could not save it",
+    "who": "People with saved friends",
+    "screen": ""
+  },
   "friend_link.you_are_friends": {
     "text": "You and {name} are friends",
     "status": "approved",

@@ -24,7 +24,7 @@ const ASKED: NewPhoneQuestion = {
 const backend = vi.hoisted(() => ({
   summary: {} as object,
   calls: [] as unknown[][],
-  replies: {} as Record<string, [unknown, unknown]>,
+  replies: {} as Record<string, [unknown, unknown] | Promise<[unknown, unknown]>>,
 }));
 
 function answerWith(name: string, args: unknown[]): Promise<[unknown, unknown]> {
@@ -327,6 +327,21 @@ test("a refused phone draws only that, not the app", async () => {
   expect(document.querySelector("[data-app]")).toBeNull();
 });
 
+test("what opens above the pages shows until the phone was replaced", async () => {
+  const app = await load();
+  const above = app.place.hiddenWhenStopped(() => html`<div data-above>Join?</div>`);
+  mount(html`<main ?inert=${app.place.hiddenWhenStopped(() => true)}></main>${above}`);
+  await settled();
+  expect(textOf("[data-above]")).toBe("Join?");
+  expect(document.querySelector("main[inert]")).not.toBeNull();
+  backend.summary = { isMoved: true, questions: [] };
+  await app.started.readNewPhone();
+  await settled();
+  expect(document.querySelector("[data-above]")).toBeNull();
+  // The page that says so has buttons.
+  expect(document.querySelector("main[inert]")).toBeNull();
+});
+
 test("start over asks first, then starts over", async () => {
   const app = await load({ summary: { isMoved: true, questions: [] } });
   mount(html`${app.place.unlessStopped(() => html`<main>app</main>`)}`);
@@ -441,4 +456,19 @@ test("a refused phone in Kid mode shows the way out of it, and no Start over", a
   await settled();
   expect(document.querySelector("[data-start-over]")).toBeNull();
   expect(document.querySelector("[data-phone-stopped] [data-kid-mode-card]")).not.toBeNull();
+});
+
+test("albums that are refused after the sheet was closed say so", async () => {
+  const app = await load();
+  mount(app.sheet.newPhoneSheet());
+  app.started.bringBack.follow(CODE);
+  let refuse = () => {};
+  backend.replies.bring = new Promise((resolve) => {
+    refuse = () => resolve([{ code: NewPhoneError.NOT_NEW, message: "" }, null]);
+  });
+  tap(copy("new_phone.get_albums"));
+  tap(copy("own_computers.keep_looking"));
+  expect(textOf("dialog h3")).toBe("");
+  refuse();
+  await vi.waitFor(() => expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_new")));
 });

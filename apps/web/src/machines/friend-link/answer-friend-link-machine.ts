@@ -66,8 +66,11 @@ const wordsRead = event("wordsRead")<{ secret: string; words: string }>();
 /** The accept was not taken. */
 const acceptRefused = event("acceptRefused")<{ why: RefusedWhy }>();
 
-/** Tells the app to stop bringing this accept, or that its answer was shown. */
-export const forgetAccept = event("forgetAccept")<{ secret: string }>();
+/** Tells the app to stop bringing this accept, or that its answer was shown. `waitedFor`: whom the person stopped waiting for. */
+export const forgetAccept = event("forgetAccept")<{
+  secret: string;
+  waitedFor?: string | undefined;
+}>();
 
 interface ForgetOptions {
   secret: string;
@@ -80,6 +83,13 @@ function linkOf(accepted: AcceptedFriendLink): FriendLink {
 
 function without(accepted: readonly AcceptedFriendLink[], options: ForgetOptions) {
   return accepted.filter(({ secret }) => secret !== options.secret);
+}
+
+/** The person stops waiting for a friend. */
+function stopWaiting(accepted: readonly AcceptedFriendLink[], options: ForgetOptions) {
+  const { secret } = options;
+  const waitedFor = accepted.find((each) => each.secret === secret)?.name;
+  return forgetAccept.create({ secret, waitedFor });
 }
 
 /** What the sheet says about a link that was answered. */
@@ -235,14 +245,14 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
               const { openedMeanwhile } = context.get();
               const accepted = without(context.get().accepted, link);
               context.set({ accepted });
-              const { secret } = link;
+              const { secret, name } = link;
               const next =
                 openedMeanwhile === undefined
                   ? nextAnswer(accepted)
                   : requestOf(openedMeanwhile, { accepted });
               return {
                 state: next,
-                emit: why === "failed" ? [forgetAccept.create({ secret })] : [],
+                emit: why === "failed" ? [forgetAccept.create({ secret, waitedFor: name })] : [],
               };
             },
           });
@@ -252,8 +262,9 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
             /** Taken back in the friends list. When the other phone had it already, the two are friends there until it is removed. */
             .on(takeBackAccept, {
               handler: (e, { context }) => {
-                context.set({ accepted: without(context.get().accepted, e.payload) });
-                return { emit: [forgetAccept.create(e.payload)] };
+                const { accepted } = context.get();
+                context.set({ accepted: without(accepted, e.payload) });
+                return { emit: [stopWaiting(accepted, e.payload)] };
               },
             });
         }
@@ -346,12 +357,13 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
           .on(takeBackAccept, {
             to: [noFriendLinkOpen, waitingToTellFriend, ...answers],
             handler: (e, { state: current, context }) => {
+              const stopped = stopWaiting(context.get().accepted, e.payload);
               const accepted = without(context.get().accepted, e.payload);
               context.set({ accepted });
               const isShown = e.payload.secret === current.payload.link.secret;
               return {
                 state: isShown ? nextAnswer(accepted) : waitingToTellFriend.create(current.payload),
-                emit: [forgetAccept.create(e.payload)],
+                emit: [stopped],
               };
             },
           })
