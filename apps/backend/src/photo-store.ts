@@ -77,6 +77,7 @@ import type { PictureStore } from "./profile-pictures/picture-store";
 import type { ProfilePictures } from "@justus/core";
 import { createPictureCalls } from "./profile-pictures/picture-calls";
 import { createPictureSharing } from "./profile-pictures/sharing";
+import { checkedPictures } from "./profile-pictures/checked-pictures";
 import { relationOf } from "./profile-pictures/relation";
 import { guessMime } from "./mime";
 import { type EitherResult, PhotoError } from "./photo-error.ts";
@@ -1553,6 +1554,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         onChanged: () => deps.onChanged({ cause: "pictures" }),
       })
     : undefined;
+  const receivePicture = checkedPictures((event) => pictureSharing?.received(event));
   let picturesReady = false;
   /** The albums during one recheck, which asks about everybody. */
   let albumsForPictures: ServingAlbum[] | undefined;
@@ -3153,7 +3155,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (e.type === "proven") {
       pictureSharing?.proven({ conn: e.conn, identity: e.identity });
     } else if (e.type === "picture") {
-      pictureSharing?.received({ conn: e.conn, picture: e.picture });
+      receivePicture({ conn: e.conn, picture: e.picture });
     } else if (e.type === "connected") {
       conns.set(e.conn, {
         noiseKey: e.peerKey,
