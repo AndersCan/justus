@@ -8685,7 +8685,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         person.self
           ? {
               key: selfKey,
-              name: state.name,
+              name: person.name,
               admin: person.admin,
               connected: true,
               identity: ownDrive.key,
