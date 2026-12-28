@@ -115,13 +115,14 @@ async function membersOf(admin: Device): Promise<string[]> {
   return Object.keys(members);
 }
 
-it("shows a person as somebody who can add until each of their drives is a Viewer's", async () => {
+it("shows a person's old role until each of their drives has the new one", async () => {
   const { ada: before, ben } = await helperReplaced();
   await expect.poll(() => membersOf(before), WAIT).toHaveLength(2);
   const members = await membersOf(before);
   // The new phone's: the person is shown once, by that one.
   const shown = members.find((key) => key !== albumOf(ben).driveKey) ?? "";
   let writesLeft = 1;
+  let failing = "/viewers.json";
   function failSecond(deps: FakeStoreDeps): void {
     const openDrive = deps.drives.open.bind(deps.drives);
     deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
@@ -130,7 +131,7 @@ it("shows a person as somebody who can add until each of their drives is a Viewe
       if (drive === null) return opened;
       const put = drive.put.bind(drive);
       drive.put = async (...asked: Parameters<Drive["put"]>) => {
-        if (asked[0] !== "/viewers.json") return put(...asked);
+        if (asked[0] !== failing) return put(...asked);
         writesLeft -= 1;
         if (writesLeft < 0) throw new Error("no room for the list");
         return put(...asked);
@@ -148,4 +149,13 @@ it("shows a person as somebody who can add until each of their drives is a Viewe
   writesLeft = 2;
   expect((await ada.store.makeViewer(id, shown))[0]).toBeNull();
   expect(await membersOf(ada)).toEqual([]);
+
+  failing = "/members.json";
+  writesLeft = 1;
+  const [stopped] = await ada.store.makeMember(id, shown);
+  expect(stopped).not.toBeNull();
+  expect(await membersOf(ada)).not.toContain(shown);
+  writesLeft = Infinity;
+  expect((await ada.store.makeMember(id, shown))[0]).toBeNull();
+  expect(await membersOf(ada)).toHaveLength(2);
 }, 120_000);
