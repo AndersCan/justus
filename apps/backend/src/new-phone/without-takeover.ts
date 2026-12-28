@@ -100,7 +100,12 @@ export function withoutTakeover(saved: SavedAlbum): SavedAlbum {
   const owner = adminBefore(album, { words });
   if (owner === undefined) return album;
   // The album's first drive names who came after it. What the new phone signed counts for nothing.
-  const signed = { adminChain: undefined, notes: undefined, holders: undefined, keyring: undefined };
+  const signed = {
+    adminChain: undefined,
+    notes: undefined,
+    holders: undefined,
+    keyring: undefined,
+  };
   const invite = isTextJSON(album.invite) ? { ...album.invite, owner } : undefined;
   return { ...album, ...signed, invite, standings: {} };
 }

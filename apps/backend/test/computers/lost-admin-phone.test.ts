@@ -110,11 +110,16 @@ describe("an album whose Admin lost their phone", () => {
     const old = await startAgain(ada);
     await answer(old, { isMine: false });
     await expect.poll(() => isLedByLostPhone(fresh), WAIT).toBe(false);
-    const fay = await letIn(old, { hub, name: "Fay" });
-    await addPhoto(fay, "fay.jpg");
-    await expectPhotos([old, ben, fay], ["ada.jpg", "ben.jpg", "fay.jpg"]);
+    await expect.poll(() => phonesHeardOf(ben)[0]?.answers?.length, WAIT).toBe(1);
+    await addPhoto(ben, "more.jpg");
+    await expectPhotos([old, ben], ["ada.jpg", "ben.jpg", "more.jpg"]);
     await settle();
-    for (const device of [fresh, mac]) expect(await photosOn(device)).not.toContain("fay.jpg");
+    const refused = { fresh: await photosOn(fresh), mac: await photosOn(mac) };
+    const before = ["ada.jpg", "ben.jpg"];
+    expect(refused).toEqual({ fresh: before, mac: before });
+    // It leads the album as before.
+    const fay = await letIn(old, { hub, name: "Fay" });
+    await expectPhotos([fay], ["ada.jpg", "ben.jpg", "more.jpg"]);
   }, 60_000);
 
   it("gets the photos only the old phone has once it is found, and that one gets nothing more after its yes", async () => {
