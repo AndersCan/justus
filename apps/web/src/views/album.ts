@@ -4,8 +4,6 @@ import { renderAlbumFull } from "./album-full.ts";
 import { presenceDot } from "#design/components/presence-dot.ts";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
-import { ref } from "lit-html/directives/ref.js";
-import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
 import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
@@ -19,8 +17,8 @@ import {
 } from "../machines/people-machine";
 import {
   acceptAllKeys,
+  type AcceptAllRole,
   type AcceptedBatch,
-  acceptedPersonLeft,
   allAccepted,
   answerSent,
   declineHeld,
@@ -36,14 +34,7 @@ import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-
 import { reportsSheet } from "./reports-sheet.ts";
 import { isPeoplePage, onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
-import {
-  nameKey,
-  nameList,
-  requestRowOf,
-  requestsHint,
-  withLetIn,
-  type Person,
-} from "../utils/people";
+import { nameKey, nameList, requestsHint, withLetIn, type Person } from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
 import { countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
@@ -154,15 +145,34 @@ export function acceptAllToast(batch: AcceptedBatch): string {
     : copy("album.people_are_in_as_viewers", { count });
 }
 
-onOutput(requestsActor, (e) => {
-  if (e.type === acceptedPersonLeft.type) {
-    // The card is about to go: a focus on it moves to the link to the same place.
-    const card = document.querySelector('[data-motion-key="section:accepted"]');
-    if (card?.contains(document.activeElement)) {
-      document.querySelector<HTMLElement>("[data-back-link]")?.focus();
-    }
-    return;
+interface SentAnswer {
+  folderId: string;
+  requesterName: string;
+  requesterIdentity: string | undefined;
+  approve: boolean;
+  role: AcceptAllRole;
+}
+
+/** The toast after one Accept: who is in, by your own name for a friend. */
+function isInToast(answer: SentAnswer): string {
+  const saved = friendsActor.snapshot().context.friends;
+  const name = saved[answer.requesterIdentity ?? ""] ?? answer.requesterName;
+  if (name === "" || name === copy("requests.they")) {
+    return acceptAllToast({ count: 1, role: answer.role, folderId: answer.folderId });
   }
+  return copy("album.name_is_in", { name });
+}
+
+/** Accept takes the tapped button away: focus goes to those still asking, else to the way back to the album. */
+function focusAfterAccept(folderId: string): void {
+  const isFocusLost = document.activeElement === document.body;
+  if (!isPeoplePage(folderId) || !isFocusLost) return;
+  const stillAsking = document.querySelector<HTMLElement>("[data-requests-heading]");
+  const next = stillAsking ?? document.querySelector<HTMLElement>("[data-back-link]");
+  next?.focus({ preventScroll: true });
+}
+
+onOutput(requestsActor, (e) => {
   if (e.type === allAccepted.type && isAcceptedBatch(e.payload)) {
     toast(acceptAllToast(e.payload));
     alertIfComputerUnreachable([e.payload.folderId]);
@@ -198,9 +208,15 @@ onOutput(requestsActor, (e) => {
     return;
   }
   if (e.type !== answerSent.type) return;
-  const a = e.payload as { folderId: string; requesterName: string; approve: boolean };
-  if (a.approve) alertIfComputerUnreachable([a.folderId]);
-  else toast(declinedToast(a.requesterName));
+  const answer = e.payload as SentAnswer;
+  if (!answer.approve) {
+    toast(declinedToast(answer.requesterName));
+    return;
+  }
+  toast(isInToast(answer));
+  alertIfComputerUnreachable([answer.folderId]);
+  // The card is still on the page here.
+  setTimeout(() => focusAfterAccept(answer.folderId));
 });
 
 interface DropLineOptions {
@@ -743,35 +759,6 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
   </section>`;
 }
 
-/** Accept removes the focused button: put focus on the card's link. */
-function focusOnce(el: Element | undefined) {
-  if (!(el instanceof HTMLElement)) return;
-  queueMicrotask(() => el.focus({ preventScroll: true }));
-}
-
-/** After Accept: who is in, and a button to the album. Inviting stays the page's primary action. */
-function acceptedCard(
-  id: string,
-  reqVm: ReturnType<typeof requestsViewModel>,
-  friends: Record<string, string>,
-) {
-  const accepted = reqVm.accepted;
-  if (accepted === null || accepted.folderId !== id) return null;
-  const name = requestRowOf(accepted, friends).name;
-  return keyed(
-    accepted.requesterKey,
-    html`<section class="ui-card p-5" data-motion-key="section:accepted">
-      <p class="text-sm text-fg">${t("album.name_is_in", { name })}</p>
-      <a
-        ${ref(focusOnce)}
-        class="ui-btn-ghost mt-3 inline-flex items-center"
-        href="/albums/${encodeURIComponent(id)}"
-        >${t("album.see_photos")}</a
-      >
-    </section>`,
-  );
-}
-
 interface DeclinedLinesOptions {
   id: string;
   reqVm: ReturnType<typeof requestsViewModel>;
@@ -1018,7 +1005,7 @@ function albumBody(
         onRetry: state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
         onReload: fatal ? () => window.location.reload() : undefined,
       })}`,
-      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, reqVm, friends)}${answersLine([status.folder], { friends })}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
+      requests: html`${requestsSection(vm, id, reqVm)}${answersLine([status.folder], { friends })}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
       invite: html`<div data-motion-key="section:invite">
         ${inviteSection(status.folder, {
           admin: adminName(status),
@@ -1077,7 +1064,7 @@ function reportsSheetSlot() {
 /** Leaving the page with the Accept all sheet open closes it, so no other album is left with disabled buttons. */
 onPageChange(() => {
   reportsLoadedFor = undefined;
-  requests.forgetAccepted();
+  requests.forgetLetIn();
   if (requests.state() === "confirmingAcceptAll") requests.cancelAcceptAll();
 });
 

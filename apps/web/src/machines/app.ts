@@ -24,7 +24,7 @@ import { presenceClockMachine, wirePresenceClock } from "./presence-clock-machin
 import { reportMachine } from "./report-machine";
 import { refreshEverything } from "./refresh-everything";
 import { refreshMachine } from "./refresh-machine";
-import { requestsMachine, wireRequestsToSync } from "./requests-machine";
+import { requestsMachine } from "./requests-machine";
 import { routerMachine } from "./router-machine";
 import { copyPhotosMachine } from "./copy-photos/copy-photos-machine";
 import { sharePhotosMachine } from "./share-photos/share-photos-machine";
@@ -57,7 +57,6 @@ export const justusMachine = machine("justus", {
     wireOnboardingToFolders(onboarding, folders);
     wireFoldersToSync(folders, sync);
     wirePresenceClock(presenceClock, { sync, gallery, folders });
-    wireRequestsToSync(requests, sync);
     wireAsksToJoin(folders, join);
     const addVideo = addVideoMachine.create({ clock });
     const photoAdd = photoAddMachine.create({

@@ -535,7 +535,7 @@ describe("album join requests", () => {
 
   afterEach(async () => {
     for (const release of heldReloads.splice(0)) release();
-    requests.forgetAccepted();
+    requests.forgetLetIn();
     if (requests.state() === "confirmingAcceptAll") requests.cancelAcceptAll();
     // An open friend sheet from an earlier test renders into the next album and takes focus (autofocus).
     friends.close();
@@ -839,21 +839,31 @@ describe("album join requests", () => {
     );
   });
 
-  const acceptedSection = (host: HTMLElement) =>
-    host.querySelector<HTMLElement>('[data-motion-key="section:accepted"]');
+  /** The toast that says who is in shows, once. */
+  async function saysIn(text: string) {
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(text));
+    expect(vi.mocked(toast).mock.calls).toEqual([[text]]);
+  }
 
-  test("after Accept the card says who is in, with a plain See the album to the photos", async () => {
+  test("after Accept a toast says who is in, and Invite people is the page's one button again", async () => {
+    vi.mocked(toast).mockClear();
     const host = await show([ask("nils", true)]);
     const folder = { ...status.folder, invite: { code: "c1", owner: "o" } };
     syncActor.send(statusSeen.create({ status: { ...status, folder } }));
     button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const card = acceptedSection(host)!;
-    expect(card.textContent).toContain("nils is in");
-    const link = card.querySelector("a")!;
-    expect(link.textContent?.trim()).toBe("See the album");
-    expect(link.getAttribute("href")).toBe("/albums/f1");
+    await saysIn("nils is in");
+    await vi.waitFor(() => expect(host.textContent).not.toContain("wants to join"));
     expect(coloured(host)).toEqual([]);
+  });
+
+  test.each([
+    ["Accept, can only look", "1 person is in and can only look"],
+    ["Accept, can add photos and videos", "1 person is in and can add photos and videos"],
+  ])("%s for somebody without a name says one person is in", async (accept, text) => {
+    vi.mocked(toast).mockClear();
+    const host = await show([{ ...ask("nils", true), requesterName: "" }]);
+    button(host, accept)!.click();
+    await saysIn(text);
   });
 
   test("the row of somebody just let in opens their sheet at once, before the album list knows who they are", async () => {
@@ -873,7 +883,7 @@ describe("album join requests", () => {
     expect(row()!.querySelectorAll("button")).toHaveLength(1);
     expect(row()!.querySelector("[data-person-open]")).not.toBeNull();
     answer([null, { ok: true }]);
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
+    await vi.waitFor(() => expect(requests.state()).toBe("showingRequests"));
     expect(row()!.querySelectorAll("button")).toHaveLength(1);
   });
 
@@ -914,107 +924,46 @@ describe("album join requests", () => {
     expect(areAsTheyStay()).toEqual([true, true]);
   });
 
-  test("focus moves to See the album after Accept, and stays through a re-render", async () => {
-    const host = await show([ask("nils", true)]);
-    document.body.append(host);
-    button(host, "Accept, can only look")!.focus();
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const link = acceptedSection(host)!.querySelector("a")!;
-    await vi.waitFor(() => expect(document.activeElement).toBe(link));
-    host.append(document.createElement("button"));
-    (host.querySelector("button:last-child") as HTMLElement).focus();
-    await requestsActor.settled();
-    expect(document.activeElement).not.toBe(link);
-    host.remove();
-    open("/");
-  });
-
-  test("a second Accept also moves focus to See the album", async () => {
-    const host = await show([ask("nils", true), ask("ola", true)]);
-    document.body.append(host);
-    button(host, "Accept, can only look")!.focus();
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const link = acceptedSection(host)!.querySelector("a")!;
-    await vi.waitFor(() => expect(document.activeElement).toBe(link));
-    await vi.waitFor(() => expect(button(host, "Accept, can only look")).toBeTruthy());
-    button(host, "Accept, can only look")!.focus();
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)!.textContent).toContain("ola"));
-    await requestsActor.settled();
-    // A new card per person: lit calls ref(focusOnce) again only for a new element.
-    expect(acceptedSection(host)!.querySelector("a")).not.toBe(link);
-    expect(document.activeElement).toBe(acceptedSection(host)!.querySelector("a"));
-    host.remove();
-    open("/");
-  });
-
-  const withNils = {
-    ...status,
-    members: [
-      ...status.members,
-      { key: "NILS", name: "nils", connected: false, identity: "in", color: 4, admin: false },
-    ],
-  } as SyncStatus;
-
-  /** Ada accepts nils and the card has focus; his row is not there yet. */
-  async function acceptedNils() {
-    const host = await show([ask("nils", true)]);
+  /** The People page of f1 on screen, with these people asking. */
+  async function onPeoplePage(list: ReturnType<typeof ask>[]) {
+    vi.mocked(toast).mockClear();
+    open("/sharing/f1");
+    const host = await show(list);
     document.body.append(host);
     onTestFinished(() => {
       host.remove();
       open("/");
     });
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() =>
-      expect(document.activeElement).toBe(acceptedSection(host)!.querySelector("a")),
-    );
     return host;
   }
+  function accept(host: HTMLElement) {
+    button(host, "Accept, can only look")!.focus();
+    button(host, "Accept, can only look")!.click();
+  }
 
-  const sees = async (next: SyncStatus) => {
-    syncActor.send(statusSeen.create({ status: next }));
-    await requestsActor.settled();
-  };
-  const nilsRow = (host: HTMLElement) => host.querySelector('[data-member-key="NILS"]');
-
-  test("the is-in card waits for the row, and goes with it when the person is out", async () => {
-    const host = await acceptedNils();
-    await sees({ ...status });
-    expect(acceptedSection(host)).not.toBeNull();
-    await sees(withNils);
-    await vi.waitFor(() => expect(nilsRow(host)).not.toBeNull());
-    expect(acceptedSection(host)).not.toBeNull();
-    await sees({ ...status });
-    await vi.waitFor(() => expect(nilsRow(host)).toBeNull());
-    expect(acceptedSection(host)).toBeNull();
-    const link = host.querySelector("[data-back-link]")!;
-    expect(document.activeElement).toBe(link);
+  test("after Accept focus goes to those still asking, and after the last to the way back", async () => {
+    const host = await onPeoplePage([ask("nils", true), ask("ola", true)]);
+    accept(host);
+    const heading = host.querySelector("[data-requests-heading]")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+    accept(host);
+    const back = host.querySelector("[data-back-link]")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(back));
   });
 
-  test("the card going leaves focus alone when focus is elsewhere", async () => {
-    const host = await acceptedNils();
-    await sees(withNils);
+  test("after Accept focus that is already elsewhere stays there", async () => {
+    const host = await onPeoplePage([ask("nils", true)]);
+    accept(host);
     const elsewhere = document.createElement("button");
     host.append(elsewhere);
     elsewhere.focus();
-    await sees({ ...status });
-    await vi.waitFor(() => expect(acceptedSection(host)).toBeNull());
+    await saysIn("nils is in");
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  test("the card comes after the requests section", async () => {
-    const host = await show([ask("nils", true), ask("ola", true)]);
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const req = host.querySelector('li[data-motion-key^="request:"]')!;
-    expect(
-      req.compareDocumentPosition(acceptedSection(host)!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  test("the card names a saved friend by your name for them", async () => {
+  test("the toast names a saved friend by your name for them", async () => {
+    vi.mocked(toast).mockClear();
     friends.open({ identity: "id-ben", ownName: "Ben" });
     friends.add();
     friends.type("Dad");
@@ -1024,8 +973,7 @@ describe("album join requests", () => {
       { ...ask("a", true), requesterName: "Ben", requesterIdentity: "id-ben" },
     ]);
     button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    expect(acceptedSection(host)!.textContent).toContain("Dad is in");
+    await saysIn("Dad is in");
   });
 
   test("while two people ask, no Accept is coloured, by link or in an album from before links", async () => {
@@ -1037,55 +985,8 @@ describe("album join requests", () => {
   test("while another request waits, its Accept is the only coloured button", async () => {
     const host = await show([ask("nils", true), ask("ola", true)]);
     button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
+    await vi.waitFor(() => expect(requests.state()).toBe("showingRequests"));
     expect(coloured(host)).toEqual(["Accept, can only look"]);
-  });
-
-  test("no card shows before an Accept or after a Decline", async () => {
-    const host = await show([ask("nils", true)]);
-    expect(acceptedSection(host)).toBeNull();
-    button(host, "Decline")!.click();
-    await vi.waitFor(() => expect(host.textContent).not.toContain("wants to join"));
-    expect(acceptedSection(host)).toBeNull();
-  });
-
-  test("another album's page shows no card", async () => {
-    const host = await show([ask("nils", true)]);
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const other = document.createElement("div");
-    render(albumView("f9"), other);
-    await requestsActor.settled();
-    expect(acceptedSection(other)).toBeNull();
-  });
-
-  test("an Accept that lands after you opened another album shows no card on that album", async () => {
-    const host = await show([ask("nils", true)]);
-    let answer!: (v: unknown) => void;
-    vi.mocked(gateway.respond).mockReturnValueOnce(new Promise((r) => (answer = r)) as never);
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalled());
-    open("/sharing/f9");
-    const f9 = { ...status, folder: { ...status.folder, id: "f9", name: "Cabin" } };
-    syncActor.send(statusSeen.create({ status: f9 as unknown as SyncStatus }));
-    const other = document.createElement("div");
-    render(albumView("f9"), other);
-    await vi.waitFor(() => expect(other.textContent).toContain("Cabin"));
-    answer([null, { ok: true }]);
-    await vi.waitFor(() => expect(requestsActor.snapshot().context.accepted?.folderId).toBe("f1"));
-    await requestsActor.settled();
-    expect(acceptedSection(other)).toBeNull();
-    open("/");
-  });
-
-  test("leaving the page removes the card", async () => {
-    open("/");
-    const host = await show([ask("nils", true)]);
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    open("/help");
-    await vi.waitFor(() => expect(acceptedSection(host)).toBeNull());
-    open("/");
   });
 
   test("Accept, can add photos and videos sends the member role", async () => {
@@ -1337,7 +1238,7 @@ describe("album join requests", () => {
     expect(toast).not.toHaveBeenCalledWith(expect.stringContaining("Couldn't send your No"));
   });
 
-  test("a failed answer shows why on that card, with no toast; Retry sends it again", async () => {
+  test("a failed answer shows why on that card, with no toast; Retry sends it again and says who is in", async () => {
     vi.mocked(toast).mockClear();
     const host = await show([ask("nils", true), ask("ola", true)]);
     vi.mocked(gateway.respond)
@@ -1356,7 +1257,7 @@ describe("album join requests", () => {
     expect(toast).not.toHaveBeenCalled();
     [...card("nils").querySelectorAll("button")].find((b) => name(b) === "Retry")!.click();
     await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledTimes(2));
-    expect(toast).not.toHaveBeenCalled();
+    await saysIn("nils is in");
     expect(gateway.respond).toHaveBeenLastCalledWith("f1", "nils", true, "reader", "id-nils");
     await requestsActor.settled();
     await vi.waitFor(() => expect(card("nils")).toBeUndefined());
@@ -3282,7 +3183,7 @@ const INVITE = { code: "c1", owner: "o" };
 
 describe("the top of the People page", () => {
   beforeEach(async () => {
-    requests.forgetAccepted();
+    requests.forgetLetIn();
     vi.mocked(gateway.requests).mockResolvedValue([null, { requests: [] }] as never);
     requests.refresh();
     await requestsActor.settled();

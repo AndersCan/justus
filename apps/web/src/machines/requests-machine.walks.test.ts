@@ -63,7 +63,7 @@ test("Nils accepts Maya while the list reloads, and the list loads again after i
   await actor.settled();
   const view = requestsViewModel(actor.snapshot());
   expect(view.state).toBe("showingRequests");
-  expect(view.accepted?.requesterName).toBe("Maya");
+  expect(view.letIn.map((each) => each.requesterKey)).toEqual(["k1"]);
 });
 
 test("Maya: asks and is declined", async () => {

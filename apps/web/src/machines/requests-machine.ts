@@ -1,9 +1,8 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
-import type { DeclinedAsk, JoinRequest, SyncStatus } from "@justus/core";
+import type { DeclinedAsk, JoinRequest } from "@justus/core";
 import { gateway } from "../gateway";
 import { askBackend, codeOf, fatalErrorOf, stateNameOf } from "./actor-utils";
 import { removeRequestFromList } from "./requests-list";
-import { syncActor, type SyncActor } from "./sync-machine";
 import type { LetIn } from "../utils/people";
 
 import { copy } from "../copy/copy";
@@ -112,11 +111,12 @@ export const requestCancelledBeforeAnswer = event("REQUEST_CANCELLED_BEFORE_ANSW
 }>();
 /** The answer could not be sent. */
 const respondFailed = event("RESPOND_FAILED")<{ message: string }>();
-/** The Yes or No went through; the view scrolls to the new member row (Accept) or toasts the outcome (Decline). */
+/** The Yes or No went through; the view says who is in or who was declined. */
 export const answerSent = event("ANSWER_SENT")<{
   folderId: string;
   requesterKey: string;
   requesterName: string;
+  requesterIdentity: string | undefined;
   approve: boolean;
   role: "reader" | "member";
   viaInvite: boolean;
@@ -137,15 +137,8 @@ export const declineHeld = event("DECLINE_HELD")<{
   requesterKey: string;
   requesterName: string;
 }>();
-/** The album page closed: the "is in" card is forgotten. */
-const forgetAccepted = event("FORGET_ACCEPTED")();
-/** Sync reported this album's member list; the "is in" card goes once its person has been on it and is not any more. */
-export const membersSeen = event("MEMBERS_SEEN")<{ folderId: string; keys: string[] }>();
-/** The person on the "is in" card is no longer a member: removed by any Admin, or left. The card has gone. */
-export const acceptedPersonLeft = event("ACCEPTED_PERSON_LEFT")<{
-  folderId: string;
-  requesterKey: string;
-}>();
+/** The page changed: who was let in from it is forgotten. */
+const forgetLetIn = event("FORGET_LET_IN")();
 /** The person taps Try again after an error, or Retry after a failed answer (the same answer is sent again). */
 const retry = event("RETRY")();
 
@@ -156,16 +149,8 @@ type RequestsContext = {
   error: string | null;
   /** Declines waiting for their toast to close, with where each card sat. */
   heldDeclines: { request: JoinRequest; index: number }[];
-  /** The last person let in; the album page shows it until the page changes. */
-  accepted: JoinRequest | null;
   /** Everybody the Admin said Yes to since the page opened, sent or not. */
   letIn: readonly LetIn[];
-  /** The member keys (lowercase) of the album this phone shows, as sync last reported them. */
-  members: { folderId: string; keys: string[] } | null;
-  /** The accepted person has been on that list since Accept; only then can leaving it take the card away. */
-  acceptedListed: boolean;
-  /** Member lists of that album, in a row since Accept, that did not name the accepted person. */
-  unlistedLists: number;
   /** The Nos this phone sent in the last 7 days, as the last load returned them; the album page names them. */
   declined: DeclinedAsk[];
   /** A reload was asked for while one was under way or an answer was being sent: another load follows. */
@@ -177,11 +162,7 @@ const initialContext: RequestsContext = {
   loadedOnce: false,
   error: null,
   heldDeclines: [],
-  accepted: null,
   letIn: [],
-  members: null,
-  acceptedListed: false,
-  unlistedLists: 0,
   declined: [],
   reloadAsked: false,
 };
@@ -206,13 +187,6 @@ interface RequestKey {
 
 function sameKey(request: RequestKey, key: RequestKey): boolean {
   return request.folderId === key.folderId && request.requesterKey === key.requesterKey;
-}
-
-function listedIn(members: RequestsContext["members"], request: JoinRequest): boolean {
-  return (
-    members?.folderId === request.folderId &&
-    members.keys.includes(request.requesterKey.toLowerCase())
-  );
 }
 
 function restoreHeld(context: ContextStore, key: { folderId: string; requesterKey: string }) {
@@ -242,17 +216,17 @@ interface ContextStore {
 }
 
 /** The person just answered leaves the list and the next answer goes. After the last one the list reloads, if Accept all sent it or a reload was asked for meanwhile. */
-function answerNext(context: ContextStore, answers: Answers) {
-  const ctx = context.get();
+function answerNext(store: ContextStore, answers: Answers) {
+  const context = store.get();
   const [next, ...after] = answers.after;
-  const requests = removeRequestFromList(ctx.requests, answers.folderId, answers.next);
+  const requests = removeRequestFromList(context.requests, answers.folderId, answers.next);
   if (next !== undefined) {
-    context.set({ ...ctx, requests });
+    store.set({ ...context, requests });
     return { state: sendingAnswers.create({ ...answers, next, after }) };
   }
-  context.set({ ...ctx, requests, error: null, reloadAsked: false });
+  store.set({ ...context, requests, error: null, reloadAsked: false });
   const { folderId, role, sent, isAcceptAll } = answers;
-  if (!isAcceptAll) return { state: ctx.reloadAsked ? loadingRequests : showingRequests };
+  if (!isAcceptAll) return { state: context.reloadAsked ? loadingRequests : showingRequests };
   if (sent === 0) return { state: loadingRequests };
   return {
     state: loadingRequests,
@@ -275,7 +249,6 @@ export function requestsViewModel(s: Snapshot<RequestsContext>) {
     settled: state === "showingRequests" || state === "couldNotSendAnswer",
     error: fatal?.message ?? s.context.error,
     fatal: fatal !== null,
-    accepted: s.context.accepted,
     letIn: s.context.letIn,
     /** Kept Nos, without any still held: those show as held. */
     declined: s.context.declined.filter(
@@ -304,8 +277,7 @@ export const requestsMachine = machine("requests", {
         undoDecline,
         declineSent,
         declineFailed,
-        forgetAccepted,
-        membersSeen,
+        forgetLetIn,
       ],
       internal: [loaded, loadFailed, responded, respondFailed, requestWasCancelled],
       outputs: [
@@ -315,7 +287,6 @@ export const requestsMachine = machine("requests", {
         requestCancelledBeforeAnswer,
         declineHeld,
         declineNotSent,
-        acceptedPersonLeft,
       ],
       states: [
         requestsNotLoaded,
@@ -367,19 +338,13 @@ export const requestsMachine = machine("requests", {
                 };
               },
             })
-            /** The album page closed: the "is in" card is forgotten. */
-            .on(forgetAccepted, {
+            /** The page changed: who was let in from it is forgotten. */
+            .on(forgetLetIn, {
               to: [],
               handler: (_e, opts) => {
                 const ctx = opts.context.get();
-                if (ctx.accepted === null && ctx.letIn.length === 0) return {};
-                opts.context.set({
-                  ...ctx,
-                  accepted: null,
-                  letIn: [],
-                  acceptedListed: false,
-                  unlistedLists: 0,
-                });
+                if (ctx.letIn.length === 0) return {};
+                opts.context.set({ ...ctx, letIn: [] });
                 return {};
               },
             })
@@ -411,40 +376,6 @@ export const requestsMachine = machine("requests", {
                   heldDeclines: ctx.heldDeclines.filter((h) => !sameKey(h.request, e.payload)),
                 });
                 return {};
-              },
-            });
-        }
-        for (const at of [requestsNotLoaded, ...askedStates]) {
-          m.state(at)
-            /** The member list is kept; the "is in" card goes when its person was on it and is not any more. */
-            .on(membersSeen, {
-              to: [],
-              handler: (e, opts) => {
-                const ctx = opts.context.get();
-                const { folderId, keys } = e.payload;
-                const members = { folderId, keys: keys.map((key) => key.toLowerCase()) };
-                const card = ctx.accepted?.folderId === folderId ? ctx.accepted : null;
-                const acceptedListed = card ? listedIn(members, card) : ctx.acceptedListed;
-                // A person never seen on the list is taken to have left after two lists in a row
-                // without them; one list may still be ahead of their join.
-                const unlistedLists = card
-                  ? acceptedListed
-                    ? 0
-                    : ctx.unlistedLists + 1
-                  : ctx.unlistedLists;
-                const left = ctx.acceptedListed && !acceptedListed;
-                const gone = card && (left || unlistedLists >= 2) ? card : null;
-                opts.context.set({
-                  ...ctx,
-                  members,
-                  acceptedListed,
-                  unlistedLists: gone ? 0 : unlistedLists,
-                  accepted: gone ? null : ctx.accepted,
-                });
-                if (!gone) return {};
-                return {
-                  emit: [acceptedPersonLeft.create({ folderId, requesterKey: gone.requesterKey })],
-                };
               },
             });
         }
@@ -682,26 +613,17 @@ export const requestsMachine = machine("requests", {
           .on(responded, {
             to: [sendingAnswers, showingRequests, loadingRequests],
             handler: (_e, { context, state: { payload: answers } }) => {
-              const ctx = context.get();
               const asker = askerOf(answers);
-              const request = ctx.requests.find((q) => sameKey(q, asker));
+              const request = context.get().requests.find((q) => sameKey(q, asker));
               const following = answerNext(context, { ...answers, sent: answers.sent + 1 });
               if (answers.isAcceptAll) return following;
-              if (answers.approve && request) {
-                context.set({
-                  ...context.get(),
-                  accepted: request,
-                  // A status that already lists them can arrive before the answer does.
-                  acceptedListed: listedIn(ctx.members, request),
-                  unlistedLists: 0,
-                });
-              }
               return {
                 state: following.state,
                 emit: [
                   answerSent.create({
                     ...asker,
                     requesterName: request?.requesterName ?? copy("requests.they"),
+                    requesterIdentity: request?.requesterIdentity,
                     approve: answers.approve,
                     role: answers.role,
                     viaInvite: request?.viaInvite === true,
@@ -751,23 +673,6 @@ export const requestsActor = requestsMachine.create();
 
 export type RequestsActor = ReturnType<typeof requestsMachine.create>;
 
-/** Feeds the album's member list from sync to the requests actor: once per new status object,
- * the current one included. */
-export function wireRequestsToSync(requests: RequestsActor, sync: SyncActor): () => void {
-  let lastStatus: SyncStatus | null | undefined;
-  function act(status: SyncStatus | null) {
-    if (status === lastStatus) return;
-    lastStatus = status;
-    if (status === null) return;
-    const keys = status.members.map((member) => member.key);
-    requests.send(membersSeen.create({ folderId: status.folder.id, keys }));
-  }
-  // Subscribing also delivers the current snapshot.
-  return sync.on("change", { fn: (snapshot) => act(snapshot.context.status) });
-}
-
-wireRequestsToSync(requestsActor, syncActor);
-
 export const requests = {
   state: () => nameOf(requestsActor.snapshot()),
   refresh: () => requestsActor.send(refresh.create()),
@@ -782,7 +687,7 @@ export const requests = {
       respond.create({ folderId, requesterKey, approve, role, requesterIdentity }),
     ),
   retry: () => requestsActor.send(retry.create()),
-  forgetAccepted: () => requestsActor.send(forgetAccepted.create()),
+  forgetLetIn: () => requestsActor.send(forgetLetIn.create()),
   /** Decline leaves the card at once; the No is sent by `sendDecline` once the toast closes. */
   holdDecline: (folderId: string, requesterKey: string) =>
     requestsActor.send(holdDecline.create({ folderId, requesterKey })),
