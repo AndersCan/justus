@@ -5,6 +5,7 @@ import {
   createFriendLinkMessages,
   type FriendLinkMessage,
   type FriendLinkMessages,
+  type FriendLinkShown,
 } from "./friend-link-messages";
 import {
   type FriendLinks,
@@ -29,6 +30,8 @@ interface Phone {
   topics: Set<string>;
   friends: Map<string, string>;
   blocked: Set<string>;
+  /** Another phone took its place, or it was refused. */
+  isResting: boolean;
   heard: FriendLinkMessage[];
   saved: () => FriendLinks;
 }
@@ -94,13 +97,14 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     },
     isFriend: (each) => friends.has(each),
     isBlocked: (each) => blocked.has(each),
+    isResting: () => phones.get(identity)?.isResting ?? false,
     serveTopic: (topic) => void topics.add(topic),
     leaveTopic: (topic) => void topics.delete(topic),
     changed() {},
     log() {},
   });
   for (const each of Object.keys(saved.meetings)) friends.set(each, "Friend");
-  const phone = {
+  const phone: Phone = {
     identity,
     claims,
     name,
@@ -108,6 +112,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     topics,
     friends,
     blocked,
+    isResting: false,
     heard,
     saved: () => saved,
   };
@@ -125,8 +130,14 @@ async function timePasses(ms = ACCEPT_AGAIN_MS): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
 }
 
+function linkOf(phone: Phone): FriendLinkShown {
+  const link = phone.links.link();
+  if (link === undefined) throw new Error("the phone has no link");
+  return link;
+}
+
 function acceptLinkOf(phone: Phone, options: ByOptions): void {
-  const { secret, owner, name } = phone.links.link();
+  const { secret, owner, name } = linkOf(phone);
   options.by.links.accept({ secret, owner, name });
 }
 
@@ -170,7 +181,7 @@ it("puts both on one topic of their own, which is not the link's", async () => {
 
 it("waits while the other phone is off, and makes both friends once it is on", async () => {
   const saved = (anders.links.link(), anders.saved());
-  const { secret, owner, name } = anders.links.link();
+  const { secret, owner, name } = linkOf(anders);
   turnOff(anders);
   ben.links.accept({ secret, owner, name });
   await timePasses(60_000);
@@ -181,7 +192,7 @@ it("waits while the other phone is off, and makes both friends once it is on", a
 });
 
 it("says that a link is off after a new one was made", async () => {
-  const old = anders.links.link();
+  const old = linkOf(anders);
   anders.links.renew();
   ben.links.accept({ secret: old.secret, owner: old.owner, name: old.name });
   await timePasses();
@@ -225,7 +236,7 @@ it("tells a blocked person only that the link is off", async () => {
 });
 
 it("does not take somebody else with the link for who made it", async () => {
-  const { secret, owner, name } = anders.links.link();
+  const { secret, owner, name } = linkOf(anders);
   turnOff(anders);
   // Kim has the link too, and answers in the place of Anders.
   const kim = phoneOf("Kim", { identity: key(0xc) });
@@ -247,7 +258,7 @@ it("does not take somebody else with the link for who made it", async () => {
 });
 
 it("answers nobody who does not have the link", async () => {
-  const { secret } = anders.links.link();
+  const { secret } = linkOf(anders);
   const topic = sha256(`justus-friend/v1:${secret}`);
   const accept = { kind: "friendAccept", topic, proof: key(5), name: "Ben" } as const;
   await anders.links.hear(accept, { conn: 0xb, sender: ben.identity });
@@ -266,7 +277,7 @@ it("does not take an accept that somebody else passes on", async () => {
 });
 
 it("stops asking once an accept is taken back", async () => {
-  const { secret, owner, name } = anders.links.link();
+  const { secret, owner, name } = linkOf(anders);
   const saved = anders.saved();
   turnOff(anders);
   ben.links.accept({ secret, owner, name });
@@ -278,13 +289,13 @@ it("stops asking once an accept is taken back", async () => {
 });
 
 it("knows its own link", () => {
-  const link = anders.links.link();
+  const link = linkOf(anders);
   expect(anders.links.isOwn(link)).toBe(true);
   expect(ben.links.isOwn(link)).toBe(false);
 });
 
 it("puts no identity in the link", () => {
-  const { secret, owner, name } = anders.links.link();
+  const { secret, owner, name } = linkOf(anders);
   expect([secret, owner, name].join()).not.toContain(anders.identity);
 });
 
@@ -330,7 +341,7 @@ it("drops an accept when its maker was blocked while it waited", async () => {
 
 it("drops an accept that waits when its maker is removed from the friends", async () => {
   const saved = (anders.links.link(), anders.saved());
-  const link = anders.links.link();
+  const link = linkOf(anders);
   turnOff(anders);
   ben.friends.set(anders.identity, "Anders");
   ben.links.accept({ secret: link.secret, owner: link.owner, name: link.name });
@@ -351,7 +362,7 @@ it("keeps somebody out whose removal was not saved with the links", async () => 
 });
 
 it("gives a friend from before links a topic, also through a link that is off", async () => {
-  const old = anders.links.link();
+  const old = linkOf(anders);
   anders.links.renew();
   anders.friends.set(ben.identity, "Ben from work");
   ben.links.accept({ secret: old.secret, owner: old.owner, name: old.name });
@@ -362,7 +373,7 @@ it("gives a friend from before links a topic, also through a link that is off", 
 });
 
 it("sends no accept to somebody who only says they made the link", async () => {
-  const { secret, owner, name } = anders.links.link();
+  const { secret, owner, name } = linkOf(anders);
   const kim = phoneOf("Kim", { identity: key(0xc), claims: anders.identity });
   kim.links.accept({ secret, owner: key(9), name });
   ben.links.accept({ secret, owner, name });
@@ -393,7 +404,7 @@ it("does not meet a friend who was blocked, until they are let back in", async (
 });
 
 it("sends no accept to somebody who was blocked while they were off", async () => {
-  const link = anders.links.link();
+  const link = linkOf(anders);
   const saved = anders.saved();
   turnOff(anders);
   ben.links.accept({ secret: link.secret, owner: link.owner, name: link.name });
@@ -410,4 +421,43 @@ it("keeps a friend who was added again before the removal was done", async () =>
   anders.links.friendGone({ identity: ben.identity });
   anders.links.renew();
   expect(meetsOf(ben)).toEqual([anders]);
+});
+
+it("answers no link of a phone that was replaced, and makes none, until that is undone", async () => {
+  const { secret } = linkOf(anders);
+  anders.isResting = true;
+  anders.links.peopleChanged();
+  expect([anders.links.link(), anders.links.renew()]).toEqual([undefined, undefined]);
+  expect(anders.saved().link?.secret).toBe(secret);
+  const owner = sha256(`justus-friend-owner/v1:${secret}:${anders.identity}`);
+  ben.links.accept({ secret, owner, name: "Anders" });
+  await timePasses(60_000);
+  expect([...anders.topics]).toEqual([]);
+
+  // They still meet through an album: it says nothing there either.
+  const album = key(0xa1);
+  for (const { topics } of [anders, ben]) topics.add(album);
+  await timePasses();
+  expect(anders.heard).not.toEqual([]);
+  expect([ben.heard, anders.friends.size, stateAt(ben)]).toEqual([[], 0, "waiting"]);
+  for (const { topics } of [anders, ben]) topics.delete(album);
+
+  anders.isResting = false;
+  anders.links.peopleChanged();
+  await timePasses();
+  expect(stateAt(ben)).toBe("friends");
+});
+
+it("sends no accept from a phone that was replaced, until that is undone", async () => {
+  const link = linkOf(anders);
+  ben.isResting = true;
+  ben.links.accept(link);
+  const album = key(0xa1);
+  for (const { topics } of [anders, ben]) topics.add(album);
+  await timePasses(60_000);
+  expect(anders.heard).toEqual([]);
+  ben.isResting = false;
+  ben.links.peopleChanged();
+  await timePasses();
+  expect(stateAt(ben)).toBe("friends");
 });

@@ -8,7 +8,9 @@ import { parseNewPhoneLink } from "../../utils/computer-link";
 import { forgetPageChoices } from "../../utils/device-prefs";
 import { isStoreApp } from "../../utils/is-store-app";
 import { toast } from "../../views/toast";
+import { folders } from "../folders-machine";
 import { kidModeTurnedOff } from "../kid-mode-machine";
+import { sync } from "../sync-machine";
 import {
   endNewPhoneCode,
   hideNewPhoneCode,
@@ -85,12 +87,23 @@ let lastAsked = 0;
 /** How long after a read that got no answer the next one follows: the backend can still be starting. */
 const READ_AGAIN_MS = 3_000;
 
+/** Whether this is a new phone that can only look at its albums yet. */
+function isWaitingToBeTheirs(): boolean {
+  return phonePlaceActor.snapshot().context.stand.cameBack?.state === "waiting";
+}
+
 function tellMachines(summary: NewPhoneSummary): void {
   const { bringing, code, named, willStartOver } = summary;
   if (willStartOver) forgetPageChoices(localStorage);
   newPhoneActor.send(bringingRead.create({ bringing }));
   newPhoneCodeActor.send(newPhoneStandRead.create({ code, named }));
+  const wasWaiting = isWaitingToBeTheirs();
   phonePlaceActor.send(phonePlaceRead.create({ stand: summary }));
+  // Its albums are no longer only to look at.
+  if (wasWaiting && !isWaitingToBeTheirs()) {
+    folders.refresh();
+    sync.refresh();
+  }
 }
 
 /** Asks the backend something, and shows how the phones stand after it. */

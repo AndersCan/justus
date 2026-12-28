@@ -454,6 +454,16 @@ describe("invited friends list", () => {
     expect(host.textContent).toContain("Ask Nils for the invite link");
   });
 
+  test("an album that is only to look at says nothing about inviting", () => {
+    const host = document.createElement("div");
+    const kept: FolderSummary = { ...folder("reader"), keptForPerson: {} };
+    render(
+      inviteSection(kept, { admin: "Nils", memberIdentities: [], friends: {}, busy: false }),
+      host,
+    );
+    expect(host.textContent?.trim()).toBe("");
+  });
+
   test("a failed Cancel invite still shows its alert once no row is left", () => {
     const host = mountInvited("creator", [], { error: "boom" });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(

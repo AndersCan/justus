@@ -15,6 +15,7 @@ import { requests, requestsActor } from "../machines/requests-machine";
 import { sharingView, waitingForYou } from "./sharing";
 import { albumVanished, goneAlbumNotices, joinPanel, pendingAsks } from "./albums";
 import { archivedSection, archivedSummary, roleAndCount } from "./album-rows";
+import { notAllowedYetText } from "./own-computers/not-allowed-yet";
 
 const focusOnArrival = vi.hoisted(() => vi.fn());
 vi.mock("./arrival-focus", () => ({ focusOnArrival, arrivalFocus: () => undefined }));
@@ -27,6 +28,7 @@ const mock = vi.hoisted(() => ({
   declineOffer: vi.fn(),
   createFolder: vi.fn(),
   leaveAlbum: vi.fn(),
+  deleteAlbum: vi.fn(),
   setActive: vi.fn(),
   dismissWhoLeft: vi.fn(),
   dismissWhoJoined: vi.fn(),
@@ -45,6 +47,7 @@ vi.mock("../gateway", () => ({
     declineOffer: mock.declineOffer,
     createFolder: mock.createFolder,
     leaveAlbum: mock.leaveAlbum,
+    deleteAlbum: mock.deleteAlbum,
     setActive: mock.setActive,
     dismissWhoLeft: mock.dismissWhoLeft,
     dismissWhoJoined: mock.dismissWhoJoined,
@@ -964,6 +967,27 @@ describe("leaving an album", () => {
     );
     expect(host.querySelector("[role=status]")).toBeNull();
   });
+});
+
+test("a new phone that can't leave or delete an album yet says why", async () => {
+  const code = "justus.photos/new-phone-cannot-delete-yet";
+  const refusal = Object.assign(new Error("too soon"), { code });
+  mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
+  mock.leaveAlbum.mockResolvedValue([refusal, null]);
+  mock.deleteAlbum.mockResolvedValue([refusal, null]);
+  folders.refresh();
+  await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
+  void folders.leave({ folderId: "a", name: "Summer" });
+  await vi.waitFor(() => {
+    const line = notAllowedYetText({ action: "leave", name: "Summer" });
+    expect(document.body.textContent).toContain(line);
+  });
+  folders.delete("a", "Summer");
+  await vi.waitFor(() => {
+    const line = notAllowedYetText({ action: "delete", name: "Summer" });
+    expect(document.body.textContent).toContain(line);
+  });
+  expect(foldersActor.snapshot().context.folders.map(({ id }) => id)).toEqual(["a"]);
 });
 
 describe("a failed dismiss of the who-left line", () => {

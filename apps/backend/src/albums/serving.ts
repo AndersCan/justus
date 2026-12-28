@@ -25,6 +25,10 @@ export type ServingAlbum = {
   serving: AlbumServing;
 };
 
+interface HolderOptions {
+  drive: string;
+}
+
 export type ServingPorts = {
   /** This phone's identity drive, which everybody gets, also without a proof: it holds nothing of an album. */
   ownDriveKey(): string;
@@ -33,6 +37,12 @@ export type ServingPorts = {
   albums(): ServingAlbum[];
   discoveryKeyOf(driveKey: string): string;
   driveOfCore(discoveryKey: string): string | undefined;
+  /** Whether the drive is of a new phone its person said no to: nothing on it is given on. */
+  isRefusedDrive(driveKey: string): boolean;
+  /** The phone that stands for this one now: itself, unless a new one took its place. */
+  phoneNow(identity: string): string;
+  /** Whether the drive is known to be that device's. */
+  isHolder(identity: string, options: HolderOptions): boolean;
   /** Whose device this is: news about a person is news about each of their computers. */
   personOf(identity: string): string;
   /** Closes the connections with this identity, so they open again under the new answers. */
@@ -212,11 +222,22 @@ export function createServing(ports: ServingPorts): Serving {
       logUnplaced(discoveryKey);
       return false;
     }
+    if (ports.isRefusedDrive(drive)) return false;
     // Somebody's own identity drive holds their asks, so it goes to and from them also after a Remove.
     if (drive === ports.ownDriveKey() || drive === identity) return true;
     const holding = holdingOf(drive, look);
     if (holding.length === 0) return identity !== undefined && isAskDrive(drive);
-    return !mayBeInAnother(drive, look) && isServedByAll(identity, holding);
+    return !mayBeInAnother(drive, look) && isServedByAll(standInFor(identity, { drive }), holding);
+  }
+
+  /**
+   * A phone that was replaced gets nothing more, but what it wrote is still fetched from it. One answer is for both
+   * ways, so for the drives it made itself it counts as the phone that took its place.
+   */
+  function standInFor(identity: string | undefined, options: HolderOptions): string | undefined {
+    if (identity === undefined) return undefined;
+    const now = ports.phoneNow(identity);
+    return now !== identity && ports.isHolder(identity, options) ? now : identity;
   }
 
   function hasNewAnswer(identity: string, look: Look): boolean {
@@ -262,8 +283,11 @@ export function createServing(ports: ServingPorts): Serving {
   function settle(): void {
     timer = undefined;
     const isEverybody = changed.has(EVERYBODY);
+    // A new phone and the person's computers get what a word about any of their phones gives them.
+    const people = new Set<string>();
+    for (const each of changed) if (each !== EVERYBODY) people.add(ports.personOf(each));
     const identities = [...given.keys()].filter((each) => {
-      return isEverybody || changed.has(each) || changed.has(ports.personOf(each));
+      return isEverybody || changed.has(each) || people.has(ports.personOf(each));
     });
     changed.clear();
     reopenThose(identities, { mustReopen: hasNewAnswer });

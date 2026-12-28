@@ -6,7 +6,14 @@ import {
   MAX_PEER_JSON_BYTES,
   readRecord,
 } from "../membership/join";
-import { isHexKey, isTextJSON, parseRegistry, parseViewers } from "../membership/records";
+import {
+  isHexKey,
+  isTextJSON,
+  parseEarlier,
+  parseRegistry,
+  parseViewers,
+} from "../membership/records";
+import type { AlbumLists } from "../photos/copies-on-lists";
 import type { Drive } from "../ports/drive-store";
 import { type ListsNews, type Standings, tellPerson } from "./album-standings";
 import { firstStandings } from "./first-standings";
@@ -17,6 +24,8 @@ import type { ServingAlbum } from "./serving";
 
 /** How many drives that left an album's lists are saved with it. */
 export const MAX_LEFT_DRIVES = 100;
+
+const DRIVE_PATH_EARLIER = "/earlier.json";
 
 /** The lists on the Admin's drive. A list that could not be read is undefined. */
 export type ServingLists = {
@@ -92,6 +101,29 @@ export async function readServingLists(
   };
 }
 
+/** The people on both lists, and the earlier drives; undefined unless all are the newest this phone knows of. Never throws. */
+export async function readNewestLists(
+  drive: Drive,
+  options: Omit<ReadListsOptions, "before">,
+): Promise<AlbumLists | undefined> {
+  const [members, viewers, earlier] = await Promise.all([
+    readPeopleList(drive, { ...options, path: DRIVE_PATH_MEMBERS }),
+    readPeopleList(drive, { ...options, path: DRIVE_PATH_VIEWERS }),
+    readPeopleList(drive, { ...options, path: DRIVE_PATH_EARLIER }),
+  ]);
+  if (!members.isNewest || !viewers.isNewest || !earlier.isNewest) return undefined;
+  let isReadable = true;
+  const drives = parseEarlier(earlier.text, () => {
+    isReadable = false;
+  });
+  if (!isReadable) return undefined;
+  return {
+    earlier: drives,
+    members: parseRegistry(members.text).members,
+    viewers: parseViewers(viewers.text).viewers,
+  };
+}
+
 /** The parts of an album's saved record that name its drives and people. */
 export type ServingRecord = {
   id: string;
@@ -120,6 +152,8 @@ export type ServingRecord = {
   standings?: Standings;
   /** An album put away: who was in it then. */
   people?: string[];
+  /** Set when a new phone took the Admin's place: the lists go on naming their first phone's person. */
+  takeovers?: readonly unknown[];
 };
 
 /** Drive key to the identity its signed device file proved, so that a restart does not make its holder a stranger. */
@@ -160,6 +194,7 @@ export interface ServingAlbumOptions {
   self?: string;
   /** Whose device this is. */
   whose: AlbumServing["whose"];
+  phonesOf?: AlbumServing["phonesOf"];
 }
 
 type NamedDrives = { named: readonly (string | undefined)[]; drives: ReadonlySet<string> };
@@ -238,6 +273,14 @@ interface RemovedOptions extends ServingAlbumOptions {
   known: SavedHolders;
 }
 
+/** Who is Admin: with a new phone in their place still the person whose first phone they were let in with. */
+function adminOf(record: ServingRecord, options: Pick<ServingAlbumOptions, "whose" | "self">) {
+  const { takeovers = [], invite, role } = record;
+  if (takeovers.length === 0) return invite?.owner;
+  if (role === "creator") return options.self;
+  return invite?.owner && options.whose(invite.owner).person;
+}
+
 function removedOf(record: ServingRecord, options: RemovedOptions) {
   const { lists, identityOf, known } = options;
   const removed = new Map<string, number | undefined>();
@@ -279,9 +322,15 @@ export function listsNewsOf(
   // An album that never had a Viewer has no list of them.
   if (lists?.members === undefined) return undefined;
   const known = holdersOf(record, options);
+  const admin = (record.takeovers ?? []).length > 0 ? adminOf(record, options) : undefined;
   return {
-    // On their way to the album's new drives: the lists there do not name them yet.
-    listed: new Set([...Object.values(known), ...Object.keys(record.moving ?? {})]),
+    listed: new Set([
+      ...Object.values(known),
+      // On their way to the album's new drives: the lists there do not name them yet.
+      ...Object.keys(record.moving ?? {}),
+      // Their drive is the new phone's now, and they did not leave.
+      ...(admin === undefined ? [] : [admin]),
+    ]),
     removed: removedOf(record, { ...options, known }),
     isSomebodyUnknown:
       !lists.areNewest || listedDrives(record, options).some((key) => known[key] === undefined),
@@ -398,9 +447,10 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
     get serving() {
       serving ??= {
         areListsRead: options.lists !== undefined,
-        admin: record.invite?.owner,
+        admin: adminOf(record, options),
         standings: standingsIn(record),
         whose: options.whose,
+        phonesOf: options.phonesOf,
         ...(options.self === undefined ? {} : { self: options.self }),
       };
       return serving;
@@ -433,6 +483,7 @@ function standingsByNote(text: string | undefined): Standings {
 interface JoiningAlbumOptions {
   saved: readonly ServingAlbum[];
   whose: AlbumServing["whose"];
+  phonesOf?: AlbumServing["phonesOf"];
 }
 
 /** An album being joined: only the Admin who accepted is known to be in it, and the helper who brought the yes. */
@@ -458,6 +509,7 @@ export function joiningAlbumOf(ask: AcceptedAsk, options: JoiningAlbumOptions): 
       admin: owner,
       standings: standingsByNote(helperNote),
       whose: options.whose,
+      phonesOf: options.phonesOf,
     },
   };
 }

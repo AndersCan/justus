@@ -24,6 +24,8 @@ export const PhotoError = {
   VIEWER_NEEDS_INVITE: "justus.photos/viewer-needs-invite",
   ALBUM_ARCHIVED: "justus.photos/album-archived",
   ALBUM_NOT_CHANGED: "justus.photos/album-not-changed",
+  /** A new phone took a lost one's place less than 30 days ago, and the lost one did not agree. */
+  NEW_PHONE_CANNOT_DELETE_YET: "justus.photos/new-phone-cannot-delete-yet",
   ADMIN_CANNOT_LEAVE: "justus.photos/admin-cannot-leave",
   INVALID_LINK_TIME: "justus.photos/invalid-link-time",
   LINK_NOT_FOUND: "justus.photos/link-not-found",

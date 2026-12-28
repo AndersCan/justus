@@ -60,6 +60,13 @@ describe("which files to fetch", () => {
     ).toEqual(["lacking", "other-has-it"]);
   });
 
+  test("the photos of a lost phone come last, when a computer of its person is connected", () => {
+    const lost = photo("lost", { driveKey: "ben", holders: heldBy("ben"), addedAt: 2 });
+    const isWithComputer = (key: string) => key === "ben";
+    const files = filesToKeep([lost, photo("sure")], { connected, isWithComputer });
+    expect(files.map(({ id }) => id)).toEqual(["sure", "lost"]);
+  });
+
   test("a video over 100 MB is left out only when asked; a big photo never", () => {
     const photos = [
       photo("big-photo", { size: 200_000_000 }),

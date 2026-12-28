@@ -81,7 +81,7 @@ A new phone takes the place of a lost one: one of the person's own computers nam
 _Avoid_: restore, recovery, handover (the ended way to pass an album on)
 
 **Friend link**:
-A link with a secret, not an identity, that makes two people friends without an album. One per phone; renewing it ends the old one. See `docs/adr/0010-friend-link.md`.
+A link with a secret, not an identity, that makes two people friends without an album. One per phone; renewing it ends the old one, and a phone that was replaced answers none. See `docs/adr/0010-friend-link.md`.
 _Avoid_: invite link (that one is for an album), contact card
 
 **Card**:

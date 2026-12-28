@@ -400,13 +400,15 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
   /** Connected devices that hold the bytes of `path`. */
   function holdersOf(path: string): Replica[] {
     if (!node.connected) return [];
-    return connectedNodes(hub)
+    const others = connectedNodes(hub)
       .filter((other) => other !== node && passesBetween(key, { one: node, other }))
-      .flatMap((other) => other.replicas.get(key) ?? [])
-      .filter((other) => {
-        const file = other.files.get(path);
-        return file !== undefined && file.clearedSize === undefined;
-      });
+      .flatMap((other) => other.replicas.get(key) ?? []);
+    // Refused before, and given now that it asks again.
+    if (others.some(({ length }) => length > replica.length)) replicateKey({ hub, key });
+    return others.filter((other) => {
+      const file = other.files.get(path);
+      return file !== undefined && file.clearedSize === undefined;
+    });
   }
 
   /** What a read does on a real drive: fetches bytes that are not here, and the holder remembers sending them. */

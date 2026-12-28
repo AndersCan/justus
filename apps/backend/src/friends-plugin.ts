@@ -1,6 +1,6 @@
-import { definePlugin, err } from "@ekrooh/bare/core";
+import { type CoreError, definePlugin, type Either, err } from "@ekrooh/bare/core";
 import { FRIEND_NAME_MAX, FriendError, friendSpecs } from "@justus/core";
-import type { FriendLinkMessages } from "./friends/friend-link-messages";
+import type { FriendLinkMessages, FriendLinkShown } from "./friends/friend-link-messages";
 import type { FriendsStore } from "./friends-store";
 import { cutName } from "./cut-name";
 import { isHexKey, peerName } from "./membership/records";
@@ -14,6 +14,14 @@ export interface FriendsPluginOptions {
   /** `removed`: whom the person took off their list. */
   onChanged?: (change: { removed?: string }) => void;
   links: () => Promise<FriendLinkMessages>;
+}
+
+function linkAnswer(
+  link: FriendLinkShown | undefined,
+): Either<CoreError, { link: FriendLinkShown }> {
+  return link === undefined
+    ? err(FriendError.NOT_THEIR_PHONE, "this phone is not its person's any more")
+    : [null, { link }];
 }
 
 /** The `justus.friends` plugin: the names this device gave to people. */
@@ -63,8 +71,8 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         const own = deps.ownIdentity();
         return [null, own === undefined ? {} : { words: checkCode(own, deps.crypto) }];
       },
-      link: async () => [null, { link: (await deps.links()).link() }],
-      renewLink: async () => [null, { link: (await deps.links()).renew() }],
+      link: async () => linkAnswer((await deps.links()).link()),
+      renewLink: async () => linkAnswer((await deps.links()).renew()),
       acceptLink: async (args) => {
         const { secret, owner } = args;
         if (!isHexKey(secret) || !isHexKey(owner)) {

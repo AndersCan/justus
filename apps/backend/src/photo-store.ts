@@ -97,6 +97,7 @@ import {
   respond as respondToRequest,
 } from "./members/respond.ts";
 import { declineRequest } from "./members/answer-request.ts";
+import { onePhonePerPerson } from "./members/one-phone-per-person.ts";
 import { wasRemoved } from "./members/was-removed.ts";
 import { parseSpoolName, spoolNameFor } from "./spool-name";
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
@@ -146,6 +147,7 @@ import {
   parsePeople,
   peopleListed,
   NO_LISTS,
+  readNewestLists,
   readServingLists,
   type SavedHolders,
   type ServingAlbumOptions,
@@ -165,6 +167,7 @@ import {
 import { gonePeopleOnDisk } from "./albums/gone-people";
 import {
   claimOwed,
+  isByAdminBefore,
   type NoteAlbum,
   leaveSeenIn,
   notesFor,
@@ -223,7 +226,7 @@ import { mergeOutboxes, relayedOutbox } from "./membership/relayed-asks";
 import { inviteTopic } from "./membership/invite";
 import { withoutFutureTimes } from "./membership/future-times";
 import { ADMIN_COLOR, fillColors, parseColor, pickColor, takenColors } from "./membership/colors";
-import { makeMemberViewer, makeViewerMember, removeViewer } from "./membership/viewers";
+import { makeMemberViewer, makeViewerMember, removeViewer, seatViewer } from "./membership/viewers";
 import {
   DRIVE_PATH_MEMBERS,
   DRIVE_PATH_VIEWERS,
@@ -247,6 +250,7 @@ import {
   MAX_PEER_JSON_BYTES,
   readRecord,
   readRegistry,
+  acceptJoinRequest,
   type JoinPorts,
 } from "./membership/join";
 import type {
@@ -324,6 +328,7 @@ import {
   parseFolderName,
   xwingKeyOf,
   parseRegistry,
+  type Signed,
 } from "./membership/records";
 import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover";
 import { clearSharedOut, copyOwnPhotoOut } from "./photos/copy-out.ts";
@@ -393,6 +398,7 @@ import { createStartOver } from "./start-over/start-over";
 import type { SavedAlbum, SavedAlbums } from "./command-line/saved-albums";
 import { createComputerAlbums, isComputerAlbumMessage } from "./devices/computer-albums";
 import { createDeviceMessages } from "./devices/device-messages";
+import { createNewsTeller, type News } from "./devices/news-teller";
 import { givenAlbumsFromJson, givenAlbumsToJson, NO_GIVEN_ALBUMS } from "./devices/given-albums";
 import { meetingsFromJson, meetingsToJson, NO_MEETINGS } from "./devices/meetings";
 import {
@@ -405,6 +411,28 @@ import {
   relationTo,
   type Whose,
 } from "./devices/known-devices";
+import {
+  type AlbumPlaceMessage,
+  createAlbumPlaces,
+  type PlaceOfPhone,
+  type WantedPlace,
+} from "./new-phone/album-places";
+import { type AdminWord, readAdminDrive, writeAdminDrive } from "./new-phone/admin-drive";
+import { copyAdminLists, takeMissed } from "./new-phone/admin-lists";
+import {
+  adminsBefore,
+  afterNo,
+  type KnownBefore,
+  knownBefore,
+  nextWord,
+  putBack,
+  readTakeovers,
+  readWords,
+  refusedWord,
+  type Takeover,
+  withOutBefore,
+  withWord,
+} from "./new-phone/admin-takeover";
 import { createComputersMove } from "./new-phone/computers-move";
 import { createNewPhoneMessages } from "./new-phone/new-phone-messages";
 import {
@@ -418,6 +446,9 @@ import {
   createNewPhoneCodes,
   isNewPhoneCodeMessage,
 } from "./new-phone/new-phone-code";
+import { earlierDrivesOf, noteOfPerson } from "./new-phone/person-notes";
+import { whenHeardOf } from "./heard-drive";
+import { type AlbumLists, copiesOnLists, drivesWithPhotos } from "./photos/copies-on-lists";
 import { friendLinksFromJson, friendLinksToJson, NO_FRIEND_LINKS } from "./friends/friend-links";
 import {
   type CheckedPhoto,
@@ -749,6 +780,9 @@ interface MemberDriveTarget {
 /** `pastKeyIds` value for a drive made before the album had keys: it opens with no album key. */
 const PLAIN_KEY_ID = "plain";
 
+/** Lists of a new phone in the Admin's place that are not here yet are looked for again after this. */
+const ADMIN_AGAIN_MS = 15_000;
+
 /**
  * One folder this device holds. `id` is a stable local id (across sessions);
  * `shareKey` is the creator drive's key (hex), `driveKey` is the drive THIS
@@ -859,6 +893,8 @@ type FolderRecord = {
   whoJoined?: JoinedPerson[];
   /** On a person's computer: whose album this is. The computer has no place of its own in it. */
   ofPerson?: string;
+  /** On a new phone: whose place it took. It has a drive of its own in the album, and the notes there name that person. */
+  asPerson?: string;
   /** On a person's computer: the album's id on their phone. */
   givenAs?: string;
   /** On a person's computer: the person's own drive in the album. */
@@ -898,6 +934,10 @@ type FolderRecord = {
   holders?: SavedHolders;
   /** Where each person stands in the album; missing on an album saved by an earlier version. */
   standings?: Standings;
+  /** What new phones say about the drive with the lists, since they took the Admin's place. Told on to everybody in the album. */
+  adminWords?: readonly AdminWord[];
+  /** The new phones this device followed as Admin, the oldest first, and what it knew before each: a no puts that back. */
+  takeovers?: readonly Takeover<KnownBefore<FolderRecord>>[];
 };
 
 /** A notice that stops the album's background work (a `madeAdmin` notice only tells the new Admin). */
@@ -1305,6 +1345,10 @@ type FolderRuntime = {
   keepAllPaused?: KeepAllPause;
   /** On a person's computer: the photos it does not have yet, as `<drive key>:<photo id>`. */
   lacking?: Set<string>;
+  /** The same: drives that neither this computer nor the Admin's phone ever heard of. */
+  silentDrives?: Set<string>;
+  /** The same: drives it waits for somebody to say something of. */
+  hearingDrives?: Set<string>;
   /** The same: how many photos of it a computer keeps. */
   toKeep?: number;
   /** The same for the JPEGs of originals this phone cannot show. */
@@ -1327,6 +1371,8 @@ type FolderRuntime = {
    * the version it was opened at. Absent = the live drive. */
   keptAt: Map<string, number>;
   memberNameCache: Map<string, string>;
+  /** Admin: drives of new phones that asked for a place, while this phone reads whose they are. Nobody gives a drive of no album. */
+  askedDrives?: Set<string>;
   /** Viewers the Admin listed in `/viewers.json`; their drives are never opened. */
   viewers: ViewersFile["viewers"];
   /** The lists that say who gets this album's drives, unset until looked for once; `servingReads` counts those reads, and the newest one is kept. */
@@ -1402,6 +1448,8 @@ const FOLLOW_WAIT_MS = 5_000;
 const LISTS_AGAIN_MS = 5_000;
 /** How long until an album kept in full tries the files whose bytes stopped coming. */
 const KEEP_AGAIN_MS = 60_000;
+/** How long a computer waits for the Admin's phone to say something of a drive it knows nothing of. */
+const HEAR_DRIVE_MS = 10_000;
 /** How long until a computer with no page open looks again whether its full disk has room for an album kept in full. */
 const FULL_DISK_AGAIN_MS = 10 * 60_000;
 /** How often a copy to another album gives way to photos and people let in, before it keeps its turn. Two: a photo, and one thing after it. Each time throws away what was written, up to a whole video on the phone's flash; a row of photos waits once for the copy whatever the number is. */
@@ -1715,27 +1763,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const rawFolders = Array.isArray(parsed.folders) ? (parsed.folders as unknown[]) : [];
         const folders: FolderRecord[] = [];
         for (const f of rawFolders) {
-          if (
-            isTextJSON(f) &&
-            typeof f.id === "string" &&
-            typeof f.name === "string" &&
-            typeof f.shareKey === "string" &&
-            typeof f.driveKey === "string"
-          ) {
-            folders.push({
-              id: f.id,
-              name: f.name,
-              role: (typeof f.role === "string" ? f.role : "reader") as Role,
-              // Carry the pending (awaiting-approval) flag so a requested join
-              // keeps its badge after a restart (#94). `saveState` already
-              // serializes it; only loadState was dropping it.
-              pending: typeof f.pending === "boolean" ? f.pending : false,
-              shareKey: f.shareKey,
-              driveKey: f.driveKey,
-              createdAt: typeof f.createdAt === "number" ? f.createdAt : 0,
-              ...loadFolderExtras(f),
-            });
-          }
+          const folder = loadFolder(f);
+          if (folder) folders.push(folder);
         }
         return {
           name,
@@ -1764,8 +1793,44 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     };
   }
 
+  function loadFolder(f: unknown): FolderRecord | undefined {
+    if (
+      isTextJSON(f) &&
+      typeof f.id === "string" &&
+      typeof f.name === "string" &&
+      typeof f.shareKey === "string" &&
+      typeof f.driveKey === "string"
+    ) {
+      return {
+        id: f.id,
+        name: f.name,
+        role: (typeof f.role === "string" ? f.role : "reader") as Role,
+        // Carry the pending (awaiting-approval) flag so a requested join
+        // keeps its badge after a restart (#94). `saveState` already
+        // serializes it; only loadState was dropping it.
+        pending: typeof f.pending === "boolean" ? f.pending : false,
+        shareKey: f.shareKey,
+        driveKey: f.driveKey,
+        createdAt: typeof f.createdAt === "number" ? f.createdAt : 0,
+        ...loadFolderExtras(f),
+      };
+    }
+    return undefined;
+  }
+
   function loadFolderExtras(f: { [k: string]: unknown }): Partial<FolderRecord> {
     const out: Partial<FolderRecord> = {};
+    const adminWords = readWords(f.adminWords, { verify: verifyNote });
+    if (adminWords.length > 0) out.adminWords = adminWords;
+    const takeovers = readTakeovers(f.takeovers, {
+      verify: verifyNote,
+      readBefore(raw) {
+        const { id, name, shareKey, createdAt } = f;
+        const before = loadFolder({ id, name, shareKey, createdAt, driveKey: "", ...raw });
+        return before && knownBefore(before);
+      },
+    });
+    if (takeovers.length > 0) out.takeovers = takeovers;
     if (isAlbumKind(f.kind)) out.kind = f.kind;
     if (typeof f.askedToAdd === "number" && Number.isFinite(f.askedToAdd))
       out.askedToAdd = f.askedToAdd;
@@ -2022,6 +2087,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (f.moved === true) out.moved = true;
     if (typeof f.ofPerson === "string" && isHexKey(f.ofPerson)) out.ofPerson = f.ofPerson;
+    if (typeof f.asPerson === "string" && isHexKey(f.asPerson)) out.asPerson = f.asPerson;
     if (typeof f.givenAs === "string") out.givenAs = f.givenAs;
     if (typeof f.personDrive === "string") out.personDrive = f.personDrive;
     if (typeof f.retiredDrive === "string") out.retiredDrive = f.retiredDrive;
@@ -2598,8 +2664,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     phoneCodes.mayGoOn();
     computersMove.mayMove();
     computerAlbums.mayTellMore();
+    settlePlaces();
     hearWaitingNotes();
     giveNotesToConnected();
+    reviewAdmins();
+    friendLinks.peopleChanged();
   }
 
   /** On a computer that belongs to somebody, and on nothing else: whose phone it is, also after it was shut out. */
@@ -2613,9 +2682,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return record.ofPerson !== undefined && ownNamings().length === 0;
   }
 
+  /** New phone: whether the album came back, and nobody decided yet that this is the person's phone. */
+  function mayOnlyLook(record: FolderRecord): boolean {
+    return record.ofPerson !== undefined && ownNamings().length > 0 && !tookThePlace();
+  }
+
   /** Whose device it is: a computer's person, and for a new phone the person whose old phone it replaces. */
   function whoseDevice(identity: string): Whose {
     return newPhones.whose(identity);
+  }
+
+  /** Whom a drive in an album counts for: a new phone's for its person. A computer that was let in by itself is nobody else there. */
+  function personOnLists(identity: string): string {
+    return newPhones.stateOf(identity) === undefined ? identity : whoseDevice(identity).person;
   }
 
   /** Also when the person of the device is not known here yet, by their word for it. */
@@ -2635,7 +2714,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Whether the person is one of the album's people, or was: who went out takes their computers with them. */
   function isPersonOf(album: ServingAlbum, options: AboutPersonOptions): boolean {
-    return !album.isPutAway && isAbout(album.serving, options);
+    const phones = newPhones.phonesOf(options.person);
+    return !album.isPutAway && isAbout(album.serving, { ...options, phones });
   }
 
   /** A computer that was shut out is a stranger too. */
@@ -2674,6 +2754,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     albums: servingAlbums,
     discoveryKeyOf: (key) => deps.drives.discoveryKeyOf(key),
     driveOfCore: (core) => deps.drives.driveOfCore(core),
+    isRefusedDrive,
+    phoneNow: (identity) => newPhones.phoneNow(identity),
+    isHolder: (identity, { drive }) => holderAnywhere(drive) === identity,
     personOf: (identity) => whoseDevice(identity).person,
     servingChanged: (identity) => network.servingChanged(identity),
     log,
@@ -2695,6 +2778,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!setupDone) return;
     devices.mayTellMore();
     newPhones.mayTellMore();
+    albumPlaces.mayTellMore();
+    adminTeller.mayTellMore();
   }
 
   function cutOffRemoved() {
@@ -2714,12 +2799,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function servingOptionsOf(rt: FolderRuntime | undefined): ServingAlbumOptions {
     return {
       lists: rt?.servingLists,
-      openDrives: [...(rt?.memberDrives.keys() ?? [])],
+      openDrives: rt
+        ? [...rt.memberDrives.keys(), ...(rt.askedDrives ?? []), ...comingAdminDrives(rt)]
+        : [],
       adminDrive: rt && adminKeyOf(rt),
       selfDrive: rt && selfKeyOf(rt),
       ownKeyring: rt && ownKeyringKeys.get(rt.record.id),
       identityOf: (key) => presence.identities.get(key),
       whose: whoseDevice,
+      phonesOf: newPhones.phonesFor,
       ...(rt && isStaying(rt) && !isNotedOut(rt) ? { self: ownPerson() } : {}),
     };
   }
@@ -2733,7 +2821,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function keepLeftDrives(rt: FolderRuntime, options: KeepLeftDrivesOptions): void {
     const { kind, leftDrives = [] } = rt.record;
     if (kind !== "originals") return;
-    const left = leftDrivesOf(rt.record, { ...servingOptionsOf(rt), ...options });
+    const listed = leftDrivesOf(rt.record, { ...servingOptionsOf(rt), ...options });
+    const left = listed.filter((key) => !isRefusedDrive(key));
     if (left.join() === leftDrives.join()) return;
     patchRecord(rt, { leftDrives: left.length > 0 ? left : undefined });
   }
@@ -2929,7 +3018,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ),
     );
     const saved = [...held, ...gone];
-    const joining = { saved, whose: whoseDevice };
+    const joining = { saved, whose: whoseDevice, phonesOf: newPhones.phonesFor };
     const asked = state.asks.flatMap((ask) => {
       if (ask.status !== "accepted" || ask.shareKey === undefined) return [];
       const { code, owner, shareKey, keyring, adminDrive, helperNote } = ask;
@@ -3012,14 +3101,50 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt.servingLists = lists;
     // The bytes of a list can arrive after the change that names them, and nothing tells that they did.
     if (!lists.areNewest) rt.servingWatch?.readAgainLater();
+    // A computer counts what it lacks only with both lists.
+    else if (before?.areNewest !== true) keepSoon(rt);
     keepLeftDrives(rt, { before });
     keepHolders(rt);
+    takeOwnPlace(rt);
+    demoteIfListed(rt);
+    upgradeIfListed(rt, { before });
+    void dropRefusedPhones(rt).catch(answerErr("refusedPhone"));
     tellWhatListsSay(rt);
     cutOffRemoved();
     servingMayHaveChanged();
     // Somebody connected can be in the album now, and gets this phone's note.
     if (peopleListed(lists) !== listed) giveNotesToConnected();
     helper.albumsMayHaveChanged();
+  }
+
+  /** The watcher can have looked while only the older Viewers list was here. */
+  function demoteIfListed(rt: FolderRuntime): void {
+    const { areNewest, viewers } = rt.servingLists ?? {};
+    if (!areNewest || rt.record.role !== "member" || !viewers?.includes(selfKeyOf(rt))) return;
+    void becomeViewerNow(rt).catch(answerErr("role"));
+  }
+
+  async function becomeViewerNow(rt: FolderRuntime): Promise<void> {
+    await refreshViewers(rt);
+    await becomeViewerIfListed(rt);
+    // Opens this phone's own photos as they were until now.
+    await refreshMembersFor(rt);
+    armFolderWatchers(rt);
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+  }
+
+  interface UpgradeOptions {
+    /** The lists as read before. */
+    before: ServingLists | undefined;
+  }
+
+  /** The watcher looks when the list changes, and can read the older one: the new bytes may come later. */
+  function upgradeIfListed(rt: FolderRuntime, options: UpgradeOptions): void {
+    const self = selfKeyOf(rt);
+    if (rt.record.role !== "reader" || !rt.servingLists?.members?.includes(self)) return;
+    // By now this phone can be off the Viewers it knows, and it is told only as one of them.
+    if (options.before?.viewers?.includes(self)) rt.upgradingViewer = true;
+    void upgradePendingRole(rt).catch(answerErr("role"));
   }
 
   function onPeerEvent(e: PeerEvent) {
@@ -3240,6 +3365,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           void advanceAdmin(rt).catch((e) =>
             log("error", { where: "advanceAdmin", folder: short(folderId), err: errText(e) }),
           );
+        }
+        // The lost phone's lists may name somebody the copy of them did not.
+        if (rt && rt.record.takeovers?.at(-1)?.word.said.from === label) {
+          void takeMissedPeople(rt).catch(answerErr("missed"));
         }
         // The Admin's drive may now carry the delete note.
         if (rt && drive === rt.folderDrive && rt.record.role !== "creator") {
@@ -3697,6 +3826,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt.memberDrives.set(keyHex, drive);
     rt.keptAt.set(keyHex, version);
     rt.memberNameCache.set(keyHex, name);
+    // Nothing else tells a computer that these photos can be fetched now.
+    keepSoon(rt);
   }
 
   /** On a Collaborator's phone: the Admin has moved this phone's person to the
@@ -3726,10 +3857,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Admin: a member whose drive says they left (after they joined) goes through the members machine, which takes them off the people list. */
   async function dropMemberWhoLeft(rt: FolderRuntime, memberKey: string): Promise<void> {
+    if (isHandedOn(rt.record)) return;
     const drive = rt.memberDrives.get(memberKey);
     if (!drive) return;
     const note = await readLeftNote(drive, { log, timeoutMs: 2_000 });
-    if (!note) return;
+    if (!note || mayNotLeaveYet(rt, { key: memberKey })) return;
     const actor = await sendToMember(rt, memberKey, drive, (a) =>
       a.send({ type: "leftNoteRead", payload: { leftAt: note.leftAt } }),
     );
@@ -3742,9 +3874,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     viewerKey: string,
     drive: Drive,
   ): Promise<void> {
-    if (rt.record.role !== "creator") return;
+    if (rt.record.role !== "creator" || isHandedOn(rt.record)) return;
     const note = await readLeftNote(drive, { log, timeoutMs: 2_000 });
-    if (!note) return;
+    if (!note || mayNotLeaveYet(rt, { key: viewerKey })) return;
     const actor = await sendToMember(rt, viewerKey, drive, (a) =>
       a.send({ type: "leftNoteRead", payload: { leftAt: note.leftAt } }),
     );
@@ -3818,9 +3950,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const text = await readText(rt.folderDrive, DRIVE_PATH_MEMBERS);
       // Not here yet is not "nobody".
       if (text === null) return;
-      const listed = new Set(listedDrives(rt, parseRegistry(text)).map(({ key }) => key));
+      const registry = parseRegistry(text);
+      const listed = new Set(listedDrives(rt, registry).map(({ key }) => key));
       const self = selfKeyOf(rt);
-      const isMissing = [...listed].some((key) => key !== self && !rt.memberDrives.has(key));
+      const { viewers } = await readViewers(rt.folderDrive, { log });
+      const isRemoved = rt.record.notice?.kind === "removed";
+      const lists = { members: registry.members, viewers, earlier: rt.record.earlier };
+      const copies = isRemoved ? [] : copiesOnLists(lists).map(({ key }) => key);
+      const isMissing = [...listed, ...copies].some((key) => {
+        return key !== self && !rt.memberDrives.has(key);
+      });
       const isGone = [...rt.memberDrives.keys()].some(
         (key) => !listed.has(key) && !rt.keptAt.has(key),
       );
@@ -3850,12 +3989,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         keptVersion,
         name: nameOf(rt, key) ?? registry.members[key]?.name ?? UNKNOWN_DEVICE,
       })),
-      ...Object.values(rt.viewers).filter(
-        (v) => v.keptVersion !== undefined && !registry.members[v.key],
-      ),
-      ...(rt.record.earlier ?? []).filter(
-        (e) => e.keptVersion !== undefined && !registry.members[e.key] && !rt.viewers[e.key],
-      ),
+      ...copiesOnLists({
+        members: registry.members,
+        viewers: rt.viewers,
+        earlier: rt.record.earlier,
+      }),
     ];
     for (const [key, drive] of [...rt.memberDrives]) {
       const keptVersion = kept.find((v) => v.key === key)?.keptVersion;
@@ -3876,7 +4014,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     for (const v of kept) {
       if (rt.memberDrives.has(v.key)) continue;
-      await openKeptDrive(rt, v.key, v.keptVersion as number, v.name);
+      await openKeptDrive(rt, v.key, v.keptVersion, v.name);
       // Presence skipped this Viewer while their live drive stood in as a member.
       refreshPresence();
     }
@@ -3964,6 +4102,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Deletes this phone's copy of an earlier Collaborator drive's photo bytes once his new drive holds the same files. One pass at a time per album. */
   async function clearCopiedEarlier(rt: FolderRuntime): Promise<void> {
     const id = rt.record.id;
+    if (mayAdminNotDelete(rt.record)) return;
     if ((rt.record.earlier ?? []).length === 0 || rt.record.notice?.kind === "removed") return;
     if (clearingEarlier.has(id)) return;
     clearingEarlier.add(id);
@@ -3994,6 +4133,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function dropCaughtUpEarlier(rt: FolderRuntime): Promise<boolean> {
     const earlier = rt.record.earlier ?? [];
     if (rt.record.role !== "creator" || earlier.length === 0) return false;
+    if (isHandedOn(rt.record) || mayAdminNotDelete(rt.record)) return false;
     if (droppingEarlier.has(rt.record.id)) return false;
     droppingEarlier.add(rt.record.id);
     const { folderDrive } = rt;
@@ -4297,15 +4437,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function upgradePendingRole(rt: FolderRuntime): Promise<boolean> {
     if (rt.record.role !== "reader" || rt.record.moved || rt.record.notice?.kind === "removed")
       return false;
+    // The lists can still name the drive of a new phone that was refused.
+    if (rt.record.ofPerson) return false;
     const isStillReader = () => rt.record.role === "reader" && rt.record.notice?.kind !== "removed";
     // Before the first await: the watcher's refreshViewers drops this phone
     // from rt.viewers meanwhile.
     const wasViewer = rt.upgradingViewer === true || rt.viewers[selfKeyOf(rt)] !== undefined;
     if (wasViewer) rt.upgradingViewer = true;
     const adminName = wasViewer ? await adminNameOf(rt) : undefined;
-    const registry = await readRegistryIn(rt.folderDrive);
+    const reading = { log, timeoutMs: 2_000, before: undefined };
+    const { members, viewers, areNewest } = await readServingLists(rt.folderDrive, reading);
+    // An older list can still name somebody who is a Viewer by now. `refreshServing` looks again once the rest is here.
+    if (!areNewest) return false;
     const selfKey = selfKeyOf(rt);
-    if (!isEnrolled(registry, selfKey)) {
+    if (!members?.includes(selfKey) || viewers?.includes(selfKey)) {
       rt.upgradingViewer = false;
       return false;
     }
@@ -4394,9 +4539,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * an earlier Remove can arrive after the accept that followed it. The lists here name the drive again then.
    */
   async function wronglyRemoved(runtime: FolderRuntime): Promise<JoinVia | undefined> {
-    const { invite, notes, notice, selfNs, shareKey } = runtime.record;
-    const isIn = notes?.[personIn(runtime.record)]?.state === "in";
-    const isWrong = isIn && notice?.kind === "removed";
+    const { invite, notice, selfNs, shareKey } = runtime.record;
+    const isWrong = ownNote(runtime.record)?.state === "in" && notice?.kind === "removed";
     if (!isWrong || !invite?.owner) return undefined;
     const removed = await readRemovedPeople(runtime.folderDrive, { log, timeoutMs: 5_000 });
     if (removed.includes(selfKeyOf(runtime))) return undefined;
@@ -4430,12 +4574,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * be from before that Remove. An accept that is newer brings an "in" note with it.
    */
   function isNotedOut(runtime: FolderRuntime): boolean {
-    return runtime.record.notes?.[personIn(runtime.record)]?.state === "out";
+    return ownNote(runtime.record)?.state === "out";
   }
 
-  /** Who this device is in the album: itself, or the person whose computer it is. */
+  /** Who this device is in the album: itself, or the person whose computer or new phone it is, by each of their phones. */
+  function ownPhonesIn(record: FolderRecord): string[] {
+    const saved = record.ofPerson ?? record.asPerson;
+    if (saved === undefined) return [ownDrive.key];
+    // Saved before this device knew all the phones that were lost before.
+    return [...new Set([whoseDevice(saved).person, ...newPhones.phonesFor(ownDrive.key)])];
+  }
+
+  /** The Admin's note that counts for this device. */
+  function ownNote(record: FolderRecord): MembershipNote | undefined {
+    return noteOfPerson(record.notes ?? {}, { phones: ownPhonesIn(record) });
+  }
+
+  /** By which phone this device shows that it is in the album. */
   function personIn(record: FolderRecord): string {
-    return record.ofPerson ?? ownDrive.key;
+    return ownNote(record)?.identity ?? ownPhonesIn(record)[0] ?? ownDrive.key;
   }
 
   /** Every drive the album's lists name, as they are here now. */
@@ -4544,6 +4701,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ...withAskOf(runtime, via),
       notice: undefined,
       keptUntil: undefined,
+      // It was let in by itself, and does not only look on for its person any more.
+      ...(record.ofPerson && { ofPerson: undefined, asPerson: record.ofPerson }),
     });
     void refreshServing(runtime);
     return true;
@@ -4605,7 +4764,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return rt.memberDrives.get(key);
       },
       identityOfDrive,
-      forgetFormer: (identity, options) => forgetFormer(rt, { identity, key: options.key }),
+      async forgetFormer(identity, options) {
+        const { key } = options;
+        await forgetFormer(rt, { identity, key });
+        if (identity !== undefined) await listEarlierDrives(rt, { identity, key });
+      },
       changed: (change) => deps.onChanged({ ...change, folderId: rt.record.id }),
       deliverAnswers: (identity) => {
         void deliverAnswers(identity).catch(answerErr("deliver"));
@@ -4890,6 +5053,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * existed). Reads both lists again inside the one-change-at-a-time lock and writes a file only
    * when something changed. */
   async function fillMissingColors(rt: FolderRuntime): Promise<void> {
+    if (isHandedOn(rt.record)) return;
     await refreshViewers(rt);
     const registry = await readRegistryIn(rt.folderDrive);
     const filled = fillColors(registry, { version: 1, viewers: rt.viewers });
@@ -5151,8 +5315,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return others.some(isUnnamed) ? undefined : signOutsOwed(runtime);
   }
 
+  interface MarkLeftOptions {
+    key: string;
+    drive: Drive;
+    /** Another drive of theirs is off the lists already, and said so. */
+    isToldAlready?: boolean;
+  }
+
+  /** Admin: another drive of somebody who left goes too. */
+  async function markOtherLeft(rt: FolderRuntime, options: DriveKeyOptions): Promise<void> {
+    const { key } = options;
+    const held = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
+    const albumKey = driveAlbumKey(rt.record, key);
+    const drive = held ?? (await openDriveWithTopic(key, { server: false, albumKey }));
+    try {
+      await markLeftNow(rt, { key, drive, isToldAlready: true });
+    } finally {
+      if (!held) await deps.drives.release(drive).catch(() => {});
+    }
+  }
+
   /** Admin: a person whose drive says they left is taken off whichever list holds them and noted as left. */
-  async function markLeftNow(rt: FolderRuntime, key: string, drive: Drive) {
+  async function markLeftNow(rt: FolderRuntime, options: MarkLeftOptions) {
+    const { key, drive, isToldAlready } = options;
     const leaver = (await albumPeople(rt)).find((p) => p.key === key)?.name;
     const registry = await readRegistryIn(rt.folderDrive);
     const holders = holdersOf(rt.record, servingOptionsOf(rt));
@@ -5200,7 +5385,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       identity === undefined ? await signUnnamedOut(rt) : await writeOutNote(rt, { key, identity });
     if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
     else if (identity !== undefined) dropOutOwed(rt, { identity });
-    if (leaver !== undefined) {
+    if (leaver !== undefined && !isToldAlready) {
       const whoLeft = [...(rt.record.whoLeft ?? []), peerName(leaver, leaver)];
       for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
         if (target) target.whoLeft = whoLeft;
@@ -5247,9 +5432,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return {
       makeCollaborator: () => oneChangePerAlbum(rt.record.id, () => makeCollaboratorNow(rt, key)),
       markLeft: () =>
-        oneChangePerAlbum(rt.record.id, async () =>
-          drive ? markLeftNow(rt, key, drive) : Either.left({ reason: "No drive to read" }),
-        ),
+        oneChangePerAlbum(rt.record.id, async () => {
+          if (!drive) return Either.left({ reason: "No drive to read" });
+          const others = otherDrivesOf(rt, { key });
+          const left = await markLeftNow(rt, { key, drive });
+          // The drives of the phone it replaced say nothing by themselves.
+          for (const other of others) await markOtherLeft(rt, { key: other });
+          return left;
+        }),
     };
   }
 
@@ -5980,7 +6170,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Reads the album's delete note (not the Admin's own) and, if the Admin deleted it, removes this phone's copy. */
   async function checkDeleteNote(rt: FolderRuntime, timeoutMs: number): Promise<void> {
-    if (rt.record.role === "creator") return;
+    if (rt.record.role === "creator" || mayAdminNotDelete(rt.record)) return;
     const note = await readDeleteNote(rt.folderDrive, { log, timeoutMs });
     if (!note) return;
     // A computer lets an album go only when its person's phone says so. Until then it keeps what it has.
@@ -6032,7 +6222,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function endsGivenAlbum(record: FolderRecord, options: EndsGivenAlbumOptions): boolean {
     if (!isKeptForPerson(record)) return false;
     const { paths, driveKey } = options;
-    if (driveKey === record.personDrive && paths.has(DRIVE_PATH_LEFT)) return true;
+    const isLeft = driveKey === record.personDrive && paths.has(DRIVE_PATH_LEFT);
+    const holder = presence.identities.get(driveKey) ?? record.holders?.[driveKey];
+    // A new phone cannot end an album for its person before the old one had its time to say no.
+    if (isLeft && !(holder && newPhones.mayNotDelete(holder))) return true;
     return paths.has(DRIVE_PATH_DELETED);
   }
 
@@ -6373,6 +6566,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     /* An empty registry here (not read in time) only means that until the next listing a photo
      * copied to a new drive may show twice, and the people who have a photo may be missing. */
     const registryRead = readRegistry(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
+    const listsRead =
+      rt.record.givenAs === undefined
+        ? undefined
+        : readNewestLists(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
     const gallery = await listGallery(sources, {
       removedFrom: adminDrive,
       memberName: (k) => (k === selfKey ? state.name : nameOf(rt, k)),
@@ -6493,14 +6690,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         holders: photo.holders,
       };
     });
-    const areAllOpen = Object.values(registry.members).every(({ key }) => driveByKey.has(key));
-    if (gallery.complete && gallery.unread.length === 0 && areAllOpen) {
+    const lists = await listsRead;
+    // Nothing tells when the bytes of a list came.
+    if (rt.record.givenAs && !lists && adminDrive.stats().peers > 0)
+      keepAgainLater(rt, KEEP_AGAIN_MS);
+    const isAllHeard = lists && isEveryDriveHeard(rt, { lists, adminDrive, driveByKey });
+    if (gallery.complete && gallery.unread.length === 0 && isAllHeard) {
       countLacking(rt, { files: kept });
     }
     void keepAllIn(
       rt,
       filesToKeep(kept, {
         connected: (k) => memberPresence(presence, k).connected,
+        isWithComputer: (key) => isWithOwnComputer(rt, { key }),
         skipsBigVideos: rt.record.keepAll?.skipsBigVideos === true,
         isUnwanted: (file) => isUnwantedOriginal(rt, file),
       }),
@@ -6519,6 +6721,48 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
     });
     return photos;
+  }
+
+  interface HeardDrivesOptions {
+    lists: AlbumLists;
+    adminDrive: Drive;
+    driveByKey: ReadonlyMap<string, Drive>;
+  }
+
+  /** Computer: a drive it heard nothing of lists as empty, and somebody who is off can have photos of it. */
+  function isEveryDriveHeard(rt: FolderRuntime, options: HeardDrivesOptions): boolean {
+    const { lists, adminDrive, driveByKey } = options;
+    if (adminDrive.stats().length === 0) return false;
+    // Nobody waits for the photos of somebody blocked.
+    const wanted = drivesWithPhotos(lists).filter((key) => !isBlockedIn(rt, { key }));
+    const drives = wanted.map((key) => driveByKey.get(key));
+    const unheard = drives.filter((drive) => {
+      return !drive || (drive.stats().length === 0 && !rt.silentDrives?.has(drive.key));
+    });
+    for (const drive of unheard) {
+      if (drive) void hearDrive(rt, drive).catch(answerErr("computer.hear"));
+    }
+    return unheard.length === 0;
+  }
+
+  /**
+   * Computer: every phone writes to its drive before it asks to join, so a drive is empty only for who never
+   * heard of it. The Admin's phone has all of them open: when it is here and says nothing of one, nobody got a
+   * photo from there, as of a person who was let in and never came back. Then the album does not wait for it.
+   */
+  async function hearDrive(rt: FolderRuntime, drive: Drive): Promise<void> {
+    const hearing = (rt.hearingDrives ??= new Set());
+    const isAdminHere = () => memberPresence(presence, adminKeyOf(rt)).connected;
+    // The album is listed again when somebody connects.
+    if (hearing.has(drive.key) || !isAdminHere()) return;
+    hearing.add(drive.key);
+    await whenHeardOf(drive, { timeoutMs: HEAR_DRIVE_MS });
+    hearing.delete(drive.key);
+    if (closed || runtimes.get(rt.record.id) !== rt || !isAdminHere()) return;
+    const { length, peers } = drive.stats();
+    if (length === 0 && peers === 0) return keepAgainLater(rt, KEEP_AGAIN_MS);
+    if (length === 0) (rt.silentDrives ??= new Set()).add(drive.key);
+    keepSoon(rt);
   }
 
   interface CountLackingOptions {
@@ -6568,11 +6812,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     { people, now }: { people: AlbumPerson[]; now: number },
   ): (photo: Parameters<typeof holdersFor>[0]["photo"]) => PhotoHolders | undefined {
     const selfKey = selfKeyOf(rt);
-    const former = { former: rt.former, pastAdmins: new Set(pastAdminKeys(rt.record)) };
+    const shown = peopleOnce(rt, people);
+    const keys = new Set(shown.map(({ key }) => key));
+    // Of a phone that was replaced the photos stay too, and nobody has that phone any more.
+    const replaced = people.flatMap(({ key }) => (keys.has(key) ? [] : [key]));
+    const pastAdmins = new Set([...pastAdminKeys(rt.record), ...replaced]);
+    const former = { former: rt.former, pastAdmins };
     const isRemoved = rt.record.notice?.kind === "removed";
     const album = isRemoved
       ? { kind: "removed" as const }
-      : { kind: "inAlbum" as const, people, ...former };
+      : { kind: "inAlbum" as const, people: shown, ...former };
     const yourColor = people.find((person) => person.self)?.color;
     return (photo) =>
       rt.ownHeldRead === selfKey
@@ -6937,8 +7186,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       } catch {
         // no spool dir yet
       }
-      const removed = await readRemovedIn(rt.folderDrive);
       const { record } = rt;
+      // The photos stay hidden until then.
+      const removed = mayAdminNotDelete(record) ? {} : await readRemovedIn(rt.folderDrive);
       // Before the bytes are cleared: that waits for reads under way.
       await endDeletedVideos(rt, removed);
       const result = await dropDeleted({
@@ -6954,7 +7204,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         async beforeClear(driveKey, { paths }) {
           const live = others.find(({ key }) => key === driveKey)?.drive;
           // Only a computer keeps what its person deleted.
-          const isKeptHere = driveKey === record.personDrive && isSomebodysComputer();
+          const isOfPerson = driveKey === record.personDrive || isOfOwnPhones(rt, driveKey);
+          const isKeptHere = isOfPerson && isSomebodysComputer();
           if (!isKeptHere || live === undefined) return true;
           return keepOwnDeleted(rt, { live, paths, removed });
         },
@@ -7237,7 +7488,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (lacksAddRight(rt)) {
         return refuse("no-right");
       }
-      if (rt.record.handover?.written) return refuse("handed-over");
+      if (isHandedOn(rt.record)) return refuse("handed-over");
       // The album waits for the drive to leave or be deleted, so the video gives way.
       if (!isOnThisPhone(lifecycles.get(rt.record.id))) {
         return refuse("no-right");
@@ -7382,7 +7633,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, "The album is not on this phone");
     if (lacksAddRight(rt)) return err(PhotoError.NOT_A_MEMBER, "Readers cannot add photos");
     if (rt.locked) return lockedRefusal();
-    if (rt.record.handover?.written)
+    if (isHandedOn(rt.record))
       return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
     return undefined;
   }
@@ -7924,7 +8175,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         PhotoError.INVALID_KEY,
         "This album is locked: its key is missing, so photos cannot be added",
       );
-    if (rt.record.handover?.written)
+    if (isHandedOn(rt.record))
       return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
     await readKindToAdd(rt);
     const refusedCopy = (await findLockRefusal()) ?? refuseSmallerCopy(rt, filePath);
@@ -7987,7 +8238,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // Read again: the album may have moved, been handed over or been left while this add waited.
       const rt = runtimeFor(albumId);
       if (!rt) return err(PhotoError.NO_ACTIVE_FOLDER, "The album is no longer on this phone");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       // Rights can change while this add waits for the lock: refuse before anything is written.
       if (lacksAddRight(rt)) return err(PhotoError.NOT_A_MEMBER, "Readers cannot add photos");
@@ -8142,6 +8393,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const rt = runtimeFor(albumId);
     if (!rt || rt.record.role !== "creator") return notFound;
     if (rt.locked) return lockedRefusal();
+    if (mayAdminNotDelete(rt.record)) return deletesTooSoon();
     // Listed before the lock is taken: another phone's drive may have to be waited for.
     const found = await copiesOf(id, { drives: rt.memberDrives, lastEntries: rt.lastEntries });
     if (found.length === 0) return notFound;
@@ -8187,12 +8439,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     const summary = albumSummary(rt, {
       ownIdentity: ownDrive.key,
-      identityOf: (key) => presence.identities.get(key) ?? movingIdentities.get(key),
+      onePerPerson(keys) {
+        const entries = keys.map((key) => {
+          return { key, self: key === selfKeyOf(rt), admin: key === adminKeyOf(rt) };
+        });
+        return peopleOnce(rt, entries).map(({ key }) => key);
+      },
+      identityOf(key) {
+        const identity = presence.identities.get(key) ?? movingIdentities.get(key);
+        return identity && personOnLists(identity);
+      },
     });
     const helping = helperSummaryOf(rt);
     if (helping !== undefined) summary.helper = helping;
     const { endsAt } = rt.record;
-    const isKept = isKeptForPerson(rt.record) || endsAt !== undefined;
+    const isKept = isKeptForPerson(rt.record) || mayOnlyLook(rt.record) || endsAt !== undefined;
     if (isKept) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
     // The person's phone let it go. When it leaves this computer says it all; nobody removed anybody.
     if (endsAt !== undefined) delete summary.notice;
@@ -8215,9 +8476,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** The name of the Admin before this album's current one, when it was handed on and her entry is still listed. */
   function handedByName(rt: FolderRuntime): string | undefined {
-    const previous = pastAdminKeys(rt.record).at(-1);
+    const { adminWords = [], earlier } = rt.record;
+    const previous = pastAdminKeys(rt.record).findLast((drive, index, chain) => {
+      // A new phone in the Admin's place is no other Admin.
+      const next = chain[index + 1] ?? adminKeyOf(rt);
+      return !adminWords.some(({ said }) => said.from === drive && said.drive === next);
+    });
     if (previous === undefined) return undefined;
-    return rt.record.earlier?.find((e) => e.key === previous)?.name;
+    return earlier?.find((e) => e.key === previous)?.name;
   }
 
   type AlbumPerson = {
@@ -8236,7 +8502,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function othersFor(rt: FolderRuntime, recipient: string): Promise<OfferOthers | undefined> {
     const registry = await readRegistryIn(rt.folderDrive);
     const viewers = await readViewers(rt.folderDrive, { log });
-    return offerOthers([...Object.values(registry.members), ...Object.values(viewers.viewers)], {
+    const listed = [...Object.values(registry.members), ...Object.values(viewers.viewers)];
+    return offerOthers(peopleOnce(rt, listed), {
       adminKey: adminKeyOf(rt),
       recipient,
       identityOf: (key) => presence.identities.get(key),
@@ -8328,6 +8595,81 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             .map((m) => person(m.key, m.name, m.role === "reader", m.color))
         : []),
     ];
+  }
+
+  /** Whose drive it is, as this phone knows it; undefined when it does not. */
+  function holderOfDrive(rt: FolderRuntime, options: DriveKeyOptions): string | undefined {
+    const { key } = options;
+    if (key === selfKeyOf(rt)) return ownDrive.key;
+    return presence.identities.get(key) ?? rt.record.holders?.[key];
+  }
+
+  function personOfDrive(rt: FolderRuntime, options: DriveKeyOptions): string | undefined {
+    const holder = holderOfDrive(rt, options);
+    return holder && personOnLists(holder);
+  }
+
+  function hasNewPhone(person: string): boolean {
+    return newPhones.all().some(({ said }) => whoseDevice(said.old).person === person);
+  }
+
+  /** Of the album's people one entry each, also when somebody has a drive for each of their phones. */
+  function peopleOnce<Entry extends { key: string; self?: boolean; admin?: boolean }>(
+    rt: FolderRuntime,
+    entries: readonly Entry[],
+  ): Entry[] {
+    if (newPhones.all().length === 0) return [...entries];
+    return onePhonePerPerson(entries, {
+      personOf(key) {
+        // A device that only looks on is shown beside its person.
+        const isLookingOn = key === selfKeyOf(rt) && rt.record.ofPerson !== undefined;
+        const person = isLookingOn ? undefined : personOfDrive(rt, { key });
+        return person !== undefined && hasNewPhone(person) ? person : undefined;
+      },
+      isOfPhoneNow(key) {
+        const holder = holderOfDrive(rt, { key });
+        return holder !== undefined && newPhones.phoneNow(personOnLists(holder)) === holder;
+      },
+      isRefused: isRefusedDrive,
+    });
+  }
+
+  /** Computer: whether it is a drive of its person's lost phone, or of the new one. */
+  function isOfOwnPhones(rt: FolderRuntime, key: string): boolean {
+    return hasNewPhone(ownPerson()) && personOfDrive(rt, { key }) === ownPerson();
+  }
+
+  function isOwnComputer(identity: string): boolean {
+    const { person, isShutOut } = whoseDevice(identity);
+    const isComputer = devices.whose(identity).person !== identity && identity !== ownDrive.key;
+    return isComputer && !isShutOut && person === ownPerson();
+  }
+
+  /**
+   * Whether it is the drive of a phone of this person, who lost one, and a computer of theirs is on. A computer says to nobody
+   * in the album what it has, and it can be the only one with those photos.
+   */
+  function isWithOwnComputer(rt: FolderRuntime, options: DriveKeyOptions): boolean {
+    // Not only once this device follows the new phone: a computer added since waits a day for that.
+    return isOfOwnPhones(rt, options.key) && [...connectedIdentities()].some(isOwnComputer);
+  }
+
+  /** Admin: the other drives the lists have of the same person, when they lost a phone. */
+  function otherDrivesOf(rt: FolderRuntime, options: DriveKeyOptions): string[] {
+    const person = personOfDrive(rt, options);
+    if (person === undefined || !hasNewPhone(person)) return [];
+    const { members = [], viewers = [] } = rt.servingLists ?? {};
+    const listed = new Set([...members, ...viewers, ...Object.keys(rt.viewers)]);
+    return [...listed].filter((key) => {
+      return key !== options.key && personOfDrive(rt, { key }) === person;
+    });
+  }
+
+  /** Admin: a new phone that says it left takes the photos of the lost one along, so that waits until the old phone had its time to say no. */
+  function mayNotLeaveYet(rt: FolderRuntime, options: DriveKeyOptions): boolean {
+    const holder = holderOfDrive(rt, options);
+    if (holder === undefined || !newPhones.mayNotDelete(holder)) return false;
+    return otherDrivesOf(rt, options).length > 0;
   }
 
   /** The drive a person's holding record is read from, when this phone has it open. */
@@ -8806,10 +9148,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   ): Pick<SyncMember, "askedToAdd" | "askPutAway"> {
     const askedAt = viewerAddAsks.get(key);
     const adminCanSee =
-      rt.record.role === "creator" && !rt.record.handover?.written && askedAt !== undefined;
+      rt.record.role === "creator" && !isHandedOn(rt.record) && askedAt !== undefined;
     if (!adminCanSee) return {};
     if (rt.record.putAwayAsks?.[key] === askedAt) return { askPutAway: true };
     return { askedToAdd: askedAt };
+  }
+
+  /** Somebody with a new phone is known by the identity of their first one. */
+  function identityOnList(rt: FolderRuntime, options: DriveKeyOptions): { identity?: string } {
+    const { key } = options;
+    const isRead = presence.identities.has(key);
+    const identity = isRead ? personOfDrive(rt, { key }) : undefined;
+    return identity === undefined ? {} : { identity };
   }
 
   async function computeStatus(): Promise<SyncStatus> {
@@ -8840,7 +9190,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const photos = (await listPhotosIn(rt)).length;
     const proof = await deleteProof(rt);
     const handedBy = handedByName(rt);
-    const memberList: SyncMember[] = (await albumPeople(rt))
+    const memberList: SyncMember[] = peopleOnce(rt, await albumPeople(rt))
       .map((person) =>
         person.self
           ? {
@@ -8858,6 +9208,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               name: person.name,
               admin: person.admin,
               ...memberPresence(presence, person.key),
+              ...identityOnList(rt, person),
               ...(person.viewer ? { viewer: true as const } : {}),
               ...askFieldsOf(rt, person.key),
               ...(person.joinedAs === undefined ? {} : { joinedAs: person.joinedAs }),
@@ -9502,7 +9853,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           });
       const selfKey = selfDrive.key;
       // Started before the slower reads below: a follow cut short by a restart finishes here.
-      if (!isCreator && record.unreadDrives) {
+      if (!isCreator && record.unreadDrives && !mayAdminNotDelete(record)) {
         void clearUnreadDrives(record, fd).catch(answerErr("clearUnreadDrives"));
       }
       // The Admin's invite codes stay served, until /admin.json is written and the new Admin takes them over.
@@ -9554,6 +9905,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!blocked && registry === undefined) log("registry.slow", { folder: short(record.id) });
       const enrolled =
         !blocked &&
+        !record.ofPerson &&
         (registry === undefined ? record.role === "member" : isEnrolled(registry, selfKey));
       const role: Role = isCreator ? "creator" : enrolled ? "member" : "reader";
       // A folder whose request was approved since we last ran is now a member —
@@ -9600,7 +9952,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // A delete the Admin made while this phone was away, or work a restart
       // must finish: the album is removed before anything else opens.
       const deleteNote =
-        isCreator || isKeptForPerson(record)
+        isCreator || isKeptForPerson(record) || mayAdminNotDelete(record)
           ? undefined
           : await readDeleteNote(fd, { log, timeoutMs: 2_000 });
       if (deleteNote || rt.record.lifecycle === "deleting" || rt.record.lifecycle === "leaving") {
@@ -10203,7 +10555,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const record = runtimes.get(saved.id)?.record ?? saved;
       const { role, handover, lifecycle } = record;
       const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
-      return role === "creator" && !handover?.written && !isGoing ? [record] : [];
+      return role === "creator" && !isHandedOn({ handover }) && !isGoing ? [record] : [];
     });
   }
 
@@ -10509,6 +10861,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     connections: openConnections,
     provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),
+    isResting: isOutOfPlace,
     kept: createKeptJsonFile({
       dir: deps.storageDir,
       name: "friend-links.json",
@@ -10796,14 +11149,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function albumsToGive(): GivenAlbum[] {
     return [...runtimes.values()].flatMap((rt) => {
       const { record } = rt;
-      const { id, name, role, shareKey, albumKeys = [], invite, notes, lifecycle } = record;
+      const { id, name, role, shareKey, albumKeys = [], invite, lifecycle } = record;
       const admin = role === "creator" ? ownDrive.key : invite?.owner;
       const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
       const isUnsettled = record.pending || record.moved || isGoing;
       if (admin === undefined || rt.locked) return [];
       // A computer passes nothing on, and an album this phone only asked for is not its person's yet.
-      if (isUnsettled || record.ofPerson) return [];
-      const note = notes?.[ownDrive.key];
+      if (isUnsettled || isKeptForPerson(record)) return [];
+      const note = ownNote(record);
       const adminDrive = adminKeyOf(rt);
       return [
         {
@@ -10820,12 +11173,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
-  function runtimeGivenAs(album: Pick<GivenAlbum, "id" | "shareKey">): FolderRuntime | undefined {
+  function runtimeGivenAs(
+    album: Pick<GivenAlbum, "id" | "shareKey"> & Partial<Pick<GivenAlbum, "keys">>,
+  ): FolderRuntime | undefined {
     const all = [...runtimes.values()];
     const { id, shareKey } = album;
+    // A new phone has another id for an album that went on with new drives than the lost one had.
+    const keyIds = new Set((album.keys ?? []).map((key) => key.id));
     return (
       all.find(({ record }) => record.shareKey === shareKey) ??
-      all.find(({ record }) => record.givenAs === id)
+      all.find(({ record }) => record.givenAs === id) ??
+      all.find(({ record }) => record.albumKeys?.some((key) => keyIds.has(key.id)))
     );
   }
 
@@ -10837,6 +11195,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         await refreshGivenAlbum(before, { album });
         return true;
       }
+      // Said before the album went on with new drives, which it did here since.
+      if (before && formerKeysOf(before.record).includes(album.shareKey)) return true;
       const [, note] = parseNote(album.note);
       // The person is out: nobody gives this computer the album, and it keeps an older one as it is.
       if (note?.state === "out") return true;
@@ -10856,6 +11216,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         given: { person, id: album.id, drive: album.ownDrive },
       });
       if (error) log("computer.albumWaits", { folder: short(album.id), why: error.message });
+      else reviewAdmins();
       return !error;
     });
   }
@@ -10868,6 +11229,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { album } = options;
     const { record } = rt;
     if (album.keys.length > 0) storeAlbumKeys(record, [...album.keys]);
+    // New phone, as Admin in the lost one's place: a computer still tells what that one gave it.
+    if (record.takeovers && record.role === "creator") return;
     patchRecord(rt, { givenAs: album.id, personDrive: album.ownDrive });
     if (!record.ofPerson) {
       // It joined the old way, or it is the Admin's: it keeps its place, and now keeps every photo too.
@@ -10876,6 +11239,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return keepSoon(rt);
     }
     if (album.note) await hearNote(rt, { sender: ownPerson(), text: album.note });
+    await goOnForPerson(rt);
+  }
+
+  /** The person can be in an album again that this device put away. */
+  async function goOnForPerson(rt: FolderRuntime): Promise<void> {
+    const { record } = rt;
     const isPutAway = record.notice?.kind === "removed" || record.endsAt !== undefined;
     if (!isPutAway || isNotedOut(rt)) return;
     // The Admin deleted it, and the phone has not heard so.
@@ -10902,6 +11271,250 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("computer.albumEnds", { folder: short(id) });
       deps.onChanged({ cause: "enroll", folderId: id });
       return true;
+    });
+  }
+
+  // --- A new phone's own drive in the albums of others. Decision in docs/adr/0011-a-lost-phone.md, rule 9. ---
+
+  const albumPlaces = createAlbumPlaces({
+    ownIdentity: () => ownDrive.key,
+    connections: openConnections,
+    provenIdentity: verifiedIdentity,
+    send: (conn, message: AlbumPlaceMessage) => network.sendAnswer(conn, message),
+    wanted: placesWanted,
+    give: givePlace,
+    log,
+  });
+
+  /** New phone: whether this device follows itself as the one that took the lost one's place. */
+  function tookThePlace(): boolean {
+    return newPhones.stateOf(ownDrive.key)?.state === "followed" && isStandIn();
+  }
+
+  /** New phone: the albums of others that it can only look at. */
+  function placesWanted(): WantedPlace[] {
+    if (!setupDone || !tookThePlace()) return [];
+    return [...runtimes.values()].flatMap((rt) => {
+      const { ofPerson, invite, notice, shareKey } = rt.record;
+      const owner = invite?.owner?.toLowerCase();
+      if (!ofPerson || !owner || rt.locked || notice?.kind === "removed") return [];
+      // An album of the lost phone itself has nobody else to ask.
+      if (whoseDevice(owner).person === ownPerson()) return [];
+      const admin = newPhones.phoneNow(owner);
+      return [{ admin, album: discoveryKeyOf(shareKey), drive: selfKeyOf(rt) }];
+    });
+  }
+
+  /** New phone: the Admin's lists have its drive now, so the album is one like any other. */
+  function takeOwnPlace(rt: FolderRuntime): void {
+    const { ofPerson } = rt.record;
+    if (!setupDone || !ofPerson || isSomebodysComputer() || !tookThePlace()) return;
+    const { members = [], viewers = [] } = rt.servingLists ?? {};
+    if (![...members, ...viewers].includes(selfKeyOf(rt))) return;
+    patchRecord(rt, { ofPerson: undefined, asPerson: ofPerson });
+    log("newPhone.placed", { folder: short(rt.record.id) });
+    void refreshOwnPlace(rt).catch(answerErr("newPhone.placed"));
+  }
+
+  async function refreshOwnPlace(rt: FolderRuntime): Promise<void> {
+    if (await upgradePendingRole(rt)) return;
+    await refreshMembersFor(rt);
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+  }
+
+  /** New phone: it was refused, so it can only look at what it has. */
+  function giveOwnPlaceBack(rt: FolderRuntime): void {
+    const { asPerson } = rt.record;
+    if (!asPerson) return;
+    patchRecord(rt, {
+      ofPerson: asPerson,
+      asPerson: undefined,
+      role: "reader",
+      driveKey: "",
+      pending: false,
+    });
+    log("newPhone.placeLost", { folder: short(rt.record.id) });
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+  }
+
+  /** Which new phones count is different now, or this device just started. */
+  function settlePlaces(): void {
+    if (!setupDone || closed) return;
+    const isOut = newPhones.stateOf(ownDrive.key)?.state === "out";
+    for (const rt of runtimes.values()) {
+      if (isOut) giveOwnPlaceBack(rt);
+      else takeOwnPlace(rt);
+      void followOwnNote(rt).catch(answerErr("notes"));
+      void dropRefusedPhones(rt).catch(answerErr("refusedPhone"));
+    }
+    albumPlaces.mayTellMore();
+    albumPlaces.mayGive();
+  }
+
+  /** A note about another phone of the person can be here before this device knew that it is theirs. */
+  async function followOwnNote(rt: FolderRuntime): Promise<void> {
+    const { ofPerson, asPerson, notice, endsAt } = rt.record;
+    if (ofPerson === undefined && asPerson === undefined) return;
+    if (isNotedOut(rt)) return hearRemoved(rt);
+    if (notice?.kind === "removed" && endsAt === undefined) await comeBack(rt);
+  }
+
+  /** The newest word is that this device's person is in the album. */
+  async function comeBack(rt: FolderRuntime): Promise<void> {
+    if (rt.record.ofPerson && rt.record.endsAt === undefined) await goOnForPerson(rt);
+    // Also a new phone that only looked on: it can be let in with a drive of its own.
+    if (!isKeptForPerson(rt.record)) await resumeReturn(rt);
+  }
+
+  interface MayTakePlaceOptions {
+    phone: string;
+  }
+
+  /** Admin: whether the phone took the place of somebody who is in the album now, as this device decided by itself. */
+  function mayTakePlace(rt: FolderRuntime, options: MayTakePlaceOptions): boolean {
+    const { phone } = options;
+    if (closed || !signsNotes(rt) || newPhones.stateOf(phone)?.state !== "followed") return false;
+    const { person, isShutOut } = whoseDevice(phone);
+    const isTheirs = !isShutOut && newPhones.phoneNow(person) === phone;
+    if (!isTheirs || isDeviceBlocked(phone) || person === ownPerson()) return false;
+    const album = servingAlbum(rt);
+    if (!album) return false;
+    return mayBeInAlbum(phone, { album: album.serving, isSomebodyUnknown: false });
+  }
+
+  /** Admin: puts the drive of a new phone on the list its person is on. False while it cannot, or may not. */
+  async function givePlace(place: PlaceOfPhone): Promise<boolean> {
+    const { phone, album, drive: key } = place;
+    const rt = runtimeOfAlbum(album);
+    if (!rt || !mayTakePlace(rt, { phone })) return false;
+    const isInAnother = servingAlbums().some(({ shareKey, drives }) => {
+      return shareKey !== rt.record.shareKey && drives.has(key);
+    });
+    if (isInAnother) return false;
+    rt.askedDrives = new Set([...(rt.askedDrives ?? []), key]);
+    try {
+      const albumKey = driveAlbumKey(rt.record, key);
+      const drive = await openDriveWithTopic(key, { server: false, albumKey });
+      // Only a drive that says so itself, or a phone could name somebody else's.
+      const holder = await holderOfOpened(drive).finally(() => deps.drives.release(drive));
+      if (holder !== phone) return false;
+      return await oneChangePerAlbum(rt.record.id, () => seatNewPhone(rt, place));
+    } finally {
+      rt.askedDrives.delete(key);
+    }
+  }
+
+  async function holderOfOpened(drive: Drive): Promise<string | undefined> {
+    return (await whenHeardOf(drive, { timeoutMs: 5_000 })) ? identityOfDrive(drive) : undefined;
+  }
+
+  /** Runs inside `oneChangePerAlbum`. */
+  async function seatNewPhone(rt: FolderRuntime, place: PlaceOfPhone): Promise<boolean> {
+    const { phone, drive: key } = place;
+    await refreshViewers(rt);
+    const registry = await readRegistryIn(rt.folderDrive);
+    if (!mayTakePlace(rt, { phone })) return false;
+    const { person } = whoseDevice(phone);
+    const { members } = registry;
+    const listed = [...Object.values(members), ...Object.values(rt.viewers)];
+    // One drive for each phone.
+    if (listed.some((each) => holderOfDrive(rt, { key: each.key }) === phone)) return true;
+    const isTheirs = (each: { key: string }) => personOfDrive(rt, { key: each.key }) === person;
+    const before = Object.values(members).find(isTheirs) ?? listed.find(isTheirs);
+    if (before === undefined) return false;
+    // As they were let in, so that nobody is told of somebody new.
+    const [error] = await listLike(rt, { key, like: before.key });
+    if (error) {
+      log("error", { where: "newPhone.seat", folder: short(rt.record.id), err: error.message });
+      return error.kind === "already-enrolled";
+    }
+    presence.identities.set(key, phone);
+    await refreshMembersFor(rt);
+    await keepAccepted(rt, { key, identity: phone });
+    log("newPhone.seated", { folder: short(rt.record.id), phone: short(phone) });
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
+    return true;
+  }
+
+  /**
+   * Admin: a new phone was let in again after a Remove, and with it the drives of the phones it stands for: they
+   * have the person's earlier photos. Runs inside `oneChangePerAlbum`.
+   */
+  async function listEarlierDrives(rt: FolderRuntime, options: AcceptedPerson): Promise<void> {
+    const { identity: phone, key: newKey } = options;
+    if (newPhones.stateOf(phone)?.state !== "followed" || whoseDevice(phone).isShutOut) return;
+    const removed = await readPeople(rt.folderDrive, { log });
+    let isListed = false;
+    for (const { key, identity } of earlierDrivesOf(removed, { phone, personOf: personOnLists })) {
+      if (newPhones.refused().has(identity)) continue;
+      const [error] = await listLike(rt, { key, like: newKey });
+      // Listed before this phone was stopped: the rest is still to do.
+      if (error && error.kind !== "already-enrolled") {
+        log("error", {
+          where: "newPhone.earlier",
+          folder: short(rt.record.id),
+          err: error.message,
+        });
+        continue;
+      }
+      await dropRemovedPerson(rt.folderDrive, { key, identity, log });
+      await forgetFormer(rt, { key, identity });
+      await writeNote(rt, (album) =>
+        claimOwed(album, { identity, state: "in", now: Date.now(), verify: verifyNote }),
+      );
+      isListed = true;
+    }
+    if (isListed) await refreshMembersFor(rt);
+  }
+
+  interface ListLikeOptions {
+    key: string;
+    /** A drive on the lists: the other one gets its name and colour, on the same list. */
+    like: string;
+  }
+
+  /** Admin: puts a drive on the list that another one of the same person is on. */
+  async function listLike(rt: FolderRuntime, options: ListLikeOptions) {
+    const { key, like } = options;
+    await refreshViewers(rt);
+    const registry = await readRegistryIn(rt.folderDrive);
+    const before = registry.members[like] ?? rt.viewers[like];
+    const seat = {
+      registry,
+      requesterKey: key,
+      requests: [],
+      joinedAs: before?.name,
+      addedAt: before?.addedAt,
+      color: before?.color ?? pickColor(takenColors(registry, rt.viewers, []), undefined),
+    };
+    const viewers = { version: 1, viewers: rt.viewers } as const;
+    return registry.members[like]
+      ? acceptJoinRequest(rt.folderDrive, seat)
+      : seatViewer(rt.folderDrive, { ...seat, viewers });
+  }
+
+  /** Admin: a new phone that was refused is off the lists. The person's other drives stay. */
+  async function dropRefusedPhones(rt: FolderRuntime): Promise<void> {
+    const { members = [], viewers = [] } = rt.servingLists ?? {};
+    const refused = [...members, ...viewers].filter(isRefusedDrive);
+    if (!setupDone || !signsNotes(rt) || refused.length === 0) return;
+    await oneChangePerAlbum(rt.record.id, async () => {
+      let isChanged = false;
+      for (const key of refused) {
+        // Refused still, now that it is this one's turn.
+        if (closed || !signsNotes(rt) || !isRefusedDrive(key)) continue;
+        const identity = holderOfDrive(rt, { key });
+        await takePlaceOff(rt, { key });
+        if ((await listedKeys(rt)).has(key)) continue;
+        isChanged = true;
+        // It joined by itself before, and could go on showing that it is in.
+        const isNotedIn = identity !== undefined && rt.record.notes?.[identity]?.state === "in";
+        if (isNotedIn) await writeOutNote(rt, { key, identity });
+        log("newPhone.off", { folder: short(rt.record.id), key: short(key) });
+      }
+      if (!isChanged) return;
+      await refreshMembersFor(rt);
+      deps.onChanged({ cause: "enroll", folderId: rt.record.id });
     });
   }
 
@@ -11090,6 +11703,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isNews && proven === c.identityKey) {
       c.verifiedAs = proven;
       computers.presenceChanged(proven);
+      if (isOwnComputer(proven)) for (const rt of runtimes.values()) keepSoon(rt);
     }
     return proven;
   }
@@ -11191,9 +11805,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const identity = presence.identities.get(key) ?? runtime.record.holders?.[key];
     if (identity === undefined) return false;
     const isTheirsBlocked = deps.isBlocked?.(whoseDevice(identity).person) ?? false;
-    // The photos of a phone that was lost stay when a new one takes its place.
-    const isShutOut = devices.whose(identity).isShutOut;
+    // The photos of a phone that was lost stay when a new one takes its place, and those of a refused one go.
+    const isShutOut = devices.whose(identity).isShutOut || newPhones.refused().has(identity);
     return isShutOut || isTheirsBlocked || (deps.isBlocked?.(identity) ?? false);
+  }
+
+  /** Whether it is the drive of a new phone that was refused. */
+  function isRefusedDrive(key: string): boolean {
+    const refused = newPhones.refused();
+    if (refused.size === 0) return false;
+    const saved = state.folders.flatMap(({ holders }) => holders?.[key] ?? []);
+    return [presence.identities.get(key) ?? saved, ...saved]
+      .flat()
+      .some((each) => refused.has(each));
+  }
+
+  /** Whose drive it is, in whichever album. */
+  function holderAnywhere(drive: string): string | undefined {
+    const saved = state.folders.flatMap(({ holders }) => holders?.[drive] ?? []);
+    return presence.identities.get(drive) ?? saved[0];
   }
 
   function connectedIdentities(): Set<string> {
@@ -11219,7 +11849,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (closed || !setupDone) return;
     const asked = await askedThrough(identity);
     const deleted = new Set(state.gone.flatMap((g) => g.inviteCodes ?? []));
-    const unhandedRuntimes = [...runtimes.values()].filter((rt) => !rt.record.handover?.written);
+    const unhandedRuntimes = [...runtimes.values()].filter((rt) => !isHandedOn(rt.record));
     const sealing = keysSealedFor(
       {
         deviceText: deviceTextOf,
@@ -11289,7 +11919,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const noteTexts = await acceptNotes(identity);
     const owed = () => {
-      const live = [...runtimes.values()].filter((rt) => !rt.record.handover?.written);
+      const live = [...runtimes.values()].filter((rt) => !isHandedOn(rt.record));
       const albums = live.map((rt) => {
         const noted = { ...rt.record, note: noteTexts.get(rt.record.id) };
         const moved = rt.record.pastKeys?.length
@@ -11984,6 +12614,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       return newPhones.hear(message, { sender });
     }
+    if (message.kind === "newPhoneDrive") {
+      await readyPromise;
+      return albumPlaces.hear(message, { sender });
+    }
+    if (message.kind === "adminDrive") {
+      await readyPromise;
+      const { text, publicKey, signature } = message;
+      return hearAdminWord({ text, publicKey, signature });
+    }
     if (message.kind !== "offer") return;
     receiveOffer(connId, sender, message);
   }
@@ -12053,9 +12692,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** An album as the rules for its notes see it. */
   function noteAlbumOf(rt: FolderRuntime): NoteAlbum {
-    const { role, invite, shareKey, notes = {} } = rt.record;
-    const admin = role === "creator" ? ownDrive.key : invite?.owner?.toLowerCase();
-    return { shareKey, notes, ...(admin === undefined ? {} : { admin }) };
+    const { shareKey, notes = {}, takeovers } = rt.record;
+    const admin = adminIdentityOf(rt.record);
+    const before = adminsBefore(takeovers);
+    return {
+      shareKey,
+      notes,
+      ...(admin === undefined ? {} : { admin }),
+      ...(before.length === 0 ? {} : { adminsBefore: before }),
+    };
   }
 
   function verifyNote(proof: IdentityProof): boolean {
@@ -12064,6 +12709,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   function discoveryKeyOf(key: string): string {
     return deps.drives.discoveryKeyOf(key);
+  }
+
+  /** The takeovers with a note of the old Admin in them, as a no puts back what they knew. */
+  function takeoversWith(rt: FolderRuntime, note: MembershipNote | undefined) {
+    const { takeovers, shareKey } = rt.record;
+    if (!takeovers || note === undefined) return takeovers;
+    return withOutBefore(takeovers, {
+      note,
+      isBy: (admin) =>
+        note.state === "out" &&
+        isByAdminBefore(note, {
+          album: { shareKey, notes: {}, adminsBefore: [admin] },
+          verify: verifyNote,
+        }),
+    });
   }
 
   interface KeepNotesOptions {
@@ -12082,7 +12742,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           news: { type: "noteHeard", payload: { says: note.state, counter: note.counter } },
         })
       : known;
-    patchRecord(rt, { notes, standings });
+    patchRecord(rt, { notes, standings, takeovers: takeoversWith(rt, note) });
     cutOffRemoved();
     servingMayHaveChanged(options.identity);
   }
@@ -12091,7 +12751,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function signsNotes(rt: FolderRuntime): boolean {
     const { role, handover, lifecycle } = rt.record;
     const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
-    return role === "creator" && !rt.locked && !handover?.written && !isGoing;
+    return role === "creator" && !rt.locked && !isHandedOn({ handover }) && !isGoing;
   }
 
   /** Admin: signs and keeps the note `claimOf` asks for; no claim signs nothing. Asked again when the album's note about that person changed while this one was signed. */
@@ -12122,6 +12782,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return [null, note];
     }
     return [null, undefined];
+  }
+
+  /** Admin: the album's notes name a person by their first phone, so a new phone that took its place there has none of its own. */
+  function isNotedAsPerson(rt: FolderRuntime, options: { identity: string }): boolean {
+    const { identity } = options;
+    const { answers = {}, notes = {} } = rt.record;
+    if (answers[identity] !== undefined || notes[identity] !== undefined) return false;
+    return personOnLists(identity) !== identity;
   }
 
   /** The proven identities behind the people an album lists now, as far as this phone knows them. */
@@ -12322,7 +12990,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (closed || !setupDone) return;
     for (const rt of [...runtimes.values()].filter(signsNotes)) {
       for (const identity of await listedIdentities(rt)) {
+        if (isNotedAsPerson(rt, { identity })) continue;
         await finishReturn(rt, { identity });
+        // The "out" can have come before this phone knew which of the listed people that is.
+        if (isOutBefore(rt, identity)) void takeOffOut(rt, identity).catch(answerErr("notes"));
         const [, note] = await writeNote(rt, (album) => {
           const listed = [identity];
           const now = Date.now();
@@ -12403,9 +13074,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     options: Parameters<typeof notesFor>[1],
   ): MembershipNote[] {
     const { identity, person } = device;
-    const theirs = notesFor(person, options);
-    if (identity === person) return theirs;
-    return [...new Set([...theirs, ...notesFor(identity, options)])];
+    const devicesOf = new Set([person, identity, ...newPhones.phonesFor(identity)]);
+    return [...new Set([...devicesOf].flatMap((each) => notesFor(each, options)))];
   }
 
   /** Hands `identity`, on every connection proven to be them, the notes they should have. */
@@ -12414,6 +13084,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Their computer hears what they hear.
     const { person, isShutOut } = whoseDevice(identity);
     if (isShutOut) return;
+    const phones = newPhones.phonesFor(identity);
     // Who gets this phone's own "in" takes it for in the album, and a helper forgets the yes: a restart would lose what is not saved.
     // Asked for each album: a save can fail while this phone tells somebody the notes of the one before.
     const isShown = (note: MembershipNote) => {
@@ -12429,16 +13100,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (isPaused) continue;
       const sharesAlbum = mayShareAlbum(rt, identity);
       const self = personIn(rt.record);
-      const given =
-        person === self
-          ? // The person's own other devices have to know who is out too.
-            Object.values(notes).filter(({ state: says }) => says === "out")
-          : notesOfBoth({ identity, person }, { album: noteAlbumOf(rt), self, sharesAlbum });
+      const isOwn =
+        person === whoseDevice(self).person || person === self || person === ownPerson();
+      // So has a new phone in the Admin's place.
+      const isNewAdmin =
+        rt.record.takeovers !== undefined && identity === adminIdentityOf(rt.record);
+      const given = Object.values(notes).filter(({ state: says, identity: about }) => {
+        // The person's own other devices have to know who is out too, and by which phone the person is in.
+        const isOwnIn = isOwn && about !== person && about === self;
+        return isOwnIn || (says === "out" && (isOwn || isNewAdmin));
+      });
+      if (!isOwn) {
+        const about = { album: noteAlbumOf(rt), self, sharesAlbum };
+        given.push(...notesOfBoth({ identity, person }, about));
+      }
       const isAdmin = role === "creator";
       const former = formerKeyNotesFor(person, {
         notes: formerKeyNotes,
         removed: isAdmin ? Object.keys(removals) : undefined,
-        isGivenAll: isAdmin && notes[person]?.state === "in",
+        isGivenAll: isAdmin && [person, ...phones].some((each) => notes[each]?.state === "in"),
       });
       await sendNotes(identity, [...given, ...former].filter(isShown));
     }
@@ -12446,7 +13126,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!toMeet) continue;
       const album = { shareKey, notes: toMeet.notes, admin: admin?.toLowerCase() };
       const { standings } = toMeet;
-      const known = { areListsRead: true, admin: album.admin, standings, whose: whoseDevice };
+      const known = {
+        areListsRead: true,
+        admin: album.admin,
+        standings,
+        whose: whoseDevice,
+        phonesOf: newPhones.phonesFor,
+      };
       const sharesAlbum = mayBeInAlbum(identity, { album: known, isSomebodyUnknown: true });
       const given = notesOfBoth({ identity, person }, { album, self: ownDrive.key, sharesAlbum });
       await sendNotes(identity, given);
@@ -12529,9 +13215,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { sender, text } = options;
     const [parseError, wire] = parseNote(text);
     if (parseError || closed) return;
-    const self = personIn(rt.record);
-    // A computer shows the "in" of its person.
-    const shownBy = wire.identity === sender ? sender : personShownBy(sender);
+    const ownPhones = ownPhonesIn(rt.record);
+    const isOwn = ownPhones.includes(wire.identity);
+    const self = isOwn ? wire.identity : personIn(rt.record);
+    // A computer shows the "in" of its person, and a new phone that of the one it stands for.
+    const shower = personShownBy(sender);
+    const isTheirs = wire.identity === sender || personShownBy(wire.identity) === shower;
+    const shownBy = isTheirs ? wire.identity : shower;
     const [error, received] = receiveNote(wire, {
       album: noteAlbumOf(rt),
       sender: shownBy,
@@ -12540,6 +13230,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       discoveryKeyOf,
     });
     if (error) {
+      if (await signAbove(rt, wire)) return giveNotes(wire.identity);
       // Whose computer it is may be told a moment later.
       if (wire.state === "in" && wire.identity !== shownBy) keepWaitingNote({ sender, text });
       return log("note.refused", { from: short(sender), reason: error.message });
@@ -12549,11 +13240,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       keepNotes(rt, { notes, identity });
       log("note.kept", { folder: short(rt.record.id), who: short(identity), state: wire.state });
     }
-    if (amRemoved) return hearRemoved(rt);
+    if (amRemoved && isNotedOut(rt)) return hearRemoved(rt);
     if (!isKept) return;
-    if (identity === self) {
+    if (wire.state === "out") void takeOffOut(rt, identity).catch(answerErr("notes"));
+    if (isOwn) {
       giveNotesToConnected();
-      if (rt.record.role !== "creator") void resumeReturn(rt).catch(answerErr("return"));
+      if (rt.record.role !== "creator") void comeBack(rt).catch(answerErr("return"));
     } else await giveNotes(identity);
   }
 
@@ -12627,6 +13319,41 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return lastRefusal.get(`${folderId}/${key}`) ?? membershipRefusal(actor);
   }
 
+  /** Admin: a Collaborator becomes a Viewer, whose photos so far stay. */
+  async function makeViewerNow(
+    rt: FolderRuntime,
+    options: DriveKeyOptions,
+  ): Promise<EitherResult<{ ok: boolean }>> {
+    const { key } = options;
+    await refreshViewers(rt);
+    const registry = await readRegistryIn(rt.folderDrive);
+    if (!registry.members[key] && !rt.viewers[key])
+      return err(PhotoError.NOT_FOUND, "No such Collaborator");
+    const drive =
+      rt.memberDrives.get(key) ??
+      (await openDriveWithTopic(key, { server: false, albumKey: driveAlbumKey(rt.record, key) }));
+    // Pick up what the person has added that has reached this phone.
+    await Promise.race([
+      drive.update().catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 5_000)),
+    ]);
+    const [viewerErr] = await makeMemberViewer(rt.folderDrive, {
+      viewers: { version: 1, viewers: rt.viewers },
+      registry,
+      memberKey: key,
+      keptVersion: drive.version(),
+    });
+    if (viewerErr) {
+      if (viewerErr.kind === "no-such-member")
+        return err(PhotoError.NOT_FOUND, "No such Collaborator");
+      return err(ErrorCode.HOST_ERROR, `Cannot make them a Viewer: ${viewerErr.message}`);
+    }
+    await refreshMembersFor(rt);
+    armFolderWatchers(rt);
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
+    return ok({ ok: true });
+  }
+
   /** Old Admin: the new Admin's phone has the album, so it leaves this phone. */
   function onHandoverDone(
     sender: string,
@@ -12646,7 +13373,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Follows the Admin role along `/admin.json`: each hop is the album's Admin from then on; a hop naming this phone's own drive makes this phone the Admin. */
   async function advanceAdmin(rt: FolderRuntime): Promise<void> {
-    if (rt.locked) return;
+    if (rt.locked || closed) return;
     const id = rt.record.id;
     if (advancing.has(id)) {
       advanceAgain.add(id);
@@ -12654,6 +13381,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     advancing.add(id);
     try {
+      await reviewAdmin(rt);
+      if (rt.record.role === "creator") return;
+      // Whoever a new phone made Admin could delete the album in its place.
+      if (mayAdminNotDelete(rt.record)) return;
       const selfDrive = rt.selfDrive;
       const followed = await followAdmin(
         {
@@ -12691,8 +13422,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       advancing.delete(id);
       // What changed meanwhile may be the note itself, or the lists it was waiting for.
       const changedMeanwhile = advanceAgain.delete(id);
-      const follows = !closed && runtimes.get(id) === rt && rt.record.role !== "creator";
-      if (changedMeanwhile && follows) {
+      const follows = rt.record.role !== "creator" || rt.record.takeovers !== undefined;
+      if (changedMeanwhile && follows && !closed && runtimes.get(id) === rt) {
         void advanceAdmin(rt).catch(answerErr("advance"));
       }
     }
@@ -12704,11 +13435,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!closed) await advanceAdmin(runtime).catch(answerErr("advance"));
   }
 
+  interface AdminHop {
+    drive: Drive;
+    next: { key: string; identity: string; name: string };
+    /** The person stays Admin: this is their new phone. */
+    word?: AdminWord;
+  }
+
   /** Another phone is the Admin now: its drive holds the lists this phone reads. */
-  async function followHop(
-    rt: FolderRuntime,
-    hop: { drive: Drive; next: { key: string; identity: string; name: string } },
-  ): Promise<void> {
+  async function followHop(rt: FolderRuntime, hop: AdminHop): Promise<void> {
     const key = hop.drive.key;
     // The drive stays open as the album's drive, so it is not released with the member drives.
     rt.memberDrives.delete(key);
@@ -12723,12 +13458,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       rt.memberNameCache.set(left.key, left.name);
     }
     rt.folderDrive = hop.drive;
-    rt.adminChanged = { fromName: left?.name ?? "", toName: hop.next.name };
+    if (!hop.word) rt.adminChanged = { fromName: left?.name ?? "", toName: hop.next.name };
+    const { takeovers = [] } = rt.record;
     patchRecord(rt, {
+      ...(hop.word
+        ? { takeovers: [...takeovers, { word: hop.word, before: knownBefore(rt.record) }] }
+        : {}),
       adminChain: [...(rt.record.adminChain ?? [rt.record.shareKey]), key],
       ...(rt.record.invite ? { invite: { ...rt.record.invite, owner: hop.next.identity } } : {}),
-      // Counters of two Admins do not compare.
-      standings: withoutCounters(standingsIn(rt.record)),
+      // Counters of two Admins do not compare, those of one Admin's phones do.
+      standings: hop.word ? standingsIn(rt.record) : withoutCounters(standingsIn(rt.record)),
     });
     // The new Admin's keyring: an Admin that predates keyrings writes none, so the album keeps its keyring.
     await followFolderKeyring(rt, hop.drive);
@@ -12747,18 +13486,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deps.onChanged({ cause: "enroll", folderId: rt.record.id });
   }
 
-  /** This phone's drive now holds the album's lists: it is the Admin, with the invite state the earlier Admin handed over. */
-  async function becomeAdmin(
+  /** This phone's own drive has the album's lists now: it is the Admin. */
+  async function leadFromHere(
     rt: FolderRuntime,
-    taking: NonNullable<FolderRecord["takingOver"]>,
+    patch: Partial<FolderRecord> & Pick<Required<FolderRecord>, "invite">,
   ): Promise<void> {
-    const { admin } = taking;
     const earlier = rt.folderDrive;
     rt.pastAdmins = [...(rt.pastAdmins ?? []), earlier];
     joinTopic(topicOf(earlier), { server: true });
     const kept = parseEarlier(await readText(rt.selfDrive, DRIVE_PATH_EARLIER));
     const left = kept.find((e) => e.key === earlier.key);
-    // Her drive is read before the swap, so no gallery pass runs without her photos.
+    // Their drive is read before the swap, so no gallery pass runs without their photos.
     if (left) await loadEarlierDrive(rt, left);
     rt.folderDrive = rt.selfDrive;
     patchRecord(rt, {
@@ -12767,6 +13505,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       driveKey: selfKeyOf(rt),
       pending: false,
       adminChain: [...(rt.record.adminChain ?? [rt.record.shareKey]), selfKeyOf(rt)],
+      keyring: undefined,
+      ...patch,
+    });
+    // An encrypted album gets this phone's own keyring: members read its key from /folder.json.
+    if (rt.record.albumKeys?.length) await publishOwnKeyring(rt.record, rt.folderDrive);
+    joinTopic(topicOf(rt.folderDrive), { server: true });
+    serveInvite(patch.invite.code);
+    serveRetiredInvites(rt.record);
+    lifecycleOf(rt).send({ type: "roleSeen", payload: { role: "creator" } });
+    await refreshMembersFor(rt);
+    armFolderWatchers(rt);
+  }
+
+  /** This phone's drive now holds the album's lists: it is the Admin, with the invite state the earlier Admin handed over. */
+  async function becomeAdmin(
+    rt: FolderRuntime,
+    taking: NonNullable<FolderRecord["takingOver"]>,
+  ): Promise<void> {
+    const { admin } = taking;
+    await leadFromHere(rt, {
       invite: {
         code: admin.invite.code,
         ...(admin.invite.links
@@ -12782,16 +13540,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       handedBy: { identity: taking.from, name: taking.fromName },
       notice: { kind: "madeAdmin", fromName: taking.fromName },
       takingOver: undefined,
-      keyring: undefined,
     });
-    // An encrypted album gets this phone's own keyring: members read its key from /folder.json.
-    if (rt.record.albumKeys?.length) await publishOwnKeyring(rt.record, rt.folderDrive);
-    joinTopic(topicOf(rt.folderDrive), { server: true });
-    serveInvite(admin.invite.code);
-    serveRetiredInvites(rt.record);
-    lifecycleOf(rt).send({ type: "roleSeen", payload: { role: "creator" } });
-    await refreshMembersFor(rt);
-    armFolderWatchers(rt);
     log("handover.became", { folder: short(rt.record.id), from: short(taking.from) });
     roleChangePush(rt, "member", "creator", taking.fromName);
     deps.onChanged({ cause: "enroll", folderId: rt.record.id });
@@ -12801,6 +13550,438 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     void writeListedNotes().catch(answerErr("notes"));
     // At start `moveOldAlbums` does it: the earlier Admin's phone holds the key this album still has.
     if (setupDone) void moveToNewKey(rt);
+  }
+
+  // --- A new phone in the place of an Admin who lost theirs. Rules in new-phone/admin-takeover.ts. ---
+
+  /** Words about an album or a new phone this device does not know, but may a moment later. The oldest goes first. */
+  let earlyAdminWords: AdminWord[] = [];
+  const MAX_EARLY_ADMIN_WORDS = 100;
+  /** Drives with the lists that this device goes on to once it has them, by drive key. */
+  const comingAdmins = new Map<string, Drive>();
+  /** Albums whose Admin is looked at again in a moment. */
+  const reviewsWaiting = new Set<string>();
+  /** Whether this phone was replaced, when that was looked at last. */
+  let wasReplaced = false;
+
+  const adminTeller = createNewsTeller<{ kind: "adminDrive" } & Signed>({
+    ownIdentity: () => ownDrive.key,
+    connections: openConnections,
+    provenIdentity: verifiedIdentity,
+    send: (conn, message) => network.sendAnswer(conn, message),
+    newsFor: adminNewsFor,
+    log,
+  });
+
+  function adminNewsFor(options: { identity: string }): News<{ kind: "adminDrive" } & Signed>[] {
+    const told = [...runtimes.values()].filter(({ record }) => record.adminWords !== undefined);
+    return told.flatMap((rt) => {
+      const album = servingAlbum(rt)?.serving;
+      const isInAlbum =
+        album && mayBeInAlbum(options.identity, { album, isSomebodyUnknown: false });
+      return (isInAlbum ? (rt.record.adminWords ?? []) : []).map(({ signed }) => ({
+        about: signed.text,
+        version: signed.signature,
+        message: { kind: "adminDrive", ...signed },
+      }));
+    });
+  }
+
+  /** The identity of the Admin's phone now. */
+  function adminIdentityOf(record: Pick<FolderRecord, "role" | "invite">): string | undefined {
+    return record.role === "creator" ? ownDrive.key : record.invite?.owner?.toLowerCase();
+  }
+
+  /** On a phone whose place a new one took, as far as this phone knows. It is Admin of nothing until its own no. */
+  function isReplaced(): boolean {
+    // Nearly always: nobody lost a phone. Asked before this phone knows its own identity as well.
+    if (newPhones.all().length === 0 || !setupDone) return false;
+    return !isSomebodysComputer() && newPhones.phoneNow(ownDrive.key) !== ownDrive.key;
+  }
+
+  /** Whether nobody counts on this phone any more: another one took its place, or the old phone refused it. */
+  function isOutOfPlace(): boolean {
+    return isReplaced() || (setupDone && newPhones.stateOf(ownDrive.key)?.state === "out");
+  }
+
+  /** Whether this phone may not act as the album's Admin any more. */
+  function isHandedOn(record: Pick<FolderRecord, "handover">): boolean {
+    return Boolean(record.handover?.written) || isReplaced();
+  }
+
+  /** Whether nothing the album's Admin says may make any device delete something yet. */
+  function mayAdminNotDelete(record: FolderRecord): boolean {
+    const admin = adminIdentityOf(record);
+    // An album the new phone made itself is its own.
+    if (admin === undefined || (record.role === "creator" && !record.takeovers)) return false;
+    return newPhones.mayNotDelete(admin);
+  }
+
+  function deletesTooSoon(): EitherResult<never> {
+    return err(
+      PhotoError.NEW_PHONE_CANNOT_DELETE_YET,
+      "A new phone cannot delete or leave this for 30 days, as the lost one can still say no",
+    );
+  }
+
+  function isFollowedAdmin(said: { phone: string; old: string }): boolean {
+    return newPhones.tookPlaceOf(said);
+  }
+
+  /** The drives with the lists of new phones this device follows, before it reads them. */
+  function comingAdminDrives(rt: FolderRuntime): string[] {
+    return (rt.record.adminWords ?? []).flatMap(({ said }) => {
+      return isFollowedAdmin(said) ? [said.drive] : [];
+    });
+  }
+
+  function hearAdminWord(signed: Signed): void {
+    const word = readAdminDrive(signed, { verify: verifyNote });
+    if (word && !closed) keepAdminWord(word);
+  }
+
+  function keepAdminWord(word: AdminWord): void {
+    const { album, old, phone } = word.said;
+    const rt = runtimeOfAlbum(album);
+    const admin = rt && adminIdentityOf(rt.record);
+    const people = [phone, old, admin ?? ""].map((each) => whoseDevice(each).person);
+    if (!rt || people.some((person) => person !== people[0])) {
+      const others = earlyAdminWords.filter(({ signed }) => signed.text !== word.signed.text);
+      earlyAdminWords = [...others, word].slice(-MAX_EARLY_ADMIN_WORDS);
+      return;
+    }
+    const known = rt.record.adminWords ?? [];
+    const adminWords = withWord(known, { word, isFollowed: isFollowedAdmin });
+    if (adminWords === known) return;
+    patchRecord(rt, { adminWords });
+    adminTeller.mayTellMore();
+    void advanceAdmin(rt).catch(answerErr("newPhone.admin"));
+  }
+
+  /** Who stands for whom may have changed, or an album came: looks at who is Admin in every album. Never throws. */
+  function reviewAdmins(): void {
+    if (!setupDone || closed) return;
+    const early = earlyAdminWords;
+    earlyAdminWords = [];
+    for (const word of early) keepAdminWord(word);
+    const isNow = isReplaced();
+    const isBack = wasReplaced && !isNow;
+    wasReplaced = isNow;
+    if (isBack) actAsAdminAgain();
+    if (newPhones.all().length === 0) return;
+    for (const rt of runtimes.values()) {
+      void advanceAdmin(rt).catch(answerErr("newPhone.admin"));
+      void takeMissedPeople(rt).catch(answerErr("missed"));
+    }
+  }
+
+  /** After this phone's own no: what waited meanwhile. */
+  function actAsAdminAgain(): void {
+    void writeListedNotes().catch(answerErr("notes"));
+    void learnRemoved().catch(answerErr("notes"));
+    void finishAccepts().catch(answerErr("accepts"));
+    for (const identity of answerable()) void deliverAnswers(identity).catch(answerErr("deliver"));
+    for (const { record } of runtimes.values()) {
+      if (record.role === "creator") deps.onChanged({ cause: "enroll", folderId: record.id });
+    }
+  }
+
+  /** One album: goes back when a new phone was refused, and on to the one that took the Admin's place. */
+  async function reviewAdmin(rt: FolderRuntime): Promise<void> {
+    if (!setupDone || newPhones.all().length === 0) return;
+    const { takeovers = [], adminWords = [] } = rt.record;
+    const isFollowed = isFollowedAdmin;
+    const undone = afterNo(takeovers, { isFollowed });
+    if (undone) {
+      const { refused, left } = undone;
+      return putAdminBack(rt, {
+        drive: refused.word.said.from,
+        patch: {
+          ...putBack<FolderRecord>(refused.before),
+          takeovers: left.length > 0 ? left : undefined,
+        },
+      });
+    }
+    if (rt.record.role === "creator") return;
+    const drive = adminKeyOf(rt);
+    const refused = refusedWord(adminWords, { drive, isFollowed });
+    // It came to this device after the new phone took the Admin's place.
+    if (refused && (rt.record.ofPerson || isSaidNoTo(refused.said.phone))) {
+      return goBackBefore(rt, refused);
+    }
+    if (isOwnToLead(rt)) return leadInPlace(rt);
+    const word = nextWord(adminWords, { drive, isFollowed });
+    if (word && word.said.phone !== ownDrive.key) await followAdminWord(rt, word);
+  }
+
+  interface PutAdminBackOptions {
+    /** The drive with the lists of the Admin before. */
+    drive: string;
+    patch: Partial<FolderRecord>;
+  }
+
+  /** The new phone was refused: the album is again as this device knew it before. Deletes nothing. */
+  async function putAdminBack(rt: FolderRuntime, options: PutAdminBackOptions): Promise<void> {
+    const { drive: key, patch } = options;
+    const refused = rt.folderDrive;
+    const code = rt.record.role === "creator" ? rt.record.invite?.code : undefined;
+    const isOpen = !rt.keptAt.has(key);
+    const open =
+      (isOpen ? rt.memberDrives.get(key) : undefined) ??
+      rt.pastAdmins?.find((drive) => drive.key === key) ??
+      (await openDriveWithTopic(key, { server: false, albumKey: driveAlbumKey(rt.record, key) }));
+    if (closed || runtimes.get(rt.record.id) !== rt) return;
+    if (code !== undefined) leaveTopic(hex(inviteTopic(code, crypto)));
+    if (isOpen) rt.memberDrives.delete(key);
+    rt.memberNameCache.delete(key);
+    rt.pastAdmins = rt.pastAdmins?.filter((drive) => drive.key !== key);
+    rt.folderDrive = open;
+    rt.viewers = {};
+    // What the refused phone's lists said counts for nothing, also while these are not read yet.
+    rt.servingLists = undefined;
+    delete rt.adminChanged;
+    patchRecord(rt, patch);
+    void refreshServing(rt);
+    lifecycles.get(rt.record.id)?.send({ type: "roleSeen", payload: { role: rt.record.role } });
+    log("newPhone.adminBack", { folder: short(rt.record.id), to: short(key) });
+    if (refused !== rt.selfDrive) await deps.drives.release(refused).catch(answerErr("release"));
+    cutOffRemoved();
+    servingMayHaveChanged();
+    await refreshMembersFor(rt);
+    armFolderWatchers(rt);
+    giveNotesToConnected();
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+  }
+
+  /** Not while this device waits: whoever a new phone let in may have heard of it only just now. */
+  function isSaidNoTo(phone: string): boolean {
+    return newPhones.stateOf(phone)?.state === "out";
+  }
+
+  /** Whose that drive is, by what is on it. */
+  async function holderBefore(rt: FolderRuntime, key: string): Promise<string | undefined> {
+    const known = presence.identities.get(key);
+    if (known !== undefined) return known;
+    const albumKey = driveAlbumKey(rt.record, key);
+    const drive = await openDriveWithTopic(key, { server: false, albumKey });
+    return identityOfDrive(drive).finally(() => deps.drives.release(drive));
+  }
+
+  /** On a device that got the album from the refused phone: the word says whose place it took. */
+  async function goBackBefore(rt: FolderRuntime, word: AdminWord): Promise<void> {
+    const { from, old } = word.said;
+    const refused = rt.folderDrive;
+    const holder = await holderBefore(rt, from).catch(() => undefined);
+    const isStillSo = runtimes.get(rt.record.id) === rt && rt.folderDrive === refused;
+    if (closed || !isStillSo || isFollowedAdmin(word.said)) return;
+    if (holder === undefined) return reviewLater(rt);
+    // The refused phone wrote the word: it must not choose whom this device follows.
+    if (holder !== old) return;
+    const { adminChain = [], invite, shareKey } = rt.record;
+    const at = adminChain.indexOf(from);
+    const chain = at === -1 ? [shareKey, from] : adminChain.slice(0, at + 1);
+    return putAdminBack(rt, {
+      drive: from,
+      patch: {
+        adminChain: from === shareKey ? undefined : chain,
+        invite: invite && { ...invite, owner: old },
+        // Signed by nobody who counts now.
+        notes: undefined,
+        standings: {},
+        holders: undefined,
+        keyring: undefined,
+      },
+    });
+  }
+
+  /** New phone: whether the album's Admin is the lost phone whose place this one took. */
+  function isOwnToLead(rt: FolderRuntime): boolean {
+    const { ofPerson, notice, endsAt, lifecycle } = rt.record;
+    const old = adminIdentityOf(rt.record);
+    const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
+    if (!ofPerson || old === undefined || isSomebodysComputer()) return false;
+    if (isGoing || notice !== undefined || endsAt !== undefined) return false;
+    return isFollowedAdmin({ phone: ownDrive.key, old });
+  }
+
+  /** Whether the lost phone said that the person with that drive is out. */
+  function isDriveOut(rt: FolderRuntime, drive: string): boolean {
+    const identity = presence.identities.get(drive) ?? rt.record.holders?.[drive];
+    return identity !== undefined && rt.record.notes?.[identity]?.state === "out";
+  }
+
+  /** New phone: takes the lists over to its own drive, says so, and is the Admin. */
+  async function leadInPlace(rt: FolderRuntime): Promise<void> {
+    const { id, shareKey, pastKeyIds, albumKeys, adminWords = [], takeovers = [] } = rt.record;
+    await oneChangePerAlbum(id, async () => {
+      const old = adminIdentityOf(rt.record);
+      if (closed || old === undefined || !isOwnToLead(rt)) return;
+      const from = rt.folderDrive;
+      const keyId = pastKeyIds?.[from.key] ?? albumKeys?.[0]?.id;
+      const [copyError, copied] = await copyAdminLists(from, {
+        to: rt.selfDrive,
+        earlier: {
+          key: from.key,
+          name: await readDeviceName(from, { timeout: 2_000 }),
+          ...(keyId === undefined || keyId === PLAIN_KEY_ID ? {} : { keyId }),
+        },
+        isOut: (drive) => isDriveOut(rt, drive),
+      });
+      if (copyError) {
+        log("newPhone.adminWaits", { folder: short(id), why: copyError.message });
+        return reviewLater(rt);
+      }
+      const [signError, word] = await writeAdminDrive(
+        (message) => deps.drives.signAsIdentity(message),
+        {
+          v: 1,
+          album: discoveryKeyOf(shareKey),
+          old,
+          from: from.key,
+          phone: ownDrive.key,
+          drive: selfKeyOf(rt),
+        },
+      );
+      if (signError) throw signError;
+      // It can have been refused while the lists were copied.
+      if (closed || !isOwnToLead(rt)) return;
+      const before = knownBefore(rt.record);
+      await leadFromHere(rt, {
+        invite: { code: newInviteCode() },
+        adminWords: withWord(adminWords, { word, isFollowed: isFollowedAdmin }),
+        takeovers: [...takeovers, { word, before, seen: copied.seen }],
+        ofPerson: undefined,
+        givenAs: undefined,
+        personDrive: undefined,
+        joinedUpTo: undefined,
+        whoJoined: undefined,
+      });
+      log("newPhone.admin", { folder: short(id), from: short(old) });
+      deps.onChanged({ cause: "enroll", folderId: id });
+      adminTeller.mayTellMore();
+      computerAlbums.mayTellMore();
+      void writeListedNotes().catch(answerErr("notes"));
+      giveNotesToConnected();
+    });
+  }
+
+  /** The new Admin's drive, once it proved whose it is and has the lists. */
+  async function readyAdminDrive(rt: FolderRuntime, word: AdminWord): Promise<Drive | undefined> {
+    const { drive: key, phone } = word.said;
+    let drive = comingAdmins.get(key);
+    if (!drive) {
+      drive = await openDriveWithTopic(key, {
+        server: false,
+        albumKey: driveAlbumKey(rt.record, key),
+      });
+      comingAdmins.set(key, drive);
+      const stop = drive.onChange(() => {
+        if (!comingAdmins.has(key)) return stop();
+        void advanceAdmin(rt).catch(answerErr("newPhone.admin"));
+      });
+      servingMayHaveChanged();
+    }
+    const [identity, members] = await Promise.all([
+      identityOfDrive(drive),
+      readText(drive, DRIVE_PATH_MEMBERS, { timeout: 5_000 }),
+    ]);
+    return identity === phone && members !== null ? drive : undefined;
+  }
+
+  async function followAdminWord(rt: FolderRuntime, word: AdminWord): Promise<void> {
+    const { drive: key, phone } = word.said;
+    const drive = await readyAdminDrive(rt, word).catch(() => undefined);
+    // It can have been refused meanwhile.
+    if (closed || !isFollowedAdmin(word.said)) return;
+    if (!drive) return reviewLater(rt);
+    comingAdmins.delete(key);
+    const name = await readDeviceName(drive, { timeout: 2_000 });
+    await followHop(rt, { drive, next: { key, identity: phone, name }, word });
+    armFolderWatchers(rt);
+    giveNotesToConnected();
+  }
+
+  /** Nothing says when the bytes of a list came. */
+  function reviewLater(rt: FolderRuntime): void {
+    const { id } = rt.record;
+    if (closed || reviewsWaiting.has(id)) return;
+    reviewsWaiting.add(id);
+    const timer = setTimeout(() => {
+      retryTimers.delete(timer);
+      reviewsWaiting.delete(id);
+      if (runtimes.get(id) !== rt) return;
+      void advanceAdmin(rt).catch(answerErr("newPhone.admin"));
+    }, ADMIN_AGAIN_MS);
+    retryTimers.add(timer);
+  }
+
+  /** New phone, as Admin: lets in whom the lost phone had let in after the copy this one started with. */
+  async function takeMissedPeople(rt: FolderRuntime): Promise<void> {
+    if (rt.record.role !== "creator" || !rt.record.takeovers || rt.locked) return;
+    const { id } = rt.record;
+    await oneChangePerAlbum(id, async () => {
+      const { takeovers = [] } = rt.record;
+      const last = takeovers.at(-1);
+      const from = last && rt.memberDrives.get(last.word.said.from);
+      if (closed || !last?.seen || !from || !signsNotes(rt)) return;
+      const before = last.seen;
+      const [error, seen] = await onePhotoChange(id, () =>
+        takeMissed(from, {
+          to: rt.selfDrive,
+          seen: before,
+          isOut: (drive) => isDriveOut(rt, drive),
+        }),
+      );
+      // Not here yet: the next change of that drive looks again.
+      if (error || seen === before || rt.record.takeovers !== takeovers) return;
+      patchRecord(rt, { takeovers: [...takeovers.slice(0, -1), { ...last, seen }] });
+      await refreshMembersFor(rt);
+      armFolderWatchers(rt);
+      deps.onChanged({ cause: "enroll", folderId: id });
+    });
+    void writeListedNotes().catch(answerErr("notes"));
+  }
+
+  /** New phone, as Admin: an "in" of the lost phone lets this one know who shows it, and its own word has to count more. */
+  async function signAbove(rt: FolderRuntime, wire: MembershipNote): Promise<boolean> {
+    const { shareKey, takeovers } = rt.record;
+    if (!takeovers || wire.state !== "in" || !signsNotes(rt)) return false;
+    const { identity, counter } = wire;
+    const album = noteAlbumOf(rt);
+    if (!isByAdminBefore({ ...wire, album: shareKey }, { album, verify: verifyNote })) return false;
+    // Whose drives the lists have may not be known here yet: this phone may have met nobody.
+    if (!mayShareAlbum(rt, identity)) return false;
+    const [, note] = await writeNote(rt, (now) => {
+      const known = now.notes[identity];
+      if (known && (known.state === "out" || known.counter > counter)) return undefined;
+      return {
+        ...nextClaim(now, { identity, state: "in", now: Date.now() }),
+        counter: counter + 1,
+      };
+    });
+    return note !== undefined;
+  }
+
+  /** New phone, as Admin: whether the lost phone took them out, and this one did not let them in again. */
+  function isOutBefore(rt: FolderRuntime, identity: string): boolean {
+    const note = rt.record.takeovers && rt.record.notes?.[identity];
+    if (note?.state !== "out") return false;
+    return isByAdminBefore(note, { album: noteAlbumOf(rt), verify: verifyNote });
+  }
+
+  /** New phone, as Admin: the lost phone had taken somebody out, and the copy of its lists did not say so. */
+  async function takeOffOut(rt: FolderRuntime, identity: string): Promise<void> {
+    if (!rt.record.takeovers || !signsNotes(rt)) return;
+    if (rt.record.answers?.[identity] === "accepted") {
+      // Let in again by this phone.
+      await acceptNotes(identity);
+      return giveNotes(identity);
+    }
+    const people = await albumPeople(rt);
+    const theirs = people.find(({ key, self }) => {
+      return !self && presence.identities.get(key) === identity;
+    });
+    if (theirs) await store.removeMember(rt.record.id, theirs.key);
   }
 
   /** New Admin: tells the earlier Admin's phone it has the album, on every connection proven to be them. */
@@ -13188,7 +14369,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // An Originals album keeps its drives: a move would send every original to every phone again.
       record.kind !== "originals" &&
       (isPlain || wasHandedOver) &&
-      !record.handover?.written &&
+      // A no puts the lost phone back in the Admin's place, and it has only the key from before.
+      !record.takeovers?.length &&
+      !isHandedOn(record) &&
       record.lifecycle !== "leaving" &&
       record.lifecycle !== "deleting" &&
       !record.moveOwed?.length &&
@@ -13228,7 +14411,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return (
       record.role === "creator" &&
       !!record.moveOwed?.length &&
-      !record.handover?.written &&
+      !isHandedOn(record) &&
       record.lifecycle !== "leaving" &&
       record.lifecycle !== "deleting" &&
       record.shareKey !== ownDrive.key
@@ -13615,6 +14798,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     move: NonNullable<Extract<FriendMessage, { kind: "offer" }>["move"]>,
   ): Promise<void> {
     const { code } = offer;
+    // Following a move clears the drives before it, and a new phone never moves an album whose Admin's place it took.
+    if (newPhones.mayNotDelete(sender)) {
+      return log("move.ignored", { sender: short(sender), reason: "new-phone" });
+    }
     const held = Array.from(runtimes.values()).filter(
       (r) => r.record.role !== "creator" && move.from.includes(r.record.shareKey),
     );
@@ -13638,6 +14825,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         reason: held.length > 0 ? "not-admin" : "no-album",
       });
       return;
+    }
+    // The new phone's drive can name somebody else as its holder, who then passes for the Admin.
+    if (mayAdminNotDelete(rt.record)) {
+      return log("move.ignored", { sender: short(sender), reason: "new-phone" });
     }
     if (state.asks.some((a) => a.code === code)) {
       network.sendAnswer(connId, { kind: "offerSeen", code });
@@ -13683,7 +14874,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const { record } = runtime;
       const holdsInvite =
         record.role === "creator" &&
-        !record.handover?.written &&
+        !isHandedOn(record) &&
         (record.invite?.code === code || record.heldAsks?.[sender] === code) &&
         (record.invited?.includes(sender) ||
           Boolean(record.offerOwed?.[sender]) ||
@@ -13784,16 +14975,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     helper.start();
     named.start();
-    friendLinks.start();
     // With a state from a newer Justus nothing is opened, and this device does not know who it is.
     if (!tooNew) {
+      friendLinks.start();
       devices.start();
       newPhones.start();
       computers.start();
       phoneCodes.start();
       computersMove.mayMove();
       computerAlbums.start();
+      albumPlaces.start();
+      settlePlaces();
       endGivenAlbums();
+      wasReplaced = isReplaced();
+      reviewAdmins();
     }
     resumeOwed();
     resumeDeleted();
@@ -14464,7 +15659,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!rt) return err(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
       if (rt.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the creator can enroll members");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       if (!isHexKey(code)) {
         return err(PhotoError.INVALID_KEY, "Drive key must be a 64-char hex key");
@@ -14842,7 +16037,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               approve,
               role,
               isAdmin: rt.record.role === "creator",
-              handedOver: Boolean(rt.record.handover?.written),
+              handedOver: isHandedOn(rt.record),
               hasInvite: Boolean(rt.record.invite),
               askedBy: shown?.askedBy,
               isUnseen: shown === undefined,
@@ -14858,7 +16053,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
       if (rt.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the creator can turn off invite links");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       const next = await withdrawInvite(invitePorts, {
         album: rt.record,
@@ -14935,7 +16130,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
       if (rt.record.role !== "creator" || !rt.record.invite)
         return err(PhotoError.NOT_CREATOR, "Only the creator can make invite links");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       const now = Date.now();
       if (!Number.isInteger(expiresAt) || expiresAt <= now || expiresAt > now + MAX_LINK_MS) {
@@ -14956,7 +16151,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
       if (rt.record.role !== "creator" || !rt.record.invite)
         return err(PhotoError.NOT_CREATOR, "Only the creator can end invite links");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       if (!Number.isSafeInteger(endsAt))
         return err(PhotoError.INVALID_LINK_TIME, "Link end time must be a whole number");
@@ -14992,7 +16187,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
       if (rt.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the creator can invite a friend");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       if (!isHexKey(identity) || identity === ownDrive.key)
         return err(PhotoError.INVALID_KEY, "Friend key must be a 64-char hex key");
@@ -15106,7 +16301,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
       if (rt.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the creator can take back an invite");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       if (!isHexKey(identity))
         return err(PhotoError.INVALID_KEY, "Friend key must be a 64-char hex key");
@@ -15199,7 +16394,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
       if (rt.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the Admin can answer an ask to add photos");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       if (!isHexKey(memberKey)) {
         return err(PhotoError.INVALID_KEY, "Member key must be a 64-char hex key");
@@ -15216,11 +16411,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.locked) return lockedRefusal();
       if (rt.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the Admin can let a Viewer add photos");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       if (!isHexKey(memberKey) || memberKey.toLowerCase() === adminKeyOf(rt).toLowerCase())
         return err(PhotoError.INVALID_KEY, "Member key must be a 64-char hex key");
-      return makeMemberNow(rt, folderId, memberKey.toLowerCase());
+      const key = memberKey.toLowerCase();
+      const others = otherDrivesOf(rt, { key }).filter((each) => rt.viewers[each] !== undefined);
+      const made = await makeMemberNow(rt, folderId, key);
+      if (made[0]) return made;
+      for (const other of others) {
+        const [error] = await makeMemberNow(rt, folderId, other);
+        if (error) return [error, null];
+      }
+      return made;
     },
 
     async makeViewer(folderId, memberKey) {
@@ -15230,38 +16433,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.locked) return lockedRefusal();
       if (rt.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the Admin can make someone a Viewer");
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       if (!isHexKey(memberKey) || memberKey.toLowerCase() === adminKeyOf(rt).toLowerCase())
         return err(PhotoError.INVALID_KEY, "Member key must be a 64-char hex key");
       const key = memberKey.toLowerCase();
-      await refreshViewers(rt);
-      const registry = await readRegistryIn(rt.folderDrive);
-      if (!registry.members[key] && !rt.viewers[key])
-        return err(PhotoError.NOT_FOUND, "No such Collaborator");
-      const drive =
-        rt.memberDrives.get(key) ??
-        (await openDriveWithTopic(key, { server: false, albumKey: driveAlbumKey(rt.record, key) }));
-      // Pick up what the person has added that has reached this phone.
-      await Promise.race([
-        drive.update().catch(() => undefined),
-        new Promise((resolve) => setTimeout(resolve, 5_000)),
-      ]);
-      const [viewerErr] = await makeMemberViewer(rt.folderDrive, {
-        viewers: { version: 1, viewers: rt.viewers },
-        registry,
-        memberKey: key,
-        keptVersion: drive.version(),
+      return oneChangePerAlbum(folderId, async () => {
+        for (const each of [key, ...otherDrivesOf(rt, { key })]) {
+          const made = await makeViewerNow(rt, { key: each });
+          if (made[0]) return made;
+        }
+        return ok({ ok: true });
       });
-      if (viewerErr) {
-        if (viewerErr.kind === "no-such-member")
-          return err(PhotoError.NOT_FOUND, "No such Collaborator");
-        return err(ErrorCode.HOST_ERROR, `Cannot make them a Viewer: ${viewerErr.message}`);
-      }
-      await refreshMembersFor(rt);
-      armFolderWatchers(rt);
-      deps.onChanged({ cause: "enroll", folderId, memberKey: key });
-      return ok({ ok: true });
     },
 
     removeMember(folderId, memberKey) {
@@ -15272,12 +16455,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
         if (rt.locked) return lockedRefusal();
         const key = memberKey.toLowerCase();
-        const who = await identityOfMember(rt, key);
+        const holder = await identityOfMember(rt, key);
+        const who = holder && personOnLists(holder);
         const { members } = await readRegistryIn(rt.folderDrive);
         const listed = [...Object.keys(members), ...Object.keys(rt.viewers)];
         const others = who === undefined ? [] : listed.filter((each) => each !== key);
         const identities = await Promise.all(others.map((each) => identityOfMember(rt, each)));
-        // Someone let in twice has two places in the album, and so has a computer of theirs that joined by itself: all go.
+        // Someone let in twice has two places in the album, and so has a computer of theirs that joined by itself, and their new phone: all go.
         const alsoTheirs = others.filter((_, index) => {
           const identity = identities[index];
           return identity !== undefined && whoseDevice(identity).person === who;
@@ -15287,7 +16471,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           const removed = await removeFromAlbum(removePorts(rt, places.slice(index + 1)), {
             memberKey: each,
             isAdmin: rt.record.role === "creator",
-            handedOver: Boolean(rt.record.handover?.written),
+            handedOver: isHandedOn(rt.record),
           });
           if (!removed[0]) continue;
           // Stopped halfway, off the lists and not yet noted as removed: finished later.
@@ -15401,8 +16585,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.record.role !== "creator") {
         return err(PhotoError.NOT_CREATOR, "Only the Admin can delete an album");
       }
-      if (rt.record.handover?.written)
+      if (isHandedOn(rt.record))
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
+      if (mayAdminNotDelete(rt.record)) return deletesTooSoon();
       if (rt.record.lifecycle === "archived") {
         return err(PhotoError.ALBUM_ARCHIVED, "Restore the album before deleting it");
       }
@@ -15427,6 +16612,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           "The person's phone leaves the album, not their computer",
         );
       }
+      const { ofPerson, asPerson, notice } = rt.record;
+      const isInTheirPlace = (ofPerson ?? asPerson) !== undefined && notice?.kind !== "removed";
+      // The photos of the lost phone would go too.
+      if (isInTheirPlace && newPhones.mayNotDelete(ownDrive.key)) return deletesTooSoon();
       if (rt.record.lifecycle === "archived") {
         return err(PhotoError.ALBUM_ARCHIVED, "Restore the album before leaving it");
       }
@@ -15690,9 +16879,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       friendLinks.close();
       devices.close();
       newPhones.close();
+      adminTeller.close();
       phoneCodes.close();
       computers.close();
       computerAlbums.close();
+      albumPlaces.close();
       clearTimeout(endTimer);
       for (const timer of putAsideTimers.values()) clearTimeout(timer);
       for (const wake of clearUnreadWakers) wake();
