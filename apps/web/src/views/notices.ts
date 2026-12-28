@@ -145,6 +145,20 @@ export function whoLeftNotice(folder: FolderSummary, disabled: boolean) {
   );
 }
 
+/** The Admin's notice that no computer takes requests, since a phone was lost. It is about all their albums, so one is enough. */
+export function noHelperNotice(all: readonly FolderSummary[], disabled: boolean) {
+  const folder = all.find(({ hasNoHelper }) => hasNoHelper);
+  if (folder === undefined) return null;
+  return noticeRow(
+    "no-helper",
+    copy("computer.none_now"),
+    folder.name,
+    disabled,
+    // Wanting none is a choice too.
+    () => folders.chooseComputer({ identity: null, name: folder.name }),
+  );
+}
+
 const LEFT_OUT_NAMES = 3;
 
 /** The line for this phone's own photos that did not come back into the album with it. */

@@ -2,6 +2,7 @@ import type { ComputerCode, ComputersSummary } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
+import { isAnswer } from "../../utils/is-answer";
 import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseComputerLink } from "../../utils/computer-link";
@@ -37,11 +38,13 @@ import {
   ownComputersMachine,
 } from "./own-computers-machine";
 
-/** The sheet hears a refusal only while it is open, so the machine is told of it here too. */
+/** The sheet hears a refusal only while it is open, so the machine is told of it here too. A late answer is none: the computer can still be added. */
 async function add(code: ComputerCode): Promise<Answer> {
   const answer = await gateway.computers.add(code);
   const [error] = answer;
-  if (error) addComputerActor.send(refusedAfterClose.create({ code, why: whyRefused(error) }));
+  if (error && isAnswer(error)) {
+    addComputerActor.send(refusedAfterClose.create({ code, why: whyRefused(error) }));
+  }
   return answer;
 }
 
@@ -151,9 +154,24 @@ export async function shutOutComputer(computer: NamedComputer): Promise<void> {
   );
 }
 
+/** Whether a computer of this person surely has every photo of their albums. One that is off can lack the last ones. */
+export function hasComputerWithEverything(): boolean {
+  const { summary } = ownComputersActor.snapshot().context;
+  const computers = summary?.computers ?? [];
+  return computers.some(({ isOnline, saves }) => {
+    return isOnline && saves?.photosLeft === 0 && saves.albumsLeft === 0;
+  });
+}
+
 /** Whether this is a person's computer: what happens in their albums, their phone tells them. */
 export function isPersonsComputer(): boolean {
   return ownComputersActor.snapshot().context.summary?.owner !== undefined;
+}
+
+/** Whether this phone has a computer, or is one: then it is no new phone. */
+export function hasOwnComputers(): boolean {
+  const { summary } = ownComputersActor.snapshot().context;
+  return summary !== undefined && (summary.owner !== undefined || summary.computers.length > 0);
 }
 
 /** Whether somebody asked to start this computer over. */

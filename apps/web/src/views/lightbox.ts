@@ -22,6 +22,7 @@ import { openReportSheet } from "./report-sheet";
 import { canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
+import { hasComputerWithEverything } from "../machines/own-computer/own-computers";
 import { notDeletedText } from "./own-computers/not-allowed-yet";
 import { toast } from "./toast";
 import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
@@ -255,9 +256,13 @@ export async function deleteFromLightbox(photo: Photo) {
 
   if (galleryActor.snapshot().context.pendingRemove) return;
   const item = isVideoPhoto(photo) ? "video" : "photo";
+  // What somebody else added goes from the person's computer at once.
+  const isOnOwnComputer = photo.mine === true && hasComputerWithEverything();
   const ok = await confirmAction({
     title: copy("lightbox.delete", { name: photo.name }),
-    detail: isVideoPhoto(photo) ? videoDeleteDetail(photo) : deleteDetail(photo.holders),
+    detail: isVideoPhoto(photo)
+      ? videoDeleteDetail(photo, { isOnOwnComputer })
+      : deleteDetail(photo.holders, { isOnOwnComputer }),
     confirmLabel: copy("lightbox.delete_2"),
     tone: "danger",
   });

@@ -458,6 +458,18 @@ test("a refused phone in Kid mode shows the way out of it, and no Start over", a
   expect(document.querySelector("[data-phone-stopped] [data-kid-mode-card]")).not.toBeNull();
 });
 
+test("a phone with albums hears at once that it can't get a lost one's", async () => {
+  const app = await load();
+  const { foldersActor } = await import("../../machines/folders-machine");
+  const context = { ...foldersActor.snapshot().context, folders: [{ id: "f1" }] };
+  vi.spyOn(foldersActor, "snapshot").mockReturnValue({ context } as never);
+  mount(app.sheet.newPhoneSheet());
+  app.started.bringBack.follow(CODE);
+  await settled();
+  expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_new"));
+  expect(backend.calls.filter(([name]) => name === "bring")).toEqual([]);
+});
+
 test("albums that are refused after the sheet was closed say so", async () => {
   const app = await load();
   mount(app.sheet.newPhoneSheet());

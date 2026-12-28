@@ -4395,6 +4395,13 @@
     "who": "Everyone in the album",
     "screen": ""
   },
+  "lightbox.your_computer_keeps_it": {
+    "text": "Your computer keeps it for 30 days.",
+    "status": "draft",
+    "where": "Photo viewer › Delete › text",
+    "who": "People who delete a photo they added, while their own computer is connected and has everything",
+    "screen": ""
+  },
   "lightbox.deleting_can_t_take_back": {
     "text": "Copies saved outside Justus stay.",
     "status": "approved",
@@ -4700,14 +4707,14 @@
     "text": "Saved data was damaged. Newest changes may be missing.",
     "status": "draft",
     "where": "Banners › text, until Justus is opened again",
-    "who": "Anyone whose saved albums or friends were damaged, when the last good copy is used",
+    "who": "Anyone whose saved albums, friends, blocked people or devices were damaged, when the last good copy is used",
     "screen": ""
   },
   "notices.saved_data_lost": {
-    "text": "Saved data was damaged. Albums or friends may be missing.",
+    "text": "Saved data was damaged. Albums, friends or blocked people may be missing.",
     "status": "draft",
     "where": "Banners › text, until Justus is opened again",
-    "who": "Anyone whose saved albums or friends were damaged, when there is no good copy",
+    "who": "Anyone whose saved albums, friends, blocked people or devices were damaged, when there is no good copy",
     "screen": ""
   },
   "notices.update_justus_to_keep_syncing": {
@@ -6699,8 +6706,8 @@
     "screen": ""
   },
   "originals.remove_last_copies": {
-    "text": "{count} {n?is:are} only on {name}'s phone, and no one else can get {n?it:them} after this.",
-    "status": "approved",
+    "text": "{count} may be only on {name}'s phone, and gone for everyone after this.",
+    "status": "draft",
     "where": "Album › People › Remove dialog",
     "who": "Admins of an Originals album",
     "screen": ""
@@ -7069,6 +7076,13 @@
     "who": "Admins with a computer that takes requests, after they answered one",
     "screen": ""
   },
+  "computer.none_now": {
+    "text": "No computer takes join requests while your phone is off. Choose one in an album, under People.",
+    "status": "draft",
+    "where": "Photos › notice above the photos; Album › notice",
+    "who": "Admins on a new phone in place of a lost one, or whose computer for requests was lost, until they choose one or dismiss it",
+    "screen": ""
+  },
   "invite.sheet_title": {
     "text": "Invite people to “{name}”",
     "status": "approved",
@@ -7252,8 +7266,8 @@
     "screen": ""
   },
   "home_computers.unreachable": {
-    "text": "Unreachable",
-    "status": "approved",
+    "text": "Not connected",
+    "status": "draft",
     "where": "Settings › Your computers › under the row and beside each computer",
     "who": "Admins with a computer that takes requests, when this phone cannot reach it",
     "screen": ""
@@ -7644,8 +7658,8 @@
     "screen": ""
   },
   "own_computers.check_the_computer": {
-    "text": "Check that Justus is open on the computer and that it has internet. This phone keeps looking.",
-    "status": "approved",
+    "text": "Check that Justus is open on the computer and that it has internet. If Justus was closed there, show a new code.",
+    "status": "draft",
     "where": "Add a computer › text",
     "who": "People adding their computer",
     "screen": ""

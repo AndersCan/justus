@@ -20,6 +20,7 @@ import {
   restarted,
 } from "./fakes/fake-store-deps.ts";
 import { moveAlbum } from "./fakes/move-album.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 type Hub = ReturnType<typeof createFakeHub>;
 type PhoneDeps = ReturnType<typeof phoneDeps>;
@@ -122,9 +123,9 @@ interface PhotoNameCheck {
 }
 
 // Photos are deduplicated by content hash, so each photo needs its own bytes.
-const PHOTO_BYTES = new Uint8Array([1, 2, 3]);
-const AFTER_ANNA_BYTES = new Uint8Array([4, 5, 6]);
-const CY_BYTES = new Uint8Array([7, 8, 9]);
+const PHOTO_BYTES = smallPhoto(1, 2, 3);
+const AFTER_ANNA_BYTES = smallPhoto(4, 5, 6);
+const CY_BYTES = smallPhoto(7, 8, 9);
 const ENTRY_TIMEOUT_MS = 2_000;
 
 function sleep(ms: number): Promise<void> {

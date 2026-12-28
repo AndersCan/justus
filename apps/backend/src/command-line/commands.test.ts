@@ -11,6 +11,9 @@ const CODE = {
   endsAt: Date.UTC(2027, 0, 27, 12, 15),
 };
 
+const NEEDS_SCREEN =
+  "To get the albums on a new phone or to start over, open Justus here. That needs a screen.";
+
 interface AlbumFacts extends Partial<SavedAlbum> {
   name: string;
 }
@@ -97,6 +100,7 @@ test("status says whose computer it is and what is left to save", async () => {
     "2 albums, 121 photos.",
     "3 photos left to save.",
     "2 deleted photos, each kept here for 30 days after it was deleted.",
+    NEEDS_SCREEN,
   ]);
 });
 
@@ -107,6 +111,7 @@ test("status says when everything is saved, and when the computer is full", asyn
     "Anders's phone isn't connected.",
     "1 album, 1 photo.",
     "Had everything when last connected.",
+    NEEDS_SCREEN,
   ]);
 
   const albums = [
@@ -119,6 +124,7 @@ test("status says when everything is saved, and when the computer is full", asyn
     "1 photo left to save.",
     "1 album left to save.",
     "This computer is full. Free up space to save the rest.",
+    NEEDS_SCREEN,
   ]);
 });
 
@@ -286,15 +292,21 @@ test("the code ends when nobody waits any more, but not a newer one", async () =
   expect(justus.summary().code).toBeDefined();
 });
 
-test("without a window, pair on somebody's computer also names the folder to delete", async () => {
+test("without a window, pair on somebody's computer says what needs a screen, and what to do without", async () => {
   const justus = setUp({ summary: { owner: ANDERS }, hasWindow: false });
   expect(await justus.ask("pair")).toBe(1);
   expect(justus.said.slice(3)).toEqual([
     "",
-    "On a computer without a screen, stop Justus and delete this folder:",
+    "To get the albums on a new phone, choose Show code there. A computer",
+    "without a screen can't show that code: connect a screen first.",
+    "",
+    "To start over without a screen, stop Justus and delete this folder:",
     "/home/ada/justus",
     "Photos and videos that are only there are gone for good.",
   ]);
+  const removed = setUp({ summary: { owner: { ...ANDERS, isShutOut: true } }, hasWindow: false });
+  await removed.ask("pair");
+  expect(removed.said.join(" ")).not.toContain("new phone");
 });
 
 test("pair on somebody's computer shows no code", async () => {
@@ -333,7 +345,7 @@ test("a removed computer says what it never got, and one that has it all with it
   const albums = [album({ name: "Trip" })];
   const here = setUp({ albums, summary: { owner: ANDERS }, isPersonConnected: true });
   await here.ask("status");
-  expect(here.said.at(-1)).toBe("Has everything.");
+  expect(here.said.slice(-2)).toEqual(["Has everything.", NEEDS_SCREEN]);
 });
 
 test("a Justus that is stopping says so to the next one", async () => {

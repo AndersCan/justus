@@ -239,6 +239,7 @@ const store: PhotoStore = createPhotoStore({
     return !error;
   },
   isBlocked: (identity) => blocksStore.has(identity),
+  blocksDamage: () => blocksStore.damage(),
   storageDir,
   cacheDir,
   // The dev inbox (and any picker-configured local import root) writes files
@@ -338,6 +339,7 @@ runtime.pluginRegistry.register(
     store: blocksStore,
     ownIdentity: () => store.identity(),
     onChanged: () => store.blocksChanged(),
+    onUnblock: () => store.blockEnding(),
   }),
 );
 

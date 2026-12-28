@@ -119,7 +119,7 @@ describe("Settings › Friends, wired to the app", () => {
     button("Remove Ben from friends").click();
     await vi.waitFor(() => expect(hoisted.confirmWithCheckbox).toHaveBeenCalled());
     expect(hoisted.confirmWithCheckbox.mock.calls[0][0].checkboxHint).toBe(
-      "Ben's phone keeps what it has. What Ben added leaves those albums. Summer: 1 photo is only on Ben's phone, and no one else can get it after this.",
+      "Ben's phone keeps what it has. What Ben added leaves those albums. Summer: 1 photo may be only on Ben's phone, and gone for everyone after this.",
     );
   });
 

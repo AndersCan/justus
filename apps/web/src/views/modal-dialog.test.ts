@@ -44,6 +44,63 @@ describe("modalDialog", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  describe("a sheet that goes to its next step", () => {
+    interface StepOptions {
+      modal: (el?: Element) => void;
+      body: unknown;
+    }
+
+    function step(host: HTMLElement, { modal, body }: StepOptions) {
+      render(html`<dialog ${ref(modal)}><div>${body}</div></dialog>`, host);
+    }
+
+    function firstStep(more: unknown = nothing) {
+      return html`<h3>One</h3>
+        <button id="next">Next</button>${more}`;
+    }
+
+    function focusSoon(el?: Element) {
+      queueMicrotask(() => el instanceof HTMLElement && el.focus());
+    }
+
+    const close = html`<button data-dismiss>Close</button>`;
+
+    it.each([
+      { gets: "the heading", body: html`<h3>Two</h3>${close}`, focused: "Two" },
+      { gets: "the way out of one without a heading", body: close, focused: "Close" },
+      {
+        gets: "what it focuses itself",
+        body: html`<h3>Two</h3><a href="#mine" ${ref(focusSoon)}>Mine</a>`,
+        focused: "Mine",
+      },
+    ])("focuses $gets when the focused button goes", async ({ body, focused }) => {
+      const host = document.body.appendChild(document.createElement("div"));
+      const modal = modalDialog();
+      step(host, { modal, body: firstStep() });
+      await tick();
+      host.querySelector<HTMLElement>("#next")?.focus();
+      step(host, { modal, body });
+      await tick();
+      expect(document.activeElement?.textContent).toBe(focused);
+    });
+
+    it("leaves focus alone while its button is still there", async () => {
+      const host = document.body.appendChild(document.createElement("div"));
+      const modal = modalDialog();
+      step(host, { modal, body: firstStep() });
+      await tick();
+      const button = host.querySelector<HTMLElement>("#next");
+      button?.focus();
+      step(host, { modal, body: firstStep(html`<p>More</p>`) });
+      await tick();
+      expect(document.activeElement).toBe(button);
+      button?.blur();
+      step(host, { modal, body: firstStep() });
+      await tick();
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
   it("Escape presses the dismiss button", async () => {
     const host = document.body.appendChild(document.createElement("div"));
     let pressed = 0;

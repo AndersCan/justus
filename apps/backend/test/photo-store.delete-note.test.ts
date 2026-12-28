@@ -19,6 +19,7 @@ import {
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -107,7 +108,7 @@ async function photoId(store: ReturnType<typeof createPhotoStore>, name: string)
 describe("noticing photos someone else deleted", () => {
   it("the Admin deletes her own photo: the Collaborator is told, the Admin is not", async () => {
     const s = await album();
-    await s.anna.addBytes("sun.jpg", new Uint8Array([1, 2, 3, 4]));
+    await s.anna.addBytes("sun.jpg", smallPhoto(1, 2, 3, 4));
     await until(async () => (await s.nils.list()).some((p) => p.name === "sun.jpg"));
     await s.anna.list();
     await s.anna.remove(await photoId(s.anna, "sun.jpg"));
@@ -135,7 +136,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("the Admin deletes the Collaborator's photo: the Collaborator is told it was theirs", async () => {
     const s = await album();
-    await s.nils.addBytes("mine.jpg", new Uint8Array([5, 6, 7, 8]));
+    await s.nils.addBytes("mine.jpg", smallPhoto(5, 6, 7, 8));
     await until(async () => (await s.anna.list()).some((p) => p.name === "mine.jpg"));
     await s.nils.list();
     await s.anna.remove(await photoId(s.anna, "mine.jpg"));
@@ -153,7 +154,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("the Collaborator deletes their own photo: the Admin is told, with the Collaborator's name", async () => {
     const s = await album();
-    await s.nils.addBytes("mine.jpg", new Uint8Array([5, 6, 7, 8]));
+    await s.nils.addBytes("mine.jpg", smallPhoto(5, 6, 7, 8));
     await until(async () => (await s.anna.list()).some((p) => p.name === "mine.jpg"));
     await s.anna.list();
     await s.nils.remove(await photoId(s.nils, "mine.jpg"));
@@ -182,8 +183,8 @@ describe("noticing photos someone else deleted", () => {
     const s = await album();
     const display = join(s.annaDeps.cacheDir, "p-display.jpg");
     const thumb = join(s.annaDeps.cacheDir, "p-thumb.jpg");
-    s.annaDeps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
-    s.annaDeps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.annaDeps.fs.writeFileSync(display, smallPhoto(10, 11, 12));
+    s.annaDeps.fs.writeFileSync(thumb, smallPhoto(20, 21));
     await s.anna.add(display, "p.jpg", s.folderId, { thumb });
     await until(async () => (await s.nils.list()).some((p) => p.name === "p.jpg"));
     const photo = (await s.nils.list()).find((p) => p.name === "p.jpg")!;
@@ -209,8 +210,8 @@ describe("noticing photos someone else deleted", () => {
     const s = await album();
     const display = join(s.annaDeps.cacheDir, "c-display.jpg");
     const thumb = join(s.annaDeps.cacheDir, "c-thumb.jpg");
-    s.annaDeps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
-    s.annaDeps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.annaDeps.fs.writeFileSync(display, smallPhoto(10, 11, 12));
+    s.annaDeps.fs.writeFileSync(thumb, smallPhoto(20, 21));
     await s.anna.add(display, "c.jpg", s.folderId, { thumb });
     await until(async () => (await s.nils.list()).some((p) => p.name === "c.jpg"));
     const photo = (await s.nils.list()).find((p) => p.name === "c.jpg")!;
@@ -248,8 +249,8 @@ describe("noticing photos someone else deleted", () => {
   async function previewedThenCleared(s: Awaited<ReturnType<typeof album>>, name: string) {
     const display = join(s.annaDeps.cacheDir, `${name}-display.jpg`);
     const thumb = join(s.annaDeps.cacheDir, `${name}-thumb.jpg`);
-    s.annaDeps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
-    s.annaDeps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.annaDeps.fs.writeFileSync(display, smallPhoto(10, 11, 12));
+    s.annaDeps.fs.writeFileSync(thumb, smallPhoto(20, 21));
     await s.anna.add(display, name, s.folderId, { thumb });
     await until(async () => (await s.nils.list()).some((p) => p.name === name));
     const photo = (await s.nils.list()).find((p) => p.name === name)!;
@@ -291,7 +292,7 @@ describe("noticing photos someone else deleted", () => {
   it("a full copy of another photo keeps the record of the preview", async () => {
     const s = await album();
     const { photo } = await previewedThenCleared(s, "q.jpg");
-    await s.anna.addBytes("whole.jpg", new Uint8Array([1, 2, 3, 4]));
+    await s.anna.addBytes("whole.jpg", smallPhoto(1, 2, 3, 4));
     await until(async () => (await s.nils.list()).some((p) => p.name === "whole.jpg"));
     const whole = (await s.nils.list()).find((p) => p.name === "whole.jpg")!;
     await (s.nilsDeps.server as FakeLoopbackServer).getForTest(new URL(whole.url).pathname);
@@ -315,13 +316,13 @@ describe("noticing photos someone else deleted", () => {
 
   it("backfill keeps a preview next to full copies", async () => {
     const s = await album();
-    await s.anna.addBytes("a.jpg", new Uint8Array([1, 2]));
+    await s.anna.addBytes("a.jpg", smallPhoto(1, 2));
     const display = join(s.annaDeps.cacheDir, "bk-display.jpg");
     const thumb = join(s.annaDeps.cacheDir, "bk-thumb.jpg");
-    s.annaDeps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
-    s.annaDeps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.annaDeps.fs.writeFileSync(display, smallPhoto(10, 11, 12));
+    s.annaDeps.fs.writeFileSync(thumb, smallPhoto(20, 21));
     await s.anna.add(display, "bk.jpg", s.folderId, { thumb });
-    await s.anna.addBytes("z.jpg", new Uint8Array([3, 4]));
+    await s.anna.addBytes("z.jpg", smallPhoto(3, 4));
     await until(async () => (await s.nils.list()).length === 3);
     const all = await s.nils.list();
     await s.nils.close();
@@ -377,7 +378,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("a list and a status running together give one push, not two", async () => {
     const s = await album();
-    await s.anna.addBytes("sun.jpg", new Uint8Array([1, 2, 3, 4]));
+    await s.anna.addBytes("sun.jpg", smallPhoto(1, 2, 3, 4));
     await until(async () => (await s.nils.list()).some((p) => p.name === "sun.jpg"));
     await s.anna.remove(await photoId(s.anna, "sun.jpg"));
     await until(async () => {
@@ -391,7 +392,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("a listing that started before a newer one finished is dropped, so the delete is told once", async () => {
     const s = await album();
-    await s.anna.addBytes("sun.jpg", new Uint8Array([1, 2, 3, 4]));
+    await s.anna.addBytes("sun.jpg", smallPhoto(1, 2, 3, 4));
     await until(async () => (await s.nils.list()).some((p) => p.name === "sun.jpg"));
     // From now on, the first read of the removed list on Nils's phone waits until released.
     let release = () => {};
@@ -428,7 +429,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("a Collaborator made a Viewer does not make the Admin's list report deletes", async () => {
     const s = await album();
-    await s.nils.addBytes("mine.jpg", new Uint8Array([5, 6, 7, 8]));
+    await s.nils.addBytes("mine.jpg", smallPhoto(5, 6, 7, 8));
     await until(async () => (await s.anna.list()).some((p) => p.name === "mine.jpg"));
     await s.anna.list();
     await s.anna.makeViewer(s.folderId, s.nilsKey);
@@ -440,7 +441,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("the Admin removing a member who added photos tells the Admin nothing about a delete", async () => {
     const s = await album({ cara: true });
-    await s.nils.addBytes("mine.jpg", new Uint8Array([5, 6, 7, 8]));
+    await s.nils.addBytes("mine.jpg", smallPhoto(5, 6, 7, 8));
     await until(async () => (await s.cara!.list()).some((p) => p.name === "mine.jpg"));
     await s.cara!.list();
     expect((await s.anna.removeMember(s.folderId, s.nilsKey))[0]).toBeNull();
@@ -489,7 +490,7 @@ describe("noticing photos someone else deleted", () => {
       ids[name] = (await who.store.folders()).folders[0]!.id;
       await who.store.setActive(ids[name]!);
     }
-    await nils.store.addBytes("mine.jpg", new Uint8Array([5, 6, 7, 8]), ids.nils);
+    await nils.store.addBytes("mine.jpg", smallPhoto(5, 6, 7, 8), ids.nils);
     await until(async () => (await cara.store.list()).some((p) => p.name === "mine.jpg"));
     await cara.store.list();
     expect((await anna.store.removeMember(folderId, keys.nils!))[0]).toBeNull();
@@ -502,7 +503,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("a member leaving is not a delete", async () => {
     const s = await album();
-    await s.nils.addBytes("mine.jpg", new Uint8Array([5, 6, 7, 8]));
+    await s.nils.addBytes("mine.jpg", smallPhoto(5, 6, 7, 8));
     await until(async () => (await s.anna.list()).some((p) => p.name === "mine.jpg"));
     await s.anna.list();
     await s.nils.leaveAlbum(s.nilsFolderId);
@@ -514,7 +515,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("the Admin deleting the album tells nobody a photo was deleted", async () => {
     const s = await album();
-    await s.anna.addBytes("sun.jpg", new Uint8Array([1, 2, 3, 4]));
+    await s.anna.addBytes("sun.jpg", smallPhoto(1, 2, 3, 4));
     await until(async () => (await s.nils.list()).some((p) => p.name === "sun.jpg"));
     await s.nils.list();
     expect((await s.anna.deleteAlbum(s.folderId))[0]).toBeNull();
@@ -526,7 +527,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("a delete made while an album was archived is not told after it is restored", async () => {
     const s = await album();
-    await s.anna.addBytes("sun.jpg", new Uint8Array([1, 2, 3, 4]));
+    await s.anna.addBytes("sun.jpg", smallPhoto(1, 2, 3, 4));
     await until(async () => (await s.nils.list()).some((p) => p.name === "sun.jpg"));
     await s.nils.list({ all: true });
     expect((await s.nils.archiveAlbum(s.nilsFolderId))[0]).toBeNull();
@@ -542,7 +543,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("a restarted phone has no earlier listing, so it tells nothing", async () => {
     const s = await album();
-    await s.anna.addBytes("sun.jpg", new Uint8Array([1, 2, 3, 4]));
+    await s.anna.addBytes("sun.jpg", smallPhoto(1, 2, 3, 4));
     await until(async () => (await s.nils.list()).some((p) => p.name === "sun.jpg"));
     await s.nils.close();
     await s.anna.remove(await photoId(s.anna, "sun.jpg"));
@@ -571,7 +572,7 @@ describe("noticing photos someone else deleted", () => {
 
   it("a photo the Collaborator opened is told as held, from the phone's own record", async () => {
     const s = await album();
-    await s.anna.addBytes("a.jpg", new Uint8Array([1, 2, 3, 4]));
+    await s.anna.addBytes("a.jpg", smallPhoto(1, 2, 3, 4));
     await until(async () => (await s.nils.list()).some((p) => p.name === "a.jpg"));
     await openFull(s.nils, s.nilsDeps.server as FakeLoopbackServer, "a.jpg");
     await sleep(300);
@@ -587,8 +588,8 @@ describe("noticing photos someone else deleted", () => {
 
   it("an unreadable own record never says the photo had not reached the phone", async () => {
     const s = await album();
-    await s.anna.addBytes("a.jpg", new Uint8Array([1, 2, 3, 4]));
-    await s.anna.addBytes("b.jpg", new Uint8Array([5, 6, 7, 8]));
+    await s.anna.addBytes("a.jpg", smallPhoto(1, 2, 3, 4));
+    await s.anna.addBytes("b.jpg", smallPhoto(5, 6, 7, 8));
     await until(async () => (await s.nils.list()).length === 2);
     await openFull(s.nils, s.nilsDeps.server as FakeLoopbackServer, "a.jpg");
     await sleep(300);
@@ -654,7 +655,7 @@ describe("a listing that misses a drive", () => {
     const nilsFolderId = (await nils.folders()).folders.find((f) => f.shareKey === shareKey)!.id;
     await nils.setActive(nilsFolderId);
     await anna.setActive(folderId);
-    await nils.addBytes("mine.jpg", new Uint8Array([5, 6, 7, 8]));
+    await nils.addBytes("mine.jpg", smallPhoto(5, 6, 7, 8));
     await until(async () => (await anna.list()).some((p) => p.name === "mine.jpg"));
     await nils.list();
     gate.fail = true;

@@ -35,6 +35,8 @@ export type ServingLists = {
   removed: RemovedPerson[] | undefined;
   /** Both lists of people are the newest this phone knows of, so whoever is on neither is off them. */
   areNewest: boolean;
+  /** The removed list is the newest too. Until then somebody can be off the lists with nothing to say why. */
+  isRemovedNewest: boolean;
 };
 
 /** For an album whose lists cannot be read any more: nothing is left to wait for. */
@@ -43,6 +45,7 @@ export const NO_LISTS: ServingLists = {
   viewers: undefined,
   removed: undefined,
   areNewest: false,
+  isRemovedNewest: false,
 };
 
 /** The drives of the people listed, as one text to compare two readings by. */
@@ -89,15 +92,16 @@ export async function readServingLists(
   const [members, viewers, removed] = await Promise.all([
     readPeopleList(drive, { ...reading, path: DRIVE_PATH_MEMBERS }),
     readPeopleList(drive, { ...reading, path: DRIVE_PATH_VIEWERS }),
-    readRecord(drive, { ...reading, path: DRIVE_PATH_REMOVED }),
+    readPeopleList(drive, { ...reading, path: DRIVE_PATH_REMOVED }),
   ]);
   const { text } = members;
   return {
     members: text === null ? before?.members : Object.keys(parseRegistry(text).members),
     viewers:
       viewers.text === null ? before?.viewers : Object.keys(parseViewers(viewers.text).viewers),
-    removed: removed === null ? before?.removed : removedPeopleIn(removed),
+    removed: removed.text === null ? before?.removed : removedPeopleIn(removed.text),
     areNewest: members.isNewest && viewers.isNewest,
+    isRemovedNewest: removed.isNewest,
   };
 }
 

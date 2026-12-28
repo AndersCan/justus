@@ -108,7 +108,7 @@ describe("makeMemberViewer", () => {
     expect(writes).toEqual([]);
   });
 
-  it("in both files: keeps the existing keptVersion and only rewrites the registry", async () => {
+  it("in both files, as a change that stopped halfway leaves it: keeps the photos added since then too", async () => {
     const { drive, writes } = fakeDrive();
     const [err, out] = await makeMemberViewer(drive, {
       viewers: keptViewers(),
@@ -117,8 +117,8 @@ describe("makeMemberViewer", () => {
       keptVersion: 9,
     });
     expect(err).toBeNull();
-    expect(out?.viewers.viewers[KEY].keptVersion).toBe(3);
-    expect(writes.map((w) => w.path)).toEqual(["/members.json"]);
+    expect(out?.viewers.viewers[KEY].keptVersion).toBe(9);
+    expect(writes.map((w) => w.path)).toEqual(["/viewers.json", "/members.json"]);
   });
 
   it("a failed put is write-failed; a failed first write leaves /members.json alone", async () => {

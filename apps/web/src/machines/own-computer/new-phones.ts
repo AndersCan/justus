@@ -2,13 +2,14 @@ import type { ComputerCode, NewPhoneSummary } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
+import { isAnswer } from "../../utils/is-answer";
 import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseNewPhoneLink } from "../../utils/computer-link";
 import { forgetPageChoices } from "../../utils/device-prefs";
 import { isStoreApp } from "../../utils/is-store-app";
 import { toast } from "../../views/toast";
-import { folders } from "../folders-machine";
+import { folders, foldersActor } from "../folders-machine";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import { sync } from "../sync-machine";
 import {
@@ -32,6 +33,7 @@ import {
   stopBringing,
   whyNotBrought,
 } from "./new-phone-machine";
+import { hasOwnComputers } from "./own-computers";
 import {
   answerLater,
   answerNewPhone,
@@ -41,11 +43,13 @@ import {
   saidNotMine,
 } from "./phone-place-machine";
 
-/** The sheet hears a refusal only while it is open, so the machine is told of it here too. */
+/** The sheet hears a refusal only while it is open, so the machine is told of it here too. A late answer is none: the albums can still come. */
 async function bring(code: ComputerCode): Promise<Answer> {
   const answer = await gateway.newPhone.bring(code);
   const [error] = answer;
-  if (error) newPhoneActor.send(notBroughtAfterClose.create({ code, why: whyNotBrought(error) }));
+  if (error && isAnswer(error)) {
+    newPhoneActor.send(notBroughtAfterClose.create({ code, why: whyNotBrought(error) }));
+  }
   return answer;
 }
 
@@ -61,16 +65,25 @@ export const phonePlaceActor = phonePlaceMachine.create({
   },
 });
 
+/** Whether this phone has albums or a computer: only a new one gets the albums of a lost one. */
+function isInUse(): boolean {
+  const { folders: shown, archived } = foldersActor.snapshot().context;
+  return shown.length + archived.length > 0 || hasOwnComputers();
+}
+
+function codeRead(code: ComputerCode): void {
+  newPhoneActor.send(newPhoneCodeRead.create({ code, isInUse: isInUse() }));
+}
+
 export const bringBack = {
   open: () => newPhoneActor.send(openNewPhone.create()),
   /** The link a computer shows for a new phone was opened. */
-  follow: (code: ComputerCode) => newPhoneActor.send(newPhoneCodeRead.create({ code })),
+  follow: codeRead,
   /** Takes what the person pasted. */
   paste(text: string) {
     const code = parseNewPhoneLink(text);
-    newPhoneActor.send(
-      code === undefined ? noNewPhoneCodeRead.create() : newPhoneCodeRead.create({ code }),
-    );
+    if (code === undefined) newPhoneActor.send(noNewPhoneCodeRead.create());
+    else codeRead(code);
   },
   agree: () => newPhoneActor.send(agreeToNewPhone.create()),
   close: () => newPhoneActor.send(closeNewPhone.create()),

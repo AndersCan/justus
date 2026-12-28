@@ -6,6 +6,7 @@ import { writeVideo } from "./contracts/video-media.contract.ts";
 import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
 import { eventually, sharedAlbum, type Net, type Peer } from "./p2p-scenarios.ts";
 import { realNet } from "./real-peers.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 const MB = 1024 * 1024;
 const nets: Net[] = [];
@@ -42,7 +43,9 @@ it("opening a photo over the limit fetches nothing of it, and a photo within it 
   });
   if (openErr) throw openErr;
   await writeVideo(drive, { path: "/photos/huge.jpg", data: new Uint8Array(60 * MB).fill(7) });
-  expect((await admin.store.addBytes("small.jpg", new Uint8Array(3 * MB), folderId))[0]).toBeNull();
+  const smallBytes = new Uint8Array(3 * MB);
+  smallBytes.set(smallPhoto());
+  expect((await admin.store.addBytes("small.jpg", smallBytes, folderId))[0]).toBeNull();
 
   const photos = await eventually(
     () => joiner.store.list({ all: true }),
