@@ -495,6 +495,13 @@ describe("parseFriendMessage", () => {
     }
   });
 
+  test("reads a new phone's drive for an album, and drops one that names no drive", () => {
+    const place = { kind: "newPhoneDrive", album: code, drive: "b".repeat(64) };
+    expect(parseFriendMessage({ ...place, album: code.toUpperCase(), x: 1 })).toEqual(place);
+    expect(parseFriendMessage({ ...place, drive: "nope" })).toBeUndefined();
+    expect(parseFriendMessage({ ...place, album: undefined })).toBeUndefined();
+  });
+
   test("reads the person and their friends, and drops what is no friend", () => {
     const friends = [{ identity: code.toUpperCase(), name: " Kari ", x: 1 }, { identity: code }, 7];
     const people = { kind: "yourPeople", name: " Anders ", friends, removed: [code, "x"] };
