@@ -309,6 +309,7 @@ import {
   isLinkOffWhy,
   type AlbumKey,
   type GivenAlbum,
+  type NamedPerson,
   type EarlierEntry,
   parseAlbumKeys,
   type LinkTime,
@@ -941,6 +942,8 @@ export type PhotoStoreDeps = {
   drives: DriveStore;
   /** True when `identity` is a saved friend. Only friends (and people already in an album together) can send this phone an invite. */
   isFriend?: (identity: string) => boolean;
+  /** The saved friends, with the names this person gave them. */
+  friends?: () => readonly NamedPerson[];
   /** Saves somebody who became a friend through a friend link. False when that failed. */
   addFriend?: (friend: { identity: string; name: string }) => Promise<boolean>;
   /** True when this phone has blocked `identity`: their photos are hidden and not fetched, and their join requests are declined. */
@@ -1062,8 +1065,8 @@ export interface PhotoStore {
   setPicture(picture?: string): Promise<EitherResult<Record<string, never>>>;
   /** A URL for a photo the phone's picker just staged, for the crop sheet. */
   readStaged(filePath: string): Promise<EitherResult<{ picture: string }>>;
-  /** A friend was added or removed on this phone: profile pictures may be shared or dropped. */
-  friendsChanged(): void;
+  /** A friend was added, renamed or removed on this phone: profile pictures may be shared or dropped. */
+  friendsChanged(change?: { removed?: string }): void;
   /** This phone's friend link and the ones it accepted, once the albums are open. */
   friendLinks(): Promise<FriendLinkMessages>;
   /** This person's own computers. */
@@ -10405,8 +10408,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }),
     async addFriend(friend) {
       const isSaved = (await deps.addFriend?.(friend)) ?? false;
-      if (isSaved) recheckPictures();
-      return isSaved;
+      if (!isSaved) return false;
+      recheckPictures();
+      computerAlbums.mayTellMore();
+      return true;
     },
     isFriend: (identity) => deps.isFriend?.(identity) ?? false,
     isBlocked: (identity) => deps.isBlocked?.(identity) ?? false,
@@ -10552,6 +10557,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       toJson: givenAlbumsToJson,
     }),
     albums: albumsToGive,
+    people: () => ({ name: state.name, friends: deps.friends?.() ?? [] }),
+    personNamed: (person) => computers.personNamed(person),
     take: takeGivenAlbum,
     letGo: letGivenAlbumGo,
     changed: () => deps.onChanged({ cause: "computers" }),
@@ -14469,10 +14476,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       devices.mayTellMore();
     },
 
-    friendsChanged() {
+    friendsChanged({ removed } = {}) {
       recheckPictures();
       friendLinks.peopleChanged();
-      if (setupDone) devices.mayTellMore();
+      if (removed !== undefined) computerAlbums.friendGone({ identity: removed });
+      if (!setupDone) return;
+      devices.mayTellMore();
+      computerAlbums.mayTellMore();
     },
 
     async friendLinks() {

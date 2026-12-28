@@ -214,6 +214,10 @@ const store: PhotoStore = createPhotoStore({
     const [e, friends] = friendsStore.list();
     return !e && friends.some((f) => f.identity === identity);
   },
+  friends() {
+    const [error, friends] = friendsStore.list();
+    return error ? [] : friends;
+  },
   async addFriend({ identity, name }) {
     const [error] = await friendsStore.add(identity, name);
     return !error;
@@ -289,7 +293,7 @@ runtime.pluginRegistry.register(
     store: friendsStore,
     ownIdentity: () => store.identity(),
     crypto,
-    onChanged: () => store.friendsChanged(),
+    onChanged: (change) => store.friendsChanged(change),
     links: () => store.friendLinks(),
   }),
 );

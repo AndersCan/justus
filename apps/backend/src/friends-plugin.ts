@@ -11,7 +11,8 @@ export interface FriendsPluginOptions {
   ownIdentity: () => string | undefined;
   crypto: Pick<typeof import("bare-crypto"), "createHash">;
   /** Called after a friend is added or removed, so profile pictures can be rechecked. */
-  onChanged?: () => void;
+  /** `removed`: whom the person took off their list. */
+  onChanged?: (change: { removed?: string }) => void;
   links: () => Promise<FriendLinkMessages>;
 }
 
@@ -26,11 +27,12 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
       },
       add: async (args) => {
         const [e, friend] = await deps.store.add(args.identity, args.name);
-        if (!e) deps.onChanged?.();
+        if (!e) deps.onChanged?.({});
         return e ? [e, null] : [null, { friend }];
       },
       rename: async (args) => {
         const [e, friend] = await deps.store.rename(args.identity, args.name);
+        if (!e) deps.onChanged?.({});
         return e ? [e, null] : [null, { friend }];
       },
       remove: async (args) => {
@@ -42,7 +44,7 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
             .links()
             .then((links) => links.friendGone({ identity }))
             .catch((error: unknown) => console.error(`[justus] friend link: ${String(error)}`));
-          deps.onChanged?.();
+          deps.onChanged?.({ removed: identity });
         }
         return e ? [e, null] : [null, result];
       },

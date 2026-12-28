@@ -236,6 +236,10 @@ test("a computer shows its code, then says whose it is", async () => {
     "This is Anders's computer. It saves every album Anders is in.",
   );
   expect(document.querySelector("[data-add-computer]")).toBeNull();
+  await backendSays({ isComputer: true, owner: { ...ANDERS, name: "Anders J" } });
+  expect(textOf("[data-computer-owner]")).toBe(
+    "This is Anders J's computer. It saves every album Anders J is in.",
+  );
   await backendSays({ isComputer: true, owner: { ...ANDERS, isShutOut: true } });
   expect(textOf("[data-computer-owner]")).toContain("Anders removed this computer.");
 });

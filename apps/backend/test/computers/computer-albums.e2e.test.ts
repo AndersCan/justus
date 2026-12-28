@@ -102,6 +102,10 @@ it("a computer saves its person's albums, also somebody else's, later ones and w
   await addPhoto(ben, { name: "own.jpg", folderId: created.folder.id });
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg", "own.jpg"]);
 
+  expect((await ben.store.setName("Benny"))[0]).toBeNull();
+  const codes = await mac.store.computers();
+  await expect.poll(() => codes.read().owner?.name, WAIT).toBe("Benny");
+
   await ben.stop();
   await addPhoto(ada, { name: "later.jpg" });
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg", "later.jpg", "own.jpg"]);

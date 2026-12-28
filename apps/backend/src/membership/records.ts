@@ -770,10 +770,15 @@ export type FriendMessage =
   | { kind: "yourAlbum"; album: GivenAlbum }
   /** The person left the album or deleted it, says their phone. */
   | { kind: "yourAlbumGone"; id: string; shareKey: string }
+  /** What the person calls themselves and their friends, says their phone. `removed`: friends they took off their list. */
+  | { kind: "yourPeople"; name: string; friends: NamedPerson[]; removed: string[] }
   /** The computer has the album, and lacks this many of its photos. */
   | { kind: "albumKept"; id: string; photosLeft: number }
   /** The computer heard that the album is gone. */
   | { kind: "albumGoneHeard"; id: string };
+
+/** A friend, by the name the person gave them. */
+export type NamedPerson = { identity: string; name: string };
 
 /** What a computer needs to get one of its person's albums from everybody in it. */
 export type GivenAlbum = {
@@ -969,6 +974,28 @@ function readFriendLinkMessage(kind: FriendLinkKind, entry: Entry): FriendMessag
   return isHexOf(meeting, 64) ? { kind, ...base, meeting: meeting.toLowerCase() } : undefined;
 }
 
+/** Friends a computer keeps for its person, and as many they took off their list. */
+export const MAX_KEPT_FRIENDS = 2_000;
+
+export function readNamedPeople(value: unknown): NamedPerson[] {
+  if (!Array.isArray(value)) return [];
+  const sent: unknown[] = value.slice(0, MAX_KEPT_FRIENDS);
+  return sent.flatMap((each) => {
+    if (!isTextJSON(each)) return [];
+    const { identity } = each;
+    const name = peerName(each.name, "");
+    return isHexOf(identity, 64) && name !== "" ? [{ identity: identity.toLowerCase(), name }] : [];
+  });
+}
+
+export function readIdentities(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const sent: unknown[] = value.slice(0, MAX_KEPT_FRIENDS);
+  return sent.flatMap((each) => {
+    return isHexOf(each, 64) ? [each.toLowerCase()] : [];
+  });
+}
+
 type ComputerAlbumKind = "yourAlbum" | "yourAlbumGone" | "albumKept" | "albumGoneHeard";
 
 function isComputerAlbumKind(kind: unknown): kind is ComputerAlbumKind {
@@ -1094,6 +1121,15 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (isFriendLinkKind(kind)) return readFriendLinkMessage(kind, value);
   if (isComputerCodeKind(kind)) return readComputerCodeMessage(kind, value);
   if (isComputerAlbumKind(kind)) return readComputerAlbumMessage(kind, value);
+  if (kind === "yourPeople") {
+    const friends = readNamedPeople(value.friends);
+    return {
+      kind,
+      name: peerName(value.name, ""),
+      friends,
+      removed: readIdentities(value.removed),
+    };
+  }
   if (kind === "devices") {
     const bundle = readDeviceBundle(value);
     return bundle && { kind, ...bundle };

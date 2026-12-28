@@ -442,6 +442,16 @@ describe("the person's computers", () => {
     expect(await anders.computers.rename({ identity: ben.identity, name: "Ben" })).toBe("notFound");
   });
 
+  it("hear a new name of the person, and nobody else's", async () => {
+    await added();
+    mac.computers.personNamed({ identity: anders.identity, name: "Anders J" });
+    mac.computers.personNamed({ identity: ben.identity, name: "Ben" });
+    expect(mac.computers.read().owner).toMatchObject({
+      identity: anders.identity,
+      name: "Anders J",
+    });
+  });
+
   it("can be shut out, and the computer hears so", async () => {
     await added();
     await anders.computers.shutOut({ identity: mac.identity });

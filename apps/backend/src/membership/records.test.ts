@@ -495,6 +495,23 @@ describe("parseFriendMessage", () => {
     }
   });
 
+  test("reads the person and their friends, and drops what is no friend", () => {
+    const friends = [{ identity: code.toUpperCase(), name: " Kari ", x: 1 }, { identity: code }, 7];
+    const people = { kind: "yourPeople", name: " Anders ", friends, removed: [code, "x"] };
+    expect(parseFriendMessage(people)).toEqual({
+      kind: "yourPeople",
+      name: "Anders",
+      friends: [{ identity: code, name: "Kari" }],
+      removed: [code],
+    });
+    expect(parseFriendMessage({ kind: "yourPeople" })).toEqual({
+      kind: "yourPeople",
+      name: "",
+      friends: [],
+      removed: [],
+    });
+  });
+
   test("accepts copyDeleted and copyDeletedSeen with only a hex album", () => {
     for (const kind of ["copyDeleted", "copyDeletedSeen"] as const) {
       expect(parseFriendMessage({ kind, album: code, x: 1 })).toEqual({ kind, album: code });
