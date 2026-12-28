@@ -10583,8 +10583,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return viewers.some((key) => (holders[key] ?? presence.identities.get(key)) === identity);
   }
 
+  /** Whether a new phone took its place. Its drives stay in the album, so it still stands there. */
+  function isPhoneReplaced(identity: string): boolean {
+    return newPhones.all().length > 0 && newPhones.phoneNow(identity) !== identity;
+  }
+
   /** Admin: the albums `helper` is a Collaborator in. One that moved counts at once under its new key: the helper drops the asks for an album it no longer hears of. */
   function albumsToHelp({ helper: identity }: HelperOptions): AlbumToHelp[] {
+    if (isPhoneReplaced(identity)) return [];
     const albums = albumsAsAdmin().flatMap((record) => {
       const { id, shareKey, invite, moving } = record;
       if (invite === undefined) return [];
@@ -10600,6 +10606,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Admin: `helper` can add photos to an album of this phone, or may be on its way into one that moved. */
   function isInOwnAlbum({ helper: identity }: HelperOptions): boolean {
+    if (isPhoneReplaced(identity)) return false;
     return albumsAsAdmin().some((record) => {
       if (isViewerIn(record, { helper: identity })) return false;
       const standing = standingsIn(record)[identity]?.name;
@@ -10811,8 +10818,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // This phone's own ask waits on the same topic.
       if (!state.asks.some((ask) => ask.code === code)) leaveTopic(hex(inviteTopic(code, crypto)));
     },
-    isCollaborator: isCollaboratorOf,
-    hasAlbumOf,
+    // A phone that was replaced helps nobody.
+    isCollaborator: (asked) => !isOutOfPlace() && isCollaboratorOf(asked),
+    hasAlbumOf: (owner) => !isOutOfPlace() && hasAlbumOf(owner),
     waitingAsks: () => state.asks.filter(({ status }) => status === "waiting"),
     answerableAsks: () =>
       state.asks.filter(({ status, answeredAt }) => {
@@ -13675,6 +13683,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     wasReplaced = isNow;
     if (isBack) actAsAdminAgain();
     if (newPhones.all().length === 0) return;
+    // The helper's phone can be one that was replaced, or this one.
+    named.albumsMayHaveChanged();
+    helper.albumsMayHaveChanged();
     for (const rt of runtimes.values()) {
       void advanceAdmin(rt).catch(answerErr("newPhone.admin"));
       void takeMissedPeople(rt).catch(answerErr("missed"));

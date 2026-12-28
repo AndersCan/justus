@@ -82,7 +82,7 @@ export function phonesHeardOf(device: Device): HeardPhone[] {
 }
 
 /** Starts the device a day after it heard of the new phone. */
-async function startNextDay(device: Device): Promise<Device> {
+export async function startNextDay(device: Device): Promise<Device> {
   await stop(device);
   const phones = phonesHeardOf(device).map((phone) => {
     return { ...phone, heardAt: (phone.heardAt ?? Date.now()) - DAY_MS, followedAt: Date.now() };
@@ -129,7 +129,7 @@ interface ComputerOptions {
   computer: Device;
 }
 
-async function addComputer(phone: Device, options: ComputerOptions): Promise<void> {
+export async function addComputer(phone: Device, options: ComputerOptions): Promise<void> {
   const [shown, adding] = await Promise.all([
     options.computer.store.computers(),
     phone.store.computers(),
@@ -142,7 +142,7 @@ async function addComputer(phone: Device, options: ComputerOptions): Promise<voi
   await expect.poll(() => adding.read().adding?.state, WAIT).toBe("added");
 }
 
-async function bring(fresh: Device, options: ComputerOptions): Promise<void> {
+export async function bring(fresh: Device, options: ComputerOptions): Promise<void> {
   const [shown, bringing] = await Promise.all([
     options.computer.store.newPhoneCodes(),
     fresh.store.newPhoneCodes(),
