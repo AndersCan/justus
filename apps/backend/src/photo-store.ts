@@ -13943,14 +13943,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** New phone, as Admin: somebody's place in the album is changed here. */
-  function setSeen(rt: FolderRuntime, options: SeenOptions): void {
+  function setSeen(runtime: FolderRuntime, options: SeenOptions): void {
     const { key, isSeen } = options;
-    const { takeovers = [] } = rt.record;
+    const { takeovers = [] } = runtime.record;
     const last = takeovers.at(-1);
     if (!last?.seen || last.seen.includes(key) === isSeen) return;
     const others = last.seen.filter((each) => each !== key);
     const seen = isSeen ? [...others, key] : others;
-    patchRecord(rt, { takeovers: [...takeovers.slice(0, -1), { ...last, seen }] });
+    patchRecord(runtime, { takeovers: [...takeovers.slice(0, -1), { ...last, seen }] });
   }
 
   /** New phone, as Admin: lets in whom the lost phone had let in after the copy this one started with. */

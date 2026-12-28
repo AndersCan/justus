@@ -31,16 +31,24 @@ async function lists() {
   return { registry: parseRegistry(members ?? null), viewers: parseViewers(viewers ?? null) };
 }
 
-function listed(more: { keptVersion?: number } = {}) {
-  return { [BEN]: { key: BEN, name: "Ben", addedAt: 1, ...more } };
+interface ListedOptions {
+  keptVersion?: number;
 }
 
-async function write(path: string, file: object): Promise<void> {
-  await drive.put(path, Buffer.from(JSON.stringify({ version: 1, ...file })));
+function listed(options: ListedOptions = {}) {
+  return { [BEN]: { key: BEN, name: "Ben", addedAt: 1, ...options } };
+}
+
+interface WriteOptions {
+  file: object;
+}
+
+async function write(path: string, options: WriteOptions): Promise<void> {
+  await drive.put(path, Buffer.from(JSON.stringify({ version: 1, ...options.file })));
 }
 
 it("keeps the photos added since a change to Viewer that stopped halfway", async () => {
-  await write(DRIVE_PATH_MEMBERS, { members: listed() });
+  await write(DRIVE_PATH_MEMBERS, { file: { members: listed() } });
   broken = DRIVE_PATH_MEMBERS;
   const [failed] = await makeMemberViewer(drive, {
     ...(await lists()),
@@ -56,7 +64,7 @@ it("keeps the photos added since a change to Viewer that stopped halfway", async
 });
 
 it("keeps the photos added since a change to Collaborator that stopped halfway", async () => {
-  await write(DRIVE_PATH_VIEWERS, { viewers: listed({ keptVersion: 5 }) });
+  await write(DRIVE_PATH_VIEWERS, { file: { viewers: listed({ keptVersion: 5 }) } });
   broken = DRIVE_PATH_VIEWERS;
   await makeViewerMember(drive, { ...(await lists()), memberKey: BEN });
   broken = undefined;

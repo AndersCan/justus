@@ -26,14 +26,20 @@ import {
 
 afterEach(closeDevices);
 
-function textOf({ deps }: Device, name: string): string {
+interface TextOptions {
+  name: "helper.json" | "helping.json" | "justus.json";
+}
+
+function textOf(device: Device, options: TextOptions): string {
+  const { deps } = device;
+  const { name } = options;
   const path = join(deps.storageDir, name);
   return deps.fs.existsSync(path) ? String(deps.fs.readFileSync(path, "utf8")) : "";
 }
 
 function codeOf(admin: Device): string {
   const { folders }: { folders: { invite?: { code?: string } }[] } = JSON.parse(
-    textOf(admin, "justus.json"),
+    textOf(admin, { name: "justus.json" }),
   );
   const code = folders[0]?.invite?.code;
   if (code === undefined) throw new Error("the album has no invite link");
@@ -58,7 +64,7 @@ it("ends the help of a phone that was replaced, on both sides", async () => {
   await expect.poll(photosOnMac, WAIT).toEqual(["ada.jpg"]);
   const lost = identityOf(ben);
   await ada.store.setHelper({ identity: lost });
-  await expect.poll(() => textOf(ben, "helping.json"), WAIT).toContain(codeOf(ada));
+  await expect.poll(() => textOf(ben, { name: "helping.json" }), WAIT).toContain(codeOf(ada));
   await stop(ben);
 
   const early = await start(fakeStoreDeps({ hub, deviceName: "Fresh" }));
@@ -68,7 +74,9 @@ it("ends the help of a phone that was replaced, on both sides", async () => {
   const fresh = await startNextDay(early);
   await startNextDay(mac);
   ada = await startNextDay(ada);
-  const helperOf = () => JSON.parse(textOf(ada, "helper.json") || "{}").helper;
+  function helperOf(): unknown {
+    return JSON.parse(textOf(ada, { name: "helper.json" }) || "{}").helper;
+  }
   await expect.poll(helperOf, WAIT).not.toBe(lost);
 
   const before = codeOf(ada);
@@ -77,10 +85,10 @@ it("ends the help of a phone that was replaced, on both sides", async () => {
   const found = await startAgain(ben);
   await settle();
   await settle();
-  expect(textOf(found, "helping.json")).not.toContain(codeOf(ada));
+  expect(textOf(found, { name: "helping.json" })).not.toContain(codeOf(ada));
   // It knows itself that it helps nobody any more.
-  await expect.poll(() => textOf(found, "helping.json"), WAIT).not.toContain(before);
+  await expect.poll(() => textOf(found, { name: "helping.json" }), WAIT).not.toContain(before);
   // The Admin can pick the new phone.
   await ada.store.setHelper({ identity: identityOf(fresh) });
-  await expect.poll(() => textOf(fresh, "helping.json"), WAIT).toContain(codeOf(ada));
+  await expect.poll(() => textOf(fresh, { name: "helping.json" }), WAIT).toContain(codeOf(ada));
 }, 120_000);

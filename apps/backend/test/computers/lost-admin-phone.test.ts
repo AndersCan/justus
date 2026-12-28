@@ -142,6 +142,44 @@ it("does not lead an album that an earlier version handed to Carol, and follows 
   expect(albumOf(fresh).role).not.toBe("creator");
 }, 90_000);
 
+/** What the album lets the person at that device do now. */
+async function roleOn(device: Device): Promise<string | undefined> {
+  const { folders } = await device.store.folders();
+  return folders[0]?.role;
+}
+
+it("follows a role that the lost phone changed last, until the new phone changes it", async () => {
+  const { ada, fresh, ben, mac } = await lostPhone();
+  const bens = albumOf(ben).driveKey;
+  const bensDrive = await ownAlbumDrive(ben);
+  const old = await startAgain(ada);
+  const admins = await ownAlbumDrive(old);
+  const { members } = JSON.parse((await admins.readSmall("/members.json", 100_000)) ?? "{}");
+  const { [bens]: entry, ...others } = members;
+  const kept = { ...entry, keptVersion: bensDrive.version() };
+  // What the lost phone wrote before it was lost, and only now arrives.
+  await putJson(admins, {
+    path: "/viewers.json",
+    value: { version: 1, viewers: { [bens]: kept } },
+  });
+  await putJson(admins, { path: "/members.json", value: { version: 1, members: others } });
+  await expect.poll(() => roleOn(ben), WAIT).toBe("reader");
+  await expectPhotos([fresh, mac], ["ada.jpg", "ben.jpg"]);
+
+  await putJson(admins, { path: "/members.json", value: { version: 1, members } });
+  await putJson(admins, { path: "/viewers.json", value: { version: 1, viewers: {} } });
+  await expect.poll(() => roleOn(ben), WAIT).toBe("member");
+  await addPhoto(ben, "more.jpg");
+  await expectPhotos([fresh, mac], ["ada.jpg", "ben.jpg", "more.jpg"]);
+
+  const [refused] = await fresh.store.makeViewer(albumOf(fresh).id, bens);
+  expect(refused).toBeNull();
+  await expect.poll(() => roleOn(ben), WAIT).toBe("reader");
+  await putJson(admins, { path: "/members.json", value: { version: 1, members } });
+  await settle();
+  expect(await roleOn(ben)).toBe("reader");
+}, 90_000);
+
 it("takes whom a new phone let in back to the old one's lists after a no, and not before", async () => {
   const { hub, ada, fresh, ben } = await lostPhone();
   let eve = await letIn(fresh, { hub, name: "Eve" });
