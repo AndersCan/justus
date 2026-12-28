@@ -33,6 +33,7 @@ function fakeLinks() {
     },
     isOwn: (link) => link.owner === A,
     friendGone: (options) => void gone.push(options.identity),
+    peopleChanged() {},
     meet() {},
     hear: () => Promise.resolve(),
     close() {},

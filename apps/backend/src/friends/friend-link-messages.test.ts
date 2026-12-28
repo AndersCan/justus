@@ -204,8 +204,8 @@ it("keeps friends friends when the link is renewed, also when their phone missed
 it("lets nobody back in through a link after they were removed, but through a new one", async () => {
   acceptLinkOf(anders, { by: ben });
   await timePasses();
-  anders.links.friendGone({ identity: ben.identity });
   anders.friends.clear();
+  anders.links.friendGone({ identity: ben.identity });
   acceptLinkOf(anders, { by: ben });
   await timePasses();
   expect(stateAt(ben)).toBe("linkOff");
@@ -378,4 +378,36 @@ it("tells of who came by a link until they were shown, also after a new link", a
   const before = anders.links.newcomers();
   anders.links.newcomerSeen({ identity: ben.identity });
   expect([before, anders.links.newcomers()]).toEqual([[ben.identity], []]);
+});
+
+it("does not meet a friend who was blocked, until they are let back in", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.links.renew();
+  anders.blocked.add(ben.identity);
+  anders.links.peopleChanged();
+  expect(meetsOf(ben)).toEqual([]);
+  anders.blocked.clear();
+  anders.links.peopleChanged();
+  expect(meetsOf(ben)).toEqual([anders]);
+});
+
+it("sends no accept to somebody who was blocked while they were off", async () => {
+  const link = anders.links.link();
+  const saved = anders.saved();
+  turnOff(anders);
+  ben.links.accept({ secret: link.secret, owner: link.owner, name: link.name });
+  ben.blocked.add(anders.identity);
+  anders = phoneOf("Anders", { identity: key(0xa), saved });
+  await timePasses();
+  expect(anders.heard).toEqual([]);
+  expect(ben.links.accepted()).toEqual([]);
+});
+
+it("keeps a friend who was added again before the removal was done", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.links.friendGone({ identity: ben.identity });
+  anders.links.renew();
+  expect(meetsOf(ben)).toEqual([anders]);
 });
