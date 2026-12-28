@@ -220,7 +220,7 @@ class HeicConvertTest {
         const val SPOT = 16
         /** A picture that loses its Display P3 profile is off by more than this. */
         const val TOLERANCE = 10
-        /** Before Android 14 the system takes the brightness for that of a video, 16 to 235: dark gets darker, light gets lighter. */
+        /** Before Android 14 the system takes the brightness for that of a video, 16 to 235, which adds contrast. */
         const val FULL_RANGE_SDK = 34
         const val STRONG_CONTRAST_TOLERANCE = 22
         val HEIC_DECODER_TYPES = setOf("video/hevc", "image/vnd.android.heic")

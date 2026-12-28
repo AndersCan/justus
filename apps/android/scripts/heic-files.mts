@@ -15,6 +15,8 @@ const TILE_SIDE = 512;
 const COLOURS = ["0xC83C32", "0x3CAA50", "0x3250C8", "0xB4B4B4"];
 /** Three quarter turns to the left are one to the right: a phone held upright. */
 const TURNED_RIGHT = 3;
+/** Marks a property a reader must understand to show the picture. */
+const NEEDED = 0x80;
 
 interface Size {
   width: number;
@@ -114,7 +116,11 @@ function heic(items: Item[]): Buffer {
     ),
   );
   const uses = items.map((item, at) => {
-    const numbers = item.properties.map((property) => properties.indexOf(property) + 1);
+    const numbers = item.properties.map((property) => {
+      // An iPhone marks all but the size as needed. Android 16 refuses a turn (`irot`) without that mark.
+      const isNeeded = property.toString("latin1", 4, 8) !== "ispe";
+      return properties.indexOf(property) + 1 + (isNeeded ? NEEDED : 0);
+    });
     return Buffer.concat([uint16(at + 1), uint8(numbers.length, ...numbers)]);
   });
   const picture = items.length;
