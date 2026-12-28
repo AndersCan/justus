@@ -49,8 +49,8 @@ const refusedByOldPhone = state("refusedByOldPhone")();
 export const phonePlaceRead = event("phonePlaceRead")<{ stand: Stand }>();
 /** The person says whether the new phone is theirs. `phone`: the one on their screen. */
 export const answerNewPhone = event("answerNewPhone")<NewPhoneAnswer>();
-/** The person closes the sheet without an answer. */
-export const answerLater = event("answerLater")();
+/** The person closes the sheet without an answer. `phone`: the one on their screen. */
+export const answerLater = event("answerLater")<Pick<NewPhoneAnswer, "phone">>();
 /** The person opens the question again. */
 export const openQuestion = event("openQuestion")();
 
@@ -181,7 +181,14 @@ export const phonePlaceMachine = machine("phonePlace", {
               },
             })
             /** The sheet closes. Silence is a yes once the time is over. */
-            .on(answerLater, { to: [answeringLater], handler: () => ({ state: answeringLater }) });
+            .on(answerLater, {
+              to: [answeringLater],
+              handler: (e, { context }) => {
+                return e.payload.phone === context.get().asked?.phone
+                  ? { state: answeringLater }
+                  : {};
+              },
+            });
         }
 
         m.state(savingAnswer)

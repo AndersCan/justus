@@ -77,7 +77,7 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
         data-dismiss
         autofocus
         ?disabled=${isSaving}
-        @click=${newPhoneQuestion.later}
+        @click=${() => newPhoneQuestion.later({ phone })}
       >
         ${t("invite.not_now")}
       </button>

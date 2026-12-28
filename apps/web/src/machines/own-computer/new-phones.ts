@@ -97,7 +97,7 @@ export const newPhoneCode = {
 
 export const newPhoneQuestion = {
   open: () => phonePlaceActor.send(openQuestion.create()),
-  later: () => phonePlaceActor.send(answerLater.create()),
+  later: (asked: Pick<NewPhoneAnswer, "phone">) => phonePlaceActor.send(answerLater.create(asked)),
   answer: (said: NewPhoneAnswer) => phonePlaceActor.send(answerNewPhone.create(said)),
 };
 

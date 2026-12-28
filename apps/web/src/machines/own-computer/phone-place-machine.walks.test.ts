@@ -114,7 +114,7 @@ test("A thief brings in a phone with the stolen Home Mac, and Anders says it isn
 
 test("Anders answers later, and opens the question again", async () => {
   const { actor, end } = asked();
-  actor.send(answerLater.create());
+  actor.send(answerLater.create({ phone: question.phone }));
   actor.send(phonePlaceRead.create({ stand: asks }));
   expect(end()).toEqual({ state: "answeringLater", payload: undefined, told: [] });
   actor.send(openQuestion.create());
@@ -126,7 +126,7 @@ test("Anders answers later, and opens the question again", async () => {
 
 test("Anders put the question away, and another new phone asks", () => {
   const { actor, end } = asked();
-  actor.send(answerLater.create());
+  actor.send(answerLater.create({ phone: question.phone }));
   const other: NewPhoneQuestion = { ...question, phone: "1b".repeat(32) };
   actor.send(phonePlaceRead.create({ stand: { questions: [other] } }));
   expect(end()).toEqual({ state: "askingAboutNewPhone", payload: undefined, told: [] });
@@ -203,7 +203,7 @@ test("Anders taps Not mine twice while two new phones ask, and only the first is
   expect(actor.snapshot().context.asked).toEqual(other);
 });
 
-test("Another new phone asks just as Anders taps Not mine, and his tap answers nothing", async () => {
+test("Another new phone asks just as Anders taps Not now and Not mine, and his taps answer nothing", async () => {
   const other: NewPhoneQuestion = { ...question, phone: "1b".repeat(32) };
   const answered: unknown[] = [];
   const { actor, end } = asked({
@@ -216,6 +216,7 @@ test("Another new phone asks just as Anders taps Not mine, and his tap answers n
   });
   actor.send(phonePlaceRead.create({ stand: { questions: [other] } }));
   // His screen still showed the first one.
+  actor.send(answerLater.create({ phone: question.phone }));
   actor.send(answerNewPhone.create({ phone: question.phone, isMine: false }));
   await actor.settled();
   expect(answered).toEqual([]);

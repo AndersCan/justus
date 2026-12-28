@@ -62,7 +62,9 @@
         {
           "kind": "event",
           "event": "answerLater",
-          "payload": {}
+          "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          }
         },
         {
           "kind": "event",
@@ -223,7 +225,9 @@
         {
           "kind": "event",
           "event": "answerLater",
-          "payload": {}
+          "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          }
         },
         {
           "kind": "event",
@@ -390,7 +394,7 @@
       ]
     },
     {
-      "name": "Another new phone asks just as Anders taps Not mine, and his tap answers nothing",
+      "name": "Another new phone asks just as Anders taps Not now and Not mine, and his taps answer nothing",
       "end": "askingAboutNewPhone",
       "steps": [
         {
@@ -423,6 +427,13 @@
                 }
               ]
             }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerLater",
+          "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
           }
         },
         {
