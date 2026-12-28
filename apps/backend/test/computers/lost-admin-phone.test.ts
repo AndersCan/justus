@@ -7,8 +7,8 @@ import {
   writeAdminDrive,
 } from "../../src/new-phone/admin-drive.ts";
 import { identityMessage } from "../../src/membership/records.ts";
-import type { Drive } from "../../src/ports/drive-store.ts";
-import { joinAsMember } from "../fakes/fake-store-deps.ts";
+import type { Drive, DriveStore } from "../../src/ports/drive-store.ts";
+import { type FakeStoreDeps, joinAsMember } from "../fakes/fake-store-deps.ts";
 import {
   addPhoto,
   albumOf,
@@ -19,6 +19,7 @@ import {
   identityOf,
   letIn,
   lostPhone,
+  ownAlbumDrive,
   peopleOn,
   phonesHeardOf,
   photosOn,
@@ -29,18 +30,8 @@ import {
   stop,
   WAIT,
 } from "../fakes/lost-phone.ts";
-import { albumKeyIn } from "../p2p-scenarios.ts";
 
 afterEach(closeDevices);
-
-/** The device's own drive in the album, to write what the app never does. */
-async function ownAlbumDrive(device: Device): Promise<Drive> {
-  const { driveKey } = albumOf(device);
-  const albumKey = albumKeyIn(savedText(device), { driveKey });
-  const [error, drive] = await device.deps.drives.open(driveKey, { timeoutMs: 5_000, albumKey });
-  if (error) throw error;
-  return drive;
-}
 
 interface JsonFile {
   path: string;
@@ -290,3 +281,26 @@ describe("the old phone, found again", () => {
     }
   }, 60_000);
 });
+
+it("is a Viewer after a start that cannot read the lists", async () => {
+  const { fresh, ben } = await lostPhone();
+  await fresh.store.makeViewer(albumOf(fresh).id, albumOf(ben).driveKey);
+  await expect.poll(() => roleOn(ben), WAIT).toBe("reader");
+  function readNoLists({ drives }: FakeStoreDeps): void {
+    const openDrive = drives.open.bind(drives);
+    drives.open = async (...args: Parameters<DriveStore["open"]>) => {
+      const opened = await openDrive(...args);
+      const [, drive] = opened;
+      if (drive) {
+        const read = drive.readSmall.bind(drive);
+        drive.readSmall = (...asked: Parameters<Drive["readSmall"]>) => {
+          const isList = ["/members.json", "/viewers.json"].includes(asked[0]);
+          return isList ? new Promise(() => {}) : read(...asked);
+        };
+      }
+      return opened;
+    };
+  }
+  const again = await startAgain(ben, { limit: readNoLists });
+  expect(await roleOn(again)).toBe("reader");
+}, 60_000);

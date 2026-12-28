@@ -2,6 +2,8 @@
 import { join } from "node:path";
 import { expect } from "vite-plus/test";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
+import type { Drive } from "../../src/ports/drive-store.ts";
+import { albumKeyIn } from "../p2p-scenarios.ts";
 import { type FakeStoreDeps, fakeStoreDeps, joinAsMember, restarted } from "./fake-store-deps.ts";
 import { createFakeHub, type FakeHub, setFakeNodeConnected } from "./fake-world.ts";
 
@@ -29,9 +31,16 @@ export async function stop(device: Device): Promise<void> {
   await device.store.close();
 }
 
-export async function startAgain(device: Device): Promise<Device> {
+interface StartOptions {
+  /** Changes what the device can do from this start on. */
+  limit?(deps: FakeStoreDeps): void;
+}
+
+export async function startAgain(device: Device, options: StartOptions = {}): Promise<Device> {
   if (open.includes(device)) await stop(device);
-  return start(restarted(device.deps));
+  const deps = restarted(device.deps);
+  options.limit?.(deps);
+  return start(deps);
 }
 
 export function identityOf({ store }: Device): string {
@@ -67,6 +76,15 @@ export function albumOf(device: Device): SavedAlbum {
   return album;
 }
 
+/** The device's own drive in the album, to write what the app never does. */
+export async function ownAlbumDrive(device: Device): Promise<Drive> {
+  const { driveKey } = albumOf(device);
+  const albumKey = albumKeyIn(savedText(device), { driveKey });
+  const [error, drive] = await device.deps.drives.open(driveKey, { timeoutMs: 5_000, albumKey });
+  if (error) throw error;
+  return drive;
+}
+
 type HeardPhone = { heardAt?: number; followedAt?: number; answers?: unknown[] };
 
 function phonesFile({ deps }: Device): string {
@@ -82,7 +100,7 @@ export function phonesHeardOf(device: Device): HeardPhone[] {
 }
 
 /** Starts the device a day after it heard of the new phone. */
-export async function startNextDay(device: Device): Promise<Device> {
+export async function startNextDay(device: Device, options: StartOptions = {}): Promise<Device> {
   await stop(device);
   const phones = phonesHeardOf(device).map((phone) => {
     return { ...phone, heardAt: (phone.heardAt ?? Date.now()) - DAY_MS, followedAt: Date.now() };
@@ -91,7 +109,7 @@ export async function startNextDay(device: Device): Promise<Device> {
   const file = phonesFile(device);
   const saved: object = JSON.parse(String(fs.readFileSync(file, "utf8")));
   fs.writeFileSync(file, JSON.stringify({ ...saved, phones }));
-  return startAgain(device);
+  return startAgain(device, options);
 }
 
 export async function addPhoto(device: Device, name: string): Promise<void> {
@@ -196,11 +214,13 @@ interface LostPhoneOptions {
   beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<void>;
   /** False when the lost phone had handed the album on: nobody becomes Admin in its place. */
   isLed?: boolean;
+  /** Changes what the new phone can do from the start on that can make it the Admin. */
+  limitFresh?(deps: FakeStoreDeps): void;
 }
 
 /** The new phone is the Admin, and Ben's phone and the computer follow it. Everybody has "ada.jpg" and "ben.jpg". */
 export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPhone> {
-  const { beforeLost, isLed = true } = options;
+  const { beforeLost, isLed = true, limitFresh } = options;
   const hub = createFakeHub();
   const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
   let mac = await start(fakeStoreDeps({ hub, deviceName: "Mac", isComputer: true }));
@@ -225,7 +245,7 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
   await bring(fresh, { computer: mac });
   await expect.poll(() => savedAlbum(fresh)?.shareKey, WAIT).toBe(albumOf(ben).shareKey);
   await expect.poll(() => phonesHeardOf(ben).length, WAIT).toBe(1);
-  fresh = await startNextDay(fresh);
+  fresh = await startNextDay(fresh, { limit: limitFresh });
   mac = await startNextDay(mac);
   ben = await startNextDay(ben);
   if (isLed) await expect.poll(() => savedAlbum(fresh)?.role, WAIT).toBe("creator");

@@ -3870,10 +3870,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!listed()) return;
     const adminName = await adminNameOf(rt);
     if (!listed()) return;
-    rt.record.role = "reader";
-    rt.record.driveKey = "";
-    rt.record.pending = false;
-    saveState();
+    patchRecord(rt, { role: "reader", driveKey: "", pending: false });
     roleChangePush(rt, "member", "reader", adminName);
   }
 
@@ -4489,10 +4486,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     // A second watcher tick may have flipped the role while we waited.
     if (!isStillReader()) return false;
-    rt.record.role = "member";
     rt.upgradingViewer = false;
-    rt.record.pending = false;
-    rt.record.driveKey = selfKey;
+    patchRecord(rt, { role: "member", driveKey: selfKey, pending: false });
     try {
       await forgetAddAsk(rt);
       await refreshMembersFor(rt);
