@@ -70,6 +70,8 @@ interface LaunchOptions {
   storage?: string;
   /** A command. Default: open the window. */
   words?: string[];
+  /** Read the host's stdout (`child.stdout`) instead of passing it on. */
+  piped?: boolean;
 }
 
 /** A launched host and its backend, as tracked by the test. */
@@ -172,7 +174,7 @@ function launch(name: string, options: LaunchOptions = {}) {
   const storage = options.storage ?? path.join(tmp, name);
   const handoffCopy = path.join(tmp, `${name}.handoff.json`);
   const child = spawn(host, ["--storage", storage, ...(options.words ?? [])], {
-    stdio: "inherit",
+    stdio: options.piped ? ["ignore", "pipe", "inherit"] : "inherit",
     env: { ...process.env, JUSTUS_TEST_HANDOFF_COPY: handoffCopy },
   });
   const exited = new Promise<Exit>((resolve) =>
@@ -313,6 +315,34 @@ try {
   await until("Justus to run without a window", { check: () => status(asked).window === false });
   start.backend = backendsOf(start.child.pid)[0] ?? 0;
   console.log("ok: runs without a window, and says so");
+
+  const listed = spawnSync(host, ["--storage", folder, "albums", "--json"], {
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  const listedText = listed.stdout.trim();
+  if (listed.status !== 0) fail(`albums --json exited ${listed.status}, not 0`);
+  if (listedText !== "[]") fail(`albums --json said ${listedText}, not []`);
+  console.log("ok: albums --json on a new folder is []");
+
+  // `pair` shows a code and waits for a phone; SIGINT stops it, as Ctrl-C would.
+  const pair = launch("pair", { storage: folder, words: ["pair", "--json"], piped: true });
+  let printed = "";
+  pair.child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
+    printed += chunk;
+  });
+  const first = await until("pair to print its link", {
+    check: () => (printed.includes("\n") ? printed.split("\n")[0] : ""),
+    timeoutMs: 10_000,
+  });
+  const said: { link?: unknown } = JSON.parse(first);
+  if (typeof said.link !== "string" || !said.link.includes("#c=")) {
+    fail(`pair said ${first}, not a link with #c=`);
+  }
+  pair.child.kill("SIGINT");
+  const stopped = await Promise.race([pair.exited, sleep(10_000)]);
+  if (!stopped) fail("pair did not exit after SIGINT");
+  console.log("ok: pair prints a link with #c=, and exits on SIGINT");
 
   const opened = launch("opened", { storage: folder });
   await handoff(opened);
