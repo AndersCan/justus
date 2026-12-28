@@ -1,0 +1,305 @@
+/**
+ * The phone gives its person's computers every album, and they say how many photos they lack. A computer lets an
+ * album go only on the phone's word: one it does not name is kept, or a phone that just starts would empty the
+ * only copy. Decision in docs/adr/0009-a-person-has-devices.md.
+ */
+import type { ComputerProgress } from "@justus/core";
+import type { KeptJsonFile } from "../kept-json-file";
+import type { FriendMessage, GivenAlbum } from "../membership/records";
+import { type P2pLog, short } from "../p2p-log";
+import type { DeviceMessages } from "./device-messages";
+import {
+  type GivenAlbums,
+  withCount,
+  withGiven,
+  withGone,
+  withGoneHeard,
+  withoutGiven,
+} from "./given-albums";
+
+/** A burst of changes ends in one round. */
+export const ROUND_SETTLE_MS = 500;
+/** An album that could not be opened is tried again after this, also when nobody connects. */
+export const TAKE_AGAIN_MS = 60_000;
+/** Albums a computer opens at the same time. */
+const MAX_TAKING = 4;
+
+export type ComputerAlbumMessage = Extract<
+  FriendMessage,
+  { kind: "yourAlbum" | "yourAlbumGone" | "albumKept" | "albumGoneHeard" }
+>;
+
+export function isComputerAlbumMessage(message: FriendMessage): message is ComputerAlbumMessage {
+  const { kind } = message;
+  const isPhones = kind === "yourAlbum" || kind === "yourAlbumGone";
+  return isPhones || kind === "albumKept" || kind === "albumGoneHeard";
+}
+
+interface Connected {
+  conn: number;
+  identity: string;
+}
+
+interface AlbumOptions {
+  id: string;
+  shareKey: string;
+}
+
+export interface ComputerAlbumPorts {
+  ownIdentity(): string;
+  devices: Pick<DeviceMessages, "whose">;
+  /** The person's computers, on their phone. */
+  computers(): readonly string[];
+  connections(): Connected[];
+  provenIdentity(conn: number): Promise<string | undefined>;
+  send(conn: number, message: ComputerAlbumMessage): boolean;
+  kept: KeptJsonFile<GivenAlbums>;
+  /** Phone: every album the person is in, or was removed from. */
+  albums(): GivenAlbum[];
+  /** Computer: opens the album or brings it up to date. False when it could not yet. */
+  take(album: GivenAlbum): Promise<boolean>;
+  /** Computer: the person left or deleted the album. False when it could not be marked yet. */
+  letGo(album: AlbumOptions): Promise<boolean>;
+  /** Phone: how far a computer is changed. */
+  changed(): void;
+  log: P2pLog;
+}
+
+interface CountedOptions {
+  photosLeft: number;
+}
+
+interface HearOptions {
+  /** Who proved to have sent it. */
+  sender: string;
+}
+
+export interface ComputerAlbums {
+  start(): void;
+  /** Somebody connected, or an album or somebody's devices changed. Never throws. */
+  mayTellMore(): void;
+  /** Phone: the person left or deleted the album. */
+  albumGone(album: AlbumOptions): void;
+  /** Computer: how many of the album's photos it lacks now, by the album's id on the phone. */
+  counted(id: string, options: CountedOptions): void;
+  progressOf(computer: string): ComputerProgress;
+  hear(message: ComputerAlbumMessage, options: HearOptions): Promise<void>;
+  close(): void;
+}
+
+export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums {
+  const { kept, devices } = ports;
+  /** What was sent last, by connection and then by album. */
+  const told = new Map<number, Map<string, string>>();
+  /** Computer: the word about each album that is done, as text. */
+  const taken = new Map<string, string>();
+  const taking = new Set<string>();
+  const counts = new Map<string, number>();
+  /** What a full disk did not take: it counts all the same, and is saved with the next change. */
+  let unsaved: GivenAlbums | undefined;
+  let isStarted = false;
+  let roundTimer: ReturnType<typeof setTimeout> | undefined;
+  let againTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function known(): GivenAlbums {
+    return unsaved ?? kept.load();
+  }
+
+  function save(albums: GivenAlbums): void {
+    if (albums === kept.load()) return;
+    try {
+      kept.save(albums);
+      unsaved = undefined;
+    } catch (error: unknown) {
+      unsaved = albums;
+      ports.log("error", { where: "computer.albums.save", err: String(error) });
+    }
+  }
+
+  /** The person of this computer; undefined on a phone, and on a computer that was shut out. */
+  function owner(): string | undefined {
+    const own = ports.ownIdentity();
+    const { person, isShutOut } = devices.whose(own);
+    return person === own || isShutOut ? undefined : person;
+  }
+
+  function isOwnComputer(identity: string): boolean {
+    const own = ports.ownIdentity();
+    const { person, isShutOut } = devices.whose(identity);
+    return identity !== own && person === own && !isShutOut;
+  }
+
+  interface TellOptions {
+    message: ComputerAlbumMessage;
+    /** The id of the album it is about: the last message about it counts. */
+    about: string;
+  }
+
+  function tell(conn: number, options: TellOptions): void {
+    const { message, about } = options;
+    const before = told.get(conn) ?? new Map<string, string>();
+    const text = JSON.stringify(message);
+    if (before.get(about) === text) return;
+    if (ports.send(conn, message)) told.set(conn, before.set(about, text));
+  }
+
+  async function tellComputer(peer: Connected): Promise<void> {
+    const { conn, identity } = peer;
+    if ((await ports.provenIdentity(conn)) !== identity) return;
+    // The proof can take seconds: it can be shut out by now.
+    if (!isStarted || !isOwnComputer(identity)) return;
+    const albums = ports.albums();
+    const shown = new Set(albums.map(({ id }) => id));
+    for (const { id, shareKey, heardBy } of known().gone) {
+      // One that came back is not gone.
+      if (heardBy.includes(identity) || shown.has(id)) continue;
+      tell(conn, { message: { kind: "yourAlbumGone", id, shareKey }, about: id });
+    }
+    for (const album of albums) {
+      tell(conn, { message: { kind: "yourAlbum", album }, about: album.id });
+    }
+  }
+
+  async function tellPhone(peer: Connected): Promise<void> {
+    const { conn, identity } = peer;
+    if ((await ports.provenIdentity(conn)) !== identity) return;
+    if (!isStarted || owner() !== identity) return;
+    for (const [id, photosLeft] of counts) {
+      tell(conn, { message: { kind: "albumKept", id, photosLeft }, about: id });
+    }
+  }
+
+  function takeAgainLater(): void {
+    if (!isStarted) return;
+    againTimer ??= setTimeout(() => {
+      againTimer = undefined;
+      takeAll();
+    }, TAKE_AGAIN_MS);
+  }
+
+  async function take(album: GivenAlbum): Promise<void> {
+    const { id } = album;
+    const text = JSON.stringify(album);
+    taking.add(id);
+    const isTaken = await ports.take(album).catch((error: unknown) => {
+      ports.log("error", { where: "computer.album", folder: short(id), err: String(error) });
+      return false;
+    });
+    taking.delete(id);
+    if (isTaken) taken.set(id, text);
+    else takeAgainLater();
+  }
+
+  /** Computer: opens what it was given and does not have yet, a few at a time. */
+  function takeAll(): void {
+    if (!isStarted || owner() === undefined) return;
+    for (const album of known().given) {
+      if (taking.size >= MAX_TAKING) return;
+      const isDone = taken.get(album.id) === JSON.stringify(album);
+      if (isDone || taking.has(album.id)) continue;
+      void take(album).then(takeNext);
+    }
+  }
+
+  /** The albums that failed wait for the timer, or this would never end. */
+  function takeNext(): void {
+    if (againTimer === undefined) takeAll();
+  }
+
+  function round(): void {
+    roundTimer = undefined;
+    const connected = ports.connections();
+    const open = new Set(connected.map(({ conn }) => conn));
+    for (const conn of told.keys()) if (!open.has(conn)) told.delete(conn);
+    const person = owner();
+    for (const peer of connected) {
+      const run = isOwnComputer(peer.identity)
+        ? tellComputer(peer)
+        : peer.identity === person
+          ? tellPhone(peer)
+          : undefined;
+      void run?.catch((error: unknown) => {
+        ports.log("error", { where: "computer.tell", err: String(error) });
+      });
+    }
+    clearTimeout(againTimer);
+    againTimer = undefined;
+    takeAll();
+  }
+
+  function mayTellMore(): void {
+    if (isStarted) roundTimer ??= setTimeout(round, ROUND_SETTLE_MS);
+  }
+
+  interface LetGoOptions extends AlbumOptions {
+    phone: string;
+  }
+
+  async function letGo(options: LetGoOptions): Promise<void> {
+    const { id, shareKey, phone } = options;
+    save(withoutGiven(known(), { id }));
+    taken.delete(id);
+    counts.delete(id);
+    if (!(await ports.letGo({ id, shareKey }))) return;
+    for (const { conn, identity } of ports.connections()) {
+      if (identity === phone) ports.send(conn, { kind: "albumGoneHeard", id });
+    }
+  }
+
+  return {
+    start() {
+      isStarted = true;
+      mayTellMore();
+    },
+    mayTellMore,
+    albumGone(album) {
+      if (ports.computers().length === 0) return;
+      save(withGone(known(), album));
+      mayTellMore();
+    },
+    counted(id, options: CountedOptions) {
+      const { photosLeft } = options;
+      if (counts.get(id) === photosLeft) return;
+      counts.set(id, photosLeft);
+      mayTellMore();
+    },
+    progressOf(computer) {
+      const byAlbum = known().photosLeft[computer] ?? {};
+      const left = ports.albums().map(({ id }) => byAlbum[id]);
+      return {
+        photosLeft: left.reduce<number>((sum, each) => sum + (each ?? 0), 0),
+        albumsLeft: left.filter((each) => each === undefined).length,
+      };
+    },
+    async hear(message, options: HearOptions) {
+      const { sender } = options;
+      const { kind } = message;
+      if (kind === "yourAlbum" || kind === "yourAlbumGone") {
+        // Only the phone that speaks for the person gives and takes albums.
+        if (!isStarted || sender !== owner()) return;
+        if (kind === "yourAlbumGone") {
+          const { id, shareKey } = message;
+          await letGo({ id, shareKey, phone: sender });
+          return;
+        }
+        save(withGiven(known(), { album: message.album }));
+        return mayTellMore();
+      }
+      if (!isStarted || !isOwnComputer(sender)) return;
+      const { id } = message;
+      const before = known();
+      const after =
+        kind === "albumKept"
+          ? withCount(before, { computer: sender, id, photosLeft: message.photosLeft })
+          : withGoneHeard(before, { id, by: sender, computers: ports.computers() });
+      if (after === before) return;
+      save(after);
+      ports.changed();
+    },
+    close() {
+      isStarted = false;
+      clearTimeout(roundTimer);
+      clearTimeout(againTimer);
+    },
+  };
+}

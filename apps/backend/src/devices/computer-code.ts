@@ -8,6 +8,7 @@ import type {
   AddingComputer,
   AddingState,
   ComputerCode,
+  ComputerProgress,
   ComputersSummary,
   ShownComputerCode,
 } from "@justus/core";
@@ -61,6 +62,8 @@ export interface ComputerCodePorts {
   sign: DriveStore["signAsIdentity"];
   verify: DriveStore["verifyIdentity"];
   devices: Pick<DeviceMessages, "known" | "whose" | "put" | "signList">;
+  /** Phone: how far a computer is with the person's albums. */
+  progressOf?(computer: string): ComputerProgress;
   /** The topics the person's devices meet on. */
   meetings: KeptJsonFile<Meetings>;
   connections(): Connected[];
@@ -365,7 +368,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const theirs = owner();
       const person = theirs?.identity ?? own;
       const computers = computersOf(ports.devices.known(), { person }).map((each) => {
-        return { ...each, isOnline: each.identity === own || isConnected(each.identity) };
+        const saves = theirs ? undefined : ports.progressOf?.(each.identity);
+        const isOnline = each.identity === own || isConnected(each.identity);
+        return { ...each, isOnline, ...(saves ? { saves } : {}) };
       });
       const { usedBy: _usedBy, ...shown } = code ?? { usedBy: undefined };
       return {

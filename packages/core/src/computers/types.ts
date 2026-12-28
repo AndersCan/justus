@@ -13,8 +13,16 @@ export type AddingState = "reaching" | "added" | "tooOld" | "used" | "full" | "s
 
 export type AddingComputer = ComputerCode & { state: AddingState };
 
-/** One of this person's computers. */
-export type OwnComputer = { identity: string; name: string; isOnline: boolean };
+/** How far a computer is with this person's albums, as it said last. `albumsLeft`: it said nothing about those yet. */
+export type ComputerProgress = { photosLeft: number; albumsLeft: number };
+
+/** One of this person's computers. `saves` is set on the phone only. */
+export type OwnComputer = {
+  identity: string;
+  name: string;
+  isOnline: boolean;
+  saves?: ComputerProgress;
+};
 
 export type ComputersSummary = {
   /** This person's computers, on their phone and on each of the computers. */

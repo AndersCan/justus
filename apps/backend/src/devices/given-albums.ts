@@ -1,0 +1,128 @@
+/** What this device keeps about the albums of a person's computers. On the computer: the albums it was given. On the phone: how far each computer is. */
+import { type GivenAlbum, isHexKey, isTextJSON, readGivenAlbum } from "../membership/records";
+
+/** At most so many albums of one person are kept in the file. */
+export const MAX_GIVEN_ALBUMS = 1_000;
+
+/** An album the phone's person left or deleted, until every computer of theirs heard so. */
+export type GoneAlbum = { id: string; shareKey: string; heardBy: readonly string[] };
+
+export type GivenAlbums = {
+  /** Computer: the newest word of the phone about each album. */
+  given: readonly GivenAlbum[];
+  /** Phone: albums the computers must still let go. */
+  gone: readonly GoneAlbum[];
+  /** Phone: how many photos each computer lacks, by computer and album id. */
+  photosLeft: Readonly<Record<string, Readonly<Record<string, number>>>>;
+};
+
+export const NO_GIVEN_ALBUMS: GivenAlbums = { given: [], gone: [], photosLeft: {} };
+
+interface GivenOptions {
+  album: GivenAlbum;
+}
+
+interface AlbumOptions {
+  id: string;
+}
+
+interface GoneOptions extends AlbumOptions {
+  shareKey: string;
+}
+
+/** With this word about the album in place of the one before. An album that came back has a new id and the same share key. */
+export function withGiven(albums: GivenAlbums, options: GivenOptions): GivenAlbums {
+  const { album } = options;
+  const others = albums.given.filter(({ id, shareKey }) => {
+    return id !== album.id && shareKey !== album.shareKey;
+  });
+  return { ...albums, given: [...others, album].slice(-MAX_GIVEN_ALBUMS) };
+}
+
+export function withoutGiven(albums: GivenAlbums, options: AlbumOptions): GivenAlbums {
+  return { ...albums, given: albums.given.filter(({ id }) => id !== options.id) };
+}
+
+/** The album is gone from the phone: its computers have to hear so. */
+export function withGone(albums: GivenAlbums, options: GoneOptions): GivenAlbums {
+  const { id, shareKey } = options;
+  const others = albums.gone.filter((each) => each.id !== id);
+  return {
+    ...albums,
+    gone: [...others, { id, shareKey, heardBy: [] }].slice(-MAX_GIVEN_ALBUMS),
+    photosLeft: Object.fromEntries(
+      Object.entries(albums.photosLeft).map(([computer, { [id]: _gone, ...left }]) => {
+        return [computer, left];
+      }),
+    ),
+  };
+}
+
+interface HeardOptions {
+  id: string;
+  by: string;
+  /** All the person's computers: once each of them heard, nobody has to be told. */
+  computers: readonly string[];
+}
+
+export function withGoneHeard(albums: GivenAlbums, options: HeardOptions): GivenAlbums {
+  const { id, by, computers } = options;
+  const gone = albums.gone.flatMap((each) => {
+    if (each.id !== id) return [each];
+    const heardBy = [...new Set([...each.heardBy, by])];
+    return computers.every((computer) => heardBy.includes(computer)) ? [] : [{ ...each, heardBy }];
+  });
+  return { ...albums, gone };
+}
+
+interface CountOptions {
+  computer: string;
+  id: string;
+  photosLeft: number;
+}
+
+export function withCount(albums: GivenAlbums, options: CountOptions): GivenAlbums {
+  const { computer, id, photosLeft } = options;
+  const before = albums.photosLeft[computer] ?? {};
+  if (before[id] === photosLeft) return albums;
+  return {
+    ...albums,
+    photosLeft: { ...albums.photosLeft, [computer]: { ...before, [id]: photosLeft } },
+  };
+}
+
+function readGone(value: unknown): GoneAlbum[] {
+  if (!isTextJSON(value) || !Array.isArray(value.heardBy)) return [];
+  const { id, shareKey } = value;
+  if (typeof id !== "string") return [];
+  if (typeof shareKey !== "string" || !isHexKey(shareKey)) return [];
+  const heardBy = value.heardBy.flatMap((each: unknown) => (typeof each === "string" ? each : []));
+  return [{ id, shareKey, heardBy }];
+}
+
+function readCounts(value: unknown): Record<string, number> {
+  if (!isTextJSON(value)) return {};
+  const counts = Object.entries(value).flatMap(([id, count]) => {
+    return typeof count === "number" ? [[id, count] as const] : [];
+  });
+  return Object.fromEntries(counts);
+}
+
+/** The saved file; undefined when it has another shape. */
+export function givenAlbumsFromJson(parsed: unknown): GivenAlbums | undefined {
+  if (!isTextJSON(parsed) || parsed.version !== 1) return undefined;
+  const { given, gone, photosLeft } = parsed;
+  if (!Array.isArray(given) || !Array.isArray(gone)) return undefined;
+  if (!isTextJSON(photosLeft)) return undefined;
+  return {
+    given: given.flatMap((each: unknown) => readGivenAlbum(each) ?? []),
+    gone: gone.flatMap(readGone),
+    photosLeft: Object.fromEntries(
+      Object.entries(photosLeft).map(([computer, counts]) => [computer, readCounts(counts)]),
+    ),
+  };
+}
+
+export function givenAlbumsToJson(albums: GivenAlbums): unknown {
+  return { version: 1, ...albums };
+}
