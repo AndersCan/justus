@@ -134,6 +134,11 @@ export async function shutOutComputer(computer: NamedComputer): Promise<void> {
   );
 }
 
+/** Whether this is a person's computer: what happens in their albums, their phone tells them. */
+export function isPersonsComputer(): boolean {
+  return ownComputersActor.snapshot().context.summary?.owner !== undefined;
+}
+
 /** Whether somebody asked to start this computer over. */
 function willStartOver(): boolean {
   return ownComputersActor.snapshot().context.summary?.owner?.willStartOver === true;
