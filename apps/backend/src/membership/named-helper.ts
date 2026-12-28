@@ -152,6 +152,8 @@ export interface NamedHelper {
   /** Everybody whose ask came through the helper. */
   askers(): Set<string>;
   summaryOf(folderId: string): HelperSummary | undefined;
+  /** Ends the held yeses of blocked people now, as a block is about to be lifted. */
+  dropBlockedYeses(): Promise<void>;
   forget(conn: number): void;
   close(): void;
 }
@@ -346,7 +348,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
   }
 
   /** Ends each yes that is too old for the helper, or for somebody this Admin blocked, and its ask. The helper brings the ask again when the asker still waits, and that gets a new yes unless they are blocked. */
-  function endYeses(): void {
+  function endYeses(): OverAsk[] {
     const before = load();
     const current = endOldYeses(before, { now: ports.now() });
     keep(
@@ -358,6 +360,15 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     const over = before.answers.filter((each) => !answers.some((other) => isSameAsk(each, other)));
     if (over.length > 0) ports.endRelayed(over);
     waitForOldYes();
+    return over;
+  }
+
+  /** Ends the held yeses of blocked people, and tells the helper here what is over. */
+  async function dropBlockedYeses(): Promise<void> {
+    const over = endYeses();
+    const { helper } = load();
+    if (helper === undefined || !isStarted || over.length === 0) return;
+    await tellOver(over, { conns: await helperConnections(helper), helper });
   }
 
   /** The count has to end also when nothing else happens. */
@@ -732,6 +743,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     answer: giveAnswers,
     askers: () => new Set(ports.relayed().map(({ ask }) => ask.from)),
     summaryOf,
+    dropBlockedYeses,
     forget(conn) {
       forgetTold(conn);
       refusals.delete(conn);
