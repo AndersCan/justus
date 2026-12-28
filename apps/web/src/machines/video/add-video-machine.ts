@@ -13,6 +13,8 @@ export type VideoRef = {
   folderId: string;
   /** The estimated size of the High copy, set when that rules High out from the pick on. */
   highTooLarge?: number;
+  /** What it is shrunk to; "default" until the person picks High for it. */
+  quality?: VideoQuality;
 };
 
 /** Why a video was not added. */
@@ -41,8 +43,6 @@ export type VideoOutcome = {
   video: VideoRef;
   added: boolean;
   reason?: VideoReason;
-  /** The person had switched this interrupted video to High, so Retry does too. */
-  retryInHigh?: true;
   /** The picture of an added video, on a host that can show it. */
   poster?: string;
 };
@@ -96,10 +96,6 @@ export type AddVideoContext = {
   temp: ShrunkVideo | undefined;
   /** One entry per video that has ended, until the person dismisses them. */
   outcomes: VideoOutcome[];
-  /** The quality the current video is shrunk to; every new video starts at "default". */
-  quality: VideoQuality;
-  /** Ids of waiting videos the person switched to High, each for itself. */
-  waitingInHigh: string[];
   /** The expected bytes from the last check of the current video, or undefined before the first check passes. */
   sizes: VideoSizes | undefined;
   /** True while the current video is cleaned up before it is shrunk again at the new quality. */
@@ -213,7 +209,7 @@ const emptyJob = {
   restarting: false,
 } as const;
 
-/** Takes the first waiting video as the current one, with a fresh job at the quality picked for it while it waited. */
+/** Takes the first waiting video as the current one, with a fresh job. */
 function startNext(c: AddVideoContext): AddVideoContext {
   const [next, ...rest] = c.waiting;
   return {
@@ -221,8 +217,6 @@ function startNext(c: AddVideoContext): AddVideoContext {
     ...emptyJob,
     waiting: rest,
     current: next,
-    quality: c.waitingInHigh.includes(next.id) ? "high" : "default",
-    waitingInHigh: c.waitingInHigh.filter((id) => id !== next.id),
     sizes: undefined,
   };
 }
@@ -271,7 +265,6 @@ function requeue(c: AddVideoContext, options: RetryOptions): AddVideoContext {
     ...c,
     outcomes: c.outcomes.filter((o) => o !== retried),
     waiting: [...c.waiting, retried.video],
-    waitingInHigh: retried.retryInHigh ? [...c.waitingInHigh, retried.video.id] : c.waitingInHigh,
   };
 }
 
@@ -302,23 +295,32 @@ function withoutRetries(c: AddVideoContext, options: LostAlbumOptions): AddVideo
   return { ...c, outcomes };
 }
 
+/** What this video is shrunk to. */
+export function qualityOf(video: VideoRef | undefined): VideoQuality {
+  return video?.quality ?? "default";
+}
+
+/** The context with another quality for the current video. */
+function withCurrentQuality(c: AddVideoContext, quality: VideoQuality): AddVideoContext {
+  return c.current ? { ...c, current: { ...c.current, quality } } : c;
+}
+
 /** A quality the person picked for the video with this id. */
 type QualityPick = { id: string; quality: VideoQuality };
 
 /** A quality switch acts only to a different quality, and not when the check found that High is no option. */
 function acceptsQuality(c: AddVideoContext, payload: QualityPick) {
   const isHighPossible = c.sizes ? c.sizes.high !== undefined : !c.current?.highTooLarge;
-  return c.current?.id === payload.id && c.quality !== payload.quality && isHighPossible;
+  return c.current?.id === payload.id && qualityOf(c.current) !== payload.quality && isHighPossible;
 }
 
 /** Keeps the quality picked for a waiting video until its turn. A video that does not wait changes nothing. */
 function withWaitingQuality(c: AddVideoContext, payload: QualityPick): AddVideoContext {
-  const video = c.waiting.find((waiting) => waiting.id === payload.id);
-  if (!video || video.highTooLarge !== undefined) {
-    return c;
-  }
-  const others = c.waitingInHigh.filter((id) => id !== payload.id);
-  return { ...c, waitingInHigh: payload.quality === "high" ? [...others, payload.id] : others };
+  const { id, quality } = payload;
+  const waiting = c.waiting.map((video) =>
+    video.id === id && video.highTooLarge === undefined ? { ...video, quality } : video,
+  );
+  return { ...c, waiting };
 }
 
 /** Which videos ended without being added, and why. */
@@ -331,16 +333,9 @@ function recordNotAdded(c: AddVideoContext, options: NotAdded): AddVideoContext 
   return { ...c, outcomes: [...c.outcomes, ...ended] };
 }
 
-/** Records the current video as not added with a reason. One that can be tried again keeps its quality. */
+/** Records the current video as not added with a reason. */
 function endCurrent(c: AddVideoContext, reason: VideoReason): AddVideoContext {
-  const ended = recordNotAdded(c, { videos: c.current ? [c.current] : [], reason });
-  if (c.quality !== "high") {
-    return ended;
-  }
-  const outcomes = ended.outcomes.map((o) =>
-    o.video === c.current && canRetry(o) ? { ...o, retryInHigh: true as const } : o,
-  );
-  return { ...ended, outcomes };
+  return recordNotAdded(c, { videos: c.current ? [c.current] : [], reason });
 }
 
 /** What leaving the queue needs: the context, which videos leave and the reason. */
@@ -367,8 +362,6 @@ const addVideoInitialContext: AddVideoContext = {
   current: undefined,
   ...emptyJob,
   outcomes: [],
-  quality: "default",
-  waitingInHigh: [],
   sizes: undefined,
 };
 
@@ -603,8 +596,7 @@ export const addVideoMachine = machine("addVideo", {
                   return {};
                 }
                 handlerOptions.context.set({
-                  ...c,
-                  quality: e.payload.quality,
+                  ...withCurrentQuality(c, e.payload.quality),
                   interruptions: 0,
                   progress: 0,
                   restarting: true,
@@ -644,7 +636,7 @@ export const addVideoMachine = machine("addVideo", {
                 handlerOptions.context.set(withWaitingQuality(c, e.payload));
                 return {};
               }
-              handlerOptions.context.set({ ...c, quality: e.payload.quality });
+              handlerOptions.context.set(withCurrentQuality(c, e.payload.quality));
               return {};
             },
           });
@@ -717,7 +709,7 @@ export const addVideoMachine = machine("addVideo", {
                 handlerOptions.context.set(withWaitingQuality(c, e.payload));
                 return {};
               }
-              handlerOptions.context.set({ ...c, quality: e.payload.quality });
+              handlerOptions.context.set(withCurrentQuality(c, e.payload.quality));
               return {};
             },
           })
@@ -725,12 +717,11 @@ export const addVideoMachine = machine("addVideo", {
           .on(checkPassed, {
             to: [shrinking],
             handler: (e, handlerOptions) => {
+              const { sizes } = e.payload;
               const c = handlerOptions.context.get();
-              handlerOptions.context.set({
-                ...c,
-                sizes: e.payload.sizes,
-                quality: e.payload.sizes.high === undefined ? "default" : c.quality,
-              });
+              const isHighGone = sizes.high === undefined && qualityOf(c.current) === "high";
+              const checked = isHighGone ? withCurrentQuality(c, "default") : c;
+              handlerOptions.context.set({ ...checked, sizes });
               return { state: shrinking };
             },
           })
@@ -821,7 +812,7 @@ export const addVideoMachine = machine("addVideo", {
               port
                 .shrink({
                   video: c.current,
-                  quality: c.quality,
+                  quality: qualityOf(c.current),
                   copy: c.copyRefused ? "refused" : "allowed",
                   signal,
                   progress: (p) => {
@@ -886,8 +877,8 @@ export const addVideoMachine = machine("addVideo", {
             fn: ({ signal, emit, context }) => {
               const c = context.get();
               if (!c.current || c.temp === undefined) return;
-              const { current: video, temp: file, quality } = c;
-              port.save({ video, file, quality, signal }).then(
+              const { current: video, temp: file } = c;
+              port.save({ video, file, quality: qualityOf(video), signal }).then(
                 (result) => {
                   if (signal.aborted) return;
                   if ("added" in result) emit(saved.create());

@@ -2,6 +2,7 @@ import { VirtualClock } from "@mantaq/core";
 import { expect, test } from "vite-plus/test";
 import {
   addVideoMachine,
+  qualityOf,
   type AddVideoPort,
   type SaveOptions,
   type SaveResult,
@@ -116,6 +117,11 @@ function last<T>(items: T[]): T {
 
 function videoRef(id: string): VideoRef {
   return { id, name: `${id}.mov`, folderId: "home" };
+}
+
+/** This video once the person picked High for it. */
+function inHigh(id: string): VideoRef {
+  return { ...videoRef(id), quality: "high" };
 }
 
 test("two videos are added one after the other", async () => {
@@ -272,8 +278,6 @@ test("one interruption restarts the video from checking", async () => {
     interruptions: 1,
     copyRefused: false,
     temp: undefined,
-    quality: "default",
-    waitingInHigh: [],
     sizes: { original: 900, default: 100 },
     restarting: false,
     outcomes: [],
@@ -618,7 +622,7 @@ test("a new video starts at default, also right after one was switched to high",
   expect({
     firstQuality,
     current: contextOf(actor).current,
-    quality: contextOf(actor).quality,
+    quality: qualityOf(contextOf(actor).current),
     shrinkQuality: last(calls.shrink).quality,
   }).toEqual({
     firstQuality: "high",
@@ -663,17 +667,17 @@ test.each(["shrinking", "saving"] as const)(
     expect({
       state: run.actor.state.name,
       current: contextOf(run.actor).current,
-      quality: contextOf(run.actor).quality,
+      quality: qualityOf(contextOf(run.actor).current),
       waiting: contextOf(run.actor).waiting,
       outcomes: contextOf(run.actor).outcomes,
       shrink: { video: last(run.calls.shrink).video, quality: last(run.calls.shrink).quality },
     }).toEqual({
       state: "shrinking",
-      current: videoRef("a"),
+      current: inHigh("a"),
       quality: "high",
       waiting: [videoRef("b")],
       outcomes: [],
-      shrink: { video: videoRef("a"), quality: "high" },
+      shrink: { video: inHigh("a"), quality: "high" },
     });
   },
 );
@@ -710,7 +714,7 @@ test.each([
     await tick();
     expect({
       state: run.actor.state.name,
-      quality: contextOf(run.actor).quality,
+      quality: qualityOf(contextOf(run.actor).current),
       restarting: contextOf(run.actor).restarting,
       shrinks: run.calls.shrink.length,
       cleanUps: run.calls.cleanUp.length,
@@ -730,7 +734,7 @@ test("another switch while restarting changes only the quality", async () => {
   await tick();
   expect({
     state: run.actor.state.name,
-    quality: contextOf(run.actor).quality,
+    quality: qualityOf(contextOf(run.actor).current),
     restarting: contextOf(run.actor).restarting,
   }).toEqual({ state: "cleaningUp", quality: "default", restarting: true });
 });
@@ -752,7 +756,7 @@ test("cancelling the restarting video records it cancelled and the next video st
   }).toEqual({
     state: "checking",
     current: videoRef("b"),
-    outcomes: [{ video: videoRef("a"), added: false, reason: "cancelled" }],
+    outcomes: [{ video: inHigh("a"), added: false, reason: "cancelled" }],
     shrinks: 1,
   });
 });
@@ -773,7 +777,7 @@ test("ADD_RIGHT_LOST while restarting records the video and the queue as addRigh
     outcomes: [
       { video: videoRef("b"), added: false, reason: "addRightLost" },
       { video: videoRef("c"), added: false, reason: "addRightLost" },
-      { video: videoRef("a"), added: false, reason: "addRightLost" },
+      { video: inHigh("a"), added: false, reason: "addRightLost" },
     ],
   });
 });
@@ -820,7 +824,10 @@ test("INTERRUPTED keeps High, and falls back to default when the new check offer
   const kept = await highShrinking();
   last(kept.calls.shrink).pending.resolve({ interrupted: true });
   await tick();
-  expect({ state: kept.actor.state.name, quality: contextOf(kept.actor).quality }).toEqual({
+  expect({
+    state: kept.actor.state.name,
+    quality: qualityOf(contextOf(kept.actor).current),
+  }).toEqual({
     state: "checking",
     quality: "high",
   });
@@ -834,7 +841,7 @@ test("INTERRUPTED keeps High, and falls back to default when the new check offer
   last(fallen.calls.check).pending.resolve(PASS);
   await tick();
   expect({
-    quality: contextOf(fallen.actor).quality,
+    quality: qualityOf(contextOf(fallen.actor).current),
     shrink: last(fallen.calls.shrink).quality,
   }).toEqual({
     quality: "default",
@@ -927,7 +934,7 @@ test("the save gets the poster and the chosen quality", async () => {
   await tick();
   const { video, file, quality } = last(run.calls.save);
   expect({ video, file, quality }).toEqual({
-    video: videoRef("a"),
+    video: inHigh("a"),
     file: { path: "a2.tmp", posterPath: "a2.tmp.jpg" },
     quality: "high",
   });

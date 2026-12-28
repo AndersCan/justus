@@ -3,6 +3,7 @@ import {
   type AddVideoContext,
   canRetry,
   isRunning,
+  qualityOf,
   type VideoOutcome,
   type VideoQuality,
   type VideoReason,
@@ -55,7 +56,7 @@ export function hasEnded(row: Pick<VideoRow, "state">): boolean {
 
 /** One row per video: first those that have ended, then the running one, then those that wait. */
 export function videoRowsOf(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
-  const { outcomes, waiting, waitingInHigh } = snapshot.context;
+  const { outcomes, waiting } = snapshot.context;
   const isHeldForPhotos = snapshot.path[0] === "waitingForPhotos";
   return [
     ...outcomes.map(endedRow),
@@ -66,7 +67,7 @@ export function videoRowsOf(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
         state: place === 0 && isHeldForPhotos ? "waitingForPhotos" : "waiting",
         canChooseHigh: video.highTooLarge === undefined,
         highTooLarge: video.highTooLarge,
-        quality: waitingInHigh.includes(video.id) ? "high" : "default",
+        quality: qualityOf(video),
         canCancel: true,
       }),
     ),
@@ -99,11 +100,12 @@ function endedRow(outcome: VideoOutcome): VideoRow {
 }
 
 function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
-  const { current, progress, sizes, quality, temp } = snapshot.context;
+  const { current, progress, sizes, temp } = snapshot.context;
   if (!current || !isRunning(snapshot)) {
     return [];
   }
   const state = runningState(snapshot.path[0]);
+  const quality = qualityOf(current);
   const highTooLarge = sizes ? sizes.highTooLarge : current.highTooLarge;
   const isHighPossible = sizes ? sizes.high !== undefined : highTooLarge === undefined;
   const isFallback = quality === "high" && temp?.quality === "default";
