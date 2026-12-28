@@ -7,6 +7,7 @@ import type {
   logSpecs,
   mediaSpecs,
   networkSpecs,
+  newPhoneSpecs,
   photoSpecs,
   prefsSpecs,
   seenSpecs,
@@ -25,6 +26,7 @@ export type CoreEventName =
   | NamesIn<typeof logSpecs>
   | NamesIn<typeof mediaSpecs>
   | NamesIn<typeof networkSpecs>
+  | NamesIn<typeof newPhoneSpecs>
   | NamesIn<typeof photoSpecs>
   | NamesIn<typeof prefsSpecs>
   | NamesIn<typeof seenSpecs>
@@ -67,6 +69,12 @@ export const KID_MODE_EVENTS = {
   "computers.startOver": "refused",
   "computers.deletedPhotos": "refused",
   "computers.saveDeleted": "refused",
+  "newPhone.read": "refused",
+  "newPhone.showCode": "refused",
+  "newPhone.hideCode": "refused",
+  "newPhone.bring": "refused",
+  "newPhone.stopBringing": "refused",
+  "newPhone.answer": "refused",
   "photos.add": "refused",
   "photos.addOriginal": "refused",
   "photos.addVideo": "refused",
