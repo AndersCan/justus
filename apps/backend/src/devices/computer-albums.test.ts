@@ -23,6 +23,7 @@ const GARDEN: GivenAlbum = {
   shareKey: "1".repeat(64),
   admin: PHONE,
   keys: [],
+  ownDrive: "3".repeat(64),
 };
 const BEACH: GivenAlbum = {
   id: "beach",
@@ -30,6 +31,7 @@ const BEACH: GivenAlbum = {
   shareKey: "2".repeat(64),
   admin: BEN,
   keys: [],
+  ownDrive: "4".repeat(64),
 };
 
 interface Device {
@@ -46,6 +48,8 @@ let phoneAlbums: GivenAlbum[];
 let connected: string[];
 let opens: boolean;
 let isDiskFull: boolean;
+/** An album that never opens. */
+let broken: string | undefined;
 
 function deviceOf(own: string): Device {
   let kept: GivenAlbums = NO_GIVEN_ALBUMS;
@@ -85,7 +89,7 @@ function deviceOf(own: string): Device {
     albums: () => (own === PHONE ? phoneAlbums : []),
     take({ id }) {
       taken.push(id);
-      return Promise.resolve(opens);
+      return Promise.resolve(opens && id !== broken);
     },
     letGo({ id }) {
       letGo.push(id);
@@ -111,6 +115,7 @@ beforeEach(() => {
   connected = [PHONE, MAC, BEN];
   opens = true;
   isDiskFull = false;
+  broken = undefined;
   phone = deviceOf(PHONE);
   mac = deviceOf(MAC);
 });
@@ -165,6 +170,29 @@ describe("computer albums", () => {
     expect(mac.taken).toEqual(["garden", "garden"]);
     await vi.advanceTimersByTimeAsync(TAKE_AGAIN_MS * 2);
     expect(mac.taken).toEqual(["garden", "garden"]);
+  });
+
+  it("goes on with the other albums when some cannot be opened", async () => {
+    const many = Array.from({ length: 6 }, (_none, index) => {
+      return { ...GARDEN, id: `album-${index}`, shareKey: String(index).repeat(64) };
+    });
+    phoneAlbums = many;
+    broken = "album-0";
+    await roundsPass();
+    expect(mac.taken).toEqual(many.map(({ id }) => id));
+  });
+
+  it("does not say that an album is gone which is there again under another id", async () => {
+    await roundsPass();
+    connected = [];
+    phoneAlbums = [{ ...GARDEN, id: "garden-again" }, BEACH];
+    phone.albums.albumGone(GARDEN);
+    await roundsPass();
+    connected = [PHONE, MAC];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.letGo).toEqual([]);
+    expect(mac.taken).toEqual(["garden", "beach", "garden-again"]);
   });
 
   it("tells the phone how much is left, also an album it said nothing about", async () => {

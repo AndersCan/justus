@@ -1,5 +1,5 @@
 import { PhotoError } from "../photo-error.ts";
-import type { Drive, DriveEntry, OpenResult } from "../ports/drive-store.ts";
+import type { ClearedDeleted, Drive, DriveEntry, OpenResult } from "../ports/drive-store.ts";
 
 /**
  * A drive whose album key this phone does not hold. It reads as empty and
@@ -29,7 +29,7 @@ export function lockedDrive(options: { key: string; discoveryKey: string }): Dri
     clearWhenIdle: rejected,
     sentWithin: () => Promise.resolve(false),
     keepOnly: async () => [refuse(), null] as OpenResult<{ olderVersionsCleared: boolean }>,
-    clearDeleted: async () => [refuse(), null] as OpenResult<{ paths: ReadonlySet<string> }>,
+    clearDeleted: async () => [refuse(), null] as OpenResult<ClearedDeleted>,
     list: () => noEntries(),
     fetchIndex: async () => "nothing",
     createReadStream: () => {

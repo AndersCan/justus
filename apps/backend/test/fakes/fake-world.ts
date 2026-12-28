@@ -18,6 +18,7 @@ import type {
   OpenResult,
   WholeHere,
   WholeHereOptions,
+  ClearedDeleted,
 } from "../../src/ports/drive-store.ts";
 import type { MayServe, PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import { copyFile } from "../../src/drive-copy.ts";
@@ -546,12 +547,14 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       clearAllBut(replica, path);
       return [null, { olderVersionsCleared: clearOlderVersions(replica, path) }];
     },
-    async clearDeleted(): Promise<OpenResult<{ paths: ReadonlySet<string> }>> {
+    async clearDeleted({ keepsAll }): Promise<OpenResult<ClearedDeleted>> {
       assertOpen();
       if (replica.writable) return [new Error("this device writes the drive"), null];
       if (replica.length === 0) return [new Error("the drive has not synced yet"), null];
       if (hub.options.unreachable?.(key)) return [new Error("fake drive unreachable"), null];
       const live = replica.files;
+      const found = { paths: new Set(live.keys()), version: replica.length };
+      if (keepsAll?.(found.paths)) return [null, { ...found, keptAll: true }];
       replica.history = replica.history.map(
         (files) =>
           new Map(
@@ -561,7 +564,7 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
             ]),
           ),
       );
-      return [null, { paths: new Set(live.keys()) }];
+      return [null, found];
     },
     async clearEveryVersion(ids): Promise<OpenResult<{ cleared: number }>> {
       assertOpen();

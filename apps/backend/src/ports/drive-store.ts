@@ -95,6 +95,20 @@ export interface ReadSmallOptions {
   older?: false;
 }
 
+export interface ClearDeletedOptions {
+  timeoutMs: number;
+  /** Asked with every path of the version that would be kept: true clears nothing. */
+  keepsAll?: (paths: ReadonlySet<string>) => boolean;
+}
+
+export interface ClearedDeleted {
+  paths: ReadonlySet<string>;
+  /** The version `paths` are of; undefined when the drive changed meanwhile. */
+  version?: number;
+  /** `keepsAll` said so: nothing was cleared. */
+  keptAll?: true;
+}
+
 export type Drive = {
   key: string;
   discoveryKey: string;
@@ -199,9 +213,9 @@ export type Drive = {
    * Returns every path the latest version has. Waits up to `timeoutMs` for missing parts of the
    * file index; an error value, clearing nothing, when the index cannot be read in time, when
    * the drive is empty here (never synced), when this device writes the drive, or on an
-   * `openAt` copy. Safe to run again.
+   * `openAt` copy. Safe to run again. `keepsAll` can stop it: see `ClearDeletedOptions`.
    */
-  clearDeleted(opts: { timeoutMs: number }): Promise<OpenResult<{ paths: ReadonlySet<string> }>>;
+  clearDeleted(opts: ClearDeletedOptions): Promise<OpenResult<ClearedDeleted>>;
   /**
    * Optional. Deletes this device's copy of the bytes of every version of the photos `ids` name
    * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs` and `/made`), except bytes a live entry
