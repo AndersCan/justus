@@ -406,3 +406,25 @@ test("a page without albums says they are coming back while the new phone waits"
   await settled();
   expect(textOf("[data-page]")).toBe("nothing yet");
 });
+
+test("a new phone that waits is not told that its no removes the computer", async () => {
+  const app = await load({
+    summary: { cameBack: { computer: "Home Mac", state: "waiting" }, questions: [ASKED] },
+  });
+  mount(app.place.newPhoneQuestionSheet());
+  await settled();
+  expect(document.querySelector("dialog")?.textContent).toContain(copy("new_phone.yes_or_no_only"));
+});
+
+test("a refused phone in Kid mode shows the way out of it, and no Start over", async () => {
+  const app = await load({
+    summary: { cameBack: { computer: "Home Mac", state: "refused" }, questions: [] },
+  });
+  const { kidModeActor } = await import("../../kid-mode/kid-mode");
+  const { foundOn } = await import("../../machines/kid-mode-machine");
+  kidModeActor.send(foundOn.create());
+  mount(html`${app.place.unlessStopped(() => html`<main data-app>app</main>`)}`);
+  await settled();
+  expect(document.querySelector("[data-start-over]")).toBeNull();
+  expect(document.querySelector("[data-phone-stopped] [data-kid-mode-card]")).not.toBeNull();
+});

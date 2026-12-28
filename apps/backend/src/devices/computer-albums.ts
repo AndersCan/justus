@@ -16,6 +16,7 @@ import {
   withFriends,
   withFriendsBack,
   withGiven,
+  withBack,
   withGone,
   withGoneHeard,
   withoutGiven,
@@ -206,11 +207,10 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     // The proof can take seconds: it can be shut out by now.
     if (!isStarted || !isOwnComputer(identity)) return;
     const albums = ports.albums();
-    const shown = new Set(albums.flatMap(({ id, shareKey }) => [id, shareKey]));
+    // One that came back is not gone. Left again, it goes by the id it has now.
+    save(withBack(known(), { albums }));
     for (const { id, shareKey, heardBy } of known().gone) {
-      // One that came back is not gone.
-      const isBack = shown.has(id) || shown.has(shareKey);
-      if (isBack || heardBy.includes(identity)) continue;
+      if (heardBy.includes(identity)) continue;
       tell(conn, { message: { kind: "yourAlbumGone", id, shareKey }, about: id });
     }
     for (const album of albums) {

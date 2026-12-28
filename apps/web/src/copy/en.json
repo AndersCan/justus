@@ -8181,5 +8181,12 @@
     "where": "Whole screen on a replaced phone › text",
     "who": "Person with a phone that was replaced",
     "screen": ""
+  },
+  "new_phone.yes_or_no_only": {
+    "text": "If it's yours, this phone stops showing your albums. If it isn't, it gets nothing new.",
+    "status": "approved",
+    "where": "Question on a new phone that waits › text",
+    "who": "Person with a new phone",
+    "screen": ""
   }
 }

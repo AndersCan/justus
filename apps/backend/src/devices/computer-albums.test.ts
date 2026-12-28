@@ -259,6 +259,19 @@ describe("computer albums", () => {
     expect(mac.taken).toEqual(["garden", "beach", "garden-again"]);
   });
 
+  it("says that an album is gone which was left, joined again and left again", async () => {
+    const again = { ...GARDEN, id: "garden-again" };
+    phoneAlbums = [BEACH];
+    phone.albums.albumGone(GARDEN);
+    phoneAlbums = [again, BEACH];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    phoneAlbums = [BEACH];
+    phone.albums.albumGone(again);
+    await roundsPass();
+    expect(mac.letGo).toEqual(["garden-again"]);
+  });
+
   it("tells the phone how much is left, also an album it said nothing about", async () => {
     await roundsPass();
     expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 0, albumsLeft: 2 });

@@ -77,6 +77,18 @@ export function withGone(albums: GivenAlbums, options: GoneOptions): GivenAlbums
   };
 }
 
+interface BackOptions {
+  /** All that the phone has now. */
+  albums: readonly GoneOptions[];
+}
+
+/** Forgets that an album was left once the phone has it again, also under another id. */
+export function withBack(albums: GivenAlbums, options: BackOptions): GivenAlbums {
+  const here = new Set(options.albums.flatMap(({ id, shareKey }) => [id, shareKey]));
+  const gone = albums.gone.filter(({ id, shareKey }) => !here.has(id) && !here.has(shareKey));
+  return gone.length === albums.gone.length ? albums : { ...albums, gone };
+}
+
 interface HeardOptions {
   id: string;
   by: string;

@@ -64,6 +64,11 @@ const phoneNotUnlocked = event("phoneNotUnlocked")();
 /** Tells the app that the person said no: the albums are safe, and the computer is removed. */
 export const saidNotMine = event("saidNotMine")<{ computer: string }>();
 
+/** A new phone that still waits has no say over the person's computers yet, so its no removes none. */
+export function mayRemoveComputer(stand: Stand): boolean {
+  return stand.cameBack?.state !== "waiting";
+}
+
 interface StandOptions {
   /** The question that shows, or that the person left for later. */
   asked?: NewPhoneQuestion;
@@ -197,7 +202,10 @@ export const phonePlaceMachine = machine("phonePlace", {
               const next = showing(e.payload.stand, { isLater: false });
               context.set(next.context);
               const isNo = !current.payload.isMine && asked !== undefined;
-              const said = isNo ? [saidNotMine.create({ computer: asked.computer })] : [];
+              const said =
+                isNo && mayRemoveComputer(e.payload.stand)
+                  ? [saidNotMine.create({ computer: asked.computer })]
+                  : [];
               return { state: next.state, emit: said };
             },
           })

@@ -7,7 +7,11 @@ import {
   phonePlaceActor,
   startPhoneOver,
 } from "../../machines/own-computer/new-phones";
+import { mayRemoveComputer } from "../../machines/own-computer/phone-place-machine";
 import { linkEndText } from "../../utils/time";
+import { kidModeActor } from "../../kid-mode/kid-mode";
+import { kidModeCard } from "../../kid-mode/kid-mode-card";
+import { isKidModeOn } from "../../machines/kid-mode-machine";
 import { confirmAction } from "../confirm";
 import { modalDialog } from "../modal-dialog";
 import { sheet } from "../titled-sheet";
@@ -25,18 +29,21 @@ function whatCame(question: NewPhoneQuestion): TemplateResult {
 }
 
 interface QuestionBodyOptions {
+  /** A no removes the computer as well. */
+  isRemoving: boolean;
   isSaving: boolean;
   isNotSaved: boolean;
 }
 
 function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions): TemplateResult {
-  const { isSaving, isNotSaved } = options;
+  const { isRemoving, isSaving, isNotSaved } = options;
   const name = computerNameIn({ name: question.computer });
   const problem = isNotSaved
     ? html`<p class="mt-3 text-sm text-danger-fg" role="alert">${t("new_phone.not_saved")}</p>`
     : nothing;
+  const what = isRemoving ? t("new_phone.yes_or_no", { name }) : t("new_phone.yes_or_no_only");
   return html`<p class="mt-3 text-sm text-fg">${whatCame(question)}</p>
-    <p class="mt-3 text-sm text-fg">${t("new_phone.yes_or_no", { name })}</p>
+    <p class="mt-3 text-sm text-fg">${what}</p>
     ${problem}
     <div class="mt-4 flex flex-col gap-2">
       <button
@@ -72,12 +79,13 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
 
 /** On the old phone: whether the phone that a computer brought in is the person's. */
 export function newPhoneQuestionSheet(): TemplateResult {
-  return html`${watch(phonePlaceActor, ({ path: [state], context: { asked } }) => {
+  return html`${watch(phonePlaceActor, ({ path: [state], context: { asked, stand } }) => {
+    const isRemoving = mayRemoveComputer(stand);
     const isSaving = state === "savingAnswer";
     const isNotSaved = state === "answerNotSaved";
     const isOpen = isSaving || isNotSaved || state === "askingAboutNewPhone";
     if (!isOpen || asked === undefined) return nothing;
-    const body = questionBody(asked, { isSaving, isNotSaved });
+    const body = questionBody(asked, { isRemoving, isSaving, isNotSaved });
     return sheet(copy("new_phone.is_it_yours"), { modal, body });
   })}`;
 }
@@ -176,7 +184,12 @@ function stoppedPage(options: StoppedOptions): TemplateResult {
   return html`<section class="mx-auto max-w-md py-10 text-center" data-phone-stopped>
     <h1 class="text-xl font-bold text-fg">${options.title}</h1>
     <p class="mt-2 text-sm text-fg">${options.line}</p>
-    ${startOverPart(options.willStartOver === true)}
+    ${watch(kidModeActor, (kid) => {
+      // Kid mode is turned off in Settings, which this phone doesn't show.
+      return isKidModeOn(kid)
+        ? html`<div class="mt-6 text-left">${kidModeCard(kid)}</div>`
+        : startOverPart(options.willStartOver === true);
+    })}
   </section>`;
 }
 

@@ -374,13 +374,18 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     return newPhones.phoneNow(own) !== own;
   }
 
+  /** A computer with a person starts over as their computer. One that somebody used as their phone does it as a phone. */
+  function isOfPerson(): boolean {
+    return ports.isComputer && ports.owner() !== undefined;
+  }
+
   /** Whether nobody counts on this phone any more: another one took its place, or the old phone refused it. */
   function mayStartOver(): boolean {
     return isMoved() || newPhones.stateOf(ports.ownIdentity())?.state === "out";
   }
 
   function isStartingOver(): boolean {
-    return !ports.isComputer && ports.startOver.isAsked();
+    return !isOfPerson() && ports.startOver.isAsked();
   }
 
   /** False when what is saved here can still go at the next start. */
@@ -476,7 +481,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
       return refused === "notSaved" ? "notSaved" : undefined;
     },
     startOver({ isWanted }) {
-      if (ports.isComputer || (isWanted && !mayStartOver())) return "notReplaced";
+      if (isOfPerson() || (isWanted && !mayStartOver())) return "notReplaced";
       if (isWanted) {
         try {
           ports.startOver.ask();

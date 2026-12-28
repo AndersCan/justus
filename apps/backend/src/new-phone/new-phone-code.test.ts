@@ -63,6 +63,9 @@ function peersOf(device: Device): Device[] {
   });
 }
 
+/** Computers of nobody, by identity: somebody uses one as their phone. */
+const desktops = new Set<string>();
+
 async function deviceOf(name: string): Promise<Device> {
   const drives = createFakeDriveStore({ hub, node: addFakeNode(hub) });
   const identity = (await drives.openOwn()).key.toLowerCase();
@@ -130,7 +133,9 @@ async function deviceOf(name: string): Promise<Device> {
   let isAsked = false;
   const codes = createNewPhoneCodes({
     ...shared,
-    isComputer: COMPUTERS.includes(name),
+    get isComputer() {
+      return COMPUTERS.includes(name) || desktops.has(identity);
+    },
     startOver: {
       isAsked: () => isAsked,
       ask: () => keep((asked: boolean) => (isAsked = asked))(true),
@@ -407,6 +412,15 @@ describe("starting a phone over", () => {
     expect(fresh.codes.read().willStartOver).toBe(true);
     // The computer that named it starts over as somebody's computer.
     expect(mac.codes.startOver({ isWanted: true })).toBe("notReplaced");
+  });
+
+  it("is for a computer of nobody that somebody used as their new phone", async () => {
+    await replaced();
+    await old.codes.answer({ phone: fresh.identity, isMine: false });
+    await timePasses(TELL_SETTLE_MS * 4);
+    desktops.add(fresh.identity);
+    expect(fresh.codes.startOver({ isWanted: true })).toBeUndefined();
+    expect(fresh.codes.read().willStartOver).toBe(true);
   });
 });
 
