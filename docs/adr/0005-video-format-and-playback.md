@@ -1,6 +1,6 @@
 # 5. Videos are shrunk once on the adder's device, checked, and played in ranges
 
-Status: proposed (2026-12-22).
+Status: accepted (2026-12-24).
 
 ## Context
 

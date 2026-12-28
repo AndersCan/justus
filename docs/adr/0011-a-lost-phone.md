@@ -1,6 +1,6 @@
 # 11. A lost phone comes back through the person's computer
 
-Status: proposed (2026-12-28). Context: #1893. Builds on [ADR 0009](0009-a-person-has-devices.md).
+Status: accepted (2026-12-28). Context: #1893. Builds on [ADR 0009](0009-a-person-has-devices.md).
 
 ## Context
 
