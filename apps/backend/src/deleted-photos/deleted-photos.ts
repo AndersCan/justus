@@ -231,15 +231,32 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     return [photo.file, ...(photo.thumb ? [photo.thumb] : [])];
   }
 
+  /** Never a file the person has: they can have changed it. Undefined when this photo is there already. */
+  function freeTarget(photo: KeptPhoto, options: SaveToOptions): string | undefined {
+    const { size } = files.statSync(paths.join(dir, photo.file));
+    const end = photo.name.lastIndexOf(".");
+    const [stem, extension] = [photo.name.slice(0, end), photo.name.slice(end)];
+    for (let count = 1; ; count += 1) {
+      const number = count === 1 ? "" : ` (${count})`;
+      const target = paths.join(options.dir, `${stem}${number}${extension}`);
+      if (!files.existsSync(target)) return target;
+      if (files.statSync(target).size === size) return undefined;
+    }
+  }
+
   async function copyTo(options: SaveToOptions): Promise<SavedPhotos> {
     const { ids } = options;
     const photos = kept.load().filter(({ id }) => ids?.includes(id) ?? true);
     let saved = 0;
     files.mkdirSync(options.dir, { recursive: true });
     for (const photo of photos) {
-      const target = paths.join(options.dir, photo.name);
-      const part = `${target}.part`;
+      const part = paths.join(options.dir, `${photo.name}.part`);
       try {
+        const target = freeTarget(photo, options);
+        if (target === undefined) {
+          saved += 1;
+          continue;
+        }
         const source = files.createReadStream(paths.join(dir, photo.file));
         await ports.writeFile(source as unknown as RangeStream, part);
         files.renameSync(part, target);
