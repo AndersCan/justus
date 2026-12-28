@@ -164,6 +164,23 @@ describe("blocks store", () => {
     expect(open().damage()).toBe("lost");
   });
 
+  test("a file that cannot be read, and no whole copy: it says so while nobody counts as blocked", async () => {
+    await open().add(A, "Sam");
+    let isBroken = true;
+    const readFileSync = (target: string, encoding: "utf8") => {
+      if (isBroken) throw new Error("EIO");
+      return files.readFileSync(target, encoding);
+    };
+    const store = createBlocksStore({
+      dir,
+      files: { ...files, readFileSync } as unknown as typeof files,
+      paths,
+    });
+    expect([store.has(A), store.damage()]).toEqual([false, "lost"]);
+    isBroken = false;
+    expect([store.has(A), store.damage()]).toEqual([true, undefined]);
+  });
+
   test("entries with a bad identity, name or time are dropped", () => {
     files.mkdirSync(dir, { recursive: true });
     files.writeFileSync(

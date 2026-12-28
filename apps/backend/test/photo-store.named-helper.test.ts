@@ -439,7 +439,7 @@ it.each<{ what: string; helperHasYes: boolean }>([
     // The helper that has the yes is met before the unblock; the other one only after it.
     if (helperHasYes) await meeting(adaAgain, mac);
     blocked.add(zoeId);
-    await adaAgain.store.blockEnding();
+    await adaAgain.store.blockEnding({ identity: zoeId });
     blocked.delete(zoeId);
     adaAgain.store.blocksChanged();
     const macAgain = helperHasYes ? mac : await startAgain(mac);
