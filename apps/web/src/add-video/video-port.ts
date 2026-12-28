@@ -139,8 +139,8 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       const file = { folderId, sha256: picked.sha256 };
       const isTwin = twinsOfAdded.has(`${folderId}/${video.id}`);
       // A quality switch stopped the last save: the album's list may still show the entry it took out again.
-      const wasSaving = jobIds.has(video.id);
-      if (isTwin || (!wasSaving && options.isInAlbum(file))) {
+      const isListed = !jobIds.has(video.id) && options.isInAlbum(file);
+      if (isTwin || isListed) {
         options.takeBackDelete(file);
         return { reason: "alreadyThere" };
       }

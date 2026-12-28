@@ -4,13 +4,11 @@ import { gateway } from "../gateway";
 import { runInvoke } from "./actor-utils";
 
 /**
- * What this phone has shown, kept in a file the phone owns. A photo is new
- * when its album was listed before, the photo was not in the album when its
- * page was last opened or left, and it is not the person's own. Opening an
- * album saves its photos as known, and leaving it saves those that arrived
- * meanwhile; the marks stay until then. When the app is closed on the album
- * page, what arrived there is still new at the next start. Looking at photos
- * elsewhere, such as Photos > All, marks nothing.
+ * What this phone has shown, kept in a file the phone owns. A photo of
+ * somebody else is new when it was not in its listed album as the page was
+ * last opened or left; the marks stay until the person leaves. The app closed
+ * on the page did not leave it, so what arrived there is new at the next
+ * start. Photos > All marks nothing.
  */
 
 export type SeenPort = Pick<typeof gateway.seen, "read" | "write">;
