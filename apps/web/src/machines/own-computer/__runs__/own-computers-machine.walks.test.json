@@ -1,0 +1,118 @@
+{
+  "ownComputers": [
+    {
+      "name": "Anders opens Home Mac and sees it save his photos",
+      "end": "listingComputers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": false,
+              "computers": [
+                {
+                  "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+                  "name": "Home Mac",
+                  "isOnline": true,
+                  "saves": {
+                    "photosLeft": 42,
+                    "albumsLeft": 0
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "openComputer",
+          "payload": {
+            "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": false,
+              "computers": [
+                {
+                  "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+                  "name": "Home Mac",
+                  "isOnline": true,
+                  "saves": {
+                    "photosLeft": 0,
+                    "albumsLeft": 0
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeComputer",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders removes Home Mac, and its sheet closes",
+      "end": "listingComputers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": false,
+              "computers": [
+                {
+                  "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+                  "name": "Home Mac",
+                  "isOnline": true,
+                  "saves": {
+                    "photosLeft": 42,
+                    "albumsLeft": 0
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "openComputer",
+          "payload": {
+            "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": false,
+              "computers": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac is gone from the list before Anders's tap arrives",
+      "end": "listingComputers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openComputer",
+          "payload": {
+            "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+          }
+        }
+      ]
+    }
+  ]
+}

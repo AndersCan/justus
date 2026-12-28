@@ -17,6 +17,7 @@ const mockReplies: Record<string, unknown> = {
   "friends.ownWords": { words: "prevent goat health base hobby fence" },
   "friends.acceptedLinks": { accepted: [] },
   "friends.newcomers": { friends: [] },
+  "computers.read": { isComputer: false, computers: [] },
   "blocks.list": { blocked: [] },
   "photos.flags": { flags: [] },
   "photos.pictures": { people: [] },

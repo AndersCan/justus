@@ -1,7 +1,6 @@
 import { watch } from "@mantaq/lit";
 import type { AcceptedFriendLink, FriendLink } from "@justus/core";
 import { html, nothing, type TemplateResult } from "lit-html";
-import { ref } from "lit-html/directives/ref.js";
 import { copy, t } from "../copy/copy";
 import type { RefusedWhy } from "../machines/friend-link/answer-friend-link-machine";
 import {
@@ -16,6 +15,7 @@ import { canShareInvite } from "./invite";
 import { qrPicture } from "./invite-qr";
 import { modalDialog } from "./modal-dialog";
 import { copyText, shareText } from "./share-text";
+import { closeButton, sheet } from "./titled-sheet";
 import { toast } from "./toast";
 
 let opener: HTMLElement | undefined;
@@ -26,41 +26,6 @@ const shareModal = modalDialog(() => {
   return back;
 });
 const answerModal = modalDialog();
-
-interface SheetOptions {
-  modal: (el?: Element) => void;
-  body: unknown;
-}
-
-function sheet(title: string, options: SheetOptions): TemplateResult {
-  return html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(options.modal)}>
-    <div class="justus-sheet ui-sheet" data-friend-link-sheet>
-      <div role="status">
-        <h3 class="text-base font-semibold text-fg [overflow-wrap:anywhere]">${title}</h3>
-      </div>
-      ${options.body}
-    </div>
-  </dialog>`;
-}
-
-interface CloseOptions {
-  close: () => void;
-  /** The only thing to do here, so it is the filled button. */
-  isMain?: boolean;
-}
-
-function closeButton(options: CloseOptions): TemplateResult {
-  return html`<div class="mt-4 flex justify-end">
-    <button
-      class=${options.isMain ? "ui-btn-primary" : "ui-btn-ghost"}
-      type="button"
-      data-dismiss
-      @click=${options.close}
-    >
-      ${t("invite.close")}
-    </button>
-  </div>`;
-}
 
 /** The name in the link, which can be empty. */
 function shownName(name: string): string {

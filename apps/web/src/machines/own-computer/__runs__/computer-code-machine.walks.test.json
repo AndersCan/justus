@@ -1,259 +1,57 @@
 {
   "computerCode": [
     {
-      "name": "A new code on Home Mac gets its own full time",
-      "end": "codeRanOut",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "showNewCode",
-          "payload": {
-            "code": "river-lamp"
-          }
-        },
-        {
-          "kind": "advance",
-          "ms": 899999
-        },
-        {
-          "kind": "event",
-          "event": "showNewCode",
-          "payload": {
-            "code": "cloud-stone"
-          }
-        },
-        {
-          "kind": "advance",
-          "ms": 900000
-        },
-        {
-          "kind": "event",
-          "event": "codeTimeIsOver",
-          "payload": {}
-        }
-      ]
-    },
-    {
-      "name": "A phone comes with a code for a new phone that no longer shows",
-      "end": "belongsToPerson",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "showNewCode",
-          "payload": {
-            "code": "river-lamp"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "showCodeForNewPhone",
-          "payload": {
-            "code": "moss-bell"
-          }
-        },
-        {
-          "kind": "advance",
-          "ms": 900000
-        },
-        {
-          "kind": "event",
-          "event": "codeTimeIsOver",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "newPhoneCame",
-          "payload": {
-            "code": "moss-bell",
-            "phone": "new phone"
-          }
-        }
-      ]
-    },
-    {
       "name": "Anders adds Home Mac with its code, and it starts saving all his albums",
       "end": "belongsToPerson",
       "steps": [
         {
           "kind": "event",
-          "event": "showNewCode",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
           "payload": {
-            "code": "river-lamp"
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
           }
         },
         {
           "kind": "event",
-          "event": "codeWasEntered",
+          "event": "ownStandRead",
           "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": false
+            }
           }
         }
       ]
     },
     {
-      "name": "Anders lost his phone, and a new one is Admin again through Home Mac",
+      "name": "Home Mac belongs to Anders already when somebody asks for a code",
       "end": "belongsToPerson",
       "steps": [
         {
           "kind": "event",
-          "event": "showNewCode",
-          "payload": {
-            "code": "river-lamp"
-          }
+          "event": "showCode",
+          "payload": {}
         },
         {
           "kind": "event",
-          "event": "codeWasEntered",
+          "event": "codeMade",
           "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "showCodeForNewPhone",
-          "payload": {
-            "code": "moss-bell"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "newPhoneCame",
-          "payload": {
-            "code": "moss-bell",
-            "phone": "new phone"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Anders starts Home Mac over while a code for a new phone shows",
-      "end": "showingCode",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "showNewCode",
-          "payload": {
-            "code": "river-lamp"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "showCodeForNewPhone",
-          "payload": {
-            "code": "moss-bell"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "startComputerOver",
-          "payload": {
-            "code": "cloud-stone"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Anders's phone missed the answer, and the same code tells it again",
-      "end": "belongsToPerson",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "showNewCode",
-          "payload": {
-            "code": "river-lamp"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Home Mac is started over, and the phone it brought in before is not told again",
-      "end": "belongsToPerson",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "showNewCode",
-          "payload": {
-            "code": "river-lamp"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "showCodeForNewPhone",
-          "payload": {
-            "code": "moss-bell"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "newPhoneCame",
-          "payload": {
-            "code": "moss-bell",
-            "phone": "new phone"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "startComputerOver",
-          "payload": {
-            "code": "cloud-stone"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "cloud-stone",
-            "person": "Kim"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "newPhoneCame",
-          "payload": {
-            "code": "moss-bell",
-            "phone": "new phone"
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": false
+            }
           }
         }
       ]
@@ -264,67 +62,97 @@
       "steps": [
         {
           "kind": "event",
-          "event": "showNewCode",
-          "payload": {
-            "code": "river-lamp"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "shutOutHeard",
+          "event": "showCode",
           "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": false
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": true
+            }
+          }
         }
       ]
     },
     {
-      "name": "Somebody else used the code on Home Mac first, and Anders starts it over",
+      "name": "No code can be made, and the next try finds that Home Mac is Anders's",
       "end": "belongsToPerson",
       "steps": [
         {
           "kind": "event",
-          "event": "showNewCode",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeFailed",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ownStandRead",
           "payload": {
-            "code": "river-lamp"
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Somebody at Home Mac puts the code away, and it works no longer",
+      "end": "noComputerCode",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
           }
         },
         {
           "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "river-lamp",
-            "person": "Kim"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "startComputerOver",
-          "payload": {
-            "code": "cloud-stone"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "cloud-stone",
-            "person": "Anders"
-          }
+          "event": "hideCode",
+          "payload": {}
         }
       ]
     },
@@ -334,85 +162,82 @@
       "steps": [
         {
           "kind": "event",
-          "event": "showNewCode",
-          "payload": {
-            "code": "river-lamp"
-          }
-        },
-        {
-          "kind": "advance",
-          "ms": 900000
-        },
-        {
-          "kind": "event",
-          "event": "codeTimeIsOver",
+          "event": "showCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "codeWasEntered",
+          "event": "codeMade",
           "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
           }
         },
         {
           "kind": "event",
-          "event": "showNewCode",
+          "event": "ownStandRead",
           "payload": {
-            "code": "cloud-stone"
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
           }
         },
         {
           "kind": "event",
-          "event": "codeWasEntered",
+          "event": "ownStandRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
           "payload": {
-            "code": "cloud-stone",
-            "person": "Anders"
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": false
+            }
           }
         }
       ]
     },
     {
-      "name": "The new phone missed the answer, and the same code tells it again",
-      "end": "belongsToPerson",
+      "name": "The window opens again while the code shows, and shows it",
+      "end": "showingCode",
       "steps": [
         {
           "kind": "event",
-          "event": "showNewCode",
+          "event": "ownStandRead",
           "payload": {
-            "code": "river-lamp"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "codeWasEntered",
-          "payload": {
-            "code": "river-lamp",
-            "person": "Anders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "showCodeForNewPhone",
-          "payload": {
-            "code": "moss-bell"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "newPhoneCame",
-          "payload": {
-            "code": "moss-bell",
-            "phone": "new phone"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "newPhoneCame",
-          "payload": {
-            "code": "moss-bell",
-            "phone": "new phone"
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
           }
         }
       ]

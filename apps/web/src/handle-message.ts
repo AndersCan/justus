@@ -10,6 +10,7 @@ import { friendOffer } from "./machines/sharing/friend-offer";
 import { pictures } from "./machines/pictures-machine";
 import { join } from "./machines/sharing/join-request";
 import { readFriendLinks } from "./machines/friend-link/friend-links";
+import { readOwnComputers } from "./machines/own-computer/own-computers";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
 import { sync, syncActor } from "./machines/sync-machine";
 import { downloadSpeed } from "./machines/download-speed-machine";
@@ -122,6 +123,11 @@ export function handleMessage(msg: WireMessage) {
     // A friend link was accepted or answered: only the friends changed.
     if (changeCause(h) === "friend") {
       void readFriendLinks();
+      return;
+    }
+    // The person's own computers changed, or how far one is.
+    if (changeCause(h) === "computers") {
+      void readOwnComputers();
       return;
     }
     // One original can be loaded now, or is stuck for another reason: the open photo's line, then the list.

@@ -3,6 +3,9 @@ import { appLockMachine } from "./app-lock-machine";
 import { blocksMachine } from "./blocks-machine";
 import { answerFriendLinkMachine } from "./friend-link/answer-friend-link-machine";
 import { shareFriendLinkMachine } from "./friend-link/share-friend-link-machine";
+import { addComputerMachine } from "./own-computer/add-computer-machine";
+import { computerCodeMachine } from "./own-computer/computer-code-machine";
+import { ownComputersMachine } from "./own-computer/own-computers-machine";
 import { flagsMachine } from "./flags-machine";
 import { foldersMachine, wireFoldersToSync } from "./folders-machine";
 import { friendsMachine } from "./friends-machine";
@@ -98,6 +101,9 @@ export const justusMachine = machine("justus", {
       albumFromAlbum: albumFromAlbumMachine.create({}),
       shareFriendLink: shareFriendLinkMachine.create({}),
       answerFriendLink: answerFriendLinkMachine.create({}),
+      ownComputers: ownComputersMachine.create({}),
+      addComputer: addComputerMachine.create({ clock }),
+      computerCode: computerCodeMachine.create({}),
       friendOffer: friendOfferMachine.create({ clock }),
       inviteLink: inviteLinkMachine.create({ clock }),
       join,

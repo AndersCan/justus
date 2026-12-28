@@ -10,6 +10,7 @@ import {
   parseInviteLink,
 } from "../apps/web/src/utils/invite-link.ts";
 import type { JoinInvite, LinkHints } from "../apps/web/src/utils/invite-link.ts";
+import { buildComputerLink, parseComputerLink } from "../apps/web/src/utils/computer-link.ts";
 import { buildFriendLink, parseFriendLink } from "../apps/web/src/utils/friend-link.ts";
 import { APP_STORE_URL, PLAY_STORE_URL } from "../apps/web/src/utils/store-link.ts";
 // @ts-expect-error plain JS page module
@@ -188,6 +189,18 @@ describe("a friend link", () => {
   });
   it("shows the page without a key when it is damaged", () => {
     expect(readInvitePage(`#f=zz&o=${B}&a=Tom`)).toEqual({ state: "showingPageWithoutKey" });
+  });
+});
+
+describe("the link of a computer", () => {
+  it.each(["Home Mac", "Åse & co", ""])("is read alike by the page and the app: “%s”", (name) => {
+    const code = { secret: A, computer: B, name };
+    const page = readInvitePage(hashOf(buildComputerLink(code)));
+    expect(page).toMatchObject({ state: "showingComputerPage", name });
+    expect(parseComputerLink(page.target)).toEqual(code);
+  });
+  it("shows the page without a key when it is damaged", () => {
+    expect(readInvitePage(`#c=zz&m=${B}&n=Mac`)).toEqual({ state: "showingPageWithoutKey" });
   });
 });
 

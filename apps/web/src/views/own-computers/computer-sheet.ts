@@ -1,0 +1,91 @@
+import type { ComputerProgress, OwnComputer } from "@justus/core";
+import { watch } from "@mantaq/lit";
+import { html, nothing, type TemplateResult } from "lit-html";
+import { copy, t } from "../../copy/copy";
+import {
+  ownComputers,
+  ownComputersActor,
+  renameComputer,
+  shutOutComputer,
+} from "../../machines/own-computer/own-computers";
+import { computerIn } from "../../machines/own-computer/own-computers-machine";
+import { confirmAction } from "../confirm";
+import { modalDialog } from "../modal-dialog";
+import { closeButton, sheet } from "../titled-sheet";
+
+const modal = modalDialog();
+
+/** "42 photos left to save to Home Mac", or that it has everything. */
+export function progressWords(name: string, saves: ComputerProgress): string {
+  const { photosLeft, albumsLeft } = saves;
+  // It said nothing yet about these albums, so the photos in them are not counted.
+  if (albumsLeft > 0) return copy("own_computers.albums_left", { n: albumsLeft, name });
+  if (photosLeft > 0) return copy("own_computers.photos_left", { n: photosLeft, name });
+  return copy("own_computers.has_everything", { name });
+}
+
+function saveName(event: SubmitEvent, computer: OwnComputer): void {
+  event.preventDefault();
+  if (!(event.currentTarget instanceof HTMLFormElement)) return;
+  const typed = new FormData(event.currentTarget).get("name");
+  const name = typeof typed === "string" ? typed.trim() : "";
+  if (name === "" || name === computer.name) return;
+  void renameComputer({ identity: computer.identity, name });
+}
+
+async function remove(computer: OwnComputer): Promise<void> {
+  const { name } = computer;
+  const isSure = await confirmAction({
+    title: copy("own_computers.remove_question", { name }),
+    detail: copy("own_computers.remove_detail"),
+    confirmLabel: copy("own_computers.remove", { name }),
+    tone: "danger",
+  });
+  if (isSure) await shutOutComputer(computer);
+}
+
+function computerBody(computer: OwnComputer): TemplateResult {
+  const { name, saves } = computer;
+  const progress =
+    saves === undefined
+      ? nothing
+      : html`<p class="mt-1 text-sm text-muted" data-computer-progress>
+          ${progressWords(name, saves)}
+        </p>`;
+  return html`${progress}
+    <form class="mt-4" @submit=${(event: SubmitEvent) => saveName(event, computer)}>
+      <label class="block text-sm font-medium text-fg" for="computer-name">
+        ${t("own_computers.name")}
+      </label>
+      <div class="mt-1 flex gap-2">
+        <input
+          id="computer-name"
+          name="name"
+          class="ui-input min-w-0 flex-1"
+          maxlength="40"
+          autocomplete="off"
+          .value=${name}
+        />
+        <button class="ui-btn-ghost" type="submit">${t("friend_sheet.save")}</button>
+      </div>
+    </form>
+    <button
+      class="ui-btn-ghost mt-6 text-danger-fg"
+      type="button"
+      data-remove-computer
+      @click=${() => remove(computer)}
+    >
+      ${t("own_computers.remove", { name })}
+    </button>
+    ${closeButton({ close: ownComputers.close, isMain: true })}`;
+}
+
+/** The sheet of one of the person's computers. */
+export function computerSheet(): TemplateResult {
+  return html`${watch(ownComputersActor, ({ path, payload, context }) => {
+    if (path[0] !== "showingComputer") return nothing;
+    const computer = computerIn(context, payload as { identity: string });
+    if (computer === undefined) return nothing;
+    return sheet(computer.name, { modal, body: computerBody(computer) });
+  })}`;
+}

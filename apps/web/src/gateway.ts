@@ -10,6 +10,8 @@ import {
   type FriendLink,
   friendEvents,
   blockEvents,
+  type ComputerCode,
+  computerEvents,
   seenEvents,
   prefsEvents,
   sharedInEvents,
@@ -324,6 +326,17 @@ export const gateway = {
     forgetAccept: (secret: string) => invoke(friendEvents.forgetAccept(secret)),
     newcomers: () => invoke(friendEvents.newcomers()),
     newcomerSeen: (identity: string) => invoke(friendEvents.newcomerSeen(identity)),
+  },
+  /** This person's own computers, and the code that adds one. */
+  computers: {
+    read: () => invoke(computerEvents.read()),
+    showCode: () => invoke(computerEvents.showCode()),
+    hideCode: () => invoke(computerEvents.hideCode()),
+    add: (code: ComputerCode) => invoke(computerEvents.add(code)),
+    stopAdding: () => invoke(computerEvents.stopAdding()),
+    rename: (computer: Pick<ComputerCode, "name"> & { identity: string }) =>
+      invoke(computerEvents.rename(computer.identity, computer.name)),
+    shutOut: (identity: string) => invoke(computerEvents.shutOut(identity)),
   },
   blocks: {
     list: () => invoke(blockEvents.list()),

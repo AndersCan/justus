@@ -4,9 +4,11 @@ import { copy } from "../../copy/copy";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import { gateway } from "../../gateway";
+import { parseComputerLink } from "../../utils/computer-link";
 import { parseFriendLink } from "../../utils/friend-link";
 import { toast } from "../../views/toast";
 import { friends } from "../friends-machine";
+import { addComputer } from "../own-computer/own-computers";
 import { join } from "../sharing/join-request";
 import {
   acceptFriend,
@@ -58,11 +60,13 @@ export async function readFriendLinks(): Promise<void> {
   if (came[1]) shareFriendLinkActor.send(newcomersRead.create(came[1]));
 }
 
-/** Opens a link from outside the app: a friend link, or an invite to an album. */
+/** Opens a link from outside the app: a friend link, the link of a computer, or an invite to an album. */
 export function openLinkFromOutside(text: string): void {
   const link = parseFriendLink(text);
-  if (link === undefined) join.openLink(text);
-  else answerFriendLink.follow(link);
+  const computer = parseComputerLink(text);
+  if (link !== undefined) answerFriendLink.follow(link);
+  else if (computer !== undefined) addComputer.follow(computer);
+  else join.openLink(text);
 }
 
 interface NewFriend {

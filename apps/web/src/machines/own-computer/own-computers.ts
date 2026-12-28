@@ -1,0 +1,125 @@
+import type { ComputerCode, ComputersSummary } from "@justus/core";
+import { onOutput } from "@mantaq/sugar";
+import { copy } from "../../copy/copy";
+import { gateway } from "../../gateway";
+import { kidModeActor } from "../../kid-mode/kid-mode";
+import { parseComputerLink } from "../../utils/computer-link";
+import { toast } from "../../views/toast";
+import { kidModeTurnedOff } from "../kid-mode-machine";
+import {
+  addComputerMachine,
+  addingRead,
+  agreeToComputer,
+  closeAddComputer,
+  computerCodeRead,
+  forgetAdding,
+  noComputerCodeRead,
+  openAddComputer,
+  stopAddingComputer,
+} from "./add-computer-machine";
+import {
+  computerCodeMachine,
+  endCode,
+  hideCode,
+  ownStandRead,
+  showCode,
+} from "./computer-code-machine";
+import {
+  closeComputer,
+  computersRead,
+  openComputer,
+  ownComputersMachine,
+} from "./own-computers-machine";
+
+export const ownComputersActor = ownComputersMachine.create({});
+export const addComputerActor = addComputerMachine.create({});
+export const computerCodeActor = computerCodeMachine.create({});
+
+export const ownComputers = {
+  open: (identity: string) => ownComputersActor.send(openComputer.create({ identity })),
+  close: () => ownComputersActor.send(closeComputer.create()),
+};
+
+export const addComputer = {
+  open: () => addComputerActor.send(openAddComputer.create()),
+  /** The link of a computer was opened. */
+  follow: (code: ComputerCode) => addComputerActor.send(computerCodeRead.create({ code })),
+  /** Takes what the person pasted. */
+  paste(text: string) {
+    const code = parseComputerLink(text);
+    addComputerActor.send(
+      code === undefined ? noComputerCodeRead.create() : computerCodeRead.create({ code }),
+    );
+  },
+  agree: () => addComputerActor.send(agreeToComputer.create()),
+  close: () => addComputerActor.send(closeAddComputer.create()),
+  stop: () => addComputerActor.send(stopAddingComputer.create()),
+};
+
+export const computerCode = {
+  show: () => computerCodeActor.send(showCode.create()),
+  hide: () => computerCodeActor.send(hideCode.create()),
+};
+
+type Answer = Awaited<ReturnType<typeof gateway.computers.read>>;
+
+/** Only the answer to the last question counts: an older one can say what was put away since. */
+let lastAsked = 0;
+
+/** Asks the backend something, and shows how the computers stand after it. False when it was not done. */
+async function ask(question: () => Promise<Answer>): Promise<boolean> {
+  lastAsked += 1;
+  const asked = lastAsked;
+  const [error, summary] = await question();
+  if (error !== null) return false;
+  if (asked === lastAsked) tellMachines(summary);
+  return true;
+}
+
+function tellMachines(summary: ComputersSummary): void {
+  const { adding, owner, code } = summary;
+  ownComputersActor.send(computersRead.create({ summary }));
+  addComputerActor.send(addingRead.create({ adding }));
+  computerCodeActor.send(ownStandRead.create({ owner, code }));
+}
+
+/** Reads the person's computers: at the start, and when the backend says that something about them changed. */
+export async function readOwnComputers(): Promise<void> {
+  await ask(gateway.computers.read);
+}
+
+interface NamedComputer {
+  identity: string;
+  name: string;
+}
+
+export async function renameComputer(computer: NamedComputer): Promise<void> {
+  const isDone = await ask(() => gateway.computers.rename(computer));
+  if (!isDone) toast(copy("own_computers.couldn_t_rename"));
+}
+
+/** The computer gets nothing more. The sheet closes once it is gone from the list. */
+export async function shutOutComputer(computer: NamedComputer): Promise<void> {
+  const { identity, name } = computer;
+  const isDone = await ask(() => gateway.computers.shutOut(identity));
+  toast(
+    isDone
+      ? copy("own_computers.removed", { name })
+      : copy("own_computers.couldn_t_remove", { name }),
+  );
+}
+
+/** Does what the machines tell the app to do, and shows how the computers stand. */
+export function startOwnComputers(): void {
+  onOutput(addComputerActor, (output) => {
+    if (forgetAdding.is(output)) void ask(gateway.computers.stopAdding);
+  });
+  onOutput(computerCodeActor, (output) => {
+    if (endCode.is(output)) void ask(gateway.computers.hideCode);
+  });
+  // The backend tells nothing about computers while Kid mode is on.
+  onOutput(kidModeActor, (output) => {
+    if (kidModeTurnedOff.is(output)) void readOwnComputers();
+  });
+  void readOwnComputers();
+}

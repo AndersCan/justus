@@ -1,0 +1,157 @@
+// @vitest-environment happy-dom
+import type { ComputersSummary, OwnComputer } from "@justus/core";
+import { html, render } from "lit-html";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
+
+const CODE = { secret: "c0".repeat(32), computer: "0c".repeat(32), name: "Home Mac" };
+const HOME_MAC: OwnComputer = {
+  identity: CODE.computer,
+  name: "Home Mac",
+  isOnline: true,
+  saves: { photosLeft: 42, albumsLeft: 0 },
+};
+const ANDERS = { identity: "0a".repeat(32), name: "Anders", isShutOut: false };
+
+/** The backend of one device, as far as its person's computers go. */
+const backend = vi.hoisted(() => ({ summary: {}, calls: [] as unknown[][] }));
+
+function done(name: string, ...args: unknown[]) {
+  backend.calls.push([name, ...args]);
+  return Promise.resolve([null, backend.summary]);
+}
+
+vi.mock("../../gateway", () => ({
+  gateway: {
+    computers: {
+      read: () => Promise.resolve([null, backend.summary]),
+      add: (code: unknown) => done("add", code),
+      stopAdding: () => done("stopAdding"),
+      showCode: () => done("showCode"),
+      hideCode: () => done("hideCode"),
+      rename: (computer: unknown) => done("rename", computer),
+      shutOut: (identity: string) => done("shutOut", identity),
+    },
+  },
+}));
+
+const { homeComputersRow, homeComputersView } = await import("../home-computers");
+const { addComputerSheet } = await import("./add-computer-sheet");
+const { computerSheet } = await import("./computer-sheet");
+const { addComputerActor, computerCodeActor, readOwnComputers, startOwnComputers } =
+  await import("../../machines/own-computer/own-computers");
+const { openLinkFromOutside } = await import("../../machines/friend-link/friend-links");
+const { buildComputerLink } = await import("../../utils/computer-link");
+
+startOwnComputers();
+render(
+  html`<nav>${homeComputersRow()}</nav>
+    <main>${homeComputersView()}</main>
+    ${addComputerSheet()} ${computerSheet()}`,
+  document.body,
+);
+
+beforeEach(() => {
+  backend.calls.length = 0;
+});
+
+/** The backend says how the computers stand. */
+async function backendSays(summary: Partial<ComputersSummary>): Promise<void> {
+  backend.summary = { isComputer: false, computers: [], ...summary };
+  await readOwnComputers();
+}
+
+async function settled(): Promise<void> {
+  await addComputerActor.settled();
+  await computerCodeActor.settled();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function textOf(selector: string): string {
+  const text = document.querySelector(selector)?.textContent ?? "";
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function tap(label: string): void {
+  const all = [...document.querySelectorAll("button")];
+  const button = all.findLast((each) => each.textContent?.trim() === label);
+  if (button === undefined) throw new Error(`no button ${label}`);
+  button.click();
+}
+
+test("a computer's link is asked about, looked for, and ends as added", async () => {
+  await backendSays({});
+  openLinkFromOutside(buildComputerLink(CODE));
+  expect(textOf("dialog h3")).toBe("Add Home Mac?");
+  backend.summary = {
+    isComputer: false,
+    computers: [],
+    adding: { ...CODE, state: "reaching" },
+  };
+  tap("Add Home Mac");
+  await settled();
+  expect(textOf("dialog h3")).toBe("Looking for Home Mac");
+  tap("Close");
+  await readOwnComputers();
+  expect(textOf("[data-adding-computer]")).toContain("Looking for Home Mac");
+  await backendSays({ computers: [HOME_MAC], adding: { ...CODE, state: "added" } });
+  expect(textOf("dialog h3")).toBe("Home Mac is added");
+  backend.summary = { isComputer: false, computers: [HOME_MAC] };
+  tap("Close");
+  await settled();
+  expect(textOf("dialog h3")).toBe("");
+  expect(backend.calls).toEqual([["add", CODE], ["stopAdding"]]);
+});
+
+test("the row and the page say how much is left", async () => {
+  await backendSays({ computers: [HOME_MAC] });
+  await settled();
+  expect(textOf("nav a")).toContain("42 photos left to save to Home Mac · Connected");
+  const everything = { photosLeft: 0, albumsLeft: 0 };
+  await backendSays({ computers: [{ ...HOME_MAC, isOnline: false, saves: everything }] });
+  await settled();
+  expect(textOf("[data-own-computer]")).toContain("Home Mac has everything · Unreachable");
+});
+
+test("a computer gets another name in its sheet", async () => {
+  await backendSays({ computers: [HOME_MAC] });
+  document.querySelector<HTMLElement>("[data-own-computer]")?.click();
+  const input = document.querySelector<HTMLInputElement>("#computer-name");
+  if (input === null) throw new Error("no name field");
+  input.value = "Study";
+  input.form?.requestSubmit();
+  await settled();
+  expect(backend.calls).toEqual([["rename", { identity: HOME_MAC.identity, name: "Study" }]]);
+  await backendSays({});
+  expect(textOf("dialog h3")).toBe("");
+});
+
+test("a pasted text that is no link of a computer says so", async () => {
+  await backendSays({});
+  tap("Add a computer");
+  const input = document.querySelector<HTMLInputElement>("#computer-link");
+  if (input === null) throw new Error("no link field");
+  input.value = "hello";
+  input.dispatchEvent(new Event("change"));
+  await settled();
+  expect(textOf("dialog [role=alert]")).toContain("This isn't a link from a computer.");
+  tap("Close");
+});
+
+test("a computer shows its code, then says whose it is", async () => {
+  await backendSays({ isComputer: true });
+  await settled();
+  backend.summary = { isComputer: true, computers: [], code: { ...CODE, endsAt: 1 } };
+  tap("Show code");
+  await settled();
+  expect(document.querySelector("[data-computer-code] svg")?.getAttribute("aria-label")).toBe(
+    "QR code for adding this computer",
+  );
+  await backendSays({ isComputer: true, owner: ANDERS, computers: [HOME_MAC] });
+  await settled();
+  expect(textOf("[data-computer-owner]")).toBe(
+    "This is Anders's computer. It saves every album Anders is in.",
+  );
+  expect(document.querySelector("[data-add-computer]")).toBeNull();
+  await backendSays({ isComputer: true, owner: { ...ANDERS, isShutOut: true } });
+  expect(textOf("[data-computer-owner]")).toContain("Anders removed this computer.");
+});

@@ -430,7 +430,7 @@
       ]
     },
     {
-      "name": "Maya removes Anders, and both his phone and Home Mac lose the album",
+      "name": "Maya removes Anders, and neither his phone nor Home Mac gets anything more",
       "end": "personOutOfAlbum",
       "steps": [
         {
