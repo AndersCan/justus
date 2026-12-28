@@ -90,3 +90,6 @@ apps/ios/fastlane/README.md
 
 # Generated video test clips (apps/android/scripts/video-clips.sh)
 apps/android/app/src/androidTest/assets/video/
+# Generated HEIC photos (apps/android/scripts/heic-files.mts)
+apps/android/app/src/androidTest/assets/heic/*.heic
+!apps/android/app/src/androidTest/assets/heic/iphone-13-pro.heic

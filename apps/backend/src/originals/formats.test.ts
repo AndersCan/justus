@@ -232,6 +232,27 @@ describe("a phone that cannot show a photo", () => {
     expect(dan.states).toEqual(["nobodyCanOpen", "waitingForFormat", undefined]);
   });
 
+  it.each(["cannot", "later"] as const)(
+    "is told that nobody can open it when its own phone answers %s and no other is connected",
+    async (answer) => {
+      const { phone, online, clock, phonesChanged } = await album({
+        convert: () => Promise.resolve(answer),
+      });
+      online.clear();
+      phonesChanged();
+      const ben = phone("ben");
+      let isWanted = true;
+      const opening = ben.open({ isWanted: () => isWanted });
+      await settle();
+      clock.advance(3_000);
+      expect(ben.jobs).toHaveLength(1);
+      expect(ben.formats.stateOf(ben.photo)).toBe("nobodyCanOpen");
+      isWanted = false;
+      clock.advance(1_000);
+      expect(await opening).toBeUndefined();
+    },
+  );
+
   it("stops asking once nobody waits for the photo", async () => {
     const { phone, online, clock, phonesChanged } = await album();
     online.clear();

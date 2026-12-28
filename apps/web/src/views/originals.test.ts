@@ -205,8 +205,11 @@ test.each([
     failed: () => {},
     withState: (draw: (state: FullPhotoState) => unknown) => draw(now),
   };
-  render(viewerSlides(original, { sequence: [original], player: undefined, fullPhoto }), host);
+  const photo = { ...original, thumbUrl: "/thumb/beach" };
+  render(viewerSlides(photo, { sequence: [photo], player: undefined, fullPhoto }), host);
   expect(host.querySelector("[data-small-copy]")?.textContent).toContain(text);
+  // The small picture stays under the line.
+  expect(host.querySelector('img[src="/thumb/beach"]')).not.toBeNull();
 });
 
 test("a Viewer who leaves hears of originals that are on no other phone", () => {

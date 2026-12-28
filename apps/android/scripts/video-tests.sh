@@ -46,6 +46,6 @@ fi
 adb exec-out run-as no.cankode.justus tar c -C files video-outputs \
   | tar x -C app/build || true
 adb logcat -d -s JUSTUS_ANDROID TestRunner AndroidRuntime DEBUG VideoHost > app/build/video-logcat.txt || true
-grep -E '(^|: )VIDEO ' app/build/video-logcat.txt || true
+grep -E '(^|: )(VIDEO|HEIC) ' app/build/video-logcat.txt || true
 
 exit "$status"
