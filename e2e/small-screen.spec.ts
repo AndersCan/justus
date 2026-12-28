@@ -128,8 +128,8 @@ test("Undo after a delete is 44 px high, and from the keyboard it leaves focus o
     .getByRole("button", { name: copyText("lightbox.delete_2") })
     .click();
   const undo = page.getByRole("button", { name: copyText("albums.undo") });
-  const box = await undo.boundingBox();
-  expect(box?.height).toBeGreaterThanOrEqual(44);
+  // The toast grows to its size as it comes in.
+  await expect.poll(async () => (await undo.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await undo.press("Enter");
   await expect(page.locator(`[data-photo-tile="${key}"]`)).toBeFocused();
 });

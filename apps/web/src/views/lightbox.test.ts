@@ -298,6 +298,8 @@ describe("Delete", () => {
     first?.onClose?.();
     await new Promise((r) => setTimeout(r, 20));
     expect(hoisted.gateway.remove).not.toHaveBeenCalled();
+    // The second delete is still held, and a reload keeps what is held.
+    vi.mocked(toast).mock.lastCall?.[1]?.action?.run();
   });
 
   describe("a deleted photo picked again", () => {
