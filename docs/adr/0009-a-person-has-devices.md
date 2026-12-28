@@ -29,7 +29,8 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    else's phone or computer.
 4. **`decideServing` asks for the person.** A computer gets what its person gets, so one Remove takes out both,
    and a computer needs no accept. A computer that was also let into an album the old way keeps its place there, but that
-   place can only take away: it is out when it or its person is out. News about a person looks
+   place can only take away: it is out when it or its person is out. That stays so when a later list of that person
+   does not name it: a computer that is nobody's now is out where somebody is whose it was. News about a person looks
    again at the connections of all their devices, and a shut-out cuts a connection off at once, as a Remove does.
 
 ### How it travels
@@ -48,6 +49,8 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    What the person added to an album and then deleted, or the Admin took out, stays on the computer as plain
    files for 30 days too, for who did not mean it: the album shows it no longer and nobody gets it. What
    somebody else deleted goes at once, as on a phone.
+   Both 30 days are counted while the computer looks, at each start and every six hours, and one look takes off a day
+   at most. A clock that was wrong or jumps ends nothing at once, and a computer that is often off keeps things longer.
 8. **The computer has a role of its own, `ownComputer`**: no drive in the album, no ask, on no list, and shown
    under its person, not counted. It tells its person's phone what it holds, so that phone can say how many
    photos are left to save.
@@ -56,7 +59,8 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
 
 9. **With a code that works once.** The computer shows its identity and a random secret, as a QR code
    and as text. Both meet on a topic made from the secret and prove who they are. The phone proves first that it
-   knows the secret, with a hash over the secret and both identities. The
+   knows the secret, with a hash over the secret and both identities. Before that it asks for its own unlock, if it has
+   one: whoever holds the unlocked phone could else give every album to a computer of theirs. The
    computer then belongs to that person until it is started over. A code ends after 15 minutes or
    at its first use, and the computer can always show a new one. Starting over deletes everything Justus saved
    on the computer, its key too, the next time Justus opens: it is then a new computer to everybody.
@@ -70,6 +74,9 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
 
 - **A computer is trusted.** It can open every photo its person can, and whoever has it can look at what it
   saved. A shut-out stops new photos and takes back nothing.
+- **A shut-out counts for a device only once it heard of it.** There is no server to ask. A device that was off, or
+  is new in the album, can hear the older list from the shut-out computer first, and gives it photos until
+  another device brings the newer list.
 - Whoever holds the unlocked phone can shut a computer out, but cannot empty it: that takes 30 days.
 - The people in an album learn the names of each other's computers and that they belong together.
 - The phone's secret keys never leave it. The album keys do, to the person's own computers.

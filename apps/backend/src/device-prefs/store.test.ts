@@ -72,7 +72,7 @@ describe("device prefs store", () => {
       files: failingReads(files, { times: 1 }),
       paths: path,
     });
-    expect(store.read()).toEqual([null, {}]);
+    expect(store.read()).toEqual([null, { "terms-accepted": "1" }]);
     store.write({ key: "welcome-seen", value: "1" });
     expect(open().read()).toEqual([null, { "terms-accepted": "1", "welcome-seen": "1" }]);
     expect(keptAside()).toEqual([]);

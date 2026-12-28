@@ -13,6 +13,7 @@ import {
   noComputerCodeRead,
   openAddComputer,
   REACH_COMPUTER_MS,
+  refusedAfterClose,
   stopAddingComputer,
 } from "./add-computer-machine";
 import { watchWalk } from "../walk-end";
@@ -30,6 +31,7 @@ const port: AddComputerPort = {
   add: (asked) => {
     return Promise.resolve([null, { isComputer: false, computers: [], ...stands(asked) }]);
   },
+  askPhone: () => Promise.resolve("unlocked"),
 };
 
 function stands(asked: ComputerCode, state: AddingState = "reaching") {
@@ -37,7 +39,7 @@ function stands(asked: ComputerCode, state: AddingState = "reaching") {
 }
 
 function portThatRefuses(why: string): AddComputerPort {
-  return { add: () => Promise.resolve([new CoreError(why, "refused"), null]) };
+  return { ...port, add: () => Promise.resolve([new CoreError(why, "refused"), null]) };
 }
 
 interface AgreedOptions {
@@ -103,6 +105,7 @@ test("A late no about the first code doesn't stop the second one", async () => {
   const { actor } = await agreed();
   actor.send(computerCodeRead.create({ code: newCode }));
   actor.send(agreeToComputer.create());
+  await actor.settled();
   actor.send(addingRead.create(stands(code, "tooOld")));
   expect(actor.state.name).toBe("reachingComputer");
 });
@@ -149,7 +152,9 @@ test.each([
 });
 
 test("The backend doesn't answer, and the sheet offers to try again", async () => {
-  const { end } = await agreed({ port: { add: () => Promise.reject(new Error("no answer")) } });
+  const { end } = await agreed({
+    port: { ...port, add: () => Promise.reject(new Error("no answer")) },
+  });
   expect(end().payload).toEqual({ why: "failed" });
 });
 
@@ -160,4 +165,62 @@ test("Anders opens a second computer's link, and the sheet asks about that one",
   actor.on("change", { fn: ({ context }) => drawn.push(context.asked) });
   actor.send(computerCodeRead.create({ code: newCode }));
   expect(drawn.at(-1)).toEqual(newCode);
+});
+
+test("Anders agrees but doesn't unlock his phone, and Home Mac isn't added", async () => {
+  const added: ComputerCode[] = [];
+  const { end } = await agreed({
+    port: {
+      askPhone: () => Promise.resolve("notUnlocked"),
+      add(asked) {
+        added.push(asked);
+        return port.add(asked);
+      },
+    },
+  });
+  expect(added).toEqual([]);
+  expect(end()).toEqual({ state: "confirmingComputer", payload: undefined, told: [] });
+});
+
+test("Anders takes a minute to unlock his phone, and it looks for Home Mac from then on", async () => {
+  let unlock = () => {};
+  const unlocked = new Promise<"unlocked">((resolve) => {
+    unlock = () => resolve("unlocked");
+  });
+  const clock = VirtualClock();
+  const actor = make.create({ clock, port: { ...port, askPhone: () => unlocked } });
+  actor.send(computerCodeRead.create({ code }));
+  actor.send(agreeToComputer.create());
+  clock.advance(2 * REACH_COMPUTER_MS);
+  unlock();
+  await actor.settled();
+  expect(actor.state.name).toBe("reachingComputer");
+});
+
+test("Anders closes the sheet before he unlocks his phone, and Home Mac isn't added", async () => {
+  const added: ComputerCode[] = [];
+  const actor = make.create({
+    clock: VirtualClock(),
+    port: {
+      ...port,
+      add(asked) {
+        added.push(asked);
+        return port.add(asked);
+      },
+    },
+  });
+  actor.send(computerCodeRead.create({ code }));
+  actor.send(agreeToComputer.create());
+  actor.send(closeAddComputer.create());
+  await actor.settled();
+  expect(actor.state.name).toBe("noAddComputerSheet");
+  expect(added).toEqual([]);
+});
+
+test("The code isn't taken after the 30 seconds, and the sheet that is still open says so", async () => {
+  const { actor, clock, end } = await agreed();
+  clock.advance(REACH_COMPUTER_MS);
+  expect(actor.state.name).toBe("computerNotReached");
+  actor.send(refusedAfterClose.create({ code, why: "failed" }));
+  expect(end()).toEqual({ state: "computerNotAdded", payload: { why: "failed" }, told: [] });
 });

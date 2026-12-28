@@ -538,6 +538,13 @@
     "who": "Anyone when an action fails",
     "screen": ""
   },
+  "error.couldn_t_read_your_albums": {
+    "text": "Couldn't read your albums. Close Justus, then open it again.",
+    "status": "draft",
+    "where": "Error messages › text",
+    "who": "Anyone whose phone or computer gives an error when Justus reads its saved albums at the start. Nothing is written then",
+    "screen": ""
+  },
   "error.couldn_t_load_your_photos": {
     "text": "Couldn't load your photos. Try again.",
     "status": "approved",
@@ -4682,6 +4689,20 @@
     "who": "Everyone, when an album changes or Justus needs an update; Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
+  "notices.saved_data_restored": {
+    "text": "Saved data was damaged. Newest changes may be missing.",
+    "status": "draft",
+    "where": "Banners › text, until Justus is opened again",
+    "who": "Anyone whose saved albums or friends were damaged, when the last good copy is used",
+    "screen": ""
+  },
+  "notices.saved_data_lost": {
+    "text": "Saved data was damaged. Albums or friends may be missing.",
+    "status": "draft",
+    "where": "Banners › text, until Justus is opened again",
+    "who": "Anyone whose saved albums or friends were damaged, when there is no good copy",
+    "screen": ""
+  },
   "notices.update_justus_to_keep_syncing": {
     "text": "Update Justus to see new photos and videos",
     "status": "approved",
@@ -6643,8 +6664,8 @@
     "screen": ""
   },
   "originals.leave_last_copies": {
-    "text": " {count} from others {n?is:are} only on this phone, and no one can get {n?it:them} after you leave.",
-    "status": "approved",
+    "text": " {count} from others may be only on this phone, and gone for everyone after you leave.",
+    "status": "draft",
     "where": "Album › Leave dialog",
     "who": "People leaving an Originals album",
     "screen": ""
@@ -7410,6 +7431,13 @@
     "status": "approved",
     "where": "Opened friend link › screen reader label",
     "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.couldn_t_stop_waiting": {
+    "text": "Couldn't stop waiting for {name}. Try again.",
+    "status": "draft",
+    "where": "Toast after Stop waiting in the friends list, when the phone could not save it",
+    "who": "People with saved friends",
     "screen": ""
   },
   "friend_link.you_are_friends": {

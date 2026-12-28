@@ -5,12 +5,20 @@ import { terminalQr } from "./terminal-qr";
 
 type Owner = NonNullable<ComputersSummary["owner"]>;
 
-interface PairPorts extends Pick<CommandPorts, "computers" | "onComputersChanged"> {
+interface PairPorts extends Pick<
+  CommandPorts,
+  "computers" | "onComputersChanged" | "hasWindow" | "folder"
+> {
   /** With the name of the owner made safe to print. */
   readSummary(): Promise<ComputersSummary>;
 }
 
-function sayOwned(owner: Owner, call: CommandCall): void {
+interface SayOwnedOptions extends Pick<PairPorts, "hasWindow" | "folder"> {
+  call: CommandCall;
+}
+
+function sayOwned(owner: Owner, options: SayOwnedOptions): void {
+  const { call, hasWindow, folder } = options;
   const { client, isJson } = call;
   if (isJson) {
     client.say(JSON.stringify({ added: false, owner: owner.name }));
@@ -19,6 +27,12 @@ function sayOwned(owner: Owner, call: CommandCall): void {
   client.say(ownerLine(owner));
   client.say("To add it to a phone again, open Justus here and choose");
   client.say("Settings › Your computers › Start over.");
+  if (hasWindow) return;
+  // Perhaps no window can be opened here at all.
+  client.say("");
+  client.say("On a computer without a screen, stop Justus and delete this folder:");
+  client.say(folder);
+  client.say("Photos and videos that are only there are gone for good.");
 }
 
 function sayCode(code: ShownComputerCode, call: CommandCall): void {
@@ -56,7 +70,7 @@ export async function pair(call: CommandCall, ports: PairPorts): Promise<ExitCod
   const { client, isJson } = call;
   const { owner } = await ports.readSummary();
   if (owner) {
-    sayOwned(owner, call);
+    sayOwned(owner, { ...ports, call });
     return 1;
   }
   const computers = await ports.computers();

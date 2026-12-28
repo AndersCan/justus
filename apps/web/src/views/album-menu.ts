@@ -39,7 +39,13 @@ function lastCopiesText({ lastCopies = 0, isUnchecked }: LastCopiesShown): strin
   if (isUnchecked) return copy("originals.leave_unchecked");
   if (lastCopies === 0) return "";
   const count = itemsText({ photos: lastCopies, videos: 0 });
-  return copy("originals.leave_last_copies", { count, n: lastCopies });
+  return copy("originals.leave_last_copies", { count });
+}
+
+/** As the phone counts them when somebody leaves: also those of which the other phones were not seen for 30 days. */
+function isLastCopyOfOthers(photo: Photo): boolean {
+  const { mark, mine } = photo;
+  return !mine && (mark === "onlyHere" || mark === "notSeenLately");
 }
 
 interface LeaveDetailOptions {
@@ -388,7 +394,7 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     const inAlbum = photosInScope(g.photos, { kind: "album", id });
     const mine = g.settled ? inAlbum.filter((p) => p.mine) : undefined;
     let shown: LastCopiesShown | undefined = {
-      lastCopies: inAlbum.filter((p) => p.mark === "onlyHere" && !p.mine).length,
+      lastCopies: inAlbum.filter(isLastCopyOfOthers).length,
     };
     while (shown !== undefined) {
       const ok = await confirmAction({

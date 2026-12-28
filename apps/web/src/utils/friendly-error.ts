@@ -37,6 +37,7 @@ const RULES: [RegExp, string][] = [
   [/failed to fetch|^HTTP \d{3}|session login rejected/i, copy("error.couldn_t_reach_justus_on")],
   [/network|unreachable|timed? ?out/i, copy("error.couldn_t_connect_check_your")],
   [/^Update Justus to open your albums/i, copy("error.update_justus_to_open_your")],
+  [/^Could not read the saved data/i, copy("error.couldn_t_read_your_albums")],
 ];
 
 /** Messages the web layer already wrote for people; shown as they are. */

@@ -14,6 +14,7 @@ export async function inspectPng(reader: HeaderReader): Promise<PhotoHeader | un
   if (!isHeader) return reader.fail("broken");
   const width = readU32(head, 8);
   const height = readU32(head, 12);
+  const isDeep = readU8(await reader.read(FIRST_CHUNK + 16, 1), 0) > 8;
   let hdr: PhotoHeader["hdr"] = "no";
   let innerPixels = 0;
   let cursor = FIRST_CHUNK + CHUNK_EXTRA_BYTES + 13;
@@ -31,6 +32,7 @@ export async function inspectPng(reader: HeaderReader): Promise<PhotoHeader | un
         hdrLayers: [],
         maybeMotion: false,
         codedPixels: pixels,
+        isDeep,
         innerPixels,
         progressivePixels: 0,
       };

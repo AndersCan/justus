@@ -5,6 +5,7 @@
  * in docs/adr/0009-a-person-has-devices.md and docs/adr/0011-a-lost-phone.md.
  */
 import { SHARED_IN_DIR } from "@justus/core";
+import { isUnfinishedMove } from "../albums/unfinished-moves";
 import type { Files, Paths } from "../ports/files";
 
 /** Its presence asks for it. It goes last, so a start that was cut off is done again. */
@@ -36,6 +37,9 @@ const JSON_FILES = [
   "seen",
 ];
 
+/** Also "justus.json.last", "justus.json.last.tmp" and "justus.json.damaged-1766900000000", which hold album keys too, but no copy a person made. */
+const JSON_FILE = /^([^.]+)\.json(\.last|\.fresh)?(\.tmp|\.damaged-\d+)?$/;
+
 /** Named after the version of the app. */
 const CRASH_NOTE = /^convert-crash-.*\.json$/;
 
@@ -49,11 +53,10 @@ function isInCache(name: string): boolean {
 
 /** Whether Justus saved this in its folder. The lock, the log and the socket of the running program are not saved for anybody. */
 export function isSaved(name: string): boolean {
-  if (CRASH_NOTE.test(name)) return true;
-  // Also "justus.json.tmp" and "justus.json.damaged-1766900000000".
-  const [file, ending] = name.split(".", 2);
-  if (ending === undefined) return FOLDERS.includes(name);
-  return ending === "json" && file !== undefined && JSON_FILES.includes(file);
+  if (CRASH_NOTE.test(name) || isUnfinishedMove(name)) return true;
+  if (FOLDERS.includes(name)) return true;
+  const [, file] = JSON_FILE.exec(name) ?? [];
+  return file !== undefined && JSON_FILES.includes(file);
 }
 
 export interface StartOverOptions {

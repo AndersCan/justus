@@ -1,7 +1,7 @@
 import { CoreError } from "@ekrooh/bare/core";
 import type { ComputerCode } from "@justus/core";
 import { recordRuns } from "@mantaq/inspect/record";
-import { expect, test } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   computerCodeMachine,
   type ComputerCodePort,
@@ -108,4 +108,21 @@ test("No code can be made, and the next try finds that Home Mac is Anders's", as
   expect(actor.state.name).toBe("codeNotMade");
   actor.send(ownStandRead.create({ owner }));
   expect(actor.state.name).toBe("belongsToPerson");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("Home Mac sleeps while the code shows, and the code is over when it wakes up", async () => {
+  vi.useFakeTimers({ now: 0, toFake: ["setInterval", "clearInterval", "Date"] });
+  const actor = make.create({ port });
+  const endsAt = Date.now() + 15 * 60_000;
+  actor.send(ownStandRead.create({ code: { ...code, endsAt } }));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(actor.state.name).toBe("showingCode");
+  // Timers stand still while it sleeps, the clock does not.
+  vi.setSystemTime(endsAt);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(actor.state.name).toBe("codeRanOut");
 });

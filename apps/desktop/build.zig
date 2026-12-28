@@ -4,6 +4,9 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", b.option([]const u8, "version", "What `justus --version` says") orelse "unknown");
+
     const webview = b.dependency("webview", .{});
 
     // On Linux the window is a program of its own: `src/cli.zig` says why.
@@ -18,6 +21,8 @@ pub fn build(b: *std.Build) void {
             .link_libcpp = true,
         }),
     });
+
+    exe.root_module.addOptions("build_options", options);
 
     // webview/webview is C++ behind a C API; compile its single translation
     // unit straight into the host so the result is one static executable.
@@ -65,6 +70,7 @@ pub fn build(b: *std.Build) void {
                 .link_libc = true,
             }),
         });
+        cli.root_module.addOptions("build_options", options);
         b.installArtifact(cli);
         const cli_tests = b.addTest(.{ .root_module = cli.root_module });
         test_step.dependOn(&b.addRunArtifact(cli_tests).step);

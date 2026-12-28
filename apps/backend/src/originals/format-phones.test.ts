@@ -80,9 +80,13 @@ async function album(options: { broken?: string } = {}) {
     const asker = createFormatAsker({
       clock,
       convertHere: (wanted) => maker.makeHere(wanted),
-      makers: () => makers.map((identity, conn) => ({ identity, conn, mayAdd: true })),
+      makers: () =>
+        makers.map((identity, conn) => ({ identity, conn, mayAdd: true, isAdder: false })),
       onPhonesChanged: () => () => {},
-      send: (conn, message) => post(name, { to: makers[conn] ?? "", message }),
+      send(conn, message) {
+        post(name, { to: makers[conn] ?? "", message });
+        return true;
+      },
       discoveryKeysOf: () => ({ album: ALBUM, drive: photo.drive.discoveryKey }),
       newAskId: () => `${name}-${clock.now()}-${Math.random()}`,
       hash: (text) => createHash("sha256").update(text).digest("hex"),
@@ -93,6 +97,7 @@ async function album(options: { broken?: string } = {}) {
       madeFiles,
       refusals: createFormatRefusals({ fs, dir: "/data", name: "no.json", version: "1" }),
       noes: createFormatNoes({ now }),
+      silent: createFormatNoes({ now }),
       onState: () => {},
     });
     inboxes.set(name, (from, message) => {

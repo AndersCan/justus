@@ -502,6 +502,27 @@ describe("parseFriendMessage", () => {
     expect(parseFriendMessage({ ...place, album: undefined })).toBeUndefined();
   });
 
+  test("reads what a computer and a new phone say about a code, and drops what is not whole", () => {
+    const proof = "b".repeat(64);
+    const text = { v: 1, old: code, phone: proof, computer: "c".repeat(64), counter: 3 };
+    const devices = { person: code, lists: [], words: [] };
+    const base = { topic: code, proof };
+    const about = { devices, before: [], meeting: proof, name: "Anders" };
+    const offer = { kind: "newPhoneOffer", ...base, text, ...about };
+    expect(parseFriendMessage({ ...offer, x: 1 })).toEqual(offer);
+    for (const wrong of [undefined, { ...text, v: 2 }, { ...text, phone: code }]) {
+      expect(parseFriendMessage({ ...offer, text: wrong })).toBeUndefined();
+    }
+    const signed = { text: "{}", publicKey: code, signature: "d".repeat(128) };
+    const agreed = { kind: "newPhoneAgreed", ...base, byPhone: signed };
+    const named = { kind: "newPhoneNamed", ...base, named: signed };
+    for (const message of [agreed, named]) {
+      expect(parseFriendMessage({ ...message, x: 1 })).toEqual(message);
+      expect(parseFriendMessage({ kind: message.kind, ...base })).toBeUndefined();
+      expect(parseFriendMessage({ ...message, topic: "nope" })).toBeUndefined();
+    }
+  });
+
   test("reads the person and their friends, and drops what is no friend", () => {
     const friends = [{ identity: code.toUpperCase(), name: " Kari ", x: 1 }, { identity: code }, 7];
     const people = { kind: "yourPeople", name: " Anders ", friends, removed: [code, "x"] };

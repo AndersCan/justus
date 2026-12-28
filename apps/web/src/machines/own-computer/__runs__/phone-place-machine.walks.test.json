@@ -274,6 +274,62 @@
       ]
     },
     {
+      "name": "Anders taps Not mine twice while two new phones ask, and only the first is answered",
+      "end": "askingAboutNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                },
+                {
+                  "phone": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "isMine": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerSaved",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "openQuestion",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Anders's no isn't saved, and he tries again",
       "end": "beingTheirPhone",
       "steps": [

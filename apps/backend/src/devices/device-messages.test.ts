@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world";
+import { decideServing } from "../albums/serve-rule";
+import type { StandingName } from "../albums/person-in-album-machine";
 import type { DriveStore } from "../ports/drive-store";
 import { createDeviceMessages, type DeviceMessages, type DevicesMessage } from "./device-messages";
 import { TELL_SETTLE_MS } from "./news-teller";
@@ -229,4 +231,88 @@ it("keeps the newest of too many strangers one device tells about, and takes the
   kim.messages.mayTellMore();
   await timePasses();
   expect(computersAt(kim)).toEqual(["Home Mac"]);
+});
+
+interface ServedOptions {
+  by: Device;
+  /** How Anders stands in Ben's album. The Mac has a place of its own there, from before it was his. */
+  anders: StandingName;
+}
+
+function isServed(device: Device, options: ServedOptions): boolean {
+  const { by } = options;
+  const standings = {
+    [anders.identity]: { name: options.anders, counter: 2, wasListed: true },
+    [mac.identity]: { name: "inAlbum", counter: 1, wasListed: true },
+    [kim.identity]: { name: "inAlbum", counter: 1, wasListed: true },
+  } as const;
+  function whose(identity: string) {
+    return by.messages.whose(identity);
+  }
+  const album = { areListsRead: true, admin: ben.identity, standings, whose };
+  return decideServing(device.identity, album).isServed;
+}
+
+interface WordOptions {
+  counter: number;
+}
+
+/** The Mac's word for that person, as it sends it. */
+async function wordOfMac(person: string, options: WordOptions) {
+  const { counter } = options;
+  const text = { v: 1, person, from: mac.identity, counter } as const;
+  const [error, word] = await writeMyPerson((each) => mac.drives.signAsIdentity(each), text);
+  if (error) throw error;
+  return word;
+}
+
+it("gives a removed person's computer nothing, whatever the two send about it", async () => {
+  await addMac();
+  expect(isServed(mac, { by: ben, anders: "inAlbum" })).toBe(true);
+  expect(isServed(mac, { by: ben, anders: "removed" })).toBe(false);
+  const person = anders.identity;
+  const old = andersTells();
+  // The Mac says two things under one counter, and then that it is Kim's, who lists it for a moment.
+  const about = { kind: "devices", person: kim.identity } as const;
+  const [error, kims] = await writeDeviceList((each) => kim.drives.signAsIdentity(each), {
+    v: 1,
+    person: kim.identity,
+    from: kim.identity,
+    counter: 1,
+    shutOut: [],
+    computers: [
+      {
+        identity: mac.identity,
+        name: "Mac",
+      },
+    ],
+  });
+  if (error) throw error;
+  const [failed, kimsNext] = await writeDeviceList((each) => kim.drives.signAsIdentity(each), {
+    v: 1,
+    person: kim.identity,
+    from: kim.identity,
+    counter: 2,
+    computers: [],
+    shutOut: [],
+  });
+  if (failed) throw failed;
+  ben.people.add(kim.identity);
+  const tricks: DevicesMessage[] = [
+    { ...about, lists: [kims], words: [await wordOfMac(kim.identity, { counter: 1 })] },
+    { ...about, lists: [kimsNext], words: [await wordOfMac(kim.identity, { counter: 5 })] },
+    { kind: "devices", person, lists: [], words: [await wordOfMac(person, { counter: 6 })] },
+    old,
+  ];
+  await list({ v: 1, person, from: person, counter: 2, computers: [], shutOut: [] });
+  await list({ v: 1, person, from: person, counter: 3, computers: [], shutOut: [] });
+  await timePasses();
+  expect(isServed(mac, { by: ben, anders: "removed" })).toBe(false);
+  for (const trick of tricks) {
+    ben.messages.hear(trick, { sender: mac.identity });
+    expect(isServed(mac, { by: ben, anders: "removed" })).toBe(false);
+  }
+  // Let in again, the person takes nobody's place away, and who has nothing to do with them never lost theirs.
+  expect(isServed(mac, { by: ben, anders: "inAlbum" })).toBe(true);
+  expect(isServed(kim, { by: ben, anders: "removed" })).toBe(true);
 });

@@ -440,6 +440,66 @@
       ]
     },
     {
+      "name": "The code for the new phone isn't taken after the 30 seconds, and the sheet that is still open says so",
+      "end": "albumsNotBack",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openNewPhone",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToNewPhone",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "bringingBegan",
+          "payload": {
+            "bringing": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "reaching"
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 30000
+        },
+        {
+          "kind": "event",
+          "event": "waitedForComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "notBroughtAfterClose",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            },
+            "why": "failed"
+          }
+        }
+      ]
+    },
+    {
       "name": "The code for the new phone ran out, and Anders uses a new one",
       "end": "albumsAreBack",
       "steps": [

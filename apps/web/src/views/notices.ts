@@ -49,12 +49,15 @@ export function deletedNoticeText(album: DeletedAlbum): string {
   });
 }
 
-/** The lines shown on every page when a phone runs another Justus version. */
+/** The lines shown on every page when what was saved was damaged, or a phone runs another Justus version. */
 export function updateLines(
-  status: Pick<SyncStatus, "updateNeeded" | "peersBehind"> | null,
+  status: Pick<SyncStatus, "updateNeeded" | "peersBehind" | "savedDamage"> | null,
 ): string[] {
   if (!status) return [];
-  const lines = status.updateNeeded ? [copy("notices.update_justus_to_keep_syncing")] : [];
+  const lines: string[] = [];
+  if (status.savedDamage === "restored") lines.push(copy("notices.saved_data_restored"));
+  if (status.savedDamage === "lost") lines.push(copy("notices.saved_data_lost"));
+  if (status.updateNeeded) lines.push(copy("notices.update_justus_to_keep_syncing"));
   for (const name of status.peersBehind)
     lines.push(copy("notices.needs_to_update_justus", { name }));
   return lines;

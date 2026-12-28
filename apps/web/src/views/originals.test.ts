@@ -207,7 +207,7 @@ test("a Viewer who leaves hears of originals that are on no other phone", () => 
     people: [],
     shown: { lastCopies: 1 },
   });
-  expect(detail).toContain("1 photo from others is only on this phone");
+  expect(detail).toContain("1 photo from others may be only on this phone");
 });
 
 test("a person who leaves hears that Justus could not check for last copies, and what to do", () => {
@@ -273,7 +273,7 @@ test("leaving tells of the last copies while the list of photos is read again", 
     people: [],
     shown: { lastCopies: 1 },
   });
-  expect(detail).toContain("1 photo from others is only on this phone");
+  expect(detail).toContain("1 photo from others may be only on this phone");
 });
 
 test("a phone that takes no photos until Justus was reopened says so once, in any album", () => {

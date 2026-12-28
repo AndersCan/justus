@@ -1,29 +1,28 @@
 import { CoreError, err, ok } from "@ekrooh/bare/core";
 import { FRIEND_NAME_MAX, FriendError, type Friend } from "@justus/core";
 import { cutName } from "./cut-name";
-import { readJsonFile, writeJsonFile } from "./json-file";
+import { createKeptJsonFile, type SavedDamage } from "./kept-json-file";
 import { isHexKey } from "./membership/records";
 import type { Files, Paths } from "./ports/files";
 
 type FriendsStoreOpts = { dir: string; files: Files; paths: Paths };
 
 export type FriendsStore = {
+  /** How the file was found damaged since the app started. */
+  damage(): SavedDamage | undefined;
   list(): [null, Friend[]] | [CoreError, null];
   add(identity: string, name: string): Promise<[null, Friend] | [CoreError, null]>;
   rename(identity: string, name: string): Promise<[null, Friend] | [CoreError, null]>;
   remove(identity: string): Promise<[null, { removed: boolean }] | [CoreError, null]>;
 };
 
-function readFriends(files: Files, file: string): Map<string, string> {
-  const friends = new Map<string, string>();
-  const parsed = readJsonFile(files, file, "friends.json");
-  if (parsed === undefined) return friends;
+/** The names in the parsed file; undefined when it has an unexpected shape. */
+function friendsFromJson(parsed: unknown): Map<string, string> | undefined {
   const entries =
     typeof parsed === "object" && parsed !== null && "friends" in parsed ? parsed.friends : null;
-  if (typeof entries !== "object" || entries === null || Array.isArray(entries)) {
-    console.error("[justus] friends.json has an unexpected shape");
-    return friends;
-  }
+  const isKeyed = typeof entries === "object" && entries !== null && !Array.isArray(entries);
+  if (!isKeyed) return undefined;
+  const friends = new Map<string, string>();
   for (const [identity, entry] of Object.entries(entries)) {
     if (!isHexKey(identity)) continue;
     if (typeof entry !== "object" || entry === null || !("name" in entry)) continue;
@@ -33,28 +32,26 @@ function readFriends(files: Files, file: string): Map<string, string> {
   return friends;
 }
 
+function friendsToJson(friends: Map<string, string>) {
+  const entries = [...friends].map(([identity, name]) => [identity, { name }]);
+  return { version: 1, friends: Object.fromEntries(entries) };
+}
+
 /** The friends file in `dir`: `{ version: 1, friends: { <identity>: { name } } }`.
  * Read once on first use, then served from memory. Writes go to a temp file and
- * are renamed over the real one, so a crash keeps the old file. */
+ * are renamed over the real one, so a crash keeps the old file. A damaged file is
+ * kept beside the new one. */
 export function createFriendsStore(opts: FriendsStoreOpts): FriendsStore {
-  const { files, paths } = opts;
-  const file = paths.join(opts.dir, "friends.json");
-  let cache: Map<string, string> | null = null;
-
-  function load(): Map<string, string> {
-    cache ??= readFriends(files, file);
-    return cache;
-  }
-
-  function write(friends: Map<string, string>): void {
-    const body = {
-      version: 1,
-      friends: Object.fromEntries([...friends].map(([identity, name]) => [identity, { name }])),
-    };
-    writeJsonFile(files, opts.dir, file, body);
-  }
+  const { load, save, damage } = createKeptJsonFile<Map<string, string>>({
+    ...opts,
+    name: "friends.json",
+    empty: new Map(),
+    fromJson: friendsFromJson,
+    toJson: friendsToJson,
+  });
 
   return {
+    damage,
     list() {
       return ok([...load()].map(([identity, name]) => ({ identity, name })));
     },
@@ -70,11 +67,10 @@ export function createFriendsStore(opts: FriendsStoreOpts): FriendsStore {
       if (trimmed === "") return err(FriendError.NAME_REQUIRED, "name is required");
       const next = new Map(friends).set(key, trimmed);
       try {
-        write(next);
+        save(next);
       } catch (e) {
         return err(FriendError.WRITE_FAILED, `could not save friends: ${String(e)}`);
       }
-      cache = next;
       return ok({ identity: key, name: trimmed });
     },
     async rename(identity, name) {
@@ -88,11 +84,10 @@ export function createFriendsStore(opts: FriendsStoreOpts): FriendsStore {
       if (!friends.has(key)) return err(FriendError.NOT_FOUND, "that person is not saved");
       const next = new Map(friends).set(key, trimmed);
       try {
-        write(next);
+        save(next);
       } catch (e) {
         return err(FriendError.WRITE_FAILED, `could not save friends: ${String(e)}`);
       }
-      cache = next;
       return ok({ identity: key, name: trimmed });
     },
     async remove(identity) {
@@ -105,11 +100,10 @@ export function createFriendsStore(opts: FriendsStoreOpts): FriendsStore {
       const next = new Map(friends);
       next.delete(key);
       try {
-        write(next);
+        save(next);
       } catch (e) {
         return err(FriendError.WRITE_FAILED, `could not save friends: ${String(e)}`);
       }
-      cache = next;
       return ok({ removed: true });
     },
   };

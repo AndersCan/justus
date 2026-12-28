@@ -153,6 +153,29 @@
       ]
     },
     {
+      "name": "Home Mac sleeps while the code shows, and the code is over when it wakes up",
+      "end": "codeRanOut",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 900000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeEnded",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "No code can be made, and the next try finds that Home Mac is Anders's",
       "end": "belongsToPerson",
       "steps": [

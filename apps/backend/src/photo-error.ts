@@ -16,6 +16,8 @@ export const PhotoError = {
   FORBIDDEN: "justus.photos/import-path-forbidden",
   UNSUPPORTED_FORMAT: "justus.photos/unsupported-format",
   UPDATE_REQUIRED: "justus.photos/update-required",
+  /** The disk did not give the saved albums. Nothing is written then: they can be whole. */
+  SAVED_DATA_UNREADABLE: "justus.photos/saved-data-unreadable",
   FRIEND_UNREACHABLE: "justus.photos/friend-unreachable",
   FRIEND_REFUSED: "justus.photos/friend-refused",
   OFFER_GONE: "justus.photos/offer-gone",

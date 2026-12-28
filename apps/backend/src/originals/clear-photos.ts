@@ -3,7 +3,7 @@ import type { Clock } from "@mantaq/core";
 import type { Drive, WholeHere } from "../ports/drive-store.ts";
 import { clearPhotosMachine, type ClearRoundPort } from "./clear-photos-machine.ts";
 import type { ClearedRef, ClearingList } from "./cleared-list.ts";
-import { type HoldAnswer, type HoldAsk, MAX_ASKED_IDS } from "./hold-messages.ts";
+import { type AskedPhoto, type HoldAnswer, type HoldAsk, MAX_ASKED_IDS } from "./hold-messages.ts";
 
 /** A phone that was sent a part of a photo this recently may be fetching the rest. */
 const SENT_LATELY_MS = 10_000;
@@ -41,12 +41,15 @@ export interface ClearPhotosDeps extends CopiesPort {
   clock?: Clock | undefined;
   /** The discovery key of the album's key, as the ask names it. */
   album: string;
+  /** Of the drive with that key, as the ask names it. */
+  discoveryKeyOf(driveKey: string): string;
   /** Never the same twice, also after a restart: an answer to an old ask must not count. */
   newAskId(): string;
   /** The phones connected now. Asked again when an answer counts, so it must not be remembered. */
   phones(): AskablePhone[];
   /** What it returns says nothing about arrival: only an answer counts. */
-  send(conn: number, ask: HoldAsk): void;
+  /** False when it did not go out: then that phone is not waited for. */
+  send(conn: number, ask: HoldAsk): boolean;
   /** Calls `listener` with each answer and the connection it came over. Returns a stop function. */
   onAnswer(listener: (answer: HoldAnswer, conn: number) => void): () => void;
   onProgress(progress: ClearProgress): void;
@@ -145,6 +148,15 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
     return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
+  function askedAs(ref: ClearedRef): AskedPhoto {
+    return { drive: deps.discoveryKeyOf(ref.driveKey), id: ref.id };
+  }
+
+  function wasAsked(photo: AskedPhoto): boolean {
+    const ref = byId.get(photo.id);
+    return ref !== undefined && askedAs(ref).drive === photo.drive;
+  }
+
   /** The phone that was asked is still connected, as the same person, and in the album. */
   function isInAlbumNow(conn: number): boolean {
     return deps.phones().some((phone) => phone.conn === conn && phone.identity === asked.get(conn));
@@ -189,8 +201,10 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
     },
     askPhones(ids) {
       for (const phone of deps.phones()) asked.set(phone.conn, phone.identity);
-      for (const conn of asked.keys()) {
-        deps.send(conn, { kind: "holdAsk", album, ask, ids: [...ids] });
+      const photos = refsOf(ids).map(askedAs);
+      for (const conn of [...asked.keys()]) {
+        const isSent = deps.send(conn, { kind: "holdAsk", album, ask, photos });
+        if (!isSent) asked.delete(conn);
       }
       if (asked.size === 0) void Promise.resolve().then(endWait);
     },
@@ -210,7 +224,8 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
   const stopListening = deps.onAnswer((answer, conn) => {
     const isForThisAsk = answer.ask === ask && answer.album === album;
     if (!isForThisAsk || !isInAlbumNow(conn)) return;
-    const ids = answer.ids.filter((id) => byId.has(id));
+    const confirmed = answer.photos.filter(wasAsked);
+    const ids = confirmed.map(({ id }) => id);
     for (const id of ids) yes.set(id, (yes.get(id) ?? new Set()).add(conn));
     answered.add(conn);
     actor.send({ type: "phoneConfirmed", payload: { ids } });
@@ -224,7 +239,7 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
   return end;
 }
 
-/** The photos an ask can name: a yes names only an id, so of two photos with one id neither can be asked for. */
+/** The photos an ask can name: a note names only an id, so of two photos with one id neither can be asked for. */
 function askableOf(refs: readonly ClearedRef[], deps: ClearPhotosDeps): ClearedRef[] {
   const perId = new Map<string, number>();
   for (const { id } of refs) perId.set(id, (perId.get(id) ?? 0) + 1);

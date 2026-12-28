@@ -20,13 +20,25 @@ function enterBody(isWrong: boolean): TemplateResult {
   });
 }
 
-function confirmBody(name: string): TemplateResult {
+interface ConfirmOptions {
+  name: string;
+  /** The phone asks for its unlock. */
+  isUnlocking: boolean;
+}
+
+function confirmBody(options: ConfirmOptions): TemplateResult {
+  const { name, isUnlocking } = options;
   return html`<p class="mt-3 text-sm text-fg">${t("own_computers.it_can_open_everything")}</p>
     <div class="mt-4 flex justify-end gap-2">
       <button class="ui-btn-ghost" type="button" data-dismiss @click=${addComputer.close}>
         ${t("invite.cancel")}
       </button>
-      <button class="ui-btn-primary" type="button" @click=${addComputer.agree}>
+      <button
+        class="ui-btn-primary"
+        type="button"
+        ?disabled=${isUnlocking}
+        @click=${addComputer.agree}
+      >
         ${t("own_computers.add_name", { name })}
       </button>
     </div>`;
@@ -74,10 +86,11 @@ export function addComputerSheet(): TemplateResult {
     }
     if (state === "noAddComputerSheet" || context.asked === undefined) return nothing;
     const name = computerNameIn(context.asked);
-    if (state === "confirmingComputer") {
+    const isUnlocking = state === "unlockingToAdd";
+    if (isUnlocking || state === "confirmingComputer") {
       return sheet(copy("own_computers.add_question", { name }), {
         modal,
-        body: confirmBody(name),
+        body: confirmBody({ name, isUnlocking }),
       });
     }
     if (state === "reachingComputer") {
