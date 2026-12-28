@@ -16,6 +16,7 @@ import {
   expectPhotos,
   identityOf,
   isLedByLostPhone,
+  isToldShutOut,
   letIn,
   type LostPhone,
   lostPhone,
@@ -111,6 +112,8 @@ describe("an album whose Admin lost their phone", () => {
     await answer(old, { isMine: false });
     await expect.poll(() => isLedByLostPhone(fresh), WAIT).toBe(false);
     await expect.poll(() => phonesHeardOf(ben)[0]?.answers?.length, WAIT).toBe(1);
+    // Said in a message of its own, after the no. Until it is heard, Mac is still Ada's computer.
+    await expect.poll(() => isToldShutOut(ben, { computer: mac }), WAIT).toBe(true);
     await addPhoto(ben, "more.jpg");
     await expectPhotos([old, ben], ["ada.jpg", "ben.jpg", "more.jpg"]);
     await settle();

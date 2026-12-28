@@ -97,6 +97,18 @@ export function phonesHeardOf(device: Device): HeardPhone[] {
   return phones;
 }
 
+interface ShutOutOptions {
+  computer: Device;
+}
+
+/** Whether the device heard that a person's computer is no longer theirs. */
+export function isToldShutOut(device: Device, options: ShutOutOptions): boolean {
+  const { fs, storageDir } = device.deps;
+  const text = String(fs.readFileSync(join(storageDir, "devices.json"), "utf8"));
+  const { people }: { people: { shutOut: string[] }[] } = JSON.parse(text);
+  return people.some(({ shutOut }) => shutOut.includes(identityOf(options.computer)));
+}
+
 /** Starts the device a day after it heard of the new phone. */
 export async function startNextDay(device: Device, options: StartOptions = {}): Promise<Device> {
   await stop(device);
