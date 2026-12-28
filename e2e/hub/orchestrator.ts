@@ -162,6 +162,8 @@ export function buildOrchestratorPlan(options: Partial<HubOptions> = {}): Orches
     bootstrap,
   };
 
+  // All play phones but the last, which can be somebody's computer.
+  const lastPhone = registry.instances.length - 2;
   const worklets: WorkletSpec[] = registry.instances.map((inst, index) => ({
     id: inst.id,
     type: "worklet",
@@ -189,6 +191,7 @@ export function buildOrchestratorPlan(options: Partial<HubOptions> = {}): Orches
       `port=${inst.port}`,
       // Hyperswarm wants host:port, not the registry's http:// URL (which never connects).
       `bootstrap=127.0.0.1:${resolved.dhtPort}`,
+      ...(index <= lastPhone ? ["device=phone"] : []),
       ...(resolved.peerProtocols?.[index] ? [`protocol=${resolved.peerProtocols[index]}`] : []),
     ],
   }));

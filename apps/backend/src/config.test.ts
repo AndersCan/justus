@@ -68,3 +68,15 @@ describe("network=unmetered start argument", () => {
     expect(startWith(["/assets", "/storage/network=unmetered", "/cache"]).unmetered).toBe(false);
   });
 });
+
+describe("device=phone start argument", () => {
+  afterEach(() => {
+    delete (globalThis as { Bare?: unknown }).Bare;
+  });
+
+  it("counts in a dev start only", () => {
+    expect(startWith(["mode=dev", "device=phone"]).isPhone).toBe(true);
+    expect(startWith(["mode=dev"]).isPhone).toBe(false);
+    expect(startWith(["handoff=3", "auth=on", "device=phone"]).isPhone).toBeUndefined();
+  });
+});

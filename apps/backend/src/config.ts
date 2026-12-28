@@ -19,6 +19,8 @@ export type JustusRuntimeOptions = WorkletRuntimeOptions & {
   bootstrap?: string[];
   /** Dev only (`protocol=<n>`): the peer protocol this device announces, to play an older or newer phone. */
   peerProtocol?: number;
+  /** Dev only (`device=phone`): this device plays a phone, whatever it runs on. */
+  isPhone?: boolean;
   /** Desktop host: fd to hand the origin + bootstrap nonce to (not dev). */
   handoffFd?: number;
   /**
@@ -69,6 +71,7 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
     seedSamples: label("seed") !== "off",
     bootstrap: bootstrapArg ? [bootstrapArg] : undefined,
     peerProtocol,
+    isPhone: label("device") === "phone",
     dev: true,
     unmetered,
   };

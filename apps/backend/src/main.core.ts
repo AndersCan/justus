@@ -229,7 +229,7 @@ const store: PhotoStore = createPhotoStore({
   ],
   server: runtime.server,
   computerName: nameOfComputer(Bare.platform),
-  isComputer: isComputerPlatform(Bare.platform),
+  isComputer: isComputerPlatform(Bare.platform) && config.isPhone !== true,
   deviceName: `Device-${Math.floor(Math.random() * 100000)}`,
   onChanged: pushChange,
   onClearing: pushClearing,
