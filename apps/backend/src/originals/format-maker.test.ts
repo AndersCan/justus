@@ -439,6 +439,29 @@ describe("the limits", () => {
     expect([lookups, ben.answers.length]).toEqual([4, 996]);
   });
 
+  it("looks up 1,200 asks of one person in an hour, also when each ends in no", async () => {
+    const ben = await world();
+    let lookups = 0;
+    ben.deps.photoFor = () => {
+      lookups += 1;
+      return Promise.resolve(undefined);
+    };
+    for (let n = 0; n < 1_300; n++) {
+      ben.maker.received("dan", askFor("gone"));
+      await settle();
+    }
+    const ofDan = [lookups, whys(ben).filter((why) => why === "later").length];
+    ben.maker.received("eva", askFor("gone"));
+    await settle();
+    ben.clock.now += HOUR;
+    ben.maker.received("dan", askFor("gone"));
+    await settle();
+    expect([ofDan, whys(ben).slice(-2)]).toEqual([
+      [1_200, 100],
+      ["no", "no"],
+    ]);
+  });
+
   it("lets 4 asks of one person wait for the album's lists, and holds nothing of the others", async () => {
     const ben = await world();
     let waiting = 0;

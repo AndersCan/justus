@@ -119,6 +119,7 @@ export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
     if (!limits.open(sender)) return { kind: "formatNo", ask, why: "later" };
     try {
       if (!(await deps.mayAsk(sender, message))) return { kind: "formatNo", ask, why: "no" };
+      if (!limits.lookUp(sender)) return { kind: "formatNo", ask, why: "later" };
       const photo = await deps.photoFor(message);
       const made = photo === undefined ? "no" : await makeFor(sender, photo);
       if (typeof made === "string") return { kind: "formatNo", ask, why: made };
