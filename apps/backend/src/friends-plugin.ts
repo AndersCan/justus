@@ -1,7 +1,9 @@
 import { definePlugin, err } from "@ekrooh/bare/core";
-import { FriendError, friendSpecs } from "@justus/core";
+import { FRIEND_NAME_MAX, FriendError, friendSpecs } from "@justus/core";
+import type { FriendLinkMessages } from "./friends/friend-link-messages";
 import type { FriendsStore } from "./friends-store";
-import { isHexKey } from "./membership/records";
+import { cutName } from "./cut-name";
+import { isHexKey, peerName } from "./membership/records";
 import { checkCode } from "./membership/check-code";
 
 export interface FriendsPluginOptions {
@@ -10,6 +12,7 @@ export interface FriendsPluginOptions {
   crypto: Pick<typeof import("bare-crypto"), "createHash">;
   /** Called after a friend is added or removed, so profile pictures can be rechecked. */
   onChanged?: () => void;
+  links: () => Promise<FriendLinkMessages>;
 }
 
 /** The `justus.friends` plugin: the names this device gave to people. */
@@ -32,7 +35,15 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
       },
       remove: async (args) => {
         const [e, result] = await deps.store.remove(args.identity);
-        if (!e) deps.onChanged?.();
+        if (!e) {
+          const identity = args.identity.toLowerCase();
+          // Not waited for: the friend is off the list, also while the albums still open.
+          void deps.links().then(
+            (links) => links.friendGone({ identity }),
+            (error: unknown) => console.error(`[justus] friend link: ${String(error)}`),
+          );
+          deps.onChanged?.();
+        }
         return e ? [e, null] : [null, result];
       },
       words: async (args) => {
@@ -49,6 +60,28 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
       ownWords: async () => {
         const own = deps.ownIdentity();
         return [null, own === undefined ? {} : { words: checkCode(own, deps.crypto) }];
+      },
+      link: async () => [null, { link: (await deps.links()).link() }],
+      renewLink: async () => [null, { link: (await deps.links()).renew() }],
+      acceptLink: async (args) => {
+        const { secret, owner } = args;
+        if (!isHexKey(secret) || !isHexKey(owner)) {
+          return err(FriendError.INVALID_LINK, "not a friend link");
+        }
+        const name = cutName(peerName(args.name, "New friend"), { max: FRIEND_NAME_MAX });
+        const link = { secret: secret.toLowerCase(), owner: owner.toLowerCase(), name };
+        const links = await deps.links();
+        if (links.isOwn(link)) return err(FriendError.OWN_LINK, "this phone's own friend link");
+        if (!links.accept(link)) {
+          return err(FriendError.TOO_MANY_WAITING, "too many friend links wait for an answer");
+        }
+        return [null, { accepted: links.accepted() }];
+      },
+      acceptedLinks: async () => [null, { accepted: (await deps.links()).accepted() }],
+      forgetAccept: async (args) => {
+        const links = await deps.links();
+        links.forget({ secret: args.secret.toLowerCase() });
+        return [null, { accepted: links.accepted() }];
       },
     },
   });

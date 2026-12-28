@@ -736,7 +736,13 @@ export type FriendMessage =
   /** The helper to the Admin: everybody whose ask it keeps. `helpId`: this answers the `help` with that id, and is not one that was under way already. */
   | { kind: "askers"; askers: Asker[]; helpId?: number }
   /** An answer the Admin signed, on its way to the asker through the helper. */
-  | ({ kind: "letter" } & Signed);
+  | ({ kind: "letter" } & Signed)
+  /** Somebody accepts this phone's friend link. `topic` names the link, `proof` shows they have it. Rules in friends/friend-link-messages.ts. */
+  | { kind: "friendAccept"; topic: string; proof: string; name: string }
+  /** The two are friends, and meet on the topic `meeting` from now on. */
+  | { kind: "friendConfirmed"; topic: string; proof: string; meeting: string }
+  /** The friend link does not work any more, or not for them. */
+  | { kind: "friendLinkOff"; topic: string; proof: string };
 
 /** One album in a `help`: its share key's discovery key, and the code of its invite link. */
 export type HelpedAlbum = { album: string; code: string };
@@ -876,6 +882,21 @@ export function parseSigned(value: unknown): Signed | undefined {
   return { text, publicKey: publicKey.toLowerCase(), signature: signature.toLowerCase() };
 }
 
+type FriendLinkKind = "friendAccept" | "friendConfirmed" | "friendLinkOff";
+
+function isFriendLinkKind(kind: unknown): kind is FriendLinkKind {
+  return kind === "friendAccept" || kind === "friendConfirmed" || kind === "friendLinkOff";
+}
+
+function readFriendLinkMessage(kind: FriendLinkKind, entry: Entry): FriendMessage | undefined {
+  const { topic, proof, name, meeting } = entry;
+  if (!isHexOf(topic, 64) || !isHexOf(proof, 64)) return undefined;
+  const base = { topic: topic.toLowerCase(), proof: proof.toLowerCase() };
+  if (kind === "friendLinkOff") return { kind, ...base };
+  if (kind === "friendAccept") return { kind, ...base, name: peerName(name, "New friend") };
+  return isHexOf(meeting, 64) ? { kind, ...base, meeting: meeting.toLowerCase() } : undefined;
+}
+
 /** A friend message off the wire, or undefined when it is malformed. */
 export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (!isTextJSON(value)) return undefined;
@@ -915,6 +936,7 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
     const signed = parseSigned(value);
     return signed && { kind, ...signed };
   }
+  if (isFriendLinkKind(kind)) return readFriendLinkMessage(kind, value);
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
   if (kind === "offer") {
     const others = parseOthers(value.others);

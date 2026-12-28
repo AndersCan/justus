@@ -206,6 +206,10 @@ const store: PhotoStore = createPhotoStore({
     const [e, friends] = friendsStore.list();
     return !e && friends.some((f) => f.identity === identity);
   },
+  async addFriend({ identity, name }) {
+    const [error] = await friendsStore.add(identity, name);
+    return !error;
+  },
   isBlocked: (identity) => blocksStore.has(identity),
   storageDir,
   cacheDir,
@@ -275,6 +279,7 @@ runtime.pluginRegistry.register(
     ownIdentity: () => store.identity(),
     crypto,
     onChanged: () => store.friendsChanged(),
+    links: () => store.friendLinks(),
   }),
 );
 
