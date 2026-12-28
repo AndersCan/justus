@@ -6510,8 +6510,8 @@
     "screen": ""
   },
   "originals.originals_about": {
-    "text": "Photos stay as they are, which can include where they were taken. Videos are smaller copies.",
-    "status": "approved",
+    "text": "Photos stay as they are, which can include where they were taken. Videos are smaller copies. Neither can be saved or shared out yet.",
+    "status": "draft",
     "where": "New album sheet › text on the choice",
     "who": "People who switched on Originals albums in Settings › Advanced",
     "screen": ""
@@ -6566,8 +6566,8 @@
     "screen": ""
   },
   "originals.add_detail": {
-    "text": "Everyone here, now and later, gets the original photos, which can include the place and the camera. Videos are smaller copies.",
-    "status": "approved",
+    "text": "Everyone here, now and later, gets the original photos, which can include where they were taken and the camera. Videos are smaller copies. Neither can be saved or shared out yet.",
+    "status": "draft",
     "where": "Album › question before the first add on this phone",
     "who": "People in an Originals album",
     "screen": ""
