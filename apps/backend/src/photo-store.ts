@@ -352,6 +352,7 @@ import { createRealClock } from "./originals/real-clock";
 import { createSaidYes } from "./originals/said-yes";
 import { checkPictureFile, PICTURE_LIMITS } from "./photos/others-picture.ts";
 import { ownNotes, withdrawOwnNote, writeOwnNote } from "./originals/album-notes";
+import { hashFile } from "./originals/hash-file";
 import { parseHoldMessage } from "./originals/hold-messages";
 import { createHolding, type HoldingAlbum } from "./originals/holding";
 import { markOf } from "./originals/marks";
@@ -11095,6 +11096,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     files: fs,
     paths: path,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    hashFile: (file) => hashFile(file, { fs, createHash: () => crypto.createHash("sha-256") }),
     hasRoom: (bytes) => (freeBytesIn(fs, deps.storageDir) ?? Infinity) >= bytes + SPARE_BYTES,
     writeFile: (source, to) => pumpToFile(source, to, undefined, fs),
     changed: () => deps.onChanged({ cause: "computers" }),
