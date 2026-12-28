@@ -26,6 +26,7 @@ interface SavedAlbumOptions {
 interface SavedAlbum {
   invited?: string[];
   invitedRoles?: Record<string, string>;
+  offerOwed?: Record<string, unknown>;
   id: string;
   shareKey: string;
   moveOwed?: string[];
@@ -224,4 +225,37 @@ it("a removed or departed person's standing invitation ends with their place in 
     expect(saved().invitedRoles?.[cleo]).toBeUndefined();
     for (const member of [album.anna, album.nils, album.cleo]) await member.store.close();
   }
+}, 60_000);
+
+it("an invite still being sent to somebody when they are removed ends with their place in the album", async () => {
+  const album = await threeInAlbum({});
+  const cleo = identityOf(album.cleo);
+  const { network } = album.cleo.deps;
+  const sendAnswer = network.sendAnswer.bind(network);
+  const answer = { isHeld: true, wasHeld: false };
+  network.sendAnswer = (...args: Parameters<typeof sendAnswer>) => {
+    if (args[1].kind !== "offerSeen" || !answer.isHeld) return sendAnswer(...args);
+    answer.wasHeld = true;
+    return true;
+  };
+  const sending = album.anna.store.offerAlbum(album.folderId, cleo, "member");
+  await until(() => answer.wasHeld);
+
+  expect((await album.anna.store.removeMember(album.folderId, album.cleoKey))[0]).toBeNull();
+  answer.isHeld = false;
+
+  expect((await sending)[0]?.code).toBe(PhotoError.FRIEND_UNREACHABLE);
+  const saved = savedAlbum(album.anna.deps, { folderId: album.folderId });
+  expect([saved.invited, saved.offerOwed]).toEqual([undefined, undefined]);
+  // Without a new invite their ask waits for the Admin's yes, also after a restart.
+  await album.cleo.store.ask({ code: album.inviteCode, owner: identityOf(album.anna) });
+  await album.anna.store.close();
+  const again = createPhotoStore(restarted(album.anna.deps));
+  await again.ready();
+  await again.setActive(album.folderId);
+  await until(async () => (await again.requests()).requests.length === 1);
+  const [request] = (await again.requests()).requests;
+  expect(request).toMatchObject({ requesterIdentity: cleo, removedEarlier: { name: "Cleo" } });
+  expect((await again.status()).members).toHaveLength(2);
+  await Promise.all([again, album.nils.store, album.cleo.store].map((each) => each.close()));
 }, 60_000);

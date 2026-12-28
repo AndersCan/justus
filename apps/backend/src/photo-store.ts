@@ -5289,6 +5289,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function dropInvitation(runtime: FolderRuntime, options: DropInvitationOptions): void {
     const { identity } = options;
     const { record } = runtime;
+    // Still being sent, it would be saved as an open invite once their phone answers.
+    const sending = `${identity}:${record.invite?.code}`;
+    if (offerWaiters.has(sending)) takenBackOffers.add(sending);
     for (const target of [record, state.folders.find((folder) => folder.id === record.id)]) {
       if (!target) continue;
       const left = (target.invited ?? []).filter((invited) => invited !== identity);
@@ -16312,7 +16315,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isInvited = rt.record.invited?.includes(identity) || rt.record.offerOwed?.[identity];
       if (!isInvited && !isBeingSent)
         return err(PhotoError.OFFER_GONE, "No invite to take back for that friend");
-      if (isBeingSent) takenBackOffers.add(sending);
       const cardCode = rt.record.heldAsks?.[identity] ?? invite.code;
       dropInvitation(rt, { identity });
       log("offer.takenBack", { friend: short(identity), folder: short(folderId) });
