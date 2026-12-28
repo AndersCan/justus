@@ -228,3 +228,137 @@ it("says that a photo the newest version no longer has is not here", async () =>
   expect(await drive.wholeHere("/photos/a.jpg", { bytes: 1 })).toBe("notHere");
   expect(await drive.wholeHere("/photos/b.jpg", { bytes: 1 })).toBe("here");
 }, 15_000);
+
+/** The block of the index of `albumWithGap` that never came: the entry of b's thumbnail. */
+const GAP = 3;
+const PAST_THE_END = 100;
+
+/**
+ * Blocks 1 to 13 of the index. Its list needs every block but the `GAP`. The way to d and to most thumbnails
+ * goes by the `GAP`, and the versions before that one have none of them.
+ */
+async function albumWithGap(holder: HyperDriveStore): Promise<Drive> {
+  const own = await holder.openOwn("album");
+  for (const path of [
+    "/photos/b.jpg",
+    "/holding/2",
+    "/thumbs/b.jpg",
+    "/holding/1",
+    "/thumbs/a.jpg",
+    "/thumbs/c.jpg",
+    "/photos/c.jpg",
+    "/members.json",
+    "/thumbs/d.jpg",
+    "/photos/d.jpg",
+    "/removed.json",
+    "/photos/a.jpg",
+    "/holding/1",
+  ]) {
+    await own.put(path, Buffer.from(path));
+  }
+  return own;
+}
+
+/** What came of a drive with this many blocks in its index when the `GAP` did not. */
+function allButGap(options: { blocks: number }): Arrived {
+  const { blocks } = options;
+  const index = Array.from({ length: blocks }, (_, at) => at + 1);
+  return { index: index.filter((block) => block !== GAP), bytes: blocks };
+}
+
+interface OpenedOptions {
+  patient?: true;
+}
+
+/** The text of a file read in ranges, or what the read found instead. */
+async function opened(drive: Drive, path: string, options: OpenedOptions = {}): Promise<string> {
+  const read = await drive.readRange(path, {
+    start: 0,
+    end: PAST_THE_END,
+    timeoutMs: 1_000,
+    ...options,
+  });
+  if (read.kind !== "open") return read.kind;
+  const parts: Uint8Array[] = [];
+  for await (const part of read.stream as unknown as AsyncIterable<Uint8Array>) parts.push(part);
+  return Buffer.concat(parts).toString();
+}
+
+it.each([{ isListed: true }, { isListed: false }])(
+  "every photo of the list opens with its thumbnail when a part of the index never came (listed first: $isListed)",
+  async ({ isListed }) => {
+    const holder = holderStore();
+    const own = await albumWithGap(holder);
+    const { drives, drive } = await cutOff(holder, { own, arrived: allButGap({ blocks: 13 }) });
+    const [openErr, copy] = await drives.openAt(own.key, 14, { timeoutMs: 1_000 });
+    if (openErr) throw openErr;
+    const photos = ["/photos/a.jpg", "/photos/b.jpg", "/photos/c.jpg", "/photos/d.jpg"];
+    const thumbs = ["/thumbs/a.jpg", "/thumbs/c.jpg", "/thumbs/d.jpg"];
+    for (const here of [drive, copy]) {
+      if (isListed) expect(await photosOn(here)).toEqual(photos);
+      for (const path of [...photos, ...thumbs]) {
+        const bytes = path.length;
+        expect({
+          ranges: await opened(here, path),
+          page: await opened(here, path, { patient: true }),
+          download: await here.download(path, { timeoutMs: 1_000 }),
+          whole: await here.wholeHere(path, { bytes }),
+          has: await here.has(path),
+          bytes: await here.bytesHere(path),
+        }).toEqual({ ranges: path, page: path, download: "here", whole: "here", has: true, bytes });
+      }
+    }
+    await drives.release(copy);
+  },
+  30_000,
+);
+
+it.each([
+  { newest: "is here", last: 15, read: "missing", whole: "notHere" },
+  { newest: "never came", last: 14, read: "timedOut", whole: "unknown" },
+])(
+  "a photo whose delete is here does not open again, and the newest version $newest",
+  async ({ last, read, whole }) => {
+    const holder = holderStore();
+    const own = await albumWithGap(holder);
+    await own.del("/photos/d.jpg");
+    await own.put("/holding/1", Buffer.from("last"));
+    const arrived = { ...allButGap({ blocks: last }), bytes: 13 };
+    const { drive } = await cutOff(holder, { own, arrived });
+    expect(drive.version()).toBe(16);
+    expect(await opened(drive, "/photos/d.jpg")).toBe(read);
+    expect(await drive.wholeHere("/photos/d.jpg", { bytes: 13 })).toBe(whole);
+    expect(await drive.has("/photos/d.jpg")).toBe(false);
+  },
+  15_000,
+);
+
+it("a copy at a version opens a photo as it was then, and the drive itself as it is now", async () => {
+  const holder = holderStore();
+  const own = await albumWithGap(holder);
+  await own.put("/photos/d.jpg", Buffer.from("new"));
+  const arrived = allButGap({ blocks: 14 });
+  const { drives, drive } = await cutOff(holder, { own, arrived });
+  const [openErr, copy] = await drives.openAt(own.key, 14, { timeoutMs: 1_000 });
+  if (openErr) throw openErr;
+  expect(await opened(copy, "/photos/d.jpg")).toBe("/photos/d.jpg");
+  expect(await opened(drive, "/photos/d.jpg")).toBe("new");
+  await drives.release(copy);
+}, 15_000);
+
+it("a phone that is connected opens a photo as it is now, also after a read without a connection", async () => {
+  const holder = holderStore();
+  const own = await albumWithGap(holder);
+  await own.put("/photos/d.jpg", Buffer.from("new"));
+  await own.put("/holding/1", Buffer.from("last"));
+  const arrived = allButGap({ blocks: 15 });
+  arrived.index = arrived.index.filter((block) => block !== 14);
+  const { drives, drive } = await cutOff(holder, { own, arrived });
+  expect(await opened(drive, "/photos/d.jpg")).toBe("/photos/d.jpg");
+
+  const near: any = holder.replicate(true);
+  const far: any = drives.replicate(false);
+  near.pipe(far).pipe(near);
+  await expect.poll(() => drive.stats().peers).toBe(1);
+  expect(await opened(drive, "/photos/d.jpg")).toBe("new");
+}, 15_000);

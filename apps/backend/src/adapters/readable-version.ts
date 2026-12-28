@@ -208,25 +208,50 @@ export function createReadableVersions(raw: any, options: ReadableVersionsOption
     return bytes ? bytesCome(bytes, ms) : blocks.comes(block, ms);
   }
 
-  /**
-   * The newest version at which `need` finds everything here, after asking connected peers for what is
-   * missing; undefined when there is none. A part that a version lacks is in every version since it was
-   * written, so the search goes on just before it.
-   */
-  async function find({ need, waitMs }: FindOptions): Promise<number | undefined> {
-    const deadline = Date.now() + waitMs;
-    let version: number = copy ? copy.version : raw.core.length;
-    // Version 1 is the header alone: nothing was ever here.
-    while (version > 1) {
+  interface LackOptions {
+    version: number;
+    need: Need;
+    deadline: number;
+  }
+
+  /** What a version still lacks for `need` after connected peers were asked for it until `deadline`. */
+  async function lackAt({ version, need, deadline }: LackOptions): Promise<Missing | undefined> {
+    while (true) {
       const isLastHere = await raw.core.has(version - 1);
       const missing = isLastHere
         ? await missingAt(raw, { version, need, copy })
         : { block: version - 1 };
-      if (missing === undefined) return version;
-      if (await comes(missing, deadline - Date.now())) continue;
-      version = missing.block;
+      if (missing === undefined || !(await comes(missing, deadline - Date.now()))) return missing;
+    }
+  }
+
+  function newestVersion(): number {
+    return copy ? copy.version : raw.core.length;
+  }
+
+  /** Whether `need` finds everything here at the newest version, after asking connected peers for what is missing. */
+  async function isNewestHere({ need, waitMs }: FindOptions): Promise<boolean> {
+    const version = newestVersion();
+    if (version <= 1) return false;
+    const lack = await lackAt({ version, need, deadline: Date.now() + waitMs });
+    return lack === undefined;
+  }
+
+  /**
+   * The newest version at which `need` finds everything here, after asking connected peers for what is
+   * missing; undefined when there is none. A part that a version lacks is in every version since it was
+   * written, so the search goes on just before it. It can pass by a version whose lookup does without that part.
+   */
+  async function find({ need, waitMs }: FindOptions): Promise<number | undefined> {
+    const deadline = Date.now() + waitMs;
+    let version = newestVersion();
+    // Version 1 is the header alone: nothing was ever here.
+    while (version > 1) {
+      const lack = await lackAt({ version, need, deadline });
+      if (lack === undefined) return version;
+      version = lack.block;
     }
     return undefined;
   }
-  return { find, forget: blocks.forget };
+  return { find, isNewestHere, forget: blocks.forget };
 }

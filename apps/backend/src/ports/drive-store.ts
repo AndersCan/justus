@@ -145,7 +145,7 @@ export type Drive = {
   /**
    * True when every byte of `path` is on this device. Never waits for a peer. Throws a timeout (see
    * `isTimeout`) when that could not be found out in time. False does not mean "not here": a file that is whole
-   * reads as false while the newest part of its drive's index is on its way. Ask `wholeHere` where that matters.
+   * reads as false while a part of its drive's index can still be on its way. Ask `wholeHere` where that matters.
    */
   has(path: string): Promise<boolean>;
   /**
@@ -165,6 +165,7 @@ export type Drive = {
    * Opens part of a file once its first bytes are on this device, never holding the whole file.
    * The stream gives an error when a later part takes longer than `timeoutMs`.
    * It counts as a read under way until it ends or is destroyed.
+   * When the newest version cannot be looked up, the newest entry of the file on this device is read.
    * `patient`, for a picture a page loads: reads the version the last `list` read, `timeoutMs` ends
    * only the wait for the first bytes, and it never counts as under way.
    */

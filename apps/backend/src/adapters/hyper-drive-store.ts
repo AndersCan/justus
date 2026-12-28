@@ -30,6 +30,7 @@ import {
 import { type PathUses, createPathUses } from "./hyper-drive-store-uses";
 import { createIdleCompactor } from "./idle-compactor";
 import { keepProofs } from "./kept-proofs";
+import { INDEX_KEY_PREFIX, createNewestEntries } from "./newest-entries";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
 import { emptyPlainOwnDrive, forgetPlainCopy } from "./plain-drive";
@@ -237,6 +238,11 @@ interface ReadFromOptions {
   waitMs?: number;
 }
 
+interface OpenFromOptions {
+  /** How long to wait for peers. */
+  waitMs: number;
+}
+
 /** A read's timeout and when the read started. */
 interface ReadBudget {
   timeoutMs: number;
@@ -279,9 +285,6 @@ const DRIVE_DIR_MADE = "/made";
 
 /** A phone sent part of a file this lately can still be waiting for the rest. */
 const RECEIVING_MS = 10_000;
-
-/** What Hyperdrive puts before a file's path in its index. */
-const INDEX_KEY_PREFIX = "files\0";
 
 interface EveryFileOptions {
   /** Default: from the start. */
@@ -442,6 +445,10 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     },
   });
 
+  const entries = createNewestEntries(live, readOnly ? { copy: raw } : {});
+  /** Files opened by an older entry, because the newest version could not be looked up. */
+  const openedOlder = new Set<string>();
+
   function checkoutAt(version: number): Promise<any> {
     const known = behind.get(version);
     if (known) return known;
@@ -468,10 +475,44 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     return checkoutAt(version);
   }
 
-  /** `readFrom` for one file with a time limit: an older version without the file does not mean that there is none. */
-  async function readFileFrom(path: string, options: Required<ReadFromOptions>): Promise<any> {
+  /** `readFrom` for a small file with a time limit: an older version without the file does not mean that there is none. */
+  async function readSmallFrom(path: string, options: Required<ReadFromOptions>): Promise<any> {
     const from = await readFrom(options);
     return from === raw || (await from.entry(path, { wait: false })) ? from : raw;
+  }
+
+  /**
+   * What a file is opened through: the newest version, after asking connected peers for what that takes. When it
+   * does not come, the newest entry of the file that is here: it is never older than the one a list gave. With
+   * none, or one that deletes the file, it is the newest version all the same, which waits.
+   */
+  async function openFrom(path: string, options: OpenFromOptions): Promise<any> {
+    if (live.core.writable) return raw;
+    if (await versions.isNewestHere({ need: entryOf(live, path), ...options })) return raw;
+    const entry = await entries.find(path);
+    if (!entry?.value) return raw;
+    openedOlder.add(path);
+    const source = {
+      writable: false,
+      core: live.core,
+      blobs: raw.blobs,
+      entry: () => Promise.resolve(entry),
+      getBlobs: () => raw.getBlobs(),
+    };
+    listenBlocks(source, { onBlock });
+    return source;
+  }
+
+  /** What a page's picture is opened through: what the last list read, if the way to the file is here. */
+  async function pictureFrom(path: string, options: OpenFromOptions): Promise<any> {
+    const listed = lastListed;
+    if (live.core.writable || live.core.contiguousLength === live.core.length) return listed;
+    const lookup = listed.entry(path, { wait: false });
+    const isKnown = await withinOrThrow(lookup, { ms: LOCAL_LOOKUP_MS }).then(
+      () => true,
+      () => false,
+    );
+    return isKnown ? listed : openFrom(path, options);
   }
 
   /** What a listing goes through. One that waits for no peer, or is of a copy, goes through an older version only when told to. */
@@ -482,6 +523,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
 
   async function closeReads(): Promise<void> {
     versions.forget();
+    entries.forget();
     const old = [...behind.values()];
     behind.clear();
     lastListed = raw;
@@ -498,6 +540,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     for await (const e of raw.list("/")) if (e.key !== path) return false;
     versions.forget();
     if (len > 2) await raw.core.clear(1, len - 1);
+    entries.forget();
     return true;
   }
 
@@ -661,7 +704,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     const from =
       wait === false
         ? await readFrom({ need, waitMs: 0 })
-        : await readFileFrom(path, { need, waitMs: timeoutMs });
+        : await readSmallFrom(path, { need, waitMs: timeoutMs });
     const entryMs = left({ timeoutMs, started });
     const node = await entryWithin(from, { path, timeoutMs: entryMs, wait });
     const size = node?.value?.blob?.byteLength;
@@ -686,7 +729,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     const started = Date.now();
     const download = uses.download(path);
     async function fetchNow(): Promise<DownloadResult> {
-      const from = await readFileFrom(path, { need: entryOf(live, path), waitMs: timeoutMs });
+      const from = await openFrom(path, { waitMs: timeoutMs });
       const entryMs = left({ timeoutMs, started });
       return fetchStoppable(from, { path, timeoutMs, entryMs, download, onBlock });
     }
@@ -700,26 +743,26 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     }
   }
 
-  /** The entry of `path` in the newest version that can be read here for it. */
+  /** The entry of `path` in the newest version, or else the newest one that is here. */
   async function entryHere(path: string): Promise<{ node: any; isNewest: boolean } | undefined> {
     // A drive written here has its whole index.
     if (live.core.writable) {
       return { node: await raw.entry(path, { wait: false }), isNewest: true };
     }
-    const newest: number = raw.version;
     let node: any;
     async function need(from: any, lookup: object): Promise<undefined> {
       node = await from.entry(path, lookup);
     }
-    const version = await versions.find({ need, waitMs: 0 });
-    return version === undefined ? undefined : { node, isNewest: version >= newest };
+    if (await versions.isNewestHere({ need, waitMs: 0 })) return { node, isNewest: true };
+    const entry = await entries.find(path);
+    return entry && { node: entry, isNewest: false };
   }
 
   async function lookUp(path: string): Promise<FileLookup> {
     const found = await entryHere(path);
     if (!found) return { kind: "unknown" };
     const { node, isNewest } = found;
-    const blob: Blob | undefined = node?.value.blob ?? undefined;
+    const blob: Blob | undefined = node?.value?.blob ?? undefined;
     const isFile = blob !== undefined && (raw.core.writable || hasOurShape(blob));
     if (!isFile) return { kind: isNewest ? "none" : "unknown" };
     // Block 0 names the store of the bytes; without it `getBlobs` waits for a peer.
@@ -781,7 +824,8 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     late.wanted(path);
     const leave = uses.enter(path);
     try {
-      const read = await openRange(lastListed, path, opts);
+      const from = await pictureFrom(path, { waitMs: opts.timeoutMs });
+      const read = await openRange(from, path, opts);
       if (read.kind === "open") read.stream.on("close", leave);
       else leave();
       return read;
@@ -796,10 +840,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     if (opts.patient) return readPictureRange(path, opts);
     return new Promise((resolve, reject) => {
       whileReading(path, async () => {
-        const from = await readFileFrom(path, {
-          need: entryOf(live, path),
-          waitMs: opts.timeoutMs,
-        });
+        const from = await openFrom(path, { waitMs: opts.timeoutMs });
         const read = await openRange(from, path, opts);
         const closed =
           read.kind === "open"
@@ -874,7 +915,11 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       if (await hasFile(raw, path)) return true;
       // Behind the newest version the entry is readable only in the versions reads go through.
       for (const older of behind.values()) if (await hasFile(await older, path)) return true;
-      return false;
+      // While a phone is connected the missing part can be on its way, and can delete the file.
+      const isAlone = (live.core.peers?.length ?? 0) === 0;
+      if (!isAlone && !openedOlder.has(path)) return false;
+      const from = await openFrom(path, { waitMs: 0 });
+      return from !== raw && (await hasFile(from, path));
     },
     wholeHere,
     async bytesHere(path) {
