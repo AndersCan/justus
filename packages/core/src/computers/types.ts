@@ -36,8 +36,21 @@ export type ComputersSummary = {
    * `willStartOver`: somebody at the computer asked for that, and the next start does it.
    */
   owner?: { identity: string; name: string; isShutOut: boolean; willStartOver?: true };
+  /** On somebody's computer: how many photos it keeps that they deleted. */
+  deletedPhotos?: number;
   /** On a computer that is nobody's: the code it shows. */
   code?: ShownComputerCode;
+};
+
+/** On a person's computer: a photo or video that they added, and that was deleted less than 30 days ago. */
+export type DeletedPhotoKept = {
+  id: string;
+  album: string;
+  isVideo: boolean;
+  /** A picture of it. Unset for a video without one. */
+  thumbUrl?: string;
+  /** When it goes from this computer (ms). */
+  endsAt: number;
 };
 
 export const ComputerError = {

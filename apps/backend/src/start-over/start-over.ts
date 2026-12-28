@@ -11,13 +11,14 @@ const MARKER = "start-over";
 const LEFT = "started-over-";
 
 /** What Justus writes in its folder. Nothing else there goes: the folder can be one the person chose. */
-const FOLDERS = ["cache", "corestore", "profile-pictures", "video-adds"];
+const FOLDERS = ["cache", "corestore", "deleted-photos", "profile-pictures", "video-adds"];
 const JSON_FILES = [
   "blocked",
   "cleared",
   "computer-albums",
   "convert-refusals",
   "converted",
+  "deleted-photos",
   "device-meetings",
   "device-prefs",
   "devices",

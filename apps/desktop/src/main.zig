@@ -61,6 +61,9 @@ const Options = struct {
     /// Durable app data: the lock, `backend.log`, `cache/` and the backend's
     /// own state.
     storage: []const u8,
+    /// The person's Downloads folder, for photos they save from Justus. Empty
+    /// without a home folder.
+    downloads: []const u8,
     debug: bool,
 };
 
@@ -251,6 +254,7 @@ fn spawnBackend(io: Io, arena: std.mem.Allocator, launch: Launch, port: u16) !Ba
             "auth=on",
             // A computer has no mobile data: albums kept in full download with no album open.
             "network=unmetered",
+            try std.fmt.allocPrint(arena, "downloads={s}", .{opts.downloads}),
             try std.fmt.allocPrint(arena, "port={d}", .{port}),
             try std.fmt.allocPrint(arena, "handoff={d}", .{fds[1]}),
         },
@@ -453,9 +457,11 @@ fn resolveOptions(init: std.process.Init, arena: std.mem.Allocator) !Options {
     }
     // The child runs with its own cwd, so everything handed to it is absolute.
     const cwd = try std.process.currentPathAlloc(init.io, arena);
+    const home = init.environ_map.get("HOME");
     return .{
         .resources = try std.fs.path.resolve(arena, &.{ cwd, resources.? }),
         .storage = try std.fs.path.resolve(arena, &.{ cwd, storage.? }),
+        .downloads = if (home) |dir| try std.fs.path.join(arena, &.{ dir, "Downloads" }) else "",
         .debug = debug,
     };
 }

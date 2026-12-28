@@ -234,6 +234,7 @@ const store: PhotoStore = createPhotoStore({
   ],
   server: runtime.server,
   computerName: nameOfComputer(Bare.platform),
+  downloadsDir: config.downloadsDir,
   isComputer: isComputerPlatform(Bare.platform) && config.isPhone !== true,
   deviceName: `Device-${Math.floor(Math.random() * 100000)}`,
   onChanged: pushChange,
@@ -294,7 +295,13 @@ runtime.pluginRegistry.register(
 );
 
 // This person's own computers, and the code that adds one.
-runtime.pluginRegistry.register(createComputersPlugin({ computers: () => store.computers() }));
+runtime.pluginRegistry.register(
+  createComputersPlugin({
+    computers: () => store.computers(),
+    deletedPhotos: () => store.deletedPhotos(),
+    saveDeleted: (ids) => store.saveDeleted(ids),
+  }),
+);
 
 // Per-device blocks: the people this phone has blocked, keyed by identity key.
 // Local only, in `storageDir` for the same reason as the friends file.

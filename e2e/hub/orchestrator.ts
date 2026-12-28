@@ -188,6 +188,7 @@ export function buildOrchestratorPlan(options: Partial<HubOptions> = {}): Orches
       `storage=${inst.storageDir}`,
       `cache=${resolve(inst.storageDir, "cache")}`,
       `inbox=${resolve(inst.storageDir, "inbox")}`,
+      `downloads=${resolve(inst.storageDir, "downloads")}`,
       `port=${inst.port}`,
       // Hyperswarm wants host:port, not the registry's http:// URL (which never connects).
       `bootstrap=127.0.0.1:${resolved.dhtPort}`,

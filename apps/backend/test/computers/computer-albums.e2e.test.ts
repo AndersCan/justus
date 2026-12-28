@@ -174,3 +174,48 @@ it("tells its person's phone that everything is left to save, once it is to star
   expect(own.startOver({ isWanted: false })).toBeUndefined();
   await expect.poll(() => savesOf(ben), WAIT).toEqual({ photosLeft: 0, albumsLeft: 0 });
 }, 120_000);
+
+async function deletedOn(computer: Peer): Promise<string[]> {
+  const { photos } = await computer.store.deletedPhotos();
+  return photos.map(({ album }) => album);
+}
+
+interface DeleteOptions extends NamedOptions {
+  folderId: string;
+}
+
+async function deletePhoto(phone: Peer, options: DeleteOptions): Promise<void> {
+  const { name, folderId } = options;
+  const photos = await phone.store.list({ all: true });
+  const photo = photos.find((each) => each.name === name);
+  if (!photo) throw new Error(`no ${name}`);
+  const [error] = await phone.store.remove(photo.id, folderId);
+  expect(error).toBeNull();
+}
+
+it("keeps what its person deleted for 30 days, and nobody else's photos", async () => {
+  const { net, ada, ben, mac, folderId, joinerFolderId } = await savedOnMac();
+  // Ada's goes from everywhere at once.
+  await deletePhoto(ada, { name: "a.jpg", folderId });
+  await expect.poll(() => photosOn(mac), WAIT).toEqual(["ben.jpg"]);
+  await deletePhoto(ben, { name: "ben.jpg", folderId: joinerFolderId });
+  await expect.poll(() => photosOn(mac), WAIT).toEqual([]);
+  await expect.poll(() => deletedOn(mac), WAIT).toEqual(["Shared"]);
+  const { photos } = await mac.store.deletedPhotos();
+  expect(photos[0]?.endsAt).toBeGreaterThan(Date.now() + LATER);
+
+  await mac.stop();
+  const restarted = await net.peer("Mac", mac.storageDir, { isUnmetered: true });
+  const ids = photos.map(({ id }) => id);
+  expect(await restarted.store.saveDeleted(ids)).toEqual([null, { saved: 1 }]);
+  const downloads = join(mac.storageDir, "downloads");
+  const [saved] = readdirSync(downloads);
+  expect(readFileSync(join(downloads, saved ?? ""))).toHaveLength(200_000);
+}, 120_000);
+
+it("keeps a photo of its person that the Admin took out", async () => {
+  const { ada, mac, folderId } = await savedOnMac();
+  await deletePhoto(ada, { name: "ben.jpg", folderId });
+  await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg"]);
+  await expect.poll(() => deletedOn(mac), WAIT).toEqual(["Shared"]);
+}, 120_000);

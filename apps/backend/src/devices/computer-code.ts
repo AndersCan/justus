@@ -70,6 +70,8 @@ export interface ComputerCodePorts {
   /** Phone: how far a computer is with the person's albums. */
   progressOf?(computer: string): ComputerProgress;
   startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
+  /** Computer: how many photos it keeps that its person deleted. */
+  deletedPhotos?(): number;
   /** The topics the person's devices meet on. */
   meetings: KeptJsonFile<Meetings>;
   connections(): Connected[];
@@ -406,7 +408,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
         isComputer: ports.isComputer,
         computers,
         ...(adding ? { adding } : {}),
-        ...(theirs ? { owner: theirs } : {}),
+        ...(theirs ? { owner: theirs, deletedPhotos: ports.deletedPhotos?.() ?? 0 } : {}),
         ...("secret" in shown ? { code: shown } : {}),
       };
     },
