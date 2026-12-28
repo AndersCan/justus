@@ -54,14 +54,18 @@ export async function spokenSheet(page: Page): Promise<SpokenSheet> {
   }
 }
 
-/** The name of every element with this role that a screen reader can reach, "" for one without a name. */
+/**
+ * The name of every element with this role that a screen reader can reach, "" for one without a name.
+ * The case of the role does not matter: Chromium writes some with a capital.
+ */
 export async function spokenNames(page: Page, role: string): Promise<string[]> {
   const cdp = await page.context().newCDPSession(page);
   try {
     const { nodes }: { nodes: AxNode[] } = await cdp.send("Accessibility.getFullAXTree");
-    return nodes
-      .filter((node) => !node.ignored && node.role?.value === role)
-      .map((node) => node.name?.value ?? "");
+    const reachable = nodes.filter((node) => {
+      return !node.ignored && node.role?.value?.toLowerCase() === role;
+    });
+    return reachable.map((node) => node.name?.value ?? "");
   } finally {
     await cdp.detach();
   }

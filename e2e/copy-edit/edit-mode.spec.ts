@@ -193,7 +193,7 @@ test("after reload, saved text carries data-copy-edited in edit mode", async ({ 
   await title(page).click();
   await page.keyboard.type(probe);
   await page.keyboard.press("Enter");
-  await expect(banner(page)).toContainText("Saved");
+  await expect(banner(page)).toContainText(/Saved/);
   await expect(title(page)).toHaveAttribute("data-copy-edited", "");
   await page.reload();
   await page.waitForFunction(() => document.documentElement.hasAttribute("data-copy-editor"));
