@@ -31,7 +31,7 @@ vi.mock("../../gateway", () => ({
       hideCode: () => done("hideCode"),
       rename: (computer: unknown) => done("rename", computer),
       shutOut: (identity: string) => done("shutOut", identity),
-      startOver: () => done("startOver"),
+      startOver: (isWanted: boolean) => done("startOver", isWanted),
     },
   },
 }));
@@ -220,6 +220,7 @@ async function answerQuestion(label: string): Promise<void> {
 
 test("a computer starts over only after a yes, and says to open Justus again", async () => {
   const removed = { ...ANDERS, isShutOut: true };
+  localStorage.setItem("justus:welcome-seen", "1");
   await backendSays({ isComputer: true, owner: removed });
   tap("Start over");
   expect(textOf("wa-dialog h3")).toBe("Start over on this computer?");
@@ -232,7 +233,17 @@ test("a computer starts over only after a yes, and says to open Justus again", a
   };
   tap("Start over");
   await answerQuestion("Delete everything");
-  expect(backend.calls).toEqual([["startOver"]]);
-  expect(textOf("[data-reopen]")).toBe("Quit Justus and open it again to finish.");
+  expect(textOf("[data-reopen]")).toBe(
+    "Nothing is deleted yet. Quit Justus and open it again to delete everything.",
+  );
   expect(document.querySelector("[data-start-over]")).toBeNull();
+  expect(localStorage.getItem("justus:welcome-seen")).toBeNull();
+  backend.summary = { isComputer: true, computers: [], owner: removed };
+  tap("Keep everything");
+  await settled();
+  expect(backend.calls).toEqual([
+    ["startOver", true],
+    ["startOver", false],
+  ]);
+  expect(document.querySelector("[data-start-over]")).not.toBeNull();
 });

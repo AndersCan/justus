@@ -70,6 +70,14 @@ test("Anders starts Home Mac over after he shut it out, and it shows a new code 
   expect(actor.state.name).toBe("showingCode");
 });
 
+test("Somebody asks to start Home Mac over by mistake, and keeps everything", () => {
+  const actor = make.create({ port });
+  actor.send(ownStandRead.create({ owner: { ...owner, willStartOver: true } }));
+  expect(actor.state.name).toBe("waitingToReopen");
+  actor.send(ownStandRead.create({ owner }));
+  expect(actor.state.name).toBe("belongsToPerson");
+});
+
 test("Somebody at Home Mac puts the code away, and it works no longer", async () => {
   const { actor, end } = await showing();
   actor.send(hideCode.create());

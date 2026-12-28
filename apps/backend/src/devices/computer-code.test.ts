@@ -118,6 +118,7 @@ async function deviceOf(name: string): Promise<Device> {
         if (fullDisks.has(name)) throw new Error("the disk is full");
         isStartOverAsked = true;
       },
+      cancel: () => void (isStartOverAsked = false),
     },
     meetings: {
       load: () => meetings,
@@ -455,22 +456,24 @@ describe("the person's computers", () => {
   });
 
   it("can start over, also once shut out, and a phone or nobody's computer cannot", async () => {
-    expect(mac.computers.startOver()).toBe("notOwned");
+    expect(mac.computers.startOver({ isWanted: true })).toBe("notOwned");
     await added();
-    expect(anders.computers.startOver()).toBe("notOwned");
+    expect(anders.computers.startOver({ isWanted: true })).toBe("notOwned");
     fullDisks.add("Mac");
-    expect(mac.computers.startOver()).toBe("notSaved");
+    expect(mac.computers.startOver({ isWanted: true })).toBe("notSaved");
     expect(mac.computers.read().owner).not.toHaveProperty("willStartOver");
     fullDisks.clear();
     await anders.computers.shutOut({ identity: mac.identity });
     await timePasses();
-    expect(mac.computers.startOver()).toBeUndefined();
+    expect(mac.computers.startOver({ isWanted: true })).toBeUndefined();
     expect(mac.computers.read().owner).toEqual({
       identity: anders.identity,
       name: "Anders's phone",
       isShutOut: true,
       willStartOver: true,
     });
+    expect(mac.computers.startOver({ isWanted: false })).toBeUndefined();
+    expect(mac.computers.read().owner).not.toHaveProperty("willStartOver");
   });
 
   it("are both kept when two are renamed at once", async () => {

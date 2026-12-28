@@ -64,7 +64,9 @@ export function createComputersPlugin(deps: ComputersPluginOptions) {
         const identity = args.identity.toLowerCase();
         return answer(await (await deps.computers()).shutOut({ identity }));
       },
-      startOver: async () => answer((await deps.computers()).startOver()),
+      startOver: async ({ isWanted }) => {
+        return answer((await deps.computers()).startOver({ isWanted: isWanted === true }));
+      },
     },
   });
 }

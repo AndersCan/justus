@@ -69,13 +69,24 @@ async function askToStartOver(): Promise<void> {
     confirmLabel: copy("own_computers.delete_everything"),
     tone: "danger",
   });
-  if (isSure) await startOver();
+  if (isSure) await startOver({ isWanted: true });
 }
 
 function ownedPart(owner: ComputerOwner): TemplateResult {
   return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>
     <button class="ui-btn-ghost text-danger-fg" type="button" data-start-over @click=${askToStartOver}>
       ${t("own_computers.start_over")}
+    </button>`;
+}
+
+/** Nothing is deleted before Justus opens again, so there is a way back. */
+function reopenPart(): TemplateResult {
+  const keep = () => startOver({ isWanted: false });
+  return html`<p class="text-sm text-fg" role="status" data-reopen>
+      ${t("own_computers.quit_and_open")}
+    </p>
+    <button class="ui-btn-ghost" type="button" @click=${keep}>
+      ${t("own_computers.keep_everything")}
     </button>`;
 }
 
@@ -99,9 +110,7 @@ export function computerCodePart(): TemplateResult {
       return ownedPart(owner);
     }
     if (state === "waitingToReopen") {
-      return html`<p class="text-sm text-fg" role="status" data-reopen>
-        ${t("own_computers.quit_and_open")}
-      </p>`;
+      return reopenPart();
     }
     if (state === "codeRanOut") {
       const line = t("own_computers.code_ran_out");

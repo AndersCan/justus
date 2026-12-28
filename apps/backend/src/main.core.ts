@@ -69,8 +69,9 @@ const storageDir = config.storage ?? ".justus-storage";
 const cacheDir = config.cache ?? ".justus-cache";
 
 const bareFiles = createBareFiles();
-// Before anything in the folder is open.
-createStartOver({ storageDir, files: bareFiles.fs, paths: bareFiles.path }).finish();
+const startOver = createStartOver({ storageDir, files: bareFiles.fs, paths: bareFiles.path });
+// Before anything in the folder is open. A phone is never started over.
+if (isComputerPlatform(Bare.platform)) startOver.finish();
 
 // Debug-log collector: capture the backend's own console output from the very
 // first line of startup into a bounded ring buffer + rotating JSONL, served
@@ -382,6 +383,15 @@ function shutdown(code: number): void {
 
 if (config.handoffFd !== undefined) void watchParentDeath(() => shutdown(0));
 
+/** Deletes what starting over put away. What stays is tried again at the next start. */
+function clearStartedOver(): void {
+  try {
+    startOver.clearLeft();
+  } catch (error: unknown) {
+    console.error(`[justus] what was put away is not deleted yet: ${String(error)}`);
+  }
+}
+
 void store
   .ready()
   .then(() => runtime.start())
@@ -393,6 +403,8 @@ void store
         shutdown(1);
       });
     }
+    // Now, as the host gives a start only so long.
+    clearStartedOver();
     return store.status();
   })
   .then((status) => {

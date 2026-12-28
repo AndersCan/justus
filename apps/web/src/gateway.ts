@@ -337,7 +337,7 @@ export const gateway = {
     rename: (computer: Pick<ComputerCode, "name"> & { identity: string }) =>
       invoke(computerEvents.rename(computer.identity, computer.name)),
     shutOut: (identity: string) => invoke(computerEvents.shutOut(identity)),
-    startOver: () => invoke(computerEvents.startOver()),
+    startOver: (isWanted: boolean) => invoke(computerEvents.startOver(isWanted)),
   },
   blocks: {
     list: () => invoke(blockEvents.list()),
