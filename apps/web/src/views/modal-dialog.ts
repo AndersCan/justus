@@ -1,3 +1,4 @@
+import { keepAboveKeyboard } from "./above-keyboard";
 import { sheetDrag } from "./sheet-drag";
 
 /** How long a closed sheet looks after the focus it gave back. */
@@ -20,16 +21,14 @@ function focusWhenEnabled(el: Element | undefined) {
   setTimeout(() => watch.disconnect(), FOCUS_CARE_MS);
 }
 
-/** A sheet as a native modal dialog. Make one callback per sheet module, never one per render:
- *   const sheetModal = modalDialog();
- *   html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(sheetModal)}>
- *          <div class="justus-sheet ui-sheet">…<button data-dismiss>Cancel</button>…</div></dialog>`
- * `data-dismiss`: the button Escape, a tap outside the panel and a swipe down press; none, or disabled,
- * means the sheet cannot be dismissed now. `autofocus`: where focus goes when it opens (showModal does it).
- * `returnFocus` names where focus goes on close; the element focused on open otherwise. */
+/** A sheet as a native modal dialog, kept above the on-screen keyboard. One per sheet module:
+ *   html`<dialog class="ui-sheet-dialog" ${ref(sheetModal)}><div class="justus-sheet ui-sheet">…</div></dialog>`
+ * `data-dismiss`: the button that Escape, an outside tap and a swipe press; none or disabled: no dismissal.
+ * `autofocus`: focused on open. `returnFocus`: focused on close, else the opener. */
 export function modalDialog(returnFocus?: () => Element | undefined): (el?: Element) => void {
   let current: HTMLDialogElement | undefined;
   let opener: HTMLElement | undefined;
+  let stopKeyboardCare: (() => void) | undefined;
   let pressStartedOnDialog = false;
 
   /** The button that dismisses the sheet; undefined when it cannot be dismissed now. */
@@ -94,11 +93,16 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
     if (el === undefined) {
       const closing = current;
       current = undefined;
+      stopKeyboardCare?.();
       if (closing) close(closing);
       return;
     }
     if (!(el instanceof HTMLDialogElement) || el === current) return;
     current = el;
+    stopKeyboardCare = keepAboveKeyboard(el, {
+      area: window.visualViewport ?? undefined,
+      pageHeight: () => document.documentElement.clientHeight,
+    });
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : undefined;
     el.addEventListener("cancel", onCancel);
