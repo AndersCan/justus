@@ -52,7 +52,7 @@ export interface NewPhoneMessagePorts {
   computers: PhoneComputers;
   /** Whose device it is by the lists of computers alone. */
   baseOf(identity: string): Whose;
-  /** Whether that is this device's person or a friend: what was named for them stays when there is too much. */
+  /** Whether that is a phone of this device's person or of a friend: what was named for them stays when there is too much. */
   isClose(phone: string): boolean;
   /** Whether the device at the other end may hear about the person. */
   mayHearAbout(identity: string, options: AboutOptions): boolean;
@@ -221,6 +221,16 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     return view().relationTo({ person: old, identity: computer }) !== "none";
   }
 
+  /** A phone is new when it is named: one this device knows as a person, or this one itself, was not. */
+  function isMadeUp(news: NewPhoneNews): boolean {
+    const [naming] = hearNewPhone([], { news, verify: ports.verify });
+    if (naming === undefined) return true;
+    const { phone } = naming.said;
+    // It can be named once more, by another computer.
+    if (all().some(({ said }) => said.phone === phone)) return false;
+    return phone === ports.ownIdentity() || ports.isClose(phone);
+  }
+
   /** The lists of computers can come after the naming that needs them. */
   function hearEarly(): void {
     const known = early.filter(({ news }) => isByTheirComputer(news));
@@ -309,6 +319,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     hear(message, options) {
       const { byComputer, byPhone, answers } = message;
       const news = { byComputer, byPhone, answers };
+      if (isMadeUp(news)) return;
       if (isByTheirComputer(news)) put(news);
       else keepEarly(news, options);
     },
