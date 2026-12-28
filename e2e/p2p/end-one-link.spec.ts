@@ -14,8 +14,10 @@ import { expect, test } from "../hub/fixtures.ts";
 import {
   askFromBox,
   askToJoin,
-  copyInviteLink,
+  chooseFirstLinkTime,
+  copyFromSheet,
   createAlbum,
+  makeLongerLink,
   pattern,
   resumeAll,
   setName,
@@ -65,17 +67,20 @@ function endOf(link: string): number {
 
 test.afterEach(() => resumeAll());
 
-/** Ada makes a 1-day link, then a 7-day one; the newest is listed first. Leaves the invite sheet open. */
+/** Ada copies a 1-hour link, then makes and copies a 7-day one; the one ending last is listed first. Leaves the invite sheet open. */
 async function makeTwoLinks(a: Page) {
-  const linkA = await copyInviteLink(a);
+  await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await a
+    .getByRole("link", { name: /People/ })
+    .first()
+    .click();
   await openInviteSheet(a);
-  await a.locator("[data-new-link] summary").click();
-  await a.getByRole("combobox", { name: copyText("invite.link_works_for") }).selectOption("7d");
-  await a.evaluate(() => navigator.clipboard.writeText(""));
-  await a.getByRole("button", { name: words("invite.make_and_copy_link"), exact: true }).click();
-  await expect.poll(() => a.evaluate(() => navigator.clipboard.readText())).toMatch(/#i=/);
-  const linkB = await a.evaluate(() => navigator.clipboard.readText());
+  await chooseFirstLinkTime(a, { label: "invite_link.1_hour" });
+  const linkA = await copyFromSheet(a);
+  await makeLongerLink(a);
+  const linkB = await copyFromSheet(a);
   expect(linkB).not.toBe(linkA);
+  expect(endOf(linkB)).toBeGreaterThan(endOf(linkA));
   return { linkA, linkB };
 }
 
@@ -94,14 +99,14 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
 
   const rows = a.locator("[data-link-row]");
   await expect(rows).toHaveCount(2, { timeout: 20_000 });
-  // The newest link is listed first.
+  // The link that ends last is listed first.
   await rows
     .first()
     .getByRole("button", { name: /^Turn off the link valid until/ })
     .click();
   await a
     .locator("wa-dialog[open]")
-    .getByRole("button", { name: words("invite.end_link"), exact: true })
+    .getByRole("button", { name: words("invite.turn_off"), exact: true })
     .click();
   await expect(a.getByText(words("invite_link.link_ended"), { exact: true })).toBeVisible({
     timeout: 20_000,
@@ -148,7 +153,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   const { linkB } = await makeTwoLinks(a);
   const rows = a.locator("[data-link-row]");
   await expect(rows).toHaveCount(2, { timeout: 20_000 });
-  const endMatch = /Link valid until (.+)/.exec(await rows.first().innerText());
+  const endMatch = /Valid until (.+)/.exec(await rows.first().innerText());
   if (!endMatch) throw new Error("the first link row does not say when it is valid until");
   const end = endMatch[1];
   await closeInviteSheet(a);
@@ -176,12 +181,13 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
     .first()
     .getByRole("button", { name: /^Turn off the link valid until/ })
     .click();
+  await expect(a.getByRole("dialog", { name: words("invite.end_this_link_title") })).toBeVisible();
   await expect(a.locator('wa-dialog[open] [id^="confirm-detail"]')).toHaveText(
-    words("invite.end_link_detail", { end }),
+    words("invite.end_link_detail"),
   );
   await a
     .locator("wa-dialog[open]")
-    .getByRole("button", { name: words("invite.end_link"), exact: true })
+    .getByRole("button", { name: words("invite.turn_off"), exact: true })
     .click();
   await expect(rows).toHaveCount(1, { timeout: 20_000 });
   await expect(line.getByText(pattern("album.declined_can_ask_again"))).toHaveCount(0);

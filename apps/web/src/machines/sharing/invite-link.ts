@@ -8,8 +8,12 @@ import {
   inviteLinkMachine,
   createLink,
   endLink,
+  linkHandedOut,
+  makeLongerLink,
   makeNewLink,
   turnOffLink,
+  type GoneLink,
+  type SentBefore,
   type ValidFor,
 } from "./invite-link-machine";
 
@@ -19,10 +23,14 @@ export type InviteLinkView = {
   state: "noLinkYet" | "savingLinkTime" | "linkMade" | "turningOff" | "endingLink";
   folderId: string;
   validFor: ValidFor;
+  /** The album `validFor` was picked for. */
+  pickedFor?: string;
   /** The code that was just turned off; a link must not carry it. */
   offCode: string;
-  /** The album whose links were just turned off; "" when none. */
-  offFolderId: string;
+  /** The link that was turned off or ran out last. */
+  gone?: GoneLink;
+  /** The link people have while a longer one waits to be sent. */
+  sentBefore?: SentBefore;
   expiresAt?: number;
   /** The code the shown link was saved for. */
   code?: string;
@@ -35,16 +43,20 @@ export function inviteLinkViewOf(snapshot: Snapshot<unknown>): InviteLinkView {
   const context = snapshot.context as {
     folderId: string;
     validFor: ValidFor;
+    pickedFor?: string;
     offCode: string;
-    offFolderId: string;
+    gone?: GoneLink;
+    sentBefore?: SentBefore;
   };
   const state = snapshot.path[0] as InviteLinkView["state"];
   return {
     state,
     folderId: context.folderId,
     validFor: context.validFor,
+    pickedFor: context.pickedFor,
     offCode: context.offCode,
-    offFolderId: context.offFolderId,
+    gone: context.gone,
+    sentBefore: context.sentBefore,
     ...(state === "linkMade"
       ? {
           expiresAt: (snapshot.payload as { expiresAt: number; code: string }).expiresAt,
@@ -85,12 +97,25 @@ onOutput(inviteLinkActor, (e) => {
   if (e.type === "turnOffFailed") toast(copy("invite_link.couldn_t_turn_off_the"));
 });
 
+interface LongerLinkOptions {
+  /** The album's current invite code. */
+  code: string;
+  validFor: ValidFor;
+  /** When the link people have now ends. */
+  sentBefore: number;
+}
+
 export const inviteLink = {
-  chooseLinkTime: (validFor: ValidFor) => inviteLinkActor.send(chooseLinkTime.create({ validFor })),
+  chooseLinkTime: (folderId: string, validFor: ValidFor) =>
+    inviteLinkActor.send(chooseLinkTime.create({ folderId, validFor })),
   createLink: (folderId: string, code: string) =>
     inviteLinkActor.send(createLink.create({ folderId, code })),
   makeNewLink: (folderId: string, code: string) =>
     inviteLinkActor.send(makeNewLink.create({ folderId, code })),
+  makeLongerLink: (folderId: string, options: LongerLinkOptions) =>
+    inviteLinkActor.send(makeLongerLink.create({ folderId, ...options })),
+  handedOut: (folderId: string, link: { endsAt: number }) =>
+    inviteLinkActor.send(linkHandedOut.create({ folderId, ...link })),
   endLink: (folderId: string, link: { endsAt: number }) =>
     inviteLinkActor.send(endLink.create({ folderId, ...link })),
   turnOffLink: (folderId: string, code: string) =>

@@ -64,9 +64,9 @@ appId: no.cankode.justus
     timeout: 15000
 - takeScreenshot: ipad-share-sheet
 # A tap outside the centred popover closes it; the page must still be there afterwards. The tap on
-# Send invite link made a link, so the invite sheet now also offers "Make a new link".
+# Send invite link made a link, so the invite sheet now offers "Change time".
 - tapOn:
     point: "50%,5%"
 - scrollUntilVisible:
-    element: "Make a new link"
+    element: "Change time"
     timeout: 15000

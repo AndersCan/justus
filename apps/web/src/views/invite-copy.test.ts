@@ -3,7 +3,18 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { copy } from "../copy/copy";
-import { copyWhenReady, invitePanel } from "./invite";
+import { copyWhenReady } from "./invite";
+import { inviteSheet } from "./invite-sheet";
+
+const sheet = (folder: FolderSummary) =>
+  inviteSheet(folder, {
+    part: "link",
+    myName: "Nils",
+    memberIdentities: [],
+    friends: {},
+    requests: [],
+    isAlone: true,
+  });
 
 const save = vi.hoisted(() => ({
   fn: vi.fn<() => Promise<[unknown, unknown]>>(),
@@ -93,7 +104,7 @@ describe("copy starts inside the tap", () => {
     save.fn.mockReturnValueOnce(new Promise((r) => (finish = r)));
     const host = document.createElement("div");
     document.body.append(host);
-    render(invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }), host);
+    render(sheet(folder), host);
     const button = copyButton(host)!;
     button.click();
     button.click();
@@ -109,7 +120,7 @@ describe("copy starts inside the tap", () => {
     stubClipboard().mockRejectedValue(new Error("refused"));
     const host = document.createElement("div");
     document.body.append(host);
-    render(invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }), host);
+    render(sheet(folder), host);
     copyButton(host)!.click();
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain(copy("invite.couldn_t_copy_the_invite_2")),

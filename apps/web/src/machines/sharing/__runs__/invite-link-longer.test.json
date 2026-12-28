@@ -1,0 +1,873 @@
+{
+  "inviteLink": [
+    {
+      "name": "invite link: gone > a link running out sets gone to ranOut with that link's end",
+      "end": "noLinkYet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 3600000
+        },
+        {
+          "kind": "event",
+          "event": "timeRanOut",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: gone > a new link for the album clears gone; a link for another album keeps it",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "endLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "endsAt": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "oneLinkEnded",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: gone > ending one link sets gone to turnedOff with that link's end",
+      "end": "noLinkYet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "endLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "endsAt": 86400000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "oneLinkEnded",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: gone > turning off all links sets gone to turnedOff without an end",
+      "end": "noLinkYet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "turnOffLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkOff",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > a failed save keeps sentBefore and emits linkNotSaved",
+      "end": "noLinkYet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeNotSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > does nothing for an empty album",
+      "end": "noLinkYet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > does nothing for an unknown time",
+      "end": "noLinkYet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "2y",
+            "sentBefore": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > does nothing for the code just turned off",
+      "end": "noLinkYet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "turnOffLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkOff",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > ending the earlier link clears sentBefore; turning off all links clears it too",
+      "end": "noLinkYet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "endLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "endsAt": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "oneLinkEnded",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "7d"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "1d",
+            "sentBefore": 604800000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "turnOffLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkOff",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > linkHandedOut clears sentBefore for its own album only",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkHandedOut",
+          "payload": {
+            "folderId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "endsAt": 604800000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkHandedOut",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "endsAt": 604800000
+          }
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > made longer twice before sending keeps the first sentBefore",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "1d",
+            "sentBefore": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 86400000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > saves a link of the picked time and sets sentBefore to the link people have",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > the sentBefore is replaced when the first one has run out",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "1d",
+            "sentBefore": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 3600000
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 86400000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: makeLongerLink > validFor is 1d again after a save",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "7d"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "1h",
+            "sentBefore": 604800000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: two albums > a time picked for another album while a link saves leaves that link as it is",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "validFor": "7d"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: two albums > a time picked for one album is not used for another",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "validFor": "7d"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "invite link: two albums > sending the shorter link once more, while the longer one saves, keeps sentBefore",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkHandedOut",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "endsAt": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nils makes his link valid for longer and sends it again",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "makeLongerLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "validFor": "7d",
+            "sentBefore": 3600000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkHandedOut",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "endsAt": 604800000
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nils's link runs out, and he sends a new one",
+      "end": "linkMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "chooseLinkTime",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "validFor": "1h"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 3600000
+        },
+        {
+          "kind": "event",
+          "event": "timeRanOut",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "createLink",
+          "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkTimeSaved",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

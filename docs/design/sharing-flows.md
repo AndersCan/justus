@@ -21,8 +21,8 @@ Nils (Admin) made "Spain 2026" and wants Maya to see and add photos.
 
 **Nils's side**
 
-1. Opens the album, taps **Invite**, picks how long the link lasts (10 minutes, 1 hour, **1 day**, 7 days).
-2. Sees the link and QR with "Valid until tomorrow, 14:05" and a **Cancel link** button. Sends it to Maya.
+1. Opens the album's People page, taps **Invite people**. The link lasts 1 day; **Change** offers 10 minutes, 1 hour and 7 days.
+2. Taps **Send invite link**. The sheet now says "Link valid until tomorrow, 14:05", and **Active links** lists it with **Turn off**.
 3. Later a request appears in People: "Maya wants to join". Taps **Accept as Collaborator** (or **Accept as Viewer**).
 4. Maya now shows in People with her role. He can change it any time.
 
@@ -51,7 +51,7 @@ Nils runs "Wedding" for 40 guests who should all add photos.
 1. Makes a **7 day** link and posts it to the group chat.
 2. As requests arrive the People list grows. He taps **Accept all as Collaborators** or accepts person by person.
 3. When the week is over the link expires on its own. Anyone already queued stays acceptable; new requests are refused.
-4. If a stranger got in the chat, he taps **Cancel link** and no further requests arrive.
+4. If a stranger got in the chat, he taps **Turn off all links** and no further requests arrive.
 
 **A guest's side**
 Same as Story 1. Guests who open the link after expiry see "This link has expired".

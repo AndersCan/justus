@@ -159,8 +159,11 @@ time-based; the app does not try to detect the network type.
   or Unreachable, by the same 30 second rule as the people of an album. When the Admin lets
   someone in or removes someone while the album's computer is unreachable, a dialog with OK
   says so: that computer goes on with the people it knew until it hears.
-- **Invite people** opens one sheet with every link tool. The main button opens the
-  phone's share sheet; Copy stays.
+- **Invite people** opens one sheet that sends one link, the one that ends last. The top says
+  what that link is doing: nothing sent yet (three steps), works until a time, or off. The time
+  shown always belongs to the link the buttons send, copy or show as a QR code.
+  Change time and Show QR code swap in the same sheet; Close goes back one step.
+  Active links, each with Turn off, come last.
 - **Sharing** shows who waits for you, then the albums you want to join, then joining
   with a link. It lists no albums.
 - Leave album and Delete album sit last in the album's menu, below a line.

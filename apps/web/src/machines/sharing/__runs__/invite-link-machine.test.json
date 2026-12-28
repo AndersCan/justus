@@ -53,6 +53,7 @@
           "kind": "event",
           "event": "chooseLinkTime",
           "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
             "validFor": "7d"
           }
         },
@@ -111,6 +112,7 @@
           "kind": "event",
           "event": "chooseLinkTime",
           "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
             "validFor": "1h"
           }
         },
@@ -154,6 +156,7 @@
           "kind": "event",
           "event": "chooseLinkTime",
           "payload": {
+            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
             "validFor": "7d"
           }
         },

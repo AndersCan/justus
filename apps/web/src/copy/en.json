@@ -1043,8 +1043,8 @@
     "screen": ""
   },
   "add_friend_sheet.add_a_friend_to": {
-    "text": "Add a friend to “{albumName}”",
-    "status": "approved",
+    "text": "Invite from friends list",
+    "status": "draft",
     "where": "Friends › Add a friend › text",
     "who": "Admins inviting a friend",
     "screen": ""
@@ -3695,20 +3695,6 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
-  "invite.turn_off_links_you_sent": {
-    "text": "Turn off all links you sent?",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.links_you_sent_for_this": {
-    "text": "Links you sent stop working. Unanswered requests disappear. People already in stay in.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
   "invite.turn_off": {
     "text": "Turn off",
     "status": "approved",
@@ -3821,13 +3807,6 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
-  "invite.links_turned_off_links_you": {
-    "text": "Links turned off. Links you sent no longer work.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
   "invite.add_a_friend": {
     "text": "Invite from friends list",
     "status": "approved",
@@ -3842,32 +3821,11 @@
     "who": "Admins with saved friends, all of them in the album or invited",
     "screen": "album"
   },
-  "invite.or_send_a_link": {
-    "text": "Or send a link",
-    "status": "approved",
-    "where": "Invite & join › heading",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.send_the_link_to_people": {
-    "text": "Send a link to invite people to “{name}”. Nobody sees a photo or video until you accept them.",
-    "status": "draft",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
-  },
   "invite.link_works_for": {
     "text": "Link valid for",
     "status": "draft",
     "where": "Invite & join › label",
     "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
-  },
-  "invite.live_invite_links": {
-    "text": "Live invite links",
-    "status": "approved",
-    "where": "Invite & join › heading over the link rows",
-    "who": "The Admin, over the album's live links",
     "screen": "album"
   },
   "invite.link_made_by": {
@@ -3891,39 +3849,11 @@
     "who": "Admins sending invites",
     "screen": "album"
   },
-  "invite.send": {
-    "text": "Send",
-    "status": "approved",
-    "where": "Invite & join › link rows › button",
-    "who": "The Admin, on the album's live links",
-    "screen": "album"
-  },
   "invite.copy": {
     "text": "Copy",
     "status": "approved",
     "where": "Invite & join › text; Settings › Advanced › Live logs › button",
     "who": "Admins sending invites; People troubleshooting, rarely",
-    "screen": "album"
-  },
-  "invite.end_link": {
-    "text": "Turn off link",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
-    "screen": "album"
-  },
-  "invite.copy_the_link_that_works_until": {
-    "text": "Copy the link valid until {end}",
-    "status": "draft",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
-    "screen": "album"
-  },
-  "invite.send_the_link_that_works_until": {
-    "text": "Send the link valid until {end}",
-    "status": "draft",
-    "where": "Invite & join › link rows › button label for screen readers",
-    "who": "The Admin, on the album's live links",
     "screen": "album"
   },
   "invite.end_the_link_that_works_until": {
@@ -3954,20 +3884,6 @@
     "who": "Admins sending invites; People setting a profile picture; People reporting a photo or a person in an album; People saving someone as a friend; People creating an album; Admins answering requests; Everyone who can add to the album",
     "screen": "album"
   },
-  "invite.make_and_copy_link": {
-    "text": "Make and copy link",
-    "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins making one more link while another works",
-    "screen": "album"
-  },
-  "invite.make_a_new_link": {
-    "text": "Make a new link",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
-    "screen": "album"
-  },
   "invite.send_invite_link": {
     "text": "Send invite link",
     "status": "approved",
@@ -3976,8 +3892,8 @@
     "screen": ""
   },
   "invite.copy_link": {
-    "text": "Copy invite link",
-    "status": "approved",
+    "text": "Copy link",
+    "status": "draft",
     "where": "Invite & join › button",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
@@ -3989,33 +3905,12 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": "album"
   },
-  "invite.send_it_in_any_chat": {
-    "text": "Send it in any chat. They need Justus installed.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
-  },
   "invite.they_scan_this_with_their": {
-    "text": "They scan this with their phone's camera.",
-    "status": "approved",
+    "text": "They scan this with their phone's camera, then tap Join.",
+    "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
-  },
-  "invite.with_them_now_show_a": {
-    "text": "With them now? Show a QR code",
-    "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.turn_off_links_you_sent_2": {
-    "text": "Turn off all links you sent",
-    "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
   },
   "invite.both_of_you_need_justus": {
     "text": "You both need Justus open when they join.",
@@ -6654,6 +6549,216 @@
     "status": "approved",
     "where": "Album › text; Your albums › text; Album › People › text",
     "who": "Admins with a computer that takes requests, after they answered one",
+    "screen": ""
+  },
+  "invite.sheet_title": {
+    "text": "Invite people to “{name}”",
+    "status": "draft",
+    "where": "Album › People › Invite people › heading",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.step_send": {
+    "text": "You send a link.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.step_join": {
+    "text": "They open it and tap Join.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.step_accept": {
+    "text": "You accept them in People. Only then can they see the photos and videos.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.nobody_sees_until": {
+    "text": "Nobody sees a photo or video until you accept them. You can send the same link to everyone.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.link_is_off": {
+    "text": "The link is off",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.you_turned_off_the_link": {
+    "text": "You turned off the link. The one you sent stays off, so send a new one to invite people again.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.link_ran_out": {
+    "text": "The link you sent ran out {end}. Send a new one to invite people again.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.sent_before_stops": {
+    "text": "The link you sent before stops {end}. Send it again to give people the longer time.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.send_new_invite_link": {
+    "text": "Send new invite link",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.show_qr_code": {
+    "text": "Show QR code",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.shows_in_people": {
+    "text": "When someone wants to join, it shows in People.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.you_both_need_justus_open": {
+    "text": "You both need Justus open.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.link_valid_for": {
+    "text": "Link valid for {time}",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.change": {
+    "text": "Change",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.change_what": {
+    "text": "Change how long the link is valid",
+    "status": "draft",
+    "where": "Album › People › Invite people › button, read aloud",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.change_time": {
+    "text": "Change time",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.make_valid_for_longer": {
+    "text": "Make the link valid for longer",
+    "status": "draft",
+    "where": "Album › People › Invite people › heading",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.now_valid_until": {
+    "text": "Now valid until {end}.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.time_from_now": {
+    "text": "{time} from now",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.longest_time": {
+    "text": "7 days is the longest.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.join_album": {
+    "text": "Join “{name}”",
+    "status": "draft",
+    "where": "Album › People › Invite people › QR code heading",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.active_links": {
+    "text": "Active links",
+    "status": "draft",
+    "where": "Album › People › Invite people › heading",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.valid_until": {
+    "text": "Valid until {end}",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.made_when": {
+    "text": "Made {when}",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.turn_off_all_links": {
+    "text": "Turn off all links",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.turn_off_all_title": {
+    "text": "Turn off all links?",
+    "status": "draft",
+    "where": "Album › People › Invite people › question",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.turn_off_all_detail": {
+    "text": "Every link you sent for “{name}” stops working, for everyone. Unanswered requests disappear. People already in stay in.",
+    "status": "draft",
+    "where": "Album › People › Invite people › question",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.take_out_one_person": {
+    "text": "To take out one person, tap their name in People instead.",
+    "status": "draft",
+    "where": "Album › People › Invite people › question",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.friend_invites_cancelled": {
+    "text": "Invites waiting for friends are cancelled too.",
+    "status": "draft",
+    "where": "Album › People › Invite people › question",
+    "who": "Admins sending invites",
     "screen": ""
   },
   "home_computers.title": {

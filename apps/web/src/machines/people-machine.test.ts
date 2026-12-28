@@ -34,25 +34,38 @@ describe("people machine", () => {
     expect(peopleActor.snapshot().path[0]).toBe("peopleSheetClosed");
   });
 
-  test("the QR code shows once asked and hides when the sheet closes", () => {
+  test("opening the invite shows the link; the time and the QR code can be shown, and back to the link", () => {
     people.open();
-    expect(peopleActor.snapshot().context.qrShown).toBe(false);
-    people.showQr();
-    expect(peopleActor.snapshot().context.qrShown).toBe(true);
+    const parts: unknown[] = [];
+    people.openInvite();
+    parts.push(peopleActor.snapshot().context.invitePart);
+    people.showInvitePart("time");
+    parts.push(peopleActor.snapshot().context.invitePart);
+    people.showInvitePart("qr");
+    parts.push(peopleActor.snapshot().context.invitePart);
+    people.showInvitePart("link");
+    parts.push(peopleActor.snapshot().context.invitePart);
+    expect(parts).toEqual(["link", "time", "qr", "link"]);
     expect(peopleActor.snapshot().path[0]).toBe("showingPeople");
-    people.close();
-    expect(peopleActor.snapshot().context.qrShown).toBe(false);
+  });
+
+  test("a part shown while the invite sheet is closed does nothing", () => {
     people.open();
-    expect(peopleActor.snapshot().context.qrShown).toBe(false);
+    people.showInvitePart("qr");
+    expect(peopleActor.snapshot().context.invitePart).toBeUndefined();
+    people.openInvite();
+    people.closeInvite();
+    people.showInvitePart("time");
+    expect(peopleActor.snapshot().context.invitePart).toBeUndefined();
   });
 
   test("the invite sheet opens and closes, and takes the QR code with it", () => {
     people.open();
     people.openInvite();
-    people.showQr();
-    expect(peopleActor.snapshot().context).toMatchObject({ inviteShown: true, qrShown: true });
+    people.showInvitePart("qr");
+    expect(peopleActor.snapshot().context).toMatchObject({ invitePart: "qr" });
     people.closeInvite();
-    expect(peopleActor.snapshot().context).toMatchObject({ inviteShown: false, qrShown: false });
+    expect(peopleActor.snapshot().context.invitePart).toBeUndefined();
   });
 
   test("a link that was not copied is kept until one is copied or the invite sheet opens again", () => {
@@ -72,9 +85,10 @@ describe("people machine", () => {
   test("leaving the page closes the invite sheet, so it is not open on the next visit", () => {
     people.open();
     people.openInvite();
+    people.showInvitePart("time");
     people.close();
     people.open();
-    expect(peopleActor.snapshot().context.inviteShown).toBe(false);
+    expect(peopleActor.snapshot().context.invitePart).toBeUndefined();
   });
 
   test("the invite sheet closes while a member is still being removed", async () => {
@@ -83,9 +97,28 @@ describe("people machine", () => {
     people.remove("f1", "k1");
     expect(peopleActor.snapshot().path[0]).toBe("removingMember");
     people.closeInvite();
-    expect(peopleActor.snapshot().context.inviteShown).toBe(false);
+    expect(peopleActor.snapshot().context.invitePart).toBeUndefined();
     await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
     expect(mock.removeMember).toHaveBeenCalledWith("f1", "k1");
+  });
+
+  test("the invite, its time and its QR code open while a member is still being removed", async () => {
+    let finish!: (r: [unknown, unknown]) => void;
+    mock.removeMember.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    people.open();
+    people.remove("f1", "k1");
+    expect(peopleActor.snapshot().path[0]).toBe("removingMember");
+    const parts: unknown[] = [];
+    people.openInvite();
+    parts.push(peopleActor.snapshot().context.invitePart);
+    people.showInvitePart("time");
+    parts.push(peopleActor.snapshot().context.invitePart);
+    people.showInvitePart("qr");
+    parts.push(peopleActor.snapshot().context.invitePart);
+    expect(parts).toEqual(["link", "time", "qr"]);
+    expect(peopleActor.snapshot().path[0]).toBe("removingMember");
+    finish([null, { ok: true }]);
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
   });
 
   test("removing a member returns to the open sheet", async () => {
@@ -218,9 +251,10 @@ describe("letting a Viewer add photos from the album page", () => {
     await settles(t.actor, "peopleSheetClosed");
     t.send("OPEN");
     t.ask();
-    t.send("SHOW_QR");
+    t.send("OPEN_INVITE");
+    t.send("SHOW_INVITE_PART", { part: "qr" });
     t.send("CLOSE");
-    expect(t.actor.snapshot().context).toMatchObject({ qrShown: false });
+    expect(t.actor.snapshot().context.invitePart).toBeUndefined();
     t.answer([new Error("disk full"), null]);
     await settles(t.actor, "peopleSheetClosed");
     expect(t.outputs.at(-1)).toMatchObject({
@@ -341,13 +375,14 @@ describe("people factory", () => {
     expect(actor.snapshot().context.error).toBeNull();
   });
 
-  test("from couldNotRemoveMember, QR shows and REMOVE_MEMBER tries again", async () => {
+  test("from couldNotRemoveMember, the invite QR code shows and REMOVE_MEMBER tries again", async () => {
     const { actor } = build(async () => [new Error("not the Admin"), null]);
     send(actor, "OPEN");
     send(actor, "REMOVE_MEMBER", { folderId: "f1", memberKey: "k1" });
     await vi.waitFor(() => expect(actor.snapshot().path[0]).toBe("couldNotRemoveMember"));
-    send(actor, "SHOW_QR");
-    expect(actor.snapshot().context.qrShown).toBe(true);
+    send(actor, "OPEN_INVITE");
+    send(actor, "SHOW_INVITE_PART", { part: "qr" });
+    expect(actor.snapshot().context.invitePart).toBe("qr");
     send(actor, "REMOVE_MEMBER", { folderId: "f1", memberKey: "k1" });
     expect(actor.snapshot().path[0]).toBe("removingMember");
     expect(actor.snapshot().context.error).toBeNull();

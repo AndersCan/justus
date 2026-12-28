@@ -68,6 +68,45 @@ export async function copyInviteLink(a: Page): Promise<string> {
   return link;
 }
 
+export interface ChooseFirstLinkTimeOptions {
+  label:
+    | "invite_link.10_minutes"
+    | "invite_link.1_hour"
+    | "invite_link.1_day"
+    | "invite_link.7_days";
+}
+
+/** Before any link: sets how long the first link lasts, through "Change how long…" and Close. */
+export async function chooseFirstLinkTime(a: Page, options: ChooseFirstLinkTimeOptions) {
+  await a.getByRole("button", { name: words("invite.change_what"), exact: true }).click();
+  await a.getByLabel(words(options.label), { exact: true }).check();
+  await a.getByRole("button", { name: words("invite.close"), exact: true }).click();
+}
+
+/** With a live link on the sheet: picks the longest time, which makes a longer link and returns to the sheet. */
+export async function makeLongerLink(a: Page) {
+  await a.getByRole("button", { name: words("invite.change_time"), exact: true }).click();
+  await a
+    .getByRole("button", {
+      name: words("invite.time_from_now", { time: words("invite_link.7_days") }),
+      exact: true,
+    })
+    .click();
+}
+
+/** Taps the sheet's main copy button (the link that ends last) and returns what was copied. */
+export async function copyFromSheet(a: Page): Promise<string> {
+  await a.evaluate(() => navigator.clipboard.writeText(""));
+  const copyLabels = [copyText("invite.copy_invite_link"), copyText("invite.copy_link")];
+  const alternatives = copyLabels.join("|");
+  const copyName = new RegExp(`^(${alternatives})$`);
+  await a.getByRole("button", { name: copyName }).click();
+  await expect
+    .poll(() => a.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
+  return a.evaluate(() => navigator.clipboard.readText());
+}
+
 export type KeepCardId = "join_keep.download_all" | "join_keep.data_saver";
 
 export interface AskToJoinOptions {

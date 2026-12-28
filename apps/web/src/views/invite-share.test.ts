@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { inviteLinkFor, invitePanel, shareInvite } from "./invite";
+import { inviteLinkFor, shareInvite } from "./invite";
+import { inviteSheet } from "./invite-sheet";
+import { inviteLink, inviteLinkActor } from "../machines/sharing/invite-link";
 import { OWN_PROTOCOL } from "../utils/invite-link";
 import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
-import { linkEndText } from "../utils/time";
 
 const send = vi.hoisted(() => vi.fn(async (_text: string) => [null, { shown: true }]));
 const save = vi.hoisted(() => vi.fn(async () => [null, { ok: true }]));
@@ -30,6 +31,14 @@ const folder = {
 const DAY = 86_400_000;
 const SOON = Math.floor((Date.now() + DAY) / 1000) * 1000;
 const LATER = Math.floor((Date.now() + 7 * DAY) / 1000) * 1000;
+const sheetOptions = {
+  part: "link" as const,
+  myName: "Nils",
+  memberIdentities: [],
+  friends: {},
+  requests: [],
+  isAlone: true,
+};
 const withLinks = {
   ...folder,
   invite: {
@@ -52,17 +61,24 @@ const setWebShare = (on: boolean) =>
 
 const buttons = () => {
   const host = document.createElement("div");
-  render(invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }), host);
+  render(inviteSheet(folder, sheetOptions), host);
   return [...host.querySelectorAll("button")].map((b) => b.textContent?.trim());
 };
 
-const mountRows = () => {
+const mountSheet = () => {
   const host = document.createElement("div");
   document.body.append(host);
-  render(invitePanel(withLinks, { myName: "Nils", admin: "Nils", qrShown: false }), host);
-  return [...host.querySelectorAll<HTMLElement>("[data-link-row]")];
+  render(inviteSheet(withLinks, sheetOptions), host);
+  return host;
 };
-const rowButtons = (row: HTMLElement) => [...row.querySelectorAll("button")];
+const mainSend = (host: HTMLElement) =>
+  [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Send invite link");
+
+async function setSentBefore(endsAt: number) {
+  inviteLink.makeLongerLink(folder.id, { code: "c", validFor: "7d", sentBefore: endsAt });
+  await inviteLinkActor.settled();
+  expect(inviteLinkActor.snapshot().context.sentBefore).toEqual({ folderId: "f1", endsAt });
+}
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -99,64 +115,45 @@ test("the link of an album says which peer protocol its phone speaks", () => {
   expect(new URLSearchParams(link.split("#")[1]).get("v")).toBe(String(OWN_PROTOCOL));
 });
 
-describe("Send on a live link's row", () => {
+describe("Send on a live link", () => {
   const writeText = vi.fn(async () => {});
-  const rowLink = inviteLinkFor(withLinks, "Nils", SOON);
+  const liveLink = inviteLinkFor(withLinks, "Nils", LATER);
+  const text = `Join my photo album “Lisbon trip” on Justus: ${liveLink}\nText me when you have tapped Join, so I can let you in.`;
 
-  test("the row has Send before Copy and Turn off, and Send names its end", () => {
-    setStore(true);
-    const row = mountRows()[1]!;
-    expect(rowButtons(row).map((b) => b.textContent?.trim())).toEqual([
-      "Send",
-      "Copy",
-      "Turn off link",
-    ]);
-    expect(rowButtons(row)[0]!.getAttribute("aria-label")).toBe(
-      `Send the link valid until ${linkEndText(SOON)}`,
-    );
-  });
-
-  test("without a host or Web Share the row has Copy and Turn off only", () => {
-    const row = mountRows()[1]!;
-    expect(rowButtons(row).map((b) => b.textContent?.trim())).toEqual(["Copy", "Turn off link"]);
-  });
-
-  test("in the store apps Send on the older row sends that row's link and saves nothing", async () => {
+  test("in the store apps Send sends the link that ends last and saves nothing", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     setStore(true);
-    rowButtons(mountRows()[1]!)[0]!.click();
+    mainSend(mountSheet())!.click();
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    expect(send.mock.calls[0]![0]).toBe(
-      `Join my photo album “Lisbon trip” on Justus: ${rowLink}\nText me when you have tapped Join, so I can let you in.`,
-    );
-    expect(rowLink).toContain(`e=${SOON / 1000}`);
-    expect(rowLink).not.toContain(`e=${LATER / 1000}`);
+    expect(send.mock.calls[0]![0]).toBe(text);
+    expect(liveLink).toContain(`e=${LATER / 1000}`);
+    expect(liveLink).not.toContain(`e=${SOON / 1000}`);
     expect(save).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
     expect(writeText).not.toHaveBeenCalled();
   });
 
-  test("in a browser Send opens its share menu with the row's link and says nothing", async () => {
+  test("in a browser Send opens its share menu with the live link and says nothing", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     setWebShare(true);
-    rowButtons(mountRows()[1]!)[0]!.click();
+    mainSend(mountSheet())!.click();
     await vi.waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1));
     expect(navigator.share).toHaveBeenCalledWith({
       title: "Justus album “Lisbon trip”",
-      text: `Join my photo album “Lisbon trip” on Justus: ${rowLink}\nText me when you have tapped Join, so I can let you in.`,
+      text,
     });
     expect(save).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
     expect(writeText).not.toHaveBeenCalled();
   });
 
-  test("closing the browser's share menu copies nothing and says nothing, on the row and on Send invite link", async () => {
+  test("closing the browser's share menu copies nothing and says nothing, on the button and on shareInvite", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const closed = vi.fn(async () => {
       throw new DOMException("closed", "AbortError");
     });
     Object.defineProperty(navigator, "share", { value: closed, configurable: true });
-    rowButtons(mountRows()[1]!)[0]!.click();
+    mainSend(mountSheet())!.click();
     await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
     await shareInvite(folder, "Nils");
     expect(closed).toHaveBeenCalledTimes(2);
@@ -164,7 +161,38 @@ describe("Send on a live link's row", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  test("a share that fails for another reason still copies the link and says so", async () => {
+  test("a closed share menu keeps the longer link's sentBefore", async () => {
+    setWebShare(true);
+    const closed = vi.fn(async () => {
+      throw new DOMException("closed", "AbortError");
+    });
+    Object.defineProperty(navigator, "share", { value: closed, configurable: true });
+    await setSentBefore(SOON);
+    mainSend(mountSheet())!.click();
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
+    await inviteLinkActor.settled();
+    expect(inviteLinkActor.snapshot().context.sentBefore).toEqual({ folderId: "f1", endsAt: SOON });
+  });
+
+  test("a sent store link clears sentBefore", async () => {
+    setStore(true);
+    await setSentBefore(SOON);
+    mainSend(mountSheet())!.click();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await inviteLinkActor.settled();
+    expect(inviteLinkActor.snapshot().context.sentBefore).toBeUndefined();
+  });
+
+  test("a share sent in a browser clears sentBefore", async () => {
+    setWebShare(true);
+    await setSentBefore(SOON);
+    mainSend(mountSheet())!.click();
+    await vi.waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1));
+    await inviteLinkActor.settled();
+    expect(inviteLinkActor.snapshot().context.sentBefore).toBeUndefined();
+  });
+
+  test("a share that fails for another reason still copies the link, says so, and clears sentBefore", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     Object.defineProperty(navigator, "share", {
       value: vi.fn(async () => {
@@ -172,8 +200,12 @@ describe("Send on a live link's row", () => {
       }),
       configurable: true,
     });
-    rowButtons(mountRows()[1]!)[0]!.click();
+    await setSentBefore(SOON);
+    mainSend(mountSheet())!.click();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Invite link copied"));
-    expect(writeText).toHaveBeenCalledWith(rowLink);
+    // sentBefore made a new, longer link, so its end time differs from liveLink
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/join/#"));
+    await inviteLinkActor.settled();
+    expect(inviteLinkActor.snapshot().context.sentBefore).toBeUndefined();
   });
 });

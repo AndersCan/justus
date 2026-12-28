@@ -5,7 +5,9 @@ import { watch } from "@mantaq/lit";
 import type { FolderSummary } from "@justus/core";
 import { copy } from "../copy/copy";
 import { people, peopleActor } from "../machines/people-machine";
-import { inviteLinkFor, inviteSection } from "./invite";
+import { inviteLinkFor } from "./invite";
+import { inviteSheet } from "./invite-sheet";
+import { inviteLink, inviteLinkActor } from "../machines/sharing/invite-link";
 
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("./toast", () => ({ toast }));
@@ -15,6 +17,7 @@ vi.mock("../gateway", () => ({
     folders: async () => [null, { folders: [] }],
     status: async () => [null, {}],
     saveInviteLink: async () => [null, { ok: true }],
+    endInviteLink: async () => [null, { ok: true }],
   },
 }));
 
@@ -40,15 +43,14 @@ const host = document.createElement("div");
 function show(folder: FolderSummary) {
   render(
     watch(peopleActor, ({ context }) =>
-      inviteSection(folder, {
+      inviteSheet(folder, {
+        part: context.invitePart,
         myName: "Nils",
-        admin: "Nils",
-        shown: context.inviteShown,
-        qrShown: context.qrShown,
         uncopiedEndsAt: context.uncopiedEndsAt,
         memberIdentities: [],
         friends: {},
-        busy: false,
+        requests: [],
+        isAlone: true,
       }),
     ),
     host,
@@ -94,13 +96,6 @@ test("a link made by the refused tap shows before the album lists it", async () 
   await vi.waitFor(() => expect(shownText()).toContain("https://"));
 });
 
-test("a refused copy in a row shows that row's link", async () => {
-  const folder = album([newest, older]);
-  show(folder);
-  tap(copy("invite.copy"));
-  await vi.waitFor(() => expect(shownText()).toContain(inviteLinkFor(folder, "Nils", older)));
-});
-
 test("the text goes once a copy works", async () => {
   show(album([newest]));
   tap(copy("invite.copy_invite_link"));
@@ -113,9 +108,11 @@ test("the text goes once a copy works", async () => {
 
 test("the text goes once its link is turned off", async () => {
   show(album([newest, older]));
-  tap(copy("invite.copy"));
+  tap(copy("invite.copy_invite_link"));
   await vi.waitFor(() => expect(shownText()).not.toBe(""));
-  show(album([newest]));
+  inviteLink.endLink("f1", { endsAt: newest });
+  await inviteLinkActor.settled();
+  show(album([older]));
   expect(shownText()).toBe("");
 });
 
