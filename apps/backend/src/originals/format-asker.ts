@@ -61,6 +61,8 @@ export interface FormatAskerDeps {
 export interface WantOptions {
   format: WantedFormat;
   isWanted(): boolean;
+  /** Whether a JPEG of this size may be fetched for it. Any size when left out. */
+  mayTake?: ((bytes: number) => boolean) | undefined;
 }
 
 export interface FormatAsker {
@@ -79,7 +81,7 @@ export function createFormatAsker(deps: FormatAskerDeps): FormatAsker {
 
   return {
     async want(photo, options: WantOptions) {
-      const { format, isWanted } = options;
+      const { format, isWanted, mayTake } = options;
       const kept = await deps.madeFiles.find(photo);
       if (kept !== undefined || !isWanted()) return kept;
       const key = photoKeyOf(photo);
@@ -87,7 +89,7 @@ export function createFormatAsker(deps: FormatAskerDeps): FormatAsker {
         asks.get(key) ??
         startPhotoAsk(photo, { deps, format, sent, onEnd: () => asks.delete(key) });
       asks.set(key, ask);
-      return ask.join(isWanted);
+      return ask.join({ isWanted, mayTake });
     },
     received(sender, message) {
       if (deps.silent.remove(sender)) for (const ask of asks.values()) ask.phoneAnswers(sender);

@@ -50,7 +50,8 @@ function convertWell(job: ConvertJob, fs: FakeFiles): ReturnType<HostConvert> {
 async function album(options: AlbumOptions = {}) {
   const { convert = convertWell, files = {} } = options;
   const clock = VirtualClock();
-  const room = { isLeft: true };
+  /** `bytes`: the most that fits on Dan's phone. */
+  const room = { isLeft: true, bytes: Infinity };
   const phones = createPhones();
   const stores = new Map(NAMES.map((name) => [name, phones.add()]));
   const keys = new Map<Name, string>();
@@ -124,7 +125,7 @@ async function album(options: AlbumOptions = {}) {
       albums: () => [summer],
       isSaved: () => true,
       isDownloadAll: () => false,
-      hasRoom: () => room.isLeft,
+      hasRoom: (bytes) => room.isLeft && (name !== "dan" || bytes <= room.bytes),
       ownDriveOf: () => ownDrive,
       driveIn: ({ driveKey }) => [...drives.values()].find(({ key }) => key === driveKey),
       send(conn, message) {
@@ -386,6 +387,27 @@ describe("Download all", () => {
     expect(ends).toEqual(["noSpace", undefined]);
     expect([before, withoutRoom, dan.formats.cacheBytes()]).toEqual([0, 0, CONVERTED.length]);
   });
+});
+
+it("Download all stops before a JPEG that is larger than its photo and does not fit; opening it still works", async () => {
+  const { clock, phone, room } = await album();
+  const dan = phone("dan");
+  room.bytes = CONVERTED.length - 1;
+  const small = { ...dan.photo, facts: { ...dan.photo.facts, bytes: 10 } };
+  const ends: unknown[] = [];
+  void dan.formats.keepJpegs("summer", {
+    photos: [small],
+    ...wanted,
+    onEnd: (why) => ends.push(why),
+  });
+  for (let second = 0; second < 5; second++) {
+    await settle();
+    clock.advance(1_000);
+  }
+  await settle();
+  const kept = dan.formats.cacheBytes();
+  const opened = await dan.open();
+  expect([ends, kept, opened?.size]).toEqual([["noSpace"], 0, CONVERTED.length]);
 });
 
 it("Download all waits once for phones that do not answer, not for every photo", async () => {

@@ -1,6 +1,6 @@
 import { Either } from "@mantaq/utils";
 import { askForFormatMachine, type MadeOffer, type OfferCheck } from "./ask-for-format-machine.ts";
-import type { AskState, FormatAskerDeps, MadeFile } from "./format-asker.ts";
+import type { AskState, FormatAskerDeps, MadeFile, WantOptions } from "./format-asker.ts";
 import {
   type FormatMade,
   type FormatNo,
@@ -20,9 +20,11 @@ export interface SentAsk {
   answered(message: FormatMade | FormatNo): void;
 }
 
+export type JoinOptions = Pick<WantOptions, "isWanted" | "mayTake">;
+
 export interface PhotoAsk {
   /** Resolves with the JPEG, or with undefined once `isWanted` is false. */
-  join(isWanted: () => boolean): Promise<MadeFile | undefined>;
+  join(options: JoinOptions): Promise<MadeFile | undefined>;
   /** A phone that was silent answers again, for whatever photo. */
   phoneAnswers(phone: string): void;
 }
@@ -39,8 +41,7 @@ interface Answer {
   message: FormatMade | FormatNo;
 }
 
-interface Viewer {
-  isWanted(): boolean;
+interface Viewer extends JoinOptions {
   resolve(file: MadeFile | undefined): void;
 }
 
@@ -174,6 +175,8 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
   }
 
   async function takeOffer(asked: PhoneTurn, offer: FormatMade): Promise<OfferCheck> {
+    const isTakeable = [...viewers].some(({ mayTake }) => mayTake?.(offer.bytes) !== false);
+    if (!isTakeable) return "lost";
     const { phone: identity } = asked;
     const wish = { identity, isWanted: () => !asked.isOver() };
     const taken = await deps.takeMade(photo, { ...offer, ...wish });
@@ -287,7 +290,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
   followState();
 
   return {
-    join: (isWanted) => new Promise((resolve) => viewers.add({ isWanted, resolve })),
+    join: (options) => new Promise((resolve) => viewers.add({ ...options, resolve })),
     phoneAnswers,
   };
 }

@@ -15,6 +15,7 @@ import {
 import { createFormatMaker } from "./format-maker.ts";
 import { createFormatNoes } from "./format-noes.ts";
 import { type FormatAsk, type FormatMessage } from "./format-messages.ts";
+import type { JoinOptions } from "./format-photo-ask.ts";
 import { createFormatRefusals } from "./format-refusals.ts";
 import { createTakeMade } from "./format-take.ts";
 import { createGrowingPauses } from "./growing-pauses.ts";
@@ -295,7 +296,7 @@ export function createFormats(port: FormatsPort): Formats {
     },
   });
 
-  async function want(photo: OriginalRef, options: WaitOptions): Promise<MadeFile | undefined> {
+  async function want(photo: OriginalRef, options: JoinOptions): Promise<MadeFile | undefined> {
     const key = photoKeyOf(photo);
     wanted.set(key, (wanted.get(key) ?? 0) + 1);
     let file: MadeFile | undefined;
@@ -303,6 +304,7 @@ export function createFormats(port: FormatsPort): Formats {
       file = await asker.want(photo, {
         format: "jpeg-1",
         isWanted: () => !isClosed && options.isWanted(),
+        mayTake: options.mayTake,
       });
       return file;
     } finally {
@@ -335,10 +337,16 @@ export function createFormats(port: FormatsPort): Formats {
       if (makersOf(photo).length === 0) continue;
       if (!port.hasRoom(photo.facts.bytes)) return "noSpace";
       const key = photoKeyOf(photo);
-      const isWanted = () => pass.isWanted() && !givenUp.has(key);
-      await want(photo, { isWanted }).catch((error: unknown) => {
+      const room = { isShort: false };
+      const isWanted = () => pass.isWanted() && !givenUp.has(key) && !room.isShort;
+      function mayTake(bytes: number): boolean {
+        room.isShort = !port.hasRoom(bytes);
+        return !room.isShort;
+      }
+      await want(photo, { isWanted, mayTake }).catch((error: unknown) => {
         console.error(`[justus] a JPEG was not fetched ahead: ${errText(error)}`);
       });
+      if (room.isShort) return "noSpace";
       isLeftForLater ||= askedLater.has(key);
       if (!pass.isWanted()) return "notWanted";
     }
