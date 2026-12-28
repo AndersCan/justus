@@ -49,7 +49,8 @@ export const friendSpecs = {
     pluginId: "justus.friends",
     name: "friends.link",
     args: {} as Record<string, never>,
-    result: {} as { link: FriendLink; full?: FriendsFull },
+    /** `heldBy`: who has the link, by identity. Blocking one of them ends it. */
+    result: {} as { link: FriendLink; full?: FriendsFull; heldBy?: readonly string[] },
   },
   renewLink: {
     pluginId: "justus.friends",

@@ -6012,6 +6012,13 @@
     "who": "People you can block",
     "screen": ""
   },
+  "friend_sheet.block_ends_friend_link": {
+    "text": "Your friend link stops working too, also on a printed QR code.",
+    "status": "draft",
+    "where": "Friend sheet › block confirm › text, under the other one",
+    "who": "People blocking somebody who came by their friend link. Everyone else stays a friend, and a new link is made",
+    "screen": ""
+  },
   "settings_blocked.heading": {
     "text": "Blocked people",
     "status": "approved",
