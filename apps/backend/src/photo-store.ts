@@ -7932,6 +7932,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     albums: () => [...runtimes.values()].flatMap((rt) => holdingAlbumOf(rt) ?? []),
     listedIn: originalsIn,
     isGood: originals.isGood,
+    discoveryKeyOf,
     newAskId: () => deps.crypto.randomBytes(16).toString("hex"),
     send: (conn, message) => void network.sendAnswer(conn, message),
     giveSpaceBack: () => deps.drives.giveSpaceBack(),

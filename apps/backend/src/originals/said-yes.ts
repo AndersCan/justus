@@ -4,7 +4,7 @@ import { isTextJSON } from "../membership/records.ts";
 import { errText, type P2pLog } from "../p2p-log.ts";
 import type { Files } from "../ports/files.ts";
 
-/** A photo as a note, an ask and a yes name it: without its drive. */
+/** A photo as a note and `said-yes.json` name it: without its drive. */
 export interface NotedPhoto {
   folderId: string;
   id: string;

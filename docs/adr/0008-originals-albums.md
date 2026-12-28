@@ -25,9 +25,9 @@ large, not every phone can open every format, and there is no server to hold the
 5. **Only a note counts as having a photo.** `/held/<id>` in a phone's own drive says: whole, here and
    not being cleared. That goes for the phone that added it too.
 6. **A phone asks before it clears.** It takes its notes back, asks the connected phones, and deletes
-   only what another phone, proven and in the album, says yes to within 10 seconds. No yes: the photo
-   stays. There is no way to clear anyway. Notes go first, so two phones that clear at once cannot
-   count on each other. `cleared.json` lists the photos this phone cleared or is clearing. At the
+   only what another phone, proven and in the album, says yes to within 10 seconds. The ask
+   names each photo's drive; a copy on another drive is no yes. No yes: the photo stays. There is no
+   way to clear anyway. Notes go first, so two phones that clear at once cannot count on each other. `cleared.json` lists the photos this phone cleared or is clearing. At the
    start, a listed photo that is still whole is always kept: its note comes back and it leaves the
    list. What is left of any other is deleted. So a list that a power cut brought back can only cost
    a second clear, never a copy.
@@ -58,6 +58,7 @@ large, not every phone can open every format, and there is no server to hold the
 - Place and camera details reach everybody who is let in later as well. It cannot be taken back.
 - Clearing needs another phone that is on. Somebody alone in an album can never clear.
 - A yes is another phone's word. That phone can be lost the next day, or be a changed app that lies.
+- A member who may add can copy an id; that photo is then never cleared. Nothing is lost.
 - A photo can wait for a phone that can open it, and the only one that can may be off for good.
 - A converted photo is a JPEG with one more round of loss, and it takes space on two phones: on
   the one that made it until the cache drops it.

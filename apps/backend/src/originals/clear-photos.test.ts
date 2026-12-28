@@ -11,6 +11,7 @@ import { type ClearedRef, type ClearingList, createClearedList } from "./cleared
 import { answerHoldAsk, type HoldAnswer, type HoldAsk, parseHoldMessage } from "./hold-messages.ts";
 
 const ALBUM = "a".repeat(64);
+const DRIVE = "d".repeat(64);
 const FILE = "/data/cleared.json";
 const SIZE = 1000;
 
@@ -225,7 +226,9 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
   function send(from: Phone, conn: number, message: HoldAsk | HoldAnswer): void {
     const to = peersOf(from).find((peer) => peer.conn === conn)?.peer;
     if (to === undefined || from.life.isDead) return;
-    log.push(`${from.name} sent ${message.kind} ${message.ids.join("+")}`);
+    const ids = message.photos.map(({ id }) => id);
+    const named = ids.join("+");
+    log.push(`${from.name} sent ${message.kind} ${named}`);
     messages.push({ to, conn, text: JSON.stringify(message) });
   }
 
@@ -241,7 +244,7 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
     const drive = driveOf(to, life);
     const answer = await answerHoldAsk(message, {
       isAskerInAlbum: (album) => album === ALBUM,
-      async isHeld(_album, id) {
+      async isHeld(_album, { id }) {
         const whole = await drive.wholeHere(`/photos/${id}`);
         return whole === "here" && disk.notes.has(id) && !life.list.has(refOf(id));
       },
@@ -261,6 +264,7 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
       ...(options.fileOf ? { fileOf: options.fileOf } : {}),
       clock: life.clock,
       album: ALBUM,
+      discoveryKeyOf: () => DRIVE,
       newAskId: () => String(nextNumber()),
       phones: () => peersOf(phone).map(({ peer, conn }) => ({ conn, identity: peer.name })),
       send: (conn, ask) => send(phone, conn, ask),
@@ -513,6 +517,16 @@ describe("clearing originals", () => {
     expect(result).toEqual(KEPT_ONE);
   });
 
+  test("a yes for a photo that was not asked for does not count, also with the id of one that was", async () => {
+    const result = await clearWith((_world, yes) => {
+      yes.answer.photos = [
+        { drive: "e".repeat(64), id: "beach" },
+        { drive: DRIVE, id: "cabin" },
+      ];
+    });
+    expect(result).toEqual(KEPT_ONE);
+  });
+
   test("a yes from a stranger does not count", async () => {
     const result = await clearWith((_world, yes) => {
       yes.conn = 999;
@@ -683,6 +697,7 @@ describe("clearing originals", () => {
       cleared: ada.life.list,
       clock: ada.life.clock,
       album: ALBUM,
+      discoveryKeyOf: () => DRIVE,
       newAskId: () => "1",
       phones: () => [],
       fileOf: () => ({ drive: neverUsed(), path: "/photos/beach", bytes: SIZE }),

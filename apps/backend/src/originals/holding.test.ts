@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ClearProgress, HolderMark, OriginalFacts } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { expect, test, vi } from "vite-plus/test";
@@ -49,6 +50,10 @@ interface Phone {
   readNotes?: (() => Promise<void>) | undefined;
   areMarksFailing: boolean;
   lacksPhotos: boolean;
+}
+
+function discoveryKeyOf(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
 }
 
 /** Phones of one album in memory. Everything said between them arrives a moment later. */
@@ -148,6 +153,7 @@ function createTrip() {
         albums: () => [album],
         listedIn: () => Promise.resolve(listOf()),
         isGood: ({ id }) => Promise.resolve(!phone.damaged.has(id)),
+        discoveryKeyOf,
         newAskId: () => `${name}-${++asks}`,
         send(conn, message: HoldAsk | HoldAnswer) {
           const from = { conn: connOf(phone), identity: name };
@@ -282,7 +288,8 @@ test("somebody who is out of the album gets no answer, and theirs does not count
   expect(bytesOn(ada, "beach")).toBe("whole");
   expect(heard).toEqual([]);
 
-  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", ids: ["beach"] };
+  const photos = [{ drive: discoveryKeyOf("adas-drive"), id: "beach" }];
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", photos };
   await ada.holding.received(ask, { conn: 1, identity: "ben" });
   await moment();
   expect(heard).toEqual([]);
@@ -313,7 +320,8 @@ test("a phone that leaves gives no yes any more, also to an ask it is looking at
   const trip = createTrip();
   const ada = trip.join("ada", [whole("beach")]);
   const ben = trip.join("ben", [whole("beach")]);
-  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", ids: ["beach"] };
+  const photos = [{ drive: discoveryKeyOf("adas-drive"), id: "beach" }];
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", photos };
   const answer = ben.holding.received(ask, { conn: 0, identity: "ada" });
   const lastCopies = await ben.holding.startLeaving(TRIP);
   await answer;
@@ -404,6 +412,35 @@ test("a copy on a drive that was replaced, or one of two photos with one id, is 
   ben.onEarlierDrive.clear();
   ada.onEarlierDrive.add("beach");
   await clearOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("whole");
+});
+
+test("a phone that never hears of the new drive of somebody who came back confirms none of its photos", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach", "ada-again")]);
+  const cleo = trip.join("cleo", [whole("beach", "ada-again")]);
+  cleo.isOn = false;
+  let ben = trip.join("ben", [whole("beach")]);
+  await clearOn(ada);
+  ben = trip.restart(ben);
+  await clearOn(ada);
+  ada.isOn = false;
+  cleo.isOn = true;
+  await clearOn(cleo);
+  expect([bytesOn(ada, "beach"), bytesOn(cleo, "beach")]).toEqual(["whole", "whole"]);
+  // It said yes to nothing, so nothing counts as only here.
+  expect(await ben.holding.startLeaving(TRIP)).toBe(0);
+});
+
+test("a photo whose id another member copied is not cleared, and is not lost", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach"), { id: "beach", adder: "mallory", bytes: "none" }]);
+  trip.join("ben", [whole("beach")]);
+  expect(await clearOn(ada)).toEqual({
+    cleared: 0,
+    freedBytes: 0,
+    kept: [{ why: "nobodyConfirmed", count: 2 }],
+  });
   expect(bytesOn(ada, "beach")).toBe("whole");
 });
 
