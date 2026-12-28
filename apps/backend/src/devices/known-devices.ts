@@ -33,6 +33,8 @@ type PersonDevices = {
   words: Readonly<Record<string, Read<MyPersonText>>>;
   /** Every computer a list ever shut out. */
   shutOut: readonly string[];
+  /** Older lists with a shut-out that the newest ones do not say: they prove it to others, and to the phone itself when it forgot. */
+  proofs: readonly Read<DeviceListText>[];
 };
 
 /** By person. */
@@ -40,7 +42,9 @@ export type KnownDevices = Readonly<Record<string, PersonDevices>>;
 
 export const NO_DEVICES: KnownDevices = {};
 
-const NOTHING_KNOWN: PersonDevices = { lists: [], words: {}, shutOut: [] };
+const NOTHING_KNOWN: PersonDevices = { lists: [], words: {}, shutOut: [], proofs: [] };
+/** Room for proofs beside the newest lists. */
+const MAX_NEWEST_LISTS = MAX_DEVICE_LISTS - 1;
 
 /** Whose a device is. A phone is its own person. */
 export type Whose = {
@@ -83,9 +87,37 @@ function newestLists(lists: readonly Read<DeviceListText>[]): Read<DeviceListTex
     if (list.said.counter === newest) byText.set(list.signed.text, list);
   }
   // Every device keeps the same ones, whatever came first.
-  return [...byText.values()]
-    .toSorted((one, two) => (one.signed.text < two.signed.text ? -1 : 1))
-    .slice(0, MAX_DEVICE_LISTS);
+  return [...byText.values()].toSorted(compareTexts).slice(0, MAX_NEWEST_LISTS);
+}
+
+function compareTexts(one: Read<DeviceListText>, two: Read<DeviceListText>): number {
+  return one.signed.text < two.signed.text ? -1 : 1;
+}
+
+interface ProofOptions {
+  newest: readonly Read<DeviceListText>[];
+  shutOut: readonly string[];
+}
+
+/** Those of the lists that say a shut-out which the newest ones do not say. The newest such list first, and the same ones on every device. */
+function proofsIn(
+  lists: readonly Read<DeviceListText>[],
+  options: ProofOptions,
+): Read<DeviceListText>[] {
+  const { newest, shutOut } = options;
+  const isSaid = new Set(newest.flatMap(({ said }) => said.shutOut));
+  const proofs: Read<DeviceListText>[] = [];
+  const byAge = lists.toSorted((one, two) => {
+    return two.said.counter - one.said.counter || compareTexts(one, two);
+  });
+  for (const list of byAge) {
+    if (newest.length + proofs.length >= MAX_DEVICE_LISTS) break;
+    const news = list.said.shutOut.filter((each) => !isSaid.has(each) && shutOut.includes(each));
+    if (news.length === 0) continue;
+    proofs.push(list);
+    for (const each of news) isSaid.add(each);
+  }
+  return proofs;
 }
 
 function isNamed(devices: PersonDevices, options: IdentityOptions): boolean {
@@ -101,9 +133,11 @@ function isNewerWord(word: Read<MyPersonText>, options: WordOptions): boolean {
   return than === undefined || word.said.counter > than.said.counter;
 }
 
-function sameLists(one: PersonDevices, two: PersonDevices): boolean {
-  if (one.lists.length !== two.lists.length) return false;
-  return one.lists.every(({ signed }, at) => signed.text === two.lists[at]?.signed.text);
+/** One text for everything the lists said, to tell whether something changed. */
+function textsOf(devices: PersonDevices): string {
+  const { lists, proofs, shutOut } = devices;
+  const texts = [lists, proofs].map((all) => all.map(({ signed }) => signed.text));
+  return JSON.stringify([...texts, shutOut]);
 }
 
 function sameWords(one: PersonDevices, two: PersonDevices): boolean {
@@ -121,10 +155,14 @@ export function hearDevices(known: KnownDevices, options: HearOptions): KnownDev
     const said = readDeviceList(signed, { verify });
     return said?.person === person ? [{ signed, said }] : [];
   });
-  const shutOut = [
-    ...new Set([...before.shutOut, ...lists.flatMap(({ said }) => said.shutOut)]),
-  ].slice(-MAX_SHUT_OUT);
-  const merged = { ...before, lists: newestLists([...before.lists, ...lists]), shutOut };
+  // Sorted, so that hearing the same lists again changes nothing, however many there are.
+  const shutOut = [...new Set([...before.shutOut, ...lists.flatMap(({ said }) => said.shutOut)])]
+    .toSorted()
+    .slice(0, MAX_SHUT_OUT);
+  const all = [...before.lists, ...before.proofs, ...lists];
+  const newest = newestLists(all);
+  const proofs = proofsIn(all, { newest, shutOut });
+  const merged = { ...before, lists: newest, shutOut, proofs };
   const words = { ...before.words };
   for (const signed of bundle.words) {
     const said = readMyPerson(signed, { verify });
@@ -137,8 +175,8 @@ export function hearDevices(known: KnownDevices, options: HearOptions): KnownDev
   });
   const after = { ...merged, words: Object.fromEntries(kept) };
   if (after.lists.length === 0 && kept.length === 0) return known;
-  const isSame = sameLists(before, after) && sameWords(before, after);
-  return isSame && shutOut.length === before.shutOut.length ? known : { ...known, [person]: after };
+  const isSame = textsOf(before) === textsOf(after) && sameWords(before, after);
+  return isSame ? known : { ...known, [person]: after };
 }
 
 /** The newest word of each computer, over everybody. */
@@ -215,7 +253,7 @@ export function bundleOf(known: KnownDevices, options: PersonOptions): DeviceBun
   const { person } = options;
   const devices = known[person];
   if (devices === undefined) return undefined;
-  const lists = devices.lists.map(({ signed }) => signed);
+  const lists = [...devices.lists, ...devices.proofs].map(({ signed }) => signed);
   const words = Object.values(devices.words).map(({ signed }) => signed);
   return { person, lists, words };
 }
@@ -227,6 +265,13 @@ export function lastWordOf(
 ): MyPersonText | undefined {
   const word = newestWords(known).get(options.identity);
   return word === "two" ? undefined : word?.said;
+}
+
+/** The counter for the next word of the computer: above all it said, also when two words had one counter. */
+export function nextWordCounter(known: KnownDevices, options: IdentityOptions): number {
+  const { identity } = options;
+  const said = Object.values(known).flatMap(({ words }) => words[identity]?.said.counter ?? []);
+  return Math.max(0, ...said) + 1;
 }
 
 function listNow(known: KnownDevices, options: PersonOptions): DeviceListText {
@@ -270,12 +315,18 @@ export function listWithout(known: KnownDevices, options: ListWithoutOptions): D
 
 interface KeepOptions {
   isKept: (person: string) => boolean;
+  /** These stay whatever happens. */
+  isClose: (person: string) => boolean;
 }
 
 /** Without the people this device has nothing to do with any more, once there are too many. */
 export function withoutStrangers(known: KnownDevices, options: KeepOptions): KnownDevices {
   if (Object.keys(known).length <= MAX_PEOPLE) return known;
-  return Object.fromEntries(Object.entries(known).filter(([person]) => options.isKept(person)));
+  const kept = Object.entries(known).filter(([person]) => options.isKept(person));
+  const close = kept.filter(([person]) => options.isClose(person));
+  // An album can list any number of people who do not exist.
+  const others = kept.filter(([person]) => !options.isClose(person));
+  return Object.fromEntries([...close, ...others].slice(0, Math.max(MAX_PEOPLE, close.length)));
 }
 
 /**

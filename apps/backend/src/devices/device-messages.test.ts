@@ -55,6 +55,7 @@ async function deviceOf(people: Set<string>): Promise<Device> {
       },
     },
     isKnown: (person) => people.has(person),
+    isClose: () => false,
     mayHearAbout: (other, { person }) => {
       return devices.some((each) => each.identity === other && each.people.has(person));
     },
@@ -209,4 +210,27 @@ it("takes nothing in once it is closed", async () => {
   kim.messages.close();
   kim.messages.hear(message, { sender: ben.identity });
   expect(kim.messages.known()).toEqual({});
+});
+
+it("keeps the newest of too many strangers one device tells about, and takes them in once it knows them", async () => {
+  await addMac();
+  const bundle = bundleOf(anders.messages.known(), { person: anders.identity });
+  if (bundle === undefined) throw new Error("no bundle");
+  const strangers = await Promise.all(
+    Array.from({ length: 60 }, async () => {
+      const drives = createFakeDriveStore({ hub, node: addFakeNode(hub) });
+      const person = (await drives.openOwn()).key.toLowerCase();
+      const text = { v: 1, person, from: person, counter: 1, computers: [], shutOut: [] } as const;
+      const [error, signed] = await writeDeviceList((each) => drives.signAsIdentity(each), text);
+      if (error) throw error;
+      return { person, lists: [signed], words: [] };
+    }),
+  );
+  for (const stranger of [...strangers, bundle]) {
+    kim.messages.hear({ kind: "devices", ...stranger }, { sender: ben.identity });
+  }
+  kim.people.add(anders.identity);
+  kim.messages.mayTellMore();
+  await timePasses();
+  expect(computersAt(kim)).toEqual(["Home Mac"]);
 });

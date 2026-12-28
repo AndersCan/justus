@@ -10,7 +10,13 @@ import {
   createComputerCodes,
 } from "./computer-code";
 import { createDeviceMessages, type DeviceMessages, type DevicesMessage } from "./device-messages";
-import { type KnownDevices, NO_DEVICES } from "./known-devices";
+import {
+  computersOf,
+  type KnownDevices,
+  lastWordOf,
+  NO_DEVICES,
+  whoseDevice,
+} from "./known-devices";
 import { type Meetings, meetingsFromJson, meetingsToJson, NO_MEETINGS } from "./meetings";
 
 interface Device {
@@ -24,6 +30,8 @@ interface Device {
   meetings: () => Meetings;
 }
 
+/** Names of the devices whose disk takes nothing more. */
+const fullDisks = new Set<string>();
 const hub = createFakeHub();
 /** The devices that are on. Two can talk only while they are on a topic both have joined, as over a swarm. */
 let on: Device[] = [];
@@ -52,6 +60,11 @@ async function deviceOf(name: string): Promise<Device> {
   const heard: ComputerCodeMessage[] = [];
   let known: KnownDevices = NO_DEVICES;
   let meetings: Meetings = NO_MEETINGS;
+  // As photo-store decides it for somebody with no friends and no albums.
+  function isKnown(person: string): boolean {
+    const own = [identity, whoseDevice(known, { identity }).person];
+    return own.includes(person) || lastWordOf(known, { identity })?.person === person;
+  }
   function sendTo(conn: number, message: ComputerCodeMessage | DevicesMessage): boolean {
     const other = peersOf(device).find((each) => each.conn === conn);
     if (other === undefined) return false;
@@ -79,8 +92,9 @@ async function deviceOf(name: string): Promise<Device> {
   const devices = createDeviceMessages({
     ...shared,
     kept: { load: () => known, save: (value) => void (known = value) },
-    isKnown: () => true,
-    mayHearAbout: () => true,
+    isKnown,
+    isClose: () => true,
+    mayHearAbout: (_peer, { person }) => isKnown(person),
     changed: () => computers.devicesChanged(),
   });
   const computers = createComputerCodes({
@@ -92,6 +106,7 @@ async function deviceOf(name: string): Promise<Device> {
     meetings: {
       load: () => meetings,
       save(value) {
+        if (fullDisks.has(name)) throw new Error("the disk is full");
         meetings = meetingsFromJson(JSON.parse(JSON.stringify(meetingsToJson(value)))) ?? {};
       },
     },
@@ -123,6 +138,7 @@ let mac: Device;
 beforeEach(async () => {
   vi.useFakeTimers({ now: 1_000_000 });
   on = [];
+  fullDisks.clear();
   anders = await deviceOf("Anders's phone");
   ben = await deviceOf("Ben's phone");
   mac = await deviceOf("Mac");
@@ -237,6 +253,91 @@ describe("adding a computer with the code it shows", () => {
     expect(mac.computers.add({ secret: random(), computer: ben.identity, name: "PC" })).toBe(
       "owned",
     );
+  });
+});
+
+describe("a device belongs to one person", () => {
+  /** The Mac takes Anders's code, but his phone does not hear so. */
+  async function claimedUnheard() {
+    mac.computers.showCode();
+    const code = codeOf(mac);
+    const { hear } = anders.computers;
+    anders.computers.hear = () => Promise.resolve();
+    anders.computers.add(code);
+    await timePasses();
+    return () => void (anders.computers.hear = hear);
+  }
+
+  it("an old code does not take the computer from whoever used the newer one", async () => {
+    const answersAgain = await claimedUnheard();
+    mac.computers.showCode();
+    ben.computers.add(codeOf(mac));
+    await timePasses();
+    expect(mac.computers.read().owner?.identity).toBe(ben.identity);
+    answersAgain();
+    await timePasses();
+    expect(anders.computers.read()).toMatchObject({ computers: [], adding: { state: "used" } });
+    expect(mac.computers.read().owner?.identity).toBe(ben.identity);
+  });
+
+  it("a phone that shows a code and then adds a computer cannot be taken with that code", async () => {
+    anders.computers.showCode();
+    const code = codeOf(anders);
+    mac.computers.showCode();
+    const codeOfMac = codeOf(mac);
+    anders.computers.add(codeOfMac);
+    await timePasses();
+    ben.computers.add(code);
+    await timePasses();
+    expect(ben.computers.read()).toMatchObject({ computers: [] });
+    expect(anders.computers.read()).toEqual({
+      computers: [{ identity: mac.identity, name: "Mac", isOnline: true }],
+      adding: { ...codeOfMac, state: "added" },
+    });
+  });
+
+  it("a computer that gave its word adds no computer, also before it is listed", async () => {
+    await claimedUnheard();
+    const code = { secret: random(), computer: ben.identity, name: "PC" };
+    expect(mac.computers.add(code)).toBe("owned");
+  });
+
+  it("two devices that add each other at once do not both end up as computers", async () => {
+    anders.computers.showCode();
+    const ofAnders = codeOf(anders);
+    mac.computers.showCode();
+    const ofMac = codeOf(mac);
+    anders.computers.add(ofMac);
+    mac.computers.add(ofAnders);
+    await timePasses(COMPUTER_CODE_MS);
+    const owners = [anders, mac].flatMap(({ computers }) => computers.read().owner ?? []);
+    expect(owners.length).toBeLessThan(2);
+  });
+});
+
+describe("when something goes wrong", () => {
+  it("the phone stops looking once the code cannot work any more", async () => {
+    anders.computers.add({ secret: random(), computer: mac.identity, name: "Mac" });
+    await timePasses(COMPUTER_CODE_MS);
+    expect(anders.computers.read().adding?.state).toBe("tooOld");
+  });
+
+  it("a full disk on the phone adds nothing, and says so", async () => {
+    fullDisks.add("Anders's phone");
+    await added();
+    expect(anders.computers.read()).toMatchObject({ computers: [], adding: { state: "failed" } });
+  });
+
+  it("a person who stops while the list is signed adds nothing", async () => {
+    mac.computers.showCode();
+    anders.computers.add(codeOf(mac));
+    const { signAsIdentity } = anders.drives;
+    anders.drives.signAsIdentity = (message) => {
+      anders.computers.stopAdding();
+      return signAsIdentity.call(anders.drives, message);
+    };
+    await timePasses();
+    expect(anders.computers.read()).toEqual({ computers: [] });
   });
 });
 
