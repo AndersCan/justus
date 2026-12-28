@@ -2,6 +2,7 @@ import type { ComputerCode, NewPhoneSummary } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
+import { isAnswer } from "../../utils/is-answer";
 import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseNewPhoneLink } from "../../utils/computer-link";
@@ -41,11 +42,13 @@ import {
   saidNotMine,
 } from "./phone-place-machine";
 
-/** The sheet hears a refusal only while it is open, so the machine is told of it here too. */
+/** The sheet hears a refusal only while it is open, so the machine is told of it here too. A late answer is none: the albums can still come. */
 async function bring(code: ComputerCode): Promise<Answer> {
   const answer = await gateway.newPhone.bring(code);
   const [error] = answer;
-  if (error) newPhoneActor.send(notBroughtAfterClose.create({ code, why: whyNotBrought(error) }));
+  if (error && isAnswer(error)) {
+    newPhoneActor.send(notBroughtAfterClose.create({ code, why: whyNotBrought(error) }));
+  }
   return answer;
 }
 

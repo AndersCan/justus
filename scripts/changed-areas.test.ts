@@ -51,7 +51,7 @@ test.each([
 });
 
 test.each([
-  ["apps/web/src/copy/en.json", ["e2e"]],
+  ["apps/web/src/copy/en.json", WEB],
   ["apps/web/src/copy/fill.ts", WEB],
   ["apps/web/src/views/album-full.ts", WEB],
   ["apps/web/public/favicon.svg", WEB],
