@@ -71,6 +71,9 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
 
 - **A computer is trusted.** It can open every photo its person can, and whoever has it can look at what it
   saved. A shut-out stops new photos and takes back nothing.
+- **A shut-out counts for a device only once it heard of it.** There is no server to ask. A device that was off, or
+  is new in the album, can hear the older list from the shut-out computer first, and gives it photos until
+  another device brings the newer list.
 - Whoever holds the unlocked phone can shut a computer out, but cannot empty it: that takes 30 days.
 - The people in an album learn the names of each other's computers and that they belong together.
 - The phone's secret keys never leave it. The album keys do, to the person's own computers.
