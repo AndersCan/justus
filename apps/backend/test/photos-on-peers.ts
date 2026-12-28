@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
 import type { Peer } from "./p2p-scenarios.ts";
 import { type Net, realNet } from "./real-peers.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 /** Longer than one storage block, like a real display copy. */
-const DISPLAY = Buffer.alloc(200_000, "display");
+const DISPLAY = Buffer.concat([smallPhoto(), Buffer.alloc(200_000, "display")]);
 const NAME = "pic.jpg";
 
 export async function netWithPhotos() {
@@ -34,7 +35,7 @@ export async function addPhoto(admin: Peer, folderId: string): Promise<void> {
   const display = join(admin.storageDir, "cache", NAME);
   const thumb = join(admin.storageDir, "cache", "thumb.jpg");
   writeFileSync(display, DISPLAY);
-  writeFileSync(thumb, Buffer.alloc(9_000, "thumb"));
+  writeFileSync(thumb, Buffer.concat([smallPhoto(), Buffer.alloc(9_000, "thumb")]));
   const [error] = await admin.store.add(display, NAME, folderId, { thumb });
   if (error) throw error;
 }

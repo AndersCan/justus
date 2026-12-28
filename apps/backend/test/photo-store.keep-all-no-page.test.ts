@@ -17,6 +17,7 @@ import {
   restarted,
   type FakeStoreDeps,
 } from "./fakes/fake-store-deps.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 type Store = ReturnType<typeof createPhotoStore>;
 
@@ -79,7 +80,7 @@ async function stop(store: Store) {
 }
 
 async function addPhoto(store: Store, name: string) {
-  const [failed, photo] = await store.addBytes(name, new Uint8Array(Buffer.from(name)));
+  const [failed, photo] = await store.addBytes(name, smallPhoto(...Buffer.from(name)));
   if (failed) throw failed;
   return photo;
 }
