@@ -1,14 +1,10 @@
 /**
- * The Admin answers one join request: who may answer, then the person's
- * `admissionMachine` decides whether the answer applies, and its writes are
- * the ones in `answer-request.ts`. Ports only (ADR 0002).
+ * The Admin answers one join request: who may answer, then whether the answer
+ * applies, then the writes in `answer-request.ts`. Ports only (ADR 0002).
  */
 import { acceptAsCollaborator, acceptAsViewer, declineRequest } from "./answer-request.ts";
-import type { AdmissionError, AdmissionStart } from "./admission-machine.ts";
 import { ErrorCode, err, ok } from "@ekrooh/bare/core";
-import { admissionMachine } from "./admission-machine.ts";
 import type { AnswerPorts } from "./answer-request.ts";
-import { Either } from "@mantaq/utils";
 import type { EitherResult } from "../photo-error.ts";
 import type { FoundJoinRequest } from "../membership/join.ts";
 import { isHexKey } from "../membership/records.ts";
@@ -64,20 +60,25 @@ export interface OwnPlace {
 
 type WriteResult = EitherResult<{ ok: boolean }>;
 
-interface StartFacts {
-  /** The role the key is listed under, when it is on a list. */
-  listed: Role | undefined;
-  removed: boolean;
+interface StandingFacts {
+  /** On the Collaborators or the Viewers list. */
+  isListed: boolean;
+  isRemoved: boolean;
   /** A request from them is filed, or the Admin named a key this phone has seen no request for. */
-  waiting: boolean;
+  isWaiting: boolean;
 }
 
-/** A list beats a removal, which beats a waiting request; a request this phone saw and no drive still files is gone. */
-function startOf(facts: StartFacts): AdmissionStart {
-  if (facts.listed !== undefined) return { kind: "inAlbum", role: facts.listed };
-  if (facts.removed) return { kind: "removed" };
-  if (facts.waiting) return { kind: "asking" };
-  return { kind: "notAsked" };
+/** Why no answer applies to them, or undefined when one does. A list beats a removal, which beats a waiting request; a request this phone saw and no drive still files is gone. */
+function refusalFor(facts: StandingFacts): WriteResult | undefined {
+  if (facts.isListed) return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
+  if (facts.isRemoved) {
+    return err(PhotoError.NOT_PENDING, "They were removed from this album");
+  }
+  return facts.isWaiting ? undefined : cancelled();
+}
+
+function cancelled(): WriteResult {
+  return err(PhotoError.REQUEST_CANCELLED, "The request was cancelled");
 }
 
 interface LetBackInOptions {
@@ -107,30 +108,10 @@ async function letBackIn(ports: RespondPorts, options: LetBackInOptions): Promis
   }
 }
 
-/** The answer when the machine wrote nothing: the start says why. */
-function refusalFor(start: AdmissionStart): WriteResult {
-  switch (start.kind) {
-    case "inAlbum":
-      return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
-    case "removed":
-      return err(PhotoError.NOT_PENDING, "They were removed from this album");
-    case "notAsked":
-    case "asking":
-      return err(PhotoError.REQUEST_CANCELLED, "The request was cancelled");
-  }
-}
-
-/** The machine sees a refused write as a left carrying its message. */
-function toEither(result: WriteResult): Either<AdmissionError, void> {
-  const [error] = result;
-  if (error) return Either.left({ reason: error.message });
-  return Either.right();
-}
-
 /**
- * Answers one join request as the Admin: the checks run first, then the requester's `admissionMachine`
- * start decides whether the answer applies. A write that ran returns its own result, and a throwing write
- * rejects; an answer the start forbids returns the matching refusal without writing.
+ * Answers one join request as the Admin: the checks run first, then where the requester stands decides
+ * whether the answer applies. A write that ran returns its own result, and a throwing write rejects;
+ * an answer that does not apply returns the matching refusal without writing.
  */
 export async function respond(
   ports: RespondPorts,
@@ -155,11 +136,8 @@ export async function respond(
   const removedKeys = await readRemovedPeople(ports.folderDrive, { log: ports.log });
   const who = ports.requester(key);
   const filed = found.some((request) => request.request.requesterKey === key);
-  let listed: Role | undefined;
-  if (options.ownPlace) listed = undefined;
-  else if (key in registry.members) listed = "member";
-  else if (key in ports.viewers()) listed = "reader";
-  const waiting = filed || who.identity === undefined;
+  const isListed = !options.ownPlace && (key in registry.members || key in ports.viewers());
+  const isWaiting = filed || who.identity === undefined;
   const askedBy = options.hasInvite && who.viaInvite ? who.identity : undefined;
   const isRemoved = removedKeys.includes(key);
   // Filed before the Remove, or through a link from before it: a Yes must not let them back in.
@@ -168,8 +146,12 @@ export async function respond(
   );
   // Someone removed is answered, Yes or No, only when they asked again through the invite link.
   const asksAgain = filed && askedBy !== undefined;
-  const start = startOf({ listed, removed: isRefused || (isRemoved && !asksAgain), waiting });
-  const reply = replyTo({ askedBy, enrolled: false }, { approve: options.approve });
+  const refusal = refusalFor({
+    isListed,
+    isRemoved: isRefused || (isRemoved && !asksAgain),
+    isWaiting,
+  });
+  if (refusal) return refusal;
   // The row the Admin tapped must still be the ask held here: same identity, or no ask held and none shown.
   const heldIdentities = [
     who.identity,
@@ -179,57 +161,27 @@ export async function respond(
     heldIdentities.length === 0
       ? options.askedBy === undefined
       : heldIdentities.every((id) => id === options.askedBy);
-  const agreed = options.isUnseen === true || isShownAsker;
-  const stale = (): WriteResult => err(PhotoError.REQUEST_CANCELLED, "The request was cancelled");
-  const askIdentity = reply.kind === "accept" ? reply.identity : undefined;
-  const declinedAsk = reply.kind === "decline-ask" ? reply.identity : undefined;
+  if (options.isUnseen !== true && !isShownAsker) return cancelled();
 
-  const pending: { write?: Promise<WriteResult> } = {};
-  const actor = admissionMachine.create({
-    start,
-    port: {
-      letIn: (seatRole) => {
-        async function seat(): Promise<WriteResult> {
-          await options.ownPlace?.takeOff();
-          const answer = {
-            requesterKey: key,
-            identity: askIdentity,
-            learned: who.identity,
-            registry: options.ownPlace ? await ports.readRegistry() : registry,
-            found,
-          };
-          return seatRole === "reader"
-            ? acceptAsViewer(ports, answer)
-            : acceptAsCollaborator(ports, answer);
-        }
-        const write = agreed
-          ? letBackIn(ports, { key, identity: who.identity, seat })
-          : Promise.resolve(stale());
-        pending.write = write;
-        return write.then(toEither);
-      },
-      turnDown: () => {
-        async function decline(): Promise<WriteResult> {
-          await options.ownPlace?.takeOff();
-          declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found });
-          return ok({ ok: true });
-        }
-        const write = agreed ? decline() : Promise.resolve(stale());
-        pending.write = write;
-        return write.then(toEither);
-      },
-      takeOut: () => Promise.resolve(Either.right()),
-    },
-  });
-  if (options.approve) {
-    actor.send({ type: "adminAccepted", payload: { role } });
-  } else {
-    actor.send({ type: "adminDeclined" });
+  const reply = replyTo({ askedBy, enrolled: false }, { approve: options.approve });
+  if (!options.approve) {
+    await options.ownPlace?.takeOff();
+    const declinedAsk = reply.kind === "decline-ask" ? reply.identity : undefined;
+    declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found });
+    return ok({ ok: true });
   }
-  await actor.settled();
-  const written = pending.write;
-  if (written !== undefined) return written;
-  return refusalFor(start);
+  async function seat(): Promise<WriteResult> {
+    await options.ownPlace?.takeOff();
+    const answer = {
+      requesterKey: key,
+      identity: reply.kind === "accept" ? reply.identity : undefined,
+      learned: who.identity,
+      registry: options.ownPlace ? await ports.readRegistry() : registry,
+      found,
+    };
+    return role === "reader" ? acceptAsViewer(ports, answer) : acceptAsCollaborator(ports, answer);
+  }
+  return await letBackIn(ports, { key, identity: who.identity, seat });
 }
 
 export interface FinishAcceptOptions {
