@@ -119,8 +119,10 @@ export function stoppedLine(why: LinkOffWhy | undefined, ownerName: string): str
 const noInviteOpen = state("noInviteOpen")();
 /** The first-run welcome is on screen and no invite link is waiting. */
 const showingWelcome = state("showingWelcome")();
-/** An invite link arrived during the welcome. No sheet shows; the question opens when the name is saved. */
-const holdingInviteUntilWelcomeEnds = state("holdingInviteUntilWelcomeEnds")<JoinInvite>();
+/** What came during the welcome: a usable link, or the line about one that is not. */
+export type HeldLink = JoinInvite | { problem: string };
+/** An invite link arrived during the welcome. No sheet shows; the question, or what is wrong with the link, shows when the name is saved. */
+const holdingInviteUntilWelcomeEnds = state("holdingInviteUntilWelcomeEnds")<HeldLink>();
 /** The opened text is not a link that works; the reason shows under the paste box. */
 const showingLinkProblem = state("showingLinkProblem")();
 /** The paste box is empty: steps for copying the link from the chat show under it, as help. */
@@ -625,14 +627,16 @@ export const joinRequestMachine = machine("joinRequest", {
             },
           });
         m.state(showingWelcome)
-          /** A usable link during the welcome waits; an unusable one is dropped. */
+          /** A link during the welcome waits; of an unusable one, the line that says so. */
           .on(openLink, {
-            to: [holdingInviteUntilWelcomeEnds, showingWelcome],
+            to: [holdingInviteUntilWelcomeEnds],
             handler: (e) => {
               const parsed = parseInviteLink(e.payload.text);
-              return parsed.kind === "invite"
-                ? { state: holdingInviteUntilWelcomeEnds.create(parsed.invite) }
-                : { state: showingWelcome };
+              if (parsed.kind === "invite") {
+                return { state: holdingInviteUntilWelcomeEnds.create(parsed.invite) };
+              }
+              const problem = parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK;
+              return { state: holdingInviteUntilWelcomeEnds.create({ problem }) };
             },
           })
           /** The name is saved with no link waiting: nothing opens. */
@@ -648,18 +652,20 @@ export const joinRequestMachine = machine("joinRequest", {
               const parsed = parseInviteLink(e.payload.text);
               return {
                 state: holdingInviteUntilWelcomeEnds.create(
-                  parsed.kind === "invite"
-                    ? parsed.invite
-                    : (actor.snapshot().payload as JoinInvite),
+                  parsed.kind === "invite" ? parsed.invite : (actor.snapshot().payload as HeldLink),
                 ),
               };
             },
           })
-          /** The name is saved: the held link opens the screen that fits it now. */
+          /** The name is saved: the held link opens the screen that fits it now, or its problem shows under the box. */
           .on(welcomeEnded, {
             to: [choosingWhichScreenToShow],
-            handler: (_e, { actor }) =>
-              choose({ kind: "link", invite: actor.snapshot().payload as JoinInvite }),
+            handler: (_e, { actor }) => {
+              const held = actor.snapshot().payload as HeldLink;
+              return "problem" in held
+                ? choose({ kind: "linkProblem", error: held.problem })
+                : choose({ kind: "link", invite: held });
+            },
           });
         for (const from of [noInviteOpen, showingLinkProblem, showingHowToCopy, alreadyInAlbum]) {
           m.state(from)
