@@ -27,6 +27,7 @@ interface AlbumOptions {
   /** Set only for a second record of an album. */
   shareKey?: string;
   isPutAway?: boolean;
+  isJoining?: true;
 }
 
 function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}): ServingAlbum {
@@ -36,6 +37,7 @@ function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}):
     id,
     shareKey: options.shareKey ?? id,
     isPutAway: options.isPutAway ?? false,
+    isJoining: options.isJoining,
     provenDrives: new Set(provenDrives),
     drives: new Set(drives),
     unknownHolders: new Set(unknownHolders),
@@ -222,6 +224,18 @@ describe("which drive a core belongs to", () => {
     const people = { standings: { [OTHER]: standingOf("inAlbum") } };
     known.albums = [before, album(people)];
     expect(isServed(OTHER, { drive: SHARE })).toBe(true);
+  });
+
+  it("gives an album's drives to its members while the ask that brought it is not done yet", () => {
+    const names = { id: "ask/code", shareKey: "album", isJoining: true } as const;
+    const { known, isServed } = setUp([album({}, { ...names, drives: [SHARE] })]);
+    expect(isServed(ADMIN, { drive: SHARE })).toBe(true);
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+    known.albums = [album(holder), album({}, { ...names, drives: [] })];
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+    expect(isServed(OTHER, { drive: SHARE })).toBe(false);
+    known.albums = [album({ standings: { [BEN]: standingOf("removed") } }), known.albums[1]];
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
   });
 
   it("gives a drive of an album put away twice when one of the records knows them", () => {
