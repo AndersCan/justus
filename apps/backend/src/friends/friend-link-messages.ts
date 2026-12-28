@@ -112,6 +112,8 @@ export interface FriendLinkMessages {
   /** Who became a friend through this phone's link and was not shown to the person yet, oldest first. */
   newcomers(): readonly string[];
   newcomerSeen(options: { identity: string }): void;
+  /** The friends this phone has a topic with, so it finds them without an album. */
+  met(): readonly string[];
   /** False when too many accepts wait already. */
   accept(link: Omit<AcceptedLink, "state">): boolean;
   forget(options: { secret: string }): void;
@@ -450,6 +452,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       return [...ports.kept.load().accepted.map(shownAccept), ...blocked];
     },
     newcomers: () => ports.kept.load().newcomers.filter((identity) => ports.isFriend(identity)),
+    met: () => Object.keys(ports.kept.load().meetings),
     newcomerSeen(options) {
       ports.kept.save(newcomerSeen(ports.kept.load(), options));
     },

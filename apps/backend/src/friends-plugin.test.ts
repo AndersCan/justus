@@ -22,6 +22,7 @@ function fakeLinks() {
   const links: FriendLinkMessages = {
     start() {},
     full: () => undefined,
+    met: () => [A],
     link: () => own,
     renew: () => ({ ...own, secret: A }),
     accepted: () => accepted,

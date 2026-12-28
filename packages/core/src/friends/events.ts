@@ -81,6 +81,13 @@ export const friendSpecs = {
     args: {} as { identity: string },
     result: {} as Record<string, never>,
   },
+  /** The friends this phone finds without an album. Empty on a new phone: the names came along, the ways to meet did not. */
+  met: {
+    pluginId: "justus.friends",
+    name: "friends.met",
+    args: {} as Record<string, never>,
+    result: {} as { identities: readonly string[] },
+  },
   forgetAccept: {
     pluginId: "justus.friends",
     name: "friends.forgetAccept",
@@ -126,6 +133,9 @@ export const friendEvents = {
   /** Friends who came by this phone's link and were not shown to the person yet. */
   newcomers() {
     return invokeEvent(friendSpecs.newcomers, {}, null, LINK_TIMEOUT_MS);
+  },
+  met() {
+    return invokeEvent(friendSpecs.met, {}, null, LINK_TIMEOUT_MS);
   },
   newcomerSeen(identity: string) {
     return invokeEvent(friendSpecs.newcomerSeen, { identity }, null, LINK_TIMEOUT_MS);

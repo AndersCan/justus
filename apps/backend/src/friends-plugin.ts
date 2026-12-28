@@ -121,6 +121,7 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         (await deps.links()).newcomerSeen({ identity: args.identity.toLowerCase() });
         return [null, {}];
       },
+      met: async () => [null, { identities: (await deps.links()).met() }],
       forgetAccept: async (args) => {
         const links = await deps.links();
         links.forget({ secret: args.secret.toLowerCase() });

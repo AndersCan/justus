@@ -5424,6 +5424,13 @@
     "who": "People with saved friends",
     "screen": "settings"
   },
+  "settings_friends.out_of_reach": {
+    "text": "{name} needs your friend link to get album invites.",
+    "status": "draft",
+    "where": "Settings › Friends › line under a friend",
+    "who": "People with a friend their phone can't find, as after a move to a new phone",
+    "screen": ""
+  },
   "settings_friends.remove": {
     "text": "Remove",
     "status": "approved",
