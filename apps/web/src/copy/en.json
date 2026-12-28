@@ -7973,7 +7973,7 @@
     "screen": ""
   },
   "new_phone.old_phone_loses": {
-    "text": "Within a day this phone replaces your old one, unless you say no on the old one.",
+    "text": "This phone replaces your old one after a day, or sooner if you say yes on the old one.",
     "status": "approved",
     "where": "New phone sheet › text",
     "who": "Person whose phone was lost",
