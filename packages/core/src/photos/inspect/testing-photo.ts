@@ -160,11 +160,13 @@ export function pngChunk(type: string, body: Uint8Array): Uint8Array {
 }
 
 export interface PngOptions extends Size {
+  /** Bits for each colour. */
+  depth?: number;
   extra?: Uint8Array[];
 }
 
 export function png(options: PngOptions): Uint8Array {
-  const header = joined(u32(options.width, options.height), u8(8, 2, 0, 0, 0));
+  const header = joined(u32(options.width, options.height), u8(options.depth ?? 8, 2, 0, 0, 0));
   return joined(
     u8(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
     pngChunk("IHDR", header),
