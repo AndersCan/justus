@@ -16526,7 +16526,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return err(PhotoError.INVALID_KEY, "Member key must be a 64-char hex key");
       const key = memberKey.toLowerCase();
       return oneChangePerAlbum(folderId, async () => {
-        for (const each of [key, ...otherDrivesOf(rt, { key })]) {
+        // The one on the sheet last: until all are done it shows a Collaborator, to try again.
+        for (const each of [...otherDrivesOf(rt, { key }), key]) {
           const made = await makeViewerNow(rt, { key: each });
           if (made[0]) return made;
         }
