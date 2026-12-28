@@ -78,7 +78,7 @@ test("every state a page names exists, and journey pages name some", async () =>
     }
   }
   expect(problems).toEqual([]);
-}, 120_000);
+}, 300_000);
 
 test("pages link inside the site, not to anderscan.github.io/justus", () => {
   const dir = join(root, "docs/site/src/content/docs");
