@@ -136,3 +136,36 @@ it("a block no longer needed does not hold back the newest version", async () =>
   expect(await drive.readSmall("/members.json", 100)).toBe("ada");
   expect(await photosOn(drive)).toEqual(["/photos/a.jpg", "/photos/b.jpg", "/photos/c.jpg"]);
 }, 15_000);
+
+it("says of each photo whether it is here while a part of the index is missing, and clears by that", async () => {
+  const holder = holderStore();
+  const own = await album(holder);
+  const { drive } = await cutOff(holder, { own, arrived: { index: [1, 2, 5], bytes: 3 } });
+  function photo(name: string) {
+    return drive.wholeHere(`/photos/${name}.jpg`, { bytes: 1 });
+  }
+  // The entry of b was in the missing part; its bytes are here all the same.
+  expect(await Promise.all(["a", "b", "c"].map(photo))).toEqual(["here", "unknown", "notHere"]);
+  expect(await drive.wholeHere("/photos/a.jpg", { bytes: 2 })).toBe("unknown");
+  expect(await drive.wholeHere("/photos/none.jpg", { bytes: 1 })).toBe("unknown");
+
+  const wait = { timeoutMs: 1_000 };
+  await expect(drive.clearWhenIdle("/photos/b.jpg", wait)).rejects.toSatisfy(isTimeout);
+  await expect(drive.sentWithin("/photos/b.jpg", 1_000)).rejects.toSatisfy(isTimeout);
+  expect(await drive.bytesHere("/photos/a.jpg")).toBe(1);
+  expect(await drive.clearWhenIdle("/photos/a.jpg", wait)).toBe("cleared");
+  expect(await photo("a")).toBe("notHere");
+  expect(await drive.bytesHere("/photos/a.jpg")).toBe(0);
+}, 15_000);
+
+it("says that a photo the newest version no longer has is not here", async () => {
+  const holder = holderStore();
+  const own = await album(holder);
+  await own.del("/photos/a.jpg");
+  const { drive } = await cutOff(holder, {
+    own,
+    arrived: { index: [1, 2, 3, 4, 5, 6], bytes: 3 },
+  });
+  expect(await drive.wholeHere("/photos/a.jpg", { bytes: 1 })).toBe("notHere");
+  expect(await drive.wholeHere("/photos/b.jpg", { bytes: 1 })).toBe("here");
+}, 15_000);

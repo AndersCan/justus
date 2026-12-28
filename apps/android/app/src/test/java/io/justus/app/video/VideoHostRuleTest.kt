@@ -24,6 +24,14 @@ class VideoHostRuleTest {
         assertEquals(listOf(true, true, false, false), types.map(::isVideoType))
     }
 
+    @Test
+    fun nothingMoreIsCopiedOnceTheAppCloses() {
+        val copied = mutableListOf<Int>()
+        val staged = stageUntil({ copied.size == 2 }, listOf(1, 2, 3, 4)) { copied += it; it }
+        assertEquals(listOf(1, 2), staged)
+        assertEquals(listOf(1, 2), copied)
+    }
+
     private val codecError = systemMayStop(3001)
 
     @Test

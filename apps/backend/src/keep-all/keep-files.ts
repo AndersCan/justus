@@ -20,6 +20,8 @@ export interface KeepablePhoto {
   size: number;
   addedAt: number;
   isVideo: boolean;
+  /** A photo of an Originals album: whoever added it may have cleared it, so only `holders` says who has it. */
+  isOriginal?: true;
   holders: PhotoHolders | undefined;
 }
 
@@ -36,14 +38,20 @@ export interface FilesToKeepOptions {
   connected: (driveKey: string) => boolean;
   /** Leaves out videos over `BIG_VIDEO_BYTES`. */
   skipsBigVideos?: boolean;
+  isUnwanted?: IsUnwanted;
 }
+
+/** True for an original this phone cleared, or refused to open: fetching it again would only take space. */
+export type IsUnwanted = (file: Pick<FileToKeep, "id" | "driveKey">) => boolean;
 
 /**
  * The files this phone still has to fetch and can fetch now.
  * - `holders` undefined, or its kind not "inAlbum" -> left out.
  * - `holders.here` -> left out.
  * - `skipsBigVideos` and a video over `BIG_VIDEO_BYTES` -> left out.
- * - neither the adder (`driveKey`) nor anyone in `holders.others` is connected -> left out.
+ * - `isUnwanted` -> left out.
+ * - neither the adder (`driveKey`) nor anyone in `holders.others` is connected -> left out. The adder of an
+ *   original counts only when in `holders.others`.
  * - order: photos before videos; within each, newest `addedAt` first, then `id` ascending.
  */
 export function filesToKeep(
@@ -65,7 +73,13 @@ function canFetchNow(photo: KeepablePhoto, options: FilesToKeepOptions): boolean
   if (holders === undefined || holders.kind !== "inAlbum" || holders.here) {
     return false;
   }
-  const sources = [photo.driveKey, ...holders.others.map((member) => member.key)];
+  if (options.isUnwanted?.(photo) === true) {
+    return false;
+  }
+  const sources = holders.others.map((member) => member.key);
+  if (photo.isOriginal !== true) {
+    sources.push(photo.driveKey);
+  }
   return sources.some((key) => options.connected(key));
 }
 
@@ -92,6 +106,8 @@ export interface KeepFilesOptions {
     file: FileToKeep,
     options: { size: number; isRunning: boolean },
   ) => Promise<NotSent | undefined>;
+  /** Asked before every piece, and again before `landed`: a photo can be cleared or refused while a run goes on. */
+  isUnwanted?: IsUnwanted;
   /** Called once per file that is now whole on this phone. */
   landed: (id: string) => Promise<void>;
   log: GalleryLog;
@@ -112,6 +128,7 @@ export interface KeepRun {
  * - `whyStop` gives a reason -> no further read; the open stream is destroyed; `stopped` is that reason.
  * - `driveOf` gives undefined -> next file.
  * - the first `readRange` says "missing" or "outside" -> next file.
+ * - `isUnwanted` says true -> next file.
  * - `whyNotFetch` says "tooLarge" -> next file; "noSpace" -> `stopped: "noSpace"`.
  * - "timedOut", or an error from a read or its stream -> logged as `keepAll.gaveUp` with the file's id cut to 8
  *   characters and counted in `gaveUp`, then next file: one phone out of reach must not hold up files another phone has.
@@ -162,6 +179,9 @@ async function fetchFile(file: FileToKeep, options: KeepFilesOptions): Promise<F
     if (stop !== undefined) {
       return stop;
     }
+    if (options.isUnwanted?.(file) === true) {
+      return "skipped";
+    }
     const refusal = await options.whyNotFetch(file, { size, isRunning: start > 0 });
     if (refusal !== undefined) {
       return refusal === "noSpace" ? "noSpace" : "skipped";
@@ -183,7 +203,7 @@ async function fetchFile(file: FileToKeep, options: KeepFilesOptions): Promise<F
     start += PIECE_BYTES;
   } while (start < size);
   const isWhole = await drive.has(file.path);
-  return isWhole ? "kept" : "skipped";
+  return isWhole && options.isUnwanted?.(file) !== true ? "kept" : "skipped";
 }
 
 /**

@@ -27,10 +27,14 @@ const now = Math.floor(Date.now() / SECOND) * SECOND;
 const newest = now + 24 * HOUR;
 const older = now + HOUR;
 
-function album(ends: number[]) {
+interface AlbumOptions {
+  id?: string;
+}
+
+function album(ends: number[], options: AlbumOptions = {}) {
   const links = ends.map((endsAt) => ({ madeAt: now, endsAt }));
   return {
-    id: "f1",
+    id: options.id ?? "f1",
     name: "Lisbon trip",
     role: "creator",
     invite: { code: "c", owner: "o", links },
@@ -91,7 +95,8 @@ test("a refused copy shows the link as text under the button instead of a toast"
 });
 
 test("a link made by the refused tap shows before the album lists it", async () => {
-  show(album([]));
+  // Its own album: the link made here stays in the shared actor, and may end after `newest`.
+  show(album([], { id: "f2" }));
   tap(copy("invite.copy_invite_link"));
   await vi.waitFor(() => expect(shownText()).toContain("https://"));
 });

@@ -83,6 +83,22 @@
       ]
     },
     {
+      "name": "Anna picks her album on Sharing, and its People page opens with the invite sheet",
+      "end": "showingPeople",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "OPEN_TO_INVITE",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLOSE_INVITE",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The Admin lets a Viewer add photos from the album page",
       "end": "peopleSheetClosed",
       "steps": [

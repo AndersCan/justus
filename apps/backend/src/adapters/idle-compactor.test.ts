@@ -170,3 +170,21 @@ describe("createIdleCompactor", () => {
     expect(store.starts).toBe(0);
   });
 });
+
+describe("run", () => {
+  it("waits for the run under way, and covers what was deleted before it", async () => {
+    const first = deferred();
+    const { store, c } = setup([() => first.promise]);
+    c.cleared(100);
+    await vi.advanceTimersByTimeAsync(1000);
+    const order: string[] = [];
+    const cleanUp = c.run(async () => order.push("own"));
+    c.cleared(100);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(order).toEqual([]);
+    first.resolve();
+    await cleanUp;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect({ order, starts: store.starts }).toEqual({ order: ["own"], starts: 1 });
+  });
+});

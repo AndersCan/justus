@@ -122,7 +122,8 @@
             "invite": {
               "code": "0202020202020202020202020202020202020202020202020202020202020202",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
+            },
+            "kind": "unread"
           }
         ],
         "archived": [],
@@ -1367,6 +1368,24 @@
             "owner": "0303030303030303030303030303030303030303030303030303030303030303",
             "links": []
           }
+        }
+      },
+      {
+        "folder": {
+          "id": "my0ehrgo-27b9d990",
+          "name": "Contract",
+          "role": "creator",
+          "pending": false,
+          "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "members": 1,
+          "addedAt": 1700000000000,
+          "invite": {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "links": []
+          },
+          "kind": "originals"
         }
       }
     ],
@@ -2749,6 +2768,114 @@
         "cancelled": true
       }
     ],
+    "photos.addOriginal": [
+      {
+        "photo": {
+          "id": "my5lj58j-8413d6ed",
+          "url": "http://localhost:0/photos/my5lj586-bb6966e1/N2QyOWExOWVhMzEyNTM5OTJlMjIwMDMwNmQ5NzU0MDlmYjcyZDE4YjM3NzNhNzE3N2FlNTJlZmQxMWU4NWU5ZjpteTVsajU4ai04NDEzZDZlZDouanBn",
+          "thumbUrl": "http://localhost:0/photos/my5lj586-bb6966e1/N2QyOWExOWVhMzEyNTM5OTJlMjIwMDMwNmQ5NzU0MDlmYjcyZDE4YjM3NzNhNzE3N2FlNTJlZmQxMWU4NWU5ZjpteTVsajU4ai04NDEzZDZlZDp0aHVtYi5qcGc",
+          "name": "Beach.jpg",
+          "mime": "image/jpeg",
+          "size": 61513,
+          "addedAt": 1700000000000,
+          "member": {
+            "key": "1313131313131313131313131313131313131313131313131313131313131313",
+            "name": "Watcher"
+          },
+          "sha256": "1414141414141414141414141414141414141414141414141414141414141414",
+          "folderId": "my5lj586-bb6966e1",
+          "mine": true,
+          "holders": {
+            "kind": "inAlbum",
+            "here": true,
+            "previewHere": false,
+            "others": [],
+            "quiet": [],
+            "unsure": [],
+            "waiting": [],
+            "previews": [],
+            "former": [],
+            "left": [],
+            "yourColor": 0
+          },
+          "original": {
+            "v": 1,
+            "format": "jpeg",
+            "bytes": 61513,
+            "hdr": "no",
+            "width": 400,
+            "height": 300
+          },
+          "mark": "onlyHere"
+        }
+      }
+    ],
+    "photos.setShownFormats": [
+      {
+        "ok": true
+      }
+    ],
+    "photos.storage": [
+      {
+        "totalBytes": 9000000,
+        "freeBytes": 64000000000,
+        "cacheBytes": 1000000,
+        "albums": [
+          {
+            "folderId": "my0ehrgo-0a1b2c3d",
+            "name": "Trip",
+            "kind": "originals",
+            "isArchived": false,
+            "bytes": 7200000,
+            "marks": {
+              "elsewhere": {
+                "count": 1,
+                "bytes": 2400000
+              },
+              "notSeenLately": {
+                "count": 1,
+                "bytes": 2400000
+              },
+              "onlyHere": {
+                "count": 1,
+                "bytes": 2400000
+              }
+            }
+          },
+          {
+            "folderId": "my0ehrgo-27b9d990",
+            "name": "Phone",
+            "kind": "copies",
+            "isArchived": true,
+            "bytes": 800000
+          }
+        ],
+        "clearing": {
+          "folderId": "my0ehrgo-0a1b2c3d",
+          "done": 1,
+          "total": 2
+        },
+        "isSpaceOwed": true,
+        "needsRestart": true
+      }
+    ],
+    "photos.clearSpace": [
+      {
+        "cleared": 2,
+        "freedBytes": 4800000,
+        "kept": [
+          {
+            "why": "nobodyConfirmed",
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "photos.emptyCache": [
+      {
+        "freedBytes": 1000000
+      }
+    ],
     "photos.setHelper": [
       {
         "ok": true
@@ -2796,6 +2923,14 @@
       "code": "0202020202020202020202020202020202020202020202020202020202020202",
       "answer": "accepted",
       "folderId": "my0ehrnz-9a7c9cea"
+    },
+    {
+      "cause": "original",
+      "folderId": "my0ehrgo-0a1b2c3d",
+      "original": {
+        "id": "my0ehrh3-0a1b2c3d",
+        "state": "nobodyCanOpen"
+      }
     }
   ]
 }

@@ -5,6 +5,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { copy, t } from "../copy/copy";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
+import { people } from "../machines/people-machine";
 import { requestsActor } from "../machines/requests-machine";
 import { requestRowOf } from "../utils/people";
 import { askRow, joinBox, offerKey, offerRow } from "./albums";
@@ -93,6 +94,32 @@ function askedSection(asks: readonly AskSummary[]) {
   </section>`;
 }
 
+function inviteRow(album: FolderSummary) {
+  return html`<li>
+    <a
+      class="ui-focus flex min-h-13 items-center gap-3 py-3 text-fg"
+      href="/sharing/${encodeURIComponent(album.id)}"
+      data-invite-album
+      @click=${people.openToInvite}
+    >
+      <span class="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">${album.name}</span>
+      <span class="shrink-0 text-muted" aria-hidden="true">›</span>
+    </a>
+  </li>`;
+}
+
+/** The albums this person is Admin of: a tap opens the album's People page with the invite sheet on it. */
+function inviteSection(albums: readonly FolderSummary[]) {
+  const own = albums.filter((album) => album.role === "creator" && album.invite !== undefined);
+  if (own.length === 0) return nothing;
+  return html`<section data-motion-key="section:invite" aria-labelledby="invite-to-your-album">
+    <h2 id="invite-to-your-album" class="ui-label mb-2">${t("sharing.invite_to_your_album")}</h2>
+    <ul class="ui-card divide-y divide-line px-4">
+      ${repeat(own, (album) => album.id, inviteRow)}
+    </ul>
+  </section>`;
+}
+
 /** The albums could not be read: what went wrong, with Try again or Reload. */
 function albumsError(view: FoldersView) {
   const canRetry = view.state === "couldNotLoadAlbums" && !view.fatal;
@@ -117,6 +144,7 @@ function sharingSections(options: WaitingSection) {
   const settle = isLoading ? "loading" : "sharing";
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
     ${albumsError(view)} ${waitingSection(options)} ${askedSection(asks)}
+    ${inviteSection(view.folders)}
     <section data-motion-key="section:join">
       <h2 class="ui-label mb-2">${t("sharing.join_an_album")}</h2>
       <div class="ui-card p-4">${joinBox()}</div>
@@ -124,7 +152,7 @@ function sharingSections(options: WaitingSection) {
   </div>`;
 }
 
-/** Sharing: who waits for your answer, the albums you want to join, and joining with an invite link. */
+/** Sharing: who waits for your answer, the albums you want to join, your albums to invite people to, and joining with an invite link. */
 export function sharingView() {
   return html`
     <div class="max-w-2xl space-y-6">

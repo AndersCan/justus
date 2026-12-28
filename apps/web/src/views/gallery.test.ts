@@ -526,6 +526,20 @@ describe("dropOverlay", () => {
     const lines = [...host.querySelectorAll("p")].map((p) => p.textContent);
     expect(lines).toEqual([copy("gallery.drop_to_add_to", { albumName: "Trip" })]);
   });
+
+  test.each([
+    ["newer", "Update Justus to add photos."],
+    ["unread", "This album hasn't arrived yet."],
+  ])("an album of kind %s says why it takes no photos", (kind, reason) => {
+    const trip = { id: "f1", name: "Trip", role: "creator", members: 2, kind };
+    const host = document.createElement("div");
+    render(
+      dropOverlay({ folders: [trip], status: null } as never, { kind: "album", id: "f1" }),
+      host,
+    );
+    const lines = [...host.querySelectorAll("p")].map((p) => p.textContent);
+    expect(lines).toEqual([copy("gallery.you_can_t_add_to", { name: "Trip" }), reason]);
+  });
 });
 
 describe("requestLineText", () => {

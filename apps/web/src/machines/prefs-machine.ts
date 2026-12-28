@@ -2,15 +2,18 @@ import { Actor, event, state, machine } from "@mantaq/core";
 import { readDensity, writeDensity, type Density } from "../utils/gallery-density";
 import { readPhotoSort, writePhotoSort } from "../utils/photo-sort";
 import type { PhotoSort } from "../utils/photo-scope";
+import { readOriginalsSwitch, writeOriginalsSwitch } from "../utils/originals-switch";
 import { readTheme, writeTheme, type Theme } from "../utils/theme";
 import { readTermsAccepted, writeTermsAccepted } from "../utils/terms-accepted";
 
-/** This device's own choices: timeline, grid density and theme. */
+/** This device's own choices: timeline, grid density, theme and whether Originals albums can be made. */
 
 type PrefsContext = {
   sort: PhotoSort;
   density: Density;
   theme: Theme;
+  /** New albums can hold originals. An album that holds them works either way. */
+  offersOriginals: boolean;
   /** Set once the person agrees to the terms; unset means the terms view shows. */
   termsAccepted?: 1;
 };
@@ -21,6 +24,8 @@ const sortChosen = event("SORT_CHOSEN")<{ sort: PhotoSort }>();
 const densityChosen = event("DENSITY_CHOSEN")<{ density: Density }>();
 /** The theme was changed. */
 const themeChosen = event("THEME_CHOSEN")<{ theme: Theme }>();
+/** The switch for Originals albums was moved. */
+const originalsSwitched = event("ORIGINALS_SWITCHED")<{ isOn: boolean }>();
 /** The person agreed to the terms. */
 const termsAgreed = event("TERMS_AGREED")();
 
@@ -30,7 +35,7 @@ const holdingPreferences = state("holdingPreferences")();
 export const prefsMachine = machine("prefs", {
   create: () => {
     return Actor({
-      inputs: [sortChosen, densityChosen, themeChosen, termsAgreed],
+      inputs: [sortChosen, densityChosen, themeChosen, originalsSwitched, termsAgreed],
       internal: [],
       outputs: [],
       states: [holdingPreferences],
@@ -39,6 +44,7 @@ export const prefsMachine = machine("prefs", {
         sort: readPhotoSort(),
         density: readDensity(),
         theme: readTheme(),
+        offersOriginals: readOriginalsSwitch(),
         termsAccepted: readTermsAccepted(),
       } as PrefsContext,
       setup: (m) => {
@@ -61,6 +67,13 @@ export const prefsMachine = machine("prefs", {
           .on(themeChosen, {
             handler: (e, opts) => {
               opts.context.set({ ...opts.context.get(), theme: e.payload.theme });
+              return {};
+            },
+          })
+          /** The switch is remembered. */
+          .on(originalsSwitched, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), offersOriginals: e.payload.isOn });
               return {};
             },
           })
@@ -95,6 +108,10 @@ export const prefs = {
   setTheme(theme: Theme) {
     writeTheme(theme);
     prefsActor.send(themeChosen.create({ theme }));
+  },
+  switchOriginals(isOn: boolean) {
+    writeOriginalsSwitch(isOn);
+    prefsActor.send(originalsSwitched.create({ isOn }));
   },
   /** Agrees to the terms. Returns false when storage refused it; the terms stay up then. */
   acceptTerms(): boolean {

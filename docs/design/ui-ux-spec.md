@@ -164,8 +164,9 @@ time-based; the app does not try to detect the network type.
   shown always belongs to the link the buttons send, copy or show as a QR code.
   Change time and Show QR code swap in the same sheet; Close goes back one step.
   Active links, each with Turn off, come last.
-- **Sharing** shows who waits for you, then the albums you want to join, then joining
-  with a link. It lists no albums.
+- **Sharing** shows who waits for you, then the albums you want to join, then the albums
+  you are Admin of, then joining with a link. A tap on one of your albums opens its People
+  page with the invite sheet on it.
 - Leave album and Delete album sit last in the album's menu, below a line.
 - Wording is **connected**, never "online": it means "your device can reach
   them right now".

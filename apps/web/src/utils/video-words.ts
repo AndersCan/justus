@@ -57,7 +57,7 @@ export function isHolderConnected(photo: Pick<Photo, "holders">): boolean {
   return holders.others.some((member) => member.connected);
 }
 
-/** True when this phone has the full copy: it added the photo, or the copy arrived. */
-export function isHeldHere(photo: Pick<Photo, "holders" | "mine">): boolean {
-  return photo.holders?.here === true || photo.mine === true;
+/** True when this phone has the full copy: it added the photo, or the copy arrived. An original it added may have been cleared. */
+export function isHeldHere(photo: Pick<Photo, "holders" | "mine" | "original">): boolean {
+  return photo.holders?.here === true || (photo.mine === true && photo.original === undefined);
 }

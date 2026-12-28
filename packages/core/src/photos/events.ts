@@ -1,5 +1,17 @@
 import type { VideoProfileName } from "../video/profiles";
 import type { NetworkStatus } from "../network/events";
+import type {
+  AddedOriginal,
+  AddOriginalArgs,
+  ClearProgress,
+  ClearRequest,
+  ClearResult,
+  EmptyResult,
+  LastCopiesShown,
+  LeaveResult,
+  ShownFormat,
+  StorageReport,
+} from "./originals";
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
 import type {
   ProfilePictures,
@@ -95,6 +107,9 @@ export type ListResult = { photos: Photo[]; next?: number; listId?: string };
 /** `isOn: false` stops the fetching; what is already on this phone stays. */
 export type KeepAllChange = KeepAllSetting & { folderId: string; isOn: boolean };
 
+/** `kind` is written into the album once and never changes. Without it the album holds smaller copies. */
+export type CreateFolderArgs = { name: string; kind?: "originals" };
+
 export const photoSpecs = {
   list: {
     pluginId: "justus.photos",
@@ -112,6 +127,12 @@ export const photoSpecs = {
     // targets an album; without it the photo goes to the active album.
     args: {} as AddArgs,
     result: {} as Photo,
+  },
+  addOriginal: {
+    pluginId: "justus.photos",
+    name: "photos.addOriginal",
+    args: {} as AddOriginalArgs,
+    result: {} as AddedOriginal,
   },
   addVideo: {
     pluginId: "justus.photos",
@@ -202,7 +223,7 @@ export const photoSpecs = {
   createFolder: {
     pluginId: "justus.photos",
     name: "photos.createFolder",
-    args: {} as { name: string },
+    args: {} as CreateFolderArgs,
     result: {} as { folder: FolderSummary },
   },
   setActive: {
@@ -395,8 +416,8 @@ export const photoSpecs = {
   leaveAlbum: {
     pluginId: "justus.photos",
     name: "photos.leaveAlbum",
-    args: {} as { folderId: string },
-    result: {} as { ok: boolean },
+    args: {} as { folderId: string } & LastCopiesShown,
+    result: {} as LeaveResult,
   },
   dismissAlbumNotice: {
     pluginId: "justus.photos",
@@ -452,6 +473,33 @@ export const photoSpecs = {
     args: {} as { code: string; owner: string },
     result: {} as { turnedOff: boolean },
   },
+  /** The formats this phone's page can draw. Sent once per start, before any original is opened. */
+  setShownFormats: {
+    pluginId: "justus.photos",
+    name: "photos.setShownFormats",
+    args: {} as { formats: ShownFormat[] },
+    result: {} as { ok: boolean },
+  },
+  storage: {
+    pluginId: "justus.photos",
+    name: "photos.storage",
+    args: {} as Record<string, never>,
+    result: {} as StorageReport,
+  },
+  /** Answers when all of it is done; `photos.clearing` tells how far it is. */
+  clearSpace: {
+    pluginId: "justus.photos",
+    name: "photos.clearSpace",
+    args: {} as ClearRequest,
+    result: {} as ClearResult,
+  },
+  /** Deletes the converted photos; they are made again when needed. */
+  emptyCache: {
+    pluginId: "justus.photos",
+    name: "photos.emptyCache",
+    args: {} as Record<string, never>,
+    result: {} as EmptyResult,
+  },
   changed: {
     pluginId: "justus.photos",
     name: "photos.changed",
@@ -462,6 +510,12 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.speed",
     args: {} as DownloadSpeed,
+    result: {} as never,
+  },
+  clearing: {
+    pluginId: "justus.photos",
+    name: "photos.clearing",
+    args: {} as ClearProgress,
     result: {} as never,
   },
 } as const satisfies Record<string, EventSpec<any, any>>;
@@ -490,6 +544,12 @@ export const photoEvents = {
         null,
         PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
+    },
+    /** Adds a picked photo to an Originals album, byte for byte. */
+    addOriginal(
+      args: AddOriginalArgs,
+    ): InvokeEnvelope<"photos.addOriginal", AddOriginalArgs, AddedOriginal> {
+      return invokeEvent(photoSpecs.addOriginal, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
     addVideo(args: AddVideoArgs): InvokeEnvelope<"photos.addVideo", AddVideoArgs, Photo> {
       return invokeEvent(photoSpecs.addVideo, args, null, PHOTOS_ADD_VIDEO_TIMEOUT_MS);
@@ -568,8 +628,10 @@ export const photoEvents = {
     },
     createFolder(
       name: string,
-    ): InvokeEnvelope<"photos.createFolder", { name: string }, { folder: FolderSummary }> {
-      return invokeEvent(photoSpecs.createFolder, { name }, null, PHOTOS_SHORT_TIMEOUT_MS);
+      kind?: "originals",
+    ): InvokeEnvelope<"photos.createFolder", CreateFolderArgs, { folder: FolderSummary }> {
+      const args: CreateFolderArgs = kind === undefined ? { name } : { name, kind };
+      return invokeEvent(photoSpecs.createFolder, args, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     setActive(
       folderId: string,
@@ -836,6 +898,22 @@ export const photoEvents = {
     ): InvokeEnvelope<"photos.setNetwork", NetworkStatus, { ok: boolean }> {
       return invokeEvent(photoSpecs.setNetwork, status, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
+    setShownFormats(
+      formats: ShownFormat[],
+    ): InvokeEnvelope<"photos.setShownFormats", { formats: ShownFormat[] }, { ok: boolean }> {
+      return invokeEvent(photoSpecs.setShownFormats, { formats }, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    storage(): InvokeEnvelope<"photos.storage", Record<string, never>, StorageReport> {
+      return invokeEvent(photoSpecs.storage, {}, null, PHOTOS_LIST_TIMEOUT_MS);
+    },
+    clearSpace(
+      request: ClearRequest,
+    ): InvokeEnvelope<"photos.clearSpace", ClearRequest, ClearResult> {
+      return invokeEvent(photoSpecs.clearSpace, request, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+    },
+    emptyCache(): InvokeEnvelope<"photos.emptyCache", Record<string, never>, EmptyResult> {
+      return invokeEvent(photoSpecs.emptyCache, {}, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+    },
     deleteAlbum(
       folderId: string,
     ): InvokeEnvelope<"photos.deleteAlbum", { folderId: string }, { ok: boolean }> {
@@ -848,8 +926,14 @@ export const photoEvents = {
     },
     leaveAlbum(
       folderId: string,
-    ): InvokeEnvelope<"photos.leaveAlbum", { folderId: string }, { ok: boolean }> {
-      return invokeEvent(photoSpecs.leaveAlbum, { folderId }, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+      shown: LastCopiesShown = {},
+    ): InvokeEnvelope<"photos.leaveAlbum", { folderId: string } & LastCopiesShown, LeaveResult> {
+      return invokeEvent(
+        photoSpecs.leaveAlbum,
+        { folderId, ...shown },
+        null,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
+      );
     },
     dismissAlbumNotice(
       folderId: string,

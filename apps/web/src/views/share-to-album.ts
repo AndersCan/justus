@@ -20,7 +20,11 @@ import { startAlbum } from "./start-album";
 /** The albums shared photos can go into: the same rule as Add photos, minus albums she was removed from. */
 export function addableAlbums(folders: FolderSummary[]): FolderSummary[] {
   return folders.filter(
-    (f) => f.notice?.kind !== "removed" && planAdd(f.id, folders, null).kind === "direct",
+    (f) =>
+      f.notice?.kind !== "removed" &&
+      // What was shared to Justus, or copied, is the smaller copy: no album of originals takes it.
+      f.kind !== "originals" &&
+      planAdd(f.id, folders, null).kind === "direct",
   );
 }
 

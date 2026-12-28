@@ -26,3 +26,11 @@ test("a release run stops before the public stores unless production is ticked",
   );
   expect(matches(production, /default: \w+/g)).toEqual(["default: false"]);
 });
+
+test("the public Play listing changes only when a person runs play-listing", () => {
+  const [triggers = ""] = matches(
+    read(".github/workflows/play-listing.yml"),
+    /^on:.*\n(?:(?:[ #].*)?\n)+/gm,
+  );
+  expect(matches(triggers, /^ {2}\w+:.*$/gm)).toEqual(["  workflow_dispatch:"]);
+});

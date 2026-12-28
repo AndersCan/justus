@@ -11,9 +11,11 @@ const hoisted = vi.hoisted(() => ({
   toast: vi.fn(),
   folders: vi.fn(),
   removeMember: vi.fn(),
+  list: vi.fn(),
 }));
 vi.mock("../gateway", () => ({
   gateway: {
+    list: hoisted.list,
     folders: hoisted.folders,
     removeMember: hoisted.removeMember,
     friends: {
@@ -74,6 +76,30 @@ describe("Settings › Friends, wired to the app", () => {
     hoisted.confirmWithCheckbox.mockResolvedValue({ ok: true, checked: true });
     hoisted.confirmAction.mockResolvedValue(true);
     hoisted.removeMember.mockResolvedValue([null, { ok: true }]);
+    hoisted.list.mockResolvedValue([null, { photos: [] }]);
+  });
+
+  test("the box names the album that loses originals with Ben", async () => {
+    const ben = { key: "bs", name: "Ben" };
+    const nobody = { others: [], quiet: [], unsure: [], waiting: [], previews: [], former: [] };
+    const photo = {
+      id: "p",
+      folderId: "s",
+      addedAt: 1,
+      member: { key: "me", name: "Ada" },
+      original: { v: 1, format: "heic", bytes: 5, hdr: "no" },
+      holders: { kind: "inAlbum", here: false, ...nobody, others: [ben] },
+    };
+    hoisted.list.mockResolvedValue([null, { photos: [photo] }]);
+    const { button } = await mount();
+    const { gallery, galleryActor } = await import("../machines/gallery-machine");
+    gallery.load();
+    await galleryActor.settled();
+    button("Remove Ben from friends").click();
+    await vi.waitFor(() => expect(hoisted.confirmWithCheckbox).toHaveBeenCalled());
+    expect(hoisted.confirmWithCheckbox.mock.calls[0][0].checkboxHint).toBe(
+      "Ben's phone keeps what it has. What Ben added leaves those albums. Summer: 1 photo is only on Ben's phone, and no one else can get it after this.",
+    );
   });
 
   test("ticked: Ben leaves each album, an archived one too, and the toast names them", async () => {

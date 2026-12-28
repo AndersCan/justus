@@ -1,0 +1,80 @@
+import { type FolderSummary, MAX_ORIGINAL_BYTES } from "@justus/core";
+import { html, nothing } from "lit-html";
+import { copy, t } from "../copy/copy";
+import { foldersActor } from "../machines/folders-machine";
+import { hasAgreedToOriginals, keepOriginalsAgreed } from "../utils/originals-agreed";
+import { confirmAction } from "./confirm";
+
+/** Albums that hold every photo as it was picked: what they say about themselves and before the first add. */
+
+function albumOf(folderId: string): FolderSummary | undefined {
+  return foldersActor.snapshot().context.folders.find(({ id }) => id === folderId);
+}
+
+export function holdsOriginals(folderId: string): boolean {
+  return albumOf(folderId)?.kind === "originals";
+}
+
+/**
+ * Says who gets the original and what it can tell them, before anything is picked. Answers whether to go on.
+ * A yes counts for every later add to the album on this phone.
+ */
+export async function agreeToAddOriginals(folderId: string): Promise<boolean> {
+  if (hasAgreedToOriginals(folderId)) return true;
+  const hasAgreed = await confirmAction({
+    title: copy("originals.add_title", { album: albumOf(folderId)?.name ?? "" }),
+    detail: copy("originals.add_detail"),
+    confirmLabel: copy("originals.add_confirm"),
+    cancelLabel: copy("invite.cancel"),
+  });
+  if (hasAgreed) keepOriginalsAgreed(folderId);
+  return hasAgreed;
+}
+
+/** The line under an album's name. Nothing for an album of smaller copies, the usual kind, and no call to update for a Viewer, who cannot add either way. */
+export function albumKindLine(album: Pick<FolderSummary, "kind" | "role">) {
+  const { kind, role } = album;
+  const isViewerOfNewer = kind === "newer" && role === "reader";
+  if (kind === undefined || isViewerOfNewer) return nothing;
+  const text = {
+    originals: () => t("originals.album_line"),
+    newer: () => t("originals.newer_line"),
+    unread: () => t("originals.unread_line"),
+  }[kind]();
+  return html`<p class="text-sm text-muted" data-album-kind=${kind}>${text}</p>`;
+}
+
+/** Too large here is mostly too many pixels: the picker and the page leave out a file over 100 MB themselves. */
+const CANNOT_OPEN: ReadonlySet<string> = new Set([
+  "justus.photos/original-too-large",
+  "justus.photos/original-not-a-photo",
+]);
+
+export interface LeftOutOriginals {
+  tooLarge?: number;
+  noSpace?: number;
+}
+
+/** What to say about originals a pick could not take, one line per reason. */
+export function leftOutLines({ tooLarge = 0, noSpace = 0 }: LeftOutOriginals): string[] {
+  return [
+    ...(tooLarge > 0 ? [copy("originals.too_large", { n: tooLarge })] : []),
+    ...(noSpace > 0 ? [copy("originals.no_space", { n: noSpace })] : []),
+  ];
+}
+
+/** Why photos were refused, one line per reason. Any other failure needs no more than its name and Retry. */
+export function refusalLines(failed: readonly { code?: string }[]): string[] {
+  const codes = failed.map(({ code = "" }) => code);
+  const noSpace = codes.filter((code) => code === "justus.photos/original-no-space").length;
+  const cannotOpen = codes.filter((code) => CANNOT_OPEN.has(code)).length;
+  return [
+    ...(codes.includes("justus.photos/store-locked") ? [copy("storage.needs_restart")] : []),
+    ...(noSpace > 0 ? [copy("originals.no_space", { n: noSpace })] : []),
+    ...(cannotOpen > 0 ? [copy("originals.not_a_photo", { n: cannotOpen })] : []),
+  ];
+}
+
+export function isTooLarge(file: File): boolean {
+  return file.size > MAX_ORIGINAL_BYTES;
+}

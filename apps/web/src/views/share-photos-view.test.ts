@@ -4,6 +4,7 @@ import { html, render } from "lit-html";
 import type { Photo } from "@justus/core";
 import { sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
 import { gateway } from "../gateway";
+import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor } from "../machines/gallery-machine";
 import { open as openPage } from "../machines/router-machine";
 import { photoTile } from "./gallery";
@@ -204,5 +205,20 @@ describe("the open photo shows Share", () => {
     Object.assign(window, { BareShell: true });
     const host = mountWith(others);
     expect(host.querySelector("button[aria-label='Share']")).toBeNull();
+  });
+
+  test("offers neither Share nor Copy in an Originals album, and still Delete", () => {
+    Object.assign(window, { BareShell: true });
+    const { context, ...rest } = foldersActor.snapshot();
+    const folders = [{ id: "f1", role: "creator", kind: "originals" }];
+    vi.spyOn(foldersActor, "snapshot").mockReturnValue({
+      ...rest,
+      context: { ...context, folders },
+    } as never);
+    const host = mountWith(own);
+    const info = host.querySelector("[data-part=info]");
+    expect(info?.querySelector("button[aria-label='Share']")).toBeNull();
+    expect(info?.querySelector("wa-dropdown")).toBeNull();
+    expect(info?.querySelector("button[aria-label='Delete']")).not.toBeNull();
   });
 });

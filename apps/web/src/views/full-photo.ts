@@ -1,5 +1,5 @@
 import { watch } from "@mantaq/lit";
-import type { Photo } from "@justus/core";
+import type { OriginalChange, OriginalState, Photo } from "@justus/core";
 import { photoKey } from "../machines/gallery-machine";
 import {
   type FullPhotoState,
@@ -50,9 +50,10 @@ export interface TellFullPhotoOptions {
   changed: boolean;
 }
 
-/** Tells the full-copy machine what the viewer shows; a holder connecting is told once, not on every change. */
+/** Tells the full-copy machine what the viewer shows; a holder connecting, or an original that the list has in another state, is told once, not on every change. */
 export function createTellFullPhoto(actor: ReturnType<typeof createFullPhotoActor>) {
   let shownConnected = false;
+  let shownOriginal: OriginalState | undefined;
   return function tellFullPhoto(photo: Photo | undefined, options: TellFullPhotoOptions): void {
     const { changed } = options;
     const open = photo !== undefined && !isVideoPhoto(photo) ? photo : undefined;
@@ -60,19 +61,33 @@ export function createTellFullPhoto(actor: ReturnType<typeof createFullPhotoActo
     if (changed) {
       if (open !== undefined) {
         actor.send(
-          fullPhotoEvents.photoOpened.create({ id: photoKey(open), isHere: isHeldHere(open) }),
+          fullPhotoEvents.photoOpened.create({
+            id: photoKey(open),
+            isHere: isHeldHere(open),
+            original: open.originalState,
+          }),
         );
       } else {
         actor.send(fullPhotoEvents.closed.create());
       }
+    } else if (open !== undefined && open.originalState !== shownOriginal) {
+      const { originalState: original } = open;
+      actor.send(fullPhotoEvents.originalTold.create({ id: photoKey(open), original }));
     } else if (connected && !shownConnected) {
       actor.send(fullPhotoEvents.holderConnected.create());
     }
     shownConnected = connected;
+    shownOriginal = open?.originalState;
   };
 }
 
 export const tellFullPhoto = createTellFullPhoto(fullPhotoActor);
+
+/** Where an original stands now, as a push told it. One that is not open changes nothing. */
+export function originalTold(change: OriginalChange, folderId: string | undefined): void {
+  const id = photoKey({ id: change.id, folderId });
+  fullPhotoActor.send(fullPhotoEvents.originalTold.create({ id, original: change.state }));
+}
 
 function fullPhotoStateOf(name: string | undefined): FullPhotoState {
   return isFullPhotoState(name) ? name : "nothingOpen";

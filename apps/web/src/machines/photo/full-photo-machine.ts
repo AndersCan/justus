@@ -1,8 +1,10 @@
+import type { OriginalState } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
 
 /**
  * The one photo open in the viewer. Its full copy may be on another phone: until it draws, the small copy
  * stays under a label, and a failed request is asked for again when a phone that has the full copy connects.
+ * An original can also wait for a format this phone shows, or be one that cannot be shown.
  */
 
 /** What the viewer knows about the photo it has open: its id, and how many times the full copy was asked for again. */
@@ -11,8 +13,14 @@ export type FullPhotoContext = {
   retries: number;
 };
 
-/** A photo was opened; `isHere` says this phone already has the full copy. */
-const photoOpened = event("PHOTO_OPENED")<{ id: string; isHere: boolean }>();
+/** A photo was opened; `isHere` says this phone already has the full copy, `original` why an original cannot be loaded. */
+const photoOpened = event("PHOTO_OPENED")<{
+  id: string;
+  isHere: boolean;
+  original?: OriginalState;
+}>();
+/** The backend told where an original stands now; without `original` it can be loaded. */
+const originalTold = event("ORIGINAL_TOLD")<{ id: string; original?: OriginalState }>();
 /** The full copy of a photo was drawn. */
 const drawn = event("DRAWN")<{ id: string }>();
 /** The full copy of a photo could not be loaded. */
@@ -34,9 +42,34 @@ const gettingFull = state("gettingFull")();
 const showingSmallCopy = state("showingSmallCopy")();
 /** The full copy could not be loaded; the label says whose phone it waits for. */
 const requestFailed = state("requestFailed")();
+/** This phone cannot show the original, and another phone is asked for a JPEG. */
+const waitingForFormat = state("waitingForFormat")();
+/** No connected phone can make a JPEG of the original; the next one that connects is asked. */
+const nobodyCanOpen = state("nobodyCanOpen")();
+/** No connected phone has the original. */
+const nobodyHasIt = state("nobodyHasIt")();
+/** The original is damaged, refused or of a kind Justus never opens. */
+const cannotOpen = state("cannotOpen")();
 
 const startingContext: FullPhotoContext = { id: undefined, retries: 0 };
-const allStates = [nothingOpen, full, gettingFull, showingSmallCopy, requestFailed];
+const stuckStates = [waitingForFormat, nobodyCanOpen, nobodyHasIt, cannotOpen];
+const allStates = [nothingOpen, full, gettingFull, showingSmallCopy, requestFailed, ...stuckStates];
+
+/** The state an original is stuck in, or undefined for one that can be loaded or is on its way. */
+function stuckStateOf(original: OriginalState | undefined) {
+  switch (original) {
+    case "waitingForFormat":
+      return waitingForFormat;
+    case "nobodyCanOpen":
+      return nobodyCanOpen;
+    case "nobodyHasIt":
+      return nobodyHasIt;
+    case "cannotOpen":
+      return cannotOpen;
+    default:
+      return undefined;
+  }
+}
 
 /** Where the open photo's full copy stands; the machine is named by its states. */
 export type FullPhotoState =
@@ -44,13 +77,21 @@ export type FullPhotoState =
   | "full"
   | "gettingFull"
   | "showingSmallCopy"
-  | "requestFailed";
+  | "requestFailed"
+  | "waitingForFormat"
+  | "nobodyCanOpen"
+  | "nobodyHasIt"
+  | "cannotOpen";
 const stateNames: readonly string[] = [
   "nothingOpen",
   "full",
   "gettingFull",
   "showingSmallCopy",
   "requestFailed",
+  "waitingForFormat",
+  "nobodyCanOpen",
+  "nobodyHasIt",
+  "cannotOpen",
 ];
 
 /** Whether a state name read from this machine is one of its states. */
@@ -62,7 +103,7 @@ export function isFullPhotoState(value: unknown): value is FullPhotoState {
 export const fullPhotoMachine = machine("fullPhoto", {
   create: () => {
     return Actor({
-      inputs: [photoOpened, drawn, requestLost, waited, holderConnected, closed],
+      inputs: [photoOpened, originalTold, drawn, requestLost, waited, holderConnected, closed],
       internal: [],
       outputs: [],
       states: allStates,
@@ -71,11 +112,13 @@ export const fullPhotoMachine = machine("fullPhoto", {
       setup: (m) => {
         for (const at of allStates) {
           m.state(at)
-            /** A photo opens: full at once when this phone has it, else its full copy is asked for. */
+            /** A photo opens: full at once when this phone has it, else its full copy is asked for. A stuck original says why. */
             .on(photoOpened, {
-              to: [full, gettingFull],
+              to: [full, gettingFull, ...stuckStates],
               handler: (e, options) => {
                 options.context.set({ id: e.payload.id, retries: 0 });
+                const stuck = stuckStateOf(e.payload.original);
+                if (stuck !== undefined) return { state: stuck };
                 return { state: e.payload.isHere ? full : gettingFull };
               },
             });
@@ -89,7 +132,7 @@ export const fullPhotoMachine = machine("fullPhoto", {
               },
             });
         }
-        for (const at of [full, gettingFull, showingSmallCopy, requestFailed]) {
+        for (const at of [full, gettingFull, showingSmallCopy, requestFailed, ...stuckStates]) {
           m.state(at)
             /** The full photo is on screen. One for an earlier photo is ignored. */
             .on(drawn, {
@@ -97,6 +140,33 @@ export const fullPhotoMachine = machine("fullPhoto", {
               handler: (e, options) => {
                 if (e.payload.id !== options.context.get().id) return {};
                 return { state: full };
+              },
+            });
+        }
+        for (const at of [full, gettingFull, showingSmallCopy]) {
+          m.state(at)
+            /** The original is stuck: the label says why. News of an earlier photo, or that it is on its way, changes nothing. */
+            .on(originalTold, {
+              to: stuckStates,
+              handler: (e, options) => {
+                if (e.payload.id !== options.context.get().id) return {};
+                const stuck = stuckStateOf(e.payload.original);
+                return stuck === undefined ? {} : { state: stuck };
+              },
+            });
+        }
+        for (const at of [requestFailed, ...stuckStates]) {
+          m.state(at)
+            /** The original can be loaded now, so it is asked for again; or it is stuck for another reason. */
+            .on(originalTold, {
+              to: [gettingFull, ...stuckStates],
+              handler: (e, options) => {
+                const c = options.context.get();
+                if (e.payload.id !== c.id) return {};
+                const stuck = stuckStateOf(e.payload.original);
+                if (stuck !== undefined) return { state: stuck };
+                options.context.set({ ...c, retries: c.retries + 1 });
+                return { state: gettingFull };
               },
             });
         }
@@ -137,6 +207,7 @@ export const fullPhotoMachine = machine("fullPhoto", {
 
 export const fullPhotoEvents = {
   photoOpened,
+  originalTold,
   drawn,
   requestLost,
   waited,

@@ -21,6 +21,8 @@ import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import io.justus.app.network.NetworkHost
+import io.justus.app.photo.ConvertHost
+import io.justus.app.photo.OriginalPhotos
 import io.justus.app.video.FullscreenVideo
 import io.justus.app.video.VideoError
 import io.justus.app.video.VideoFailure
@@ -87,6 +89,7 @@ class MainActivity : AppCompatActivity() {
     }
     private val hostPlugins = HostPluginRegistry()
     private var videoHost: VideoHost? = null
+    private var convertHost: ConvertHost? = null
     private var networkHost: NetworkHost? = null
     private lateinit var storageDir: File
     private lateinit var webappDir: File
@@ -692,6 +695,7 @@ class MainActivity : AppCompatActivity() {
         }
         fullscreen.exit()
         videoHost?.close()
+        convertHost?.close()
         networkHost?.close()
         super.onDestroy()
         stagingExecutor.shutdown()
@@ -704,13 +708,16 @@ class MainActivity : AppCompatActivity() {
     /** vendor.media host handlers: pick/capture natively, return a filesystem
      * path the worklet serves over loopback. */
     private fun registerMediaHostPlugins(registry: HostPluginRegistry) {
+        val originals = OriginalPhotos(contentResolver, File(importsDir, OriginalPhotos.DIR))
         videoHost = VideoHost(
             this,
             pageScript = { js -> if (pageLoaded) webView.evaluateJavascript(js, null) },
             beforeOwnScreen = { ownScreenOpen = true },
             sharedInDir = sharedInDir,
             stagePhoto = { uri -> copyUriToCache(uri)?.withCopies()?.toJson() },
+            stageOriginal = { uri -> originals.stage(uri, displayNameOf(uri)) },
         ).also { it.register(registry) }
+        convertHost = ConvertHost(this).also { it.register(registry) }
         pickLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             val respond = pendingMedia ?: return@registerForActivityResult
             pendingMedia = null

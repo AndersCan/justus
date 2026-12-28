@@ -40,6 +40,12 @@ export const PhotoError = {
   VIDEO_DUPLICATE: "justus.photos/video-duplicate",
   VIDEO_NO_SPACE: "justus.photos/video-no-space",
   VIDEO_FAILED: "justus.photos/video-failed",
+  STORE_LOCKED: "justus.photos/store-locked",
+  ORIGINAL_NO_SPACE: "justus.photos/original-no-space",
+  ORIGINAL_TOO_LARGE: "justus.photos/original-too-large",
+  /** The file is no photo Justus can keep, such as a damaged or moving one. */
+  ORIGINAL_NOT_A_PHOTO: "justus.photos/original-not-a-photo",
+  ORIGINAL_FAILED: "justus.photos/original-failed",
 } as const;
 
 /** Success/failure tuple matching the framework's `Either<E, A>` union. */

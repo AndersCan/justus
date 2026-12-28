@@ -48,6 +48,8 @@ export type AlbumResult<T> = [AlbumError, null] | [null, T];
 export interface CreateAlbumDriveOptions {
   id: string;
   name: string;
+  /** Missing for an album of smaller copies. */
+  kind?: "originals";
   albumKey: { id: string; key: string };
   device: (driveKey: string) => Promise<Uint8Array>;
 }
@@ -58,7 +60,7 @@ export async function createAlbumDrive(
   drives: DriveStore,
   options: CreateAlbumDriveOptions,
 ): Promise<AlbumResult<Drive>> {
-  const { id, name, albumKey, device } = options;
+  const { id, name, kind, albumKey, device } = options;
   try {
     // Without a namespace, `openOwn()` is the device's own identity drive.
     const drive = await drives.openOwn(`folder/${id}`, {
@@ -67,7 +69,9 @@ export async function createAlbumDrive(
     await drive.put(DRIVE_PATH_DEVICE, await device(drive.key));
     await drive.put(
       DRIVE_PATH_FOLDER,
-      Buffer.from(JSON.stringify({ version: 1, name, keyId: albumKey.id })),
+      Buffer.from(
+        JSON.stringify({ version: 1, name, keyId: albumKey.id, ...(kind ? { kind } : {}) }),
+      ),
     );
     return [null, drive];
   } catch (thrown: unknown) {

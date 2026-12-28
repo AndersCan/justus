@@ -6,6 +6,7 @@ import type {
   KeepAllChange,
   OfferSummary,
   SyncStatus,
+  LastCopiesShown,
 } from "@justus/core";
 import { gateway } from "../gateway";
 import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
@@ -160,7 +161,9 @@ const archiveAlbum = event("ARCHIVE_ALBUM")<AlbumTarget>();
 /** The person brings an archived album back. */
 const restoreAlbum = event("RESTORE_ALBUM")<AlbumTarget>();
 /** The person confirmed leaving an album. */
-const leaveAlbum = event("LEAVE_ALBUM")<AlbumTarget>();
+const leaveAlbum = event("LEAVE_ALBUM")<LeaveTarget>();
+/** More photos of others may be only on this phone than the Leave sheet said, or that could not be checked; the album stays, and the person is asked again. */
+const lastCopiesFound = event("LAST_COPIES_FOUND")<LastCopiesShown>();
 /** The Admin confirmed deleting an album for everyone. */
 const deleteAlbum = event("DELETE_ALBUM")<AlbumTarget>();
 /** The person dismisses the notice about a deleted album. */
@@ -184,7 +187,7 @@ const albumChangeFailed = event("ALBUM_CHANGE_FAILED")<{ message: string; code?:
 /** The album list could not be loaded. */
 const loadFailed = event("LOAD_FAILED")<{ message: string }>();
 /** The person names and creates a new album. */
-const createFolder = event("CREATE_FOLDER")<{ name: string }>();
+const createFolder = event("CREATE_FOLDER")<{ name: string; kind?: "originals" }>();
 /** The new album was created. */
 const created = event("CREATED")<{ folder: FolderSummary }>();
 /** The album could not be created. */
@@ -214,6 +217,7 @@ type AlbumTarget = {
   name: string;
   removed?: true;
 };
+type LeaveTarget = AlbumTarget & LastCopiesShown;
 type KeepAllTarget = AlbumTarget & KeepAllChange;
 type ComputerTarget = {
   /** Whose computer takes requests in the albums this phone runs where they can add photos; null for nobody's. */
@@ -233,7 +237,7 @@ type PlainChange =
   | "askToAdd";
 /** A change in flight or just finished: each kind carries exactly the data it needs. */
 type AlbumChange =
-  | (AlbumTarget & { kind: PlainChange })
+  | (LeaveTarget & { kind: PlainChange })
   | (KeepAllTarget & { kind: "keepAll" })
   | (ComputerTarget & { kind: "computer" });
 
@@ -252,12 +256,16 @@ type FoldersContext = {
   /** The error code of the last failed album change, so the toast can say why. */
   changeCode: string | undefined;
   pendingCreate: string | null;
+  /** What the album being created holds; unset for smaller copies. */
+  pendingKind?: "originals" | undefined;
   pendingActive: string | null;
   pendingName: string | null;
   /** The name was saved while the album list was loading, so the load was dropped and must run again. */
   reloadAfterName: boolean;
   /** The album this person left last, until dismissed or the next leave replaces it. */
   youLeft: AlbumTarget | undefined;
+  /** How many photos of others may be only on this phone, or that it could not be checked, when that stopped the last leave. */
+  lastCopies?: LastCopiesShown | undefined;
   /** The last archive, restore, leave, delete, dismiss, ask to add photos, keep-everything change or choice of a computer, kept after it ends so the screen can toast it. */
   pendingChange: AlbumChange | null;
 };
@@ -293,8 +301,10 @@ const settledStates = [
 const actableStates = [...settledStates, loadingAlbums] as const;
 
 const noPending = {
+  lastCopies: undefined,
   changeCode: undefined,
   pendingCreate: null,
+  pendingKind: undefined,
   pendingActive: null,
   pendingName: null,
   reloadAfterName: false,
@@ -366,12 +376,15 @@ function runChange(
     signal,
     emit,
     context,
+    onLastCopies,
   }: {
     signal: AbortSignal;
     emit: (
       event: ReturnType<typeof loaded.create> | ReturnType<typeof albumChangeFailed.create>,
     ) => void;
     context: { get(): FoldersContext };
+    /** The album was not left: the person has to be told this first. */
+    onLastCopies?: (found: LastCopiesShown) => void;
   },
 ) {
   const pending = context.get().pendingChange;
@@ -382,7 +395,6 @@ function runChange(
   const calls = {
     archive: port.archiveAlbum,
     restore: port.restoreAlbum,
-    leave: port.leaveAlbum,
     delete: port.deleteAlbum,
     dismiss: port.dismissAlbumNotice,
     dismissWhoLeft: port.dismissWhoLeft,
@@ -391,6 +403,10 @@ function runChange(
     askToAdd: port.askToAddPhotos,
   };
   function run(change: AlbumChange) {
+    if (change.kind === "leave") {
+      const { folderId, lastCopies, isUnchecked } = change;
+      return port.leaveAlbum(folderId, { lastCopies, isUnchecked });
+    }
     if (change.kind === "computer") return port.setHelper(change.identity);
     if (change.kind !== "keepAll") return calls[change.kind](change.folderId);
     const { folderId, isOn, mobileData, skipsBigVideos } = change;
@@ -405,7 +421,10 @@ function runChange(
       code = (outcome[0] as { code?: string } | null)?.code;
       return outcome;
     },
-    () =>
+    (done) => {
+      const { lastCopies, isUnchecked } = (done ?? {}) as LastCopiesShown;
+      if (isUnchecked) return onLastCopies?.({ isUnchecked });
+      if (lastCopies !== undefined) return onLastCopies?.({ lastCopies });
       void runInvoke(
         signal,
         () => port.folders(),
@@ -431,7 +450,8 @@ function runChange(
           );
         },
         fail,
-      ),
+      );
+    },
     fail,
   );
 }
@@ -470,6 +490,7 @@ export const foldersMachine = machine("folders", {
         switchFailed,
         nameSaved,
         renameFailed,
+        lastCopiesFound,
         albumChangeFailed,
       ],
       outputs: [statusSeen, renamed],
@@ -648,6 +669,7 @@ export const foldersMachine = machine("folders", {
                   ...noPending,
                   error: null,
                   pendingCreate: e.payload.name,
+                  pendingKind: e.payload.kind,
                 });
                 return { state: creatingAlbum };
               },
@@ -659,14 +681,14 @@ export const foldersMachine = machine("folders", {
             name: "creatingAlbum",
             sends: [created, createFailed],
             fn: ({ signal, emit, context }) => {
-              const name = context.get().pendingCreate;
+              const { pendingCreate: name, pendingKind: kind } = context.get();
               if (!name) {
                 emit(createFailed.create({ message: "no album name" }));
                 return;
               }
               return runInvoke(
                 signal,
-                () => port.createFolder(name),
+                () => (kind ? port.createFolder(name, kind) : port.createFolder(name)),
                 (result) =>
                   result
                     ? emit(created.create({ folder: (result as { folder: FolderSummary }).folder }))
@@ -893,8 +915,21 @@ export const foldersMachine = machine("folders", {
           /** The change is made, then the lists are loaded again so every list is current. */
           .effect({
             name: "leavingAlbum",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
+            sends: [loaded, lastCopiesFound, albumChangeFailed],
+            fn: (args) =>
+              runChange(port, {
+                ...args,
+                onLastCopies: (found) => args.emit(lastCopiesFound.create(found)),
+              }),
+          })
+          /** The album is still here: the Leave sheet asks again, with the right number. */
+          .on(lastCopiesFound, {
+            to: [showingAlbums],
+            handler: (e, opts) => {
+              const lastCopies = e.payload;
+              opts.context.set({ ...opts.context.get(), pendingChange: null, lastCopies });
+              return { state: showingAlbums };
+            },
           });
         for (const at of actableStates) {
           m.state(at)
@@ -1087,7 +1122,8 @@ wireFoldersToSync(foldersActor, syncActor);
 export const folders = {
   state: () => nameOf(foldersActor.snapshot()),
   refresh: () => foldersActor.send(refresh.create()),
-  create: (name: string) => foldersActor.send(createFolder.create({ name })),
+  create: (name: string, kind?: "originals") =>
+    foldersActor.send(createFolder.create(kind ? { name, kind } : { name })),
   switchTo: (folderId: string) => foldersActor.send(setActive.create({ folderId })),
   rename: (name: string) => foldersActor.send(setName.create({ name })),
   retry: () => foldersActor.send(retry.create()),
@@ -1095,10 +1131,12 @@ export const folders = {
     foldersActor.send(archiveAlbum.create({ folderId, name })),
   restore: (folderId: string, name: string) =>
     foldersActor.send(restoreAlbum.create({ folderId, name })),
-  leave: (folderId: string, name: string, removed = false) =>
-    foldersActor.send(
-      leaveAlbum.create(removed ? { folderId, name, removed: true } : { folderId, name }),
-    ),
+  /** Resolves once the album was left or not. With an answer the album is still here: tell the person this and ask again. */
+  async leave(change: LeaveTarget): Promise<LastCopiesShown | undefined> {
+    foldersActor.send(leaveAlbum.create(change));
+    await foldersActor.settled();
+    return foldersActor.snapshot().context.lastCopies;
+  },
   delete: (folderId: string, name: string) =>
     foldersActor.send(deleteAlbum.create({ folderId, name })),
   dismissYouLeft: () => foldersActor.send(dismissYouLeft.create()),

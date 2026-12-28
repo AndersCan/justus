@@ -1,6 +1,6 @@
 import type { WireMessage } from "@ekrooh/bare/core";
-import { photoSpecs, type LinkOffWhy } from "@justus/core";
-import { guardPush, guardSpeed } from "./contract-guard";
+import { type LinkOffWhy, type OriginalChange, photoSpecs } from "@justus/core";
+import { guardClearing, guardPush, guardSpeed } from "./contract-guard";
 import { flags } from "./machines/flags-machine";
 import { folders, foldersActor } from "./machines/folders-machine";
 import { photoList } from "./machines/paced-reload";
@@ -12,6 +12,8 @@ import { join } from "./machines/sharing/join-request";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
 import { sync, syncActor } from "./machines/sync-machine";
 import { downloadSpeed } from "./machines/download-speed-machine";
+import { storage } from "./machines/storage/storage";
+import { originalTold } from "./views/full-photo";
 import { droppedToast, type DroppedIn } from "./views/dropped-toast";
 import { deletedNote, type DeletedIn } from "./views/deleted-note";
 import { roleToast, type RoleChangeIn } from "./views/role-toast";
@@ -92,6 +94,13 @@ export function handleMessage(msg: WireMessage) {
     downloadSpeed.seen(h.args);
     return;
   }
+  const { clearing } = photoSpecs;
+  const isClearingPush =
+    h.type === "DISPATCH" && h.pluginId === clearing.pluginId && h.event === clearing.name;
+  if (isClearingPush) {
+    if (guardClearing(h.args)) storage.progressed(h.args);
+    return;
+  }
   const changed = photoSpecs.changed;
   if (h.type === "DISPATCH" && h.pluginId === changed.pluginId && h.event === changed.name) {
     // A malformed push is reported by field, not acted on.
@@ -107,6 +116,14 @@ export function handleMessage(msg: WireMessage) {
     // Only a profile picture changed.
     if (changeCause(h) === "pictures") {
       void pictures.load();
+      return;
+    }
+    // One original can be loaded now, or is stuck for another reason: the open photo's line, then the list.
+    if (changeCause(h) === "original") {
+      // guardPush has checked the shape.
+      const { original, folderId } = h.args as { original?: OriginalChange; folderId?: string };
+      if (original) originalTold(original, folderId);
+      photoList.changed();
       return;
     }
     // Who holds a photo changed: the open photo's line and the album page's still-to-drop line need it.

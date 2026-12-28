@@ -8,6 +8,7 @@
 import type { Drive, DriveStore, OpenResult } from "../../src/ports/drive-store.ts";
 import { isTimeout } from "../../src/ports/drive-timeout.ts";
 import { eventually, type Check } from "../p2p-scenarios.ts";
+import { clearingCases } from "./drive-clearing.contract.ts";
 import { streamCases } from "./drive-streams.contract.ts";
 
 export type DriveNode = {
@@ -1500,6 +1501,7 @@ export const cases: DriveCase[] = [
     },
   },
   ...streamCases(),
+  ...clearingCases,
 ];
 
 // The fake replicates in one step, so a failing list can only be made on the real adapter.

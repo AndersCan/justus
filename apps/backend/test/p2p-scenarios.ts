@@ -4,11 +4,18 @@
  * Portable: no vitest or `node:*` imports, so esbuild can bundle it for Bare. A
  * runtime supplies a {@link Net} and a {@link Check}.
  */
+import { inspectPhoto } from "../../../packages/core/src/photos/inspect-photo.ts";
+import type { Photo } from "../../../packages/core/src/photos/types.ts";
+import { readerOfDrive } from "../src/originals/format-check.ts";
+import { createOriginalOpener } from "../src/originals/open-original.ts";
 import type { MayServe, PeerNetwork } from "../src/ports/peer-network.ts";
+import type { HostConvert } from "../src/originals/convert-port.ts";
 import type { PhotoStore, PhotoStoreDeps } from "../src/photo-store.ts";
 import type { P2pEvent } from "../src/p2p-log.ts";
-import type { DriveStore } from "../src/ports/drive-store.ts";
+import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import { PEER_PROTOCOL } from "../src/versions.ts";
+import { HEIC_AS_JPEG, HEIC_PHOTO } from "./heic-photo.ts";
+import { photoOf } from "./originals-files.ts";
 
 export type PhotoChanged = Parameters<PhotoStoreDeps["onChanged"]>[0];
 export type SyncStatus = Awaited<ReturnType<PhotoStore["status"]>>;
@@ -67,6 +74,8 @@ export type Peer = {
   answers: ServeAnswer[];
   /** Closes the connections to this identity as a lost network does: nothing is logged about serving. */
   loseConnections(identity: string): void;
+  /** Puts a file where the phone's own picker stages one for an Originals album; returns its path. */
+  stage(name: string, bytes: Uint8Array): string;
   /** Closes the store, keeping its storage (a device going offline). */
   stop(): Promise<void>;
   /** The album key this phone saved for a drive (read from its saved state), undefined for a plain album. */
@@ -97,10 +106,14 @@ export type Net = {
       videoSwitch?: "on" | "off";
       isUnmetered?: boolean;
       pictures?: boolean;
+      /** The phone's own code that makes JPEGs; without it the phone converts nothing. */
+      convert?: HostConvert;
       /** Told each swarm connection of this device. Node only. */
       onLine?: (line: Line) => void;
     },
   ): Promise<Peer>;
+  /** Writes a file as the phone's own code does, and makes its folder. */
+  writeFile(path: string, bytes: Uint8Array): void;
   destroy(): Promise<void>;
 };
 
@@ -311,7 +324,71 @@ export type Scenario = {
   run(net: Net, t: Check): Promise<void>;
 };
 
+/** All bytes of an original on `peer`, fetched, inspected and streamed as the page gets them. */
+async function openedOn(peer: Peer, photo: Photo): Promise<Uint8Array> {
+  const { id, original: facts, member } = photo;
+  if (facts === undefined) throw new Error(`${photo.name} is no original`);
+  const albumKey = peer.albumKeyOf(member.key);
+  const [failed, drive] = await peer.drives.open(member.key, { timeoutMs: 10_000, albumKey });
+  if (failed) throw failed;
+  const opener = createOriginalOpener({
+    inspect: ({ path }) => inspectPhoto(readerOfDrive(drive, { path }), { size: facts.bytes }),
+    waitMs: 5_000,
+  });
+  const ref = { folderId: photo.folderId ?? "", id, drive, path: `/photos/${id}.jpg`, facts };
+  const opened = await opener.open(ref, { isWanted: () => true });
+  if (opened.kind !== "open") throw new Error(`${photo.name} is ${opened.kind}`);
+  const pieces: Uint8Array[] = [];
+  for await (const piece of await opened.stream()) pieces.push(piece);
+  return Buffer.concat(pieces);
+}
+
 export const scenarios: Scenario[] = [
+  {
+    name: "a photo of an Originals album reaches the other phone byte for byte",
+    async run(net, t) {
+      const admin = await net.peer("Phone");
+      const joiner = await net.peer("Desktop");
+      const [failed, made] = await admin.store.createFolder("Trip", { kind: "originals" });
+      if (failed) throw failed;
+      const { id: folderId, shareKey } = made.folder;
+      await askToJoin(admin, folderId, joiner);
+      const { requests } = await eventually(
+        () => admin.store.requests(),
+        (waiting) => waiting.requests.length === 1,
+        "the ask on the Admin",
+      );
+      t.noErr(
+        await admin.store.respond(folderId, requests[0]?.requesterKey ?? "", true, "member"),
+        "accept",
+      );
+      const album = await eventually(
+        () => albumIn(joiner.store, shareKey),
+        (found) => found?.role === "member" && found.kind === "originals",
+        "the album and its kind on the other phone",
+      );
+      const bytes = photoOf(500, 1);
+      const path = admin.stage("beach.jpg", bytes);
+      t.noErr(await admin.store.addOriginal({ path, folderId, name: "beach.jpg" }), "add");
+
+      const [photo] = await eventually(
+        () => joiner.store.list(),
+        (listed) => listed.length === 1,
+        "the photo on the other phone",
+      );
+      if (photo === undefined) throw new Error("no photo");
+      t.eq(photo.original?.format, "jpeg", "the format on the other phone");
+      t.ok(bytes.equals(await openedOn(joiner, photo)), "the same bytes on the other phone");
+
+      const again = joiner.stage("same.jpg", bytes);
+      const [refused, added] = await joiner.store.addOriginal({
+        path: again,
+        folderId: album?.id ?? "",
+      });
+      t.noErr([refused, added], "the same photo again");
+      t.eq(added?.wasHere, true, "the album has the photo already");
+    },
+  },
   {
     name: "a Member's photo reaches the Admin",
     async run(net, t) {
@@ -2049,6 +2126,127 @@ export const scenarios: Scenario[] = [
       );
     },
   },
+  {
+    name: "originals: a phone that cannot show HEIC gets the JPEG another phone made, not the original",
+    async run(net, t) {
+      const ada = await net.peer("Ada", undefined, {
+        convert({ out }) {
+          net.writeFile(out, HEIC_AS_JPEG);
+          return Promise.resolve("made");
+        },
+      });
+      const ben = await net.peer("Ben");
+      const [failed, made] = await ada.store.createFolder("Trip", { kind: "originals" });
+      if (failed) throw failed;
+      const { id: folderId, shareKey } = made.folder;
+      await askToJoin(ada, folderId, ben);
+      const { requests } = await eventually(
+        () => ada.store.requests(),
+        (waiting) => waiting.requests.length === 1,
+        "Ben's ask",
+      );
+      const benKey = requests[0]?.requesterKey ?? "";
+      t.noErr(await ada.store.respond(folderId, benKey, true, "reader"), "Ada lets Ben in");
+      const album = await eventually(
+        () => albumIn(ben.store, shareKey),
+        (found) => found?.role === "reader" && !found.pending,
+        "Ben in the album",
+      );
+      const path = `${ada.storageDir}/cache/imports/originals/beach.heic`;
+      net.writeFile(path, HEIC_PHOTO);
+      t.noErr(await ada.store.addOriginal({ path, folderId, name: "beach.heic" }), "Ada adds");
+
+      t.noErr(await ben.store.setShownFormats(["jpeg", "png", "webp"]), "Ben's page tells");
+      t.noErr(await ben.store.setNetwork({ mobileData: false }), "Ben is on Wi-Fi");
+      const change = { folderId: album?.id ?? "", isOn: true, mobileData: false };
+      t.noErr(await ben.store.setKeepAll(change), "Ben turns on Download all");
+      const albumKey = ben.albumKeyOf(shareKey);
+      const [closed, drive] = await ben.drives.open(shareKey, { timeoutMs: 5_000, albumKey });
+      if (closed) throw closed;
+      await eventually(
+        async () => {
+          await ben.store.list({ all: true });
+          return pathsHere(drive, "/made");
+        },
+        (here) => here.length === 1,
+        "the JPEG on Ben's phone",
+      );
+      t.eq(await pathsHere(drive, "/photos"), [], "originals on Ben's phone");
+      const [, keptAll] = await ben.store.emptyCache();
+      t.eq(keptAll?.freedBytes, 0, "bytes freed with Download all on");
+      t.noErr(await ben.store.setKeepAll({ ...change, isOn: false }), "Ben turns it off");
+      const [stuck, emptied] = await ben.store.emptyCache();
+      if (stuck) throw stuck;
+      t.eq(emptied.freedBytes, HEIC_AS_JPEG.length, "bytes freed");
+      t.eq(await pathsHere(drive, "/made"), [], "JPEGs after emptying");
+    },
+  },
+  {
+    name: "originals: a phone clears its photo once another phone has it, and stays without it after a restart",
+    async run(net, t) {
+      const ada = await net.peer("Ada");
+      const ben = await net.peer("Ben");
+      const [failed, made] = await ada.store.createFolder("Trip", { kind: "originals" });
+      if (failed) throw failed;
+      const { id: folderId, shareKey } = made.folder;
+      await askToJoin(ada, folderId, ben);
+      const { requests } = await eventually(
+        () => ada.store.requests(),
+        (waiting) => waiting.requests.length === 1,
+        "Ben's ask",
+      );
+      const benKey = requests[0]?.requesterKey ?? "";
+      t.noErr(await ada.store.respond(folderId, benKey, true, "reader"), "Ada lets Ben in");
+      const album = await eventually(
+        () => albumIn(ben.store, shareKey),
+        (found) => found?.role === "reader" && !found.pending,
+        "Ben in the album",
+      );
+      const path = `${ada.storageDir}/cache/imports/originals/beach.heic`;
+      net.writeFile(path, HEIC_PHOTO);
+      const [refused, added] = await ada.store.addOriginal({ path, folderId, name: "beach.heic" });
+      if (refused) throw refused;
+      const { id } = added.photo;
+      const [denied, alone] = await ada.store.clearSpace({ folderId, ids: [id] });
+      if (denied) throw denied;
+      t.eq(alone.kept, [{ why: "nobodyConfirmed", count: 1 }], "kept while nobody else has it");
+
+      t.noErr(await ben.store.setShownFormats(["jpeg", "png", "webp", "heic"]), "Ben's page tells");
+      t.noErr(await ben.store.setNetwork({ mobileData: false }), "Ben is on Wi-Fi");
+      const change = { folderId: album?.id ?? "", isOn: true, mobileData: false };
+      t.noErr(await ben.store.setKeepAll(change), "Ben turns on Download all");
+      await eventually(
+        async () => {
+          await ben.store.list({ all: true });
+          return ada.store.list();
+        },
+        ([photo]) => photo?.mark === "elsewhere",
+        "Ada's phone knows that Ben has the photo",
+      );
+      // Sent to Ben just now, so it counts as in use for the first 10 seconds.
+      const cleared = await eventually(
+        async () => (await ada.store.clearSpace({ folderId, ids: [id] }))[1],
+        (result) => result?.cleared === 1,
+        "Ada's photo cleared",
+        30_000,
+      );
+      t.eq(cleared?.kept, [], "photos kept");
+
+      await ada.stop();
+      const back = await net.peer("Ada", ada.storageDir);
+      const [photo] = await back.store.list();
+      t.eq(photo?.originalState, "cleared", "the photo after a restart");
+      const [unread, report] = await back.store.storage();
+      if (unread) throw unread;
+      t.eq(report.isSpaceOwed, undefined, "space still to be given back");
+      const albumKey = back.albumKeyOf(shareKey);
+      const [closed, drive] = await back.drives.open(shareKey, { timeoutMs: 5_000, albumKey });
+      if (closed) throw closed;
+      t.eq(await pathsHere(drive, "/photos"), [], "originals on Ada's phone");
+      const file = `/photos/${id}.heic`;
+      t.eq(await drive.download(file, { timeoutMs: 20_000 }), "here", "Ben's phone gives it back");
+    },
+  },
 ];
 
 /** An Admin with a one-photo album, and a joiner that has asked through its invite code. */
@@ -2068,6 +2266,13 @@ async function askedAlbum(net: Net, joinerOpts?: Parameters<Net["peer"]>[2]) {
   });
   if (asked[0]) throw asked[0];
   return { admin, joiner, folderId, shareKey, invite, adminIdentity };
+}
+
+/** The files in a folder of a drive whose bytes are on the phone that opened it. */
+async function pathsHere(drive: Drive, folder: string): Promise<string[]> {
+  const here: string[] = [];
+  for await (const { path } of drive.list(folder)) if (await drive.has(path)) here.push(path);
+  return here;
 }
 
 /** An Admin (Phone) with an album and a friend's phone (Kari) that shares no album with it. */

@@ -14,6 +14,7 @@ const NAV_SECTION: Partial<Record<AppPage["route"], NavRoute>> = {
   album: "gallery",
   help: "settings",
   comparePhoto: "settings",
+  storage: "settings",
   computers: "settings",
   welcome: "gallery",
 };

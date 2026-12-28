@@ -5,6 +5,7 @@
  * on how the p2p libraries actually behave (#200): a fake would encode our
  * assumptions instead of checking them. The Bare twin is `test/bare/net.ts`.
  */
+import { freeBytesIn } from "../src/albums/move-space.ts";
 import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { createP2pLog, type P2pEvent } from "../src/p2p-log.ts";
@@ -30,11 +31,11 @@ import type { Drive } from "../src/ports/drive-store.ts";
 import createTestnet from "hyperdht/testnet";
 import Hyperswarm from "hyperswarm";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { tmpdir } from "node:os";
 import * as nodePath from "node:path";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export { eventually, type Net } from "./p2p-scenarios.ts";
 
@@ -122,6 +123,8 @@ export async function realNet(): Promise<Net> {
       videoFetchBytes?: number;
       isBlocked?: (identity: string) => boolean;
       server?: PhotoStoreDeps["server"];
+      convert?: PhotoStoreDeps["convert"];
+      convertedCacheBytes?: number;
       fs?: PhotoStoreDeps["fs"];
       isUnmetered?: boolean;
       /** Profile pictures on disk under the storage dir; sharing is off without it. */
@@ -134,7 +137,9 @@ export async function realNet(): Promise<Net> {
     if (!storageDir) dirs.push(dir);
     const changes: PhotoChanged[] = [];
     const events: P2pEvent[] = [];
-    const drives = createHyperDriveStore(join(dir, "corestore"));
+    const drives = createHyperDriveStore(join(dir, "corestore"), undefined, {
+      freeBytes: () => freeBytesIn(nodeFs, dir),
+    });
     const network = legacyNetwork(
       createHyperPeerNetwork({
         bootstrap: testnet.bootstrap,
@@ -173,6 +178,8 @@ export async function realNet(): Promise<Net> {
       videoSwitch: opts.videoSwitch,
       videoFetchBytes: opts.videoFetchBytes,
       isBlocked: opts.isBlocked,
+      convert: opts.convert,
+      convertedCacheBytes: opts.convertedCacheBytes,
       isUnmetered: opts.isUnmetered,
       ...(opts.server ? { server: opts.server } : {}),
       ...(opts.pictures
@@ -201,6 +208,13 @@ export async function realNet(): Promise<Net> {
       answers,
       loseConnections: (identity) => network.servingChanged(identity),
       albumKeyOf: (driveKey) => albumKeyOn({ storageDir: dir }, driveKey),
+      stage(fileName, bytes) {
+        const folder = join(dir, "cache", "imports", "originals");
+        nodeFs.mkdirSync(folder, { recursive: true });
+        const path = join(folder, fileName);
+        nodeFs.writeFileSync(path, bytes);
+        return path;
+      },
       async stop() {
         if (stopped) return;
         stopped = true;
@@ -214,6 +228,10 @@ export async function realNet(): Promise<Net> {
 
   return {
     bootstrap: testnet.bootstrap,
+    writeFile(path, bytes) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, bytes);
+    },
     peer,
     async destroy() {
       /* Every network goes down before any store closes, so no peer can

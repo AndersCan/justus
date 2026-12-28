@@ -10,6 +10,7 @@ import { isRefusingChanges } from "../kid-mode/refusing";
 import { ownerShown } from "../utils/invite-link";
 import { knownAdminName } from "./invite";
 import { copy, t } from "../copy/copy";
+import { agreeToAddOriginals, holdsOriginals, isTooLarge, leftOutLines } from "./originals";
 import { pickOnPhone, READ_AFTER_SHEET_MS, takePhoto } from "./phone-picker";
 import { toast } from "./toast";
 
@@ -37,6 +38,14 @@ export function addableAlbum(folderId: string): string | null {
   }
   if (plan.kind === "viewer") {
     toast(copy("gallery.you_can_view_but_not", { name: plan.album.name }));
+    return null;
+  }
+  if (plan.kind === "newer") {
+    toast(copy("originals.update_to_add", { album: plan.album.name }));
+    return null;
+  }
+  if (plan.kind === "unread") {
+    toast(copy("originals.not_arrived", { album: plan.album.name }));
     return null;
   }
   if (plan.kind === "pending") {
@@ -98,11 +107,31 @@ export async function addSharedVideos(folderId: string, videos: SharedVideos): P
 
 /** The photos go in first; the videos then wait for them. Answers whether anything is being added. */
 export function addFiles(folderId: string, files: { images: File[]; videos: File[] }): boolean {
-  const sources = files.images.map((file): AddSource => ({ kind: "file", file }));
+  const isOriginal = holdsOriginals(folderId);
+  const images = isOriginal ? withoutTooLarge(files.images) : files.images;
+  const sources = images.map(
+    (file): AddSource => (isOriginal ? { kind: "file", file, isOriginal } : { kind: "file", file }),
+  );
   const isAddingPhotos = addPicked(folderId, sources, "library");
   if (files.videos.length === 0) return isAddingPhotos;
   void addVideoFiles(folderId, files.videos);
   return true;
+}
+
+function withoutTooLarge(images: File[]): File[] {
+  const fitting = images.filter((file) => !isTooLarge(file));
+  const lines = leftOutLines({ tooLarge: images.length - fitting.length });
+  if (lines.length > 0) toast(lines.join(" "), { duration: READ_AFTER_SHEET_MS });
+  return fitting;
+}
+
+/** Files dropped or pasted, which no picker asked for: an Originals album first says who gets them. */
+export async function addDroppedFiles(
+  folderId: string,
+  files: { images: File[]; videos: File[] },
+): Promise<void> {
+  if (!(await agreeToAddOriginals(folderId))) return;
+  addFiles(folderId, files);
 }
 
 /** Picked photos → the photo-add machine's batch for the album. Answers false when there are none. */
@@ -124,13 +153,17 @@ export async function startAdd(
 ) {
   const folderId = addableAlbum(albumId);
   if (!folderId) return;
+  const originals = holdsOriginals(folderId);
   if (via === "camera") {
+    // The camera in the app makes the smaller copy only.
+    if (originals) return;
     const shot = await takePhoto();
     if (shot && addPicked(folderId, [shot], via)) onAdding?.();
     return;
   }
+  if (originals && !(await agreeToAddOriginals(folderId))) return;
   if (inNativeShell()) {
-    const { photos, videos } = await pickOnPhone(folderId);
+    const { photos, videos } = await pickOnPhone(folderId, { originals });
     const isAdding = addPicked(folderId, photos, via);
     if (videos.length > 0) currentAddVideo()?.place({ folderId, items: videos });
     if (isAdding || videos.length > 0) onAdding?.();

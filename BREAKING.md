@@ -8,6 +8,10 @@ already in a release tag, raise `PEER_PROTOCOL` and start a new first section
 `## Unreleased · peer protocol N+1`. `node scripts/check-peer-protocol.ts`
 checks this.
 
+## Unreleased · peer protocol 8
+
+- **An album can hold original photos** (`/folder.json` gains `kind: "originals"`; a photo's metadata there gains `original` and its file is stored as it was picked; new drive files `/made/<photo>/<n>.jpg`; the adder's phone writes `/held/<id>` too; new peer messages `holdAsk`, `holdAnswer`, `formatAsk`, `formatMade` and `formatNo`). Who: anyone whose phone is on protocol 7 or older: it and an updated phone stop syncing, in every album, and both say which one needs the update. Do: update Justus on every phone; what was added meanwhile then arrives, and nothing is lost. A Remove waits for the update too: update every phone in the album after one.
+
 ## Protocol 7 (v1.1.0)
 
 - **People can add videos to an album** (a video is a new kind of entry on an album drive: an `.mp4` original, its poster, and metadata that gains `video`). Who: anyone whose phone is on protocol 6 or older: it and an updated phone stop syncing, photos too, and both say which one needs the update. Do: update Justus on every phone; what was added meanwhile then arrives, and nothing is lost. A Remove waits for the update too: a phone still on the older version has not heard of it, so what its owner adds can still reach the removed person. After a Remove, update every phone in the album.

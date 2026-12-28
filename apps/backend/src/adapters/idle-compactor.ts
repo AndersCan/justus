@@ -14,6 +14,11 @@ export interface IdleCompactor {
   cleared(bytes: number): void;
   /** Something used the store: the wait for idle starts over. */
   used(): void;
+  /**
+   * Runs a clean-up of the caller's own with no other one beside it: after one under way, before the next.
+   * It covers what was deleted until now, unless it fails.
+   */
+  run<T>(cleanUp: () => Promise<T>): Promise<T>;
   /** Stops waiting and resolves once a compaction under way has ended, so the store can close. */
   close(): Promise<void>;
 }
@@ -35,6 +40,10 @@ export function createIdleCompactor(options: IdleCompactorOptions): IdleCompacto
     timer = setTimeout(fire, options.idleMs);
   }
 
+  function armIfWorthIt(): void {
+    if (!closed && pending >= options.minBytes) arm();
+  }
+
   function fire(): void {
     timer = undefined;
     const bytes = pending;
@@ -46,8 +55,7 @@ export function createIdleCompactor(options: IdleCompactorOptions): IdleCompacto
         () => {
           options.onDone({ ms: Date.now() - started, clearedBytes: bytes });
           // Armed only after the run, so bytes cleared during it wait their own idle period.
-          const enoughPending = pending >= options.minBytes;
-          if (!closed && enoughPending) arm();
+          armIfWorthIt();
         },
         (error: unknown) => {
           /**
@@ -74,6 +82,23 @@ export function createIdleCompactor(options: IdleCompactorOptions): IdleCompacto
     used(): void {
       if (closed || timer === undefined) return;
       arm();
+    },
+    async run<T>(cleanUp: () => Promise<T>): Promise<T> {
+      while (current) await current;
+      if (closed) throw new Error("the store is closing");
+      clearTimeout(timer);
+      timer = undefined;
+      const bytes = pending;
+      pending = 0;
+      const work = cleanUp();
+      current = work
+        .then(armIfWorthIt, () => {
+          pending += bytes;
+        })
+        .finally(() => {
+          current = undefined;
+        });
+      return work;
     },
     close(): Promise<void> {
       closed = true;

@@ -49,6 +49,8 @@ const couldNotTakeBackInvite = state("couldNotTakeBackInvite")();
 
 /** The person taps the people chip to see who is in the album. */
 const openSheet = event("OPEN")();
+/** The Admin picks one of their albums on Sharing, to invite people to it. */
+const openSheetToInvite = event("OPEN_TO_INVITE")();
 /** The person closes the People sheet. */
 const closeSheet = event("CLOSE")();
 /** The Admin chooses to remove a member from the album. */
@@ -229,6 +231,7 @@ export const peopleMachine = machine("people", {
     return Actor({
       inputs: [
         openSheet,
+        openSheetToInvite,
         closeSheet,
         removeMember,
         letViewerAddPhotos,
@@ -300,6 +303,14 @@ export const peopleMachine = machine("people", {
             to: [showingPeople],
             handler: (_e, opts) => {
               opts.context.set({ pending: null, error: null });
+              return { state: showingPeople, emit: [sheetOpened.create()] };
+            },
+          })
+          /** Coming from Sharing to invite, the page opens with the invite sheet on it. */
+          .on(openSheetToInvite, {
+            to: [showingPeople],
+            handler: (_e, { context }) => {
+              context.set({ pending: null, error: null, invitePart: "link" });
               return { state: showingPeople, emit: [sheetOpened.create()] };
             },
           });
@@ -708,6 +719,7 @@ export const people = {
   makeViewer: (folderId: string, memberKey: string) =>
     peopleActor.send(makeViewer.create({ folderId, memberKey })),
   open: () => peopleActor.send(openSheet.create()),
+  openToInvite: () => peopleActor.send(openSheetToInvite.create()),
   close: () => peopleActor.send(closeSheet.create()),
   showInvitePart: (part: InvitePart) => peopleActor.send(showInvitePart.create({ part })),
   openInvite: () => peopleActor.send(openInvite.create()),

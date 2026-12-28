@@ -18,6 +18,9 @@ enum MediaHostPlugins {
   /// system temp dir is not one.
   static var stagingDir = URL(fileURLWithPath: NSTemporaryDirectory())
 
+  /// Where picks that are kept byte for byte are staged, apart from the ones that are copied.
+  static var originalsDir: URL { stagingDir.appendingPathComponent("originals", isDirectory: true) }
+
   /// Mirrors `MAX_PICK` in packages/core/src/media/events.ts.
   static let maxPick = 200
 

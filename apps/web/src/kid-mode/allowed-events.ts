@@ -1,5 +1,6 @@
 import type {
   blockSpecs,
+  convertSpecs,
   friendSpecs,
   lockSpecs,
   logSpecs,
@@ -16,6 +17,7 @@ type NamesIn<TSpecs extends Record<string, { name: string }>> = TSpecs[keyof TSp
 
 export type CoreEventName =
   | NamesIn<typeof blockSpecs>
+  | NamesIn<typeof convertSpecs>
   | NamesIn<typeof friendSpecs>
   | NamesIn<typeof lockSpecs>
   | NamesIn<typeof logSpecs>
@@ -42,6 +44,7 @@ export const KID_MODE_EVENTS = {
   "photos.requests": "allowed",
   "photos.flags": "allowed",
   "photos.setNetwork": "allowed",
+  "photos.setShownFormats": "allowed",
   "network.read": "allowed",
   "friends.list": "allowed",
   "blocks.list": "allowed",
@@ -53,6 +56,7 @@ export const KID_MODE_EVENTS = {
   "prefs.read": "allowed",
   "prefs.write": "ownChoices",
   "photos.add": "refused",
+  "photos.addOriginal": "refused",
   "photos.addVideo": "refused",
   "photos.cancelAddVideo": "refused",
   "photos.remove": "refused",
@@ -84,6 +88,9 @@ export const KID_MODE_EVENTS = {
   "photos.archiveAlbum": "refused",
   "photos.restoreAlbum": "refused",
   "photos.setKeepAll": "refused",
+  "photos.storage": "refused",
+  "photos.clearSpace": "refused",
+  "photos.emptyCache": "refused",
   "photos.deleteAlbum": "refused",
   "photos.leaveAlbum": "refused",
   "photos.dismissAlbumNotice": "refused",
@@ -98,6 +105,9 @@ export const KID_MODE_EVENTS = {
   // Only the backend sends these.
   "photos.changed": "refused",
   "photos.speed": "refused",
+  "photos.clearing": "refused",
+  // Only the backend asks the phone for this.
+  "convert.toJpeg": "refused",
   "lock.setEnabled": "refused",
   "share.send": "refused",
   "share.send_logs": "refused",

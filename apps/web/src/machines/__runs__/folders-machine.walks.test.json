@@ -187,6 +187,118 @@
           }
         }
       ]
+    },
+    {
+      "name": "Ben is asked again before he leaves with the last copy of two photos",
+      "end": "showingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LEAVE_ALBUM",
+          "payload": {
+            "folderId": "summer",
+            "name": "Summer",
+            "lastCopies": 0
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LAST_COPIES_FOUND",
+          "payload": {
+            "lastCopies": 2
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LEAVE_ALBUM",
+          "payload": {
+            "folderId": "summer",
+            "name": "Summer",
+            "lastCopies": 2
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben is told that his phone could not check for last copies, and leaves anyway",
+      "end": "showingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LEAVE_ALBUM",
+          "payload": {
+            "folderId": "summer",
+            "name": "Summer",
+            "lastCopies": 0
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LAST_COPIES_FOUND",
+          "payload": {
+            "isUnchecked": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LEAVE_ALBUM",
+          "payload": {
+            "folderId": "summer",
+            "name": "Summer",
+            "isUnchecked": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        }
+      ]
     }
   ]
 }

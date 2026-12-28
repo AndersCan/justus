@@ -4,8 +4,8 @@ import { copy } from "../copy/copy";
 import { THUMB_QUALITY } from "./thumb-quality";
 /**
  * Makes the copies an album shares from a photo picked in the browser (drag
- * and drop, paste, the desktop app). The native hosts do the same natively;
- * the original never leaves this device either way.
+ * and drop, paste, the desktop app). The native hosts do the same natively.
+ * The original leaves this device only for an Originals album.
  */
 
 const DISPLAY_QUALITY = 0.85;
@@ -85,6 +85,22 @@ export type EncodedPhoto = {
   sha256?: string;
   takenAt?: string;
 };
+
+/** Far enough into a file to reach its Exif. */
+const EXIF_BYTES = 1024 * 1024;
+
+/** What goes with an original: its grid picture, unset when this browser cannot draw the photo, and when it was taken. */
+export async function encodeOriginal(file: File): Promise<{ thumb?: Blob; takenAt?: string }> {
+  const head = new Uint8Array(await file.slice(0, EXIF_BYTES).arrayBuffer());
+  const takenAt = readTakenAt(head);
+  const photo = await decode(file).catch(() => undefined);
+  if (!photo) return { takenAt };
+  try {
+    return { takenAt, thumb: await scaled(photo, THUMB_EDGE, THUMB_QUALITY) };
+  } finally {
+    photo.close();
+  }
+}
 
 export async function encodePhoto(file: File): Promise<EncodedPhoto> {
   const photo = await decode(file);
