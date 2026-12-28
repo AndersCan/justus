@@ -1,6 +1,6 @@
 import { Either } from "@mantaq/utils";
 import { askForFormatMachine, type MadeOffer, type OfferCheck } from "./ask-for-format-machine.ts";
-import type { AskState, FormatAskerDeps, MadeFile } from "./format-asker.ts";
+import type { AskState, FormatAskerDeps, MadeFile, WantOptions } from "./format-asker.ts";
 import {
   type FormatMade,
   type FormatNo,
@@ -20,9 +20,13 @@ export interface SentAsk {
   answered(message: FormatMade | FormatNo): void;
 }
 
+export type JoinOptions = Pick<WantOptions, "isWanted" | "mayTake">;
+
 export interface PhotoAsk {
   /** Resolves with the JPEG, or with undefined once `isWanted` is false. */
-  join(isWanted: () => boolean): Promise<MadeFile | undefined>;
+  join(options: JoinOptions): Promise<MadeFile | undefined>;
+  /** A phone that was silent answers again, for whatever photo. */
+  phoneAnswers(phone: string): void;
 }
 
 export interface PhotoAskOptions {
@@ -37,8 +41,7 @@ interface Answer {
   message: FormatMade | FormatNo;
 }
 
-interface Viewer {
-  isWanted(): boolean;
+interface Viewer extends JoinOptions {
   resolve(file: MadeFile | undefined): void;
 }
 
@@ -49,7 +52,7 @@ const LOOK_EVERY_MS = 1_000;
 /** Runs one `askForFormatMachine`: gives it the phones that come and go, and does what it asks. */
 export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): PhotoAsk {
   const { deps, format, sent, onEnd } = options;
-  const { clock, refusals, noes } = deps;
+  const { clock, refusals, noes, silent } = deps;
   const viewers = new Set<Viewer>();
   /** The connection of each phone that can be asked. */
   const connected = new Map<string, number>();
@@ -59,7 +62,12 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
   let shown: AskState | undefined;
   const pauses = createGrowingPauses({
     clock,
-    onOver: (phone) => actor.send({ type: "pauseOver", payload: { phone } }),
+    onOver(phone) {
+      // While another phone has its turn a silent one stays out of the row: two of them would take turns for ever.
+      const isStillSilent = turn !== undefined && msLeftOfSilence(phone) > 0;
+      if (isStillSilent) pauses.start(phone);
+      else actor.send({ type: "pauseOver", payload: { phone } });
+    },
   });
 
   function pairOf(phone: string): string {
@@ -76,19 +84,40 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
     return willing;
   }
 
-  /** The same on every phone, so that two that ask at once mostly ask the same one. */
+  /**
+   * The same on every phone, so that two that ask at once mostly ask the same one. First the phone of whoever added
+   * the photo: nobody can check here that a JPEG shows the same picture, and theirs shows what they chose to add.
+   */
   function inSharedOrder(phones: readonly string[]): string[] {
-    const hashed = phones.map((phone) => ({ phone, hash: deps.hash(photo.id + phone) }));
+    const adder = deps.makers(photo).find(({ isAdder }) => isAdder)?.identity;
+    const hashed = phones.map((phone) => ({
+      phone,
+      hash: phone === adder ? "" : deps.hash(photo.id + phone),
+    }));
     return hashed
       .toSorted((one, other) => (one.hash < other.hash ? -1 : 1))
       .map(({ phone }) => phone);
   }
 
-  /** Whether its `no` still holds. Then it is asked once that is over. */
-  function waitsAfterNo(phone: string): boolean {
-    const msLeft = noes.msLeft(pairOf(phone), { conn: connected.get(phone) ?? 0 });
+  function msLeftOfNo(phone: string): number {
+    return noes.msLeft(pairOf(phone), { conn: connected.get(phone) ?? 0 });
+  }
+
+  function msLeftOfSilence(phone: string): number {
+    return silent.msLeft(phone, { conn: connected.get(phone) ?? 0 });
+  }
+
+  /** Whether its `no` still holds, or it was silent lately. Then it is asked once that is over. */
+  function waitsForPause(phone: string): boolean {
+    const msLeft = Math.max(msLeftOfNo(phone), msLeftOfSilence(phone));
     if (msLeft > 0) pauses.start(phone, { ms: msLeft });
     return msLeft > 0;
+  }
+
+  function phoneAnswers(phone: string): void {
+    if (!pauses.isRunning(phone) || msLeftOfNo(phone) > 0) return;
+    pauses.forget(phone);
+    actor.send({ type: "pauseOver", payload: { phone } });
   }
 
   function refused(phone: string, answer: Pick<FormatNo, "why">): void {
@@ -136,8 +165,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
       const keys = deps.discoveryKeysOf(photo);
       sent.set(ask, { phone, answered: (message) => answered(asked, { message }) });
       void asked.ended.then(() => sent.delete(ask));
-      deps.send(conn, { kind: "formatAsk", ask, ...keys, photo: photo.id, want: format });
-      return true;
+      return deps.send(conn, { kind: "formatAsk", ask, ...keys, photo: photo.id, want: format });
     });
     if (Either.getRight(sending) === true) return;
     // Later, because the machine is still on its way to the state that asks.
@@ -147,6 +175,8 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
   }
 
   async function takeOffer(asked: PhoneTurn, offer: FormatMade): Promise<OfferCheck> {
+    const isTakeable = [...viewers].some(({ mayTake }) => mayTake?.(offer.bytes) !== false);
+    if (!isTakeable) return "lost";
     const { phone: identity } = asked;
     const wish = { identity, isWanted: () => !asked.isOver() };
     const taken = await deps.takeMade(photo, { ...offer, ...wish });
@@ -171,9 +201,12 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
   function endTurn(): void {
     if (turn === undefined) return;
     const { phone } = turn;
+    const conn = connected.get(phone);
+    const isSilent = turn.isTimeUp() && !offers.has(turn);
+    if (isSilent && conn !== undefined) silent.add(phone, { conn });
     turn.end();
     turn = undefined;
-    const isHere = phone === OWN_PHONE || connected.has(phone);
+    const isHere = phone === OWN_PHONE || conn !== undefined;
     if (isHere && !refusals.has(pairOf(phone))) pauses.start(phone);
   }
 
@@ -199,7 +232,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
     }
     for (const phone of added) {
       connected.set(phone, willing.get(phone) ?? 0);
-      if (!waitsAfterNo(phone)) actor.send({ type: "phoneConnected", payload: { phone } });
+      if (!waitsForPause(phone)) actor.send({ type: "phoneConnected", payload: { phone } });
     }
   }
 
@@ -248,7 +281,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
   }
 
   for (const [phone, conn] of findWilling()) connected.set(phone, conn);
-  const others = inSharedOrder([...connected.keys()].filter((phone) => !waitsAfterNo(phone)));
+  const others = inSharedOrder([...connected.keys()].filter((phone) => !waitsForPause(phone)));
   const phones = refusals.has(pairOf(OWN_PHONE)) ? others : [OWN_PHONE, ...others];
   const actor = askForFormatMachine.create({ clock, port: { askPhone, checkFile }, phones });
   const stopListening = deps.onPhonesChanged(updatePhones);
@@ -257,6 +290,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
   followState();
 
   return {
-    join: (isWanted) => new Promise((resolve) => viewers.add({ isWanted, resolve })),
+    join: (options) => new Promise((resolve) => viewers.add({ ...options, resolve })),
+    phoneAnswers,
   };
 }

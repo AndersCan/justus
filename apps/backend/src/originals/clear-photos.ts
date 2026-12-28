@@ -48,7 +48,8 @@ export interface ClearPhotosDeps extends CopiesPort {
   /** The phones connected now. Asked again when an answer counts, so it must not be remembered. */
   phones(): AskablePhone[];
   /** What it returns says nothing about arrival: only an answer counts. */
-  send(conn: number, ask: HoldAsk): void;
+  /** False when it did not go out: then that phone is not waited for. */
+  send(conn: number, ask: HoldAsk): boolean;
   /** Calls `listener` with each answer and the connection it came over. Returns a stop function. */
   onAnswer(listener: (answer: HoldAnswer, conn: number) => void): () => void;
   onProgress(progress: ClearProgress): void;
@@ -201,7 +202,10 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
     askPhones(ids) {
       for (const phone of deps.phones()) asked.set(phone.conn, phone.identity);
       const photos = refsOf(ids).map(askedAs);
-      for (const conn of asked.keys()) deps.send(conn, { kind: "holdAsk", album, ask, photos });
+      for (const conn of [...asked.keys()]) {
+        const isSent = deps.send(conn, { kind: "holdAsk", album, ask, photos });
+        if (!isSent) asked.delete(conn);
+      }
       if (asked.size === 0) void Promise.resolve().then(endWait);
     },
     clearBytes,

@@ -2933,7 +2933,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (driveKey === rt?.selfDrive.key) return rt.selfDrive;
       return rt && driveOfPerson(rt, driveKey);
     },
-    send: (conn, message) => void network.sendAnswer(conn, message),
+    send: (conn, message) => network.sendAnswer(conn, message),
     onState({ folderId, id }, originalState) {
       const original = { id, ...(originalState ? { state: originalState } : {}) };
       if (!closed) deps.onChanged({ cause: "original", folderId, original });
@@ -7934,7 +7934,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isGood: originals.isGood,
     discoveryKeyOf,
     newAskId: () => deps.crypto.randomBytes(16).toString("hex"),
-    send: (conn, message) => void network.sendAnswer(conn, message),
+    send: (conn, message) => network.sendAnswer(conn, message),
     giveSpaceBack: () => deps.drives.giveSpaceBack(),
     onProgress(progress) {
       if (!closed) deps.onClearing?.(progress);

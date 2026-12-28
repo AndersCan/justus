@@ -8,7 +8,13 @@ import type { Files } from "../ports/files.ts";
 import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
 import { createClearedList } from "./cleared-list.ts";
 import type { HoldAnswer, HoldAsk } from "./hold-messages.ts";
-import { createHolding, type Holding, type HoldingAlbum, LEAVE_LOOK_MS } from "./holding.ts";
+import {
+  createHolding,
+  type Holding,
+  type HoldingAlbum,
+  LEAVE_LOOK_MS,
+  MAX_ASKS_AN_HOUR,
+} from "./holding.ts";
 import type { OriginalRef } from "./open-original.ts";
 import { createSaidYes, YES_COUNTS_MS } from "./said-yes.ts";
 
@@ -46,6 +52,8 @@ interface Phone {
   /** Ends the one that runs; until then it goes on. */
   endCleanup(): void;
   isReadFailing: boolean;
+  /** Nothing it says goes out. */
+  isMute: boolean;
   /** Reads the notes of an album that was not listed yet; undefined when they are read. */
   readNotes?: (() => Promise<void>) | undefined;
   areMarksFailing: boolean;
@@ -139,6 +147,7 @@ function createTrip() {
       cleanups: 0,
       endCleanup() {},
       isReadFailing: false,
+      isMute: false,
       areMarksFailing: false,
       lacksPhotos: false,
       holding: createHolding({
@@ -157,7 +166,9 @@ function createTrip() {
         newAskId: () => `${name}-${++asks}`,
         send(conn, message: HoldAsk | HoldAnswer) {
           const from = { conn: connOf(phone), identity: name };
+          if (phone.isMute) return false;
           setTimeout(() => void phones[conn]?.holding.received(message, from), 0);
+          return true;
         },
         giveSpaceBack() {
           phone.cleanups++;
@@ -260,6 +271,16 @@ test("everything stays when nobody else is there, or when nobody answers in time
   expect([...ada.disk.notes]).toEqual(["beach"]);
   expect(ada.holding.isCleared(refOn("beach"))).toBe(false);
   expect(ada.holding.clearing()).toBeUndefined();
+});
+
+test("a phone that the ask could not be sent to is not waited for", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  trip.join("ben", [whole("beach")]);
+  ada.isMute = true;
+  const kept = [{ why: "nobodyConfirmed", count: 1 }];
+  expect(await clearOn(ada)).toEqual({ cleared: 0, freedBytes: 0, kept });
+  expect(ada.clock.now()).toBe(0);
 });
 
 test("two phones that clear the same photo at once do not both lose it", async () => {
@@ -368,6 +389,31 @@ test("a phone that cannot save its yes says no", async () => {
   await clearedOn(ada);
   expect(bytesOn(ada, "beach")).toBe("none");
   expect(savedWhenSent).toEqual([false, true]);
+});
+
+test("a person who asks without end gets a no after 600 asks, for an hour, and others still get a yes", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+  const eva = trip.join("eva", [whole("beach")]);
+  const answers: string[][] = [];
+  ada.holding.received = (message) => {
+    answers.push(message.ids);
+    return Promise.resolve();
+  };
+  for (let n = 0; n <= MAX_ASKS_AN_HOUR; n++) {
+    const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: String(n), ids: ["beach"] };
+    await ben.holding.received(ask, { conn: 0, identity: "ada" });
+  }
+  await vi.waitFor(() => expect(answers).toHaveLength(MAX_ASKS_AN_HOUR + 1));
+  expect(answers.slice(-2)).toEqual([["beach"], []]);
+
+  await clearedOn(eva);
+  expect(bytesOn(eva, "beach")).toBe("none");
+  ben.clock.advance(3_600_000);
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "later", ids: ["beach"] };
+  await ben.holding.received(ask, { conn: 0, identity: "ada" });
+  await vi.waitFor(() => expect(answers.at(-1)).toEqual(["beach"]));
 });
 
 test("a phone that leaves reads its notes first, also when the album was never listed", async () => {

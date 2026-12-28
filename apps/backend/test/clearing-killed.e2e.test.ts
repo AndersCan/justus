@@ -155,7 +155,10 @@ function clearOn(phone: Phone, options: { other: Phone; ids: readonly string[] }
     discoveryKeyOf: life.store.discoveryKeyOf,
     newAskId: () => String(++asks),
     phones: () => (other.life ? [{ conn: 1, identity: "other" }] : []),
-    send: (_conn, ask) => void deliver(ask, other, phone),
+    send(_conn, ask) {
+      void deliver(ask, other, phone);
+      return true;
+    },
     onAnswer(listener) {
       life.listeners.add(listener);
       return () => life.listeners.delete(listener);

@@ -76,21 +76,32 @@ function readSaved({ fs, file }: SaidYesDeps): NotedPhoto[] | undefined {
   }
 }
 
+/** The photos of one yes. A photo that gets another yes moves to that one, so a photo has one end only. */
+interface Yes {
+  /** By `keyOf`. */
+  keys: Set<string>;
+  timer: number;
+}
+
 /** Opens `said-yes.json`. */
 export function createSaidYes(deps: SaidYesDeps): SaidYes {
   const { fs, file, clock, log } = deps;
   const saved = readSaved(deps);
   let isUnknown = saved === undefined;
-  /** By `keyOf`. A photo that gets another yes is another object, so the end of the first leaves it here. */
+  /** By `keyOf`. All of them are in the file. */
   let photos = new Map((saved ?? []).map((photo) => [keyOf(photo), photo]));
-  const timers = new Set<number>();
+  /** By `keyOf`: the last yes to each photo. */
+  const lastYes = new Map<string, Yes>();
+  const running = new Set<Yes>();
 
   function save(next: Map<string, NotedPhoto>): void {
     writeJsonFile(fs, file.slice(0, file.lastIndexOf("/")) || "/", file, toJson(next.values()));
   }
 
-  function end(ended: ReadonlyMap<string, NotedPhoto>): void {
-    photos = new Map([...photos].filter(([key, photo]) => ended.get(key) !== photo));
+  function end(yes: Yes): void {
+    const { keys } = yes;
+    for (const key of keys) lastYes.delete(key);
+    photos = new Map([...photos].filter(([key]) => !keys.has(key)));
     try {
       save(photos);
     } catch (thrown: unknown) {
@@ -99,19 +110,33 @@ export function createSaidYes(deps: SaidYesDeps): SaidYes {
     }
   }
 
-  function endLater(added: ReadonlyMap<string, NotedPhoto>): void {
+  function takeOutOfLastYes(key: string): void {
+    const yes = lastYes.get(key);
+    if (yes === undefined) return;
+    yes.keys.delete(key);
+    if (yes.keys.size > 0) return;
+    clock.clearTimeout(yes.timer);
+    running.delete(yes);
+  }
+
+  function endLater(keys: ReadonlySet<string>): void {
     const timer = clock.setTimeout(YES_COUNTS_MS, {
       cb: () => {
-        timers.delete(timer);
+        running.delete(yes);
         isUnknown = false;
-        end(added);
+        end(yes);
       },
     });
-    timers.add(timer);
+    const yes: Yes = { keys: new Set(keys), timer };
+    running.add(yes);
+    for (const key of keys) {
+      takeOutOfLastYes(key);
+      lastYes.set(key, yes);
+    }
   }
 
   if (isUnknown) log("error", { where: "saidYes.read", err: "said-yes.json is damaged" });
-  if (isUnknown || photos.size > 0) endLater(photos);
+  if (isUnknown || photos.size > 0) endLater(new Set(photos.keys()));
 
   return {
     add(named) {
@@ -120,15 +145,15 @@ export function createSaidYes(deps: SaidYesDeps): SaidYes {
         named.map(({ folderId, id }) => [keyOf({ folderId, id }), { folderId, id }]),
       );
       const next = new Map([...photos, ...added]);
-      save(next);
+      if (next.size > photos.size) save(next);
       photos = next;
-      endLater(added);
+      endLater(new Set(added.keys()));
     },
     has: (photo) => photos.has(keyOf(photo)),
     isUnknown: () => isUnknown,
     close() {
-      for (const timer of timers) clock.clearTimeout(timer);
-      timers.clear();
+      for (const { timer } of running) clock.clearTimeout(timer);
+      running.clear();
     },
   };
 }

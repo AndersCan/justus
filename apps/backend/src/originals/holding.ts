@@ -19,6 +19,7 @@ import {
 } from "./clear-photos.ts";
 import type { ClearedRef, ClearingList } from "./cleared-list.ts";
 import { answerHoldAsk, type AskedPhoto, type HoldAnswer, type HoldAsk } from "./hold-messages.ts";
+import { createHourlyLimit } from "./hourly-limit.ts";
 import type { OriginalRef } from "./open-original.ts";
 import { createRealClock } from "./real-clock.ts";
 import type { NotedPhoto, SaidYes } from "./said-yes.ts";
@@ -72,7 +73,8 @@ export interface HoldingPort {
   discoveryKeyOf(driveKey: string): string;
   /** Never the same twice, also after a restart. */
   newAskId(): string;
-  send(conn: number, message: HoldAsk | HoldAnswer): void;
+  /** False when it did not go out. */
+  send(conn: number, message: HoldAsk | HoldAnswer): boolean;
   /** As `DriveStore.giveSpaceBack`. */
   giveSpaceBack(): Promise<"given" | "owed">;
   onProgress(progress: ClearProgress): void;
@@ -128,6 +130,9 @@ export interface Holding {
 /** The longest somebody who leaves waits to hear which photos may be on no other phone. */
 export const LEAVE_LOOK_MS = 10_000;
 
+/** So many asks of one person are looked at in an hour. Each names up to 200 photos, so a phone can clear 120,000. */
+export const MAX_ASKS_AN_HOUR = 600;
+
 const NOTHING: ClearResult = { cleared: 0, freedBytes: 0, kept: [] };
 
 function refOf(photo: OriginalRef): ClearedRef {
@@ -160,6 +165,7 @@ export function createHolding(port: HoldingPort): Holding {
   const settled = new Set<string>();
   const settling = new Map<string, Promise<void>>();
   const answerListeners = new Set<(answer: HoldAnswer, conn: number) => void>();
+  const askLimit = createHourlyLimit({ max: MAX_ASKS_AN_HOUR, now: () => clock.now() });
   const answering = new Set<number>();
   /** The newest ask of a phone that is still being answered. */
   const nextAsks = new Map<number, HoldAsk>();
@@ -329,6 +335,10 @@ export function createHolding(port: HoldingPort): Holding {
       return phones.some((phone) => phone.conn === conn && phone.identity === identity);
     }
     if (!isAskerInAlbum()) return;
+    if (!askLimit.take(identity)) {
+      port.send(conn, { kind: "holdAnswer", album: ask.album, ask: ask.ask, ids: [] });
+      return;
+    }
     if (!lists.has(folderId)) await list(folderId);
     const held = await answerHoldAsk(ask, {
       isAskerInAlbum,
