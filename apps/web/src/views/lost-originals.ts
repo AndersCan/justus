@@ -37,7 +37,7 @@ export function lostOriginalsLines(photos: readonly Photo[], person: PersonOut):
   }
   if (only.length > 0) {
     const count = itemsText(countItems(only));
-    lines.push(copy("originals.remove_last_copies", { count, name, n: only.length }));
+    lines.push(copy("originals.remove_last_copies", { count, name }));
   }
   return lines;
 }

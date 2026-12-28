@@ -6692,8 +6692,8 @@
     "screen": ""
   },
   "originals.remove_last_copies": {
-    "text": "{count} {n?is:are} only on {name}'s phone, and no one else can get {n?it:them} after this.",
-    "status": "approved",
+    "text": "{count} may be only on {name}'s phone, and gone for everyone after this.",
+    "status": "draft",
     "where": "Album › People › Remove dialog",
     "who": "Admins of an Originals album",
     "screen": ""

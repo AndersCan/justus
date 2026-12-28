@@ -327,13 +327,18 @@ export function leaverHolders(mine: readonly Photo[]): LeaverHolders {
   return { kind: "known", keys, sole };
 }
 
-/** The originals that `key`'s phone alone says it has, whoever added them: a phone that has not said is not counted on, as in Settings › Storage. One whose holders are not known is left out. */
+/** One that this phone never met may be gone for good. */
+function wasSeen(holder: HolderMember): boolean {
+  return holder.connected || holder.lastSeenAt !== undefined;
+}
+
+/** The originals that `key`'s phone may be the last to have, whoever added them. A phone that has not said, or was not seen for 30 days, is not counted on, as on Leave and in Settings › Storage. One whose holders are not known is left out. */
 export function onlyOnPhone(photos: readonly Photo[], key: string): Photo[] {
   return photos.filter((p) => {
     const h = p.holders;
     if (p.original === undefined || h?.kind !== "inAlbum" || h.here) return false;
-    const phones = phonesToGetItFrom(p, h);
-    return phones.length === 1 && phones[0].key === key;
+    if (![...h.others, ...h.quiet].some((holder) => holder.key === key)) return false;
+    return !h.others.some((holder) => holder.key !== key && wasSeen(holder));
   });
 }
 
