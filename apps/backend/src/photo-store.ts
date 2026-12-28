@@ -97,7 +97,6 @@ import {
   type RespondPorts,
   respond as respondToRequest,
 } from "./members/respond.ts";
-import { declineRequest } from "./members/answer-request.ts";
 import { onePhonePerPerson } from "./members/one-phone-per-person.ts";
 import { wasRemoved } from "./members/was-removed.ts";
 import { parseSpoolName, spoolNameFor } from "./spool-name";
@@ -825,7 +824,7 @@ type FolderRecord = {
   invite?: { code: string; owner?: string; links?: LinkTime[] };
   /** Creator only: the answer given to each identity that asked. */
   answers?: Answers;
-  /** Creator only: when the ask behind each "declined" answer was made. */
+  /** Creator only: when the newest ask behind each answer was made. A yes that ends closes the asks up to this one too. */
   declinedAsks?: Record<string, number>;
   /** Creator only: who this phone declined, by identity, for the declined lines; never handed over. */
   declines?: Record<string, Decline>;
@@ -4811,7 +4810,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             target.outOwed = owed.length > 0 ? owed : undefined;
           }
         }
+        const answeredAt = trail.answer === "accepted" ? trail.declinedAsk : undefined;
+        const askedAt = options.seat && (askTimes.get(options.seat.key) ?? answeredAt);
         setAnswer(rt, identity, options.answer);
+        if (askedAt !== undefined) keepAskTime(rt, { identity, askedAt });
         return () => {
           // Their "in" can be on its way already, also through the helper: only an "out" ends it there.
           const isSaidIn = !wasIn && rt.record.notes?.[identity]?.state === "in";
@@ -9383,6 +9385,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    *    and keeps the outbox entries whose share key matches this album.
    */
   const lastRequestCount = new Map<string, number>();
+  /** When the request with each drive key was made, as last read. */
+  const askTimes = new Map<string, number>();
   /** Drive keys of this album's people, and the identity each is known under (undefined when unknown). */
   async function knownRequesterIdentities(
     rt: FolderRuntime,
@@ -9457,6 +9461,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const f of found) {
       const key = f.request.requesterKey;
       requesterIdentity.set(key, f.identity);
+      askTimes.set(key, f.request.requestedAt);
       if (f.viaInvite) inviteRequesters.add(key);
       else inviteRequesters.delete(key);
     }
@@ -9663,12 +9668,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     announceRequestInbox();
   }
 
+  interface InvitedOptions {
+    identity: string;
+  }
+
   /** Admin: lets in somebody it invited, or who follows an album that moved, without a tap. */
   function acceptExpected(identity: string): void {
     const isExpected = state.folders.some((f) => {
       return f.role === "creator" && (f.invited?.includes(identity) || f.moving?.[identity]);
     });
     if (isExpected) void acceptOfferedFriend(identity).catch(answerErr("acceptOffered"));
+  }
+
+  /** Admin: a Join from before a block can still wait on the phone of somebody invited again, whose card then has nothing left to tap. */
+  function acceptEarlierJoin(rt: FolderRuntime, options: InvitedOptions): void {
+    const { identity } = options;
+    if (rt.record.answers?.[identity] === "declined") acceptExpected(identity);
   }
 
   /** Everything this phone has waiting for `identity`. Runs once start-up has ended: before, the albums are still loading. */
@@ -12026,8 +12041,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Late asks already pushed a linkOff this session, as identity:requestedAt. */
   const lateAskPushed = new Set<string>();
-  /** Join requests of blocked people that get no answer any more this session, as identity:requestedAt: declined already, or their yes ended with the block. */
-  const blockAnswered = new Set<string>();
   interface DriveKeyOptions {
     key: string;
   }
@@ -14952,6 +14965,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * until their phone says it saw the offer. */
   async function deliverMoveOffers(identity: string, attempt = 0): Promise<void> {
     if (closed || !setupDone) return;
+    // A block takes nobody out: they follow once it ends, and keep the album as it was until then.
+    if (isTheirsBlocked(identity)) return;
     let waiting = false;
     for (const rt of Array.from(runtimes.values())) {
       const entry = rt.record.role === "creator" ? rt.record.moving?.[identity] : undefined;
@@ -15000,6 +15015,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         );
       }
       changed = record.id;
+      if (seen) acceptEarlierJoin(rt, { identity: sender });
       log(seen ? "offer.owed.seen" : "offer.owed.refused", { friend: short(sender) });
     }
     if (changed === undefined) return;
@@ -15100,11 +15116,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     try {
       for (let attempt = 0; attempt < 5 && !closed; attempt++) {
         for (const rt of Array.from(runtimes.values())) {
-          const moving = rt.record.moving?.[identity];
-          // Blocked since they were invited: their ask is declined like any other of theirs. Someone already in the album still follows its move.
-          const isWanted = rt.record.invited?.includes(identity) && !isTheirsBlocked(identity);
-          const isExpected = isWanted || moving !== undefined;
+          const moving = isYesUnsure(rt, { identity }) ? undefined : rt.record.moving?.[identity];
+          const isExpected = rt.record.invited?.includes(identity) || moving !== undefined;
           if (rt.record.role !== "creator" || !isExpected) continue;
+          if (isTheirsBlocked(identity)) continue;
           await openPeerOutbox(identity).catch(() => undefined);
           await withTimeout(peerOutboxDrives.get(identity)?.update() ?? Promise.resolve(), 2_000);
           const found = (await readRequestsFromPeers(rt)).find(
@@ -15376,6 +15391,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     identity: string;
   }
 
+  /** Admin: their place on the way to the album's new drives, also when this phone knows whose it is only by their ask. */
+  function movingPlace(rt: FolderRuntime, options: YesOptions): MovingEntry | undefined {
+    const { identity } = options;
+    const { moving, movingUnknown = {}, holders = {} } = rt.record;
+    const unknown = Object.values(movingUnknown).find(({ key }) => holders[key] === identity);
+    return moving?.[identity] ?? unknown;
+  }
+
+  /** Admin: they were let in. A move drops the yes, and takes along everybody on the lists. */
+  function isLetInto(rt: FolderRuntime, options: YesOptions): boolean {
+    const { identity } = options;
+    const isAccepted = rt.record.answers?.[identity] === "accepted";
+    return signsNotes(rt) && (isAccepted || movingPlace(rt, { identity }) !== undefined);
+  }
+
   function isYesUnsure(rt: FolderRuntime, options: YesOptions): boolean {
     return rt.record.unsureYeses?.includes(options.identity) ?? false;
   }
@@ -15383,18 +15413,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Admin: whether a yes given to them may have to end: they are blocked, or were while this phone could not tell. */
   function isYesInDoubt(rt: FolderRuntime, options: YesOptions): boolean {
     const { identity } = options;
-    if (!signsNotes(rt) || rt.record.answers?.[identity] !== "accepted") return false;
+    if (!isLetInto(rt, { identity })) return false;
     return isTheirsBlocked(identity) || isYesUnsure(rt, { identity });
   }
 
   /** Admin: this phone knows, without looking, that they took up the yes. */
   function hasComeInto(rt: FolderRuntime, options: YesOptions): boolean {
     const { identity } = options;
-    const { id, moving, notes } = rt.record;
+    const { id, notes } = rt.record;
     const shown = cameInto.get(`${id}/${identity}`);
-    if (shown !== undefined && shown === notes?.[identity]?.counter) return true;
-    // A move takes along everybody on the lists, also who was in doubt then.
-    return moving?.[identity] !== undefined && !isYesUnsure(rt, { identity });
+    return shown !== undefined && shown === notes?.[identity]?.counter;
   }
 
   /** From now on they get nothing of the album, until this phone can tell. */
@@ -15422,6 +15450,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** The asks of `identity` through a link of the album that are still open; undefined while their drive cannot tell. */
   async function openAsksOf(rt: FolderRuntime, identity: string): Promise<AskedCode[] | undefined> {
+    // What a phone that just came has changed may not be known here yet.
+    if (connectedIdentities().has(identity)) {
+      const updating = openPeerOutbox(identity).then((drive) => drive.update());
+      await withTimeout(
+        updating.catch(() => undefined),
+        2_000,
+      );
+    }
     const newest = await withTimeout(readNewestOutbox(openOutbox, { identity, log }), 10_000);
     if (newest) helper.sawOutbox(newest.text, { identity, version: newest.version });
     const relayed = relayedOutbox(helper.relayed(), { identity });
@@ -15432,12 +15468,30 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return asked.filter(({ code }) => codes.has(code));
   }
 
+  /** The drive of somebody on the lists, also when it did not open at the start. */
+  async function openedDriveOf(
+    rt: FolderRuntime,
+    options: DriveKeyOptions,
+  ): Promise<Drive | undefined> {
+    const { key } = options;
+    const isViewer = rt.viewers[key] !== undefined;
+    if (driveOfPerson(rt, key) === undefined) {
+      if (isViewer) openViewerDevice(rt, key);
+      const opening = isViewer ? viewerDevices.get(key) : loadMemberDrive(rt, key);
+      await withTimeout(
+        Promise.resolve(opening).catch(() => undefined),
+        5_000,
+      );
+    }
+    return driveOfPerson(rt, key);
+  }
+
   /** Whether the drive says that its phone is in the album; undefined while that cannot be read. */
   async function isHolding(
     rt: FolderRuntime,
     options: DriveKeyOptions,
   ): Promise<boolean | undefined> {
-    const drive = driveOfPerson(rt, options.key);
+    const drive = await openedDriveOf(rt, options);
     if (!drive || drive.stats().length === 0) return undefined;
     const waited = { timeoutMs: 5_000 };
     try {
@@ -15451,41 +15505,129 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  interface YesAsksOptions extends UncollectedOptions {
+    /** Their asks that are still open; undefined while that cannot be read. */
+    asks: readonly AskedCode[] | undefined;
+  }
+
   /**
-   * Admin: whether somebody let in took up the yes. Their phone takes the ask off its own drive once it has it.
-   * While that drive cannot be read, the one in the album can tell that they did, and nothing tells that they
-   * did not: a slow phone must put nobody out.
+   * Admin: whether somebody let in took up the yes. Their phone takes the ask off its own drive once it has it,
+   * and also when they take the ask back, so a missing ask alone tells nothing. While that drive cannot be read,
+   * the one in the album can tell that they did, and nothing tells that they did not: a slow phone must put nobody out.
    */
   async function findYesState(
     rt: FolderRuntime,
-    options: UncollectedOptions,
+    options: YesAsksOptions,
   ): Promise<"collected" | "uncollected" | "unknown"> {
-    const { identity, places } = options;
+    const { identity, places, asks = [] } = options;
     if (hasComeInto(rt, { identity })) return "collected";
-    const asks = await openAsksOf(rt, identity);
-    if (asks?.length === 0) return "collected";
-    const isSecondPlace = places.length > 1;
+    const isMoving = movingPlace(rt, { identity }) !== undefined;
+    // Who follows a move asks through the new link.
+    const unanswered = asks.filter(({ code }) => !isMoving || code !== rt.record.invite?.code);
+    const isOpen = unanswered.length > 0;
+    const isOnlyPlace = places.length <= 1;
+    // With their phone away, the ask can be open only in the old copy this phone has of their drive.
+    const isHere = connectedIdentities().has(identity);
+    if (isOpen && isOnlyPlace && isHere) return "uncollected";
+    const marks = await Promise.all(places.map((key) => isHolding(rt, { key })));
+    const isMarked = marks.includes(true);
+    if (isOpen && isOnlyPlace) return isMarked ? "unknown" : "uncollected";
+    // Somebody who was out before can have the mark from then: only their own "in" note tells, once their phone is here.
+    const isMarkOld = (rt.record.notes?.[identity]?.counter ?? 0) > 1;
+    if (isMarked && isMarkOld && !isOpen) return "unknown";
     // An ask still open can be for a second place of somebody who is in the album by the first.
-    if (asks === undefined || isSecondPlace) {
-      const marks = await Promise.all(places.map((key) => isHolding(rt, { key })));
-      if (marks.includes(true)) return "collected";
-      if (asks === undefined || marks.includes(undefined)) return "unknown";
+    if (isMarked) return "collected";
+    return !isOpen || marks.includes(undefined) ? "unknown" : "uncollected";
+  }
+
+  interface AskTimeOptions {
+    identity: string;
+    askedAt: number;
+  }
+
+  /** Admin: the answer they have now covers their asks up to this one. */
+  function keepAskTime(rt: FolderRuntime, options: AskTimeOptions): void {
+    const { identity, askedAt } = options;
+    const { declinedAsks } = rt.record;
+    const newest = Math.max(askedAt, declinedAsks?.[identity] ?? askedAt);
+    patchRecord(rt, { declinedAsks: { ...declinedAsks, [identity]: newest } });
+  }
+
+  /** Admin: their asks up to this one are over for good, and their phone is told. Only a newer one is a request again. */
+  function endAsks(rt: FolderRuntime, options: AskTimeOptions): void {
+    const { identity, askedAt } = options;
+    const { answers, declinedAsks } = rt.record;
+    const isOver = askedAt <= (declinedAsks?.[identity] ?? askedAt);
+    if (answers?.[identity] === "declined" && isOver) return;
+    setAnswer(rt, identity, "declined");
+    keepAskTime(rt, { identity, askedAt });
+    deps.onChanged({ cause: "request", folderId: rt.record.id });
+    void deliverAnswers(identity).catch(answerErr("deliver"));
+  }
+
+  interface NewestAskOptions {
+    identity: string;
+    asks: readonly AskedCode[];
+  }
+
+  /** When the newest of these asks that the Admin's list can show was made. One through a link that is off hears that instead. */
+  function newestListed(rt: FolderRuntime, options: NewestAskOptions): number | undefined {
+    const { identity, asks } = options;
+    const { invite, heldAsks } = rt.record;
+    const codes = new Set([invite?.code, heldAsks?.[identity]]);
+    const times = asks.flatMap(({ code, requestedAt }) => (codes.has(code) ? [requestedAt] : []));
+    return times.length > 0 ? Math.max(...times) : undefined;
+  }
+
+  interface EndOpenAsksOptions {
+    identity: string;
+    /** Whether the block is over: what is read after that can be a new ask. */
+    isTooLate: () => boolean;
+  }
+
+  /** Admin: ends what somebody blocked asks for, in every album, as far as their asks are on this phone. */
+  async function endOpenAsks(options: EndOpenAsksOptions): Promise<void> {
+    const { identity, isTooLate } = options;
+    const asks = invitesAsked((await heldOutboxOf(identity)) ?? "");
+    if (closed || isTooLate()) return;
+    for (const rt of runtimes.values()) {
+      const askedAt = newestListed(rt, { identity, asks });
+      if (rt.record.role !== "creator" || askedAt === undefined) continue;
+      // The end of their yes, which can take until their phone is on, ends the ask too.
+      if (isLetInto(rt, { identity })) keepAskTime(rt, { identity, askedAt });
+      else endAsks(rt, { identity, askedAt });
     }
-    // Their yes ends, and the ask is not declined for that: it waits, unlisted, for the end of the block.
-    for (const { requestedAt } of asks) blockAnswered.add(`${identity}:${requestedAt}`);
-    return "uncollected";
+  }
+
+  /** Admin: an invite from before a block is a yes too, and ends with it. Nothing is sent: a Join they tap is a request like any other. */
+  function endInvites(isMeant: (identity: string) => boolean): void {
+    for (const rt of runtimes.values()) {
+      const { role, invited = [], offerOwed = {} } = rt.record;
+      if (role !== "creator") continue;
+      const everyone = new Set([...invited, ...Object.keys(offerOwed)]);
+      for (const identity of [...everyone].filter(isMeant)) dropInvitation(rt, { identity });
+    }
   }
 
   /** Admin: takes back a yes that was not collected, with the place on the lists and the "in" note it gave them. */
-  async function endUncollected(rt: FolderRuntime, options: UncollectedOptions): Promise<void> {
-    const { identity, places } = options;
+  async function endUncollected(rt: FolderRuntime, options: YesAsksOptions): Promise<void> {
+    const { identity, places, asks = [] } = options;
+    const answeredAt = rt.record.declinedAsks?.[identity];
+    // All of it while they are blocked. After that a newer ask than the one the yes answered is for the Admin.
+    const isAll = isTheirsBlocked(identity);
+    const ending = asks.filter((ask) => isAll || ask.requestedAt <= (answeredAt ?? 0));
+    const askedAt = newestListed(rt, { identity, asks: ending });
     // At once, whatever the rest does.
     endAccepts(rt, { ended: [identity] });
-    if (places.length === 0) return learnRemoved();
+    if (places.length === 0) await learnRemoved();
     for (const key of places) await endPlace(rt, { identity, key });
     // They never came, so it was no Remove: a later ask of theirs may reach the Admin, also through the same link.
-    const { [identity]: _ended, ...removals } = rt.record.removals ?? {};
-    patchRecord(rt, { removals: Object.keys(removals).length > 0 ? removals : undefined });
+    if (places.length > 0) {
+      const { [identity]: _ended, ...removals } = rt.record.removals ?? {};
+      patchRecord(rt, { removals: Object.keys(removals).length > 0 ? removals : undefined });
+    }
+    // Last, as the end of a place takes their answer away. The Admin may have let them in again meanwhile.
+    if (askedAt !== undefined && !isLetInto(rt, { identity })) endAsks(rt, { identity, askedAt });
   }
 
   /** Admin: takes one drive of a yes that ended off the lists. Another phone of theirs can be in the album, and stays. */
@@ -15503,15 +15645,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   const oneEndingAtATime = oneAtATime();
+  /** Asks this phone has are read in this time. Those it would have to wait for are not here, and the page waits. */
+  const ASKS_HERE_MS = 500;
 
   /** Admin: everybody let in, in whichever album. */
   function acceptedPeople(): string[] {
-    const accepted = [...runtimes.values()].flatMap(({ record }) =>
-      Object.entries(record.answers ?? {}).flatMap(([identity, answer]) =>
-        answer === "accepted" ? [identity] : [],
-      ),
-    );
-    return [...new Set(accepted)];
+    const people = [...runtimes.values()].flatMap((rt) => {
+      const { answers, moving, movingUnknown, holders = {} } = rt.record;
+      const unknown = Object.values(movingUnknown ?? {}).flatMap(({ key }) => holders[key] ?? []);
+      const all = [...Object.keys({ ...answers, ...moving }), ...unknown];
+      return all.filter((identity) => isLetInto(rt, { identity }));
+    });
+    return [...new Set(people)];
   }
 
   /** Admin: a yes that somebody blocked has not collected ends for good. After an unblock they ask again. */
@@ -15540,13 +15685,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const holders = holdersOf(rt.record, servingOptionsOf(rt));
     const held = Object.keys(holders).filter((each) => holders[each] === identity);
     const seat = rt.record.standings?.[identity]?.seat?.key;
-    const places = held.length === 0 && seat !== undefined ? [seat] : held;
-    const found = await findYesState(rt, { identity, places });
+    const place = movingPlace(rt, { identity })?.key ?? seat;
+    const places = held.length === 0 && place !== undefined ? [place] : held;
+    const asks = await openAsksOf(rt, identity);
+    const found = await findYesState(rt, { identity, places, asks });
     // The Admin may have answered them again meanwhile.
     if (closed || !isYesInDoubt(rt, { identity })) return;
     if (found === "collected") endUnsure(rt, { identity });
     else if (found === "unknown") keepUnsure(rt, { identity });
-    else await endUncollected(rt, { identity, places });
+    else await endUncollected(rt, { identity, places, asks });
   }
 
   /** Admin: finishes each yes that was cut short by the app stopping. */
@@ -16454,18 +16601,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Enrolled, denied and answered invite requests are not pending (#84, #85).
         const registry = await readRegistryIn(rt.folderDrive);
         const found = await readRequestsFromPeers(rt);
-        // A blocked person's ask is declined once and never listed. A yes from before the block is not turned into a no here: `endBlockedAccepts` ends it, with the place it gave them.
-        for (const f of found) {
-          if (!isTheirsBlocked(f.identity)) continue;
-          if (rt.record.answers?.[f.identity] === "accepted") continue;
-          const key = `${f.identity}:${f.request.requestedAt}`;
-          if (blockAnswered.has(key)) continue;
-          blockAnswered.add(key);
-          declineRequest(respondPorts(rt), {
-            requesterKey: f.request.requesterKey,
-            askedBy: f.identity,
-            found,
-          });
+        // A blocked person's ask is over and never listed. One behind a yes from before the block ends with it, in `endBlockedAccepts`.
+        for (const { identity, viaInvite, request } of found) {
+          if (!isTheirsBlocked(identity) || isLetInto(rt, { identity })) continue;
+          if (viaInvite) endAsks(rt, { identity, askedAt: request.requestedAt });
+          else deniedRequesters.add(request.requesterKey);
         }
         const visible = found.filter((f) => !isTheirsBlocked(f.identity));
         for (const f of visible) {
@@ -16522,9 +16662,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       recheckPictures();
       friendLinks.peopleChanged();
       tellOfDevices();
-      // Somebody let back in may have tapped Join on an invite meanwhile.
-      if (setupDone) for (const identity of connectedIdentities()) acceptExpected(identity);
-      if (setupDone) void endBlockedAccepts().catch(answerErr("blockedAccept"));
+      endInvites(isTheirsBlocked);
+      if (!setupDone) return;
+      // Whoever was blocked while an album moved follows it after the block.
+      const moving = [...runtimes.values()].flatMap(({ record }) =>
+        Object.keys(record.moving ?? {}),
+      );
+      for (const identity of new Set(moving)) {
+        acceptExpected(identity);
+        void deliverMoveOffers(identity).catch(answerErr("moveOffer"));
+      }
+      void endBlockedAccepts().catch(answerErr("blockedAccept"));
     },
 
     otherPhonesOf(identity) {
@@ -16539,13 +16687,30 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       void named.dropBlockedYeses().catch(answerErr("blockedYes"));
       const identity = blocked.toLowerCase();
-      const theirs = acceptedPeople().filter((each) => identitiesOfPerson(each).includes(identity));
+      function isTheirs(each: string): boolean {
+        return identitiesOfPerson(each).includes(identity);
+      }
+      endInvites(isTheirs);
+      const theirs = acceptedPeople().filter(isTheirs);
       // Saved before the block goes. What it is about can take as long as their phone is off.
       for (const each of theirs) {
         for (const rt of runtimes.values()) {
-          const isOpen = signsNotes(rt) && rt.record.answers?.[each] === "accepted";
-          if (isOpen && !hasComeInto(rt, { identity: each })) keepUnsure(rt, { identity: each });
+          const isInDoubt = !hasComeInto(rt, { identity: each });
+          if (isInDoubt && isLetInto(rt, { identity: each })) keepUnsure(rt, { identity: each });
         }
+      }
+      const askers = [
+        ...identitiesOfPerson(identity),
+        ...theirs,
+        ...[...peerIdentities].filter(isTheirs),
+      ];
+      let isOver = false;
+      const ending = [...new Set(askers)].map((each) => {
+        return endOpenAsks({ identity: each, isTooLate: () => isOver });
+      });
+      await withTimeout(Promise.allSettled(ending), ASKS_HERE_MS);
+      isOver = true;
+      for (const each of theirs) {
         void endBlockedAcceptsOf(each).catch(answerErr("blockedAccept"));
       }
     },
@@ -16667,9 +16832,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             }
             const key = String(requesterKey).toLowerCase();
             const asker = requesterIdentity.get(key);
-            // Blocked while the row was still shown. Somebody already in the album still follows its move.
-            const isFollowing = asker !== undefined && rt.record.moving?.[asker] !== undefined;
-            if (approve && asker !== undefined && !isFollowing && isTheirsBlocked(asker)) {
+            // Blocked while the row was still shown.
+            if (approve && asker !== undefined && isTheirsBlocked(asker)) {
               return err(PhotoError.REQUEST_CANCELLED, "They are blocked");
             }
             return respondToRequest(respondPorts(rt), {
@@ -16935,6 +17099,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           target.declinedFriends = withoutDeclinedFriend(target.declinedFriends, { identity });
         }
         saveState();
+        acceptEarlierJoin(rt, { identity });
         deps.onChanged({ cause: "offer", folderId });
         return ok({ ok: true });
       } finally {

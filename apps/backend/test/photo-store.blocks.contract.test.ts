@@ -229,37 +229,61 @@ describe("a blocked person's ask", () => {
     await cara.store.close();
   });
 
-  it("is not let in when they were blocked after being invited", async () => {
-    const hub = createFakeHub();
-    const blocked = new Set<string>();
-    const anna = buildStore("Anna", { hub, deps: { isBlocked: (id) => blocked.has(id) } });
-    const cara = buildStore("Cara", { hub, deps: { isFriend: () => true } });
-    await anna.store.ready();
-    await cara.store.ready();
-    const created = await anna.store.createFolder("Trip");
-    const folder = created[1]?.folder;
-    if (!folder) throw new Error("createFolder returned no folder");
-    expect(await anna.store.offerAlbum(folder.id, identityOf(cara))).toEqual([null, { ok: true }]);
-    await until(async () => (await cara.store.folders()).offers.length === 1);
-    blocked.add(identityOf(cara));
-    const [card] = (await cara.store.folders()).offers;
-    expect((await cara.store.joinOffer(card.code, card.owner))[0]).toBeNull();
-    await new Promise((resolve) => setTimeout(resolve, 2_500));
-    expect((await anna.store.status()).members).toHaveLength(1);
-    expect((await anna.store.requests()).requests).toHaveLength(0);
-    // Cara sees what she sees while Anna's phone is off, and gets in once she is let back.
-    const waits = { asks: [], offers: [{ ...card, asked: true }] };
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(await cara.store.folders()).toMatchObject(waits);
-    expect((await cara.store.cancelAsk(card.code))[0]).toBeNull();
-    expect((await cara.store.folders()).offers).toEqual([card]);
-    expect((await cara.store.joinOffer(card.code, card.owner))[0]).toBeNull();
-    await anna.store.requests();
-    blocked.clear();
-    anna.store.blocksChanged();
-    await until(async () => (await cara.store.folders()).folders.length === 1, { ms: 10_000 });
-    expect((await cara.store.folders()).folders.map(({ name }) => name)).toEqual(["Trip"]);
-    await anna.store.close();
-    await cara.store.close();
-  }, 30_000);
+  it.each([{ isInvitedAgain: false }, { isInvitedAgain: true }])(
+    "an invite from before a block lets nobody in, also after the unblock, invited again: $isInvitedAgain",
+    async ({ isInvitedAgain }) => {
+      const hub = createFakeHub();
+      const blocked = new Set<string>();
+      const anna = buildStore("Anna", { hub, deps: { isBlocked: (id) => blocked.has(id) } });
+      const cara = buildStore("Cara", { hub, deps: { isFriend: () => true } });
+      await anna.store.ready();
+      await cara.store.ready();
+      const created = await anna.store.createFolder("Trip");
+      const folder = created[1]?.folder;
+      if (!folder) throw new Error("createFolder returned no folder");
+      expect(await anna.store.offerAlbum(folder.id, identityOf(cara))).toEqual([
+        null,
+        { ok: true },
+      ]);
+      await until(async () => (await cara.store.folders()).offers.length === 1);
+      blocked.add(identityOf(cara));
+      const [card] = (await cara.store.folders()).offers;
+      expect((await cara.store.joinOffer(card.code, card.owner))[0]).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      expect((await anna.store.status()).members).toHaveLength(1);
+      expect((await anna.store.requests()).requests).toHaveLength(0);
+      // Cara sees what she sees while Anna's phone is off.
+      const waits = { asks: [], offers: [{ ...card, asked: true }] };
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(await cara.store.folders()).toMatchObject(waits);
+      expect((await cara.store.cancelAsk(card.code))[0]).toBeNull();
+      expect((await cara.store.folders()).offers).toEqual([card]);
+      expect((await cara.store.joinOffer(card.code, card.owner))[0]).toBeNull();
+      expect((await anna.store.requests()).requests).toEqual([]);
+      await anna.store.blockEnding({ identity: identityOf(cara) });
+      blocked.clear();
+      anna.store.blocksChanged();
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      expect((await anna.store.status()).members).toHaveLength(1);
+      if (isInvitedAgain) {
+        const again = await anna.store.offerAlbum(folder.id, identityOf(cara));
+        expect(again).toEqual([null, { ok: true }]);
+      } else {
+        expect((await cara.store.cancelAsk(card.code))[0]).toBeNull();
+        expect((await cara.store.joinOffer(card.code, card.owner))[0]).toBeNull();
+        const asks = async () => (await anna.store.requests()).requests;
+        await until(async () => (await asks()).length === 1, { ms: 10_000 });
+        const [{ requesterKey = "" } = {}] = await asks();
+        expect((await cara.store.folders()).folders).toEqual([]);
+        const shown = { askedBy: identityOf(cara) };
+        const [error] = await anna.store.respond(folder.id, requesterKey, true, "member", shown);
+        expect(error).toBeNull();
+      }
+      await until(async () => (await cara.store.folders()).folders.length === 1, { ms: 10_000 });
+      expect((await cara.store.folders()).folders.map(({ name }) => name)).toEqual(["Trip"]);
+      await anna.store.close();
+      await cara.store.close();
+    },
+    60_000,
+  );
 });
