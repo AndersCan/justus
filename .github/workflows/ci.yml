@@ -583,12 +583,12 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays-silence
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts refuses-to-add
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ always() }}
         with:
           name: desktop-linux-video
           path: test-results/desktop-video/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: justus-linux-tarball
           path: apps/desktop/dist/justus-linux-*.tar.gz*

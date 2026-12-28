@@ -93,6 +93,9 @@ enum ToneMapItem {
       guard let id = next(wide), let method = version == 0 ? 0 : next(2), next(2) != nil,
         let base = next(baseSize), let extents = next(2)
       else { return nil }
+      // With all three sizes zero a round reads nothing, so the end of the box never stops it: a
+      // small file could ask for billions.
+      guard extents <= 1 || indexSize + offsetSize + lengthSize > 0 else { return nil }
       var out = Data()
       for _ in 0..<extents {
         guard next(indexSize) != nil, let offset = next(offsetSize), let length = next(lengthSize)

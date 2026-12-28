@@ -23,6 +23,8 @@ export type JustusRuntimeOptions = WorkletRuntimeOptions & {
   isPhone?: boolean;
   /** `downloads=`: the person's Downloads folder. Only a computer passes it. */
   downloadsDir?: string;
+  /** `socket=`: where to listen for commands when the storage folder cannot hold a socket. */
+  otherSocket?: string;
   /** `window=off`: Justus was started from a terminal, without a window. */
   hasWindow?: boolean;
   /** Desktop host: fd to hand the origin + bootstrap nonce to (not dev). */
@@ -57,7 +59,8 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
   if (handoffFd !== undefined) {
     const cli = resolveCliConfig(argv);
     const hasWindow = label("window") !== "off";
-    const host = { handoffFd, hasWindow, downloadsDir };
+    const otherSocket = label("socket") || undefined;
+    const host = { handoffFd, hasWindow, downloadsDir, otherSocket };
     return { ...cli, ...host, handoffFile: false, dev: false, unmetered };
   }
   const config = resolveWorkletConfig();

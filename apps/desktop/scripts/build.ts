@@ -28,6 +28,7 @@ import {
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildVersion } from "../../../scripts/build-version/build-version.ts";
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const root = path.dirname(path.dirname(appDir));
@@ -106,7 +107,8 @@ copyFileSync(path.join(appDir, "assets", iconFile), path.join(resources, iconFil
 console.log("Building the Zig host...");
 const zigArchs: Record<string, string> = { arm64: "aarch64", x64: "x86_64" };
 const zigArch: string | undefined = zigArchs[process.arch];
-const zigArgs = ["build", "-Doptimize=ReleaseSafe"];
+const version = buildVersion();
+const zigArgs = ["build", "-Doptimize=ReleaseSafe", `-Dversion=${version}`];
 if (isMac) {
   // An explicit target pins the deployment target to LSMinimumSystemVersion.
   const sdk = execFileSync("xcrun", ["--show-sdk-path"], { encoding: "utf8" }).trim();
@@ -135,7 +137,7 @@ if (isMac) {
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>Justus</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>0.0.1</string>
+  <key>CFBundleShortVersionString</key><string>${version.split("+")[0]}</string>
   <key>LSMinimumSystemVersion</key><string>${minMacos}</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>

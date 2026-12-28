@@ -384,6 +384,13 @@ describe("inspectPhoto: PNG and WebP", () => {
     expect(await inspect(file)).toEqual(accepted(file, { format, ...PHOTO, hdr: "no" }));
   });
 
+  it("counts the pixels of a PNG with 16 bits for each colour twice, but keeps one up to the same size", async () => {
+    const size = { width: 14_000, height: 14_000 };
+    const deep = await inspect(png({ ...size, depth: 16 }));
+    expect(deep).toMatchObject({ ok: true, facts: size, codedPixels: 2 * 14_000 * 14_000 });
+    expect(await inspect(png(size))).toMatchObject({ ok: true, codedPixels: 14_000 * 14_000 });
+  });
+
   it("does not know whether a PNG with an HDR brightness curve needs more", async () => {
     const file = png({ ...PHOTO, extra: [pngChunk("cICP", u8(9, 16, 0, 1))] });
     expect(await inspect(file)).toEqual(

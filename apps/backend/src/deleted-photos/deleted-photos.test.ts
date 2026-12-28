@@ -232,6 +232,19 @@ test("the photos asked for are copied to the folder, and stay here", async () =>
   expect(list).toHaveLength(2);
 });
 
+test("a copy the person changed stays, and the photo is saved next to it once", async () => {
+  await deletedPhotos().keep(deleted({ before: driveWith([BEACH]) }));
+  const [{ name }] = list;
+  const photos = deletedPhotos();
+  await photos.saveTo({ dir: DOWNLOADS });
+  files.writeFileSync(join(DOWNLOADS, name), "with a hat on");
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 1, failed: 0 });
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 1, failed: 0 });
+  expect(files.readFileSync(join(DOWNLOADS, name)).toString()).toBe("with a hat on");
+  const second = name.replace(/(\.\w+)$/, " (2)$1");
+  expect(files.readdirSync(DOWNLOADS).toSorted()).toEqual([name, second].toSorted());
+});
+
 test("a photo that could not be copied is told, and leaves no part of itself", async () => {
   await deletedPhotos().keep(deleted({ before: driveWith([BEACH, DUCK]) }));
   const photos = deletedPhotos({ writeFile: () => Promise.reject(new Error("disk full")) });

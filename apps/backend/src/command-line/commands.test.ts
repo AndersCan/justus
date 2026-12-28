@@ -43,6 +43,7 @@ function setUp(options: SetUp = {}) {
   const ports: CommandPorts = {
     version: "2.0.0",
     hasWindow,
+    folder: "/home/ada/justus",
     computers: () =>
       Promise.resolve({
         read: () => summary,
@@ -285,8 +286,19 @@ test("the code ends when nobody waits any more, but not a newer one", async () =
   expect(justus.summary().code).toBeDefined();
 });
 
+test("without a window, pair on somebody's computer also names the folder to delete", async () => {
+  const justus = setUp({ summary: { owner: ANDERS }, hasWindow: false });
+  expect(await justus.ask("pair")).toBe(1);
+  expect(justus.said.slice(3)).toEqual([
+    "",
+    "On a computer without a screen, stop Justus and delete this folder:",
+    "/home/ada/justus",
+    "Photos and videos that are only there are gone for good.",
+  ]);
+});
+
 test("pair on somebody's computer shows no code", async () => {
-  const justus = setUp({ summary: { owner: ANDERS } });
+  const justus = setUp({ summary: { owner: ANDERS }, hasWindow: true });
   expect(await justus.ask("pair")).toBe(1);
   expect(justus.said).toEqual([
     "This is Anders's computer. It saves every album Anders is in.",

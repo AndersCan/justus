@@ -25,7 +25,8 @@ export type InspectedPhoto =
       maybeMotion: boolean;
       /**
        * Pixels of the largest picture a decoder works through, all tiles and what a crop hides included: more than
-       * the width and height in `facts` say. 0 for "other", which no decoder gets.
+       * the width and height in `facts` say. Counted twice when they take twice the memory. 0 for "other", which no
+       * decoder gets.
        */
       codedPixels: number;
     }
@@ -77,7 +78,13 @@ export async function inspectPhoto(
   const { format, width, height, hdr, hdrLayers, maybeMotion, codedPixels } = header;
   const facts: OriginalFacts = { v: 1, format, bytes: size, width, height, hdr };
   if (hdr === "yes") facts.hdrLayers = hdrLayers;
-  return { ok: true, facts, maybeMotion, codedPixels };
+  // Only here: the limit above is on what may be kept, not on what a phone can decode.
+  return {
+    ok: true,
+    facts,
+    maybeMotion,
+    codedPixels: header.isDeep ? 2 * codedPixels : codedPixels,
+  };
 }
 
 /** Whether a file somebody else added may be given to a decoder. */

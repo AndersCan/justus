@@ -57,7 +57,7 @@ To try `main` before a release: Actions > `release` > Run workflow with `test_bu
   committed or tagged. So every test build is, say, 2.0.0, with a new build number and version code.
 - The TestFlight and Play notes name the commit. So does the version in the app's error details: `2.0.0+a3c89ba`.
 - Do not merge the version PR before the last test build: after it, the next fix gives a new version (2.0.1).
-- Never promote or submit a test build. Merge the version PR and run `release` without `test_build` instead: that
+- Never promote or submit a test build: `promote-android` and `submit-ios` refuse one, by its note. Merge the version PR and run `release` without `test_build` instead: that
   builds the version again, with the whole release note, and tags it.
 - Once Apple has approved a version, it takes no more builds.
 
