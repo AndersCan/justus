@@ -73,9 +73,10 @@ describe("withoutTakeover", () => {
       notes: { [BEN ?? ""]: {} },
     };
     const adminWords = [wordOf(FIRST, SECOND, BEN), wordOf(SHARE, FIRST)];
-    const { adminChain, notes, ...kept } = album;
     expect(withoutTakeover({ ...album, adminWords })).toEqual({
-      ...kept,
+      ...album,
+      adminChain: undefined,
+      notes: undefined,
       invite: { code: "c", owner: ADA },
       standings: {},
     });

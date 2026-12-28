@@ -65,10 +65,10 @@ on the phone alone.
 8. **Add a friend or your own machine once (L).** You add a friend directly, with no album first. You
    add a machine the same way, with a one-time code it shows. Your machine is yours, not one more
    guest: it saves every album you are in, others get photos from it while your phone is off, and it
-   can bring your albums back on a new phone, also as Admin.
+   can bring your albums back on a new phone.
 
    _Done when:_ on real phones, a machine added once saves every album without another tap, two friends
-   share an album with no link, and a wiped phone is Admin of its albums again from the machine alone.
+   share an album with no link, and a wiped phone has its albums again from the machine alone.
 
 ## Later
 

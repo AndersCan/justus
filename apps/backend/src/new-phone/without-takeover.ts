@@ -54,18 +54,25 @@ const CHANGED = new Set([
 /** What a new phone said of the drive it kept the lists on: whose place it took, and that phone's drive. */
 type Hop = { old: string; from: string; drive: string };
 
+function keyOf(value: unknown): string | undefined {
+  return typeof value === "string" && isHexKey(value) ? value : undefined;
+}
+
 function hopsIn(words: unknown): Hop[] {
   if (!Array.isArray(words)) return [];
   return words.flatMap((word: unknown) => {
     const said = isTextJSON(word) && isTextJSON(word.said) ? word.said : {};
-    const { old, from, drive } = said;
-    if (typeof old !== "string" || typeof from !== "string" || typeof drive !== "string") return [];
-    return [old, from, drive].every(isHexKey) ? [{ old, from, drive }] : [];
+    const [old, from, drive] = [said.old, said.from, said.drive].map(keyOf);
+    return old && from && drive ? [{ old, from, drive }] : [];
   });
 }
 
+interface WordsOptions {
+  words: unknown;
+}
+
 /** Whose album it was, on a device that a new phone let in. Undefined when the Admin is no such phone. */
-function adminBefore(album: SavedAlbum, options: { words: unknown }): string | undefined {
+function adminBefore(album: SavedAlbum, options: WordsOptions): string | undefined {
   const hops = hopsIn(options.words);
   const chain: unknown[] = Array.isArray(album.adminChain) ? album.adminChain : [];
   let drive = chain.at(-1);
@@ -93,7 +100,7 @@ export function withoutTakeover(saved: SavedAlbum): SavedAlbum {
   const owner = adminBefore(album, { words });
   if (owner === undefined) return album;
   // The album's first drive names who came after it. What the new phone signed counts for nothing.
-  const { adminChain, notes, holders, keyring, ...kept } = album;
+  const signed = { adminChain: undefined, notes: undefined, holders: undefined, keyring: undefined };
   const invite = isTextJSON(album.invite) ? { ...album.invite, owner } : undefined;
-  return { ...kept, invite, standings: {} };
+  return { ...album, ...signed, invite, standings: {} };
 }

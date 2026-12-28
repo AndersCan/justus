@@ -37,6 +37,7 @@ function newAlbumButton(status: SyncStatus): TemplateResult | typeof nothing {
 /** On a new phone, in an album the person led on the lost one: nobody can let this phone add, so a new album is the way on. */
 export function ledByLostPhonePart(options: LedByLostPhoneOptions): TemplateResult {
   const { status, isKidMode } = options;
+  const newAlbum = status && !isKidMode ? newAlbumButton(status) : nothing;
   return html`<p class="text-sm text-fg" data-led-by-lost-phone>${t("new_phone.was_admin")}</p>
-    ${status && !isKidMode ? newAlbumButton(status) : nothing}`;
+    ${newAlbum}`;
 }

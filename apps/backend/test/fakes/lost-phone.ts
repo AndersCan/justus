@@ -222,13 +222,11 @@ export interface LostPhone {
 interface LostPhoneOptions {
   /** What happens in the album before the phone is lost, when the computer has everything. */
   beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<void>;
-  /** False when the lost phone had handed the album on. */
-  isLed?: boolean;
 }
 
 /** Everybody follows the new phone, and nobody leads the album any more. Everybody has "ada.jpg" and "ben.jpg". */
 export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPhone> {
-  const { beforeLost, isLed = true } = options;
+  const { beforeLost } = options;
   const hub = createFakeHub();
   const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
   let mac = await start(fakeStoreDeps({ hub, deviceName: "Mac", isComputer: true }));
@@ -257,7 +255,7 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
   mac = await startNextDay(mac);
   ben = await startNextDay(ben);
   const newPhone = fresh;
-  await expect.poll(() => isLedByLostPhone(newPhone), WAIT).toBe(isLed);
+  await expect.poll(() => isLedByLostPhone(newPhone), WAIT).toBe(true);
   await expectPhotos([fresh, ben, mac], ["ada.jpg", "ben.jpg"]);
   return { hub, ada, fresh, ben, mac };
 }

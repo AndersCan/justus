@@ -1,11 +1,10 @@
 # 11. A lost phone comes back through the person's computer
 
-Status: accepted (2026-12-28). Context: #1893. Builds on [ADR 0009](0009-a-person-has-devices.md).
+Status: accepted (2026-12-28). The same day the new phone stopped leading the albums of the lost one (rule 10, and why under "Rejected"). Context: #1893. Builds on [ADR 0009](0009-a-person-has-devices.md).
 
 ## Context
 
-A person's computer has all their albums. When the phone is lost, a new one should get them back from there, also
-as Admin. There is no server to ask, so the other phones must decide by themselves who is right: the new
+A person's computer has all their albums. When the phone is lost, a new one should get them back from there. There is no server to ask, so the other phones must decide by themselves who is right: the new
 phone, or an old one that says no. A stolen computer must not be enough to become the person.
 
 ## Decision
@@ -41,24 +40,20 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
    signs a list of its own with them on it. Nobody listens to the list of a phone
    that was refused (one that was replaced still counts), so a no sends them back, also those it shut out.
    Until the new phone's list says something of the computer that named it, the list before it counts. A computer the new phone's list lacks can show a code and be added again.
-8. **For 30 days after a silence nothing the new phone says makes any device delete** an album or a photo of
-   somebody. Nor does it before the silence is over. Each device enforces that for itself, and the new phone does not offer it. After a yes there is no such wait.
+8. **For 30 days after a silence nothing the new phone says makes any other device delete** an album or a photo of
+   somebody, also not in an album it made. Nor does it before the silence is over. Each device enforces that for itself, and the new phone cannot leave an album that came back. After a yes there is no such wait.
 9. **The new phone gets a drive in each album**, with the role the person has. The Admin's phone adds it by itself. The old phone's
    drives stay, so its photos stay. The person is shown once.
 
 ### An album the lost phone was Admin of
 
-10. **The new phone makes a drive of its own the Admin's**: with a copy of the lists, the old drive among the earlier ones,
-    and a signed word which drive it is (`justus-admin-drive/v1:`). Others follow it as they follow a handover (ADR 0003), once they decided
-    for the new phone. The album keeps its key, so a no can put everything back.
-    The new phone saves that it leads before it does: one that stopped earlier copies the lists again, and nobody changed them since. It does not know
-    whom the lost phone had picked as helper (ADR 0007), so its Admin is told once that there is none.
-    An album the lost phone had handed on (ADR 0003) goes to the Admin named there, and the new phone does not lead it.
-11. **Each device keeps what it knew before it followed**: the Admin's drive, the notes and who was in. A no puts that back.
-12. **Nobody is let back in or lost by an old copy.** An "out" of the old Admin stands until the new one signs an "in" by hand.
-    When the new phone reads somebody on the old drive who is missing from its copy, and nobody took them out, it adds them. A role the lost phone changed after the copy counts too, until the new phone changes it.
-    Not taken over: a new album name, and an earlier Admin's drive listed after the copy. The Admin can name the album again.
-13. **The new phone makes new links**, for the albums and for friends. Those of the lost phone end.
+10. **Nobody leads it any more.** The new phone gets no Admin rights: it sees the album and what others add, and offers a new album with the
+    same people. For the others nothing changes: they go on adding photos, and the album names the lost phone's person as Admin. Nobody can let
+    somebody in, remove anybody, change a role or delete the album, as with any Admin who is never there. A no of the old phone makes it the Admin
+    again. An album the lost phone had handed on (ADR 0003) has the Admin named there.
+    No message says that another phone leads an album. One from an older test build is dropped, and an album such a build saved with a new phone
+    as its Admin opens as it was before (`new-phone/without-takeover.ts`).
+11. **The new phone makes new links**, for its new albums and for friends. Those of the lost phone end.
 
 ## Consequences
 
@@ -71,7 +66,8 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
   follow neither. The person can look at their albums, but not add.
 - A device that heard of only one of the two for a whole day follows that one, so some devices can follow one phone and some the other.
   An answer of the old phone ends that everywhere.
-- For somebody else's album, photos from the lost phone can only be taken out by the Admin.
+- For somebody else's album, photos from the lost phone can only be taken out by the Admin. In one the lost phone led, nobody can take out anything but their own.
+- A person who says yes on an old phone that still works gives up being Admin of the albums they made there. The question says so.
 
 ## Rejected
 
@@ -82,4 +78,6 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
   something first, and most would not.
 - **Undo only within 30 days, and count only time a device was connected.** Two devices would then end with
   different answers for good, and a phone that is open five minutes a day would wait for most of a year.
-- **A new album with a new key**, as after a handover. The lost phone could not come back into it after a no.
+- **The new phone leads the lost one's albums.** Built and taken out again before any release (2026-12-28). A no can come months later, so every device
+  had to keep what it knew before and put it back, and the new phone had to copy the lists and keep taking over what the lost one changed last. It was
+  the largest part of all this, and it gave a thief with the computer the album after a day. A new album with the same people does the same for the person.

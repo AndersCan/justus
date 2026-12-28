@@ -21,6 +21,7 @@ import {
   lostPhone,
   ownAlbumDrive,
   peopleOn,
+  phonesHeardOf,
   photosOn,
   savedAlbum,
   savedText,
@@ -124,6 +125,8 @@ describe("an album whose Admin lost their phone", () => {
     await answer(old, { isMine: true });
     await expectPhotos([fresh, ben, mac, fay], ["ada.jpg", "ben.jpg", "late.jpg"]);
     await expect.poll(() => peopleOn(fresh), WAIT).toEqual(["Ben", "Fay", "Fresh"]);
+    // Fay never met the new phone's day of silence: she goes by the yes.
+    await expect.poll(() => phonesHeardOf(fay)[0]?.answers?.length, WAIT).toBe(1);
     const before = await photosOn(old);
     await addPhoto(ben, "more.jpg");
     await expectPhotos([fresh, ben, mac, fay], ["ada.jpg", "ben.jpg", "late.jpg", "more.jpg"]);
@@ -318,7 +321,6 @@ it("follows Carol, whom an earlier version made Admin", async () => {
   let carol: Device | undefined;
   const lists: JsonFile[] = [];
   const { fresh, ben, mac } = await lostPhone({
-    isLed: false,
     async beforeLost(ada, { hub }) {
       carol = await letIn(ada, { hub, name: "Carol" });
       const [admins, carols] = await Promise.all([ownAlbumDrive(ada), ownAlbumDrive(carol)]);
@@ -328,14 +330,17 @@ it("follows Carol, whom an earlier version made Admin", async () => {
       lists.push(...(await Promise.all(texts)));
       const next = { key: carols.key, identity: identityOf(carol), name: "Carol" };
       await putJson(admins, { path: "/admin.json", value: { version: 1, next, at: 1 } });
-      for (const list of lists) await putJson(carols, list);
+      await settle();
     },
   });
   if (!carol) throw new Error("no Carol");
+  // Her lists reach the others only now.
+  const carols = await ownAlbumDrive(carol);
+  for (const list of lists) await putJson(carols, list);
   for (const device of [fresh, ben, mac]) {
     await expect.poll(() => savedAlbum(device)?.invite?.owner, WAIT).toBe(identityOf(carol));
   }
-  expect(await isLedByLostPhone(fresh)).toBe(false);
+  await expect.poll(() => isLedByLostPhone(fresh), WAIT).toBe(false);
 }, 90_000);
 
 it("a Viewer is one after a start that cannot read the lists", async () => {
