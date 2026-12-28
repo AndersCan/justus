@@ -1,4 +1,4 @@
-import { CoreError } from "@ekrooh/bare/core";
+import { CoreError, ErrorCode } from "@ekrooh/bare/core";
 import { type BringingState, type ComputerCode, NewPhoneError } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { recordRuns } from "@mantaq/inspect/record";
@@ -165,6 +165,13 @@ test("The new phone can't save what Anders asks, and he tries again", async () =
   expect(end()).toEqual({ state: "albumsNotBack", payload: { why: "failed" }, told: [] });
   actor.send(agreeToNewPhone.create());
   await actor.settled();
+  actor.send(bringingRead.create(stands(code, "came")));
+  expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
+});
+
+test("The new phone is too slow to say that it looks for Home Mac, and Anders's albums come all the same", async () => {
+  const { actor, end } = await agreed({ port: portThatRefuses(ErrorCode.TIMEOUT) });
+  expect(end()).toEqual({ state: "ownComputerNotReached", payload: undefined, told: [] });
   actor.send(bringingRead.create(stands(code, "came")));
   expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
 });
