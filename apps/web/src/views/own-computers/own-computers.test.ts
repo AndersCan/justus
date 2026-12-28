@@ -156,6 +156,34 @@ test("a computer's link is asked about, looked for, and ends as added", async ()
 });
 
 test("the row and the page say how much is left", async () => {
+test("each step of adding a computer gets focus when the button before it goes", async () => {
+  await backendSays({});
+  tap("Add a computer");
+  await settled();
+  const link = document.querySelector<HTMLInputElement>("#computer-link");
+  if (link === null) throw new Error("no link field");
+  link.focus();
+  link.value = buildComputerLink(CODE);
+  link.dispatchEvent(new Event("input"));
+  await settled();
+  expect(document.activeElement?.textContent).toBe("Add Home Mac?");
+  backend.summary = { isComputer: false, computers: [], adding: { ...CODE, state: "reaching" } };
+  const add = [...document.querySelectorAll("button")].find((each) => {
+    return each.textContent?.trim() === "Add Home Mac";
+  });
+  add?.focus();
+  add?.click();
+  await settled();
+  expect(document.activeElement?.textContent).toBe("Looking for Home Mac");
+  document.querySelector<HTMLElement>("dialog [data-dismiss]")?.focus();
+  await backendSays({ computers: [HOME_MAC], adding: { ...CODE, state: "added" } });
+  await settled();
+  expect(document.activeElement?.textContent).toBe("Added Home Mac");
+  backend.summary = { isComputer: false, computers: [HOME_MAC] };
+  tap("Close");
+  await settled();
+});
+
   await backendSays({ computers: [HOME_MAC] });
   await settled();
   expect(textOf("nav a")).toContain("42 photos left to save to Home Mac · Connected");
