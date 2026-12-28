@@ -64,22 +64,23 @@ fn say(io: Io, a: std.mem.Allocator, file: Io.File, comptime format: []const u8,
 
 fn forward(io: Io, a: std.mem.Allocator, opts: Options) !u8 {
     const stdout: Io.File = .stdout();
-    const answer = ask(io, a, opts.storage, .{
+    const answer = try ask(io, a, opts.storage, .{
         .args = opts.words,
         .isTerminal = try stdout.isTty(io),
         .program = opts.program,
-    }, .{ .out = stdout }) catch |err| {
-        if (err != error.PathTooLong) return err;
-        try say(io, a, .stderr(), "The path of the folder is too long for this command: {s}", .{opts.storage});
-        return 1;
-    };
+    }, .{ .out = stdout });
     switch (answer) {
         .code => |code| return code,
         .stopped => try say(io, a, .stderr(), "Justus closed before this was done. Try again.", .{}),
         .not_running => {
             const wants_json = opts.words.len == 2 and std.mem.eql(u8, opts.words[1], "--json");
+            const is_in_use = sidecar.isInUse(io, opts.storage);
             if (wants_json and std.mem.eql(u8, opts.words[0], "status")) {
-                try print(io, stdout, "{\"running\":false}\n");
+                try say(io, a, stdout, "{{\"running\":{}}}", .{is_in_use});
+            } else if (is_in_use) {
+                const log_path = try std.fs.path.join(a, &.{ opts.storage, "backend.log" });
+                try say(io, a, .stderr(), "Justus is running, but doesn't answer. If it was just started or closed, try again.", .{});
+                try say(io, a, .stderr(), "If it keeps happening, the reason is in {s}", .{log_path});
             } else {
                 try say(io, a, .stderr(), "Justus isn't running. To start it: {s} start", .{opts.program});
             }
@@ -108,12 +109,16 @@ const AskOptions = struct {
     timeout_ms: i64 = -1,
 };
 
-fn connectTo(a: std.mem.Allocator, storage: []const u8) !?posix.fd_t {
-    const path = try std.fs.path.join(a, &.{ storage, socket_name });
+fn connectTo(io: Io, a: std.mem.Allocator, storage: []const u8) !?posix.fd_t {
+    if (try connectAt(try std.fs.path.join(a, &.{ storage, socket_name }))) |fd| return fd;
+    return connectAt(sidecar.otherSocket(io, a, storage) orelse return null);
+}
+
+fn connectAt(path: []const u8) !?posix.fd_t {
     var addr: std.c.sockaddr.un = .{ .path = undefined };
     @memset(&addr.path, 0);
-    // The backend does not listen on such a path either, and says so in its log.
-    if (path.len >= addr.path.len) return error.PathTooLong;
+    // The backend does not listen on such a path either, but on the other one.
+    if (path.len >= addr.path.len) return null;
     @memcpy(addr.path[0..path.len], path);
     const fd = std.c.socket(std.c.AF.UNIX, std.c.SOCK.STREAM, 0);
     if (fd < 0) return error.SocketFailed;
@@ -125,7 +130,7 @@ fn connectTo(a: std.mem.Allocator, storage: []const u8) !?posix.fd_t {
 
 /// Asks the Justus that has `storage` open.
 fn ask(io: Io, a: std.mem.Allocator, storage: []const u8, question: Question, options: AskOptions) !Answer {
-    const fd = try connectTo(a, storage) orelse return .not_running;
+    const fd = try connectTo(io, a, storage) orelse return .not_running;
     defer _ = std.c.close(fd);
     const line = try std.fmt.allocPrint(a, "{f}\n", .{std.json.fmt(question, .{})});
     const connection: Io.File = .{ .handle = fd, .flags = .{ .nonblocking = false } };
@@ -369,11 +374,32 @@ test "a Justus that does not answer another one in time is left" {
     try testing.expectEqual(Answer.stopped, try readAnswer(testing.io, testing.allocator, fds[0], .{ .timeout_ms = 50 }));
 }
 
-test "without a socket there is no Justus, and a path too long for one is refused" {
+test "without a socket nobody answers, also where the path is too long for one" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    try testing.expectEqual(null, try connectTo(arena.allocator(), "/nowhere/at/all"));
-    try testing.expectError(error.PathTooLong, connectTo(arena.allocator(), &@as([200]u8, @splat('x'))));
+    try testing.expectEqual(null, try connectTo(testing.io, arena.allocator(), "/nowhere/at/all"));
+    try testing.expectEqual(null, try connectTo(testing.io, arena.allocator(), &@as([200]u8, @splat('x'))));
+}
+
+test "a folder that cannot hold a socket is reached through the other one" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const long: [120]u8 = @splat('x');
+    try tmp.dir.createDirPath(testing.io, &long);
+    const storage = try tmp.dir.realPathFileAlloc(testing.io, &long, arena.allocator());
+    const path = sidecar.otherSocket(testing.io, arena.allocator(), storage).?;
+    var addr: std.c.sockaddr.un = .{ .path = undefined };
+    @memset(&addr.path, 0);
+    @memcpy(addr.path[0..path.len], path);
+    const server = std.c.socket(std.c.AF.UNIX, std.c.SOCK.STREAM, 0);
+    defer _ = std.c.close(server);
+    try testing.expectEqual(0, std.c.bind(server, @ptrCast(&addr), @sizeOf(std.c.sockaddr.un)));
+    defer Io.Dir.cwd().deleteFile(testing.io, path) catch {};
+    try testing.expectEqual(0, std.c.listen(server, 1));
+    const fd = try connectTo(testing.io, arena.allocator(), storage);
+    _ = std.c.close(fd orelse return error.NobodyAnswered);
 }
 
 test {

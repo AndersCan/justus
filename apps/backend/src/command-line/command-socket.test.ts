@@ -85,7 +85,7 @@ test("the socket of a Justus that was killed is replaced, and only its user can 
   const done: unknown[] = [];
   const server = { on: () => {}, listen: (options: unknown) => done.push(options) };
   await openCommandSocket({
-    path: "/data/command.sock",
+    paths: ["/data/command.sock", "/tmp/other.sock"],
     files: { rmSync: (path) => void done.push(path) },
     log: () => {},
     run: () => Promise.resolve(0),
@@ -104,8 +104,36 @@ test("without a socket Justus goes on, and the log says why", async () => {
       throw new Error("no addon");
     },
   };
-  await openCommandSocket({ ...options, path: "/data/command.sock" });
+  await openCommandSocket({ ...options, paths: ["/data/command.sock"] });
   // 103 bytes at most, and an å is two.
-  await openCommandSocket({ ...options, path: "å".repeat(60) });
+  await openCommandSocket({ ...options, paths: ["å".repeat(60)] });
   expect(logged).toHaveLength(2);
+});
+
+test("a folder that cannot hold a socket gets it in the other place", async () => {
+  const listening: unknown[] = [];
+  function createServer() {
+    let fail: (error: Error) => void = () => {};
+    return {
+      on(event: string, listener: (value: never) => void) {
+        if (event === "error") fail = listener as (error: Error) => void;
+      },
+      listen(options: { path: string }) {
+        if (options.path.startsWith("/usb/")) fail(new Error("operation not permitted"));
+        else listening.push(options);
+      },
+    };
+  }
+  const options = {
+    files: { rmSync: () => {} },
+    log: () => {},
+    run: () => Promise.resolve<ExitCode>(0),
+    createServer,
+  };
+  await openCommandSocket({ ...options, paths: ["/usb/command.sock", "/tmp/a.sock"] });
+  await openCommandSocket({ ...options, paths: ["å".repeat(60), "/tmp/b.sock"] });
+  expect(listening).toEqual([
+    { path: "/tmp/a.sock", ownerOnly: true },
+    { path: "/tmp/b.sock", ownerOnly: true },
+  ]);
 });

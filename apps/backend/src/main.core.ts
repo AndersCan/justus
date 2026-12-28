@@ -426,7 +426,10 @@ if (config.handoffFd !== undefined) {
   void watchParentDeath(() => shutdown(0));
   void openCommandSocket({
     // Next to the lock that keeps a second Justus out of this folder.
-    path: path.join(storageDir, "command.sock"),
+    paths: [
+      path.join(storageDir, "command.sock"),
+      ...(config.otherSocket === undefined ? [] : [config.otherSocket]),
+    ],
     files: bareFiles.fs,
     log: createP2pLog(p2pSink),
     run: createCommands({

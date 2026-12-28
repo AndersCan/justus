@@ -94,6 +94,50 @@ pub fn openLock(io: Io, storage_dir: Io.Dir) !Io.File {
     return storage_dir.createFile(io, lock_name, .{ .truncate = false });
 }
 
+/// Whether a Justus has the folder open, also one that does not answer.
+pub fn isInUse(io: Io, storage: []const u8) bool {
+    const dir = Io.Dir.cwd().openDir(io, storage, .{}) catch return false;
+    defer dir.close(io);
+    const lock = dir.openFile(io, lock_name, .{}) catch return false;
+    defer lock.close(io);
+    const is_free = lock.tryLock(io, .shared) catch return false;
+    return !is_free;
+}
+
+/// Where the backend listens for commands when the storage folder cannot hold a socket: the disk has none, as
+/// exFAT, or the path is too long. Not in a runtime folder that a variable names: a second terminal, over SSH for
+/// one, need not have the variable. Null when there is no such place.
+pub fn otherSocket(io: Io, a: std.mem.Allocator, storage: []const u8) ?[]const u8 {
+    const dir = std.fmt.allocPrintSentinel(a, "/tmp/justus-{d}", .{std.c.geteuid()}, 0) catch return null;
+    _ = std.c.mkdir(dir, 0o700);
+    // Anybody can make a folder in /tmp, and a stranger's would let them answer for Justus.
+    if (!isOnlyOurs(dir)) return null;
+    const real = Io.Dir.cwd().realPathFileAlloc(io, storage, a) catch return null;
+    var digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(real, &digest, .{});
+    return std.fmt.allocPrint(a, "{s}/{x}.sock", .{ dir, digest[0..8] }) catch null;
+}
+
+/// A folder, not a link to one, that this user owns and nobody else can open.
+fn isOnlyOurs(path: [:0]const u8) bool {
+    var uid: posix.uid_t = undefined;
+    var mode: u32 = undefined;
+    if (builtin.os.tag == .linux) {
+        const linux = std.os.linux;
+        var stat: linux.Statx = undefined;
+        const wanted: linux.STATX = .{ .TYPE = true, .MODE = true, .UID = true };
+        if (linux.errno(linux.statx(linux.AT.FDCWD, path, linux.AT.SYMLINK_NOFOLLOW, wanted, &stat)) != .SUCCESS) return false;
+        uid = stat.uid;
+        mode = stat.mode;
+    } else {
+        var stat: std.c.Stat = undefined;
+        if (std.c.fstatat(std.c.AT.FDCWD, path, &stat, std.c.AT.SYMLINK_NOFOLLOW) != 0) return false;
+        uid = stat.uid;
+        mode = stat.mode;
+    }
+    return uid == std.c.geteuid() and mode == posix.S.IFDIR | 0o700;
+}
+
 /// What every start of the backend needs.
 pub const Launch = struct {
     opts: Options,
@@ -172,6 +216,7 @@ pub fn spawnBackend(io: Io, arena: std.mem.Allocator, launch: Launch, port: u16)
             "network=unmetered",
             if (launch.has_window) "window=on" else "window=off",
             try std.fmt.allocPrint(arena, "downloads={s}", .{opts.downloads}),
+            try std.fmt.allocPrint(arena, "socket={s}", .{otherSocket(io, arena, opts.storage) orelse ""}),
             try std.fmt.allocPrint(arena, "port={d}", .{port}),
             try std.fmt.allocPrint(arena, "handoff={d}", .{fds[1]}),
         },
@@ -376,6 +421,39 @@ test "an empty folder is taken, and so is one that Justus made before" {
         try std.testing.expectEqual(0o700, try modeOf(tmp.dir));
         try tmp.dir.access(io, "cache", .{});
     }
+}
+
+test "a folder is in use for as long as a Justus holds its lock" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const storage = try testFolder(tmp);
+    defer std.testing.allocator.free(storage);
+    try std.testing.expect(!isInUse(io, storage));
+    const lock = try openLock(io, tmp.dir);
+    try std.testing.expect(!isInUse(io, storage));
+    try std.testing.expect(try lock.tryLock(io, .exclusive));
+    try std.testing.expect(isInUse(io, storage));
+    lock.close(io);
+    try std.testing.expect(!isInUse(io, storage));
+}
+
+test "only a folder that nobody else can open may hold the other socket" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const folder = try testFolder(tmp);
+    defer std.testing.allocator.free(folder);
+    try Io.Dir.cwd().setFilePermissions(io, folder, .fromMode(0o700), .{});
+    try std.testing.expect(isOnlyOurs(folder));
+    try Io.Dir.cwd().setFilePermissions(io, folder, .fromMode(0o750), .{});
+    try std.testing.expect(!isOnlyOurs(folder));
+    try Io.Dir.cwd().setFilePermissions(io, folder, .fromMode(0o700), .{});
+    try tmp.dir.symLink(io, folder, "link", .{});
+    const link = try std.fs.path.joinZ(std.testing.allocator, &.{ folder, "link" });
+    defer std.testing.allocator.free(link);
+    try std.testing.expect(!isOnlyOurs(link));
+    try std.testing.expect(!isOnlyOurs("/nowhere/at/all"));
 }
 
 test "pickPort falls back to 0 when the port is taken" {
