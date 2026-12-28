@@ -94,6 +94,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
   /** Computer: the word about each album that is done, as text. */
   const taken = new Map<string, string>();
   const taking = new Set<string>();
+  /** Computer: the word about each album that could not be opened, until it is tried again. */
+  const failed = new Map<string, string>();
   const counts = new Map<string, number>();
   /** What a full disk did not take: it counts all the same, and is saved with the next change. */
   let unsaved: GivenAlbums | undefined;
@@ -149,10 +151,11 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     // The proof can take seconds: it can be shut out by now.
     if (!isStarted || !isOwnComputer(identity)) return;
     const albums = ports.albums();
-    const shown = new Set(albums.map(({ id }) => id));
+    const shown = new Set(albums.flatMap(({ id, shareKey }) => [id, shareKey]));
     for (const { id, shareKey, heardBy } of known().gone) {
       // One that came back is not gone.
-      if (heardBy.includes(identity) || shown.has(id)) continue;
+      const isBack = shown.has(id) || shown.has(shareKey);
+      if (isBack || heardBy.includes(identity)) continue;
       tell(conn, { message: { kind: "yourAlbumGone", id, shareKey }, about: id });
     }
     for (const album of albums) {
@@ -173,12 +176,13 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     if (!isStarted) return;
     againTimer ??= setTimeout(() => {
       againTimer = undefined;
+      failed.clear();
       takeAll();
     }, TAKE_AGAIN_MS);
   }
 
   async function take(album: GivenAlbum): Promise<void> {
-    const { id } = album;
+    const { id, shareKey } = album;
     const text = JSON.stringify(album);
     taking.add(id);
     const isTaken = await ports.take(album).catch((error: unknown) => {
@@ -186,8 +190,18 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       return false;
     });
     taking.delete(id);
-    if (isTaken) taken.set(id, text);
-    else takeAgainLater();
+    const isStillGiven = known().given.some((each) => each.shareKey === shareKey);
+    if (!isStillGiven) {
+      // The word that it is gone came while it was opened.
+      await ports.letGo({ id, shareKey });
+      return;
+    }
+    if (isTaken) {
+      taken.set(id, text);
+      return;
+    }
+    failed.set(id, text);
+    takeAgainLater();
   }
 
   /** Computer: opens what it was given and does not have yet, a few at a time. */
@@ -195,15 +209,16 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     if (!isStarted || owner() === undefined) return;
     for (const album of known().given) {
       if (taking.size >= MAX_TAKING) return;
-      const isDone = taken.get(album.id) === JSON.stringify(album);
+      const text = JSON.stringify(album);
+      // One that failed waits for the timer, and the others go on.
+      const isDone = taken.get(album.id) === text || failed.get(album.id) === text;
       if (isDone || taking.has(album.id)) continue;
-      void take(album).then(takeNext);
+      void take(album).then(takeAll).catch(noteFailure);
     }
   }
 
-  /** The albums that failed wait for the timer, or this would never end. */
-  function takeNext(): void {
-    if (againTimer === undefined) takeAll();
+  function noteFailure(error: unknown): void {
+    ports.log("error", { where: "computer.album", err: String(error) });
   }
 
   function round(): void {
@@ -222,8 +237,6 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
         ports.log("error", { where: "computer.tell", err: String(error) });
       });
     }
-    clearTimeout(againTimer);
-    againTimer = undefined;
     takeAll();
   }
 
@@ -239,6 +252,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     const { id, shareKey, phone } = options;
     save(withoutGiven(known(), { id }));
     taken.delete(id);
+    failed.delete(id);
     counts.delete(id);
     if (!(await ports.letGo({ id, shareKey }))) return;
     for (const { conn, identity } of ports.connections()) {

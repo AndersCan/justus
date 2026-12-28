@@ -787,6 +787,8 @@ export type GivenAlbum = {
   adminDrive?: string;
   /** Newest first. Empty for a plain album. */
   keys: readonly AlbumKey[];
+  /** The person's own drive in the album. */
+  ownDrive: string;
   /** The text of the newest note about the person in this album. */
   note?: string;
 };
@@ -985,10 +987,11 @@ function readAlbumId(value: unknown): string | undefined {
 /** An album for a computer, from the wire or from its own disk. Undefined when a needed part is not there. */
 export function readGivenAlbum(value: unknown): GivenAlbum | undefined {
   if (!isTextJSON(value)) return undefined;
-  const { shareKey, admin, adminDrive, note } = value;
+  const { shareKey, admin, adminDrive, ownDrive, note } = value;
   const id = readAlbumId(value.id);
   if (id === undefined) return undefined;
-  if (!isHexOf(shareKey, 64) || !isHexOf(admin, 64)) return undefined;
+  const isWhole = isHexOf(shareKey, 64) && isHexOf(admin, 64) && isHexOf(ownDrive, 64);
+  if (!isWhole) return undefined;
   return {
     id,
     name: peerName(value.name, "Album"),
@@ -996,6 +999,7 @@ export function readGivenAlbum(value: unknown): GivenAlbum | undefined {
     admin: admin.toLowerCase(),
     ...(isHexOf(adminDrive, 64) ? { adminDrive: adminDrive.toLowerCase() } : {}),
     keys: parseAlbumKeys(value.keys),
+    ownDrive: ownDrive.toLowerCase(),
     ...(typeof note === "string" ? { note } : {}),
   };
 }
