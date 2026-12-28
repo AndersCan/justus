@@ -404,11 +404,13 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
         return { ...each, isOnline, ...(saves ? { saves } : {}) };
       });
       const { usedBy: _usedBy, ...shown } = code ?? { usedBy: undefined };
+      const deletedPhotos = (theirs && ports.deletedPhotos?.()) || undefined;
       return {
         isComputer: ports.isComputer,
         computers,
         ...(adding ? { adding } : {}),
-        ...(theirs ? { owner: theirs, deletedPhotos: ports.deletedPhotos?.() ?? 0 } : {}),
+        ...(theirs ? { owner: theirs } : {}),
+        ...(deletedPhotos ? { deletedPhotos } : {}),
         ...("secret" in shown ? { code: shown } : {}),
       };
     },

@@ -36,7 +36,7 @@ export type ComputersSummary = {
    * `willStartOver`: somebody at the computer asked for that, and the next start does it.
    */
   owner?: { identity: string; name: string; isShutOut: boolean; willStartOver?: true };
-  /** On somebody's computer: how many photos it keeps that they deleted. */
+  /** On somebody's computer: how many photos it keeps that were deleted. Unset for none. */
   deletedPhotos?: number;
   /** On a computer that is nobody's: the code it shows. */
   code?: ShownComputerCode;

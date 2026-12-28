@@ -15,7 +15,9 @@ interface FakeOptions {
   refusal?: ComputerRefusal;
 }
 
-/** Computer codes that note what they are asked, and answer everything with `refusal`. */
+/** Computer codes that note what they are asked, and answer everything with `refusal`. */ const DELETED =
+  { id: "beach", album: "Summer house", isVideo: false, endsAt: 1_000 };
+
 function fakeCodes(options: FakeOptions = {}) {
   const asked: unknown[] = [];
   function answer(what: unknown) {
@@ -37,7 +39,14 @@ function fakeCodes(options: FakeOptions = {}) {
     hear: () => Promise.resolve(),
     close() {},
   };
-  const plugin = createComputersPlugin({ computers: () => Promise.resolve(codes) });
+  const plugin = createComputersPlugin({
+    computers: () => Promise.resolve(codes),
+    deletedPhotos: () => Promise.resolve({ photos: [DELETED] }),
+    saveDeleted: (ids) => {
+      asked.push({ saveDeleted: ids });
+      return Promise.resolve([null, { saved: ids.length }]);
+    },
+  });
   function invoke(event: string, args: Record<string, unknown> = {}) {
     const adapter = plugin.runtimes.bare;
     if (!adapter?.invoke) throw new Error("no invoke adapter");
@@ -73,6 +82,14 @@ describe("justus.computers plugin", () => {
       { shutOut: { identity: MAC } },
       { startOver: { isWanted: true } },
     ]);
+  });
+
+  test("the deleted photos are listed, and saved by their ids", async () => {
+    const { asked, invoke } = fakeCodes();
+    expect(await invoke("deletedPhotos")).toEqual([null, { photos: [DELETED] }]);
+    expect(await invoke("saveDeleted", { ids: ["beach", 7] })).toEqual([null, { saved: 1 }]);
+    expect(await invoke("saveDeleted", { ids: "beach" })).toEqual([null, { saved: 0 }]);
+    expect(asked).toEqual([{ saveDeleted: ["beach"] }, { saveDeleted: [] }]);
   });
 
   test("a code is read in either case, and a long name is cut", async () => {
