@@ -36,6 +36,8 @@ const backend = vi.hoisted(() => ({
   /** Whether this is the phone app, and whether its person unlocks the phone when asked. */
   isPhoneApp: false,
   isUnlocked: false,
+  /** What adding a computer answers, when that takes a while. */
+  adding: undefined as Promise<unknown> | undefined,
 }));
 
 vi.mock("../../utils/is-store-app", async (original) => ({
@@ -56,7 +58,7 @@ vi.mock("../../gateway", () => ({
     },
     computers: {
       read: () => Promise.resolve([null, backend.summary]),
-      add: (code: unknown) => done("add", code),
+      add: (code: unknown) => backend.adding ?? done("add", code),
       stopAdding: () => done("stopAdding"),
       showCode: () => done("showCode"),
       hideCode: () => done("hideCode"),
@@ -336,4 +338,39 @@ test("a computer is added only once the phone is unlocked", async () => {
   tap("Stop looking");
   await settled();
   backend.isPhoneApp = false;
+});
+
+test("a computer that is refused after the sheet was closed says so", async () => {
+  await backendSays({});
+  let refuse = () => {};
+  backend.adding = new Promise((resolve) => {
+    refuse = () => resolve([{ code: "justus.computers/is-owned", message: "" }, null]);
+  });
+  openLinkFromOutside(buildComputerLink(CODE));
+  tap("Add Home Mac");
+  await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Looking for Home Mac"));
+  tap("Keep looking");
+  expect(textOf("dialog h3")).toBe("");
+  refuse();
+  await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Couldn't add Home Mac"));
+  expect(textOf("dialog [role=alert]")).toContain("This computer belongs to a phone.");
+  tap("Close");
+  await settled();
+  backend.adding = undefined;
+});
+
+test("a computer the person stopped looking for says nothing when it is refused", async () => {
+  await backendSays({});
+  let refuse = () => {};
+  backend.adding = new Promise((resolve) => {
+    refuse = () => resolve([{ code: "justus.computers/is-owned", message: "" }, null]);
+  });
+  openLinkFromOutside(buildComputerLink(CODE));
+  tap("Add Home Mac");
+  await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Looking for Home Mac"));
+  tap("Stop looking");
+  refuse();
+  await settled();
+  expect(textOf("dialog h3")).toBe("");
+  backend.adding = undefined;
 });

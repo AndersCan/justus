@@ -19,7 +19,9 @@ import {
   forgetAdding,
   noComputerCodeRead,
   openAddComputer,
+  refusedAfterClose,
   stopAddingComputer,
+  whyRefused,
 } from "./add-computer-machine";
 import {
   computerCodeMachine,
@@ -35,10 +37,18 @@ import {
   ownComputersMachine,
 } from "./own-computers-machine";
 
+/** The sheet hears a refusal only while it is open, so the machine is told of it here too. */
+async function add(code: ComputerCode): Promise<Answer> {
+  const answer = await gateway.computers.add(code);
+  const [error] = answer;
+  if (error) addComputerActor.send(refusedAfterClose.create({ code, why: whyRefused(error) }));
+  return answer;
+}
+
 export const ownComputersActor = ownComputersMachine.create({});
 export const addComputerActor = addComputerMachine.create({
   port: {
-    add: (code) => gateway.computers.add(code),
+    add,
     askPhone: () => askPhone({ isPhoneApp: isStoreApp, confirm: gateway.lock.confirm }),
   },
 });

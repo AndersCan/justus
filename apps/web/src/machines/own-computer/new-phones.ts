@@ -26,9 +26,11 @@ import {
   newPhoneCodeRead,
   newPhoneMachine,
   noNewPhoneCodeRead,
+  notBroughtAfterClose,
   openNewPhone,
   showAlbums,
   stopBringing,
+  whyNotBrought,
 } from "./new-phone-machine";
 import {
   answerLater,
@@ -39,8 +41,16 @@ import {
   saidNotMine,
 } from "./phone-place-machine";
 
+/** The sheet hears a refusal only while it is open, so the machine is told of it here too. */
+async function bring(code: ComputerCode): Promise<Answer> {
+  const answer = await gateway.newPhone.bring(code);
+  const [error] = answer;
+  if (error) newPhoneActor.send(notBroughtAfterClose.create({ code, why: whyNotBrought(error) }));
+  return answer;
+}
+
 /** On a new phone: bringing the albums of the lost one back. */
-export const newPhoneActor = newPhoneMachine.create({ port: gateway.newPhone });
+export const newPhoneActor = newPhoneMachine.create({ port: { bring } });
 /** On a computer: the code for a new phone. */
 export const newPhoneCodeActor = newPhoneCodeMachine.create({ port: gateway.newPhone });
 /** On every phone: whether it is its person's phone. */

@@ -24,7 +24,7 @@ const ASKED: NewPhoneQuestion = {
 const backend = vi.hoisted(() => ({
   summary: {} as object,
   calls: [] as unknown[][],
-  replies: {} as Record<string, [unknown, unknown]>,
+  replies: {} as Record<string, [unknown, unknown] | Promise<[unknown, unknown]>>,
 }));
 
 function answerWith(name: string, args: unknown[]): Promise<[unknown, unknown]> {
@@ -441,4 +441,19 @@ test("a refused phone in Kid mode shows the way out of it, and no Start over", a
   await settled();
   expect(document.querySelector("[data-start-over]")).toBeNull();
   expect(document.querySelector("[data-phone-stopped] [data-kid-mode-card]")).not.toBeNull();
+});
+
+test("albums that are refused after the sheet was closed say so", async () => {
+  const app = await load();
+  mount(app.sheet.newPhoneSheet());
+  app.started.bringBack.follow(CODE);
+  let refuse = () => {};
+  backend.replies.bring = new Promise((resolve) => {
+    refuse = () => resolve([{ code: NewPhoneError.NOT_NEW, message: "" }, null]);
+  });
+  tap(copy("new_phone.get_albums"));
+  tap(copy("own_computers.keep_looking"));
+  expect(textOf("dialog h3")).toBe("");
+  refuse();
+  await vi.waitFor(() => expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_new")));
 });
