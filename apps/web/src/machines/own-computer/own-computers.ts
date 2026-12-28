@@ -4,6 +4,7 @@ import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseComputerLink } from "../../utils/computer-link";
+import { forgetPageChoices } from "../../utils/device-prefs";
 import { toast } from "../../views/toast";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import {
@@ -93,6 +94,7 @@ async function ask(question: () => Promise<Answer>): Promise<boolean> {
 
 function tellMachines(summary: ComputersSummary): void {
   const { adding, owner, code } = summary;
+  if (owner?.willStartOver) forgetPageChoices(localStorage);
   ownComputersActor.send(computersRead.create({ summary }));
   addComputerActor.send(addingRead.create({ adding }));
   computerCodeActor.send(ownStandRead.create({ owner, code }));
@@ -130,10 +132,20 @@ export async function shutOutComputer(computer: NamedComputer): Promise<void> {
   );
 }
 
-/** On somebody's computer: the next time Justus opens it deletes everything saved here. */
-export async function startOver(): Promise<void> {
-  const isDone = await ask(gateway.computers.startOver);
-  if (!isDone) toast(copy("own_computers.couldn_t_start_over"));
+/** Whether somebody asked to start this computer over. */
+function willStartOver(): boolean {
+  return ownComputersActor.snapshot().context.summary?.owner?.willStartOver === true;
+}
+
+/** On somebody's computer: the next time Justus opens it deletes everything saved here, or no longer. */
+export async function startOver(options: { isWanted: boolean }): Promise<void> {
+  const { isWanted } = options;
+  const isDone = await ask(() => gateway.computers.startOver(isWanted));
+  if (isDone) return;
+  // Without an answer it can have been done all the same.
+  await readOwnComputers();
+  if (willStartOver() === isWanted) return;
+  toast(isWanted ? copy("own_computers.couldn_t_start_over") : copy("own_computers.couldn_t_keep"));
 }
 
 /** Does what the machines tell the app to do, and shows how the computers stand. */

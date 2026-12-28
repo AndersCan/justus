@@ -7631,7 +7631,7 @@
   },
   "own_computers.was_removed": {
     "text": "You removed this computer before. Choose Start over on it, then show a new code.",
-    "status": "draft",
+    "status": "approved",
     "where": "Add a computer › text",
     "who": "People adding their computer",
     "screen": ""
@@ -7680,7 +7680,7 @@
   },
   "own_computers.remove_detail": {
     "text": "It gets nothing new from your albums. What it has saved stays on it.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › a computer › Remove › dialog",
     "who": "People with a computer",
     "screen": ""
@@ -7806,43 +7806,57 @@
   },
   "own_computers.start_over": {
     "text": "Start over",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, button",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.start_over_question": {
     "text": "Start over on this computer?",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody › Start over, title of the question",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.start_over_detail": {
-    "text": "This deletes everything Justus saved on it. A photo no phone has any more is gone for good.",
-    "status": "draft",
+    "text": "This deletes everything Justus saved here. Photos and videos that are only on this computer are gone for good.",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody › Start over, under the question",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.delete_everything": {
     "text": "Delete everything",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody › Start over, the button that does it",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.quit_and_open": {
-    "text": "Quit Justus and open it again to finish.",
-    "status": "draft",
+    "text": "Nothing is deleted yet. Quit Justus and open it again to delete everything.",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, after Delete everything",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.keep_everything": {
+    "text": "Keep everything",
+    "status": "draft",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, after Delete everything, button",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.couldn_t_start_over": {
     "text": "Couldn't start over. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody › Start over, a short message when it could not be saved",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.couldn_t_keep": {
+    "text": "It still starts over. Try again.",
+    "status": "draft",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, a short message when Keep everything could not be done",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },

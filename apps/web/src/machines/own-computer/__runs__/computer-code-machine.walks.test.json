@@ -180,6 +180,35 @@
       ]
     },
     {
+      "name": "Somebody asks to start Home Mac over by mistake, and keeps everything",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": false,
+              "willStartOver": true
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": false
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Somebody at Home Mac puts the code away, and it works no longer",
       "end": "noComputerCode",
       "steps": [

@@ -1264,6 +1264,8 @@ type FolderRuntime = {
   keepAllPaused?: KeepAllPause;
   /** On a person's computer: the photos it does not have yet, as `<drive key>:<photo id>`. */
   lacking?: Set<string>;
+  /** The same: how many photos of it a computer keeps. */
+  toKeep?: number;
   /** The same for the JPEGs of originals this phone cannot show. */
   jpegsPaused?: KeepAllPause;
   /** The folder's share drive (creator drive): holds members.json, removed.json,
@@ -6400,13 +6402,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { files } = options;
     const isUnknown = isKindUnknown(runtime.record) || files.some(({ holders }) => !holders);
     if (!runtime.record.givenAs || isUnknown) return;
-    const lacking = files.filter((file) => {
-      const { holders } = file;
-      return holders?.kind === "inAlbum" && !holders.here && !isUnwantedOriginal(runtime, file);
+    const toKeep = files.filter((file) => {
+      return file.holders?.kind === "inAlbum" && !isUnwantedOriginal(runtime, file);
     });
+    const lacking = toKeep.filter(({ holders }) => !holders?.here);
+    runtime.toKeep = toKeep.length;
     runtime.lacking = new Set(lacking.map(({ driveKey, id }) => `${driveKey}:${id}`));
     if (lacking.length === 0) void clearRetiredOf(runtime).catch(answerErr("computer.retired"));
-    computerAlbums.counted(runtime.record.givenAs, { photosLeft: runtime.lacking.size });
+    tellLacking(runtime);
+  }
+
+  /** Computer: tells its person's phone. One that starts over has nothing soon, so all of it is still to save. */
+  function tellLacking(runtime: FolderRuntime): void {
+    const { record, lacking, toKeep } = runtime;
+    if (record.givenAs === undefined || lacking === undefined) return;
+    const photosLeft = startOver.isAsked() ? (toKeep ?? 0) : lacking.size;
+    computerAlbums.counted(record.givenAs, { photosLeft });
   }
 
   /** Computer: every photo is here with the album's new drives, so the bytes of the old one can go. */
@@ -6532,9 +6543,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         await noteHeld(rt, photoId);
         const { givenAs } = rt.record;
         const isCounted = file && rt.lacking?.delete(`${file.driveKey}:${photoId}`);
-        if (givenAs && isCounted) {
-          computerAlbums.counted(givenAs, { photosLeft: rt.lacking?.size ?? 0 });
-        }
+        if (givenAs && isCounted) tellLacking(rt);
       },
       log,
     });
@@ -10380,6 +10389,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     log,
   });
 
+  const startOver = createStartOver({ storageDir: deps.storageDir, files: fs, paths: path });
+
+  function countAllAgain(): void {
+    for (const runtime of runtimes.values()) tellLacking(runtime);
+  }
+
   const computers = createComputerCodes({
     ownIdentity: () => ownDrive.key,
     ownName: () => deps.computerName ?? "Computer",
@@ -10390,7 +10405,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     sign: (message) => deps.drives.signAsIdentity(message),
     verify: (proof) => deps.drives.verifyIdentity(proof),
     devices,
-    startOver: createStartOver({ storageDir: deps.storageDir, files: fs, paths: path }),
+    startOver: {
+      isAsked: startOver.isAsked,
+      ask() {
+        startOver.ask();
+        countAllAgain();
+      },
+      cancel() {
+        startOver.cancel();
+        countAllAgain();
+      },
+    },
     progressOf: (computer) => computerAlbums.progressOf(computer),
     meetings: createKeptJsonFile({
       dir: deps.storageDir,

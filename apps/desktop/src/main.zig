@@ -89,7 +89,7 @@ fn run(init: std.process.Init) !u8 {
     // and a relaunch can never race a backend that is still shutting down.
     const lock = try storage_dir.createFile(io, "justus.lock", .{ .truncate = false });
     defer lock.close(io);
-    if (!try lock.tryLock(io, .exclusive)) {
+    if (!try takeLock(io, lock)) {
         std.log.info("already running for {s}; nothing to do", .{opts.storage});
         return 0;
     }
@@ -211,6 +211,18 @@ fn pickPort(port: u16) u16 {
     };
     if (std.c.bind(fd, @ptrCast(&addr), @sizeOf(std.c.sockaddr.in)) != 0) return 0;
     return port;
+}
+
+/// False when Justus runs already. A window that was just closed holds the lock
+/// for as long as its backend shuts down, and opening Justus again right after
+/// must not do nothing.
+fn takeLock(io: Io, lock: Io.File) !bool {
+    var waited: u64 = 0;
+    while (!try lock.tryLock(io, .exclusive)) : (waited += shutdown_poll_ms) {
+        if (waited >= shutdown_grace_ms) return false;
+        try io.sleep(.fromMilliseconds(shutdown_poll_ms), .awake);
+    }
+    return true;
 }
 
 fn spawnBackend(io: Io, arena: std.mem.Allocator, launch: Launch, port: u16) !Backend {

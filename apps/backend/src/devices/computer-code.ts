@@ -69,7 +69,7 @@ export interface ComputerCodePorts {
   devices: Pick<DeviceMessages, "known" | "whose" | "put" | "signList">;
   /** Phone: how far a computer is with the person's albums. */
   progressOf?(computer: string): ComputerProgress;
-  startOver: Pick<StartOver, "isAsked" | "ask">;
+  startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
   /** The topics the person's devices meet on. */
   meetings: KeptJsonFile<Meetings>;
   connections(): Connected[];
@@ -86,6 +86,10 @@ export interface ComputerCodePorts {
 /** Why something was not done. */
 export type ComputerRefusal = "owned" | "notOwned" | "notFound" | "notSaved";
 
+interface StartOverChoice {
+  isWanted: boolean;
+}
+
 export interface ComputerCodes {
   start(): void;
   read(): ComputersSummary;
@@ -95,8 +99,8 @@ export interface ComputerCodes {
   stopAdding(): void;
   rename(computer: ListedComputer): Promise<ComputerRefusal | undefined>;
   shutOut(options: IdentityOptions): Promise<ComputerRefusal | undefined>;
-  /** Computer: the next start deletes everything saved here. */
-  startOver(): ComputerRefusal | undefined;
+  /** Computer: the next start deletes everything saved here, or no longer. */
+  startOver(options: StartOverChoice): ComputerRefusal | undefined;
   /** Somebody connected, or somebody's computers changed. */
   devicesChanged(): void;
   /** Somebody proved who they are, or went away. */
@@ -464,11 +468,12 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       });
       return refused === undefined ? undefined : "notSaved";
     },
-    startOver() {
+    startOver(options) {
       // A phone is never somebody's computer, so this deletes no phone's photos.
       if (!ports.isComputer || !owner()) return "notOwned";
       try {
-        ports.startOver.ask();
+        if (options.isWanted) ports.startOver.ask();
+        else ports.startOver.cancel();
       } catch (error: unknown) {
         ports.log("error", { where: "computer.startOver", err: String(error) });
         return "notSaved";

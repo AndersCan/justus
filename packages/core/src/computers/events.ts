@@ -50,7 +50,7 @@ export const computerSpecs = {
   startOver: {
     pluginId: "justus.computers",
     name: "computers.startOver",
-    args: {} as Record<string, never>,
+    args: {} as { isWanted: boolean },
     result: {} as ComputersSummary,
   },
 } as const satisfies Record<string, EventSpec<any, any>>;
@@ -81,8 +81,11 @@ export const computerEvents = {
   shutOut(identity: string) {
     return invokeEvent(computerSpecs.shutOut, { identity }, null, COMPUTERS_TIMEOUT_MS);
   },
-  /** On somebody's computer: the next start deletes everything saved here, and a phone can add it as new. */
-  startOver() {
-    return invokeEvent(computerSpecs.startOver, {}, null, COMPUTERS_TIMEOUT_MS);
+  /**
+   * On somebody's computer: the next start deletes everything saved here, and a phone can add it as new. Until
+   * then `isWanted: false` takes that back.
+   */
+  startOver(isWanted: boolean) {
+    return invokeEvent(computerSpecs.startOver, { isWanted }, null, COMPUTERS_TIMEOUT_MS);
   },
 };
