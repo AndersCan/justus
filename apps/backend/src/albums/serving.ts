@@ -33,6 +33,8 @@ export type ServingPorts = {
   albums(): ServingAlbum[];
   discoveryKeyOf(driveKey: string): string;
   driveOfCore(discoveryKey: string): string | undefined;
+  /** Whether the drive is of a new phone its person said no to: nothing on it is given on. */
+  isRefusedDrive(driveKey: string): boolean;
   /** Whose device this is: news about a person is news about each of their computers. */
   personOf(identity: string): string;
   /** Closes the connections with this identity, so they open again under the new answers. */
@@ -212,6 +214,7 @@ export function createServing(ports: ServingPorts): Serving {
       logUnplaced(discoveryKey);
       return false;
     }
+    if (ports.isRefusedDrive(drive)) return false;
     // Somebody's own identity drive holds their asks, so it goes to and from them also after a Remove.
     if (drive === ports.ownDriveKey() || drive === identity) return true;
     const holding = holdingOf(drive, look);

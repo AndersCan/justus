@@ -62,7 +62,12 @@ interface AskOptions {
 }
 
 function setUp(albums: ServingAlbum[]) {
-  const known = { albums, placed: new Map<string, string>(), people: new Map<string, string>() };
+  const known = {
+    albums,
+    placed: new Map<string, string>(),
+    people: new Map<string, string>(),
+    refused: new Set<string>(),
+  };
   const closed: string[] = [];
   const logged: string[] = [];
   /** What other code does when a connection closes. */
@@ -76,6 +81,7 @@ function setUp(albums: ServingAlbum[]) {
       return `disc:${key}`;
     },
     driveOfCore: (core) => known.placed.get(core),
+    isRefusedDrive: (drive) => known.refused.has(drive),
     personOf: (identity) => known.people.get(identity) ?? identity,
     servingChanged(identity) {
       closed.push(identity);
@@ -103,6 +109,14 @@ describe("which drive a core belongs to", () => {
   it("gives this phone's identity drive to everybody", () => {
     const { isServed } = setUp([album({}, { drives: [OWN] })]);
     expect(isServed(undefined, { drive: OWN })).toBe(true);
+  });
+
+  it("gives nobody the drive of a new phone that was refused, also who may have the album", () => {
+    const { known, isServed } = setUp([album(holder)]);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(true);
+    known.refused.add(BENS_DRIVE);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
   });
 
   it("gives a waiting ask's drive to anybody who proved who they are, and under the album's rule once it is part of one", () => {

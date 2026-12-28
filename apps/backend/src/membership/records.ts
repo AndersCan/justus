@@ -759,6 +759,8 @@ export type FriendMessage =
   | ({ kind: "devices" } & DeviceBundle)
   /** A computer named a new phone for its person, and what phones said to it. Rules in new-phone/new-phones.ts. */
   | ({ kind: "newPhone" } & NewPhoneNews)
+  /** A new phone to the Admin: this is its own drive in the album, for the album's lists. `album` is the discovery key of the share key. Rules in new-phone/album-places.ts. */
+  | { kind: "newPhoneDrive"; album: string; drive: string }
   /** A new phone brings the code a computer shows for it. `topic` names the code, `proof` shows they have it. Rules in new-phone/new-phone-code.ts. */
   | { kind: "newPhoneClaim"; topic: string; proof: string }
   /** The computer names the phone, shows whose computer it is, and says where the two meet from now on and what its person is called. */
@@ -1205,6 +1207,11 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (kind === "newPhone") {
     const news = readNewPhoneNews(value);
     return news && { kind, ...news };
+  }
+  if (kind === "newPhoneDrive") {
+    const { drive } = value;
+    if (!isHexOf(album, 64) || !isHexOf(drive, 64)) return undefined;
+    return { kind, album: album.toLowerCase(), drive: drive.toLowerCase() };
   }
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
   if (kind === "offer") {
