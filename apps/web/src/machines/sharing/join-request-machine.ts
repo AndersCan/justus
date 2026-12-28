@@ -349,6 +349,10 @@ export const joinRequestMachine = machine("joinRequest", {
     function setSendError(context: JoinContextHandle, failed: { message: string; detail: string }) {
       context.set({ ...context.get(), error: failed.message, detail: failed.detail });
     }
+    function isInAlbum(invite: JoinInvite): boolean {
+      const { kind } = classify(invite);
+      return kind === "own" || kind === "member";
+    }
     /** The link's invite with the names this phone heard from the Admin's phone, "" when none. */
     function screenOf(invite: JoinInvite, context: JoinContextHandle): JoinScreen {
       const ask = asked(invite.code, context);
@@ -787,7 +791,11 @@ export const joinRequestMachine = machine("joinRequest", {
             signal,
             () => port.ask(current.payload as JoinInvite),
             () => emit(requestSent.create()),
-            (detail) => emit(requestFailed.create({ message: SEND_FAILED, detail })),
+            (detail) => {
+              // Refused because this phone is in the album: nothing has to be sent.
+              if (isInAlbum(current.payload as JoinInvite)) emit(requestSent.create());
+              else emit(requestFailed.create({ message: SEND_FAILED, detail }));
+            },
           );
         m.state(sendingRequest)
           /** The request is handed to the phone's sharing layer. */
@@ -796,11 +804,12 @@ export const joinRequestMachine = machine("joinRequest", {
             sends: [requestSent, requestFailed],
             fn: sendFn,
           })
-          /** The request is on its way: "Waiting for <Admin>". */
+          /** The request is on its way: "Waiting for <Admin>". When this phone turns out to be in the album, the album opens. */
           .on(requestSent, {
             to: [choosingWhichScreenToShow],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
+              if (isInAlbum(invite)) return choose({ kind: "link", invite });
               remember(context, askOf(invite, clock.now()));
               return choose({
                 kind: "pending",
@@ -809,17 +818,12 @@ export const joinRequestMachine = machine("joinRequest", {
               });
             },
           })
-          /** The send failed: back to the question, with the error shown. When this phone turns out to be in the album, the album opens instead. */
+          /** The send failed: back to the question, with the error shown. */
           .on(requestFailed, {
-            to: [choosingWhichScreenToShow, decidingToAsk],
+            to: [decidingToAsk],
             handler: (e, { actor, context }) => {
-              const invite = actor.snapshot().payload as JoinScreen;
-              const found = classify(invite);
-              if (found.kind === "own" || found.kind === "member") {
-                return choose({ kind: "link", invite });
-              }
               setSendError(context, e.payload);
-              return { state: decidingToAsk.create(invite) };
+              return { state: decidingToAsk.create(actor.snapshot().payload as JoinScreen) };
             },
           });
         m.state(sendingRequestAgain)
@@ -829,11 +833,12 @@ export const joinRequestMachine = machine("joinRequest", {
             sends: [requestSent, requestFailed],
             fn: sendFn,
           })
-          /** The declined request is on its way again. */
+          /** The declined request is on its way again, or the album opens as above. */
           .on(requestSent, {
             to: [choosingWhichScreenToShow],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
+              if (isInAlbum(invite)) return choose({ kind: "link", invite });
               remember(context, {
                 ...askOf(invite, clock.now()),
                 albumName: invite.album,
