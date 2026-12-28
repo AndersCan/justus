@@ -15,8 +15,10 @@ import {
   type KnownDevices,
   lastWordOf,
   NO_DEVICES,
+  relationTo,
   whoseDevice,
 } from "./known-devices";
+import { type ListedComputer, writeDeviceList, writeMyPerson } from "./device-texts";
 import { type Meetings, meetingsFromJson, meetingsToJson, NO_MEETINGS } from "./meetings";
 
 interface Device {
@@ -32,6 +34,10 @@ interface Device {
 
 /** Names of the devices whose disk takes nothing more. */
 const fullDisks = new Set<string>();
+/** The phone whose computers its new phone took over without. */
+let leftOutBy: string | undefined;
+/** Computers that come to every phone later. */
+let toCome: ListedComputer[] = [];
 const hub = createFakeHub();
 /** The devices that are on. Two can talk only while they are on a topic both have joined, as over a swarm. */
 let on: Device[] = [];
@@ -109,6 +115,8 @@ async function deviceOf(name: string): Promise<Device> {
     ownName: () => name,
     personName: () => name,
     isComputer: true,
+    isLeftOut: () => whoseDevice(known, { identity }).person === leftOutBy,
+    toCome: () => toCome,
     digest: sha256,
     random,
     devices,
@@ -157,6 +165,8 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: 1_000_000 });
   on = [];
   fullDisks.clear();
+  leftOutBy = undefined;
+  toCome = [];
   anders = await deviceOf("Anders's phone");
   ben = await deviceOf("Ben's phone");
   mac = await deviceOf("Mac");
@@ -463,6 +473,65 @@ describe("the person's computers", () => {
       owner: { identity: anders.identity, name: "Anders's phone", isShutOut: true },
     });
     expect(mac.computers.showCode()).toBe("owned");
+  });
+
+  it("can be shut out also when it gave its word to somebody else since", async () => {
+    await added();
+    const text = { v: 1, person: ben.identity, from: mac.identity, counter: 9 } as const;
+    const [error, word] = await writeMyPerson((m) => mac.drives.signAsIdentity(m), text);
+    if (error) throw error;
+    const [, list] = await writeDeviceList((m) => ben.drives.signAsIdentity(m), {
+      v: 1,
+      person: ben.identity,
+      from: ben.identity,
+      counter: 1,
+      computers: [{ identity: mac.identity, name: "Mac" }],
+      shutOut: [],
+    });
+    if (list === null) throw new Error("no list");
+    anders.devices.put({ person: ben.identity, lists: [list], words: [word] });
+    expect(anders.computers.read().computers).toEqual([]);
+    expect(await anders.computers.shutOut({ identity: mac.identity })).toBeUndefined();
+    expect(
+      relationTo(anders.devices.known(), { person: anders.identity, identity: mac.identity }),
+    ).toBe("shutOut");
+  });
+
+  it("can be shut out before they gave their word", async () => {
+    const { identity: person } = anders;
+    const computers = [{ identity: mac.identity, name: "Mac" }];
+    const text = { v: 1, person, from: person, counter: 1, computers, shutOut: [] } as const;
+    const [error, list] = await writeDeviceList((m) => anders.drives.signAsIdentity(m), text);
+    if (error) throw error;
+    anders.devices.put({ person, lists: [list], words: [] });
+    expect(await anders.computers.shutOut({ identity: mac.identity })).toBeUndefined();
+    expect(anders.devices.known()[person]?.shutOut).toEqual([mac.identity]);
+  });
+
+  it("can be added again when the person's new phone took over without them", async () => {
+    await added();
+    expect(mac.computers.showCode()).toBe("owned");
+    leftOutBy = anders.identity;
+    expect(mac.computers.read().owner).toBeUndefined();
+    expect(mac.computers.showCode()).toBeUndefined();
+    ben.computers.add(codeOf(mac));
+    await timePasses();
+    expect(mac.computers.read().owner).toMatchObject({ identity: ben.identity, isShutOut: false });
+  });
+
+  it("are too many when those of the lost phone still come", async () => {
+    toCome = Array.from({ length: 8 }, () => ({ identity: random(), name: "PC" }));
+    await added();
+    expect(anders.computers.read()).toMatchObject({ computers: [], adding: { state: "full" } });
+  });
+
+  it("serve the topic of a new phone also before they know that it is one", () => {
+    const secret = "5".repeat(64);
+    const before = mac.topics.size;
+    expect(mac.computers.keepMeeting(ben.identity, { secret })).toBe(true);
+    expect(mac.topics.size).toBe(before);
+    expect(mac.computers.keepMeeting(ben.identity, { secret, isNewPhone: true })).toBe(true);
+    expect(mac.topics.size).toBe(before + 1);
   });
 
   it("can start over, also once shut out, and a phone or nobody's computer cannot", async () => {

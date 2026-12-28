@@ -399,13 +399,25 @@ import {
   computersOf,
   devicesFromJson,
   devicesToJson,
+  isOnList,
   lastWordOf,
   NO_DEVICES,
   relationTo,
   type Whose,
 } from "./devices/known-devices";
+import { createComputersMove } from "./new-phone/computers-move";
 import { createNewPhoneMessages } from "./new-phone/new-phone-messages";
-import { newPhonesFromJson, newPhonesToJson, NO_NEW_PHONES } from "./new-phone/namings";
+import {
+  type NewPhone,
+  newPhonesFromJson,
+  newPhonesToJson,
+  NO_NEW_PHONES,
+} from "./new-phone/namings";
+import {
+  type NewPhoneCodes,
+  createNewPhoneCodes,
+  isNewPhoneCodeMessage,
+} from "./new-phone/new-phone-code";
 import { friendLinksFromJson, friendLinksToJson, NO_FRIEND_LINKS } from "./friends/friend-links";
 import {
   type CheckedPhoto,
@@ -1076,6 +1088,8 @@ export interface PhotoStore {
   friendLinks(): Promise<FriendLinkMessages>;
   /** This person's own computers. */
   computers(): Promise<ComputerCodes>;
+  /** How a new phone gets the albums of a lost one back. */
+  newPhoneCodes(): Promise<NewPhoneCodes>;
   /** The albums on this device, and how much of each a person's computer has. */
   savedAlbums(): Promise<SavedAlbums>;
   /** On somebody's computer: the newest photos they deleted that it still keeps. */
@@ -1479,7 +1493,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             identity,
             isBlocked: isDeviceBlocked(identity),
             // A friend's computer is a friend too.
-            isFriend: deps.isFriend?.(whoseDevice(identity).person) ?? false,
+            isFriend: isFriendPerson(whoseDevice(identity).person),
             albums: albumsForPictures ?? albumsWithPictures(),
           });
         },
@@ -2515,7 +2529,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (person === ownDrive.key || person === ownPerson()) return true;
       // A new computer gave this person its word, and waits for the list that names it.
       if (lastWordOf(devices.trusted(), { identity: ownDrive.key })?.person === phone) return true;
-      if (deps.isFriend?.(person)) return true;
+      if (isFriendPerson(person)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
     isClose: isClosePerson,
@@ -2528,10 +2542,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     heardEarly: hearWaitingNotes,
     log,
   });
+  /** Whether any phone of the person is a friend here: they can have become one with a new phone. */
+  function isFriendPerson(person: string): boolean {
+    return newPhones.phonesOf(person).some((phone) => deps.isFriend?.(phone) ?? false);
+  }
+
   /** This device's person, or a friend. */
   function isClosePerson(phone: string): boolean {
     const { person } = newPhones.whose(phone);
-    return person === ownPerson() || (deps.isFriend?.(person) ?? false);
+    return person === ownPerson() || isFriendPerson(person);
   }
 
   /** Which new phone stands for which lost one. */
@@ -2555,9 +2574,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     computers: {
       relationTo: (options) => relationTo(devices.known(), options),
       hasList: (phone) => (devices.known()[phone]?.lists.length ?? 0) > 0,
+      isOnList: (options) => isOnList(devices.known(), options),
+      isShutOutBy: ({ person, identity }) =>
+        devices.known()[person]?.shutOut.includes(identity) ?? false,
     },
     baseOf: devices.whose,
     isClose: (phone) => isClosePerson(phone),
+    isPerson(phone) {
+      if (phone === ownPerson() || deps.isFriend?.(phone)) return true;
+      return servingAlbums().some((album) => isPersonOf(album, { person: phone }));
+    },
     mayHearAbout: mayHearAboutDevices,
     changed: peoplesDevicesChanged,
     now: () => Date.now(),
@@ -2569,9 +2595,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     cutOffRemoved();
     servingMayHaveChanged();
     computers.devicesChanged();
+    phoneCodes.mayGoOn();
+    computersMove.mayMove();
     computerAlbums.mayTellMore();
     hearWaitingNotes();
     giveNotesToConnected();
+  }
+
+  /** On a computer that belongs to somebody, and on nothing else: whose phone it is, also after it was shut out. */
+  function isSomebodysComputer(): boolean {
+    return devices.whose(ownDrive.key).person !== ownDrive.key;
+  }
+
+  /** Whether the album is on this computer for its person. One given to a new phone is the person's own there. */
+  function isKeptForPerson(record: FolderRecord): boolean {
+    // Not by whose computer it is: the person's phone, put back from an old copy, can lack it for a while.
+    return record.ofPerson !== undefined && ownNamings().length === 0;
   }
 
   /** Whose device it is: a computer's person, and for a new phone the person whose old phone it replaces. */
@@ -2614,7 +2653,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // A computer that was shut out hears so, and nothing more. So does a phone that was replaced or refused.
     if (theirs === person) return !deps.isBlocked?.(person);
     if (isShutOut || isDeviceBlocked(identity)) return false;
-    if (person === ownPerson() && deps.isFriend?.(theirs)) return true;
+    if (person === ownPerson() && isFriendPerson(theirs)) return true;
     return servingAlbums().some((album) => {
       if (album.isPutAway) return false;
       const isOwn = person === ownPerson();
@@ -5945,7 +5984,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const note = await readDeleteNote(rt.folderDrive, { log, timeoutMs });
     if (!note) return;
     // A computer lets an album go only when its person's phone says so. Until then it keeps what it has.
-    if (rt.record.ofPerson) return hearRemoved(rt);
+    if (isKeptForPerson(rt.record)) return hearRemoved(rt);
     const actor = lifecycleOf(rt, note);
     const name = actor.state.name;
     if (name !== "shownInYourAlbums" && name !== "archived") return;
@@ -5991,7 +6030,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * person's "I left". The note is written before the photos are deleted, so whoever sees them gone sees it too.
    */
   function endsGivenAlbum(record: FolderRecord, options: EndsGivenAlbumOptions): boolean {
-    if (!record.ofPerson) return false;
+    if (!isKeptForPerson(record)) return false;
     const { paths, driveKey } = options;
     if (driveKey === record.personDrive && paths.has(DRIVE_PATH_LEFT)) return true;
     return paths.has(DRIVE_PATH_DELETED);
@@ -6024,7 +6063,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** This phone was removed: the album stays on it, read-only, with the photos it has. */
   async function markRemoved(rt: FolderRuntime) {
-    const versions = rt.record.ofPerson ? await versionsToKeep(rt) : undefined;
+    const versions = isKeptForPerson(rt.record) ? await versionsToKeep(rt) : undefined;
     if (rt.record.notice?.kind === "removed") return;
     const persisted = state.folders.find((f) => f.id === rt.record.id);
     const keptUntil: Record<string, number> = {};
@@ -6914,7 +6953,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           : {}),
         async beforeClear(driveKey, { paths }) {
           const live = others.find(({ key }) => key === driveKey)?.drive;
-          if (driveKey !== record.personDrive || live === undefined) return true;
+          // Only a computer keeps what its person deleted.
+          const isKeptHere = driveKey === record.personDrive && isSomebodysComputer();
+          if (!isKeptHere || live === undefined) return true;
           return keepOwnDeleted(rt, { live, paths, removed });
         },
         forget: (driveKey, id, ext) => {
@@ -8150,8 +8191,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const helping = helperSummaryOf(rt);
     if (helping !== undefined) summary.helper = helping;
-    const { ofPerson, endsAt } = rt.record;
-    if (ofPerson) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
+    const { endsAt } = rt.record;
+    const isKept = isKeptForPerson(rt.record) || endsAt !== undefined;
+    if (isKept) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
     // The person's phone let it go. When it leaves this computer says it all; nobody removed anybody.
     if (endsAt !== undefined) delete summary.notice;
     const { keepAll, kind } = rt.record;
@@ -9147,6 +9189,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     friendLinks.meet(identity);
     tellOfDevices();
     computers.devicesChanged();
+    phoneCodes.mayGoOn();
     computerAlbums.mayTellMore();
     void deliverAnswers(identity).catch(answerErr("deliver"));
     for (const ask of state.asks) {
@@ -9557,7 +9600,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // A delete the Admin made while this phone was away, or work a restart
       // must finish: the album is removed before anything else opens.
       const deleteNote =
-        isCreator || record.ofPerson
+        isCreator || isKeptForPerson(record)
           ? undefined
           : await readDeleteNote(fd, { log, timeoutMs: 2_000 });
       if (deleteNote || rt.record.lifecycle === "deleting" || rt.record.lifecycle === "leaving") {
@@ -10567,6 +10610,73 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     putAsideTimers.set(id, setTimeout(again, PUT_ASIDE_AGAIN_MS));
   }
 
+  const meetings = createKeptJsonFile({
+    dir: deps.storageDir,
+    name: "device-meetings.json",
+    files: fs,
+    paths: path,
+    empty: NO_MEETINGS,
+    fromJson: meetingsFromJson,
+    toJson: meetingsToJson,
+  });
+
+  /** A new phone and the computer that named it, also after a no: it hears so there. */
+  function isMetByNaming(identity: string): boolean {
+    return newPhones.all().some(({ said }) => {
+      const { phone, computer } = said;
+      return (
+        (phone === ownDrive.key && computer === identity) ||
+        (computer === ownDrive.key && phone === identity)
+      );
+    });
+  }
+
+  /** New phone: the namings by which it stands for a lost one. */
+  function ownNamings(): NewPhone[] {
+    return newPhones.all().filter(({ said }) => said.phone === ownDrive.key);
+  }
+
+  /** New phone: whether it stands for a lost one, and nobody refused it. */
+  function isStandIn(): boolean {
+    return ownNamings().length > 0 && !newPhones.whose(ownDrive.key).isShutOut;
+  }
+
+  const phoneCodes = createNewPhoneCodes({
+    ownIdentity: () => ownDrive.key,
+    ownName: () => deps.computerName ?? "Computer",
+    isComputer: deps.isComputer === true,
+    startOver,
+    owner() {
+      const { person, isShutOut } = devices.whose(ownDrive.key);
+      const isTheirs = person !== ownDrive.key && !isShutOut;
+      if (!isTheirs || newPhones.isLeftOut(ownDrive.key)) return undefined;
+      return { person, name: meetings.load()[person]?.name ?? "" };
+    },
+    isUsed: () =>
+      runtimes.size > 0 ||
+      state.asks.length > 0 ||
+      isSomebodysComputer() ||
+      ownNamings().length > 0 ||
+      computersOf(devices.trusted(), { person: ownDrive.key }).length > 0,
+    digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    random: () => crypto.randomBytes(32).toString("hex"),
+    sign: (message) => deps.drives.signAsIdentity(message),
+    verify: (proof) => deps.drives.verifyIdentity(proof),
+    devices,
+    newPhones,
+    meetings: () => meetings.load(),
+    keepMeeting: (identity, meeting) => computers.keepMeeting(identity, meeting),
+    connections: openConnections,
+    provenIdentity: verifiedIdentity,
+    send: (conn, message) => network.sendAnswer(conn, message),
+    serveTopic: serveMeetingTopic,
+    leaveTopic: leaveMeetingTopic,
+    shutOut: (computer) => computers.shutOut(computer),
+    changed: () => deps.onChanged({ cause: "computers" }),
+    now: () => Date.now(),
+    log,
+  });
+
   const computers = createComputerCodes({
     ownIdentity: () => ownDrive.key,
     ownName: () => deps.computerName ?? "Computer",
@@ -10590,15 +10700,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
     },
     progressOf: (computer) => computerAlbums.progressOf(computer),
-    meetings: createKeptJsonFile({
-      dir: deps.storageDir,
-      name: "device-meetings.json",
-      files: fs,
-      paths: path,
-      empty: NO_MEETINGS,
-      fromJson: meetingsFromJson,
-      toJson: meetingsToJson,
-    }),
+    isMetByNaming,
+    isLeftOut: () => newPhones.isLeftOut(ownDrive.key),
+    toCome: () => computersMove.toCome(),
+    meetings,
     connections: openConnections,
     provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),
@@ -10631,9 +10736,55 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     personNamed: (person) => computers.personNamed(person),
     take: takeGivenAlbum,
     letGo: letGivenAlbumGo,
+    newPhone: {
+      isHere: isStandIn,
+      isGiver(identity) {
+        const isTheirs = ownNamings().some(({ said }) => {
+          return newPhones.relationTo({ person: said.old, identity }) === "computer";
+        });
+        // This phone can have shut it out since.
+        return isTheirs && !newPhones.whose(identity).isShutOut && isStandIn();
+      },
+      isTheirs(identity) {
+        const { person, isShutOut } = newPhones.whose(identity);
+        const isNamed = newPhones.stateOf(identity) !== undefined && person === ownPerson();
+        return isNamed && !isShutOut && isSomebodysComputer();
+      },
+      mayNotDelete: (identity) => newPhones.mayNotDelete(identity),
+      personName: () => ownerName(),
+      friendsCame,
+    },
     changed: () => deps.onChanged({ cause: "computers" }),
     log,
   });
+
+  const computersMove = createComputersMove({
+    ownIdentity: () => ownDrive.key,
+    devices,
+    replaced() {
+      if (newPhones.stateOf(ownDrive.key)?.state !== "followed") return undefined;
+      return ownNamings()[0]?.said;
+    },
+    listedBy: (phone) => newPhones.listedBy(phone),
+    phoneNow: (phone) => newPhones.phoneNow(newPhones.whose(phone).person),
+    giveWord: (person) => computers.followPhone(person),
+    log,
+  });
+
+  /** Computer: what its person calls themselves. */
+  function ownerName(): string {
+    return meetings.load()[devices.whose(ownDrive.key).person]?.name ?? "";
+  }
+
+  /** New phone: the friends of the lost one are this phone's too. */
+  async function friendsCame(friends: readonly NamedPerson[]): Promise<void> {
+    const known = new Set((deps.friends?.() ?? []).map(({ identity }) => identity));
+    for (const friend of friends) {
+      if (known.has(friend.identity) || friend.identity === ownDrive.key) continue;
+      await deps.addFriend?.(friend);
+    }
+    if (friends.length > 0) recheckPictures();
+  }
 
   /** Phone: whether there are computers to tell is only known once this phone's own identity is. */
   async function tellFriendGone(friend: Pick<NamedPerson, "identity">): Promise<void> {
@@ -10700,7 +10851,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         adminDrive: album.adminDrive,
         albumKeys: [...album.keys],
         note: album.note,
-        keepAll: { mobileData: true },
+        // A new phone fetches what is looked at, as any phone.
+        ...(isSomebodysComputer() ? { keepAll: { mobileData: true } } : {}),
         given: { person, id: album.id, drive: album.ownDrive },
       });
       if (error) log("computer.albumWaits", { folder: short(album.id), why: error.message });
@@ -10719,6 +10871,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     patchRecord(rt, { givenAs: album.id, personDrive: album.ownDrive });
     if (!record.ofPerson) {
       // It joined the old way, or it is the Admin's: it keeps its place, and now keeps every photo too.
+      if (!isSomebodysComputer()) return;
       if (!record.keepAll) patchRecord(rt, { keepAll: { mobileData: true } });
       return keepSoon(rt);
     }
@@ -11822,6 +11975,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (message.kind === "devices") {
       await readyPromise;
       return devices.hear(message, { sender });
+    }
+    if (isNewPhoneCodeMessage(message)) {
+      await readyPromise;
+      return phoneCodes.hear(message, { conn: connId, sender });
     }
     if (message.kind === "newPhone") {
       await readyPromise;
@@ -13633,6 +13790,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       devices.start();
       newPhones.start();
       computers.start();
+      phoneCodes.start();
+      computersMove.mayMove();
       computerAlbums.start();
       endGivenAlbums();
     }
@@ -14583,6 +14742,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return computers;
     },
 
+    async newPhoneCodes() {
+      await readyPromise;
+      return phoneCodes;
+    },
+
     async savedAlbums() {
       await readyPromise;
       const owner = computers.read().owner?.identity;
@@ -15183,7 +15347,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-      if (rt.record.ofPerson && !isOn) {
+      if (rt.record.ofPerson && isSomebodysComputer() && !isOn) {
         return err(PhotoError.INVALID_ROLE, "Somebody's computer keeps everything in the album");
       }
       for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
@@ -15257,7 +15421,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           "The Admin cannot leave; delete the album instead",
         );
       }
-      if (rt.record.ofPerson) {
+      if (isKeptForPerson(rt.record)) {
         return err(
           PhotoError.INVALID_ROLE,
           "The person's phone leaves the album, not their computer",
@@ -15526,6 +15690,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       friendLinks.close();
       devices.close();
       newPhones.close();
+      phoneCodes.close();
       computers.close();
       computerAlbums.close();
       clearTimeout(endTimer);
@@ -15614,6 +15779,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     offerAlbum: refuse,
     friendLinks: fail,
     computers: fail,
+    newPhoneCodes: fail,
     savedAlbums: fail,
     deletedPhotos: fail,
     saveDeleted: refuse,

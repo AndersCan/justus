@@ -16,6 +16,7 @@ import {
   withFriends,
   withFriendsBack,
   withGiven,
+  withBack,
   withGone,
   withGoneHeard,
   withoutGiven,
@@ -68,9 +69,27 @@ export interface ComputerAlbumPorts {
   take(album: GivenAlbum): Promise<boolean>;
   /** Computer: the person left or deleted the album. False when it could not be marked yet. */
   letGo(album: AlbumOptions): Promise<boolean>;
+  /** How a new phone gets the albums back. Unset where nobody lost a phone. */
+  newPhone?: NewPhonePorts;
   /** Phone: how far a computer is changed. */
   changed(): void;
   log: P2pLog;
+}
+
+/** A new phone that stands for a lost one, and the computers that give it the albums. */
+export interface NewPhonePorts {
+  /** Whether this device is such a phone, and was not refused. */
+  isHere(): boolean;
+  /** New phone: whether that computer may give it albums. */
+  isGiver(identity: string): boolean;
+  /** Computer: whether that is a new phone of its person, which was not refused. */
+  isTheirs(identity: string): boolean;
+  /** Computer: whether nothing that phone says may make it delete anything yet. */
+  mayNotDelete(identity: string): boolean;
+  /** Computer: what its person calls themselves. */
+  personName(): string;
+  /** New phone: the friends of the lost one. */
+  friendsCame(friends: readonly NamedPerson[]): Promise<void>;
 }
 
 interface CountedOptions {
@@ -106,6 +125,8 @@ type PhoneMessage = Extract<
 
 /** No album has such an id. */
 const PEOPLE = ":people";
+/** Before the id of an album that is told to a new phone. */
+const BACK = ":back/";
 
 interface EarlyMessage {
   sender: string;
@@ -186,11 +207,10 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     // The proof can take seconds: it can be shut out by now.
     if (!isStarted || !isOwnComputer(identity)) return;
     const albums = ports.albums();
-    const shown = new Set(albums.flatMap(({ id, shareKey }) => [id, shareKey]));
+    // One that came back is not gone. Left again, it goes by the id it has now.
+    save(withBack(known(), { albums }));
     for (const { id, shareKey, heardBy } of known().gone) {
-      // One that came back is not gone.
-      const isBack = shown.has(id) || shown.has(shareKey);
-      if (isBack || heardBy.includes(identity)) continue;
+      if (heardBy.includes(identity)) continue;
       tell(conn, { message: { kind: "yourAlbumGone", id, shareKey }, about: id });
     }
     for (const album of albums) {
@@ -201,6 +221,21 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     const removed = [...known().friendsGone];
     const message = { kind: "yourPeople" as const, name, friends: [...friends], removed };
     tell(conn, { message, about: PEOPLE });
+  }
+
+  /** Computer: the new phone gets what this computer was given by the lost one. */
+  async function tellNewPhone(peer: Connected): Promise<void> {
+    const { conn, identity } = peer;
+    if (!ports.newPhone?.isTheirs(identity)) return;
+    if ((await ports.provenIdentity(conn)) !== identity) return;
+    const { newPhone } = ports;
+    if (!isStarted || !newPhone?.isTheirs(identity)) return;
+    for (const album of known().given) {
+      tell(conn, { message: { kind: "yourAlbum", album }, about: `${BACK}${album.id}` });
+    }
+    const friends = [...known().friends];
+    const name = newPhone.personName();
+    tell(conn, { message: { kind: "yourPeople", name, friends, removed: [] }, about: PEOPLE });
   }
 
   async function tellPhone(peer: Connected): Promise<void> {
@@ -246,7 +281,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
 
   /** Computer: opens what it was given and does not have yet, a few at a time. */
   function takeAll(): void {
-    if (!isStarted || owner() === undefined) return;
+    const isKeeping = owner() !== undefined || ports.newPhone?.isHere();
+    if (!isStarted || !isKeeping) return;
     for (const album of known().given) {
       if (taking.size >= MAX_TAKING) return;
       const text = JSON.stringify(album);
@@ -263,6 +299,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
 
   async function hearPhone(message: PhoneMessage, options: HearOptions): Promise<void> {
     if (message.kind === "yourAlbumGone") {
+      // It says so again, and by then the old phone had its time to say no.
+      if (ports.newPhone?.mayNotDelete(options.sender)) return;
       const { id, shareKey } = message;
       await letGo({ id, shareKey, phone: options.sender });
       return;
@@ -270,10 +308,20 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     if (message.kind === "yourPeople") {
       const { name, friends, removed } = message;
       save(withFriends(known(), { friends, removed }));
+      if (ports.newPhone?.isHere()) {
+        // Those the person took off their list since do not come back.
+        const { friendsGone } = known();
+        return ports.newPhone.friendsCame(
+          friends.filter(({ identity }) => !friendsGone.includes(identity)),
+        );
+      }
       if (name !== "") ports.personNamed({ identity: options.sender, name });
       return;
     }
-    save(withGiven(known(), { album: message.album }));
+    const { album } = message;
+    // New phone: its person left or deleted it, and the computer has not heard so.
+    if (known().gone.some(({ shareKey }) => shareKey === album.shareKey)) return;
+    save(withGiven(known(), { album }));
     mayTellMore();
   }
 
@@ -301,12 +349,12 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     for (const conn of told.keys()) if (!open.has(conn)) told.delete(conn);
     const person = owner();
     for (const peer of connected) {
-      const run = isOwnComputer(peer.identity)
-        ? tellComputer(peer)
-        : peer.identity === person
-          ? tellPhone(peer)
-          : undefined;
-      void run?.catch((error: unknown) => {
+      const { identity } = peer;
+      let run: Promise<void>;
+      if (isOwnComputer(identity)) run = tellComputer(peer);
+      else if (identity === person) run = tellPhone(peer).then(() => tellNewPhone(peer));
+      else run = tellNewPhone(peer);
+      void run.catch((error: unknown) => {
         ports.log("error", { where: "computer.tell", err: String(error) });
       });
     }
@@ -340,12 +388,15 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     },
     mayTellMore,
     albumGone(album) {
-      if (ports.computers().length === 0) return;
-      save(withGone(known(), album));
+      if (ports.computers().length === 0 && !ports.newPhone?.isHere()) return;
+      const { given, gone } = known();
+      // New phone: a computer gave it the album, and knows it by the id the lost phone had for it.
+      const { id } = [...given, ...gone].find((each) => each.shareKey === album.shareKey) ?? album;
+      save(withGone(withoutGiven(known(), { id }), { id, shareKey: album.shareKey }));
       mayTellMore();
     },
     friendGone(friend) {
-      if (ports.computers().length === 0) return;
+      if (ports.computers().length === 0 && !ports.newPhone?.isHere()) return;
       save(withFriendGone(known(), friend));
       mayTellMore();
     },
@@ -369,6 +420,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       const { kind } = message;
       if (message.kind !== "albumKept" && message.kind !== "albumGoneHeard") {
         if (!isStarted) return;
+        const isBack = ports.newPhone?.isGiver(sender) && kind !== "yourAlbumGone";
+        if (isBack) return hearPhone(message, { sender });
         // Only the phone that speaks for the person gives and takes albums.
         if (sender === owner()) {
           await hearEarly();

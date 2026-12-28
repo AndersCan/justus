@@ -76,6 +76,8 @@ interface PersonOptions {
 
 interface ListWithOptions extends PersonOptions {
   computer: ListedComputer;
+  /** Others that come onto the list later: their places are taken. */
+  toCome?: readonly ListedComputer[];
 }
 
 interface ListWithoutOptions extends PersonOptions, IdentityOptions {}
@@ -199,11 +201,7 @@ function whoseWithoutCache(known: KnownDevices): Map<string, Whose> {
   for (const [identity, word] of newestWords(known)) {
     if (word === "two") continue;
     const { person } = word.said;
-    const lists = known[person]?.lists ?? [];
-    const isOnAll = lists.every(({ said }) => {
-      return said.computers.some((each) => each.identity === identity);
-    });
-    if (lists.length > 0 && isOnAll) whose.set(identity, { person, isShutOut: false });
+    if (isOnList(known, { person, identity })) whose.set(identity, { person, isShutOut: false });
   }
   // A computer has no computers. Else a shut-out one could bring in another by a list of its own.
   const computers = new Set(whose.keys());
@@ -245,6 +243,16 @@ export function relationTo(
   if (devices?.words[identity] === undefined) return "none";
   if (devices.shutOut.includes(identity)) return "shutOut";
   return isNamed(devices, { identity }) ? "computer" : "none";
+}
+
+/** Whether the person's newest list names the computer, also before the computer gave its word. */
+export function isOnList(known: KnownDevices, options: RelationOptions): boolean {
+  const { person, identity } = options;
+  const lists = known[person]?.lists ?? [];
+  const isOnAll = lists.every(({ said }) => {
+    return said.computers.some((each) => each.identity === identity);
+  });
+  return lists.length > 0 && isOnAll;
 }
 
 /** The person's computers. */
@@ -320,12 +328,32 @@ export function listWith(
   options: ListWithOptions,
 ): DeviceListText | "full" | "shutOut" {
   const list = listNow(known, options);
-  const { computer } = options;
+  const { computer, toCome = [] } = options;
   if (list.shutOut.includes(computer.identity)) return "shutOut";
   const others = list.computers.filter(({ identity }) => identity !== computer.identity);
-  const isFull = others.length >= MAX_COMPUTERS;
-  if (isFull || others.length + list.shutOut.length >= MAX_ON_LIST) return "full";
+  const places = new Set([...others, ...toCome].map(({ identity }) => identity));
+  places.delete(computer.identity);
+  const isFull = places.size >= MAX_COMPUTERS;
+  if (isFull || places.size + list.shutOut.length >= MAX_ON_LIST) return "full";
   return { ...list, counter: list.counter + 1, computers: [...others, computer] };
+}
+
+interface ListWithAllOptions extends PersonOptions {
+  computers: readonly ListedComputer[];
+}
+
+/** The phone's next list with as many of these computers as fit, the first ones first. */
+export function listWithAll(
+  known: KnownDevices,
+  options: ListWithAllOptions,
+): DeviceListText | "full" | "shutOut" {
+  const { person } = options;
+  const list = listNow(known, { person });
+  const have = new Set([...list.computers.map(({ identity }) => identity), ...list.shutOut]);
+  const more = options.computers.filter(({ identity }) => !have.has(identity));
+  const room = Math.min(MAX_COMPUTERS, MAX_ON_LIST - list.shutOut.length);
+  const computers = [...list.computers, ...more].slice(0, room);
+  return { ...list, counter: list.counter + 1, computers };
 }
 
 /** The phone's next list with the computer shut out. */

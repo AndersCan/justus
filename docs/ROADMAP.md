@@ -79,7 +79,7 @@ on the phone alone.
 
 ## Not doing
 
-- Quiet catch-up, timed wake-ups or an always-on phone. Justus works in the background only once a
-  transfer has started.
+- Quiet catch-up, timed wake-ups or an always-on phone. On a phone, Justus works in the background only
+  once a transfer has started.
 - A server, a push relay, recovery phrases, albums in the browser or public albums.
 - Backup of a phone's whole photo library (your machine saves albums only), chat, editing, AI captions, tracking or payments.

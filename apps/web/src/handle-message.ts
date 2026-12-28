@@ -15,6 +15,7 @@ import {
   isPersonsComputer,
   readOwnComputers,
 } from "./machines/own-computer/own-computers";
+import { readNewPhone } from "./machines/own-computer/new-phones";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
 import { sync, syncActor } from "./machines/sync-machine";
 import { downloadSpeed } from "./machines/download-speed-machine";
@@ -132,6 +133,7 @@ export function handleMessage(msg: WireMessage) {
     // The person's own computers changed, or how far one is.
     if (changeCause(h) === "computers") {
       void readOwnComputers();
+      void readNewPhone();
       return;
     }
     // One original can be loaded now, or is stuck for another reason: the open photo's line, then the list.

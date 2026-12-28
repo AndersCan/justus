@@ -22,6 +22,7 @@ import {
   type KnownDevices,
   lastWordOf,
   listWith,
+  listWithAll,
   listWithout,
   MAX_PEOPLE,
   NO_DEVICES,
@@ -319,6 +320,24 @@ describe("the phone's next list", () => {
     expect(next).toMatchObject({ counter: 2, computers: [], shutOut: [mac.identity] });
     const after = tell({ known, lists: [await listOf([], next)] });
     expect(listWith(after, { person, computer })).toBe("shutOut");
+  });
+
+  it("takes as many of another phone's computers as fit, without those it shut out", async () => {
+    const person = anders.identity;
+    const known = tell({ lists: [await listOf([], { shutOut: [mac.identity] })] });
+    const all = Array.from({ length: MAX_COMPUTERS + 3 }, (_each, at) => seeded(at + 1));
+    const offered = [{ identity: mac.identity, name: "PC" }, ...all];
+    const next = listWithAll(known, { person, computers: offered });
+    expect(next).toMatchObject({ counter: 2, computers: all.slice(0, MAX_COMPUTERS) });
+  });
+
+  it("keeps the places of computers that come later", async () => {
+    const person = anders.identity;
+    const known = tell({ lists: [await listOf([mac])] });
+    const toCome = Array.from({ length: MAX_COMPUTERS - 1 }, (_each, at) => seeded(at + 1));
+    expect(listWith(known, { person, computer: seeded(99), toCome })).toBe("full");
+    const early = listWith(known, { person, computer: seeded(1), toCome });
+    expect(early).toMatchObject({ computers: [{ identity: mac.identity }, seeded(1)] });
   });
 
   it("has room for 8 computers, and always for a shut-out", async () => {

@@ -26,6 +26,7 @@ import { buildInviteLink, type JoinInvite } from "../utils/invite-link";
 import { keepOnPhone } from "../utils/device-prefs";
 import { INTRO_CARDS } from "./intro-cards";
 import { wordmark } from "./wordmark";
+import { hadJustusButton } from "./own-computers/new-phone-sheet";
 
 import { copy, t } from "../copy/copy";
 const SEEN_KEY = "justus:welcome-seen";
@@ -91,6 +92,15 @@ foldersActor.on("change", {
     open("/albums", { replace: true });
   },
 });
+
+/** The albums of a lost phone came back: this one is set up. The person has the name they had, unless they just chose one. */
+export function endWelcomeWithAlbums(person: string): void {
+  const isNamed = onboarding.state() === "choosingCreateOrJoin";
+  if (!isNamed && person !== "") folders.rename(person);
+  markWelcomeSeen();
+  join.welcomeEnded();
+  open("/albums", { replace: true });
+}
 
 // Turning App lock on from the first-run card confirms itself, as the Settings switch does.
 onStateChange(onboardingActor, ONBOARDING_STATES, (state, prev) => {
@@ -304,6 +314,7 @@ function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
         </button>
       </div>
     </form>
+    ${hadJustusButton()}
   `;
 }
 
@@ -430,7 +441,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
           </form>
         `;
       })}
-      ${joinPart}
+      ${joinPart} ${hadJustusButton()}
     </div>
   `;
 }

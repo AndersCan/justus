@@ -4,10 +4,11 @@ import { copy } from "../../copy/copy";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import { gateway } from "../../gateway";
-import { parseComputerLink } from "../../utils/computer-link";
+import { parseComputerLink, parseNewPhoneLink } from "../../utils/computer-link";
 import { parseFriendLink } from "../../utils/friend-link";
 import { toast } from "../../views/toast";
 import { friends } from "../friends-machine";
+import { bringBack } from "../own-computer/new-phones";
 import { addComputer } from "../own-computer/own-computers";
 import { currentPage, open, pathFor } from "../router-machine";
 import { join } from "../sharing/join-request";
@@ -62,16 +63,24 @@ export async function readFriendLinks(): Promise<void> {
   if (came[1]) shareFriendLinkActor.send(newcomersRead.create(came[1]));
 }
 
-/** Opens a link from outside the app: a friend link, the link of a computer, or an invite to an album. */
+/** Opens a link from outside the app: a friend link, one of a computer, or an invite to an album. */
 export function openLinkFromOutside(text: string): void {
   const link = parseFriendLink(text);
   const computer = parseComputerLink(text);
+  const newPhone = parseNewPhoneLink(text);
   if (link !== undefined) answerFriendLink.follow(link);
-  else if (computer !== undefined) {
-    // The page the computers are on, unless the person is still being welcomed.
-    if (currentPage()?.route !== "welcome") open(pathFor("computers"), { replace: true });
+  else if (newPhone !== undefined) {
+    openBehindSheet("photoAlbums");
+    bringBack.follow(newPhone);
+  } else if (computer !== undefined) {
+    openBehindSheet("computers");
     addComputer.follow(computer);
   } else join.openLink(text);
+}
+
+/** The page the sheet is about shows behind it, unless the person is still being welcomed. */
+function openBehindSheet(route: "photoAlbums" | "computers"): void {
+  if (currentPage()?.route !== "welcome") open(pathFor(route), { replace: true });
 }
 
 interface NewFriend {

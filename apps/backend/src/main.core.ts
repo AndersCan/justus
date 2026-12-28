@@ -31,6 +31,7 @@ import { createStartOver } from "./start-over/start-over";
 import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
 import { createComputersPlugin } from "./computers-plugin";
+import { createNewPhonePlugin } from "./new-phone/new-phone-plugin";
 import { isComputerPlatform, nameOfComputer } from "./devices/computer-name";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createFriendsStore } from "./friends-store";
@@ -72,9 +73,16 @@ const storageDir = config.storage ?? ".justus-storage";
 const cacheDir = config.cache ?? ".justus-cache";
 
 const bareFiles = createBareFiles();
-const startOver = createStartOver({ storageDir, files: bareFiles.fs, paths: bareFiles.path });
-// Before anything in the folder is open. A phone is never started over.
-if (isComputerPlatform(Bare.platform)) startOver.finish();
+const startOver = createStartOver({
+  storageDir,
+  // On a computer the cache is in `storageDir`, and goes with it.
+  ...(isComputerPlatform(Bare.platform) ? {} : { cacheDir }),
+  files: bareFiles.fs,
+  paths: bareFiles.path,
+});
+// Before anything in the folder is open. On a phone only one that was replaced or refused can ask for
+// it, and that is taken back once it is the person's phone again (new-phone/new-phone-code.ts).
+startOver.finish();
 
 // Debug-log collector: capture the backend's own console output from the very
 // first line of startup into a bounded ring buffer + rotating JSONL, served
@@ -313,6 +321,9 @@ runtime.pluginRegistry.register(
     saveDeleted: (ids) => store.saveDeleted(ids),
   }),
 );
+
+// A new phone gets the albums of a lost one back from a computer.
+runtime.pluginRegistry.register(createNewPhonePlugin({ codes: () => store.newPhoneCodes() }));
 
 // Per-device blocks: the people this phone has blocked, keyed by identity key.
 // Local only, in `storageDir` for the same reason as the friends file.

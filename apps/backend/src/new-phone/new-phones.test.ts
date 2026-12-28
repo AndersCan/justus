@@ -66,6 +66,8 @@ beforeAll(async () => {
 /** "person computer" pairs. */
 let listed: Set<string>;
 let shutOut: Set<string>;
+/** Of those: the computer never gave that phone its word. */
+let wordless: Set<string>;
 let phones: NewPhones;
 let now: number;
 let isConnected: boolean;
@@ -73,12 +75,15 @@ let isConnected: boolean;
 const computers: PhoneComputers = {
   relationTo(options) {
     const pair = `${options.person} ${options.identity}`;
+    if (wordless.has(pair)) return "none";
     if (shutOut.has(pair)) return "shutOut";
     return listed.has(pair) ? "computer" : "none";
   },
   hasList(phone) {
     return [...listed, ...shutOut].some((pair) => pair.startsWith(phone));
   },
+  isOnList: (options) => listed.has(`${options.person} ${options.identity}`),
+  isShutOutBy: (options) => shutOut.has(`${options.person} ${options.identity}`),
 };
 
 function both(person: Device, computer: Device): string {
@@ -88,6 +93,7 @@ function both(person: Device, computer: Device): string {
 beforeEach(() => {
   listed = new Set([both(old, mac), both(old, laptop)]);
   shutOut = new Set();
+  wordless = new Set();
   phones = NO_NEW_PHONES;
   now = 1_000_000;
   isConnected = true;
@@ -152,6 +158,16 @@ function whose(who: Device) {
   const { identity } = who;
   const base = { person: identity, isShutOut: false };
   return standsFor(view(), { identity, base });
+}
+
+interface ComputerOptions {
+  /** The phone it gave its word. */
+  of: Device;
+}
+
+function isOut(computer: Device, options: ComputerOptions): boolean {
+  const base = { person: options.of.identity, isShutOut: false };
+  return standsFor(view(), { identity: computer.identity, base }).isShutOut;
 }
 
 function askedOf(who: Device): string[] {
@@ -424,6 +440,55 @@ describe("new phones", () => {
     expect(refusedPhones(view())).toEqual(new Set([next.identity]));
   });
 
+  it("counts no computer that the replaced phone adds, once the new one has a list of its own", async () => {
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    function isTheirs(computer: Device): boolean {
+      const base = { person: old.identity, isShutOut: false };
+      return !standsFor(view(), { identity: computer.identity, base }).isShutOut;
+    }
+    expect([isTheirs(mac), isTheirs(ben)]).toEqual([true, true]);
+    listed.add(both(fresh, mac));
+    listed.add(both(old, ben));
+    expect([isTheirs(mac), isTheirs(ben)]).toEqual([true, false]);
+  });
+
+  it("keeps the home computers when the new phone broke with only one of its own on its list", async () => {
+    listed.add(both(fresh, ben));
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    expect(speaker()).toBe(fresh.identity);
+    expect([mac, laptop].map((each) => isOut(each, { of: old }))).toEqual([false, false]);
+    hear(await naming(next, { replaces: fresh, counter: 2 }));
+    pass(SILENCE_MS);
+    expect(speaker()).toBe(next.identity);
+  });
+
+  it("counts no computer of a phone that did not come in, nor of one named after it", async () => {
+    const [third, computer] = await Promise.all([device(), device()]);
+    hear(await naming(fresh));
+    hear(await naming(next, { counter: 2 }));
+    pass(SILENCE_MS);
+    expect(speaker()).toBe(next.identity);
+    expect(isOut(mac, { of: fresh })).toBe(false);
+    listed = new Set([...listed, both(next, mac), both(fresh, mac), both(fresh, ben)]);
+    expect([mac, ben].map((each) => isOut(each, { of: fresh }))).toEqual([false, true]);
+    hear(await naming(third, { by: ben, replaces: fresh, counter: 3 }));
+    pass(SILENCE_MS);
+    listed = new Set([...listed, both(third, ben), both(third, computer)]);
+    expect(isOut(computer, { of: third })).toBe(true);
+  });
+
+  it("follows no later phone of a computer the new one shut out before it gave its word", async () => {
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    shutOut.add(both(fresh, mac));
+    wordless.add(both(fresh, mac));
+    hear(await naming(next, { counter: 2 }));
+    pass(SILENCE_MS);
+    expect(speaker()).toBe(fresh.identity);
+  });
+
   it("lets silence decide nothing for a computer that names one phone after the other", async () => {
     const junk = await Promise.all(Array.from({ length: 20 }, () => device()));
     const counters = junk.map((phone, index) => naming(phone, { counter: index + 10 }));
@@ -633,7 +698,9 @@ describe("new phones", () => {
     for (let counter = 2; counter < 30; counter += 1) hear(await naming(next, { counter }));
     expect(phones.length).toBeLessThanOrEqual(17);
     expect(speaker()).toBe(fresh.identity);
-    expect(nextNamingCounter(phones, { computer: mac.identity })).toBe(30);
+    expect(nextNamingCounter(phones, { computer: mac.identity, old: old.identity })).toBe(30);
+    const later = { computer: laptop.identity, old: next.identity };
+    expect(nextNamingCounter(phones, later)).toBe(30);
   });
 
   it("reads its file back as it was", async () => {

@@ -24,6 +24,8 @@ export * from "./friends/events";
 export * from "./computers/types";
 export * from "./computers/events";
 export * from "./computers/link";
+export * from "./new-phone/types";
+export * from "./new-phone/events";
 export * from "./blocks/types";
 export * from "./blocks/events";
 export * from "./seen/types";
