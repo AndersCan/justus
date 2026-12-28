@@ -93,6 +93,8 @@ export type ListOptions = { wait?: boolean; older?: false } | { wait: false; old
 export interface ReadSmallOptions {
   timeoutMs: number;
   older?: false;
+  /** Asks no other phone: the file as this device has it. One it knows nothing of reads as missing, or throws. */
+  wait?: false;
 }
 
 export interface ClearDeletedOptions {
@@ -339,6 +341,8 @@ export type DriveStore = {
    * A read-only copy of the drive with this key as it was at `version`. Its `put`, `del` and
    * `clear` throw. Waits up to `timeoutMs` for the copy to reach that version; an error value when
    * it does not. Release it like any other drive; releasing it never closes the live drive.
+   * When part of that version is on no phone that answers, reads go through the newest one before it that is here.
+   * A `list` does so only with `older`.
    */
   openAt(
     key: string,

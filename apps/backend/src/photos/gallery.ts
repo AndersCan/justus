@@ -105,6 +105,16 @@ export type Gallery = {
 /** Longest a drive's photo list may take before the gallery stops waiting for it. */
 export const SCAN_TIMEOUT_MS = 3000;
 
+/** The drive as this device has it: a read or a list asks no other phone, and goes through an older version when it must. */
+export function asItIsHere(drive: Drive): Drive {
+  return {
+    ...drive,
+    readSmall: (path, maxBytes, options) =>
+      drive.readSmall(path, maxBytes, { timeoutMs: SCAN_TIMEOUT_MS, ...options, wait: false }),
+    list: (dir) => drive.list(dir, { wait: false, older: true }),
+  };
+}
+
 export interface ListPhotosOptions {
   wait: false;
   /** As in `Drive.list`. */
