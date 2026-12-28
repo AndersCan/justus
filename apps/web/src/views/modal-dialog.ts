@@ -21,7 +21,7 @@ function focusWhenEnabled(el: Element | undefined) {
   setTimeout(() => watch.disconnect(), FOCUS_CARE_MS);
 }
 
-/** A sheet as a native modal dialog, kept above the on-screen keyboard. One per sheet module, never one per render:
+/** A sheet as a native modal dialog, kept above the on-screen keyboard. One per sheet module:
  *   html`<dialog class="ui-sheet-dialog" ${ref(sheetModal)}><div class="justus-sheet ui-sheet">…</div></dialog>`
  * `data-dismiss`: the button that Escape, an outside tap and a swipe press; none or disabled: no dismissal.
  * `autofocus`: focused on open. `returnFocus`: focused on close, else the opener. */
