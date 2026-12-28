@@ -1328,7 +1328,7 @@ function loadingGrid() {
 function loadErrorBanner(page: PhotosPage) {
   const failed = page.state === "couldNotLoadPhotos" || page.foldersError !== null;
   function retryBoth() {
-    gallery.retry();
+    if (page.state === "couldNotLoadPhotos") gallery.load();
     folders.retry();
   }
   return errorBanner(page.error ?? page.foldersError, {

@@ -199,7 +199,7 @@ describe("gallery factory", () => {
     h.send("LOAD");
     await vi.waitFor(() => expect(h.stateOf()).toBe("couldNotLoadPhotos"));
     expect(h.ctx().error).toBe("no data");
-    h.send("RETRY");
+    h.send("LOAD");
     await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
     expect(h.ctx().error).toBeNull();
   });
