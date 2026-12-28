@@ -68,6 +68,22 @@ _Avoid_: join request (the older request made with a share key)
 The one device the Admin picks to stand in while their own phone is off. It is a Collaborator in the album, keeps the asks it meets for the Admin and hands the Admin's letters on. It answers nothing itself.
 _Avoid_: server, relay, second Admin
 
+**Own computer**:
+A computer on the device list its person's phone signed. It gets every album the person is in without being on an album's lists, writes to none, and is shown under the person, not counted. See `docs/adr/0009-a-person-has-devices.md`.
+_Avoid_: member, server, backup, instance
+
+**Device list**:
+The one text in which a phone says which computers are its person's, and which computers and phones are not. Signed by the phone; the highest counter wins.
+_Avoid_: certificate, registry
+
+**Takeover**:
+A new phone takes the place of a lost one: one of the person's own computers names it, and the old phone had 24 hours to refuse. A refusal also undoes it later.
+_Avoid_: restore, recovery, handover (the ended way to pass an album on)
+
+**Friend link**:
+A link with a secret, not an identity, that makes two people friends without an album. One per phone; renewing it ends the old one. See `docs/adr/0010-friend-link.md`.
+_Avoid_: invite link (that one is for an album), contact card
+
 **Card**:
 The key an ask is sealed with, signed by the Admin for one helper. The helper shows it to an asker, whose link names the Admin who must have signed it; from any other phone it counts for nothing.
 _Avoid_: certificate, contact card
