@@ -329,7 +329,9 @@ function levelCopies(holders: Replica[]): void {
     }
     if (target.length >= source.length) continue;
     target.files = filesAfter({ before: target, source });
-    target.history = [...source.history];
+    // What it has of older versions it keeps, whatever the writer cleared since.
+    const known = target.length + 1;
+    target.history = [...target.history.slice(0, known), ...source.history.slice(known)];
     target.length = source.length;
     target.lastPut = source.lastPut;
     if (target.keptOnly !== undefined) {
