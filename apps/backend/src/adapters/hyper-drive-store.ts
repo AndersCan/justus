@@ -927,7 +927,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       // While a phone is connected the missing part can be on its way, and can delete the file.
       const isAlone = (live.core.peers?.length ?? 0) === 0;
       if (!isAlone && !openedOlder.has(path)) return false;
-      const from = await openFrom(path, { waitMs: 0 });
+      const from = await withinOrThrow<any>(openFrom(path, { waitMs: 0 }), { ms: LOCAL_LOOKUP_MS });
       return from !== raw && (await hasFile(from, path));
     },
     wholeHere,
