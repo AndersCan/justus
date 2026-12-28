@@ -1,6 +1,7 @@
 import { openAlbum, openPeople, startAlbum } from "./album-pages.ts";
 import { expect, type Locator, test } from "@playwright/test";
 import { copyText } from "./copy.ts";
+import { actAsPhoneApp } from "./phone-app.ts";
 
 /** The narrowest phone, and an album name that does not fit on one line. */
 const NAME = "Summer by the lake";
@@ -58,6 +59,76 @@ for (const width of [320, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
+
+/** Friends this one phone cannot have by itself. */
+const FRIENDS = [
+  { identity: "a".repeat(64), name: "Ben" },
+  { identity: "b".repeat(64), name: "Aunt Margaret" },
+];
+
+/** The two ways a phone makes text larger: with the spaces around it, or the letters alone. */
+const TWICE_AS_LARGE = [
+  "html { font-size: 200% !important; }",
+  "html { -webkit-text-size-adjust: 200% !important; text-size-adjust: 200% !important; }",
+];
+
+/** The words of the element's text that go over more than one line. */
+function brokenWords(element: Locator): Promise<string[]> {
+  return element.evaluate((node) => {
+    const text = [...node.childNodes].find((child) => child.textContent && child instanceof Text);
+    const words = [...(text?.textContent ?? "").matchAll(/\S+/g)];
+    const broken = words.filter((word) => {
+      const range = document.createRange();
+      range.setStart(text!, word.index);
+      range.setEnd(text!, word.index + word[0].length);
+      return new Set([...range.getClientRects()].map((line) => line.top)).size > 1;
+    });
+    return broken.map(([word]) => word);
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`at ${width} px with text twice as large, friends' names break between words and every tab shows`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await actAsPhoneApp(page, { "friends.list": () => ({ friends: FRIENDS }) });
+    for (const content of TWICE_AS_LARGE) {
+      await page.goto("/settings");
+      await page.addStyleTag({ content });
+      for (const { name } of FRIENDS) {
+        const shown = page.locator("[data-friend-open]").getByText(name, { exact: true });
+        await expect(shown).toBeVisible();
+        expect(await brokenWords(shown), content).toEqual([]);
+      }
+      await page.goto("/albums");
+      await page.addStyleTag({ content });
+      const tabs = page.locator("a.ui-tab, a.ui-tab-selected");
+      await expect(tabs).toHaveCount(3);
+      for (const tab of await tabs.all()) await expect(tab).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
+
+test("Undo after a delete is 44 px high, and from the keyboard it leaves focus on the photo", async ({
+  page,
+}) => {
+  await page.goto("/albums");
+  await page.locator("[data-album-card]").filter({ has: page.locator("img") }).first().click();
+  const tile = page.locator("[data-photo-tile]").first();
+  const key = await tile.getAttribute("data-photo-tile");
+  await tile.click();
+  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await page
+    .locator("wa-dialog[open]")
+    .getByRole("button", { name: copyText("lightbox.delete_2") })
+    .click();
+  const undo = page.getByRole("button", { name: copyText("albums.undo") });
+  const box = await undo.boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  await undo.press("Enter");
+  await expect(page.locator(`[data-photo-tile="${key}"]`)).toBeFocused();
+});
 
 test("links, tabs and lines that unfold are 44 px high", async ({ page }) => {
   async function heights(selector: string) {
