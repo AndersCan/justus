@@ -61,6 +61,7 @@ async function album(over: Partial<AddOriginalDeps> = {}) {
     inspect: () => Promise.resolve(accept("jpeg")),
     hashFile: (path) =>
       Promise.resolve(createHash("sha256").update(fs.readFileSync(path)).digest("hex")),
+    hashListed: () => Promise.resolve(SHA256),
     freeBytes: () => 1024 * MEGABYTE,
     listedAs: () => Promise.resolve([]),
     isHeldByConnected: () => Promise.resolve(false),
@@ -267,18 +268,36 @@ describe("a photo the album has already", () => {
   const REF = { folderId: "f1", driveKey: "aa", id: "old" };
   const mine: ListedOriginal = { ...REF, addedAt: 7, isMine: true, isHere: true };
 
-  it.each([
-    { where: "on this phone", isHere: true },
-    { where: "on a connected phone", isHere: false },
-  ])("the same bytes added by somebody else, $where: nothing is stored", async ({ isHere }) => {
+  it("the same bytes added by somebody else, on this phone: nothing is stored", async () => {
     const { drive, deps, staged } = await album({
-      isHeldByConnected: () => Promise.resolve(!isHere),
-      listedAs: (sha256) =>
-        Promise.resolve(sha256 === SHA256 ? [{ ...mine, isMine: false, isHere }] : []),
+      listedAs: (sha256) => Promise.resolve(sha256 === SHA256 ? [{ ...mine, isMine: false }] : []),
     });
     expect(await addOriginal(FILE, deps)).toEqual({ kind: "alreadyHere", ref: REF });
     expect(await pathsOn(drive)).toEqual([]);
     expect(staged()).toEqual([]);
+  });
+
+  it.each<[string, Partial<ListedOriginal>, Partial<AddOriginalDeps>]>([
+    [
+      "on this phone, with other bytes",
+      { isHere: true },
+      { hashListed: () => Promise.resolve("0".repeat(64)) },
+    ],
+    [
+      "on this phone, and it cannot be read",
+      { isHere: true },
+      { hashListed: () => Promise.reject(new Error("timed out")) },
+    ],
+    ["only on a connected phone", { isHere: false }, {}],
+  ])("somebody else says theirs is the same photo, %s: it is stored", async (...row) => {
+    const [, theirs, over] = row;
+    const { drive, deps } = await album({
+      isHeldByConnected: () => Promise.resolve(true),
+      listedAs: () => Promise.resolve([{ ...mine, isMine: false, ...theirs }]),
+      ...over,
+    });
+    expect(await addOriginal(FILE, deps)).toMatchObject({ kind: "added", id: "p1" });
+    expect(Buffer.from((await drive.readBytes("/photos/p1.jpg")) ?? []).equals(BYTES)).toBe(true);
   });
 
   it("somebody else's that no connected phone has: stored as an own photo, and theirs stays", async () => {
