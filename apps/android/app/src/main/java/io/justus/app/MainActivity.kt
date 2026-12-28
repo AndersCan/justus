@@ -20,6 +20,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import io.justus.app.keyboard.keepAboveKeyboard
 import io.justus.app.network.NetworkHost
 import io.justus.app.photo.ConvertHost
 import io.justus.app.photo.OriginalPhotos
@@ -139,6 +140,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        keepAboveKeyboard(findViewById(R.id.webview))
         pendingInvite = inviteFrom(intent)
 
         // bare-fs cannot read APK assets by path — copy the built web app out
