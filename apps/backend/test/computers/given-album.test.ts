@@ -45,6 +45,16 @@ it("is only to look at on a new phone until the old one says yes, and then it ca
   expect(await albumsOn(again)).toEqual([]);
 }, 60_000);
 
+it("names a new phone that waits by its person, also when Justus runs on a computer there", async () => {
+  const { hub, mac } = await albumOnMac();
+  const deps = fakeStoreDeps({ hub, deviceName: "Ben", computerName: "Linux computer" });
+  const fresh = await start(deps);
+  await bringBack(fresh, { computer: mac });
+  await expect.poll(async () => (await albumsOn(fresh))[0]?.keptForPerson, WAIT).toEqual({});
+  const { members }: { members: { name: string }[] } = await fresh.store.status();
+  expect(members.map(({ name }) => name)).not.toContain("Linux computer");
+}, 60_000);
+
 it("stays on the computer when the Admin deletes it while the phone's list lacks the computer", async () => {
   const { ada, ben, mac, id } = await albumOnMac();
   const person = ben.store.identity();
