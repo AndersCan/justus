@@ -10,7 +10,7 @@ import { friendOffer } from "./machines/sharing/friend-offer";
 import { pictures } from "./machines/pictures-machine";
 import { join } from "./machines/sharing/join-request";
 import { readFriendLinks } from "./machines/friend-link/friend-links";
-import { readOwnComputers } from "./machines/own-computer/own-computers";
+import { albumsChanged, readOwnComputers } from "./machines/own-computer/own-computers";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
 import { sync, syncActor } from "./machines/sync-machine";
 import { downloadSpeed } from "./machines/download-speed-machine";
@@ -166,6 +166,7 @@ export function handleMessage(msg: WireMessage) {
     sync.refresh();
     folders.refresh();
     requests.refresh();
+    albumsChanged();
     void pictures.load();
     const roleChange = roleChangeOf(h.args);
     if (roleChange) roleToast.changed(roleChange);

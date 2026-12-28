@@ -30,6 +30,7 @@ const NOT_COPY = [
   /^flags: report acted on but not dismissed$/,
   /^flags: action on report failed$/,
   /^friends: could not read words$/,
+  /^computers: could not ask$/,
   /^\[welcome\] own words unreadable$/,
   /^seen: could not (save|read)$/,
   /^joined line: could not clear$/,

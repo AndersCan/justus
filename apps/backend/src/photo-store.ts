@@ -8043,6 +8043,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (helping !== undefined) summary.helper = helping;
     const { ofPerson, endsAt } = rt.record;
     if (ofPerson) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
+    // The person's phone let it go. When it leaves this computer says it all; nobody removed anybody.
+    if (endsAt !== undefined) delete summary.notice;
     const { keepAll, kind } = rt.record;
     if (kind && kind !== "copies") summary.kind = kind;
     const leftOut = (rt.record.photosLeftOut ?? []).filter(({ isDismissed }) => !isDismissed);
@@ -8097,6 +8099,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     timeoutMs: number;
   }
 
+  /** What the person calls this computer, or what it calls itself. */
+  function ownNameOnList(person: string): string {
+    const listed = computersOf(devices.known(), { person });
+    const own = listed.find(({ identity }) => identity === ownDrive.key);
+    return own?.name ?? deps.computerName ?? state.name;
+  }
+
   /** Everyone in the album as this phone sees it: this phone, the Admin, the
    * enrolled members, the Viewers, and (on the Admin's phone) people still moving. */
   async function albumPeople(
@@ -8127,7 +8136,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return [
       {
         key: selfKey,
-        name: rt.record.ofPerson ? (deps.computerName ?? state.name) : state.name,
+        name: rt.record.ofPerson ? ownNameOnList(rt.record.ofPerson) : state.name,
         admin: isAdmin,
         self: true,
         viewer: rt.record.role === "reader" && rt.viewers[selfKey] !== undefined,
@@ -14892,6 +14901,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      if (rt.record.ofPerson && !isOn) {
+        return err(PhotoError.INVALID_ROLE, "Somebody's computer keeps everything in the album");
+      }
       for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
         if (!target) continue;
         if (isOn) target.keepAll = readKeepAll({ mobileData, skipsBigVideos });

@@ -66,12 +66,27 @@ type Answer = Awaited<ReturnType<typeof gateway.computers.read>>;
 /** Only the answer to the last question counts: an older one can say what was put away since. */
 let lastAsked = 0;
 
+/** How long after a read that got no answer the next one follows: the backend can still be starting. */
+const READ_AGAIN_MS = 3_000;
+
+/** What the backend answered; undefined when it did not do it, or said nothing in time. */
+async function answerTo(question: () => Promise<Answer>): Promise<ComputersSummary | undefined> {
+  const answer = await question().catch((error: unknown) => {
+    console.error("computers: could not ask", error);
+  });
+  return answer?.[1] ?? undefined;
+}
+
 /** Asks the backend something, and shows how the computers stand after it. False when it was not done. */
 async function ask(question: () => Promise<Answer>): Promise<boolean> {
   lastAsked += 1;
   const asked = lastAsked;
-  const [error, summary] = await question();
-  if (error !== null) return false;
+  const summary = await answerTo(question);
+  if (summary === undefined) {
+    // It can have been done all the same, and an answer before this one was not shown.
+    if (asked === lastAsked) setTimeout(readOwnComputers, READ_AGAIN_MS);
+    return false;
+  }
   if (asked === lastAsked) tellMachines(summary);
   return true;
 }
@@ -86,6 +101,12 @@ function tellMachines(summary: ComputersSummary): void {
 /** Reads the person's computers: at the start, and when the backend says that something about them changed. */
 export async function readOwnComputers(): Promise<void> {
   await ask(gateway.computers.read);
+}
+
+/** The albums changed: a computer of this person can have more to save. */
+export function albumsChanged(): void {
+  const { summary } = ownComputersActor.snapshot().context;
+  if (summary !== undefined && summary.computers.length > 0) void readOwnComputers();
 }
 
 interface NamedComputer {

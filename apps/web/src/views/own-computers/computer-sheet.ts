@@ -15,13 +15,20 @@ import { closeButton, sheet } from "../titled-sheet";
 
 const modal = modalDialog();
 
-/** "42 photos left to save to Home Mac", or that it has everything. */
-export function progressWords(name: string, saves: ComputerProgress): string {
-  const { photosLeft, albumsLeft } = saves;
+interface ProgressOptions {
+  saves: ComputerProgress;
+  isOnline: boolean;
+}
+
+/** "42 photos left to save to Home Mac", or that it has everything: while it is off, only what it had then. */
+export function progressWords(name: string, options: ProgressOptions): string {
+  const { photosLeft, albumsLeft } = options.saves;
   // It said nothing yet about these albums, so the photos in them are not counted.
   if (albumsLeft > 0) return copy("own_computers.albums_left", { n: albumsLeft, name });
   if (photosLeft > 0) return copy("own_computers.photos_left", { n: photosLeft, name });
-  return copy("own_computers.has_everything", { name });
+  return options.isOnline
+    ? copy("own_computers.has_everything", { name })
+    : copy("own_computers.had_everything", { name });
 }
 
 function saveName(event: SubmitEvent, computer: OwnComputer): void {
@@ -45,12 +52,12 @@ async function remove(computer: OwnComputer): Promise<void> {
 }
 
 function computerBody(computer: OwnComputer): TemplateResult {
-  const { name, saves } = computer;
+  const { name, saves, isOnline } = computer;
   const progress =
     saves === undefined
       ? nothing
       : html`<p class="mt-1 text-sm text-muted" data-computer-progress>
-          ${progressWords(name, saves)}
+          ${progressWords(name, { saves, isOnline })}
         </p>`;
   return html`${progress}
     <form class="mt-4" @submit=${(event: SubmitEvent) => saveName(event, computer)}>

@@ -481,7 +481,9 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   const ownItems = canCopy ? [...(isStoreApp() ? [shareItem] : []), copyItem] : [];
   const [first, ...rest]: MenuItem[] = [...ownItems, ...others];
   const isOut = Boolean(status.folder.pending) || status.folder.notice?.kind === "removed";
-  const keep = isOut ? [] : keepItems(status.folder, { saved, isPhone: inNativeShell() });
+  // Somebody's computer saves everything, always.
+  const canChooseKeep = !isOut && status.folder.keptForPerson === undefined;
+  const keep = !canChooseKeep ? [] : keepItems(status.folder, { saved, isPhone: inNativeShell() });
   const sorting = sort === undefined ? [] : sortItems(sort);
   const isFirst = sorting.length + keep.length === 0;
   const items = [...sorting, ...keep, { ...first, isApart: !isFirst }, ...rest];

@@ -4,6 +4,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../../copy/copy";
 import type { NotAddedWhy } from "../../machines/own-computer/add-computer-machine";
 import { addComputer, addComputerActor } from "../../machines/own-computer/own-computers";
+import { parseComputerLink } from "../../utils/computer-link";
 import { modalDialog } from "../modal-dialog";
 import { closeButton, sheet } from "../titled-sheet";
 import { toast } from "../toast";
@@ -21,7 +22,14 @@ async function pasteLink(): Promise<void> {
   else addComputer.paste(text);
 }
 
-/** A link typed or pasted into the box itself. */
+/** A whole link in the box needs no other tap. */
+function linkTyped(event: Event): void {
+  const input = event.currentTarget;
+  if (!(input instanceof HTMLInputElement)) return;
+  if (parseComputerLink(input.value) !== undefined) addComputer.paste(input.value);
+}
+
+/** What was typed or pasted into the box itself, once the person is done with it. */
 function linkEntered(event: Event): void {
   const input = event.currentTarget;
   if (!(input instanceof HTMLInputElement) || input.value.trim() === "") return;
@@ -48,6 +56,7 @@ function enterBody(options: EnterOptions): TemplateResult {
         autocapitalize="none"
         autocomplete="off"
         autocorrect="off"
+        @input=${linkTyped}
         @change=${linkEntered}
       />
       <button class="ui-btn-primary" type="button" data-paste-computer @click=${pasteLink}>

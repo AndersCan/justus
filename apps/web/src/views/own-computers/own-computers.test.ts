@@ -13,10 +13,11 @@ const HOME_MAC: OwnComputer = {
 const ANDERS = { identity: "0a".repeat(32), name: "Anders", isShutOut: false };
 
 /** The backend of one device, as far as its person's computers go. */
-const backend = vi.hoisted(() => ({ summary: {}, calls: [] as unknown[][] }));
+const backend = vi.hoisted(() => ({ summary: {}, calls: [] as unknown[][], isSilent: false }));
 
 function done(name: string, ...args: unknown[]) {
   backend.calls.push([name, ...args]);
+  if (backend.isSilent) return Promise.reject(new Error("timed out"));
   return Promise.resolve([null, backend.summary]);
 }
 
@@ -37,8 +38,13 @@ vi.mock("../../gateway", () => ({
 const { homeComputersRow, homeComputersView } = await import("../home-computers");
 const { addComputerSheet } = await import("./add-computer-sheet");
 const { computerSheet } = await import("./computer-sheet");
-const { addComputerActor, computerCodeActor, readOwnComputers, startOwnComputers } =
-  await import("../../machines/own-computer/own-computers");
+const {
+  addComputerActor,
+  computerCodeActor,
+  readOwnComputers,
+  shutOutComputer,
+  startOwnComputers,
+} = await import("../../machines/own-computer/own-computers");
 const { openLinkFromOutside } = await import("../../machines/friend-link/friend-links");
 const { buildComputerLink } = await import("../../utils/computer-link");
 
@@ -94,7 +100,7 @@ test("a computer's link is asked about, looked for, and ends as added", async ()
   await readOwnComputers();
   expect(textOf("[data-adding-computer]")).toContain("Looking for Home Mac");
   await backendSays({ computers: [HOME_MAC], adding: { ...CODE, state: "added" } });
-  expect(textOf("dialog h3")).toBe("Home Mac is added");
+  expect(textOf("dialog h3")).toBe("Added Home Mac");
   backend.summary = { isComputer: false, computers: [HOME_MAC] };
   tap("Close");
   await settled();
@@ -109,7 +115,36 @@ test("the row and the page say how much is left", async () => {
   const everything = { photosLeft: 0, albumsLeft: 0 };
   await backendSays({ computers: [{ ...HOME_MAC, isOnline: false, saves: everything }] });
   await settled();
-  expect(textOf("[data-own-computer]")).toContain("Home Mac has everything · Unreachable");
+  expect(textOf("[data-own-computer]")).toContain(
+    "Home Mac had everything when last connected · Unreachable",
+  );
+});
+
+test("a whole link pasted into the box is asked about without another tap", async () => {
+  await backendSays({});
+  tap("Add a computer");
+  const input = document.querySelector<HTMLInputElement>("#computer-link");
+  if (input === null) throw new Error("no link field");
+  input.value = buildComputerLink(CODE);
+  input.dispatchEvent(new Event("input"));
+  await settled();
+  expect(textOf("dialog h3")).toBe("Add Home Mac?");
+  tap("Cancel");
+});
+
+test("no answer from the backend is told, and the computers are read again", async () => {
+  await backendSays({ computers: [HOME_MAC] });
+  vi.useFakeTimers();
+  backend.isSilent = true;
+  await expect(shutOutComputer(HOME_MAC)).resolves.toBeUndefined();
+  expect(document.querySelector("[data-toast-host]")?.textContent).toContain(
+    "Couldn't remove Home Mac. Try again.",
+  );
+  backend.isSilent = false;
+  backend.summary = { isComputer: false, computers: [] };
+  await vi.advanceTimersByTimeAsync(3_000);
+  vi.useRealTimers();
+  expect(document.querySelector("[data-own-computer]")).toBeNull();
 });
 
 test("a computer gets another name in its sheet", async () => {

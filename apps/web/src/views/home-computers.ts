@@ -95,9 +95,11 @@ function isConnectedWords(computer: OwnComputer): string {
 
 /** How far one of the person's computers is, and whether this phone reaches it. */
 function ownStatusLine(computer: OwnComputer): string {
-  const { name, saves } = computer;
+  const { name, saves, isOnline } = computer;
   const words = isConnectedWords(computer);
-  return saves === undefined ? words : `${progressWords(name, saves)} · ${words}`;
+  if (saves === undefined) return words;
+  const progress = progressWords(name, { saves, isOnline });
+  return `${progress} · ${words}`;
 }
 
 interface OnlyLineOptions {
@@ -181,7 +183,12 @@ interface PageOptions extends ComputerRowOptions {
   others: readonly HomeComputer[];
 }
 
-/** The computers, and the way to add one: on a phone, and on a computer that is nobody's. */
+/** A computer that is nobody's shows its code; the phone it is for scans that. */
+function canShowCode(summary: ComputersSummary | undefined): boolean {
+  return summary?.isComputer === true && summary.computers.length === 0;
+}
+
+/** The computers, and the way to add one. */
 function computerList(summary: ComputersSummary | undefined, options: PageOptions) {
   const { others } = options;
   const own = summary?.computers ?? [];
@@ -190,6 +197,8 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
     ${own.map(ownRow)} ${others.map((computer) => computerRow(computer, options))} ${adding}
   </ul>`;
   const isEmpty = own.length + others.length === 0 && adding === nothing;
+  if (canShowCode(summary))
+    return isEmpty ? computerCodePart() : html`${rows} ${computerCodePart()}`;
   const list = isEmpty ? html`<p class="text-sm text-muted">${t("home_computers.none")}</p>` : rows;
   return html`${list}
     <button class="ui-btn-primary" type="button" data-add-computer @click=${addComputer.open}>
@@ -200,9 +209,7 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
 /** What the page shows on somebody's computer: whose it is. */
 function pageBody(summary: ComputersSummary | undefined, options: PageOptions) {
   if (summary?.owner !== undefined) return computerCodePart();
-  const list = computerList(summary, options);
-  const canShowCode = summary?.isComputer === true && summary.computers.length === 0;
-  return canShowCode ? html`${list} ${computerCodePart()}` : list;
+  return computerList(summary, options);
 }
 
 /** Settings › Your computers: the person's own, which save every album, and those that take requests. */
