@@ -1,4 +1,9 @@
-import { type InspectedPhoto, mayOpenFromOthers, type OriginalFacts } from "@justus/core";
+import {
+  type InspectedPhoto,
+  isDrawable,
+  mayOpenFromOthers,
+  type OriginalFacts,
+} from "@justus/core";
 import type { Drive, RangeStream } from "../ports/drive-store.ts";
 
 export interface OriginalRef {
@@ -18,7 +23,7 @@ export type OpenedOriginal =
       /** A read under way until it ends or is destroyed, so a clear waits for it. */
       stream(): Promise<RangeStream>;
     }
-  /** It failed the inspection, its size is not the one in its record, or it is of a kind nobody opens. */
+  /** It failed the inspection, its size is not the one in its record, or it is of a kind or size nobody opens. */
   | { kind: "cannotOpen" }
   | { kind: "missing" }
   /** Nobody waits for it any more. */
@@ -63,7 +68,7 @@ export function createOriginalOpener(deps: OriginalOpenerDeps): OriginalOpener {
     isRefused: (photo) => refused.has(keyOf(photo)),
     async open(photo, options) {
       const { facts } = photo;
-      if (facts.format === "other" || refused.has(keyOf(photo))) return { kind: "cannotOpen" };
+      if (!isDrawable(facts) || refused.has(keyOf(photo))) return { kind: "cannotOpen" };
       const fetched = await fetchWhole(photo, { ...options, waitMs });
       if (fetched === "wrongSize") return refuse(photo);
       if (fetched !== "here") return { kind: fetched };

@@ -41,6 +41,7 @@ import {
   type AlbumKind,
   RENDITION_EXT,
   VIDEO_SWITCH,
+  isDrawable,
   isSha256Hex,
   readTakenAt,
   TAKEN_AT_RE,
@@ -7113,7 +7114,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             async openOriginal() {
               // One that no phone here opens is not fetched, so it stays cleared.
               const isShowable =
-                original.facts.format !== "other" && !originals.opener.isRefused(original);
+                isDrawable(original.facts) && !originals.opener.isRefused(original);
               if (isShowable && !holding.takeOffList(ref)) {
                 throw new Error("the original is being cleared");
               }

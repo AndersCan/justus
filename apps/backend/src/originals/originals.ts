@@ -1,6 +1,7 @@
 import {
   type AddOriginalArgs,
   inspectPhoto,
+  isDrawable,
   type OriginalChange,
   type OriginalState,
 } from "@justus/core";
@@ -73,7 +74,7 @@ export interface Originals {
   open(photo: OriginalRef, options: OpenOptions): Promise<StreamedMedia>;
   /** Why the page cannot load the original now, or undefined. */
   stateOf(photo: OriginalRef, options: StateOptions): OriginalState | undefined;
-  /** Whether a fetched original counts as held: it is what its record says, or a kind that is only passed on. */
+  /** Whether a fetched original counts as held: it is what its record says, or of a kind or size that is only passed on. */
   isGood(photo: OriginalRef): Promise<boolean>;
 }
 
@@ -225,13 +226,13 @@ export function createOriginals(port: OriginalsPort): Originals {
       });
     },
     stateOf(photo, { isHere }) {
-      if (photo.facts.format === "other" || opener.isRefused(photo)) return "cannotOpen";
+      if (!isDrawable(photo.facts) || opener.isRefused(photo)) return "cannotOpen";
       if (isHere) return undefined;
       const isNowhere = port.connectedHolder(refOf(photo)) === "no";
       return waiting.get(keyOf(photo)) ?? (isNowhere ? "nobodyHasIt" : undefined);
     },
     async isGood(photo) {
-      if (photo.facts.format === "other") return true;
+      if (!isDrawable(photo.facts)) return true;
       const deadline = Date.now() + CHECK_MS;
       const opened = await opener.open(photo, { isWanted: () => Date.now() < deadline });
       return opened.kind === "open";

@@ -452,6 +452,22 @@ describe("inspectPhoto: files", () => {
     expect(mayOpenFromOthers(result)).toBe(false);
   });
 
+  it.each([
+    { kind: "PNG", side: 8_000, isOpened: true, make: png },
+    { kind: "PNG", side: 8_001, isOpened: false, make: png },
+    {
+      kind: "WebP",
+      side: 8_001,
+      isOpened: false,
+      make: (size: typeof PHOTO) => webp(lossyWebp(size)),
+    },
+    { kind: "JPEG", side: 14_000, isOpened: true, make: jpeg },
+  ])("keeps a $kind of $side x $side; opened by others: $isOpened", async (row) => {
+    const photo = await inspect(row.make({ width: row.side, height: row.side }));
+    expect(photo.ok).toBe(true);
+    expect(mayOpenFromOthers(photo)).toBe(row.isOpened);
+  });
+
   it("lets others open a good photo, not a refused one", async () => {
     const results = [await inspect(jpeg(PHOTO)), await inspect(jpeg({ width: 1, height: 0 }))];
     expect(results.map(mayOpenFromOthers)).toEqual([true, false]);
