@@ -292,9 +292,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   ).toHaveCount(0, { timeout: 20_000 });
   await expect(
     a.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: ANA }) }),
-  ).toHaveText(
-    toastRe(ANA),
-  );
+  ).toHaveText(toastRe(ANA));
   await expect(b.getByRole("button", { name: copyText("lightbox.close") })).toHaveCount(0, {
     timeout: 60_000,
   });
@@ -342,9 +340,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await benDialog.getByRole("button", { name: copyText("lightbox.delete_2") }).click();
   await expect(
     b.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: BEN }) }),
-  ).toHaveText(
-    toastRe(BEN),
-  );
+  ).toHaveText(toastRe(BEN));
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: BEN }) }),
   ).toHaveCount(0, { timeout: 20_000 });

@@ -114,7 +114,11 @@ test("Undo after a delete is 44 px high, and from the keyboard it leaves focus o
   page,
 }) => {
   await page.goto("/albums");
-  await page.locator("[data-album-card]").filter({ has: page.locator("img") }).first().click();
+  await page
+    .locator("[data-album-card]")
+    .filter({ has: page.locator("img") })
+    .first()
+    .click();
   const tile = page.locator("[data-photo-tile]").first();
   const key = await tile.getAttribute("data-photo-tile");
   await tile.click();
