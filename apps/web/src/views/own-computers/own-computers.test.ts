@@ -33,6 +33,14 @@ const backend = vi.hoisted(() => ({
   isSilent: false,
   /** How many of the photos could not be saved. */
   failed: 0,
+  /** Whether this is the phone app, and whether its person unlocks the phone when asked. */
+  isPhoneApp: false,
+  isUnlocked: false,
+}));
+
+vi.mock("../../utils/is-store-app", async (original) => ({
+  ...(await original<typeof import("../../utils/is-store-app")>()),
+  isStoreApp: () => backend.isPhoneApp,
 }));
 
 function done(name: string, ...args: unknown[]) {
@@ -43,6 +51,9 @@ function done(name: string, ...args: unknown[]) {
 
 vi.mock("../../gateway", () => ({
   gateway: {
+    lock: {
+      confirm: () => Promise.resolve([null, { available: true, confirmed: backend.isUnlocked }]),
+    },
     computers: {
       read: () => Promise.resolve([null, backend.summary]),
       add: (code: unknown) => done("add", code),
@@ -308,4 +319,21 @@ test("a phone shows no deleted photos", async () => {
   await backendSays({ computers: [HOME_MAC] });
   await settled();
   expect(document.querySelector("[data-deleted-photos]")).toBeNull();
+});
+
+test("a computer is added only once the phone is unlocked", async () => {
+  await backendSays({});
+  backend.isPhoneApp = true;
+  openLinkFromOutside(buildComputerLink(CODE));
+  tap("Add Home Mac");
+  await settled();
+  expect(backend.calls).toEqual([]);
+  expect(textOf("dialog h3")).toBe("Add Home Mac?");
+  backend.isUnlocked = true;
+  tap("Add Home Mac");
+  await settled();
+  expect(backend.calls).toEqual([["add", CODE]]);
+  tap("Stop looking");
+  await settled();
+  backend.isPhoneApp = false;
 });

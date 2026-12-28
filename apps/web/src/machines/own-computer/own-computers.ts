@@ -2,9 +2,11 @@ import type { ComputerCode, ComputersSummary } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
+import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseComputerLink } from "../../utils/computer-link";
 import { forgetPageChoices } from "../../utils/device-prefs";
+import { isStoreApp } from "../../utils/is-store-app";
 import { toast } from "../../views/toast";
 import { deletedPhotosTold } from "../deleted-photos/deleted-photos";
 import { kidModeTurnedOff } from "../kid-mode-machine";
@@ -34,7 +36,12 @@ import {
 } from "./own-computers-machine";
 
 export const ownComputersActor = ownComputersMachine.create({});
-export const addComputerActor = addComputerMachine.create({});
+export const addComputerActor = addComputerMachine.create({
+  port: {
+    add: (code) => gateway.computers.add(code),
+    askPhone: () => askPhone({ isPhoneApp: isStoreApp, confirm: gateway.lock.confirm }),
+  },
+});
 export const computerCodeActor = computerCodeMachine.create({});
 
 export const ownComputers = {

@@ -2,6 +2,7 @@ import { type AddingComputer, type ComputerCode, ComputerError } from "@justus/c
 import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
 import { gateway } from "../../gateway";
+import type { PhoneUnlock } from "../kid-mode-machine";
 
 /**
  * The phone adds the person's own computer: it opens the link in the QR code the computer shows, or
@@ -12,7 +13,17 @@ import { gateway } from "../../gateway";
 /** How long the sheet looks for the computer before it says what to check; the same wait as joining an album. */
 export const REACH_COMPUTER_MS = 30_000;
 
-export type AddComputerPort = Pick<typeof gateway.computers, "add">;
+export interface AddComputerPort {
+  add: (typeof gateway.computers)["add"];
+  /** Asks for the phone's own unlock. A phone without one has none to give. */
+  askPhone: () => Promise<PhoneUnlock>;
+}
+
+/** For a phone without a screen lock, and the drawing. */
+const withoutLock: AddComputerPort = {
+  add: (code) => gateway.computers.add(code),
+  askPhone: () => Promise.resolve("noScreenLock"),
+};
 
 /** Why the computer was not added. "owned": this device is somebody's computer itself. */
 export type NotAddedWhy = "tooOld" | "used" | "full" | "shutOut" | "failed" | "owned";
@@ -35,6 +46,8 @@ const enteringComputerCode = state("enteringComputerCode")();
 const linkIsNoComputer = state("linkIsNoComputer")();
 /** The sheet asks before the computer gets every album: a link can come from somebody else. */
 const confirmingComputer = state("confirmingComputer")();
+/** The person agreed. The phone asks for its unlock before the computer gets anything. */
+const unlockingToAdd = state("unlockingToAdd")();
 /** The phone looks for the computer. */
 const reachingComputer = state("reachingComputer")();
 /** The computer has not answered yet: it is off, or not connected. The phone goes on looking. */
@@ -59,6 +72,10 @@ export const stopAddingComputer = event("stopAddingComputer")();
 /** The backend says how adding a computer goes. */
 export const addingRead = event("addingRead")<Adding>();
 
+/** The person unlocked the phone, or it has no lock. */
+const phoneUnlocked = event("phoneUnlocked")();
+/** The person did not unlock the phone, so nothing is added. */
+const phoneNotUnlocked = event("phoneNotUnlocked")();
 /** The backend took the code. */
 const addingBegan = event("addingBegan")<Adding>();
 /** The backend did not take the code. */
@@ -107,7 +124,7 @@ function bring(code: ComputerCode, options: BringOptions) {
 
 export const addComputerMachine = machine("addComputer", {
   create: (options: { clock?: Clock; port?: AddComputerPort }) => {
-    const { clock, port = gateway.computers } = options;
+    const { clock, port = withoutLock } = options;
     return Actor({
       clock,
       inputs: [
@@ -119,13 +136,14 @@ export const addComputerMachine = machine("addComputer", {
         stopAddingComputer,
         addingRead,
       ],
-      internal: [addingBegan, addingRefused, waitedTooLong],
+      internal: [phoneUnlocked, phoneNotUnlocked, addingBegan, addingRefused, waitedTooLong],
       outputs: [forgetAdding],
       states: [
         noAddComputerSheet,
         enteringComputerCode,
         linkIsNoComputer,
         confirmingComputer,
+        unlockingToAdd,
         reachingComputer,
         computerNotReached,
         computerIsAdded,
@@ -170,6 +188,7 @@ export const addComputerMachine = machine("addComputer", {
           noAddComputerSheet,
           ...entering,
           confirmingComputer,
+          unlockingToAdd,
           ...looking,
           ...answers,
         ]) {
@@ -191,7 +210,7 @@ export const addComputerMachine = machine("addComputer", {
             handler: () => ({ state: linkIsNoComputer }),
           });
 
-        for (const from of [...entering, confirmingComputer]) {
+        for (const from of [...entering, confirmingComputer, unlockingToAdd]) {
           m.state(from)
             /** What is on screen stays; how the last computer went shows once it is closed. */
             .on(addingRead, {
@@ -213,15 +232,37 @@ export const addComputerMachine = machine("addComputer", {
 
         for (const from of [confirmingComputer, computerNotAdded]) {
           m.state(from)
-            /** The phone looks for the computer. A code it looked for before is left. */
+            /** The phone asks for its unlock first. */
             .on(agreeToComputer, {
-              to: [reachingComputer],
-              handler: (_e, { context }) => {
-                context.set({ asked: context.get().asked });
-                return { state: reachingComputer };
-              },
+              to: [unlockingToAdd],
+              handler: () => ({ state: unlockingToAdd }),
             });
         }
+
+        m.state(unlockingToAdd)
+          /** Whoever has this phone unlocked in their hand could else give every album to a computer of their own. */
+          .effect({
+            name: "unlockingToAdd",
+            sends: [phoneUnlocked, phoneNotUnlocked],
+            fn: async ({ signal, emit }) => {
+              const answer = await port.askPhone().catch(() => "notUnlocked" as const);
+              if (signal.aborted) return;
+              emit(answer === "notUnlocked" ? phoneNotUnlocked.create() : phoneUnlocked.create());
+            },
+          })
+          /** The phone looks for the computer. A code it looked for before is left. */
+          .on(phoneUnlocked, {
+            to: [reachingComputer],
+            handler: (_e, { context }) => {
+              context.set({ asked: context.get().asked });
+              return { state: reachingComputer };
+            },
+          })
+          /** Nothing is added: back to the question. */
+          .on(phoneNotUnlocked, {
+            to: [confirmingComputer],
+            handler: () => ({ state: confirmingComputer }),
+          });
 
         m.state(reachingComputer)
           /** The backend brings the code to the computer, and goes on until the code ran out. */

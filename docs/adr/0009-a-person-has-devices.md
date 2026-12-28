@@ -56,7 +56,8 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
 
 9. **With a code that works once.** The computer shows its identity and a random secret, as a QR code
    and as text. Both meet on a topic made from the secret and prove who they are. The phone proves first that it
-   knows the secret, with a hash over the secret and both identities. The
+   knows the secret, with a hash over the secret and both identities. Before that it asks for its own unlock, if it has
+   one: whoever holds the unlocked phone could else give every album to a computer of theirs. The
    computer then belongs to that person until it is started over. A code ends after 15 minutes or
    at its first use, and the computer can always show a new one. Starting over deletes everything Justus saved
    on the computer, its key too, the next time Justus opens: it is then a new computer to everybody.
