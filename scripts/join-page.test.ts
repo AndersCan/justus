@@ -15,7 +15,7 @@ import { parseComputerLink, parseNewPhoneLink } from "../apps/web/src/utils/comp
 import { buildFriendLink, parseFriendLink } from "../apps/web/src/utils/friend-link.ts";
 import { APP_STORE_URL, PLAY_STORE_URL } from "../apps/web/src/utils/store-link.ts";
 // @ts-expect-error plain JS page module
-import { readInvitePage } from "../docs/site/public/join/join.js";
+import { readInvitePage, showInvitePage } from "../docs/site/public/join/join.js";
 
 const publicDir = join(import.meta.dirname, "../docs/site/public");
 const A = "a".repeat(64);
@@ -224,6 +224,43 @@ describe("the new-phone link of a computer", () => {
     );
     expect(parseComputerLink(newPhone.target)).toBeUndefined();
     expect(parseNewPhoneLink(computer.target)).toBeUndefined();
+  });
+});
+
+describe("a name in a link", () => {
+  const TRICK = `Call +47 000 \u202Eevil\u0007\n${"x".repeat(3000)}`;
+
+  /** The words on the page for the link, without a browser. */
+  function wordsOn(fields: Record<string, string>): { heading: string; line: string } {
+    const ids = ["heading", "open", "after-open", "accept-line"];
+    const parts = new Map(ids.map((id) => [id, { textContent: "", setAttribute() {} }]));
+    const page = readInvitePage(`#${new URLSearchParams(fields).toString()}`);
+    showInvitePage({ getElementById: (id: string) => parts.get(id) }, page);
+    const [heading = "", line = ""] = ["heading", "accept-line"].map((id) => {
+      return parts.get(id)?.textContent;
+    });
+    return { heading, line };
+  }
+
+  const tricks: Record<string, string>[] = [
+    { f: A, o: B, a: TRICK },
+    { c: A, m: B, n: TRICK },
+    { b: A, m: B, n: TRICK },
+    { i: A, o: B, n: TRICK, a: TRICK },
+  ];
+  it.each(tricks)("is cut and shown without hidden characters: %o", (fields) => {
+    const { heading, line } = wordsOn(fields);
+    expect(heading).toContain("Call +47 000 evil xxx");
+    // Two names of 80 and the sentence around them.
+    expect(heading.length).toBeLessThan(200);
+    expect(line.length).toBeLessThan(200);
+    expect(heading + line).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+  });
+
+  it("keeps an emoji that is made of several, and a name of 80 emoji whole", () => {
+    expect(wordsOn({ f: A, o: B, a: "👨‍👩‍👧 Tom" }).heading).toBe("👨‍👩‍👧 Tom wants to be friends");
+    const long = "🌴".repeat(80);
+    expect(wordsOn({ f: A, o: B, a: `${long}🌴` }).heading).toBe(`${long} wants to be friends`);
   });
 });
 
