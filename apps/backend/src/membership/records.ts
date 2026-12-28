@@ -580,6 +580,8 @@ export const MAX_DEVICE_LISTS = 4;
 export const MAX_SHUT_OUT = 100;
 /** Words of computers in one bundle: of those shut out, and of those on the lists. */
 const MAX_DEVICE_WORDS = MAX_SHUT_OUT + 32;
+/** Answers about one new phone: of the phone it replaces, and of those the computer named before it. */
+export const MAX_PHONE_ANSWERS = 16;
 /** A word says little; without a limit of its own, a bundle could be made very large. */
 const MAX_WORD_CHARS = 512;
 
@@ -753,6 +755,8 @@ export type FriendMessage =
   | { kind: "friendLinkOff"; topic: string; proof: string }
   /** Which computers are a person's. Anybody may pass it on: the texts are signed. Rules in devices/known-devices.ts. */
   | ({ kind: "devices" } & DeviceBundle)
+  /** A computer named a new phone for its person, and what phones said to it. Rules in new-phone/new-phones.ts. */
+  | ({ kind: "newPhone" } & NewPhoneNews)
   /** A phone brings the code a computer shows. `topic` names the code, `proof` shows they have it. Rules in devices/computer-code.ts. */
   | { kind: "computerClaim"; topic: string; proof: string; name: string }
   /** The computer says that it belongs to this phone's person, and where the two meet from now on. */
@@ -800,6 +804,9 @@ export type GivenAlbum = {
 
 /** One person's newest list of computers, and the words of those computers. More than one list when two say different things under one counter. Texts in devices/device-texts.ts. */
 export type DeviceBundle = { person: string; lists: readonly Signed[]; words: readonly Signed[] };
+
+/** A computer's naming of a new phone: one text, signed by the computer and by the phone, and the answers of others. */
+export type NewPhoneNews = { byComputer: Signed; byPhone: Signed; answers: readonly Signed[] };
 
 /** One album in a `help`: its share key's discovery key, and the code of its invite link. */
 export type HelpedAlbum = { album: string; code: string };
@@ -957,6 +964,18 @@ export function readDeviceBundle(value: unknown): DeviceBundle | undefined {
   const isTooLong = words?.some(({ text }) => text.length > MAX_WORD_CHARS) ?? true;
   if (words === undefined || isTooLong) return undefined;
   return { person: person.toLowerCase(), lists, words };
+}
+
+/** Undefined when it has another shape. Checks no signature. */
+export function readNewPhoneNews(value: unknown): NewPhoneNews | undefined {
+  if (!isTextJSON(value)) return undefined;
+  const byComputer = parseSigned(value.byComputer);
+  const byPhone = parseSigned(value.byPhone);
+  const answers = readAllSigned(value.answers, { most: MAX_PHONE_ANSWERS });
+  const texts = [byComputer, byPhone, ...(answers ?? [])].map((signed) => signed?.text.length ?? 0);
+  const isWhole = byComputer !== undefined && byPhone !== undefined && answers !== undefined;
+  const isTooLong = texts.some((length) => length > MAX_WORD_CHARS);
+  return isWhole && !isTooLong ? { byComputer, byPhone, answers } : undefined;
 }
 
 type FriendLinkKind = "friendAccept" | "friendConfirmed" | "friendLinkOff";
@@ -1133,6 +1152,10 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (kind === "devices") {
     const bundle = readDeviceBundle(value);
     return bundle && { kind, ...bundle };
+  }
+  if (kind === "newPhone") {
+    const news = readNewPhoneNews(value);
+    return news && { kind, ...news };
   }
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
   if (kind === "offer") {

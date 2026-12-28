@@ -28,6 +28,7 @@ const JSON_FILES = [
   "helper",
   "helping",
   "justus",
+  "new-phones",
   "presence",
   "said-yes",
   "seen",

@@ -81,7 +81,7 @@ function deviceOf(own: string): Device {
   const albums = createComputerAlbums({
     ownIdentity: () => own,
     devices: {
-      known: () => knownOfMac,
+      trusted: () => knownOfMac,
       whose(identity) {
         if (identity !== MAC || !isListed) return { person: identity, isShutOut: false };
         return { person: PHONE, isShutOut: !owned.has(MAC) };

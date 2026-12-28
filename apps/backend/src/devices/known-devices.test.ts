@@ -27,6 +27,7 @@ import {
   NO_DEVICES,
   settledList,
   whoseDevice,
+  withoutPeople,
   withoutStrangers,
 } from "./known-devices";
 
@@ -333,6 +334,17 @@ describe("the phone's next list", () => {
     expect(next.shutOut).toHaveLength(MAX_ON_LIST);
     expect(readDeviceList(await listOf([], next), { verify })).toEqual(next);
   });
+});
+
+it("goes back to its person when the phone it moved to was refused, also when that one shut it out", async () => {
+  let known = tell({ lists: [await listOf([mac])], words: [await wordOf(mac)] });
+  const lists = [await listOf([], { by: ben, shutOut: [mac.identity] })];
+  known = tell({ known, about: ben, lists, words: [await wordOf(mac, { to: ben, counter: 2 })] });
+  expect(whoseMac(known)).toEqual({ person: ben.identity, isShutOut: true });
+  const trusted = withoutPeople(known, { people: new Set([ben.identity]) });
+  expect(whoseMac(trusted)).toEqual({ person: anders.identity, isShutOut: false });
+  expect(computers(trusted)).toEqual([mac.identity]);
+  expect(withoutPeople(known, { people: new Set([linux.identity]) })).toBe(known);
 });
 
 it("reads back what it saved, with a shut-out that no list says any more", async () => {
