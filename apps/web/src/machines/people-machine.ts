@@ -13,7 +13,7 @@ import type { JoinRequest, SyncStatus } from "@justus/core";
 
 type AboutMember = { folderId: string; memberKey: string };
 /** The Viewer whose ask to add photos the Admin puts away, with the exact ask on screen. */
-export type AskToPutAway = { memberKey: string; askedAt: number; name: string };
+type AskToPutAway = { memberKey: string; askedAt: number; name: string };
 /** One change: each kind carries exactly the data it needs. A `name` is empty when the person has none saved. */
 export type PeopleChange =
   | (AboutMember & { kind: "remove" })

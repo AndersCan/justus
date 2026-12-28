@@ -124,7 +124,7 @@ export const presenceClockMachine = machine("presenceClock", {
 
 export const presenceClockActor = presenceClockMachine.create();
 
-export type PresenceClockActor = ReturnType<typeof presenceClockMachine.create>;
+type PresenceClockActor = ReturnType<typeof presenceClockMachine.create>;
 
 export interface PresenceSources {
   sync: SyncActor;

@@ -41,13 +41,12 @@ const cancel = () => ({ type: "CANCEL_ACCEPT_ALL" }) as never;
 const respond = (
   folderId: string,
   requesterKey: string,
-  approve: boolean,
   role: "reader" | "member" = "member",
   requesterIdentity = identityOf(requesterKey),
 ) =>
   ({
     type: "RESPOND",
-    payload: { folderId, requesterKey, approve, role, requesterIdentity },
+    payload: { folderId, requesterKey, role, requesterIdentity },
   }) as never;
 
 interface SetupOptions {
@@ -124,14 +123,14 @@ describe("requests machine factory", () => {
     expect(actor.state.name).toBe("showingRequests");
   });
 
-  test.each([true, false])("responding (approve=%s) removes that request", async (approve) => {
+  test("accepting removes that request", async () => {
     const { actor, port } = setup();
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", approve));
+    actor.send(respond("f1", "k1"));
     expect(actor.state.name).toBe("sendingAnswers");
     await actor.settled();
-    expect(port.respond).toHaveBeenCalledWith("f1", "k1", approve, "member", identityOf("k1"));
+    expect(port.respond).toHaveBeenCalledWith("f1", "k1", true, "member", identityOf("k1"));
     expect(actor.state.name).toBe("showingRequests");
     expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toEqual(["k2"]);
   });
@@ -140,7 +139,7 @@ describe("requests machine factory", () => {
     const { actor, port } = setup();
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", true, "reader"));
+    actor.send(respond("f1", "k1", "reader"));
     await actor.settled();
     expect(port.respond).toHaveBeenCalledWith("f1", "k1", true, "reader", identityOf("k1"));
   });
@@ -149,7 +148,7 @@ describe("requests machine factory", () => {
     const { actor } = setup({ respond: async () => [new Error("not the owner"), null] });
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", true));
+    actor.send(respond("f1", "k1"));
     await actor.settled();
     expect(actor.state.name).toBe("couldNotSendAnswer");
     expect(actor.snapshot().context.error).toBe("not the owner");
@@ -161,9 +160,9 @@ describe("requests machine factory", () => {
     const { actor } = setup({ respond: async () => [new Error("not the owner"), null] });
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", true));
+    actor.send(respond("f1", "k1"));
     await actor.settled();
-    actor.send(respond("f1", "k1", false));
+    actor.send(respond("f1", "k1"));
     expect(actor.state.name).toBe("sendingAnswers");
     expect(actor.snapshot().context.error).toBeNull();
     await actor.settled();
@@ -182,28 +181,22 @@ describe("requests machine factory", () => {
     });
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", true, "reader"));
+    actor.send(respond("f1", "k1", "reader"));
     await actor.settled();
-    actor.send(respond("f1", "k2", false));
+    actor.send(respond("f1", "k2"));
     await actor.settled();
     expect(sent).toEqual([
       {
         folderId: "f1",
-        requesterKey: "k1",
         requesterName: "k1",
         requesterIdentity: "id-k1",
-        approve: true,
         role: "reader",
-        viaInvite: true,
       },
       {
         folderId: "f1",
-        requesterKey: "k2",
         requesterName: "k2",
         requesterIdentity: "id-k2",
-        approve: false,
         role: "member",
-        viaInvite: false,
       },
     ]);
   });
@@ -213,11 +206,12 @@ describe("requests machine factory", () => {
     const letIn = () => actor.snapshot().context.letIn.map((r) => r.requesterKey);
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", true, "reader"));
+    actor.send(respond("f1", "k1", "reader"));
     expect(letIn()).toEqual(["k1"]);
     await actor.settled();
-    actor.send(respond("f1", "k2", false));
-    await actor.settled();
+    const second = { folderId: "f1", requesterKey: "k2" };
+    actor.send({ type: "HOLD_DECLINE", payload: second } as never);
+    actor.send({ type: "UNDO_DECLINE", payload: second } as never);
     expect(letIn()).toEqual(["k1"]);
     actor.send({ type: "FORGET_LET_IN" } as never);
     expect(letIn()).toEqual([]);
@@ -226,7 +220,7 @@ describe("requests machine factory", () => {
     expect(actor.snapshot().context).toBe(before.context);
 
     port.respond.mockResolvedValueOnce([new Error("invoke timeout"), null] as never);
-    actor.send(respond("f1", "k2", true, "reader"));
+    actor.send(respond("f1", "k2", "reader"));
     await actor.settled();
     expect(actor.state.name).toBe("couldNotSendAnswer");
     expect(letIn()).toEqual(["k2"]);
@@ -241,7 +235,7 @@ describe("requests machine factory", () => {
     onOutput(actor, (e) => sent.push(e.type));
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", true));
+    actor.send(respond("f1", "k1"));
     await actor.settled();
     expect(requestsViewModel(actor.snapshot()).failedAnswer).toEqual({
       folderId: "f1",
@@ -257,7 +251,7 @@ describe("requests machine factory", () => {
     onOutput(actor, (e) => sent.push(e.type));
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", true, "reader"));
+    actor.send(respond("f1", "k1", "reader"));
     await actor.settled();
     expect(actor.state.name).toBe("couldNotSendAnswer");
     actor.send(retry());
@@ -277,7 +271,7 @@ describe("requests machine factory", () => {
     const { actor } = setup({ respond: async () => [new Error("invoke timeout"), null] });
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", true));
+    actor.send(respond("f1", "k1"));
     await actor.settled();
     actor.send(refresh());
     await actor.settled();
@@ -365,7 +359,7 @@ describe("a reload asked for while the phone is busy", () => {
   ] as const) {
     test(`while an answer that ${how} is sent: the list is loaded again`, async () => {
       const { actor, port, loads, answers, outputs, keys } = await shown("k1", "k2");
-      actor.send(respond("f1", "k1", true));
+      actor.send(respond("f1", "k1"));
       actor.send(refresh());
       expect(actor.state.name).toBe("sendingAnswers");
       answers[0]!(answer as unknown as Answer);
@@ -402,7 +396,7 @@ describe("a tap while the list reloads", () => {
 
   test("Accept is sent for the person tapped, and the list loads again after it", async () => {
     const { actor, port, reloads } = await reloading("k1", "k2");
-    actor.send(respond("f1", "k2", true));
+    actor.send(respond("f1", "k2"));
     // The reload that was under way comes back with another order: too late to matter.
     reloads[0]!([null, { requests: [request("f1", "k2", true), request("f1", "k1", true)] }]);
     await vi.waitFor(() => expect(reloads).toHaveLength(2));
@@ -428,7 +422,7 @@ describe("a tap while the list reloads", () => {
     reloads[0]!([new Error("offline"), null]);
     await actor.settled();
     expect(actor.state.name).toBe("couldNotLoadRequests");
-    actor.send(respond("f1", "k1", true));
+    actor.send(respond("f1", "k1"));
     await vi.waitFor(() => expect(reloads).toHaveLength(2));
     expect(port.respond).toHaveBeenCalledTimes(1);
   });
@@ -536,7 +530,7 @@ describe("accept all as Viewers", () => {
     const { actor, port } = await load(three);
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2"] }));
     actor.send(refresh());
-    actor.send(respond("f1", "k3", false));
+    actor.send(respond("f1", "k3"));
     actor.send(retry());
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k3"] }));
     await actor.settled();
@@ -735,7 +729,7 @@ describe("accept all as Viewers", () => {
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2", "k3"] }));
     actor.send(confirm());
     await actor.settled();
-    actor.send(respond("f1", "k2", false));
+    actor.send(respond("f1", "k2"));
     await actor.settled();
     expect(actor.state.name).toBe("showingRequests");
     expect(port.respond).toHaveBeenCalledTimes(2);
@@ -843,7 +837,7 @@ describe("requestsViewModel", () => {
     const { actor } = setup({ respond: () => new Promise(() => {}) });
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1", true));
+    actor.send(respond("f1", "k1"));
     const vm = requestsViewModel(actor.snapshot());
     expect(vm.state).toBe("sendingAnswers");
     expect(vm.responding).toBe(true);
@@ -942,7 +936,7 @@ describe("a request the joiner cancelled", () => {
       [named("f1", "k1", "Sam"), named("f1", "k2", "Ola")],
       () => cancelled as never,
     );
-    actor.send(respond("f1", "k1", true));
+    actor.send(respond("f1", "k1"));
     await actor.settled();
     expect(actor.state.name).toBe("showingRequests");
     expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toEqual(["k2"]);
@@ -952,18 +946,9 @@ describe("a request the joiner cancelled", () => {
     ]);
   });
 
-  test("a decline of a cancelled request is told the same way", async () => {
-    const { actor, outputs } = await loaded([named("f1", "k1", "Sam")], () => cancelled as never);
-    actor.send(respond("f1", "k1", false));
-    await actor.settled();
-    expect(actor.state.name).toBe("showingRequests");
-    expect(actor.snapshot().context.requests).toEqual([]);
-    expect(outputs.map((o) => o.type)).toEqual(["REQUEST_CANCELLED_BEFORE_ANSWER"]);
-  });
-
   test("a card with no name falls back to They", async () => {
     const { actor, outputs } = await loaded([named("f1", "k1", "")], () => cancelled as never);
-    actor.send(respond("f1", "k1", true));
+    actor.send(respond("f1", "k1"));
     await actor.settled();
     expect(outputs[0]!.payload).toEqual({ requesterName: "They" });
   });
@@ -1008,7 +993,7 @@ describe("a request the joiner cancelled", () => {
       { code: "other", message: "boom" },
       null,
     ]);
-    actor.send(respond("f1", "k1", true));
+    actor.send(respond("f1", "k1"));
     await actor.settled();
     expect(actor.state.name).toBe("couldNotSendAnswer");
     expect(actor.snapshot().context.requests).toHaveLength(1);
@@ -1074,7 +1059,7 @@ describe("held decline", () => {
     expect(keptKeys(actor)).toEqual(["f2 k1"]);
     actor.send(sent("k1"));
     expect(keptKeys(actor)).toEqual(["f1 k1", "f2 k1"]);
-    actor.send(respond("f1", "k2", true));
+    actor.send(respond("f1", "k2"));
     await actor.settled();
     actor.send({ type: "FORGET_LET_IN" } as never);
     expect(actor.snapshot().context.letIn).toEqual([]);

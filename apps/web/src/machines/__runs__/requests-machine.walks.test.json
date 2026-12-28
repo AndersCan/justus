@@ -75,7 +75,6 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k1",
-            "approve": true,
             "role": "member"
           }
         },
@@ -119,7 +118,6 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k1",
-            "approve": true,
             "role": "member"
           }
         },
@@ -159,18 +157,19 @@
         },
         {
           "kind": "event",
-          "event": "RESPOND",
+          "event": "HOLD_DECLINE",
           "payload": {
             "folderId": "f1",
-            "requesterKey": "k1",
-            "approve": false,
-            "role": "member"
+            "requesterKey": "k1"
           }
         },
         {
           "kind": "event",
-          "event": "RESPONDED",
-          "payload": {}
+          "event": "DECLINE_SENT",
+          "payload": {
+            "folderId": "f1",
+            "requesterKey": "k1"
+          }
         }
       ]
     },
@@ -212,7 +211,6 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k1",
-            "approve": true,
             "role": "member"
           }
         },
@@ -562,7 +560,6 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k1",
-            "approve": true,
             "role": "member"
           }
         },
@@ -577,7 +574,6 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k2",
-            "approve": true,
             "role": "member"
           }
         },
@@ -592,7 +588,6 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k3",
-            "approve": true,
             "role": "member"
           }
         },

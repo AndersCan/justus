@@ -168,7 +168,7 @@ The code terms above are precise; the UI uses plainer ones. Never show the left 
 | Video             | **Video**                                 | Counted apart from photos: "3 photos and 2 videos".                                                                                                                                |
 | Shrinking         | **Shrinking**, **a smaller copy**         | "Shrinking from 90 MB to about 20 MB…". A video that already fits: "Making a copy, about 20 MB…". Never "compress" or "convert".                                                   |
 | High (profile)    | **High quality**                          | The switch on a video being added, with the size of each choice. Under a playing video: "Size: 38 MB, high quality".                                                               |
-| Default (profile) | **Normal quality**                        | Named only when switching back: "Starting again in normal quality…".                                                                                                               |
+| Default (profile) | **Normal quality**                        | Never named: it is what a video gets unless you turn on High quality.                                                                                                              |
 | Poster            | _(hidden)_                                | People see a picture with a play button.                                                                                                                                           |
 
 **Holding record**:

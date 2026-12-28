@@ -27,7 +27,6 @@ import {
   handingLine,
   albumView,
   declinedToast,
-  revealMember,
   requestIdentity,
   removeDetail,
   adminLineText,
@@ -1638,20 +1637,6 @@ describe("album join requests", () => {
     expect(declinedToast("Nils")).toBe("Declined Nils");
     expect(declinedToast("")).toBe("Declined that request");
     expect(declinedToast(copy("requests.they"))).toBe("Declined that request");
-  });
-
-  test("revealMember scrolls the accepted row to the middle and focuses it, waiting for a late row", async () => {
-    const row = document.createElement("li");
-    row.dataset.memberKey = "k9";
-    row.tabIndex = -1;
-    const scroll = vi.fn();
-    row.scrollIntoView = scroll;
-    revealMember("k9", 5);
-    expect(scroll).not.toHaveBeenCalled();
-    document.body.append(row);
-    await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: "center" }));
-    expect(document.activeElement).toBe(row);
-    row.remove();
   });
 
   test("a plain request keeps a single Accept that sends the member role", async () => {

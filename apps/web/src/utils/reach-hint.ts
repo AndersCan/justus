@@ -8,7 +8,7 @@ export const CONNECTING_FOR_MS = 15_000;
 export const REACH_HINT_AFTER_MS = 30_000;
 
 /** Nobody else in the open album can be reached. */
-export interface Unreached {
+interface Unreached {
   /** Who to mention, or "" when no name is known. */
   name: string;
   since: number;

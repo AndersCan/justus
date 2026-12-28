@@ -118,19 +118,6 @@ export function declinedToast(requesterName: string): string {
     : copy("album.declined_unnamed");
 }
 
-/** After Accept the card leaves and the new row can sit below the fold: bring the row to the middle of the screen and focus it. The row can arrive after the answer, so wait for it. */
-export function revealMember(key: string, tries = 60): void {
-  const row = [...document.querySelectorAll<HTMLElement>("[data-member-key]")].find(
-    (el) => el.dataset.memberKey === key,
-  );
-  if (row) {
-    row.scrollIntoView({ block: "center" });
-    row.focus({ preventScroll: true });
-    return;
-  }
-  if (tries > 0) setTimeout(() => revealMember(key, tries - 1), 100);
-}
-
 /** The one toast after Accept all: how many are in, and what they can do. */
 export function acceptAllToast(batch: AcceptedBatch): string {
   const { count, role } = batch;
@@ -202,10 +189,6 @@ onOutput(requestsActor, (e) => {
   }
   if (!answerSent.is(e)) return;
   const answer = e.payload;
-  if (!answer.approve) {
-    toast(declinedToast(answer.requesterName));
-    return;
-  }
   toast(isInToast(answer));
   alertIfComputerUnreachable([answer.folderId]);
   // The card is still on the page here.
@@ -624,7 +607,7 @@ function requestRow(
   askers = 1,
 ) {
   const accept = (role: "reader" | "member") => () =>
-    requests.respond(r.folderId, r.requesterKey, true, role, r.requesterIdentity);
+    requests.accept(r.folderId, r.requesterKey, role, r.requesterIdentity);
   const notAnswered = copy("gallery.ask_put_away_failed", {
     name: r.requesterName || copy("requests.them"),
   });

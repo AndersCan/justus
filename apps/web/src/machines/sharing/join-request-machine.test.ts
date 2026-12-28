@@ -4,7 +4,7 @@ import { createDriver } from "@mantaq/inspect/drive";
 import { expectNoDesignErrors, inspect, missedReach } from "@mantaq/inspect";
 import { recordRuns } from "@mantaq/inspect/record";
 import type { VizJson, VizRun } from "@mantaq/viz";
-import type { KeepAllChoice } from "@justus/core";
+import type { AskSummary, KeepAllChoice } from "@justus/core";
 import { describe, expect, test } from "vite-plus/test";
 import { buildInviteLink as writeInviteLink } from "../../utils/invite-link";
 import type { JoinInvite, LinkHints } from "../../utils/invite-link";
@@ -15,7 +15,6 @@ import {
   SEND_FAILED,
   joinRequestMachine,
   oldLinkMessage,
-  type AskSummary,
   type JoinPort,
   type Known,
 } from "./join-request-machine";

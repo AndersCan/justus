@@ -18,7 +18,6 @@ export type AcceptAllRole = "reader" | "member";
 /** The answers on their way: `next` is being sent now, `after` waits its turn, `sent` have gone. */
 type Answers = {
   folderId: string;
-  approve: boolean;
   role: AcceptAllRole;
   next: string;
   after: string[];
@@ -92,11 +91,10 @@ export function isAcceptedBatch(payload: unknown): payload is AcceptedBatch {
 export const allAccepted = event("ALL_ACCEPTED")<AcceptedBatch>();
 /** Asks this phone had not listed before came in with a reload; never sent for asks already waiting at the first load. */
 export const requestsArrived = event("REQUESTS_ARRIVED")<{ requests: JoinRequest[] }>();
-/** The person taps Decline, Accept as Viewer ("reader") or Accept as Collaborator / Accept ("member") on a request. */
+/** The person taps Accept as Viewer ("reader") or Accept as Collaborator / Accept ("member") on a request. */
 const respond = event("RESPOND")<{
   folderId: string;
   requesterKey: string;
-  approve: boolean;
   role: "reader" | "member";
   /** The identity the tapped row showed. */
   requesterIdentity?: string;
@@ -111,15 +109,12 @@ export const requestCancelledBeforeAnswer = event("REQUEST_CANCELLED_BEFORE_ANSW
 }>();
 /** The answer could not be sent. */
 const respondFailed = event("RESPOND_FAILED")<{ message: string }>();
-/** The Yes or No went through; the view says who is in or who was declined. */
+/** The Yes went through; the view says who is in. */
 export const answerSent = event("ANSWER_SENT")<{
   folderId: string;
-  requesterKey: string;
   requesterName: string;
   requesterIdentity: string | undefined;
-  approve: boolean;
   role: "reader" | "member";
-  viaInvite: boolean;
 }>();
 /** The Admin taps Decline: the card leaves the list at once but nothing is sent yet, so the toast can offer Undo. */
 const holdDecline = event("HOLD_DECLINE")<{ folderId: string; requesterKey: string }>();
@@ -414,7 +409,7 @@ export const requestsMachine = machine("requests", {
         ]) {
           const isListOld = at === loadingRequests || at === couldNotLoadRequests;
           m.state(at)
-            /** Sending the Yes or No starts and any earlier error is cleared. A reload it cuts short, or one that failed, runs again after the answer. */
+            /** Sending the Yes starts and any earlier error is cleared. A reload it cuts short, or one that failed, runs again after the answer. */
             .on(respond, {
               to: [sendingAnswers],
               handler: (e, opts) => {
@@ -422,15 +417,14 @@ export const requestsMachine = machine("requests", {
                 const { letIn } = context;
                 opts.context.set({
                   ...context,
-                  letIn: e.payload.approve ? [...letIn, e.payload] : letIn,
+                  letIn: [...letIn, e.payload],
                   error: null,
                   reloadAsked: context.reloadAsked || isListOld,
                 });
-                const { folderId, requesterKey, approve, role, requesterIdentity } = e.payload;
+                const { folderId, requesterKey, role, requesterIdentity } = e.payload;
                 return {
                   state: sendingAnswers.create({
                     folderId,
-                    approve,
                     role,
                     next: requesterKey,
                     after: [],
@@ -498,7 +492,6 @@ export const requestsMachine = machine("requests", {
               return {
                 state: sendingAnswers.create({
                   folderId,
-                  approve: true,
                   role,
                   next,
                   after,
@@ -598,9 +591,9 @@ export const requestsMachine = machine("requests", {
             name: "sendingAnswers",
             sends: [responded, respondFailed, requestWasCancelled],
             fn: (input) => {
-              const { folderId, next, approve, role, askedBy } = input.state.payload;
+              const { folderId, next, role, askedBy } = input.state.payload;
               return askBackend(input, {
-                ask: () => port.respond(folderId, next, approve, role, askedBy[next]),
+                ask: () => port.respond(folderId, next, true, role, askedBy[next]),
                 done: () => responded.create(),
                 failed: ({ message, code }) =>
                   code === REQUEST_CANCELLED_CODE
@@ -621,12 +614,10 @@ export const requestsMachine = machine("requests", {
                 state: following.state,
                 emit: [
                   answerSent.create({
-                    ...asker,
+                    folderId: answers.folderId,
                     requesterName: request?.requesterName ?? copy("requests.they"),
                     requesterIdentity: request?.requesterIdentity,
-                    approve: answers.approve,
                     role: answers.role,
-                    viaInvite: request?.viaInvite === true,
                   }),
                 ],
               };
@@ -676,16 +667,12 @@ export type RequestsActor = ReturnType<typeof requestsMachine.create>;
 export const requests = {
   state: () => nameOf(requestsActor.snapshot()),
   refresh: () => requestsActor.send(refresh.create()),
-  respond: (
+  accept: (
     folderId: string,
     requesterKey: string,
-    approve: boolean,
     role: "reader" | "member" = "member",
     requesterIdentity?: string,
-  ) =>
-    requestsActor.send(
-      respond.create({ folderId, requesterKey, approve, role, requesterIdentity }),
-    ),
+  ) => requestsActor.send(respond.create({ folderId, requesterKey, role, requesterIdentity })),
   retry: () => requestsActor.send(retry.create()),
   forgetLetIn: () => requestsActor.send(forgetLetIn.create()),
   /** Decline leaves the card at once; the No is sent by `sendDecline` once the toast closes. */

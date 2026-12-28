@@ -3,7 +3,7 @@ import type { Clock } from "@mantaq/core";
 import { askBackend, type Reply } from "../actor-utils";
 import { ownerShown, parseInviteLink } from "../../utils/invite-link";
 import type { JoinInvite } from "../../utils/invite-link";
-import type { KeepAllChoice, LinkOffWhy } from "@justus/core";
+import type { AskSummary, KeepAllChoice, LinkOffWhy } from "@justus/core";
 
 import { copy } from "../../copy/copy";
 /**
@@ -13,7 +13,7 @@ import { copy } from "../../copy/copy";
 
 /** An open invite as the join screens hold it: the link's invite plus the names the
  * Admin's phone gave. "" until it has, from a received answer. */
-export type JoinScreen = JoinInvite & { album: string; ownerName: string };
+type JoinScreen = JoinInvite & { album: string; ownerName: string };
 
 /** What the app already knows about a link's invite code. */
 export type Known =
@@ -23,26 +23,6 @@ export type Known =
   | { kind: "waiting" }
   /** An earlier request through this code was told the link no longer works; `why` is the reason when the Admin's phone gave one. */
   | { kind: "stopped"; why?: LinkOffWhy };
-
-/** A request this phone already made, as the albums list shows it. */
-export type AskSummary = {
-  code: string;
-  owner: string;
-  albumName: string;
-  ownerName: string;
-  askedAt: number;
-  status: "waiting" | "declined" | "linkOff";
-  why?: LinkOffWhy;
-  /** The end time of the link this ask was made with, when it named one. */
-  linkEnd?: number;
-  /** The album's name as the link gave it; shown until the Admin's phone sends its own. */
-  linkAlbum?: string;
-  whoMustUpdate?: "you";
-  /** Set once the Admin accepted, while the album is not on this phone yet. */
-  accepted?: "gettingAlbum" | "cannotOpen";
-  /** True when this ask was made again after a No through the same link. */
-  declinedEarlier?: boolean;
-};
 
 /** What stands between a request and its album: the Admin's answer, an update on this phone, the album on its way, or a join that failed. */
 export type RequestStep = "adminToAccept" | "youToUpdate" | "gettingAlbum" | "cannotOpen";
@@ -66,12 +46,12 @@ export const GARBLED_LINK = copy("join_request.that_invite_doesn_t_look");
 export const oldLinkMessage = (ownerName: string) =>
   copy("join_request.this_link_no_longer_works", { ownerName: ownerShown(ownerName, "mid") });
 export const EXPIRED_LINK = copy("join_request.this_invite_link_has_expired");
-export const expiredBody = (owner: string) =>
+const expiredBody = (owner: string) =>
   copy("join_request.ask_for_a_new_one", { owner: ownerShown(owner, "mid") });
 export const SEND_FAILED = copy("join_request.couldn_t_send_your_request");
 
 /** What happened to a link that stopped working, then what to do. */
-export interface StoppedWords {
+interface StoppedWords {
   title: string;
   body: string;
 }

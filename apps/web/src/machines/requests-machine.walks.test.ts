@@ -39,7 +39,7 @@ test("Maya asks to join, and Nils accepts her as a Collaborator", async () => {
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya], declined: [] } });
   actor.send({
     type: "RESPOND",
-    payload: { folderId: "f1", requesterKey: "k1", approve: true, role: "member" },
+    payload: { folderId: "f1", requesterKey: "k1", role: "member" },
   });
   actor.inject({ type: "RESPONDED" });
   await actor.settled();
@@ -55,7 +55,7 @@ test("Nils accepts Maya while the list reloads, and the list loads again after i
   actor.send({ type: "REFRESH" });
   actor.send({
     type: "RESPOND",
-    payload: { folderId: "f1", requesterKey: "k1", approve: true, role: "member" },
+    payload: { folderId: "f1", requesterKey: "k1", role: "member" },
   });
   actor.inject({ type: "RESPONDED" });
   expect(requestsViewModel(actor.snapshot()).state).toBe("loadingRequests");
@@ -71,10 +71,10 @@ test("Maya: asks and is declined", async () => {
   actor.send({ type: "REFRESH" });
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya], declined: [] } });
   actor.send({
-    type: "RESPOND",
-    payload: { folderId: "f1", requesterKey: "k1", approve: false, role: "member" },
+    type: "HOLD_DECLINE",
+    payload: { folderId: "f1", requesterKey: "k1" },
   });
-  actor.inject({ type: "RESPONDED" });
+  actor.send({ type: "DECLINE_SENT", payload: { folderId: "f1", requesterKey: "k1" } });
   await actor.settled();
   const view = requestsViewModel(actor.snapshot());
   expect(view.state).toBe("showingRequests");
@@ -88,7 +88,7 @@ test("Three wedding guests ask, and Nils accepts each as a Collaborator", async 
   for (const guest of guests) {
     actor.send({
       type: "RESPOND",
-      payload: { folderId: "f1", requesterKey: guest.requesterKey, approve: true, role: "member" },
+      payload: { folderId: "f1", requesterKey: guest.requesterKey, role: "member" },
     });
     actor.inject({ type: "RESPONDED" });
   }
@@ -197,7 +197,7 @@ test("Maya cancels before Nils accepts, and Nils is told", async () => {
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya], declined: [] } });
   actor.send({
     type: "RESPOND",
-    payload: { folderId: "f1", requesterKey: "k1", approve: true, role: "member" },
+    payload: { folderId: "f1", requesterKey: "k1", role: "member" },
   });
   actor.inject({ type: "REQUEST_WAS_CANCELLED" });
   await actor.settled();

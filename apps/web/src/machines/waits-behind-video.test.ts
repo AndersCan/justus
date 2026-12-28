@@ -74,19 +74,16 @@ test.each([
   expect(actor.snapshot().path[0]).toBe("resting");
 });
 
-test.each([true, false])(
-  "an answer (%s) to a join request waits for the video",
-  async (approve) => {
-    const request = { folderId: "f1", requesterKey: "k1", requesterName: "Ben" } as JoinRequest;
-    const requests = vi.fn(async () => [null, { requests: [request] }]);
-    const actor = requestsMachine.create({ gateway: { ...gateway, requests } as never });
-    actor.send(ev("REFRESH"));
-    await vi.advanceTimersByTimeAsync(0);
-    actor.send(ev("RESPOND", { folderId: "f1", requesterKey: "k1", approve, role: "member" }));
-    await vi.advanceTimersByTimeAsync(VIDEO_WRITE_MS - 1);
-    expect(actor.snapshot().path[0]).toBe("sendingAnswers");
-    await vi.advanceTimersByTimeAsync(1);
-    expect(actor.snapshot().path[0]).not.toBe("couldNotSendAnswer");
-    expect(actor.snapshot().context.error).toBeNull();
-  },
-);
+test("a Yes to a join request waits for the video", async () => {
+  const request = { folderId: "f1", requesterKey: "k1", requesterName: "Ben" } as JoinRequest;
+  const requests = vi.fn(async () => [null, { requests: [request] }]);
+  const actor = requestsMachine.create({ gateway: { ...gateway, requests } as never });
+  actor.send(ev("REFRESH"));
+  await vi.advanceTimersByTimeAsync(0);
+  actor.send(ev("RESPOND", { folderId: "f1", requesterKey: "k1", role: "member" }));
+  await vi.advanceTimersByTimeAsync(VIDEO_WRITE_MS - 1);
+  expect(actor.snapshot().path[0]).toBe("sendingAnswers");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(actor.snapshot().path[0]).not.toBe("couldNotSendAnswer");
+  expect(actor.snapshot().context.error).toBeNull();
+});

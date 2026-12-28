@@ -1,10 +1,11 @@
 import { VirtualClock } from "@mantaq/core";
 import { onOutput } from "@mantaq/sugar";
+import type { AskSummary } from "@justus/core";
 import { describe, expect, test } from "vite-plus/test";
 import { buildInviteLink as writeInviteLink } from "../../utils/invite-link";
 import type { JoinInvite } from "../../utils/invite-link";
 import type { Reply } from "../actor-utils";
-import { joinRequestMachine, type AskSummary, type JoinPort } from "./join-request-machine";
+import { joinRequestMachine, type JoinPort } from "./join-request-machine";
 
 const INVITE: JoinInvite = { code: "a".repeat(64), owner: "b".repeat(64) };
 const HINTS = { album: "Holiday", ownerName: "Mallory" };
