@@ -279,7 +279,6 @@ test("one interruption restarts the video from checking", async () => {
     copyRefused: false,
     temp: undefined,
     sizes: { original: 900, default: 100 },
-    restarting: false,
     outcomes: [],
   });
   expect(calls.check).toHaveLength(2);
@@ -598,12 +597,14 @@ function pick(actor: Actor, options: PickOptions) {
   actor.send({ type: "QUALITY_PICKED", payload: options });
 }
 
-/** Video a is switched to High while shrinking; the old run is cleaned up and the new shrink is pending. */
+/** Video a is switched to High while shrinking; the old run is cleaned up, it is checked again, and the new shrink is pending. */
 async function highShrinking() {
   const run = await startFirst();
   pick(run.actor, { id: "a", quality: "high" });
   await tick();
   last(run.calls.cleanUp).pending.resolve();
+  await tick();
+  last(run.calls.check).pending.resolve(PASS_HIGH);
   await tick();
   return run;
 }
@@ -647,40 +648,49 @@ const bringTo = {
 };
 
 test.each(["shrinking", "saving"] as const)(
-  "a quality switch while %s cleans up, then shrinks the same video at the new quality",
+  "a quality switch while %s puts the video first in the queue, and it starts again at the new quality",
   async (at) => {
     const run = await startFirst();
     await bringTo[at](run);
     pick(run.actor, { id: "a", quality: "high" });
     await tick();
-    expect({
-      state: run.actor.state.name,
-      progress: contextOf(run.actor).progress,
-      interruptions: contextOf(run.actor).interruptions,
-    }).toEqual({
+    expect(queueOf(run.actor)).toEqual({
       state: "cleaningUp",
-      progress: 0,
-      interruptions: 0,
+      current: "a",
+      waiting: ["a", "b"],
+      ended: [],
     });
     last(run.calls.cleanUp).pending.resolve();
     await tick();
-    expect({
-      state: run.actor.state.name,
-      current: contextOf(run.actor).current,
-      quality: qualityOf(contextOf(run.actor).current),
-      waiting: contextOf(run.actor).waiting,
-      outcomes: contextOf(run.actor).outcomes,
-      shrink: { video: last(run.calls.shrink).video, quality: last(run.calls.shrink).quality },
-    }).toEqual({
+    expect(contextOf(run.actor)).toMatchObject({ progress: 0, interruptions: 0, temp: undefined });
+    last(run.calls.check).pending.resolve(PASS_HIGH);
+    await tick();
+    expect(queueOf(run.actor)).toEqual({
       state: "shrinking",
-      current: inHigh("a"),
-      quality: "high",
-      waiting: [videoRef("b")],
-      outcomes: [],
-      shrink: { video: inHigh("a"), quality: "high" },
+      current: "a",
+      waiting: ["b"],
+      ended: [],
     });
+    expect(last(run.calls.shrink)).toMatchObject({ video: inHigh("a"), quality: "high" });
   },
 );
+
+test("a video switched to High while photos are added waits for them, still first", async () => {
+  const { actor, calls } = await startFirst();
+  actor.send({ type: "PHOTOS_STARTED" });
+  pick(actor, { id: "a", quality: "high" });
+  await tick();
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  expect(queueOf(actor)).toEqual({
+    state: "waitingForPhotos",
+    current: undefined,
+    waiting: ["a", "b"],
+    ended: [],
+  });
+  actor.send({ type: "PHOTOS_ENDED" });
+  expect(contextOf(actor).current).toEqual(inHigh("a"));
+});
 
 /** Each starts a run in which a quality pick is ignored. */
 const ignoringRuns = {
@@ -715,70 +725,65 @@ test.each([
     expect({
       state: run.actor.state.name,
       quality: qualityOf(contextOf(run.actor).current),
-      restarting: contextOf(run.actor).restarting,
       shrinks: run.calls.shrink.length,
       cleanUps: run.calls.cleanUp.length,
     }).toEqual({
       state,
       quality: "default",
-      restarting: false,
       shrinks: 1,
       cleanUps,
     });
   },
 );
 
-test("another switch while restarting changes only the quality", async () => {
-  const run = await highShrinking();
-  pick(run.actor, { id: "a", quality: "default" });
+test("another switch before it starts again changes only the quality", async () => {
+  const { actor, calls } = await startFirst();
+  pick(actor, { id: "a", quality: "high" });
+  pick(actor, { id: "a", quality: "default" });
   await tick();
-  expect({
-    state: run.actor.state.name,
-    quality: qualityOf(contextOf(run.actor).current),
-    restarting: contextOf(run.actor).restarting,
-  }).toEqual({ state: "cleaningUp", quality: "default", restarting: true });
+  expect(queueOf(actor)).toMatchObject({ state: "cleaningUp", waiting: ["a", "b"] });
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  last(calls.check).pending.resolve(PASS_HIGH);
+  await tick();
+  expect(calls.shrink.map((shrink) => shrink.quality)).toEqual(["default", "default"]);
 });
 
-test("cancelling the restarting video records it cancelled and the next video starts", async () => {
+test("cancelling a switched video before it starts again ends it once, and the next video starts", async () => {
   const { actor, calls } = await startFirst();
   pick(actor, { id: "a", quality: "high" });
   await tick();
   actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
-  await tick();
-  expect(queueOf(actor)).toMatchObject({ state: "cleaningUp", ended: ["a: cancelled"] });
+  actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
+  expect(queueOf(actor)).toEqual({
+    state: "cleaningUp",
+    current: "a",
+    waiting: ["b"],
+    ended: ["a: cancelled"],
+  });
   last(calls.cleanUp).pending.resolve();
   await tick();
-  expect({
-    state: actor.state.name,
-    current: contextOf(actor).current,
-    outcomes: contextOf(actor).outcomes,
-    shrinks: calls.shrink.length,
-  }).toEqual({
+  expect({ ...queueOf(actor), shrinks: calls.shrink.length }).toEqual({
     state: "checking",
-    current: videoRef("b"),
-    outcomes: [{ video: inHigh("a"), added: false, reason: "cancelled" }],
+    current: "b",
+    waiting: [],
+    ended: ["a: cancelled"],
     shrinks: 1,
   });
 });
 
-test("ADD_RIGHT_LOST while restarting records the video and the queue as addRightLost", async () => {
+test("ADD_RIGHT_LOST before a switched video starts again ends it with the rest of the queue", async () => {
   const { actor, calls } = await startFirst();
-  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [videoRef("c")] } });
-  await tick();
   pick(actor, { id: "a", quality: "high" });
   await tick();
   actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
-  await tick();
-  expect(queueOf(actor).ended).toEqual(["b: addRightLost", "c: addRightLost", "a: addRightLost"]);
   last(calls.cleanUp).pending.resolve();
   await tick();
-  expect({ state: actor.state.name, outcomes: contextOf(actor).outcomes }).toEqual({
+  expect(queueOf(actor)).toEqual({
     state: "nothingToAdd",
-    outcomes: [
-      { video: videoRef("b"), added: false, reason: "addRightLost" },
-      { video: videoRef("c"), added: false, reason: "addRightLost" },
-      { video: inHigh("a"), added: false, reason: "addRightLost" },
-    ],
+    current: undefined,
+    waiting: [],
+    ended: ["a: addRightLost", "b: addRightLost"],
   });
 });
 
@@ -793,6 +798,8 @@ test("a late shrink of the abandoned run is ignored", async () => {
     saves: 0,
   });
   last(run.calls.cleanUp).pending.resolve();
+  await tick();
+  last(run.calls.check).pending.resolve(PASS_HIGH);
   await tick();
   expect(run.calls.shrink.map((s) => s.quality)).toEqual(["default", "high"]);
   run.calls.shrink[0]?.pending.resolve({ file: copyOf("old.tmp") });

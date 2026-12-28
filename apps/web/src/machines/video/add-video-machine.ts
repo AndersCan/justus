@@ -98,8 +98,6 @@ export type AddVideoContext = {
   outcomes: VideoOutcome[];
   /** The expected bytes from the last check of the current video, or undefined before the first check passes. */
   sizes: VideoSizes | undefined;
-  /** True while the current video is cleaned up before it is shrunk again at the new quality. */
-  restarting: boolean;
 };
 
 /** What the shrink needs. `signal` aborts when the person cancels or switches quality. */
@@ -153,7 +151,7 @@ const checking = state("checking")();
 const shrinking = state("shrinking")();
 /** The shrunk file is written to the album. */
 const saving = state("saving")();
-/** The work for the current video stops; a restart at a new quality follows when restarting is set. */
+/** The current video has ended, or waits again after a quality switch; its work stops before the next one starts. */
 const cleaningUp = state("cleaningUp")();
 
 /** A pick for this album began; its files are being read. */
@@ -206,7 +204,6 @@ const emptyJob = {
   interruptions: 0,
   copyRefused: false,
   temp: undefined,
-  restarting: false,
 } as const;
 
 /** Takes the first waiting video as the current one, with a fresh job. */
@@ -321,6 +318,11 @@ function withWaitingQuality(c: AddVideoContext, payload: QualityPick): AddVideoC
     video.id === id && video.highTooLarge === undefined ? { ...video, quality } : video,
   );
   return { ...c, waiting };
+}
+
+/** Puts the current video first in the queue at another quality; its turn comes once its old work has stopped. */
+function requeueCurrent(c: AddVideoContext, quality: VideoQuality): AddVideoContext {
+  return c.current ? { ...c, waiting: [{ ...c.current, quality }, ...c.waiting] } : c;
 }
 
 /** Which videos ended without being added, and why. */
@@ -494,16 +496,20 @@ export const addVideoMachine = machine("addVideo", {
             });
         }
 
+        for (const at of [waitingForPhotos, cleaningUp]) {
+          m.state(at)
+            /** The quality of a waiting video is kept until its turn. */
+            .on(qualityPicked, {
+              to: [],
+              handler: (e, handlerOptions) => {
+                const c = handlerOptions.context.get();
+                handlerOptions.context.set(withWaitingQuality(c, e.payload));
+                return {};
+              },
+            });
+        }
+
         m.state(waitingForPhotos)
-          /** The quality of a waiting video is kept until its turn. */
-          .on(qualityPicked, {
-            to: [],
-            handler: (e, handlerOptions) => {
-              const c = handlerOptions.context.get();
-              handlerOptions.context.set(withWaitingQuality(c, e.payload));
-              return {};
-            },
-          })
           /** The photos are added: the first waiting video starts. */
           .on(photosEnded, {
             to: [checking],
@@ -598,7 +604,7 @@ export const addVideoMachine = machine("addVideo", {
 
         for (const at of [shrinking, saving]) {
           m.state(at)
-            /** A quality switch on the current video cleans up its temporary file and shrinks it again at the new quality; no outcome is recorded. */
+            /** A quality switch on the current video puts it first in the queue at the new quality; no outcome is recorded. */
             .on(qualityPicked, {
               to: [cleaningUp],
               handler: (e, handlerOptions) => {
@@ -607,48 +613,23 @@ export const addVideoMachine = machine("addVideo", {
                   handlerOptions.context.set(withWaitingQuality(c, e.payload));
                   return {};
                 }
-                handlerOptions.context.set({
-                  ...withCurrentQuality(c, e.payload.quality),
-                  interruptions: 0,
-                  progress: 0,
-                  restarting: true,
-                });
+                handlerOptions.context.set(requeueCurrent(c, e.payload.quality));
                 return { state: cleaningUp };
               },
             });
         }
 
         m.state(cleaningUp)
-          /** The current video already has its outcome, so cancelling it changes nothing; a waiting one leaves the queue. While restarting, cancelling the current video records it as cancelled and the job moves on once the cleanup ends. */
+          /** Cancelling takes that video out of the queue, also one that waits again after a quality switch. One that has ended stays as it was. */
           .on(cancelPressed, {
             to: [],
             handler: (e, handlerOptions) => {
-              const c = handlerOptions.context.get();
-              if (c.current?.id === e.payload.id) {
-                if (!c.restarting) return {};
-                const ended = endCurrent(c, "cancelled");
-                handlerOptions.context.set({ ...ended, restarting: false });
-                return {};
-              }
               const left = leaveQueue({
-                context: c,
+                context: handlerOptions.context.get(),
                 leaves: (v) => v.id === e.payload.id,
                 reason: "cancelled",
               });
               handlerOptions.context.set(left);
-              return {};
-            },
-          })
-          /** While restarting, a quality switch only changes the quality; the shrink starts after the cleanup. After the save or a cancel, it changes nothing. */
-          .on(qualityPicked, {
-            to: [],
-            handler: (e, handlerOptions) => {
-              const c = handlerOptions.context.get();
-              if (!c.restarting || !acceptsQuality(c, e.payload)) {
-                handlerOptions.context.set(withWaitingQuality(c, e.payload));
-                return {};
-              }
-              handlerOptions.context.set(withCurrentQuality(c, e.payload.quality));
               return {};
             },
           });
@@ -666,15 +647,14 @@ export const addVideoMachine = machine("addVideo", {
                   leaves: (v) => v.folderId === folderId,
                   reason: "addRightLost",
                 });
-                /** A video being cleaned up already has its outcome, unless it was about to restart. */
-                const hasOutcome = at === cleaningUp && !c.restarting;
-                if (c.current?.folderId !== folderId || hasOutcome) {
+                /** A video being cleaned up has ended already, or left the queue just now. */
+                if (at === cleaningUp || c.current?.folderId !== folderId) {
                   handlerOptions.context.set(left);
                   return {};
                 }
                 const ended = endCurrent(left, "addRightLost");
-                handlerOptions.context.set({ ...ended, restarting: false });
-                return at === cleaningUp ? {} : { state: cleaningUp };
+                handlerOptions.context.set(ended);
+                return { state: cleaningUp };
               },
             });
         }
@@ -873,16 +853,11 @@ export const addVideoMachine = machine("addVideo", {
           });
 
         m.state(cleaningUp)
-          /** The work has stopped: a restart shrinks the same video again at its new quality; otherwise the next video starts, or the job rests. */
+          /** The work has stopped: the next video starts, or the job rests. */
           .on(cleanedUp, {
-            to: [checking, nothingToAdd, shrinking, waitingForPhotos],
+            to: [checking, nothingToAdd, waitingForPhotos],
             handler: (_e, handlerOptions) => {
-              const c = handlerOptions.context.get();
-              if (c.restarting) {
-                handlerOptions.context.set({ ...c, temp: undefined, restarting: false });
-                return { state: shrinking };
-              }
-              const next = takeNext(c);
+              const next = takeNext(handlerOptions.context.get());
               handlerOptions.context.set(next.context);
               return { state: next.state };
             },
@@ -905,9 +880,7 @@ export const addVideoMachine = machine("addVideo", {
   },
 });
 
-/** Whether work still runs for the current video. While it is cleaned up it has already ended, unless it restarts. */
+/** Whether work still runs for the current video. While it is cleaned up it has already ended, or waits again. */
 export function isRunning(snapshot: Snapshot<AddVideoContext>): boolean {
-  const { current, restarting } = snapshot.context;
-  if (!current) return false;
-  return restarting || snapshot.path[0] !== cleaningUp.name;
+  return snapshot.context.current !== undefined && snapshot.path[0] !== cleaningUp.name;
 }

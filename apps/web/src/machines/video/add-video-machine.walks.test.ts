@@ -186,6 +186,7 @@ test("Switched to High while it is made smaller", async () => {
   drive(actor, { type: "PROGRESSED", payload: { progress: 0.4 } });
   drive(actor, { type: "QUALITY_PICKED", payload: { id: "a", quality: "high" } });
   drive(actor, { type: "CLEANED_UP" });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   expect(qualityOf(actor.snapshot().context.current)).toBe("high");
   drive(actor, { type: "SAVED" });
@@ -203,6 +204,7 @@ test("Switched to High, and the next video starts with the default", async () =>
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "QUALITY_PICKED", payload: { id: "a", quality: "high" } });
   drive(actor, { type: "CLEANED_UP" });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
@@ -212,6 +214,22 @@ test("Switched to High, and the next video starts with the default", async () =>
     state: "shrinking",
     outcomes: [{ video: { ...a, quality: "high" }, added: true }],
     quality: "default",
+  });
+});
+
+test("Switched to High, then cancelled before it starts again", async () => {
+  const actor = make.create();
+  drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  drive(actor, { type: "QUALITY_PICKED", payload: { id: "a", quality: "high" } });
+  drive(actor, { type: "CANCEL_PRESSED", payload: { id: "a" } });
+  drive(actor, { type: "CLEANED_UP" });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  await actor.settled();
+  expect({ ...snap(actor), current: actor.snapshot().context.current }).toEqual({
+    state: "shrinking",
+    outcomes: [{ video: { ...a, quality: "high" }, added: false, reason: "cancelled" }],
+    current: b,
   });
 });
 
