@@ -7,13 +7,14 @@ import { gateway, transport } from "./gateway";
 import { handleMessage } from "./handle-message";
 import { folders } from "./machines/folders-machine";
 import { gallery, galleryActor, samePhoto } from "./machines/gallery-machine";
+import { keepHeldDeclines } from "./machines/held-declines/held-declines";
 import { keepHeldRemoves } from "./machines/held-removes";
 import { toast } from "./views/toast";
 import { lightboxActor } from "./machines/lightbox-machine";
 import { onboardingActor, onboardingViewModel, showsAppNav } from "./machines/onboarding-machine";
 import { readPhotosWhenAddEnds } from "./machines/paced-reload";
 import { photoAddActor, wirePhotoAddToGallery } from "./machines/photo-add-machine";
-import { requests } from "./machines/requests-machine";
+import { requests, requestsActor } from "./machines/requests-machine";
 import { syncActor, sync } from "./machines/sync-machine";
 import { updateBanner, updateLines, updateStoreUrl } from "./views/notices";
 import { storeUrlFor } from "./utils/store-link";
@@ -149,6 +150,11 @@ void readShownFormats().then((formats) => gateway.setShownFormats(formats));
 gallery.load();
 sync.refresh();
 folders.refresh();
+// A No tapped before the reload is sent on this load, once the inbox has loaded.
+keepHeldDeclines(requestsActor, {
+  store: globalThis.localStorage,
+  send: (request) => requests.sendDecline(request.folderId, request.requesterKey),
+});
 requests.refresh();
 startFriendLinks();
 startOwnComputers();
