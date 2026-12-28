@@ -43,7 +43,7 @@ const knownOfMac: KnownDevices = {
     proofs: [],
     words: {
       [MAC]: {
-        signed: { text: "", sig: "" },
+        signed: { text: "", publicKey: MAC, signature: "" },
         said: { v: 1, person: PHONE, from: MAC, counter: 1 },
       },
     },
