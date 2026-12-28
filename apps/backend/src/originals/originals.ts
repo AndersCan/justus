@@ -1,7 +1,6 @@
 import {
   type AddOriginalArgs,
   inspectPhoto,
-  isDrawable,
   type OriginalChange,
   type OriginalState,
 } from "@justus/core";
@@ -234,16 +233,15 @@ export function createOriginals(port: OriginalsPort): Originals {
       });
     },
     stateOf(photo, { isHere }) {
-      if (!isDrawable(photo.facts) || opener.isRefused(photo)) return "cannotOpen";
+      if (!opener.isShowable(photo)) return "cannotOpen";
       if (isHere) return undefined;
       const isNowhere = port.connectedHolder(refOf(photo)) === "no";
       return waiting.get(keyOf(photo)) ?? (isNowhere ? "nobodyHasIt" : undefined);
     },
     async isGood(photo) {
-      if (!isDrawable(photo.facts)) return true;
       const deadline = Date.now() + CHECK_MS;
       const opened = await opener.open(photo, { isWanted: () => Date.now() < deadline });
-      return opened.kind === "open";
+      return opened.kind === "open" || (opened.kind === "cannotOpen" && !opener.isRefused(photo));
     },
   };
 }

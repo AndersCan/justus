@@ -94,15 +94,22 @@ export async function inspectPhoto(
 
 /** Whether a file somebody else added may be given to a decoder. */
 export function mayOpenFromOthers(photo: InspectedPhoto): boolean {
-  return photo.ok && isDrawable(photo.facts);
+  if (!photo.ok || !isDrawable(photo.facts)) return false;
+  return !isDecodedWhole(photo.facts) || photo.codedPixels <= MAX_WHOLE_PIXELS;
 }
 
-/** Whether a decoder may get an original of this kind and size. Any other is kept and passed on, never opened. */
+/**
+ * Whether a decoder may get an original of this kind and size. Any other is kept and passed on, never opened. The
+ * facts do not say how deep the colours are: only `mayOpenFromOthers` knows that.
+ */
 export function isDrawable(facts: OriginalFacts): boolean {
   const { format, width = 0, height = 0 } = facts;
   if (format === "other") return false;
-  const isDecodedWhole = format === "png" || format === "webp";
-  return !isDecodedWhole || width * height <= MAX_WHOLE_PIXELS;
+  return !isDecodedWhole(facts) || width * height <= MAX_WHOLE_PIXELS;
+}
+
+function isDecodedWhole({ format }: OriginalFacts): boolean {
+  return format === "png" || format === "webp";
 }
 
 function findExcess(header: PhotoHeader): InspectRefusal | undefined {

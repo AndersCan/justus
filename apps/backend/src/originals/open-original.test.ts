@@ -130,6 +130,18 @@ describe("an original that is never opened", () => {
     },
   );
 
+  it("one whose colours need too much memory still counts as held, and is inspected once", async () => {
+    const facts: OriginalFacts = { ...FACTS, format: "png", width: 6_000, height: 6_000 };
+    const inspected = { ok: true, facts, maybeMotion: false, codedPixels: 72_000_000 } as const;
+    const { asked, opener, photo } = await album(inspected);
+    const deep = { ...photo, facts };
+    expect(opener.isShowable(deep)).toBe(true);
+    const opened = [await opener.open(deep, wanted), await opener.open(deep, wanted)];
+    expect(opened).toEqual([{ kind: "cannotOpen" }, { kind: "cannotOpen" }]);
+    expect([opener.isShowable(deep), opener.isRefused(deep)]).toEqual([false, false]);
+    expect(asked).toEqual(["download", "inspect"]);
+  });
+
   it("a read that failed says nothing about the photo, so it is tried again", async () => {
     const { answer, opener, photo } = await album({ ok: false, why: "unreadable" });
     await expect(opener.open(photo, wanted)).rejects.toThrow("could not be read");

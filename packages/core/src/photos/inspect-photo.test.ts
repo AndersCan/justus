@@ -468,6 +468,18 @@ describe("inspectPhoto: files", () => {
       isOpened: false,
       make: (size: typeof PHOTO) => webp(lossyWebp(size)),
     },
+    {
+      kind: "PNG with 16 bits for each colour",
+      side: 5_600,
+      isOpened: true,
+      make: (size: typeof PHOTO) => png({ ...size, depth: 16 }),
+    },
+    {
+      kind: "PNG with 16 bits for each colour",
+      side: 5_700,
+      isOpened: false,
+      make: (size: typeof PHOTO) => png({ ...size, depth: 16 }),
+    },
     { kind: "JPEG", side: 14_000, isOpened: true, make: jpeg },
   ])("keeps a $kind of $side x $side; opened by others: $isOpened", async (row) => {
     const photo = await inspect(row.make({ width: row.side, height: row.side }));
