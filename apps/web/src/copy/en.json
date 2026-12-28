@@ -5424,6 +5424,13 @@
     "who": "People with saved friends",
     "screen": "settings"
   },
+  "settings_friends.out_of_reach": {
+    "text": "{name} needs your friend link to get album invites.",
+    "status": "draft",
+    "where": "Settings › Friends › line under a friend",
+    "who": "People with a friend their phone can't find, as after a move to a new phone",
+    "screen": ""
+  },
   "settings_friends.remove": {
     "text": "Remove",
     "status": "approved",
@@ -7436,6 +7443,34 @@
   "friend_link.too_many": {
     "text": "Couldn't accept: you're already waiting for too many people. Stop waiting for one in Settings.",
     "status": "approved",
+    "where": "Opened friend link › text",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.link_full": {
+    "text": "This link is full. Make a new one.",
+    "status": "draft",
+    "where": "Settings › Friends › Add a friend, and the sheet when somebody accepted › text",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.list_full": {
+    "text": "Your friends list is full. Remove someone first.",
+    "status": "draft",
+    "where": "Settings › Friends › Add a friend, the sheet when somebody accepted, and an opened friend link › text",
+    "who": "People adding a friend; People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.from_somebody_blocked": {
+    "text": "This link is from someone you blocked.",
+    "status": "draft",
+    "where": "Opened friend link › title",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.unblock_first": {
+    "text": "Unblock them in Settings, then open the link again.",
+    "status": "draft",
     "where": "Opened friend link › text",
     "who": "People opening a friend link",
     "screen": ""

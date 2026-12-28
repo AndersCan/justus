@@ -17,7 +17,10 @@ const hoisted = vi.hoisted(() => ({
     list: vi.fn(),
     folders: vi.fn(),
     lock: { status: vi.fn() },
-    friends: { ownWords: vi.fn().mockResolvedValue([null, {}]) },
+    friends: {
+      ownWords: vi.fn().mockResolvedValue([null, {}]),
+      met: vi.fn().mockResolvedValue([null, { identities: [] }]),
+    },
     prefs: { write: vi.fn() },
     requests: vi.fn(),
     respond: vi.fn().mockResolvedValue([null, {}]),

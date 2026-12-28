@@ -331,6 +331,7 @@ export const gateway = {
     acceptedLinks: () => invoke(friendEvents.acceptedLinks()),
     forgetAccept: (secret: string) => invoke(friendEvents.forgetAccept(secret)),
     newcomers: () => invoke(friendEvents.newcomers()),
+    met: () => invoke(friendEvents.met()),
     newcomerSeen: (identity: string) => invoke(friendEvents.newcomerSeen(identity)),
   },
   /** This person's own computers, and the code that adds one. */

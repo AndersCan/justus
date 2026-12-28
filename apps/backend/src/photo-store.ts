@@ -10862,6 +10862,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     ownIdentity: () => ownDrive.key,
     ownName: () => state.name,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    now: () => Date.now(),
     random: () => crypto.randomBytes(32).toString("hex"),
     connections: openConnections,
     provenIdentity: verifiedIdentity,
@@ -10873,7 +10874,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       files: fs,
       paths: path,
       empty: NO_FRIEND_LINKS,
-      fromJson: friendLinksFromJson,
+      fromJson: (parsed) => friendLinksFromJson(parsed, { now: Date.now() }),
       toJson: friendLinksToJson,
     }),
     async addFriend(friend) {
@@ -10884,7 +10885,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return true;
     },
     isFriend: (identity) => deps.isFriend?.(identity) ?? false,
-    isBlocked: (identity) => deps.isBlocked?.(identity) ?? false,
+    friendCount: () => deps.friends?.().length ?? 0,
+    isBlocked: isTheirsBlocked,
+    isShutOut: (identity) => whoseDevice(identity).isShutOut,
+    personOf: (identity) => whoseDevice(identity).person,
     serveTopic: serveMeetingTopic,
     leaveTopic: leaveMeetingTopic,
     changed: () => deps.onChanged({ cause: "friend" }),
@@ -11565,7 +11569,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isLetIn({ folderId, identity }) {
       return runtimes.get(folderId)?.record.answers?.[identity] === "accepted";
     },
-    isBlocked: (identity) => deps.isBlocked?.(identity) ?? false,
+    isBlocked: isTheirsBlocked,
     hasPlace: hasPlaceWith,
     deliver(identity) {
       acceptExpected(identity);
@@ -11940,7 +11944,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           keySeal: { keyring: key, sealedTo: sealed.has(rt.record.id) ? [identity] : [] },
         };
       });
-      const blocked = deps.isBlocked?.(identity) ?? false;
+      const blocked = isTheirsBlocked(identity);
       const shown = blocked ? albums.map((album) => withoutYesFor(album, { identity })) : albums;
       return handedOverFirst(shown, asked, [
         ...answersOwed(shown, identity, asked),
@@ -14634,7 +14638,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Sends the waiting friend invites to `identity` on every connection proven to be them. */
   async function deliverOwedOffers(identity: string, attempt = 0): Promise<void> {
-    const isBlocked = deps.isBlocked?.(identity) ?? false;
+    const isBlocked = isTheirsBlocked(identity);
     if (closed || !setupDone) return;
     if (isBlocked) return;
     let waiting = false;
@@ -14727,8 +14731,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         for (const rt of Array.from(runtimes.values())) {
           const moving = rt.record.moving?.[identity];
           // Blocked since they were invited: their ask is declined like any other of theirs. Someone already in the album still follows its move.
-          const isWanted =
-            rt.record.invited?.includes(identity) && !(deps.isBlocked?.(identity) ?? false);
+          const isWanted = rt.record.invited?.includes(identity) && !isTheirsBlocked(identity);
           const isExpected = isWanted || moving !== undefined;
           if (rt.record.role !== "creator" || !isExpected) continue;
           await openPeerOutbox(identity).catch(() => undefined);
@@ -14932,7 +14935,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...state.asks.map((a) => a.owner),
       ]),
     };
-    if (!mayShowOfferFrom(sender, known)) {
+    if (whoseDevice(sender).isShutOut || !mayShowOfferFrom(sender, known)) {
       log("offer.refused", { sender: short(sender), code: short(offer.code) });
       network.sendAnswer(connId, { kind: "offerRefused", code: offer.code });
       return;
@@ -14953,7 +14956,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...withOthers(offer.others),
       });
       saveState();
-      deps.onChanged({ cause: "offer" });
+      // A blocked person is not told: the invite is kept, and shows if they are let back in.
+      if (!isTheirsBlocked(sender)) deps.onChanged({ cause: "offer" });
     }
     network.sendAnswer(connId, { kind: "offerSeen", code: offer.code });
   }
@@ -15681,7 +15685,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (holder.kind === "collaborator") {
         return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
       }
-      const isBlocked = holder.kind === "notInAlbum" && deps.isBlocked?.(holder.identity);
+      const isBlocked = holder.kind === "notInAlbum" && isTheirsBlocked(holder.identity);
       // The album's key goes only to a proven identity: nobody else is listed or invited.
       if (holder.kind === "unknown" || isBlocked) {
         return err(PhotoError.PHONE_CODE_UNKNOWN, "Nobody known has this phone code");
@@ -15716,6 +15720,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const off = phonesOffStillToDrop(g);
         return off.length > 0 ? [{ ...notice, stillToDrop: off }] : [];
       });
+      const offers = state.offers.filter(({ owner }) => !isTheirsBlocked(owner));
       return {
         folders,
         archived,
@@ -15724,9 +15729,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         userName: state.name,
         asks: state.asks
           .filter((a) => !followsMove(a))
-          .filter((a) => !state.offers.some((o) => o.code === a.code && o.owner === a.owner))
+          .filter((a) => !offers.some((o) => o.code === a.code && o.owner === a.owner))
           .map(askSummary),
-        offers: state.offers,
+        offers,
       };
     },
 
@@ -15857,7 +15862,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const found = await readRequestsFromPeers(rt);
         // A blocked person's ask is declined once and never listed.
         for (const f of found) {
-          if (!(deps.isBlocked?.(f.identity) ?? false)) continue;
+          if (!isTheirsBlocked(f.identity)) continue;
           const key = `${f.identity}:${f.request.requestedAt}`;
           if (blockDeclined.has(key)) continue;
           blockDeclined.add(key);
@@ -15867,7 +15872,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             found,
           });
         }
-        const visible = found.filter((f) => !(deps.isBlocked?.(f.identity) ?? false));
+        const visible = found.filter((f) => !isTheirsBlocked(f.identity));
         for (const f of visible) {
           const key = `${f.identity}:${f.request.requestedAt}`;
           if (
@@ -15915,6 +15920,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     blocksChanged() {
       for (const rt of runtimes.values())
         deps.onChanged({ cause: "blocks", folderId: rt.record.id });
+      // The invites of a blocked person go off the screen, and come back with them.
+      if (state.offers.length > 0) deps.onChanged({ cause: "offer" });
       recheckPictures();
       friendLinks.peopleChanged();
       tellOfDevices();

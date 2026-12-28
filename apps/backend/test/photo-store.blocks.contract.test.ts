@@ -49,6 +49,34 @@ interface Change {
   folderId?: string;
 }
 
+it("shows no album invite of a blocked friend, tells them nothing, and shows it after an unblock", async () => {
+  const hub = createFakeHub();
+  const blocked = new Set<string>();
+  const changes: (string | undefined)[] = [];
+  const eve = buildStore("Eve", { hub });
+  await eve.store.ready();
+  const eveId = identityOf(eve);
+  const kim = buildStore("Kim", {
+    hub,
+    deps: {
+      isFriend: (identity: string) => identity === eveId,
+      isBlocked: (identity: string) => blocked.has(identity),
+      onChanged: ({ cause }) => changes.push(cause),
+    },
+  });
+  await kim.store.ready();
+  blocked.add(eveId);
+  const [, made] = await eve.store.createFolder("You can't hide");
+  const [error] = await eve.store.offerAlbum(made?.folder.id ?? "", identityOf(kim), "reader");
+  const shown = await kim.store.folders();
+  blocked.clear();
+  const afterUnblock = await kim.store.folders();
+  await eve.store.close();
+  await kim.store.close();
+  expect([error, shown.offers, changes.includes("offer")]).toEqual([null, [], false]);
+  expect(afterUnblock.offers.map(({ albumName }) => albumName)).toEqual(["You can't hide"]);
+}, 60_000);
+
 /** Anna (Admin) and Ben (a Collaborator on "Trip"). Anna's blocks are a Set the test edits. */
 async function scene() {
   const hub = createFakeHub();

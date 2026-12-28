@@ -149,6 +149,7 @@ export const KID_MODE_EVENTS = {
   "friends.acceptedLinks": "refused",
   "friends.forgetAccept": "refused",
   "friends.newcomers": "refused",
+  "friends.met": "refused",
   "friends.newcomerSeen": "refused",
   "friends.words": "refused",
   "friends.ownWords": "refused",
