@@ -4,12 +4,11 @@ import { gateway } from "../gateway";
 import { runInvoke } from "./actor-utils";
 
 /**
- * What this phone has looked at, kept in a file the phone owns. A photo is new
- * when its album was listed before, the photo was not in the album when its
- * page was last opened or looked at on that page since, and it is not the
- * person's own. Opening an album saves its photos as known; the marks stay
- * until the person leaves the page. Looking at photos elsewhere, such as
- * Photos > All, marks nothing.
+ * What this phone has shown, kept in a file the phone owns. A photo of
+ * somebody else is new when it was not in its listed album as the page was
+ * last opened or left; the marks stay until the person leaves. The app closed
+ * on the page did not leave it, so what arrived there is new at the next
+ * start. Photos > All marks nothing.
  */
 
 export type SeenPort = Pick<typeof gateway.seen, "read" | "write">;
@@ -27,6 +26,12 @@ export type SeenContext = {
 /** The record is in memory; every change is saved to the phone. */
 const holdingSeen = state("holdingSeen")();
 
+/** An album and the photos in it now. */
+export interface AlbumPhotos {
+  albumId: string;
+  photoIds: string[];
+}
+
 /** Options for a list of albums: `settled` is false while the gallery or folders are still loading. */
 export interface AlbumsListedOptions {
   settled: boolean;
@@ -35,15 +40,13 @@ export interface AlbumsListedOptions {
 /** Albums were listed with their photos. */
 const albumsListed = event("ALBUMS_LISTED")<
   {
-    albums: { albumId: string; photoIds: string[] }[];
+    albums: AlbumPhotos[];
   } & AlbumsListedOptions
 >();
 /** The album's photo page opened with these photos in it. */
-const albumOpened = event("ALBUM_OPENED")<{ albumId: string; photoIds: string[] }>();
-/** Photos stayed on screen long enough on an album page to count as looked at. */
-const photosLooked = event("PHOTOS_LOOKED")<{ photos: { albumId: string; photoId: string }[] }>();
-/** The person left the page; what they looked at stops being new. */
-const visitEnded = event("VISIT_ENDED")();
+const albumOpened = event("ALBUM_OPENED")<AlbumPhotos>();
+/** The person left the page. When it was an album's, its photos stop being new. */
+const visitEnded = event("VISIT_ENDED")<{ album: AlbumPhotos | undefined }>();
 /** The saved record was read from the phone. */
 const seenRead = event("SEEN_READ")<{ seen: SeenRecord }>();
 /** The saved record could not be read. */
@@ -55,6 +58,15 @@ const initialContext: SeenContext = {
   status: "reading",
   starting: [],
 };
+
+/** The record with these photos in it, or the same record when it has them all or none of this album. */
+function withKnown(known: SeenContext["known"], album: AlbumPhotos): SeenContext["known"] {
+  const ids = known[album.albumId];
+  if (ids === undefined) return known;
+  const have = new Set(ids);
+  const added = album.photoIds.filter((id) => !have.has(id));
+  return added.length === 0 ? known : { ...known, [album.albumId]: [...ids, ...added] };
+}
 
 /** The port is injected so tests can drive the machine. */
 export const seenMachine = machine("seen", {
@@ -74,7 +86,7 @@ export const seenMachine = machine("seen", {
     };
 
     return Actor({
-      inputs: [albumsListed, albumOpened, photosLooked, visitEnded],
+      inputs: [albumsListed, albumOpened, visitEnded],
       internal: [seenRead, seenReadFailed],
       outputs: [],
       states: [holdingSeen],
@@ -168,42 +180,22 @@ export const seenMachine = machine("seen", {
             handler: (e, opts) => {
               const ctx = opts.context.get();
               if (ctx.status !== "ready") return {};
-              const { albumId, photoIds } = e.payload;
-              const ids = ctx.known[albumId];
-              const have = new Set(ids);
-              const added = photoIds.filter((id) => !have.has(id));
-              const known =
-                ids === undefined ? ctx.known : { ...ctx.known, [albumId]: [...ids, ...added] };
-              const next = { ...ctx, known, lastAlbum: albumId };
+              const known = withKnown(ctx.known, e.payload);
+              const next = { ...ctx, known, lastAlbum: e.payload.albumId };
               opts.context.set(next);
               save(next);
               return {};
             },
           })
-          /** Looked-at photos are saved as known; the marks on screen stay until the visit ends. */
-          .on(photosLooked, {
+          /** Leaving the page drops the marks. What arrived in the album meanwhile is saved as known too. */
+          .on(visitEnded, {
             handler: (e, opts) => {
               const ctx = opts.context.get();
-              const known = { ...ctx.known };
-              let added = false;
-              for (const { albumId, photoId } of e.payload.photos) {
-                const ids = known[albumId];
-                if (ids === undefined || ids.includes(photoId)) continue;
-                known[albumId] = [...ids, photoId];
-                added = true;
-              }
-              if (!added) return {};
-              const next = { ...ctx, known };
+              const { album } = e.payload;
+              const known = album ? withKnown(ctx.known, album) : ctx.known;
+              const next = { ...ctx, known, knownAtVisitStart: known };
               opts.context.set(next);
-              save(next);
-              return {};
-            },
-          })
-          /** Leaving the page drops the marks of what was looked at. */
-          .on(visitEnded, {
-            handler: (_e, opts) => {
-              const ctx = opts.context.get();
-              opts.context.set({ ...ctx, knownAtVisitStart: ctx.known });
+              if (known !== ctx.known) save(next);
               return {};
             },
           });
@@ -238,11 +230,10 @@ export function seenReady(snapshot: Snapshot<SeenContext>): "reading" | "ready" 
 export const seenActor = seenMachine.create({});
 
 export const seen = {
-  albumsListed: (albums: { albumId: string; photoIds: string[] }[], options: AlbumsListedOptions) =>
+  albumsListed: (albums: AlbumPhotos[], options: AlbumsListedOptions) =>
     seenActor.send(albumsListed.create({ albums, settled: options.settled })),
   albumOpened: (albumId: string, photoIds: string[]) =>
     seenActor.send(albumOpened.create({ albumId, photoIds })),
-  photosLooked: (photos: { albumId: string; photoId: string }[]) =>
-    seenActor.send(photosLooked.create({ photos })),
-  visitEnded: () => seenActor.send(visitEnded.create()),
+  /** `album`: the album whose page was left, with its photos now. */
+  visitEnded: (album?: AlbumPhotos) => seenActor.send(visitEnded.create({ album })),
 };

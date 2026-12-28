@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { render } from "lit-html";
 
-vi.mock("./looked-at", () => ({ lookedAt: vi.fn(), flushLooked: vi.fn() }));
 vi.mock("../gateway", () => ({
   gateway: {
     list: vi.fn(),

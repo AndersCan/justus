@@ -37,6 +37,38 @@
           }
         }
       ]
+    },
+    {
+      "name": "Nobody in Trip can be reached, and after a while Anna sees the WiFi hint",
+      "end": "someoneNotConnected",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "MEMBERS_CHANGED",
+          "payload": {
+            "someoneNotConnected": true,
+            "unreachable": "Nils"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 15000
+        },
+        {
+          "kind": "event",
+          "event": "CLOCK_TICKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 15000
+        },
+        {
+          "kind": "event",
+          "event": "CLOCK_TICKED",
+          "payload": {}
+        }
+      ]
     }
   ]
 }

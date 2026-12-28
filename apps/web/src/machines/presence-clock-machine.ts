@@ -1,5 +1,6 @@
 import { Actor, event, state, machine, type Clock } from "@mantaq/core";
-import { PRESENCE_TICK_MS, type PresenceClock } from "../utils/presence";
+import { PRESENCE_TICK_MS } from "../utils/presence";
+import { type ReachClock, unreachableMember } from "../utils/reach-hint";
 import { foldersActor, type FoldersActor } from "./folders-machine";
 import { galleryActor, type GalleryActor } from "./gallery-machine";
 import { syncActor, type SyncActor } from "./sync-machine";
@@ -7,6 +8,8 @@ import { syncActor, type SyncActor } from "./sync-machine";
 /**
  * The clock behind "last seen ...": while some friend's phone is not connected it
  * moves `now` on every 15 seconds, so the words and the 30 second off rule stay true.
+ * It also keeps since when nobody else in the open album can be reached, for "Connecting to ..."
+ * and the WiFi hint (`utils/reach-hint.ts`).
  */
 
 /** Every other member's phone is connected, and no listed photo waits for a phone that is not. Nothing counts time. */
@@ -14,10 +17,23 @@ const everyoneConnected = state("everyoneConnected")();
 /** Some member's phone is not connected right now, perhaps only for a moment. Every 15 s the clock moves on. */
 const someoneNotConnected = state("someoneNotConnected")();
 
+interface MembersNews {
+  someoneNotConnected: boolean;
+  /** Who to mention when nobody else in the open album can be reached; absent when somebody can. */
+  unreachable?: string | undefined;
+}
+
 /** A new sync status or photo list arrived. */
-export const membersChanged = event("MEMBERS_CHANGED")<{ someoneNotConnected: boolean }>();
+export const membersChanged = event("MEMBERS_CHANGED")<MembersNews>();
 /** 15 s passed while someone was not connected. */
 const clockTicked = event("CLOCK_TICKED")();
+
+/** The clock at this news. While nobody can be reached the count goes on from the first time, also when the name changes. */
+function withNews(before: ReachClock, news: MembersNews & { now: number }): ReachClock {
+  const { now, unreachable } = news;
+  if (unreachable === undefined) return { now };
+  return { now, unreached: { name: unreachable, since: before.unreached?.since ?? now } };
+}
 
 /** The tick runs on `clock`, so tests and the flow inspector can drive it. */
 export const presenceClockMachine = machine("presenceClock", {
@@ -29,14 +45,15 @@ export const presenceClockMachine = machine("presenceClock", {
       states: [everyoneConnected, someoneNotConnected],
       initial: everyoneConnected,
       clock: options.clock,
-      context: { now: options.clock.now() } as PresenceClock,
+      context: { now: options.clock.now() } as ReachClock,
       setup: (m) => {
         m.state(everyoneConnected)
           /** Someone's phone is not connected: the clock starts ticking. */
           .on(membersChanged, {
             to: [someoneNotConnected, everyoneConnected],
             handler: (e, opts) => {
-              opts.context.set({ now: options.clock.now() });
+              const now = options.clock.now();
+              opts.context.set(withNews(opts.context.get(), { ...e.payload, now }));
               return {
                 state: e.payload.someoneNotConnected ? someoneNotConnected : everyoneConnected,
               };
@@ -48,7 +65,8 @@ export const presenceClockMachine = machine("presenceClock", {
           .on(membersChanged, {
             to: [everyoneConnected],
             handler: (e, opts) => {
-              opts.context.set({ now: options.clock.now() });
+              const now = options.clock.now();
+              opts.context.set(withNews(opts.context.get(), { ...e.payload, now }));
               return e.payload.someoneNotConnected ? {} : { state: everyoneConnected };
             },
           })
@@ -56,7 +74,7 @@ export const presenceClockMachine = machine("presenceClock", {
           .on(clockTicked, {
             to: [],
             handler: (_e, opts) => {
-              opts.context.set({ now: options.clock.now() });
+              opts.context.set({ ...opts.context.get(), now: options.clock.now() });
               return {};
             },
           })
@@ -90,7 +108,8 @@ export interface PresenceSources {
  * It acts only on a new status, photo list or album list, and once on the current ones. */
 export function wirePresenceClock(clock: PresenceClockActor, from: PresenceSources): () => void {
   function tellClock() {
-    const members = from.sync.snapshot().context.status?.members.slice(1) ?? [];
+    const { status } = from.sync.snapshot().context;
+    const members = status?.members.slice(1) ?? [];
     const { photos } = from.gallery.snapshot().context;
     const { folders, archived } = from.folders.snapshot().context;
     const waitedFor = photos.flatMap(({ holders }) =>
@@ -99,7 +118,12 @@ export function wirePresenceClock(clock: PresenceClockActor, from: PresenceSourc
     const computers = [...folders, ...archived].flatMap(({ helper }) => (helper ? [helper] : []));
     const everyone = [...members, ...waitedFor, ...computers];
     const isSomeoneAway = everyone.some(({ connected }) => !connected);
-    clock.send(membersChanged.create({ someoneNotConnected: isSomeoneAway }));
+    clock.send(
+      membersChanged.create({
+        someoneNotConnected: isSomeoneAway,
+        unreachable: unreachableMember(status) ?? undefined,
+      }),
+    );
   }
   /** Each source answers for its own news alone, so one never hides the news of another. */
   function onNews(read: () => readonly unknown[]) {

@@ -42,7 +42,8 @@ import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
 import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
-import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
+import { presenceClockActor } from "./machines/presence-clock-machine";
+import { reachHintOf } from "./utils/reach-hint";
 import {
   endWelcomeWithAlbums,
   hasSeenWelcome,
@@ -361,8 +362,8 @@ render(
               ),
             ),
           )}
-        ${watch(reachActor, (s) => {
-          const hint = reachHintOf(s);
+        ${watch(presenceClockActor, ({ context }) => {
+          const hint = reachHintOf(context);
           return hint
             ? html`<p
                 class="mb-4 rounded-xl bg-subtle px-4 py-2.5 text-sm text-fg ring-1 ring-trust-amber/40"

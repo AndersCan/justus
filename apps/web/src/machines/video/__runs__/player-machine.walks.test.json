@@ -176,7 +176,7 @@
         },
         {
           "kind": "event",
-          "event": "PLAYER_HIDDEN",
+          "event": "PAUSE_PRESSED",
           "payload": {}
         },
         {

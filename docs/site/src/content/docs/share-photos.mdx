@@ -10,8 +10,8 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 | An open album's photos                                                                                                              | Taps "Add photos or videos"  | `gallery.showingPhotos`                     |
 | "Adding 3 of 14" and a row for the photos while they are added; afterwards a summary of added, already there and failed, with Retry | Waits, taps Stop, or retries | `photoAdd.addingPhotos`                     |
 | Other phones reload the grid when photos arrive                                                                                     | Nothing                      | `gallery.loadingPhotos`                     |
-| Nobody in the album can be reached for a while                                                                                      | Waits                        | `reach.waitingBeforeWifiHint`               |
-| "Can't reach anyone in this album yet. If you're on mobile data, try WiFi."                                                         | Switches to WiFi             | `reach.showingWifiHint`                     |
+| Nobody in the album can be reached for a while                                                                                      | Waits                        | `presenceClock.someoneNotConnected`         |
+| "Can't reach anyone in this album yet. If you're on mobile data, try WiFi."                                                         | Switches to WiFi             | `presenceClock.someoneNotConnected`         |
 | Photos shared from another app: a sheet "Add 3 photos to" with her albums                                                           | Taps an album                | `sharedPhotos.choosingAlbumForSharedPhotos` |
 | The album, "Adding 1 of 3"                                                                                                          | Waits                        | `sharedPhotos.addingSharedPhotos`           |
 | A spinner above the page while photos, albums, requests and sync status are read again                                              | Pulls to refresh             | `listRefresh.refreshing`                    |
@@ -34,8 +34,6 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 <Machine src="apps/web/src/machines/photo-add-machine.ts" />
 
 <Machine src="apps/web/src/machines/refresh-machine.ts" />
-
-<Machine src="apps/web/src/machines/reach-hint-machine.ts" />
 
 <Machine src="apps/web/src/machines/seen-machine.ts" />
 
@@ -96,9 +94,9 @@ The Linux app can play videos but not add them; add them from a phone. On Ubuntu
 | What the person sees                                                                          | What they do                           | State                                                                    |
 | --------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
 | The video is checked, then made smaller                                                       | Waits                                  | `addVideo.checking`, `addVideo.shrinking`                                |
-| The video is made smaller; a switch offers High, with the size of each choice                 | Switches; only this video starts again | `addVideo.cleaningUp`, `addVideo.shrinking`                              |
+| The video is made smaller; a switch offers High, with the size of each choice                 | Switches; only this video starts again | `addVideo.cleaningUp`, `addVideo.checking`, `addVideo.shrinking`         |
 | The shrunk video is written to the album                                                      | Waits                                  | `addVideo.saving`                                                        |
-| The temporary files are removed, and the next video starts                                    | Waits                                  | `addVideo.cleaningUp`                                                    |
+| The work for that video stops, and the next video starts                                      | Waits                                  | `addVideo.cleaningUp`                                                    |
 | The video was interrupted twice and is not added; the next one starts                         | Retries, or closes the list            | `addVideo.cleaningUp`, `addVideo.nothingToAdd`                           |
 | Videos wait while photos are added                                                            | Waits, or cancels a video              | `addVideo.waitingForPhotos`                                              |
 | The video's poster; nothing is fetched yet                                                    | Presses play                           | `videoPlayer.poster`                                                     |

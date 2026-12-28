@@ -6355,20 +6355,6 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "video_add.restarting_high": {
-    "text": "Starting again in Full HD…",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.restarting_default": {
-    "text": "Starting again in HD…",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
   "count.photos": {
     "text": "{photos} photo{photos?:s}",
     "status": "approved",
