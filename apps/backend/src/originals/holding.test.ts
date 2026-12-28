@@ -307,6 +307,9 @@ test("a phone that leaves counts what it said yes to a while ago, and confirms n
   expect(await ben.holding.startLeaving(TRIP)).toBe(0);
   ben.marks.set("cabin", "onlyHere");
   expect(await ben.holding.startLeaving(TRIP)).toBe(1);
+  // Whoever has it was not seen for 30 days.
+  ben.marks.set("beach", "notSeenLately");
+  expect(await ben.holding.startLeaving(TRIP)).toBe(2);
 });
 
 test("a phone that leaves gives no yes any more, also to an ask it is looking at", async () => {

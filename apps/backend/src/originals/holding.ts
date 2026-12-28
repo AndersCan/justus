@@ -354,6 +354,11 @@ export function createHolding(port: HoldingPort): Holding {
     }
   }
 
+  /** Nobody else has it, or only phones that were not seen for 30 days: those may be gone for good, and nobody asks them now. */
+  function mayBeLast(mark: HolderMark | undefined): boolean {
+    return mark === "onlyHere" || mark === "notSeenLately";
+  }
+
   async function countLastCopies(album: HoldingAlbum): Promise<number | "unknown"> {
     const { folderId, selfKey } = album;
     await album.readNotes();
@@ -368,7 +373,7 @@ export function createHolding(port: HoldingPort): Holding {
         // This person's own photos go with them: the page says so apart.
         drive.key !== selfKey &&
         notes.has(id) &&
-        (saidYes.has({ folderId, id }) || marks.get(id) === "onlyHere"),
+        (saidYes.has({ folderId, id }) || mayBeLast(marks.get(id))),
     );
     return last.length;
   }

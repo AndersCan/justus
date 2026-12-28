@@ -6636,8 +6636,8 @@
     "screen": ""
   },
   "originals.leave_last_copies": {
-    "text": " {count} from others {n?is:are} only on this phone, and no one can get {n?it:them} after you leave.",
-    "status": "approved",
+    "text": " {count} from others may be only on this phone, and gone for everyone after you leave.",
+    "status": "draft",
     "where": "Album › Leave dialog",
     "who": "People leaving an Originals album",
     "screen": ""

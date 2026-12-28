@@ -35,7 +35,8 @@ large, not every phone can open every format, and there is no server to hold the
    starts: the yes is in `said-yes.json` before it is sent, and one that cannot be saved is a no. A phone that has
    more last copies than the Leave sheet said stays in the album and the sheet asks again. So does one that could
    not tell within 10 seconds, as its notes or a drive could not be read: the sheet says so, and leaving from that
-   sheet leaves.
+   sheet leaves. A photo whose other phones were not seen for 30 days counts as a last copy here: they may be gone
+   for good, and nobody asks them first, as a clear does.
 7. **A phone that cannot show a format asks for a JPEG.** Its own phone first, then one connected phone
    at a time. Only somebody who may add photos converts for others; a Viewer's phone converts only for itself. The JPEG is stored in that
    phone's own drive under `/made`, holds no place or camera data, keeps HDR when the original has it,
