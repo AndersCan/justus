@@ -146,6 +146,8 @@ function liveLinks(record: AlbumSummarySource["record"], now: number): InviteLin
 
 type AlbumSummaryOptions = {
   ownIdentity: string;
+  /** Of these drives, one for each person: somebody who lost a phone has a drive for each of theirs. */
+  onePerPerson?: (keys: readonly string[]) => string[];
   /** The identity key this phone has read for a drive key, if any. */
   identityOf?: (key: string) => string | undefined;
 };
@@ -173,8 +175,9 @@ export function albumSummary(
     ...Object.values(record.movingUnknown ?? {}).map((m) => m.key),
   ]);
   for (const key of memberDrives.keys()) if (!earlier.has(key)) people.add(key);
-  const memberCount = people.size;
-  const identities = [...people].flatMap((key) => {
+  const shown = options.onePerPerson?.([...people]) ?? [...people];
+  const memberCount = shown.length;
+  const identities = shown.flatMap((key) => {
     const identity = key === selfDrive.key ? undefined : options.identityOf?.(key);
     return identity === undefined || identity === options.ownIdentity ? [] : [{ key, identity }];
   });

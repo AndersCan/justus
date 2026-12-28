@@ -1,0 +1,228 @@
+/** Ada is the Admin and loses her phone; her computer names a new one, which a day of silence lets in. */
+import { join } from "node:path";
+import { expect } from "vite-plus/test";
+import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
+import { type FakeStoreDeps, fakeStoreDeps, joinAsMember, restarted } from "./fake-store-deps.ts";
+import { createFakeHub, type FakeHub, setFakeNodeConnected } from "./fake-world.ts";
+
+export const WAIT = { timeout: 20_000, interval: 50 };
+const DAY_MS = 24 * 60 * 60_000;
+const PHOTO_BYTES = 50_000;
+
+export type Device = { deps: FakeStoreDeps; store: PhotoStore };
+
+const open: Device[] = [];
+
+export async function closeDevices(): Promise<void> {
+  await Promise.all(open.splice(0).map(({ store }) => store.close()));
+}
+
+export async function start(deps: FakeStoreDeps): Promise<Device> {
+  const device = { deps, store: createPhotoStore(deps) };
+  open.push(device);
+  await device.store.ready();
+  return device;
+}
+
+export async function stop(device: Device): Promise<void> {
+  open.splice(open.indexOf(device), 1);
+  await device.store.close();
+}
+
+export async function startAgain(device: Device): Promise<Device> {
+  if (open.includes(device)) await stop(device);
+  return start(restarted(device.deps));
+}
+
+export function identityOf({ store }: Device): string {
+  const identity = store.identity();
+  if (identity === undefined) throw new Error("the device has no identity yet");
+  return identity;
+}
+
+export type SavedAlbum = {
+  id: string;
+  role: string;
+  shareKey: string;
+  driveKey: string;
+  invite?: { owner?: string };
+  adminWords?: unknown[];
+  adminChain?: string[];
+  takeovers?: unknown[];
+};
+
+export function savedText({ deps }: Device): string {
+  return String(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
+}
+
+/** The one album on the device, as it is saved. */
+export function savedAlbum(device: Device): SavedAlbum | undefined {
+  const { folders }: { folders: SavedAlbum[] } = JSON.parse(savedText(device));
+  return folders[0];
+}
+
+export function albumOf(device: Device): SavedAlbum {
+  const album = savedAlbum(device);
+  if (!album) throw new Error("the device has no album");
+  return album;
+}
+
+type HeardPhone = { heardAt?: number; followedAt?: number; answers?: unknown[] };
+
+function phonesFile({ deps }: Device): string {
+  return join(deps.storageDir, "new-phones.json");
+}
+
+export function phonesHeardOf(device: Device): HeardPhone[] {
+  const { fs } = device.deps;
+  const file = phonesFile(device);
+  if (!fs.existsSync(file)) return [];
+  const { phones }: { phones: HeardPhone[] } = JSON.parse(String(fs.readFileSync(file, "utf8")));
+  return phones;
+}
+
+/** Starts the device a day after it heard of the new phone. */
+async function startNextDay(device: Device): Promise<Device> {
+  await stop(device);
+  const phones = phonesHeardOf(device).map((phone) => {
+    return { ...phone, heardAt: (phone.heardAt ?? Date.now()) - DAY_MS, followedAt: Date.now() };
+  });
+  const { fs } = device.deps;
+  const file = phonesFile(device);
+  const saved: object = JSON.parse(String(fs.readFileSync(file, "utf8")));
+  fs.writeFileSync(file, JSON.stringify({ ...saved, phones }));
+  return startAgain(device);
+}
+
+export async function addPhoto(device: Device, name: string): Promise<void> {
+  const [first = 0, second = 0] = Buffer.from(name);
+  const bytes = new Uint8Array(PHOTO_BYTES).fill(first).fill(second, PHOTO_BYTES / 2);
+  const [error] = await device.store.addBytes(name, bytes);
+  if (error) throw error;
+}
+
+export async function photosOn({ store }: Device): Promise<string[]> {
+  const photos = await store.list({ all: true });
+  const names = photos.map(({ name }) => name);
+  return names.toSorted();
+}
+
+export async function expectPhotos(devices: Device[], names: string[]): Promise<void> {
+  const sorted = names.toSorted();
+  await Promise.all(
+    devices.map((device) => expect.poll(() => photosOn(device), WAIT).toEqual(sorted)),
+  );
+}
+
+export async function peopleOn({ store }: Device): Promise<string[]> {
+  const { members }: { members: { name: string }[] } = await store.status();
+  const names = members.map(({ name }) => name);
+  return names.toSorted();
+}
+
+/** Long enough for anything that is on its way to arrive. */
+export function settle(): Promise<void> {
+  return new Promise((done) => setTimeout(done, 2_500));
+}
+
+interface ComputerOptions {
+  computer: Device;
+}
+
+async function addComputer(phone: Device, options: ComputerOptions): Promise<void> {
+  const [shown, adding] = await Promise.all([
+    options.computer.store.computers(),
+    phone.store.computers(),
+  ]);
+  shown.showCode();
+  const { code } = shown.read();
+  if (!code) throw new Error("the computer shows no code");
+  const { secret, computer, name } = code;
+  adding.add({ secret, computer, name });
+  await expect.poll(() => adding.read().adding?.state, WAIT).toBe("added");
+}
+
+async function bring(fresh: Device, options: ComputerOptions): Promise<void> {
+  const [shown, bringing] = await Promise.all([
+    options.computer.store.newPhoneCodes(),
+    fresh.store.newPhoneCodes(),
+  ]);
+  shown.showCode();
+  const { code } = shown.read();
+  if (!code) throw new Error("the computer shows no code");
+  const { secret, computer, name } = code;
+  bringing.bring({ secret, computer, name });
+  await expect.poll(() => bringing.read().bringing?.state, WAIT).toBe("came");
+}
+
+interface AnswerOptions {
+  /** Yes: the new phone is this person's. */
+  isMine: boolean;
+}
+
+/** What the old phone says about the new one. */
+export async function answer(phone: Device, options: AnswerOptions): Promise<void> {
+  const codes = await phone.store.newPhoneCodes();
+  await expect.poll(() => codes.read().questions.length, WAIT).toBe(1);
+  const about = codes.read().questions[0]?.phone ?? "";
+  expect(await codes.answer({ phone: about, isMine: options.isMine })).toBeUndefined();
+}
+
+interface LetInOptions {
+  hub: FakeHub;
+  name: string;
+}
+
+/** Somebody new, whom the Admin lets into the album. */
+export async function letIn(admin: Device, options: LetInOptions): Promise<Device> {
+  const { hub, name } = options;
+  const device = await start(fakeStoreDeps({ hub, deviceName: name }));
+  const { id, shareKey } = albumOf(admin);
+  await joinAsMember(admin.store, id, device.store, shareKey);
+  return device;
+}
+
+export interface LostPhone {
+  hub: FakeHub;
+  /** The old phone, which is off. */
+  ada: Device;
+  fresh: Device;
+  ben: Device;
+  mac: Device;
+}
+
+/** The new phone is the Admin, and Ben's phone and the computer follow it. Everybody has "ada.jpg" and "ben.jpg". */
+export async function lostPhone(): Promise<LostPhone> {
+  const hub = createFakeHub();
+  const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
+  let mac = await start(fakeStoreDeps({ hub, deviceName: "Mac", isComputer: true }));
+  const [failed] = await ada.store.createFolder("Shared");
+  if (failed) throw failed;
+  let ben = await letIn(ada, { hub, name: "Ben" });
+  await addPhoto(ada, "ada.jpg");
+  await addPhoto(ben, "ben.jpg");
+  await addComputer(ada, { computer: mac });
+  await expectPhotos([ada, ben], ["ada.jpg", "ben.jpg"]);
+  const computer = mac;
+  function photosOnMac(): Promise<string[]> {
+    // The fakes do not look again at who gets what when a connection opens anew.
+    setFakeNodeConnected({ hub, node: computer.deps.node, connected: true });
+    return photosOn(computer);
+  }
+  await expect.poll(photosOnMac, WAIT).toEqual(["ada.jpg", "ben.jpg"]);
+  await stop(ada);
+
+  let fresh = await start(fakeStoreDeps({ hub, deviceName: "Fresh" }));
+  await bring(fresh, { computer: mac });
+  await expect.poll(() => savedAlbum(fresh)?.shareKey, WAIT).toBe(albumOf(ben).shareKey);
+  await expect.poll(() => phonesHeardOf(ben).length, WAIT).toBe(1);
+  fresh = await startNextDay(fresh);
+  mac = await startNextDay(mac);
+  ben = await startNextDay(ben);
+  await expect.poll(() => savedAlbum(fresh)?.role, WAIT).toBe("creator");
+  for (const device of [ben, mac]) {
+    await expect.poll(() => savedAlbum(device)?.invite?.owner, WAIT).toBe(identityOf(fresh));
+  }
+  await expectPhotos([fresh, ben, mac], ["ada.jpg", "ben.jpg"]);
+  return { hub, ada, fresh, ben, mac };
+}

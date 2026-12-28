@@ -1,4 +1,5 @@
 import type { Whose } from "../devices/known-devices";
+import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world";
 import { describe, expect, it } from "vite-plus/test";
 import type { Standings } from "./album-standings";
 import { isGivenAlbum } from "./person-in-album-machine";
@@ -12,6 +13,7 @@ import {
   MAX_LEFT_DRIVES,
   parseHolders,
   parsePeople,
+  readNewestLists,
   type ServingAlbumOptions,
   servingAlbumOf,
   standingsIn,
@@ -126,6 +128,19 @@ describe("what this phone knows of an album", () => {
     const album = servingAlbumOf(earlier, options);
     expect(listsNewsOf(earlier, options)?.listed.has(BEN)).toBe(false);
     expect(album.drives.has(BENS_DRIVE)).toBe(true);
+  });
+
+  it("takes a new phone in the Admin's place for the person, who did not leave", () => {
+    const phone = "ab".repeat(32);
+    const whose = (identity: string) => ownPerson(identity === phone ? ADMIN : identity);
+    const after = record({ invite: { owner: phone }, takeovers: [{}] });
+    const options = known({ whose, identityOf: (key) => (key === SHARE ? phone : undefined) });
+    expect(servingAlbumOf(after, options).serving.admin).toBe(ADMIN);
+    expect(listsNewsOf(after, options)?.listed.has(ADMIN)).toBe(true);
+    const own = record({ role: "creator", takeovers: [{}] });
+    const { serving } = servingAlbumOf(own, known({ whose, self: ADMIN }));
+    expect(serving.admin).toBe(ADMIN);
+    expect(decideServing(phone, serving).isServed).toBe(true);
   });
 
   it("has not read the lists while the album is not open", () => {
@@ -371,5 +386,28 @@ describe("which drives an album names", () => {
     const keyring = "ab".repeat(32);
     const album = servingAlbumOf(record({ keyring: keyring.toUpperCase() }), known());
     expect([...album.drives].filter((key) => key.toLowerCase() === keyring)).toEqual([keyring]);
+  });
+});
+
+describe("readNewestLists", () => {
+  it("says nothing until the list of earlier drives is here as well", async () => {
+    const hub = createFakeHub();
+    const drive = await createFakeDriveStore({ hub, node: addFakeNode(hub) }).openOwn();
+    const members = { [BENS_DRIVE]: { key: BENS_DRIVE, name: "Ben", addedAt: 1 } };
+    const earlier = [{ key: SHARE, name: "Lost phone" }];
+    await drive.put("/members.json", Buffer.from(JSON.stringify({ version: 1, members })));
+    await drive.put("/earlier.json", Buffer.from(JSON.stringify({ version: 1, earlier })));
+    const options = { log() {}, timeoutMs: 100 };
+    const read = drive.readSmall.bind(drive);
+    let isHere = false;
+    drive.readSmall = (path, maxBytes, reading) => {
+      if (path !== "/earlier.json" || isHere) return read(path, maxBytes, reading);
+      return reading?.older === false
+        ? Promise.reject(new Error("not here yet"))
+        : Promise.resolve(undefined);
+    };
+    expect(await readNewestLists(drive, options)).toBeUndefined();
+    isHere = true;
+    expect((await readNewestLists(drive, options))?.earlier).toEqual(earlier);
   });
 });

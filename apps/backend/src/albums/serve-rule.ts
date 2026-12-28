@@ -17,6 +17,8 @@ export type AlbumServing = {
   self?: string;
   /** Whose device this is: a computer gets what its person gets. Decision in docs/adr/0009-a-person-has-devices.md. */
   whose: (identity: string) => Whose;
+  /** The new phones of the device's person that count, for that device. Unset where nobody lost a phone. */
+  phonesOf?: (identity: string) => readonly string[];
 };
 
 export type ServeReason = "unproven" | "admin" | "listsUnread" | "shutOut" | StandingName;
@@ -42,20 +44,53 @@ function standingOf(identity: string, album: AlbumServing): DeviceStanding {
   if (isShutOut) return { person, name: "shutOut" };
   const own = album.standings[identity]?.name ?? "unknown";
   if (isOut(own)) return { person, name: own };
-  const name = album.standings[person]?.name ?? "unknown";
+  const name = nameOfPerson(person, {
+    standings: album.standings,
+    phones: phonesOf(identity, album),
+  });
   return { person, name: person === album.self && !isOut(name) ? "inAlbum" : name };
+}
+
+function phonesOf(identity: string, album: AlbumServing): readonly string[] {
+  return album.phonesOf?.(identity) ?? [];
+}
+
+interface NameOptions {
+  standings: Standings;
+  /** The person's new phones that count. */
+  phones: readonly string[];
+}
+
+/**
+ * A person is in the album when one of their phones is. After a Remove only a yes to a phone counts: the lists
+ * read here can be from before it, and still name another phone of theirs.
+ */
+function nameOfPerson(person: string, options: NameOptions): StandingName {
+  const { standings, phones } = options;
+  const name = standings[person]?.name ?? "unknown";
+  if (isGivenAlbum(name)) return name;
+  const letIn = phones.find((phone) => {
+    const { name: own = "unknown", counter = 0 } = standings[phone] ?? {};
+    const isSaid = own === "lettingIn" || counter > 0;
+    return isGivenAlbum(own) && (isSaid || !isOut(name));
+  });
+  return (letIn === undefined ? undefined : standings[letIn]?.name) ?? name;
 }
 
 interface PersonOptions {
   person: string;
+  /** All of the person's phones, when they lost one. */
+  phones?: readonly string[];
 }
 
 /** Whether the album says anything about the person: they are in it, or were. Who only asked is nobody here yet. */
 export function isAbout(album: AlbumServing, options: PersonOptions): boolean {
-  const { person } = options;
-  const name = album.standings[person]?.name ?? "unknown";
-  const isTheirs = person === album.admin || person === album.self;
-  return isTheirs || (name !== "unknown" && name !== "asked");
+  const { person, phones = [] } = options;
+  return [person, ...phones].some((phone) => {
+    const name = album.standings[phone]?.name ?? "unknown";
+    const isTheirs = phone === album.admin || phone === album.self;
+    return isTheirs || (name !== "unknown" && name !== "asked");
+  });
 }
 
 /**
@@ -82,7 +117,8 @@ export function decideServing(identity: string | undefined, album: AlbumServing)
   const { person, name } = standingOf(identity, album);
   if (name === "shutOut" || isOut(name)) return { isServed: false, reason: name };
   if (person === album.self) return { isServed: true, reason: name };
-  if (person === album.admin) return { isServed: true, reason: "admin" };
+  const isAdmin = [person, ...phonesOf(identity, album)].some((phone) => phone === album.admin);
+  if (isAdmin) return { isServed: true, reason: "admin" };
   // The lists may say by now that this person is out.
   if (!album.areListsRead) return { isServed: false, reason: "listsUnread" };
   return { isServed: isGivenAlbum(name), reason: name };

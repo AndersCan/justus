@@ -18,6 +18,8 @@ vi.mock("../machines/flags-machine", () => ({
     closeSheet: vi.fn(),
   },
   flagsActor: {},
+  flagActionFailed: { is: ({ type }: { type: string }) => type === "FLAG_ACTION_FAILED" },
+  reportedPersonRemoved: { is: () => false },
   flagsFolderId: () => "trip",
   flagsList: () => hoisted.list,
   flagsSheetOpen: () => hoisted.open,
@@ -33,7 +35,16 @@ vi.mock("./confirm", () => ({ confirmAction: hoisted.confirm }));
 vi.mock("./toast", () => ({ toast: hoisted.toast }));
 vi.mock("@mantaq/sugar", () => ({ onOutput: vi.fn() }));
 
+import { onOutput } from "@mantaq/sugar";
+import { flagsActor } from "../machines/flags-machine";
+import { copy } from "../copy/copy";
+import { notAllowedYetText } from "./own-computers/not-allowed-yet";
 import { reportsSheet } from "./reports-sheet";
+
+/** What the sheet does with an output of the reports machine. */
+const heard = vi.mocked(onOutput).mock.calls.find(([actor]) => {
+  return (actor as unknown) === flagsActor;
+})?.[1] as (output: object) => void;
 
 const withPhoto = {
   id: "flag-1",
@@ -106,6 +117,18 @@ describe("reports sheet", () => {
     expect(hoisted.confirm).toHaveBeenCalledOnce();
     expect(hoisted.act).toHaveBeenCalledWith({ id: "flag-1", action: "removePhoto" });
     expect(hoisted.dismiss).not.toHaveBeenCalled();
+  });
+
+  test("a new phone that can't delete the reported photo yet says why", () => {
+    hoisted.photos = [{ id: "photo-9", folderId: "trip", name: "beach.jpg" }];
+    const payload = { message: "too soon", photoId: "photo-9" };
+    const code = "justus.photos/new-phone-cannot-delete-yet";
+    heard({ type: "FLAG_ACTION_FAILED", payload: { ...payload, code } });
+    expect(hoisted.toast).toHaveBeenLastCalledWith(
+      notAllowedYetText({ action: "delete", name: "beach.jpg" }),
+    );
+    heard({ type: "FLAG_ACTION_FAILED", payload });
+    expect(hoisted.toast).toHaveBeenLastCalledWith(copy("reports_sheet.action_failed"));
   });
 
   test("Remove from album confirms, then calls flags.act with the member action", async () => {

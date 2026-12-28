@@ -62,7 +62,15 @@ interface AskOptions {
 }
 
 function setUp(albums: ServingAlbum[]) {
-  const known = { albums, placed: new Map<string, string>(), people: new Map<string, string>() };
+  const known = {
+    albums,
+    placed: new Map<string, string>(),
+    people: new Map<string, string>(),
+    refused: new Set<string>(),
+    /** Old phone to the one that took its place. */
+    phones: new Map<string, string>(),
+    holders: new Map<string, string>(),
+  };
   const closed: string[] = [];
   const logged: string[] = [];
   /** What other code does when a connection closes. */
@@ -76,6 +84,9 @@ function setUp(albums: ServingAlbum[]) {
       return `disc:${key}`;
     },
     driveOfCore: (core) => known.placed.get(core),
+    isRefusedDrive: (drive) => known.refused.has(drive),
+    phoneNow: (identity) => known.phones.get(identity) ?? identity,
+    isHolder: (identity, { drive }) => known.holders.get(drive) === identity,
     personOf: (identity) => known.people.get(identity) ?? identity,
     servingChanged(identity) {
       closed.push(identity);
@@ -103,6 +114,30 @@ describe("which drive a core belongs to", () => {
   it("gives this phone's identity drive to everybody", () => {
     const { isServed } = setUp([album({}, { drives: [OWN] })]);
     expect(isServed(undefined, { drive: OWN })).toBe(true);
+  });
+
+  it("gives nobody the drive of a new phone that was refused, also who may have the album", () => {
+    const { known, isServed } = setUp([album(holder)]);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(true);
+    known.refused.add(BENS_DRIVE);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+  });
+
+  it("goes on with only the own drive of a phone that was replaced, while the new phone may have the album", () => {
+    const { known, isServed } = setUp([
+      album({ ...holder, whose: (person) => ({ person, isShutOut: person === OTHER }) }),
+    ]);
+    known.holders.set(BENS_DRIVE, OTHER);
+    expect(isServed(OTHER, { drive: BENS_DRIVE })).toBe(false);
+    known.phones.set(OTHER, BEN);
+    expect(isServed(OTHER, { drive: BENS_DRIVE })).toBe(true);
+    expect(isServed(OTHER, { drive: SHARE })).toBe(false);
+    known.albums = [album({ standings: { [BEN]: standingOf("removed") } })];
+    expect(isServed(OTHER, { drive: BENS_DRIVE })).toBe(false);
+    known.albums = [album(holder)];
+    known.refused.add(BENS_DRIVE);
+    expect(isServed(OTHER, { drive: BENS_DRIVE })).toBe(false);
   });
 
   it("gives a waiting ask's drive to anybody who proved who they are, and under the album's rule once it is part of one", () => {
@@ -298,6 +333,17 @@ describe("when an answer may have changed", () => {
     };
     serving.cutOffRemoved();
     expect(closed).toEqual([BEN, OTHER]);
+  });
+
+  it("asks again for a person's computer after a word about another phone of theirs", () => {
+    const whose = () => ({ person: BEN, isShutOut: false });
+    const { known, serving, closed, isServed } = setUp([album({ whose })]);
+    for (const device of ["phone", OTHER]) known.people.set(device, BEN);
+    expect(isServed(OTHER, { drive: SHARE })).toBe(false);
+    known.albums = [album({ ...holder, whose })];
+    serving.mayHaveChanged("phone");
+    vi.runAllTimers();
+    expect(closed).toEqual([OTHER]);
   });
 
   it("cuts off nobody who was not removed, or who was given nothing of that album", () => {

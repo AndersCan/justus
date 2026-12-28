@@ -208,8 +208,10 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
   const list = isEmpty ? html`<p class="text-sm text-muted">${t("home_computers.none")}</p>` : rows;
   // One at a time: the phone looks for one computer.
   if (adding !== nothing) return list;
+  // The first one is what the page is for; after that it is an extra.
+  const look = isEmpty ? "ui-btn-primary" : "ui-btn-ghost";
   return html`${list}
-    <button class="ui-btn-primary" type="button" data-add-computer @click=${addComputer.open}>
+    <button class=${look} type="button" data-add-computer @click=${addComputer.open}>
       ${t("own_computers.add")}
     </button>`;
 }

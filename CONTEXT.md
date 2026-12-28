@@ -77,11 +77,11 @@ The one text in which a phone says which computers are its person's, and which i
 _Avoid_: certificate, registry
 
 **Takeover**:
-A new phone takes the place of a lost one: one of the person's own computers names it, and the old phone has 24 hours to refuse. A refusal undoes it, however late. Proposed in `docs/adr/0011-a-lost-phone.md`.
+A new phone takes the place of a lost one: one of the person's own computers names it, and the old phone has 24 hours to refuse. A refusal undoes it, however late. See `docs/adr/0011-a-lost-phone.md`.
 _Avoid_: restore, recovery, handover (the ended way to pass an album on)
 
 **Friend link**:
-A link with a secret, not an identity, that makes two people friends without an album. One per phone; renewing it ends the old one. See `docs/adr/0010-friend-link.md`.
+A link with a secret, not an identity, that makes two people friends without an album. One per phone; renewing it ends the old one, and a phone that was replaced answers none. See `docs/adr/0010-friend-link.md`.
 _Avoid_: invite link (that one is for an album), contact card
 
 **Card**:

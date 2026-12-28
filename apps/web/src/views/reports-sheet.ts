@@ -3,6 +3,7 @@ import { ref } from "lit-html/directives/ref.js";
 import { onOutput } from "@mantaq/sugar";
 import type { Flag } from "@justus/core";
 import {
+  flagActionFailed,
   flags,
   flagsActor,
   flagsFolderId,
@@ -16,6 +17,7 @@ import { modalDialog } from "./modal-dialog";
 import { confirmAction } from "./confirm";
 import { addedLeavesLine, lastKnownPhotos, lostOriginalsLines } from "./lost-originals";
 import { copy } from "../copy/copy";
+import { NEW_PHONE_CANNOT_DELETE_YET_CODE, notDeletedText } from "./own-computers/not-allowed-yet";
 
 const reportsModal = modalDialog();
 
@@ -25,8 +27,22 @@ interface ActOnOptions {
   action: FlagAction;
 }
 
+interface FailedAction {
+  code?: string;
+  photoId?: string;
+}
+
+/** A new phone can't delete the reported photo yet; anything else can be tried again. */
+function actionFailedText(failed: FailedAction): string {
+  const { code, photoId } = failed;
+  const photo = lastKnownPhotos(flagsFolderId() ?? "").find(({ id }) => id === photoId);
+  return code === NEW_PHONE_CANNOT_DELETE_YET_CODE && photo !== undefined
+    ? notDeletedText({ name: photo.name, code })
+    : copy("reports_sheet.action_failed");
+}
+
 onOutput(flagsActor, (e) => {
-  if (e.type === "FLAG_ACTION_FAILED") toast(copy("reports_sheet.action_failed"));
+  if (flagActionFailed.is(e)) toast(actionFailedText(e.payload));
   if (!reportedPersonRemoved.is(e)) return;
   const { folderId, memberKey, name } = e.payload;
   alertIfComputerUnreachable([folderId], { removed: { name, keys: [memberKey] } });
