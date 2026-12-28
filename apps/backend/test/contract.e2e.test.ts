@@ -68,6 +68,11 @@ function asStatus(line: string): string {
   return line.replace(/^\$\.results\.photos\.(setActive|join)\[\]/, "$.results.photos.status[]");
 }
 
+/** Whether a helper was met before the album list was read differs per run, and so whether it has a `lastSeenAt`; core's schema has the field as optional. */
+function isHelperSeen(line: string): boolean {
+  return line.endsWith(".helper.lastSeenAt:number");
+}
+
 describe("backend -> web contract, from real backend output", () => {
   it("every payload passes the core validators and matches the checked-in fixture", async () => {
     const net = await realNet();
@@ -437,7 +442,7 @@ describe("backend -> web contract, from real backend output", () => {
 
     const have = shapeOf(JSON.parse(readFileSync(FIXTURE, "utf8")));
     const missing = [...shapeOf(fresh)].filter((line) => {
-      return !have.has(line) && !have.has(asStatus(line));
+      return !have.has(line) && !have.has(asStatus(line)) && !isHelperSeen(line);
     });
     expect(
       missing,
