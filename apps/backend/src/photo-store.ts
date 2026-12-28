@@ -551,6 +551,7 @@ import {
   answerToOffer,
   OFFER_REACH_MS,
   OFFER_RESEND_MS,
+  SECOND_OFFER_MS,
   withoutDeclinedFriend,
   type OwedOffers,
   type UnsureOffer,
@@ -6355,6 +6356,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function markRemoved(rt: FolderRuntime) {
     const versions = isKeptForPerson(rt.record) ? await versionsToKeep(rt) : undefined;
     if (rt.record.notice?.kind === "removed") return;
+    const { invite } = rt.record;
+    invitedWhileIn.delete(`${invite?.owner}:${invite?.code}`);
     const persisted = state.folders.find((f) => f.id === rt.record.id);
     const keptUntil: Record<string, number> = {};
     for (const [key, drive] of rt.memberDrives) {
@@ -15278,8 +15281,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const { connId, sender, offer } of waiting) receiveOffer(connId, sender, offer);
   }
 
-  /** Invites that came one time to an album this phone is in, by sender and code. */
-  const invitedWhileIn = new Set<string>();
+  /** When an invite came one time to an album this phone is in, by sender and code. */
+  const invitedWhileIn = new Map<string, number>();
 
   /** The friend side of an invite: show it, or turn it down when the sender is a stranger. */
   function receiveOffer(
@@ -15322,10 +15325,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return f.invite?.code === offer.code && f.invite.owner === sender && !isCopyOnly(f);
     });
     const invite = `${sender}:${offer.code}`;
-    const isSecond = invitedWhileIn.delete(invite);
+    const isSecond = Date.now() - (invitedWhileIn.get(invite) ?? 0) < SECOND_OFFER_MS;
+    invitedWhileIn.delete(invite);
     if (isIn && !isSecond) {
       // The Remove before this invite can still be on its way. Unanswered, the invite is sent again after `OFFER_RESEND_MS`.
-      invitedWhileIn.add(invite);
+      invitedWhileIn.set(invite, Date.now());
       return;
     }
     if (isIn) {
