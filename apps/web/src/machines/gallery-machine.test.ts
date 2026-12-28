@@ -489,6 +489,7 @@ describe("gallery last synced and view model", () => {
     const h = build();
     expect(galleryViewModel(h.actor.snapshot(), null)).toEqual({
       state: "photosNotLoaded",
+      hasList: false,
       busy: false,
       canAdd: false,
       settled: false,

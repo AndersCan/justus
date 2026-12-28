@@ -197,21 +197,6 @@ export function isOnlyYours(holders: PhotoHolders): boolean {
 /** What a sentence about copies is about. */
 export type SharedItem = "photo" | "video";
 
-/** "Ben has the full photo." / "Ben and Cy have the full photo."; "" for no names. */
-export function hasFullPhoto(names: readonly string[]): string {
-  if (names.length === 0) return "";
-  const list = nameList(names);
-  const n = names.length;
-  return copy("full_photo.names_have", { list, n });
-}
-
-/** "The photo no longer shows for Ben."; "" for no names. */
-export function previewOnly(names: readonly string[]): string {
-  if (names.length === 0) return "";
-  const list = nameList(names);
-  return copy("full_photo.names_preview", { list });
-}
-
 /** "Cy doesn't have the full photo." / "Cy and Dan don't have the full photo."; "" for no names. */
 export function lacksFullPhoto(names: readonly string[]): string {
   if (names.length === 0) return "";
@@ -265,31 +250,20 @@ function videoGone(video: Pick<Photo, "holders" | "mine">): string {
     : copy("lightbox.it_will_be_gone_from");
 }
 
-/** The toast after a delete: which photo, who has the full photo, who does not, and who finds out when connected. Who had a video says nothing about what was deleted, so a video's toast leaves it out. Reads only the photo's own people. */
+/** The toast after a delete: what was deleted, and who finds out when connected. */
 export function deletedMessage(
   name: string,
   holders: PhotoHolders | undefined,
   friends: Readonly<Record<string, string>>,
   now: number,
-  item: SharedItem = "photo",
 ): string {
-  const named = (m: HolderMember) => shownName(m, friends);
   const live = holders?.kind === "inAlbum" ? holders : undefined;
-  const have = [...(live?.others ?? []), ...(live?.quiet ?? [])].map(named);
-  const preview = (live?.previews ?? []).map(named);
-  const lack = (live?.waiting ?? []).map(named);
   const later = [...(live?.others ?? []), ...(live?.quiet ?? []), ...(live?.previews ?? [])]
     .filter((m) => presenceOf(m, { now }) !== "connected")
-    .map(named);
-  const who =
-    item === "video" ? [] : [hasFullPhoto(have), previewOnly(preview), lacksFullPhoto(lack)];
-  return [
-    copy("lightbox.deleted", { name }),
-    ...who,
-    later.length > 0 ? copy("lightbox.will_see_it_when_connected", { list: nameList(later) }) : "",
-  ]
-    .filter((x) => x !== "")
-    .join(" ");
+    .map((m) => shownName(m, friends));
+  const deleted = copy("lightbox.deleted", { name });
+  if (later.length === 0) return deleted;
+  return `${deleted} ${copy("lightbox.will_see_it_when_connected", { list: nameList(later) })}`;
 }
 
 /** The people whose phones have the photo or video, quiet ones too. A photo's preview counts, for it shows the photo; a video's is only its still picture. */

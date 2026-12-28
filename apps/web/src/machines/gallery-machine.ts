@@ -55,6 +55,7 @@ export function galleryViewModel(s: Snapshot<GalleryContext>, status: SyncStatus
     fatal: fatal !== null,
     // A held delete is hidden here; held-removes.ts keeps it across a reload.
     photos: shownPhotos(s.context),
+    hasList: s.context.hasList,
     role: status?.folder?.role ?? null,
   };
 }
@@ -139,6 +140,8 @@ type GalleryContext = {
   /** A `photos.changed` push arrived during a list read or a delete: read the list once more after it. */
   reloadAgain: boolean;
   photos: Photo[];
+  /** The photo list has arrived. Before that nobody knows how many photos an album has. */
+  hasList: boolean;
   /** Photos this phone added while the list loaded; the list that lands may not have them yet. */
   addedWhileLoading: Photo[];
   error: string | null;
@@ -167,6 +170,7 @@ const idleContext = (c: GalleryContext, change: Partial<GalleryContext> = {}): G
   heldRemoves: c.heldRemoves,
   reloadAgain: false,
   photos: c.photos,
+  hasList: c.hasList,
   addedWhileLoading: c.addedWhileLoading,
   error: c.error,
   lastSyncAt: c.lastSyncAt,
@@ -192,6 +196,7 @@ export const galleryMachine = machine("gallery", {
       initial: photosNotLoaded,
       context: idleContext({
         photos: [],
+        hasList: false,
         addedWhileLoading: [],
         error: null,
         heldRemoves: [],
@@ -330,13 +335,16 @@ export const galleryMachine = machine("gallery", {
                 opts.context.set({
                   ...c,
                   photos,
+                  hasList: true,
                   addedWhileLoading: [],
                   reloadAgain,
                   error: null,
                 });
                 return { state: removingPhoto };
               }
-              opts.context.set(idleContext(c, { photos, addedWhileLoading: [], error: null }));
+              opts.context.set(
+                idleContext(c, { photos, hasList: true, addedWhileLoading: [], error: null }),
+              );
               return { state: reloadAgain ? loadingPhotos : showingPhotos };
             },
           })

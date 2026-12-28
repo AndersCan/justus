@@ -62,6 +62,7 @@ import {
   albumCards,
   groupPhotos,
   photosInScope,
+  photosStillHere,
   sortPhotos,
   type AlbumCard,
   type PhotoScope,
@@ -321,9 +322,11 @@ function photosPageOf(
   requests: JoinRequest[],
   prefs: { density: Density; sort: PhotoSort; isKidMode?: boolean },
 ) {
+  const list = galleryViewModel(g, status);
   return {
-    ...galleryViewModel(g, status),
+    ...list,
     ...albums,
+    photos: photosStillHere(list.photos, albums.folders),
     status,
     requests,
     ...prefs,
@@ -612,6 +615,8 @@ interface ScopePhotosView {
   sort: PhotoSort;
   density: Density;
   empty: () => unknown;
+  /** The albums the photos are in. */
+  folders?: readonly FolderSummary[];
   members?: readonly SyncMember[];
   isKidMode?: boolean;
 }
@@ -621,7 +626,8 @@ interface ScopePhotosView {
  * when photos arrive or leave. */
 export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
   return watch(actor, (s) => {
-    const photos = photosInScope(shownPhotos(s.context), view.scope);
+    const here = photosStillHere(shownPhotos(s.context), view.folders ?? []);
+    const photos = photosInScope(here, view.scope);
     const keys = sortPhotos(photos, view.sort).map(photoKey);
     const settle = photoSettle(view.scope, view);
     const shown = photos.length === 0 ? view.empty() : sortedPhotos(photos, view);
@@ -808,7 +814,7 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   const removed = album.notice?.kind === "removed";
   // Visually hidden while empty, so it takes no room in the spaced column.
   return html`<div class=${removed ? "text-sm text-muted" : "sr-only"} role="status">
-      ${removed ? t("gallery.you_re_no_longer_in", { name: album.name }) : nothing}
+      ${removed ? t("gallery.you_re_no_longer_in") : nothing}
     </div>${removed ? nothing : albumAddBody(page, album)}`;
 }
 
@@ -1386,6 +1392,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
           scope,
           sort: page.sort,
           density: page.density,
+          folders: page.folders,
           empty: () => scopeEmptyState(page, scope, album),
           members: dotMembers(scope, page.status),
           isKidMode: page.isKidMode,
@@ -1436,20 +1443,31 @@ function peopleCount({ members, notice, keptForPerson }: FolderSummary) {
   return members === 1 ? t("gallery.only_you") : t("gallery.member", { members });
 }
 
-function albumCard(card: AlbumCard, waiting: number, fresh: number) {
+interface AlbumCardFacts {
+  waiting: number;
+  fresh: number;
+  /** The photo list has arrived. Before that a count would be a guess. */
+  hasList: boolean;
+}
+
+function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const { folder } = card;
+  const { waiting, fresh, hasList } = facts;
   const coverUrl = card.cover && smallPictureUrl(card.cover);
   const cover = coverUrl === undefined ? undefined : card.cover;
   const albumItems = itemsText(card.count);
   // Nobody can add to an album they were removed from.
-  const plus =
-    folder.notice?.kind === "removed" ? nothing : html`<span aria-hidden="true">＋</span>`;
+  const isKnownEmpty = hasList && folder.notice?.kind !== "removed";
+  const plus = isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;
+  const label = hasList
+    ? copy("gallery.photo_2", { name: folder.name, items: albumItems })
+    : folder.name;
   return html`<li>
     <a
       class="ui-focus group block rounded-2xl"
       href="/albums/${folder.id}"
       data-album-card=${folder.id}
-      aria-label=${copy("gallery.photo_2", { name: folder.name, items: albumItems })}
+      aria-label=${label}
     >
       <div class="relative aspect-square overflow-hidden rounded-2xl bg-subtle ring-1 ring-line">
         ${
@@ -1483,8 +1501,8 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
         }
       </div>
       <p class="mt-2 truncate text-sm font-medium text-fg">${folder.name}</p>
-      <p class="text-xs text-muted" data-album-items>
-        ${albumItems} ${albumNote(folder)}
+      <p class="min-h-4 text-xs text-muted" data-album-items>
+        ${hasList ? html`${albumItems} ${albumNote(folder)}` : nothing}
       </p>
     </a>
   </li>`;
@@ -1547,13 +1565,14 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
                 cards,
                 (card) => card.folder.id,
                 (card) =>
-                  albumCard(
-                    card,
-                    card.folder.role === "creator" && !page.isKidMode
-                      ? page.requests.filter((r) => r.folderId === card.folder.id).length
-                      : 0,
-                    newCount(options.seenNow, page.photos, [card.folder.id]),
-                  ),
+                  albumCard(card, {
+                    waiting:
+                      card.folder.role === "creator" && !page.isKidMode
+                        ? page.requests.filter((r) => r.folderId === card.folder.id).length
+                        : 0,
+                    fresh: newCount(options.seenNow, page.photos, [card.folder.id]),
+                    hasList: page.hasList,
+                  }),
               )}
               ${page.isKidMode ? nothing : unlessSomebodys(newAlbumTile)}
             </ul>`

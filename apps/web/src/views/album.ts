@@ -356,7 +356,7 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
   }
   const line = tappable
     ? html`<button
-        class="flex w-full min-w-0 items-center gap-3 text-left"
+        class="flex min-h-11 w-full min-w-0 items-center gap-3 text-left"
         data-person-open
         @click=${openPerson}
       >

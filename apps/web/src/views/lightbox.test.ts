@@ -483,7 +483,7 @@ describe("Delete", () => {
       context: { status: { folder: { id }, members: [] } },
     } as never);
 
-  it("names who has the full photo and who sees it's gone later", async () => {
+  it("names who sees it's gone later", async () => {
     await reload([a, b]);
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     await deleteFromLightbox({
@@ -497,14 +497,14 @@ describe("Delete", () => {
     await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith(
-      "Deleted “b”. Ben and Cara have the full photo. Cara will see it's gone when connected.",
+      "Deleted “b”. Cara will see it's gone when connected.",
       expect.anything(),
     );
   });
 
   it.each([
-    [10_000, "Deleted “b”. Cara has the full photo."],
-    [60_000, "Deleted “b”. Cara has the full photo. Cara will see it's gone when connected."],
+    [10_000, "Deleted “b”."],
+    [60_000, "Deleted “b”. Cara will see it's gone when connected."],
   ])("a friend lost %i ms ago follows the 30 s rule in the delete toast", async (ago, text) => {
     await reload([a, b]);
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
@@ -527,11 +527,16 @@ describe("Delete", () => {
     await deleteFromLightbox({
       ...b,
       folderId: "f1",
-      holders: holdersOf([entry("Ben", { identity: "id-ben" })]),
+      holders: holdersOf([
+        entry("Ben", { identity: "id-ben", connected: false, lastSeenAt: Date.now() - 60_000 }),
+      ]),
     });
     await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(toast).toHaveBeenCalledWith("Deleted “b”. Benny has the full photo.", expect.anything());
+    expect(toast).toHaveBeenCalledWith(
+      "Deleted “b”. Benny will see it's gone when connected.",
+      expect.anything(),
+    );
     vi.mocked(friendsActor.snapshot).mockRestore();
   });
 
@@ -570,7 +575,7 @@ describe("Delete", () => {
     await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith(
-      "Deleted “b”. Cara has the full photo. Cara will see it's gone when connected.",
+      "Deleted “b”. Cara will see it's gone when connected.",
       expect.anything(),
     );
   });
