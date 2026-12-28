@@ -83,7 +83,15 @@ describe("copyAdminLists", () => {
     expect(copied?.seen).toContain(CAROL);
   });
 
-  it("writes nothing without the list of members, or for an album that was deleted", async () => {
+  it("copies an album nobody joined yet, which has no list of members", async () => {
+    await write(lost, { "/folder.json": { version: 1, name: "Garden" } });
+    const [error, copied] = await copy();
+    expect(error).toBeNull();
+    expect(copied?.seen).toEqual([]);
+    expect(await read(own, "/members.json")).toEqual({ version: 1, members: {} });
+  });
+
+  it("writes nothing before the album has arrived, or for one that was deleted", async () => {
     expect((await copy())[0]).toBeInstanceOf(Error);
     await write(lost, { ...listsOf({ members: [BEN] }), "/deleted.json": { version: 1, at: 1 } });
     expect((await copy())[0]).toBeInstanceOf(Error);

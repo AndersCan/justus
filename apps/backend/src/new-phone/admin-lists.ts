@@ -89,7 +89,11 @@ export async function copyAdminLists(
       ].map((path) => newest(from, { path })),
     );
     if (deleted !== undefined) return [new Error("the album was deleted"), null];
-    if (members === undefined) return [new Error("the album has no list of members yet"), null];
+    const [folder] = others;
+    // An album nobody joined yet has a name and no list of members. Whoever is missing is added later.
+    if (members === undefined && folder === undefined) {
+      return [new Error("the album has not arrived yet"), null];
+    }
     const asTheyAre = [
       DRIVE_PATH_FOLDER,
       DRIVE_PATH_REMOVED_PHOTOS,
@@ -103,7 +107,7 @@ export async function copyAdminLists(
     const before = parseEarlier(earlier ?? null).filter(({ key }) => key !== lost.key);
     const kept: EarlierFile = { version: 1, earlier: [lost, ...before] };
     await to.put(DRIVE_PATH_EARLIER, bytesOf(kept));
-    const registry = parseRegistry(members);
+    const registry = parseRegistry(members ?? null);
     const viewing = parseViewers(viewers ?? null);
     const viewersFile: ViewersFile = {
       ...viewing,

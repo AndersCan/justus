@@ -1,6 +1,7 @@
 /** Ada lost her phone, and a new one gets her albums from her own computer; the old phone says no or yes: `pnpm test:e2e-p2p -g "new phone"`. */
 import type { Page } from "@playwright/test";
 import type { HubInstance } from "../hub/registry-reader.ts";
+import { pngOf, runColour } from "../add-photos.js";
 import { expect, test } from "../hub/fixtures.ts";
 import {
   addComputer,
@@ -137,7 +138,7 @@ test("a new phone is Ada's once her old phone says yes, and the old one can star
 }) => {
   test.setTimeout(240_000);
   const story = await begin({ pages: instancePages, instances, colour: 47 });
-  const { ada, mac, newPhone, oldInstance, album } = story;
+  const { ada, mac, newPhone, oldInstance, album, file } = story;
 
   const link = await newPhoneLink(mac);
   await newPhone.goto("/");
@@ -152,7 +153,18 @@ test("a new phone is Ada's once her old phone says yes, and the old one can star
   await showsOnly(ada, { title: "new_phone.moved" });
   await expect(newPhone.locator("[data-phone-notice]")).toHaveCount(0, { timeout: 60_000 });
   await newPhone.goto("/albums");
-  await expect(newPhone.getByText(album).first()).toBeVisible();
+  await newPhone.getByText(album).first().click();
+  // She is Admin of it again: a photo she adds goes to her computer.
+  const added = `after-${file}`;
+  await newPhone.setInputFiles("input[type=file]", {
+    name: added,
+    mimeType: "image/png",
+    buffer: pngOf(...runColour(53)),
+  });
+  await mac.goto("/albums");
+  await mac.getByText(album).first().click();
+  const onMac = mac.getByRole("button", { name: words("gallery.view", { name: added }) });
+  await expect(onMac).toBeVisible({ timeout: 60_000 });
   // She did not type a name on it: it has the one she had.
   await newPhone.goto("/settings");
   const name = newPhone.getByRole("textbox", { name: words("settings.your_name"), exact: true });
