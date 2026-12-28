@@ -336,7 +336,7 @@ export function createHolding(port: HoldingPort): Holding {
     }
     if (!isAskerInAlbum()) return;
     if (!askLimit.take(identity)) {
-      port.send(conn, { kind: "holdAnswer", album: ask.album, ask: ask.ask, ids: [] });
+      port.send(conn, { kind: "holdAnswer", album: ask.album, ask: ask.ask, photos: [] });
       return;
     }
     if (!lists.has(folderId)) await list(folderId);

@@ -396,13 +396,14 @@ test("a person who asks without end gets a no after 600 asks, for an hour, and o
   const ada = trip.join("ada", [whole("beach")]);
   const ben = trip.join("ben", [whole("beach")]);
   const eva = trip.join("eva", [whole("beach")]);
+  const photos = [{ drive: discoveryKeyOf("adas-drive"), id: "beach" }];
   const answers: string[][] = [];
   ada.holding.received = (message) => {
-    answers.push(message.ids);
+    answers.push(message.photos.map(({ id }) => id));
     return Promise.resolve();
   };
   for (let n = 0; n <= MAX_ASKS_AN_HOUR; n++) {
-    const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: String(n), ids: ["beach"] };
+    const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: String(n), photos };
     await ben.holding.received(ask, { conn: 0, identity: "ada" });
   }
   await vi.waitFor(() => expect(answers).toHaveLength(MAX_ASKS_AN_HOUR + 1));
@@ -411,7 +412,7 @@ test("a person who asks without end gets a no after 600 asks, for an hour, and o
   await clearedOn(eva);
   expect(bytesOn(eva, "beach")).toBe("none");
   ben.clock.advance(3_600_000);
-  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "later", ids: ["beach"] };
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "later", photos };
   await ben.holding.received(ask, { conn: 0, identity: "ada" });
   await vi.waitFor(() => expect(answers.at(-1)).toEqual(["beach"]));
 });
