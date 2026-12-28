@@ -49,6 +49,8 @@ const couldNotTakeBackInvite = state("couldNotTakeBackInvite")();
 
 /** The person taps the people chip to see who is in the album. */
 const openSheet = event("OPEN")();
+/** The Admin picks one of their albums on Sharing, to invite people to it. */
+const openSheetToInvite = event("OPEN_TO_INVITE")();
 /** The person closes the People sheet. */
 const closeSheet = event("CLOSE")();
 /** The Admin chooses to remove a member from the album. */
@@ -110,8 +112,11 @@ const askPutAwayDone = event("ASK_PUT_AWAY")<{ folderId: string; name: string }>
 /** The ask could not be put away; the view tells the Admin. */
 const askNotPutAway = event("ASK_NOT_PUT_AWAY")<{ folderId: string; name: string }>();
 
-/** The person asks to see the invite QR code. */
-const showQr = event("SHOW_QR")();
+/** What the invite sheet shows: the link, how long it works, or its QR code. */
+export type InvitePart = "link" | "time" | "qr";
+
+/** The Admin opens another part of the invite sheet, or goes back to the link. */
+const showInvitePart = event("SHOW_INVITE_PART")<{ part: InvitePart }>();
 
 /** The Admin opens the sheet with the invite links. */
 const openInvite = event("OPEN_INVITE")();
@@ -143,8 +148,8 @@ const inviteWithdrawn = event("INVITE_WITHDRAWN")<{ name: string }>();
 type PeopleContext = {
   pending: { folderId: string; memberKey: string; name?: string; closedSheet?: true } | null;
   error: string | null;
-  qrShown: boolean;
-  inviteShown: boolean;
+  /** The part of the invite sheet on screen; missing while the sheet is closed. */
+  invitePart?: InvitePart;
   /** The end time of the link the invite sheet shows as text, because the phone refused to copy it. */
   uncopiedEndsAt?: number;
 };
@@ -202,8 +207,7 @@ export function peopleViewModel(
     ...buildPeople(deps.status, deps.requests, deps.friends, deps.presence),
     open: state !== "peopleSheetClosed",
     busy: peopleBusy(s),
-    qrShown: s.context.qrShown,
-    inviteShown: s.context.inviteShown,
+    invitePart: s.context.invitePart,
     uncopiedEndsAt: s.context.uncopiedEndsAt,
     error:
       fatalErrorOf(s)?.message ?? (state === "couldNotTakeBackInvite" ? null : s.context.error),
@@ -227,12 +231,13 @@ export const peopleMachine = machine("people", {
     return Actor({
       inputs: [
         openSheet,
+        openSheetToInvite,
         closeSheet,
         removeMember,
         letViewerAddPhotos,
         makeViewer,
         takeBackInvite,
-        showQr,
+        showInvitePart,
         openInvite,
         closeInvite,
         linkNotCopied,
@@ -275,7 +280,7 @@ export const peopleMachine = machine("people", {
         puttingAskAway,
       ],
       initial: peopleSheetClosed,
-      context: { pending: null, error: null, qrShown: false, inviteShown: false } as PeopleContext,
+      context: { pending: null, error: null } as PeopleContext,
       setup: (m) => {
         m.any()
           /** The invite sheet shows the link as text until it is copied or the sheet opens again. */
@@ -297,7 +302,15 @@ export const peopleMachine = machine("people", {
           .on(openSheet, {
             to: [showingPeople],
             handler: (_e, opts) => {
-              opts.context.set({ pending: null, error: null, qrShown: false, inviteShown: false });
+              opts.context.set({ pending: null, error: null });
+              return { state: showingPeople, emit: [sheetOpened.create()] };
+            },
+          })
+          /** Coming from Sharing to invite, the page opens with the invite sheet on it. */
+          .on(openSheetToInvite, {
+            to: [showingPeople],
+            handler: (_e, { context }) => {
+              context.set({ pending: null, error: null, invitePart: "link" });
               return { state: showingPeople, emit: [sheetOpened.create()] };
             },
           });
@@ -313,15 +326,8 @@ export const peopleMachine = machine("people", {
             .on(closeSheet, {
               to: [peopleSheetClosed],
               handler: (_e, opts) => {
-                opts.context.set({ ...opts.context.get(), qrShown: false, inviteShown: false });
+                opts.context.set({ ...opts.context.get(), invitePart: undefined });
                 return { state: peopleSheetClosed };
-              },
-            })
-            /** The person asks for the invite QR code; it stays up until the sheet closes. */
-            .on(showQr, {
-              handler: (_e, opts) => {
-                opts.context.set({ ...opts.context.get(), qrShown: true });
-                return {};
               },
             })
             /** The Admin picks a member to remove; the sheet shows that it is working. */
@@ -452,8 +458,7 @@ export const peopleMachine = machine("people", {
                 opts.context.set({
                   pending: fromSheet,
                   error: null,
-                  qrShown: false,
-                  inviteShown: false,
+                  invitePart: undefined,
                 });
                 return { emit: [sheetOpened.create()] };
               },
@@ -465,8 +470,7 @@ export const peopleMachine = machine("people", {
                 opts.context.set({
                   ...rest,
                   pending: pending && { ...pending, closedSheet: true },
-                  qrShown: false,
-                  inviteShown: false,
+                  invitePart: undefined,
                 });
                 return {};
               },
@@ -490,28 +494,30 @@ export const peopleMachine = machine("people", {
               handler: (_e, opts) => {
                 opts.context.set({
                   ...opts.context.get(),
-                  inviteShown: true,
+                  invitePart: "link",
                   uncopiedEndsAt: undefined,
                 });
                 return {};
               },
             })
-            /** The Admin closes the invite links; the QR code hides with them. */
+            /** The Admin opens the time or the QR code, or goes back to the link; a closed sheet stays closed. */
+            .on(showInvitePart, {
+              handler: (e, opts) => {
+                const current = opts.context.get();
+                if (current.invitePart === undefined) return {};
+                opts.context.set({ ...current, invitePart: e.payload.part });
+                return {};
+              },
+            })
+            /** The Admin closes the invite sheet, whatever part it shows. */
             .on(closeInvite, {
               handler: (_e, opts) => {
-                opts.context.set({ ...opts.context.get(), qrShown: false, inviteShown: false });
+                opts.context.set({ ...opts.context.get(), invitePart: undefined });
                 return {};
               },
             });
         }
         m.state(takingBackInvite)
-          /** The person asks for the invite QR code while an invite is being taken back; it stays up until the sheet closes. */
-          .on(showQr, {
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), qrShown: true });
-              return {};
-            },
-          })
           /** The friend's invite is taken back. An invite that is already gone counts as done. */
           .effect({
             name: "takingBackInvite",
@@ -557,13 +563,6 @@ export const peopleMachine = machine("people", {
             },
           });
         m.state(removingMember)
-          /** The person asks for the invite QR code while a member is being removed; it stays up until the sheet closes. */
-          .on(showQr, {
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), qrShown: true });
-              return {};
-            },
-          })
           /** The member is taken out of the album. */
           .effect({
             name: "removingMember",
@@ -604,13 +603,6 @@ export const peopleMachine = machine("people", {
             },
           });
         m.state(lettingViewerAddPhotos)
-          /** The person asks for the invite QR code while a Viewer is being let add photos; it stays up until the sheet closes. */
-          .on(showQr, {
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), qrShown: true });
-              return {};
-            },
-          })
           /** The Viewer is made a Collaborator. */
           .effect({
             name: "lettingViewerAddPhotos",
@@ -668,13 +660,6 @@ export const peopleMachine = machine("people", {
             },
           });
         m.state(makingViewer)
-          /** The person asks for the invite QR code while a Collaborator is being made a Viewer; it stays up until the sheet closes. */
-          .on(showQr, {
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), qrShown: true });
-              return {};
-            },
-          })
           /** The Collaborator is made a Viewer. */
           .effect({
             name: "makingViewer",
@@ -734,8 +719,9 @@ export const people = {
   makeViewer: (folderId: string, memberKey: string) =>
     peopleActor.send(makeViewer.create({ folderId, memberKey })),
   open: () => peopleActor.send(openSheet.create()),
+  openToInvite: () => peopleActor.send(openSheetToInvite.create()),
   close: () => peopleActor.send(closeSheet.create()),
-  showQr: () => peopleActor.send(showQr.create()),
+  showInvitePart: (part: InvitePart) => peopleActor.send(showInvitePart.create({ part })),
   openInvite: () => peopleActor.send(openInvite.create()),
   closeInvite: () => peopleActor.send(closeInvite.create()),
   linkNotCopied: (endsAt: number) => peopleActor.send(linkNotCopied.create({ endsAt })),

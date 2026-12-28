@@ -5,14 +5,8 @@ import type { FolderSummary } from "@justus/core";
 import { copy } from "../copy/copy";
 import { gateway } from "../gateway";
 import { inviteLink } from "../machines/sharing/invite-link";
-import {
-  checkCodeLine,
-  inviteSection,
-  invitePanel,
-  joinSheet,
-  pendingCard,
-  waitingLine,
-} from "./invite";
+import { checkCodeLine, inviteSection, joinSheet, pendingCard, waitingLine } from "./invite";
+import { inviteSheet } from "./invite-sheet";
 import { peoplePageButton } from "./people-page-button";
 
 vi.mock("../gateway", () => ({
@@ -50,15 +44,13 @@ vi.mock("../machines/folders-machine", async (orig) => ({
 }));
 vi.mock("../machines/sharing/join-request", async (orig) => ({
   ...(await orig<object>()),
-  joinActor: { snapshot: () => ({}) },
+  joinActor: { snapshot: () => ({ path: ["noInvite"], context: {} }), on: () => () => {} },
   joinViewOf: () => ({
     state: "waitingForAdminToAccept",
     invite: { code: "c1", album: "Lisbon", ownerName: "Anna" },
     error: "",
   }),
 }));
-
-const LINE = "Send it in any chat. They need Justus installed.";
 
 const folder = (role: string) =>
   ({
@@ -68,16 +60,27 @@ const folder = (role: string) =>
     invite: { code: "c", owner: "o" },
   }) as unknown as FolderSummary;
 
-const mount = (role: string) => {
+function linkSheet(folderSummary: FolderSummary, friends: Record<string, string> = {}) {
+  return inviteSheet(folderSummary, {
+    part: "link",
+    myName: "Nils",
+    memberIdentities: [],
+    friends,
+    requests: [],
+    isAlone: true,
+  });
+}
+
+function mount(role: string) {
   const host = document.createElement("div");
   document.body.append(host);
-  render(invitePanel(folder(role), { myName: "Nils", admin: "Nils", qrShown: false }), host);
+  render(linkSheet(folder(role)), host);
   return host;
-};
+}
 
 const copyButton = (host: HTMLElement) =>
   [...host.querySelectorAll("button")].find((b) =>
-    /^Copy invite link$/.test(b.textContent?.trim() ?? ""),
+    /^Copy (invite )?link$/.test(b.textContent?.trim() ?? ""),
   );
 
 afterEach(() => {
@@ -95,7 +98,7 @@ function mountButtons(role: string, options: MountButtonsOptions = {}): HTMLElem
   document.body.append(host);
   const withInvite = options.withInvite ?? true;
   const f = { ...folder(role), ...(withInvite ? {} : { invite: undefined }) } as FolderSummary;
-  render(invitePanel(f, { myName: "Nils", admin: "Nils", qrShown: false }), host);
+  render(linkSheet(f), host);
   return host;
 }
 
@@ -103,7 +106,7 @@ function inviteButtons(host: HTMLElement): string[] {
   const labels: string[] = [];
   for (const b of host.querySelectorAll("button")) {
     const text = b.textContent?.trim() ?? "";
-    if (/^(Send invite link|Copy invite link)$/.test(text)) labels.push(text);
+    if (/^(Send invite link|Copy (invite )?link)$/.test(text)) labels.push(text);
   }
   return labels;
 }
@@ -115,10 +118,7 @@ describe("invite buttons", () => {
 
   test("the Admin gets Send and Copy where the app can share", () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
-    expect(inviteButtons(mountButtons("creator"))).toEqual([
-      "Send invite link",
-      "Copy invite link",
-    ]);
+    expect(inviteButtons(mountButtons("creator"))).toEqual(["Send invite link", "Copy link"]);
   });
 
   test("a reader or a missing invite code renders no invite button", () => {
@@ -128,12 +128,7 @@ describe("invite buttons", () => {
 });
 
 describe("invite card send hint", () => {
-  test("the Admin sees where to send the link", () => {
-    const host = mount("creator");
-    expect(host.textContent).toContain(LINE);
-  });
-
-  test("Copy says so in a toast and leaves the button and the line as they were", async () => {
+  test("Copy says so in a toast and leaves the button as it was", async () => {
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: vi.fn(async () => {}) },
       configurable: true,
@@ -146,7 +141,6 @@ describe("invite card send hint", () => {
       ),
     );
     expect(copyButton(host)!.textContent!.trim()).toBe("Copy invite link");
-    expect(host.textContent).toContain(LINE);
   });
 
   function primaryButtons(host: HTMLElement) {
@@ -162,21 +156,15 @@ describe("invite card send hint", () => {
   test("with the share sheet, Send is the one primary button and Copy is plain", () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
     const host = mount("creator");
-    expect(copyButton(host)!.textContent!.trim()).toBe("Copy invite link");
+    expect(copyButton(host)!.textContent!.trim()).toBe("Copy link");
     expect(copyButton(host)!.className).toContain("ui-btn-ghost");
     expect(primaryButtons(host)).toEqual(["Send invite link"]);
   });
 
-  test("a member sees no line", () => {
-    const host = mount("member");
-    expect(host.textContent).not.toContain(LINE);
-  });
-
-  test("no line while links are being turned off", async () => {
+  test("Copy is disabled while links are being turned off", async () => {
     inviteLink.turnOffLink("f1", "c");
     await new Promise((r) => setTimeout(r, 0));
     const host = mount("creator");
-    expect(host.textContent).not.toContain(LINE);
     expect(copyButton(host)!.disabled).toBe(true);
   });
 });
@@ -240,10 +228,7 @@ describe("waiting invites line", () => {
     const f = { ...folder(role), waitingFor } as FolderSummary;
     render(
       inviteSection(f, {
-        myName: "Nils",
         admin: "Nils",
-        shown: false,
-        qrShown: false,
         memberIdentities: [],
         friends,
         busy: false,
@@ -306,10 +291,7 @@ describe("invited friends list", () => {
     const f = { ...folder(role), invitedFriends } as FolderSummary;
     render(
       inviteSection(f, {
-        myName: "Nils",
         admin: "Nils",
-        shown: false,
-        qrShown: false,
         memberIdentities: opts.members ?? [],
         friends: opts.friends ?? {},
         busy: opts.busy ?? false,
@@ -386,17 +368,14 @@ describe("invited friends list", () => {
 
   const mountDeclined = (
     declinedFriends: string[],
-    options: { friends?: Record<string, string>; members?: string[]; shown?: boolean } = {},
+    options: { friends?: Record<string, string>; members?: string[] } = {},
   ) => {
     const host = document.createElement("div");
     document.body.append(host);
     const declinedFolder: FolderSummary = { ...folder("creator"), declinedFriends };
     render(
       html`${peoplePageButton(declinedFolder, { isAlone: false })}${inviteSection(declinedFolder, {
-        myName: "Nils",
         admin: "Nils",
-        shown: options.shown ?? false,
-        qrShown: false,
         memberIdentities: options.members ?? [],
         friends: options.friends ?? {},
         busy: true,
@@ -426,10 +405,7 @@ describe("invited friends list", () => {
     };
     render(
       inviteSection(both, {
-        myName: "Nils",
         admin: "Nils",
-        shown: false,
-        qrShown: false,
         memberIdentities: [],
         friends: { k: "Kari", o: "Ole" },
         busy: false,
@@ -453,7 +429,9 @@ describe("invited friends list", () => {
   });
 
   test("a declined friend is offered from the friends list again", () => {
-    const host = mountDeclined(["k"], { friends: { k: "Kari" }, shown: true });
+    const host = document.createElement("div");
+    const declinedFolder: FolderSummary = { ...folder("creator"), declinedFriends: ["k"] };
+    render(linkSheet(declinedFolder, { k: "Kari" }), host);
     expect(host.textContent?.includes("Invite from friends list")).toBe(true);
   });
 
@@ -464,15 +442,10 @@ describe("invited friends list", () => {
     expect(document.activeElement).toBe(host.querySelector("[data-invite-open]"));
   });
 
-  test("Invite people opens the sheet, and Close closes it", () => {
-    const closed = mountDeclined([]);
-    expect(closed.querySelector("dialog")).toBeNull();
-    closed.querySelector<HTMLButtonElement>("[data-invite-open]")?.click();
+  test("Invite people opens the invite sheet", () => {
+    const host = mountDeclined([]);
+    host.querySelector<HTMLButtonElement>("[data-invite-open]")?.click();
     expect(openInvite).toHaveBeenCalledTimes(1);
-    const opened = mountDeclined([], { shown: true });
-    expect(opened.querySelector("dialog")?.getAttribute("aria-label")).toBe("Invite people");
-    opened.querySelector<HTMLButtonElement>("[data-dismiss]")?.click();
-    expect(closeInvite).toHaveBeenCalledTimes(1);
   });
 
   test("someone who is not the Admin is told whom to ask and gets no button", () => {

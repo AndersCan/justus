@@ -101,7 +101,7 @@ test("sends a live link again: the main button shares the newest link, and its r
   }
   const row = rows.first();
   const endsAt = Number(await row.getAttribute("data-ends-at"));
-  // The main button sends the newest link, which is the first row.
+  // The main button sends the link that ends last, which is the first row.
   await page
     .getByRole("button", { name: copyText("invite.send_invite_link"), exact: true })
     .click();
@@ -110,7 +110,7 @@ test("sends a live link again: the main button shares the newest link, and its r
     .toBe(1);
   const text = await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared[0]);
   expect(text).toMatch(
-    /^Ask to join my Justus album “.+”: https:\/\/anderscan\.github\.io\/justus\/join\/#/,
+    /^Join my photo album “.+” on Justus: https:\/\/anderscan\.github\.io\/justus\/join\/#/,
   );
   expect(text).toContain(`e=${endsAt / 1000}`);
   const box = (await row.boundingBox())!;

@@ -19,19 +19,24 @@ interface Port {
 }
 const port: Port = { saves: [], turnOffs: [], saveQueue: [], turnOffQueue: [] };
 
-const folder = (links: InviteLinkSummary[]) =>
-  ({
+function folder(links: InviteLinkSummary[]) {
+  return {
     id: "f1",
     name: "Album",
     role: "creator",
     invite: { code: "c", owner: "o", links },
-  }) as unknown as FolderSummary;
+  } as unknown as FolderSummary;
+}
 
-let mod: typeof import("./invite");
-let people: typeof import("../machines/people-machine").people;
-let peopleActor: typeof import("../machines/people-machine").peopleActor;
-let inviteLink: typeof import("../machines/sharing/invite-link").inviteLink;
-let inviteLinkActor: typeof import("../machines/sharing/invite-link").inviteLinkActor;
+import type * as InviteSheetModule from "./invite-sheet";
+import type * as PeopleModule from "../machines/people-machine";
+import type * as InviteLinkModule from "../machines/sharing/invite-link";
+
+let mod: typeof InviteSheetModule;
+let people: typeof PeopleModule.people;
+let peopleActor: typeof PeopleModule.peopleActor;
+let inviteLink: typeof InviteLinkModule.inviteLink;
+let inviteLinkActor: typeof InviteLinkModule.inviteLinkActor;
 
 beforeEach(async () => {
   vi.resetModules();
@@ -56,7 +61,7 @@ beforeEach(async () => {
     },
     endInviteLink: () => Promise.resolve(OK),
   });
-  mod = await import("./invite");
+  mod = await import("./invite-sheet");
   ({ people, peopleActor } = await import("../machines/people-machine"));
   ({ inviteLink, inviteLinkActor } = await import("../machines/sharing/invite-link"));
   people.open();
@@ -71,25 +76,29 @@ function button(host: HTMLElement, label: RegExp) {
   return [...host.querySelectorAll("button")].find((b) => label.test(b.textContent ?? ""));
 }
 
-const QR_BUTTON = /Show a QR code/;
+const QR_BUTTON = /Show QR code/;
 
 function hasQr(host: HTMLElement) {
   return Boolean(host.querySelector('svg[role="img"]'));
 }
 
-/** The invite panel, painted again from the people sheet's QR flag. */
+/** The invite sheet, painted again from the people sheet's invite part. */
 function sheet(album: FolderSummary) {
   const host = document.createElement("div");
   document.body.append(host);
-  const paint = () =>
-    render(
-      mod.invitePanel(album, {
+  function paint() {
+    return render(
+      mod.inviteSheet(album, {
+        part: peopleActor.snapshot().context.invitePart,
         myName: "Nils",
-        admin: "Nils",
-        qrShown: peopleActor.snapshot().context.qrShown,
+        memberIdentities: [],
+        friends: {},
+        requests: [],
+        isAlone: true,
       }),
       host,
     );
+  }
   paint();
   return { host, paint };
 }
@@ -102,7 +111,7 @@ describe("the QR button on the invite sheet before a link exists", () => {
   });
 
   test("b: a tap with no link makes one link with the picked time, then the QR shows", async () => {
-    inviteLink.chooseLinkTime("1d");
+    inviteLink.chooseLinkTime("f1", "1d");
     const { host, paint } = sheet(folder([]));
     button(host, QR_BUTTON)?.click();
     await inviteLinkActor.settled();
@@ -161,9 +170,9 @@ describe("the QR button on the invite sheet before a link exists", () => {
     people.open();
     people.openInvite();
     expect({
-      qrFlag: peopleActor.snapshot().context.qrShown,
+      part: peopleActor.snapshot().context.invitePart,
       qrOnReopen: hasQr(sheet(folder([])).host),
-    }).toEqual({ qrFlag: false, qrOnReopen: false });
+    }).toEqual({ part: "link", qrOnReopen: false });
     expect(hasQr(host)).toBe(false);
   });
 });

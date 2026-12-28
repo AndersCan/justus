@@ -48,7 +48,7 @@ type AddFriendContext = { ticked: string[] };
 
 /** The sheet lists the saved friends who are not in the album yet, by name, each with a tick box. The role buttons wait until someone is ticked. */
 const choosingFriends = state("choosingFriends")<Album & { choices: FriendChoice[] }>();
-/** "Asking <friends>..." The sheet cannot be closed until every friend answers or the wait ends. */
+/** "Inviting <friends>..." The sheet cannot be closed until every friend answers or the wait ends. */
 const askingFriends = state("askingFriends")<
   Album & { friends: FriendChoice[]; role: FriendRole }
 >();

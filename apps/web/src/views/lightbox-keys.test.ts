@@ -49,7 +49,7 @@ describe("Escape in a sheet over the photo", () => {
     closeLightbox();
   });
 
-  it("does not close the photo when a sheet such as Ask to join is open", () => {
+  it("does not close the photo when a sheet such as Join is open", () => {
     openLightbox(photo);
     const dialog = document.createElement("dialog");
     dialog.setAttribute("open", "");

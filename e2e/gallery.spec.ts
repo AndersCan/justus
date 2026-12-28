@@ -5,13 +5,12 @@ import { resolve } from "node:path";
 import { openAlbum, pickPhotos } from "./add-photos.js";
 import { copyText } from "./copy.js";
 import { openInviteSheet } from "./invite-sheet.ts";
+import { pattern } from "./p2p/steps.ts";
 
 // Fixed words from catalogue entries with a placeholder, read by id so the specs follow the copy.
 const worksUntil = (
   copyText("invite.works_until", { end: "\u0000" }).split("\u0000")[0] ?? ""
 ).trim();
-const nobodySees =
-  copyText("invite.send_the_link_to_people", { name: "\u0000" }).split(". ").at(-1) ?? "";
 
 /** A real, decodable 64x64 JPEG — dropped into the dev inbox to test the
  * inbox → photos.add → push → live-gallery path. */
@@ -207,14 +206,13 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
       ),
     }),
   ).toBeVisible();
-  await expect(page.getByText(nobodySees)).toBeVisible();
-  await expect(page.getByText(copyText("invite.link_works_for"))).toBeVisible();
-  await expect(page.getByRole("combobox", { name: copyText("invite.link_works_for") })).toHaveValue(
-    "1d",
-  );
-  await expect(
-    page.getByRole("img", { name: copyText("invite.qr_code_for_the_invite") }),
-  ).toHaveCount(0);
+  await expect(page.locator('[data-invite-top="nothingSent"]')).toBeVisible();
+  await page.getByRole("button", { name: copyText("invite.change_what") }).click();
+  const timePart = page.locator('[data-invite-part="time"]');
+  await expect(timePart.getByRole("radio", { checked: true })).toHaveAttribute("value", "1d");
+  await timePart.getByRole("button", { name: /^close$/i }).click();
+  await expect(page.locator('[data-invite-part="link"]')).toBeVisible();
+  await expect(page.locator('[data-invite-part="qr"]')).toHaveCount(0);
   await page
     .getByRole("button", {
       name: new RegExp(
@@ -223,10 +221,8 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
     })
     .click();
   await expect(page.getByText(worksUntil).first()).toBeVisible();
-  await page.getByRole("button", { name: copyText("invite.with_them_now_show_a") }).click();
-  await expect(
-    page.getByRole("img", { name: copyText("invite.qr_code_for_the_invite") }),
-  ).toBeVisible();
+  await page.getByRole("button", { name: copyText("invite.show_qr_code") }).click();
+  await expect(page.locator('[data-invite-part="qr"]')).toBeVisible();
 });
 
 async function openInvitePanel(page: Page) {
@@ -251,21 +247,18 @@ test("the owner can turn off the links they sent", async ({ page }) => {
     })
     .click();
   await expect(page.getByText(worksUntil).first()).toBeVisible();
-  await page.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
+  const linkRow = page.locator("[data-link-row]");
+  await linkRow
+    .getByRole("button", { name: pattern("invite.end_the_link_that_works_until") })
+    .click();
+  const dialog = page.locator("wa-dialog[open]");
   await expect(
-    page.getByRole("heading", { name: copyText("invite.turn_off_links_you_sent") }),
+    dialog.getByRole("heading", { name: copyText("invite.end_this_link_title") }),
   ).toBeVisible();
-  await page.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
-  await expect(
-    page.getByText(copyText("invite_link.links_turned_off"), { exact: true }),
-  ).toBeVisible();
-  const line = page.getByText(copyText("invite.links_turned_off_links_you"));
-  const turnOffButton = page.getByRole("button", {
-    name: copyText("invite.turn_off_links_you_sent_2"),
-  });
-  await expect(line).toBeVisible();
-  await expect(turnOffButton).toHaveCount(0);
-  await expect(page.getByText(copyText("invite.link_works_for"))).toBeVisible();
+  await dialog.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
+  const turnedOff = page.locator('[data-invite-top="turnedOff"]');
+  await expect(turnedOff).toBeVisible();
+  await expect(linkRow).toHaveCount(0);
   await page
     .getByRole("button", {
       name: new RegExp(
@@ -274,8 +267,11 @@ test("the owner can turn off the links they sent", async ({ page }) => {
     })
     .click({ timeout: 20_000 });
   await expect(page.getByText(worksUntil).first()).toBeVisible();
-  await expect(line).toHaveCount(0);
-  await expect(turnOffButton).toBeVisible();
+  await expect(turnedOff).toHaveCount(0);
+  await expect(linkRow).toHaveCount(1);
+  await expect(
+    linkRow.getByRole("button", { name: pattern("invite.end_the_link_that_works_until") }),
+  ).toBeVisible();
 });
 
 test("keeping the links leaves the invite panel as it was", async ({ page }) => {
@@ -288,14 +284,20 @@ test("keeping the links leaves the invite panel as it was", async ({ page }) => 
     })
     .click();
   await expect(page.getByText(worksUntil).first()).toBeVisible();
-  await page.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
+  await page
+    .locator("[data-link-row]")
+    .getByRole("button", { name: pattern("invite.end_the_link_that_works_until") })
+    .click();
+  const dialog = page.locator("wa-dialog[open]");
   await expect(
-    page.getByRole("heading", { name: copyText("invite.turn_off_links_you_sent") }),
+    dialog.getByRole("heading", { name: copyText("invite.end_this_link_title") }),
   ).toBeVisible();
-  await page.getByRole("button", { name: copyText("confirm.keep") }).click();
+  await dialog.getByRole("button", { name: copyText("confirm.keep") }).click();
   await expect(
-    page.getByRole("heading", { name: copyText("invite.turn_off_links_you_sent") }),
+    page.getByRole("heading", { name: copyText("invite.end_this_link_title") }),
   ).toHaveCount(0);
+  await expect(page.locator("[data-link-row]")).toHaveCount(1);
+  await expect(page.locator('[data-invite-top="live"]')).toBeVisible();
   await expect(page.getByText(worksUntil).first()).toBeVisible();
 });
 

@@ -952,15 +952,15 @@
     "screen": ""
   },
   "add_friend_sheet.asked_to_join_as_viewers": {
-    "text": "Asked {names} to join. They can only look.",
-    "status": "approved",
+    "text": "Invited {names}. They can only look.",
+    "status": "draft",
     "where": "Album › People › Add a friend",
     "who": "The album's Admin",
     "screen": ""
   },
   "add_friend_sheet.asked_to_join_as_collaborators": {
-    "text": "Asked {names} to join. They can add photos and videos.",
-    "status": "approved",
+    "text": "Invited {names}. They can add photos and videos.",
+    "status": "draft",
     "where": "Album › People › Add a friend",
     "who": "The album's Admin",
     "screen": ""
@@ -994,29 +994,29 @@
     "screen": ""
   },
   "album_from_album.asked": {
-    "text": "Asked {names} to join {album}.",
-    "status": "approved",
+    "text": "Invited {names} to {album}.",
+    "status": "draft",
     "where": "Toast after a new album is made from an album",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.waiting": {
-    "text": "{names} will be asked once you both have Justus open.",
-    "status": "approved",
+    "text": "{names} will be invited once you both have Justus open.",
+    "status": "draft",
     "where": "Toast after a new album is made from an album",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.not_asked": {
-    "text": "{names} couldn't be asked. Send them the invite link.",
-    "status": "approved",
+    "text": "{names} couldn't be invited. Send them the invite link.",
+    "status": "draft",
     "where": "Toast after a new album is made from an album",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "add_friend_sheet.asked": {
-    "text": "Asked {name}.",
-    "status": "approved",
+    "text": "Invited {name}.",
+    "status": "draft",
     "where": "Album › People › Add a friend",
     "who": "The album's Admin",
     "screen": ""
@@ -1043,8 +1043,8 @@
     "screen": ""
   },
   "add_friend_sheet.add_a_friend_to": {
-    "text": "Add a friend to “{albumName}”",
-    "status": "approved",
+    "text": "Invite from friends list",
+    "status": "draft",
     "where": "Friends › Add a friend › text",
     "who": "Admins inviting a friend",
     "screen": ""
@@ -1057,8 +1057,8 @@
     "screen": ""
   },
   "add_friend_sheet.asking": {
-    "text": "Asking {name}...",
-    "status": "approved",
+    "text": "Inviting {name}...",
+    "status": "draft",
     "where": "Friends › Add a friend › text",
     "who": "Admins inviting a friend",
     "screen": ""
@@ -1351,8 +1351,8 @@
     "screen": ""
   },
   "album.declined_can_ask_again": {
-    "text": "They can ask again with the link that works until {end}. Turn off the link to stop that.",
-    "status": "approved",
+    "text": "They can try again with the link that is valid until {end}. Turn off the link to stop that.",
+    "status": "draft",
     "where": "Album › Join requests › text",
     "who": "Admins answering requests",
     "screen": ""
@@ -1582,15 +1582,15 @@
     "screen": ""
   },
   "album.asked": {
-    "text": "Asked {when}",
-    "status": "approved",
+    "text": "{when}",
+    "status": "draft",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.check_code": {
-    "text": "ID of the phone that asked",
-    "status": "approved",
+    "text": "ID of the phone",
+    "status": "draft",
     "where": "Album › Join requests › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
@@ -1631,15 +1631,15 @@
     "screen": ""
   },
   "album.asking_to_join": {
-    "text": "Asking to join",
-    "status": "approved",
+    "text": "Wants to join",
+    "status": "draft",
     "where": "Album › People › heading",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.people_asked_with_link": {
-    "text": "{count} people asked with your invite link. Decline anyone you don't know.",
-    "status": "approved",
+    "text": "{count} people want to join with your invite link. Decline anyone you don't know.",
+    "status": "draft",
     "where": "Album › People › text",
     "who": "Album Admins answering requests",
     "screen": ""
@@ -2058,8 +2058,8 @@
     "screen": ""
   },
   "albums.album_you_asked_to_join": {
-    "text": "Album you asked to join",
-    "status": "approved",
+    "text": "Album you want to join",
+    "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
     "screen": ""
@@ -2212,8 +2212,8 @@
     "screen": "welcome-start"
   },
   "albums.ask_to_join": {
-    "text": "Ask to join",
-    "status": "approved",
+    "text": "Join",
+    "status": "draft",
     "where": "Your albums › button; Album › ••• › New album with these people; Invite & join › text",
     "who": "Everyone, every time they open Your albums; Anyone in an album with other people; Admins sending invites; people joining by a link",
     "screen": "welcome-start"
@@ -2226,10 +2226,10 @@
     "screen": "welcome-start"
   },
   "albums.waiting_to_join": {
-    "text": "You asked to join",
-    "status": "approved",
+    "text": "Waiting to join",
+    "status": "draft",
     "where": "Sharing, Photos and the start screen › heading",
-    "who": "Anyone who asked to join an album",
+    "who": "Anyone who wanted to join an album",
     "screen": ""
   },
   "albums.archived_2": {
@@ -2949,15 +2949,15 @@
   "gallery.name_wants_to_join": {
     "text": "{name} wants to join",
     "status": "approved",
-    "where": "Photos › album › someone asks to join",
-    "who": "Admins, inside an album someone asked to join",
+    "where": "Photos › album › someone wants to join",
+    "who": "Admins, inside an album someone wanted to join",
     "screen": ""
   },
   "gallery.someone_wants_to_join": {
     "text": "Someone not in your friends wants to join",
     "status": "approved",
-    "where": "Photos › album › someone asks to join",
-    "who": "Admins, inside an album someone asked to join",
+    "where": "Photos › album › someone wants to join",
+    "who": "Admins, inside an album someone wanted to join",
     "screen": ""
   },
   "gallery.only_you_so_far_invite": {
@@ -3675,8 +3675,8 @@
     "screen": ""
   },
   "invite.ask_to_join_my_justus": {
-    "text": "Ask to join my Justus album “{name}”: {link}",
-    "status": "approved",
+    "text": "Join my photo album “{name}” on Justus: {link}\nText me when you have tapped Join, so I can let you in.",
+    "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
@@ -3699,20 +3699,6 @@
     "text": "Couldn't copy the invite link. Try again.",
     "status": "approved",
     "where": "Invite & join › text and toast",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.turn_off_links_you_sent": {
-    "text": "Turn off all links you sent?",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.links_you_sent_for_this": {
-    "text": "Links you sent stop working. Unanswered requests disappear. People already in stay in.",
-    "status": "approved",
-    "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
@@ -3828,13 +3814,6 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
-  "invite.links_turned_off_links_you": {
-    "text": "Links turned off. Links you sent no longer work.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
   "invite.add_a_friend": {
     "text": "Invite from friends list",
     "status": "approved",
@@ -3849,32 +3828,11 @@
     "who": "Admins with saved friends, all of them in the album or invited",
     "screen": "album"
   },
-  "invite.or_send_a_link": {
-    "text": "Or send a link",
-    "status": "approved",
-    "where": "Invite & join › heading",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.send_the_link_to_people": {
-    "text": "People with a link can ask to join “{name}”. Nobody sees a photo or video until you accept them.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
-  },
   "invite.link_works_for": {
-    "text": "Link works for",
-    "status": "approved",
+    "text": "Link valid for",
+    "status": "draft",
     "where": "Invite & join › label",
     "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
-  },
-  "invite.live_invite_links": {
-    "text": "Live invite links",
-    "status": "approved",
-    "where": "Invite & join › heading over the link rows",
-    "who": "The Admin, over the album's live links",
     "screen": "album"
   },
   "invite.link_made_by": {
@@ -3892,17 +3850,10 @@
     "screen": "album"
   },
   "invite.works_until": {
-    "text": "Works until {end}.",
-    "status": "approved",
+    "text": "Link valid until {end}",
+    "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
-    "screen": "album"
-  },
-  "invite.send": {
-    "text": "Send",
-    "status": "approved",
-    "where": "Invite & join › link rows › button",
-    "who": "The Admin, on the album's live links",
     "screen": "album"
   },
   "invite.copy": {
@@ -3912,30 +3863,9 @@
     "who": "Admins sending invites; People troubleshooting, rarely",
     "screen": "album"
   },
-  "invite.end_link": {
-    "text": "Turn off link",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
-    "screen": "album"
-  },
-  "invite.copy_the_link_that_works_until": {
-    "text": "Copy the link that works until {end}",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
-    "screen": "album"
-  },
-  "invite.send_the_link_that_works_until": {
-    "text": "Send the link that works until {end}",
-    "status": "approved",
-    "where": "Invite & join › link rows › button label for screen readers",
-    "who": "The Admin, on the album's live links",
-    "screen": "album"
-  },
   "invite.end_the_link_that_works_until": {
-    "text": "Turn off the link that works until {end}",
-    "status": "approved",
+    "text": "Turn off the link valid until {end}",
+    "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
     "screen": "album"
@@ -3948,8 +3878,8 @@
     "screen": "album"
   },
   "invite.end_link_detail": {
-    "text": "Nobody can ask to join with this link any more. People already in stay in.",
-    "status": "approved",
+    "text": "Nobody can join with this link any more. People already in stay in.",
+    "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
     "screen": "album"
@@ -3961,20 +3891,6 @@
     "who": "Admins sending invites; People setting a profile picture; People reporting a photo or a person in an album; People saving someone as a friend; People creating an album; Admins answering requests; Everyone who can add to the album",
     "screen": "album"
   },
-  "invite.make_and_copy_link": {
-    "text": "Make and copy link",
-    "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins making one more link while another works",
-    "screen": "album"
-  },
-  "invite.make_a_new_link": {
-    "text": "Make a new link",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
-    "screen": "album"
-  },
   "invite.send_invite_link": {
     "text": "Send invite link",
     "status": "approved",
@@ -3983,8 +3899,8 @@
     "screen": ""
   },
   "invite.copy_link": {
-    "text": "Copy invite link",
-    "status": "approved",
+    "text": "Copy link",
+    "status": "draft",
     "where": "Invite & join › button",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
@@ -3996,37 +3912,16 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": "album"
   },
-  "invite.send_it_in_any_chat": {
-    "text": "Send it in any chat. They need Justus installed.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
-  },
   "invite.they_scan_this_with_their": {
-    "text": "They scan this with their phone's camera.",
-    "status": "approved",
+    "text": "They scan this with their phone's camera, then tap Join.",
+    "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
-  },
-  "invite.with_them_now_show_a": {
-    "text": "With them now? Show a QR code",
-    "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.turn_off_links_you_sent_2": {
-    "text": "Turn off all links you sent",
-    "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
   },
   "invite.both_of_you_need_justus": {
-    "text": "You both need Justus open when they ask to join.",
-    "status": "approved",
+    "text": "You both need Justus open when they join.",
+    "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": "album"
@@ -4067,15 +3962,15 @@
     "screen": ""
   },
   "invite.ask_to_join": {
-    "text": "Ask to join “{album}”?",
-    "status": "approved",
+    "text": "Join “{album}”?",
+    "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
   "invite.ask_to_join_unnamed": {
-    "text": "Ask to join this album?",
-    "status": "approved",
+    "text": "Join this album?",
+    "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
@@ -4137,15 +4032,15 @@
     "screen": ""
   },
   "invite.ask_again": {
-    "text": "Ask again",
-    "status": "approved",
+    "text": "Try again",
+    "status": "draft",
     "where": "Invite & join › button",
     "who": "People joining by a link",
     "screen": ""
   },
   "invite.asking": {
-    "text": "Asking…",
-    "status": "approved",
+    "text": "Joining…",
+    "status": "draft",
     "where": "Invite & join › text, and the paste box button",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
@@ -4707,7 +4602,7 @@
     "text": "You're now in “{albumName}”.",
     "status": "approved",
     "where": "Album › notice",
-    "who": "People who asked to join, once accepted",
+    "who": "People who wanted to join, once accepted",
     "screen": ""
   },
   "notices.left_this_album": {
@@ -4998,8 +4893,8 @@
     "screen": "settings"
   },
   "settings.your_name_is_shown_to": {
-    "text": "People in your albums see your name and picture. Friends see your picture too. The Admin sees your name when you ask to join.",
-    "status": "approved",
+    "text": "People in your albums see your name and picture. Friends see your picture too. The Admin sees your name when you tap Join.",
+    "status": "draft",
     "where": "Settings › text",
     "who": "Everyone who opens Settings",
     "screen": "settings"
@@ -5180,11 +5075,18 @@
     "screen": "sharing"
   },
   "sharing.join_an_album": {
-    "text": "Join an album",
-    "status": "approved",
+    "text": "Join a friend's album",
+    "status": "draft",
     "where": "Sharing › text",
     "who": "Everyone who opens the Sharing tab",
     "screen": ""
+  },
+  "sharing.invite_to_your_album": {
+    "text": "Invite people to your album",
+    "status": "draft",
+    "where": "Sharing › heading above your albums",
+    "who": "Anyone who is Admin of an album",
+    "screen": "sharing"
   },
   "sharing.waiting_for_you": {
     "text": "Waiting for you",
@@ -5460,8 +5362,8 @@
     "screen": ""
   },
   "store.full_description": {
-    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Your photos and videos go straight from your phone to theirs.\n\nSharing is simple\n1. Make an album. Add photos and videos, or take new photos.\n2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and ask to join.\n3. You say yes, and they see the whole album, older photos too.\n\nYou stay in charge\n• Make an album, and only you can let people in.\n• You choose who can add, and who can only look.\n• You can remove someone whenever you like.\n• Nobody needs an account.\n\nWhat you share stays yours\n• Photos and videos travel directly between phones over encrypted connections. No server receives them.\n• They stay on the phones in your album, not in a cloud.\n• Only what you add is shared, not your whole gallery.\n• You can lock Justus the way you lock your phone.\n• In Kid mode, children can look, but not add, delete or send anything.\n• No tracking and no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. If a phone is off, they come when it is back.\n• Videos are made smaller for the album. Your original stays as it is.\n• When you join an album, choose “Download all” to have it on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.\n• Justus is not a backup. If every phone in the album loses a photo, it is gone. Keep your own copy too.",
-    "status": "approved",
+    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Your photos and videos go straight from your phone to theirs.\n\nSharing is simple\n1. Make an album. Add photos and videos, or take new photos.\n2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and tap Join.\n3. You say yes, and they see the whole album, older photos too.\n\nYou stay in charge\n• Make an album, and only you can let people in.\n• You choose who can add, and who can only look.\n• You can remove someone whenever you like.\n• Nobody needs an account.\n\nWhat you share stays yours\n• Photos and videos travel directly between phones over encrypted connections. No server receives them.\n• They stay on the phones in your album, not in a cloud.\n• Only what you add is shared, not your whole gallery.\n• You can lock Justus the way you lock your phone.\n• In Kid mode, children can look, but not add, delete or send anything.\n• No tracking and no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. If a phone is off, they come when it is back.\n• Videos are made smaller for the album. Your original stays as it is.\n• When you join an album, choose “Download all” to have it on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.\n• Justus is not a backup. If every phone in the album loses a photo, it is gone. Keep your own copy too.",
+    "status": "draft",
     "where": "Play Store and App Store listing › Full description",
     "who": "Everyone who finds Justus on Google Play",
     "screen": ""
@@ -5581,29 +5483,29 @@
   "ask_toast.wants_to_join": {
     "text": "{name} wants to join “{folderName}”",
     "status": "approved",
-    "where": "Toast › someone asks to join",
-    "who": "Admins, when someone asks to join one of their albums",
+    "where": "Toast › someone wants to join",
+    "who": "Admins, when someone wants to join one of their albums",
     "screen": ""
   },
   "ask_toast.someone_wants_to_join": {
     "text": "Someone not in your friends wants to join “{folderName}”",
     "status": "approved",
-    "where": "Toast › someone asks to join",
-    "who": "Admins, when someone asks to join one of their albums",
+    "where": "Toast › someone wants to join",
+    "who": "Admins, when someone wants to join one of their albums",
     "screen": ""
   },
   "ask_toast.people_want_to_join": {
     "text": "{count} people want to join",
     "status": "approved",
-    "where": "Toast › someone asks to join",
-    "who": "Admins, when someone asks to join one of their albums",
+    "where": "Toast › someone wants to join",
+    "who": "Admins, when someone wants to join one of their albums",
     "screen": ""
   },
   "ask_toast.review": {
     "text": "Review",
     "status": "approved",
-    "where": "Toast › someone asks to join",
-    "who": "Admins, when someone asks to join one of their albums",
+    "where": "Toast › someone wants to join",
+    "who": "Admins, when someone wants to join one of their albums",
     "screen": ""
   },
   "role_toast.made_you_a_viewer": {
@@ -6076,8 +5978,8 @@
     "screen": ""
   },
   "friend_sheet.block_confirm_detail": {
-    "text": "They won't know. Their photos and videos are hidden on this phone, and they can't ask to join your albums.",
-    "status": "approved",
+    "text": "They won't know. Their photos and videos are hidden on this phone, and they can't join your albums.",
+    "status": "draft",
     "where": "Friend sheet › block confirm › text",
     "who": "People you can block",
     "screen": ""
@@ -7123,6 +7025,216 @@
     "status": "approved",
     "where": "Album › text; Your albums › text; Album › People › text",
     "who": "Admins with a computer that takes requests, after they answered one",
+    "screen": ""
+  },
+  "invite.sheet_title": {
+    "text": "Invite people to “{name}”",
+    "status": "draft",
+    "where": "Album › People › Invite people › heading",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.step_send": {
+    "text": "You send a link.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.step_join": {
+    "text": "They open it and tap Join.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.step_accept": {
+    "text": "You accept them in People. Only then can they see the photos and videos.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.nobody_sees_until": {
+    "text": "Nobody sees a photo or video until you accept them. You can send the same link to everyone.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.link_is_off": {
+    "text": "The link is off",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.you_turned_off_the_link": {
+    "text": "You turned off the link. The one you sent stays off, so send a new one to invite people again.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.link_ran_out": {
+    "text": "The link you sent ran out {end}. Send a new one to invite people again.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.sent_before_stops": {
+    "text": "The link you sent before stops {end}. Send it again to give people the longer time.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.send_new_invite_link": {
+    "text": "Send new invite link",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.show_qr_code": {
+    "text": "Show QR code",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.shows_in_people": {
+    "text": "When someone wants to join, it shows in People.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.you_both_need_justus_open": {
+    "text": "You both need Justus open.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.link_valid_for": {
+    "text": "Link valid for {time}",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.change": {
+    "text": "Change",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.change_what": {
+    "text": "Change how long the link is valid",
+    "status": "draft",
+    "where": "Album › People › Invite people › button, read aloud",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.change_time": {
+    "text": "Change time",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.make_valid_for_longer": {
+    "text": "Make the link valid for longer",
+    "status": "draft",
+    "where": "Album › People › Invite people › heading",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.now_valid_until": {
+    "text": "Now valid until {end}.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.time_from_now": {
+    "text": "{time} from now",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.longest_time": {
+    "text": "7 days is the longest.",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.join_album": {
+    "text": "Join “{name}”",
+    "status": "draft",
+    "where": "Album › People › Invite people › QR code heading",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.active_links": {
+    "text": "Active links",
+    "status": "draft",
+    "where": "Album › People › Invite people › heading",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.valid_until": {
+    "text": "Valid until {end}",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.made_when": {
+    "text": "Made {when}",
+    "status": "draft",
+    "where": "Album › People › Invite people › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.turn_off_all_links": {
+    "text": "Turn off all links",
+    "status": "draft",
+    "where": "Album › People › Invite people › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.turn_off_all_title": {
+    "text": "Turn off all links?",
+    "status": "draft",
+    "where": "Album › People › Invite people › question",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.turn_off_all_detail": {
+    "text": "Every link you sent for “{name}” stops working, for everyone. Unanswered requests disappear. People already in stay in.",
+    "status": "draft",
+    "where": "Album › People › Invite people › question",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.take_out_one_person": {
+    "text": "To take out one person, tap their name in People instead.",
+    "status": "draft",
+    "where": "Album › People › Invite people › question",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.friend_invites_cancelled": {
+    "text": "Invites waiting for friends are cancelled too.",
+    "status": "draft",
+    "where": "Album › People › Invite people › question",
+    "who": "Admins sending invites",
     "screen": ""
   },
   "home_computers.title": {

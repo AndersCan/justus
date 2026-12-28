@@ -131,7 +131,7 @@ const checkingLink = state("checkingLink")<JoinScreen>();
 const checkingPastedLink = state("checkingPastedLink")<JoinScreen>();
 /** The declined request goes out again; the declined screen stays. */
 const sendingRequestAgain = state("sendingRequestAgain")<JoinScreen>();
-/** "Ask to join <album>?" is on screen. No photos, no counts. */
+/** "Join <album>?" is on screen. No photos, no counts. */
 const decidingToAsk = state("decidingToAsk")<JoinScreen>();
 /** The request is being sent; the buttons are disabled. */
 const sendingRequest = state("sendingRequest")<JoinScreen & { keepAll?: KeepAllChoice }>();
@@ -218,7 +218,7 @@ export const pasteFoundNothing = event("pasteFoundNothing")();
 export const openLink = event("openLink")<{ text: string }>();
 /** The joiner taps a request row in the albums list. */
 export const reopenRequest = event("reopenRequest")<{ ask: AskSummary }>();
-/** The joiner taps "Ask to join" under the paste box. */
+/** The joiner taps "Join" under the paste box. */
 export const askWithPastedLink = event("askWithPastedLink")<{ text: string }>();
 /** The joiner moved on from the album page the accept opened: they left it, or opened a photo on it. The line saying they were let in goes. */
 export const joinerMovedOn = event("joinerMovedOn")();
@@ -226,7 +226,7 @@ export const joinerMovedOn = event("joinerMovedOn")();
 const joinedLineRanOut = event("joinedLineRanOut")();
 /** The joiner changed the text in the paste box. */
 export const linkEdited = event("linkEdited")();
-/** The joiner taps "Ask to join". */
+/** The joiner taps "Join". */
 export const askToJoin = event("askToJoin")<{ keepAll: KeepAllChoice }>();
 /** The joiner taps "Not now". */
 export const notNow = event("notNow")();
@@ -234,7 +234,7 @@ export const notNow = event("notNow")();
 export const closeWaiting = event("closeWaiting")();
 /** The joiner taps "Not now" on the declined screen, or "Close" on the declined-twice screen. */
 export const dismissDecline = event("dismissDecline")();
-/** The joiner taps "Ask again" on the declined screen. */
+/** The joiner taps "Try again" on the declined screen. */
 export const askAgain = event("askAgain")();
 /** The joiner taps OK on the expired screen. */
 export const dismissExpired = event("dismissExpired")();
@@ -542,7 +542,7 @@ export const joinRequestMachine = machine("joinRequest", {
           alreadyInAlbum,
         ]) {
           m.state(from)
-            /** "Ask to join" under the paste box, or Paste with an invite link: problems show under the box, a good link opens the question. Dropped while a check runs. */
+            /** "Join" under the paste box, or Paste with an invite link: problems show under the box, a good link opens the question. Dropped while a check runs. */
             .on(askWithPastedLink, {
               to: [showingHowToCopy, choosingWhichScreenToShow],
               handler: (e, { context }) => {
@@ -755,7 +755,7 @@ export const joinRequestMachine = machine("joinRequest", {
             },
           });
         m.state(decidingToAsk)
-          /** "Ask to join": the request goes out and the buttons lock. */
+          /** "Join": the request goes out and the buttons lock. */
           .on(askToJoin, {
             to: [sendingRequest, linkExpired],
             handler: (e, { actor, context }) => {
@@ -915,7 +915,7 @@ export const joinRequestMachine = machine("joinRequest", {
         }
 
         m.state(declinedByAdmin)
-          /** "Ask again": the same request goes out again. */
+          /** "Try again": the same request goes out again. */
           .on(askAgain, {
             to: [sendingRequestAgain],
             handler: (_e, { actor, context }) => {
@@ -1018,7 +1018,7 @@ export const joinRequestMachine = machine("joinRequest", {
   },
 });
 
-/** The stored ask keeps the link end, so a later Ask again from the declined screen sends it too. */
+/** The stored ask keeps the link end, so a later Try again from the declined screen sends it too. */
 function askOf(invite: JoinInvite, askedAt: number): AskSummary {
   return {
     code: invite.code,

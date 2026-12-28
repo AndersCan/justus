@@ -298,12 +298,12 @@ export function offerKey(offer: OfferSummary) {
   return `${offer.code}|${offer.owner}`;
 }
 
-/** True when the pasted text is an invite link: then "Ask to join" is the next step, not Create album. */
+/** True when the pasted text is an invite link: then "Join" is the next step, not Create album. */
 export function hasInviteLink(text: string): boolean {
   return parseInviteLink(text).kind === "invite";
 }
 
-/** The one filled button on a join card: Ask to join once an invite is in the box, else Create album once the album name has text, else Paste. */
+/** The one filled button on a join card: Join once an invite is in the box, else Create album once the album name has text, else Paste. */
 export function mainAction(
   invite: boolean,
   naming: boolean,
@@ -312,7 +312,7 @@ export function mainAction(
   return naming ? "createAlbum" : "paste";
 }
 
-/** Gives the main action's button the filled style inside `scope` and quiets the rest. Only the join button that helps shows: Ask to join while an invite is in the box, Paste while the box is empty, holds other text or its link was refused. The start screen's scope holds Create; on the Join tab the form alone is the scope. */
+/** Gives the main action's button the filled style inside `scope` and quiets the rest. Only the join button that helps shows: Join while an invite is in the box, Paste while the box is empty, holds other text or its link was refused. The start screen's scope holds Create; on the Join tab the form alone is the scope. */
 export function applyPrimaryButtons(scope: ParentNode) {
   const link = scope.querySelector<HTMLInputElement>("[data-join-input]");
   const name = scope.querySelector<HTMLInputElement>("[data-album-name]");
@@ -515,7 +515,7 @@ export function joinPanel() {
 export function joinBox() {
   return watch(syncActor, (s) => {
     const syncVm = syncViewModel(s);
-    // The join path does not use the sync machine, so "Ask to join" stays on while the album check runs.
+    // The join path does not use the sync machine, so "Join" stays on while the album check runs.
     const joinable = syncVm.settled || syncVm.state === "checkingAlbum";
     return html`<div data-join-box>
       <p class="mb-3 text-sm text-fg">

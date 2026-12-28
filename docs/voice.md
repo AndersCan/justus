@@ -7,7 +7,7 @@ Sessions append rules from the owner's rewrites (see the `copy-review` skill).
 ## What justus is
 
 Private photo sharing for family and friends. One flow: make an album, send an invite link, accept the
-people who ask, add photos and see theirs. Photos go straight from phone to phone. So both phones need
+people who want to join, add photos and see theirs. Photos go straight from phone to phone. So both phones need
 Justus open at the same time, and a photo is only on the phones that have received it. The Admin can choose
 a computer in the album that takes join requests while their phone is off.
 
@@ -47,8 +47,8 @@ Use the word on the left, for that thing only. New words need the owner.
 | friend                                    | someone saved under Friends                                    | contact                                                        |
 | Admin                                     | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"                     |
 | can add photos and videos / can only look | what a person may do                                           | Collaborator, Viewer, role, access, permission                 |
-| invite link                               | what you send to let someone ask                               | invite, share link, code, access code                          |
-| ask to join                               | what the person does with the link                             | request, apply, enroll                                         |
+| invite link                               | what you send to let someone join                              | invite, share link, code, access code                          |
+| join / wants to join                      | what the person does with the link                             | ask to join, request, apply, enroll                            |
 | accept / decline                          | the Admin's answer                                             | approve, let in, put away, reject                              |
 | add                                       | put photos or videos into an album                             | upload, share, send, sync                                      |
 | delete                                    | a photo or an album, gone for everyone                         | remove, drop, take back                                        |
@@ -69,6 +69,7 @@ The same moment always gets the same words:
 - New album (title, tile), Create album (button).
 - Invite link: "Copy invite link", "Paste", "Turn off link". A dead one: "This invite link no longer works."
 - Both phones: "You both need Justus open."
+- The message with an invite link ends "so I can let you in". It is the only text that says "let in"; everywhere else the Admin accepts.
 - Waiting: "Waiting for Ada to accept". Answer: "Ada didn't accept."
 - Failure: "Couldn't delete the photo. Try again." A video that did not go in: "Not added.", then the reason, then what to do.
 - Way out: **Keep** when the other button destroys something, **Cancel** in a form, **Close** on a sheet that only shows.

@@ -8,6 +8,10 @@ import en from "./en.json";
 
 const entries = Object.entries(en as Record<string, { text: string; status: string }>);
 
+/** "let you in": the one text that may keep it (docs/voice.md). Only that id is exempt from this rule. */
+const LET_IN = /\blet (you|them|\{\w+\}) in\b/i;
+const LET_IN_OK = "invite.ask_to_join_my_justus";
+
 /** Words the guide rules out, with the word to use. */
 const INSTEAD: [RegExp, string][] = [
   [/\bmembers?\b/i, "people / person"],
@@ -15,7 +19,9 @@ const INSTEAD: [RegExp, string][] = [
   [/\bdevices?\b/i, "phone"],
   [/\b(online|offline|reachable|sync\w*|phone off)\b/i, "connected / not connected"],
   [/\b(upload\w*|enroll\w*)\b/i, "add"],
-  [/\b(approv\w+|let (you|them|\{\w+\}) in)\b/i, "accept"],
+  [/\bapprov\w+\b/i, "accept"],
+  [LET_IN, "accept"],
+  [/\bask(s|ed|ing)? (to join|with your invite link)\b/i, "join / wants to join"],
   [/\b(take|took) back\b|\bput away\b|\bend (the |this )?link\b/i, "turn off / cancel / not now"],
   [/\bdrops?\b(?! to add)/i, "delete / remove"],
   [/\bpreviews?\b/i, "small copy"],
@@ -40,7 +46,7 @@ const KEPT = new Set([
 ]);
 
 /** The most words the app may hold. Cut a line before raising it; lower it when text goes. */
-const MOST_WORDS = 6721;
+const MOST_WORDS = 6826;
 const MOST_WORDS_IN_ONE = 32;
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
@@ -51,7 +57,7 @@ const checked = entries.filter(([id]) => !KEPT.has(id));
 describe("voice", () => {
   it("uses one word per thing", () => {
     const found = checked.flatMap(([id, e]) =>
-      INSTEAD.filter(([rx]) => rx.test(read(e.text))).map(
+      INSTEAD.filter(([rx]) => !(rx === LET_IN && id === LET_IN_OK) && rx.test(read(e.text))).map(
         ([, say]) => `${id}: "${e.text}" → ${say}`,
       ),
     );

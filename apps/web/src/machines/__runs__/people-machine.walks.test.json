@@ -41,6 +41,64 @@
       ]
     },
     {
+      "name": "Anna opens the invite, shows the time and the QR code, and goes back to the link",
+      "end": "showingPeople",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "OPEN",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "OPEN_INVITE",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "SHOW_INVITE_PART",
+          "payload": {
+            "part": "time"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHOW_INVITE_PART",
+          "payload": {
+            "part": "qr"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHOW_INVITE_PART",
+          "payload": {
+            "part": "link"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CLOSE_INVITE",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anna picks her album on Sharing, and its People page opens with the invite sheet",
+      "end": "showingPeople",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "OPEN_TO_INVITE",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLOSE_INVITE",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The Admin lets a Viewer add photos from the album page",
       "end": "peopleSheetClosed",
       "steps": [

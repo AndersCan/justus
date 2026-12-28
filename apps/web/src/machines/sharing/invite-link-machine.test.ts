@@ -34,7 +34,7 @@ const context = (actor: ReturnType<typeof setup>["actor"]) =>
     folderId: string;
     validFor: ValidFor;
     offCode: string;
-    offFolderId: string;
+    gone?: { folderId: string; why: string };
     lastExpiresAt: number;
   };
 const expiresAt = (actor: ReturnType<typeof setup>["actor"]) =>
@@ -48,7 +48,6 @@ describe("invite link machine", () => {
       folderId: "",
       validFor: "1d",
       offCode: "",
-      offFolderId: "",
       lastExpiresAt: 0,
     });
   });
@@ -61,7 +60,7 @@ describe("invite link machine", () => {
   ] as [ValidFor, number][])("validFor %s ends after %i ms", async (validFor, ms) => {
     const { clock, actor } = setup();
     clock.advance(1_000);
-    actor.send({ type: "chooseLinkTime", payload: { validFor } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor } });
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     expect(VALID_FOR_MS[validFor]).toBe(ms);
@@ -80,7 +79,7 @@ describe("invite link machine", () => {
   test("the end time is a whole second", async () => {
     const { clock, actor } = setup();
     clock.advance(1_234);
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "10m" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "10m" } });
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     expect(expiresAt(actor)).toBe(601_000);
@@ -88,7 +87,7 @@ describe("invite link machine", () => {
 
   test("createLink for the same album while a link is made changes nothing", async () => {
     const { clock, actor } = setup();
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "1h" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "1h" } });
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     const first = expiresAt(actor);
@@ -103,11 +102,11 @@ describe("invite link machine", () => {
   test("a link for another album gets the time picked for it", async () => {
     const { clock, actor } = setup();
     const other = "e".repeat(64);
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     clock.advance(60_000);
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "10m" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: other, validFor: "10m" } });
     actor.send({ type: "createLink", payload: { folderId: other, code: CODE } });
     await actor.settled();
     expect(actor.state.name).toBe("linkMade");
@@ -191,7 +190,10 @@ describe("invite link machine", () => {
 
   test("an unknown validFor is ignored", async () => {
     const { actor } = setup();
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "forever" as ValidFor } });
+    actor.send({
+      type: "chooseLinkTime",
+      payload: { folderId: FOLDER, validFor: "forever" as ValidFor },
+    });
     await actor.settled();
     expect(context(actor).validFor).toBe("1d");
   });
@@ -209,7 +211,7 @@ describe("invite link machine", () => {
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     const first = expiresAt(actor);
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
     await actor.settled();
     expect(actor.state.name).toBe("linkMade");
     expect(expiresAt(actor)).toBe(first);
@@ -254,7 +256,7 @@ describe("a time picked while the link's time saves", () => {
     const states: string[] = [];
     actor.on("transition", { fn: (t) => t.transitioned && states.push(t.to) });
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
     clock.advance(2_000);
     await answer(0, SAVED);
     expect(actor.state.name).toBe("savingLinkTime");
@@ -270,15 +272,16 @@ describe("a time picked while the link's time saves", () => {
     const { actor } = setup(port);
     const seen = outputs(actor);
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
     turnOff(actor);
     await actor.settled();
     expect(actor.state.name).toBe("noLinkYet");
     expect(context(actor)).toEqual({
       folderId: FOLDER,
       validFor: "1d",
+      pickedFor: FOLDER,
       offCode: CODE,
-      offFolderId: FOLDER,
+      gone: { folderId: FOLDER, why: "turnedOff" },
       lastExpiresAt: VALID_FOR_MS["1d"],
     });
     expect(seen).toEqual(["linkTurnedOff"]);
@@ -301,7 +304,7 @@ describe("turning off links", () => {
   test("from linkMade it goes to noLinkYet and remembers the turned-off code", async () => {
     const { actor } = setup(ok);
     const seen = outputs(actor);
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     turnOff(actor);
@@ -310,8 +313,9 @@ describe("turning off links", () => {
     expect(context(actor)).toEqual({
       folderId: FOLDER,
       validFor: "1d",
+      pickedFor: FOLDER,
       offCode: CODE,
-      offFolderId: FOLDER,
+      gone: { folderId: FOLDER, why: "turnedOff" },
       lastExpiresAt: VALID_FOR_MS["7d"],
     });
     expect(seen).toContain("linkTurnedOff");
@@ -380,15 +384,15 @@ describe("turning off links", () => {
     await actor.settled();
     turnOff(actor);
     await actor.settled();
-    expect(context(actor).offFolderId).toBe(FOLDER);
+    expect(context(actor).gone?.folderId).toBe(FOLDER);
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     expect(actor.state.name).toBe("noLinkYet");
-    expect(context(actor).offFolderId).toBe(FOLDER);
+    expect(context(actor).gone?.folderId).toBe(FOLDER);
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: NEW_CODE } });
     await actor.settled();
     expect(actor.state.name).toBe("linkMade");
-    expect(context(actor).offFolderId).toBe("");
+    expect(context(actor).gone).toBeUndefined();
   });
 
   test("turning off album B while A's link is shown remembers B", async () => {
@@ -399,12 +403,12 @@ describe("turning off links", () => {
     await actor.settled();
     expect(actor.state.name).toBe("linkMade");
     expect(context(actor).folderId).toBe(FOLDER);
-    expect(context(actor).offFolderId).toBe(OTHER);
+    expect(context(actor).gone?.folderId).toBe(OTHER);
     actor.send({ type: "createLink", payload: { folderId: OTHER, code: CODE } });
     await actor.settled();
     expect(actor.state.name).toBe("linkMade");
     expect(context(actor).folderId).toBe(OTHER);
-    expect(context(actor).offFolderId).toBe("");
+    expect(context(actor).gone).toBeUndefined();
   });
 
   test("createLink with the turned-off code stays put", async () => {
@@ -426,7 +430,7 @@ describe("turning off links", () => {
       turnOff: () => new Promise((resolve) => (release = () => resolve([new Error("x"), null]))),
     };
     const { clock, actor } = setup(slow);
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "10m" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "10m" } });
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     turnOff(actor);
@@ -492,7 +496,7 @@ const make = recordRuns(inviteLinkMachine);
 test("Nils picks 1 hour, sends the link, and the panel offers the picker again once it ends", async () => {
   const clock = VirtualClock();
   const actor = make.create({ clock });
-  actor.send({ type: "chooseLinkTime", payload: { validFor: "1h" } });
+  actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "1h" } });
   actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
   await actor.settled();
   expect(actor.state.name).toBe("linkMade");
@@ -504,7 +508,7 @@ test("Nils picks 1 hour, sends the link, and the panel offers the picker again o
 test("Nils taps Copy, picks 7 days while the link's time saves, and the link works for 7 days", async () => {
   const actor = make.create({ clock: VirtualClock() });
   actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
-  actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+  actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
   await actor.settled();
   expect(actor.state.name).toBe("linkMade");
   expect(expiresAt(actor)).toBe(VALID_FOR_MS["7d"]);
@@ -551,7 +555,7 @@ describe("more than one link", () => {
     const { actor } = setup(savingPort(saved));
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
     actor.send({ type: "makeNewLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     expect(saved).toEqual([
@@ -574,10 +578,10 @@ describe("more than one link", () => {
 
   test("a shorter link after a longer one keeps its own time", async () => {
     const { actor } = setup();
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
     actor.send({ type: "makeNewLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "10m" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "10m" } });
     actor.send({ type: "makeNewLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     expect(expiresAt(actor)).toBe(VALID_FOR_MS["10m"]);
@@ -629,7 +633,7 @@ describe("ending one link", () => {
 
   test("ending the shown link goes to noLinkYet and keeps the picked time", async () => {
     const { actor } = await withLink(endingPort([]));
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "1h" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "1h" } });
     actor.send({ type: "endLink", payload: { ...link, endsAt: VALID_FOR_MS["1d"] } });
     await actor.settled();
     expect(actor.state.name).toBe("noLinkYet");
@@ -679,7 +683,7 @@ test("Ada makes a second link while the first works", async () => {
   const actor = make.create({ clock: VirtualClock() });
   actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
   await actor.settled();
-  actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+  actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
   actor.send({ type: "makeNewLink", payload: { folderId: FOLDER, code: CODE } });
   await actor.settled();
   expect(expiresAt(actor)).toBe(VALID_FOR_MS["7d"]);
@@ -704,7 +708,10 @@ test("Ending a link fails and it stays", async () => {
 });
 
 const designPayloads = {
-  chooseLinkTime: [{ validFor: "10m" }, { validFor: "1h" }, { validFor: "1d" }, { validFor: "7d" }],
+  chooseLinkTime: (["10m", "1h", "1d", "7d"] as const).map((validFor) => ({
+    folderId: FOLDER,
+    validFor,
+  })),
   createLink: [{ folderId: FOLDER, code: CODE }],
   makeNewLink: [{ folderId: FOLDER, code: CODE }],
   endLink: [{ folderId: FOLDER, endsAt: 1000 }],
@@ -713,6 +720,8 @@ const designPayloads = {
   linkOffFailed: [{ folderId: FOLDER }],
   oneLinkEnded: [{}],
   couldNotEndLink: [{}],
+  makeLongerLink: [{ folderId: "a", code: "c", validFor: "7d", sentBefore: 9_000_000_000_000 }],
+  linkHandedOut: [{ folderId: "a", endsAt: 9_000_000_000_001 }],
 };
 
 describe("invite link design", () => {
@@ -755,8 +764,9 @@ describe("more than one link, at the edges", () => {
     const saved: [string, number][] = [];
     const { actor } = setup(savingPort(saved));
     actor.send({ type: "createLink", payload: { folderId: FOLDER, code: CODE } });
-    actor.send({ type: "chooseLinkTime", payload: { validFor: "7d" } });
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
     await actor.settled();
+    actor.send({ type: "chooseLinkTime", payload: { folderId: FOLDER, validFor: "7d" } });
     actor.send({ type: "makeNewLink", payload: { folderId: FOLDER, code: CODE } });
     await actor.settled();
     expect(saved.map(([, at]) => at)).toEqual([

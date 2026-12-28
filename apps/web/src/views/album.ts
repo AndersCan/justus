@@ -44,6 +44,7 @@ import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
 import { addedLeavesLine, lastKnownPhotos, lostOriginalsLines, oneLine } from "./lost-originals";
 import { adminName, copyText, inviteSection } from "./invite";
+import { inviteSheet } from "./invite-sheet";
 import { albumNotice } from "./notices";
 import { peoplePageButton } from "./people-page-button";
 import { addFriendSheetView } from "./add-friend-sheet";
@@ -710,7 +711,9 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
     class="ui-card-warning p-5"
     data-motion-key="section:requests"
   >
-    <h2 class="ui-label mb-3">${t("album.asking_to_join")}</h2>
+    <h2 class="ui-label mb-3 outline-none" tabindex="-1" data-requests-heading>
+      ${t("album.asking_to_join")}
+    </h2>
     ${hint !== "" ? html`<p class="mb-3 text-xs text-muted">${hint}</p>` : null}
     <ul class="space-y-2" ${gridMotion({ keys: vm.requests.map(requestKey), settle: id })}>
       ${repeat(vm.requests, requestKey, (r) =>
@@ -983,7 +986,9 @@ function albumBody(
     const person = vm.people.find((member) => member.identity === identity);
     return person ? albumPartOf(vm, person) : undefined;
   }
-  const isAlone = vm.people.length === 1 && vm.requests.length === 0;
+  const memberIdentities = status.members.flatMap((m) => (m.identity ? [m.identity] : []));
+  const isOnlyYou = vm.people.length === 1;
+  const isAlone = isOnlyYou && vm.requests.length === 0;
   return html`<div
     class="contents"
     ${gridMotion({ keys: vm.requests.map(requestKey), settle: id })}
@@ -1003,15 +1008,20 @@ function albumBody(
       requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, reqVm, friends)}${answersLine([status.folder], { friends })}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
       invite: html`<div data-motion-key="section:invite">
         ${inviteSection(status.folder, {
-          myName: status.name,
           admin: adminName(status),
-          shown: vm.inviteShown,
-          qrShown: vm.qrShown,
-          uncopiedEndsAt: vm.uncopiedEndsAt,
-          memberIdentities: status.members.flatMap((m) => (m.identity ? [m.identity] : [])),
+          memberIdentities,
           friends,
           busy: vm.busy,
           takeBackError: vm.takeBackError,
+        })}
+        ${inviteSheet(status.folder, {
+          part: vm.invitePart,
+          myName: status.name,
+          uncopiedEndsAt: vm.uncopiedEndsAt,
+          memberIdentities,
+          friends,
+          requests: vm.requests,
+          isAlone: isOnlyYou,
         })}
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,

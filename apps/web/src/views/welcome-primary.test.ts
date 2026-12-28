@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe("Start sharing screen", () => {
-  test("Paste is primary on first paint; a typed name moves it to Create, an invite to Ask to join", async () => {
+  test("Paste is primary on first paint; a typed name moves it to Create, an invite to Join", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     render(chooseStep(), host);

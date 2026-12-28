@@ -2,9 +2,11 @@
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
+import { watch } from "@mantaq/lit";
+import { people, peopleActor } from "../machines/people-machine";
 import { addFriend } from "../machines/sharing/add-friend";
 import { addFriendSheetView } from "./add-friend-sheet";
-import { invitePanel } from "./invite";
+import { inviteSheet } from "./invite-sheet";
 import { toast } from "./toast";
 
 /** A press and release on the dim area: the dialog itself is the target. */
@@ -41,17 +43,22 @@ const mount = (
 ) => {
   const host = document.createElement("div");
   document.body.append(host);
+  people.open();
+  people.openInvite();
   render(
     [
       // The page's button that opens the invite sheet: focus comes back here.
       html`<button data-invite-open>Invite people</button>`,
-      invitePanel(folder(role), {
-        myName: "Nils",
-        admin: "Nils",
-        qrShown: false,
-        memberIdentities,
-        friends: saved,
-      }),
+      watch(peopleActor, ({ context }) =>
+        inviteSheet(folder(role), {
+          part: context.invitePart,
+          myName: "Nils",
+          memberIdentities,
+          friends: saved,
+          requests: [],
+          isAlone: true,
+        }),
+      ),
       addFriendSheetView(),
     ],
     host,
@@ -73,6 +80,12 @@ function friendsListButton(host: HTMLElement) {
   return found;
 }
 
+/** Closing the picker goes back to the invite sheet it was opened from. */
+async function expectBackAtInviteSheet(host: HTMLElement) {
+  await vi.waitFor(() => expect(friendsListButton(host)).toBeTruthy());
+  expect(host.querySelectorAll("dialog").length).toBe(1);
+}
+
 const box = (host: HTMLElement, name: string) =>
   [...host.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].find(
     (i) => i.closest("label")?.textContent?.trim() === name,
@@ -84,6 +97,7 @@ const primaries = (h: HTMLElement) =>
 beforeEach(() => {
   document.body.replaceChildren();
   addFriend.closePicker();
+  people.close();
 });
 
 describe("add a friend as a dialog", () => {
@@ -93,6 +107,8 @@ describe("add a friend as a dialog", () => {
     (document.activeElement as HTMLElement | null)?.blur();
     add.click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
+    host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
+    await expectBackAtInviteSheet(host);
     host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
     await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
     await Promise.resolve();
@@ -116,15 +132,14 @@ describe("add a friend as a dialog", () => {
     await Promise.resolve();
     expect(document.activeElement).toBe(host.querySelector("[data-add-friend-primary]"));
     host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
-    await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
+    await expectBackAtInviteSheet(host);
   });
 });
 
 describe("add a friend", () => {
-  test("no saved friends: no invite button and no 'Or send a link'", () => {
+  test("no saved friends: no invite button", () => {
     const host = mount("creator");
     expect(button(host, "Invite from friends list")).toBeUndefined();
-    expect(host.textContent).not.toContain("Or send a link");
   });
 
   test("every friend already a member: no invite button", () => {
@@ -136,7 +151,6 @@ describe("add a friend", () => {
     const host = mount("creator", { i1: "Kari" });
     expect(friendsListButton(host).textContent?.trim()).toBe("Invite from friends list");
     expect(host.textContent?.includes("Kari")).toBe(false);
-    expect(host.textContent).toContain("Or send a link");
   });
 
   test("the invite card colours only the button that gives the link, with friends saved or not", () => {
@@ -189,10 +203,9 @@ describe("add a friend", () => {
     await vi.waitFor(() => expect(disabledLabels()).toEqual(beforeTicking));
   });
 
-  test("a member sees neither", () => {
+  test("a member sees no invite button", () => {
     const host = mount("member");
     expect(button(host, "Invite from friends list")).toBeUndefined();
-    expect(host.textContent).not.toContain("Or send a link");
   });
 
   test("focus moves into the sheet, Escape closes and focus goes to the page's Invite button", async () => {
@@ -204,6 +217,8 @@ describe("add a friend", () => {
     await vi.waitFor(() =>
       expect(host.querySelector("dialog")!.contains(document.activeElement)).toBe(true),
     );
+    host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
+    await expectBackAtInviteSheet(host);
     host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
     await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
     await Promise.resolve();
@@ -226,7 +241,7 @@ describe("add a friend", () => {
     expect(gateway.offerAlbum).toHaveBeenCalledWith("f1", "i1", "reader");
     expect(gateway.offerAlbum).toHaveBeenCalledWith("f1", "i2", "reader");
     await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Asked Kari and ole to join. They can only look."),
+      expect(toast).toHaveBeenCalledWith("Invited Kari and ole. They can only look."),
     );
     expect(toast).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
@@ -244,13 +259,13 @@ describe("add a friend", () => {
       expect(button(host, "Add Kari, can add photos and videos")).toBeTruthy(),
     );
     expect(host.querySelector("dialog")!.getAttribute("aria-label")).toBe(
-      "Add a friend to “Lisbon trip”",
+      "Invite from friends list",
     );
     expect(gateway.offerAlbum).not.toHaveBeenCalled();
     button(host, "Add Kari, can add photos and videos")!.click();
     await vi.waitFor(() => expect(gateway.offerAlbum).toHaveBeenCalledWith("f1", "i1", "member"));
     await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Asked Kari to join. They can add photos and videos."),
+      expect(toast).toHaveBeenCalledWith("Invited Kari. They can add photos and videos."),
     );
   });
 
@@ -271,7 +286,7 @@ describe("add a friend", () => {
     const dialog = () => host.querySelector<HTMLElement>("dialog")!;
     await vi.waitFor(() =>
       expect([...dialog().querySelectorAll("li")].map((l) => l.textContent!.trim())).toEqual([
-        "Asked Kari.",
+        "Invited Kari.",
         "ole gets the invite when you both have Justus open. It waits up to 7 days.",
       ]),
     );
@@ -280,24 +295,24 @@ describe("add a friend", () => {
     ]);
     expect(toast).not.toHaveBeenCalled();
     button(dialog(), "Close")!.click();
-    await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
+    await expectBackAtInviteSheet(host);
   });
 
-  test("Escape while asking keeps the sheet", async () => {
+  test("Escape while inviting keeps the sheet", async () => {
     const host = mount("creator", { i1: "Kari", i2: "ole" });
     friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     box(host, "Kari").click();
     await vi.waitFor(() => expect(button(host, "Add Kari, can only look")).toBeTruthy());
     button(host, "Add Kari, can only look")!.click();
-    await vi.waitFor(() => expect(host.textContent).toContain("Asking Kari"));
+    await vi.waitFor(() => expect(host.textContent).toContain("Inviting Kari"));
     host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
     await Promise.resolve();
     expect(host.querySelector("dialog")).not.toBeNull();
-    expect(host.textContent).toContain("Asking Kari");
+    expect(host.textContent).toContain("Inviting Kari");
   });
 
-  test("backdrop click is ignored while asking", async () => {
+  test("backdrop click is ignored while inviting", async () => {
     const { gateway } = await import("../gateway");
     vi.mocked(gateway.offerAlbum).mockReset();
     vi.mocked(gateway.offerAlbum).mockReturnValue(new Promise(() => {}));
@@ -310,7 +325,7 @@ describe("add a friend", () => {
     box(host, "ole").click();
     await vi.waitFor(() => expect(button(host, "Add Kari and ole, can only look")).toBeTruthy());
     button(host, "Add Kari and ole, can only look")!.click();
-    await vi.waitFor(() => expect(host.textContent).toContain("Asking Kari and ole"));
+    await vi.waitFor(() => expect(host.textContent).toContain("Inviting Kari and ole"));
     await vi.waitFor(() =>
       expect(host.querySelector("dialog")!.contains(document.activeElement)).toBe(true),
     );

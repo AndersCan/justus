@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
+import type { inviteSheet as InviteSheet } from "./invite-sheet";
 
 const mock = vi.hoisted(() => ({ saveInviteLink: vi.fn(), toast: vi.fn() }));
 vi.mock("../gateway", () => ({
@@ -25,7 +26,7 @@ const folder = (id: string, code: string, live = false) =>
     invite: { code, owner: "o", ...(live ? { links: [{ madeAt: Date.now(), endsAt: END }] } : {}) },
   }) as unknown as FolderSummary;
 
-let invitePanel: typeof import("./invite").invitePanel;
+let inviteSheet: typeof InviteSheet;
 let copyInviteLink: typeof import("./invite").copyInviteLink;
 let inviteLink: typeof import("../machines/sharing/invite-link").inviteLink;
 let actor: typeof import("../machines/sharing/invite-link").inviteLinkActor;
@@ -35,7 +36,8 @@ beforeEach(async () => {
   mock.toast.mockReset();
   mock.saveInviteLink.mockReset();
   mock.saveInviteLink.mockResolvedValue([null, { ok: true }]);
-  ({ invitePanel, copyInviteLink } = await import("./invite"));
+  ({ copyInviteLink } = await import("./invite"));
+  ({ inviteSheet } = await import("./invite-sheet"));
   ({ inviteLink, inviteLinkActor: actor } = await import("../machines/sharing/invite-link"));
 });
 
@@ -45,19 +47,26 @@ const mount = (id: string, code: string, live = false) => {
   const host = document.createElement("div");
   document.body.append(host);
   render(
-    invitePanel(folder(id, code, live), { myName: "Nils", admin: "Nils", qrShown: false }),
+    inviteSheet(folder(id, code, live), {
+      part: "link",
+      myName: "Nils",
+      memberIdentities: [],
+      friends: {},
+      requests: [],
+      isAlone: true,
+    }),
     host,
   );
   return host;
 };
 
 describe("invite card when the album's code is not the link's", () => {
-  test("a made link whose code differs from the album's shows the picker and no link", async () => {
+  test("a made link whose code differs from the album's shows nothing sent and no link", async () => {
     inviteLink.createLink("f1", "c");
     await actor.settled();
     const host = mount("f1", "c2");
-    expect(host.textContent).not.toContain("Works until");
-    expect(host.querySelector("select")).not.toBeNull();
+    expect(host.textContent).not.toContain("Link valid until");
+    expect(host.querySelector('[data-invite-top="nothingSent"]')).not.toBeNull();
   });
 
   test("copying when the album's code is refused hands out no link for the old code", async () => {

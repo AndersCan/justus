@@ -5,6 +5,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { copy, t } from "../copy/copy";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
+import { people } from "../machines/people-machine";
 import { requestsActor } from "../machines/requests-machine";
 import { requestRowOf } from "../utils/people";
 import { askRow, joinBox, offerKey, offerRow } from "./albums";
@@ -31,7 +32,7 @@ interface RequestRowOptions {
   albums: readonly FolderSummary[];
 }
 
-/** Someone who asks to join an album of yours: opens that album's People page, where they are answered. */
+/** Someone who wants to join an album of yours: opens that album's People page, where they are answered. */
 function requestRow(request: JoinRequest, options: RequestRowOptions) {
   return watch(friendsActor, (f) => {
     const row = requestRowOf(request, f.context.friends);
@@ -62,7 +63,7 @@ interface WaitingSection {
   view: FoldersView;
 }
 
-/** What only you can answer: friends' invites to join, then who asks to join your albums, oldest first. */
+/** What only you can answer: friends' invites to join, then who wants to join your albums, oldest first. */
 function waitingSection(options: WaitingSection) {
   const { requests, view } = options;
   if (requests.length === 0 && view.offers.length === 0) return nothing;
@@ -82,13 +83,39 @@ function openAsks(asks: readonly AskSummary[]) {
   return asks.filter((ask) => ask.status !== "linkOff" || !ask.closed);
 }
 
-/** Every album you asked to join that is not yours yet, answered or not. */
+/** Every album you want to join that is not yours yet, answered or not. */
 function askedSection(asks: readonly AskSummary[]) {
   if (asks.length === 0) return nothing;
   return html`<section data-motion-key="section:asked" aria-labelledby="asked-to-join">
     <h2 class="ui-label mb-2" id="asked-to-join">${t("albums.waiting_to_join")}</h2>
     <ul class="space-y-3">
       ${repeat(asks, (ask) => ask.code, askRow)}
+    </ul>
+  </section>`;
+}
+
+function inviteRow(album: FolderSummary) {
+  return html`<li>
+    <a
+      class="ui-focus flex min-h-13 items-center gap-3 py-3 text-fg"
+      href="/sharing/${encodeURIComponent(album.id)}"
+      data-invite-album
+      @click=${people.openToInvite}
+    >
+      <span class="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">${album.name}</span>
+      <span class="shrink-0 text-muted" aria-hidden="true">›</span>
+    </a>
+  </li>`;
+}
+
+/** The albums this person is Admin of: a tap opens the album's People page with the invite sheet on it. */
+function inviteSection(albums: readonly FolderSummary[]) {
+  const own = albums.filter((album) => album.role === "creator" && album.invite !== undefined);
+  if (own.length === 0) return nothing;
+  return html`<section data-motion-key="section:invite" aria-labelledby="invite-to-your-album">
+    <h2 id="invite-to-your-album" class="ui-label mb-2">${t("sharing.invite_to_your_album")}</h2>
+    <ul class="ui-card divide-y divide-line px-4">
+      ${repeat(own, (album) => album.id, inviteRow)}
     </ul>
   </section>`;
 }
@@ -117,6 +144,7 @@ function sharingSections(options: WaitingSection) {
   const settle = isLoading ? "loading" : "sharing";
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
     ${albumsError(view)} ${waitingSection(options)} ${askedSection(asks)}
+    ${inviteSection(view.folders)}
     <section data-motion-key="section:join">
       <h2 class="ui-label mb-2">${t("sharing.join_an_album")}</h2>
       <div class="ui-card p-4">${joinBox()}</div>
@@ -124,7 +152,7 @@ function sharingSections(options: WaitingSection) {
   </div>`;
 }
 
-/** Sharing: who waits for your answer, the albums you asked to join, and joining with an invite link. */
+/** Sharing: who waits for your answer, the albums you want to join, your albums to invite people to, and joining with an invite link. */
 export function sharingView() {
   return html`
     <div class="max-w-2xl space-y-6">

@@ -296,12 +296,12 @@ describe("requestsHint", () => {
   it("says how many asked by link at 2 or more", () => {
     const r = row({ viaInvite: true, checkCode: "a b c" });
     expect(requestsHint([r, r])).toBe(
-      "2 people asked with your invite link. Decline anyone you don't know.",
+      "2 people want to join with your invite link. Decline anyone you don't know.",
     );
   });
   it("counts only the link asks in the number", () => {
     expect(requestsHint([row({ viaInvite: true }), row({ viaInvite: true }), row({})])).toBe(
-      "2 people asked with your invite link. Decline anyone you don't know.",
+      "2 people want to join with your invite link. Decline anyone you don't know.",
     );
   });
   it("is empty for one link ask among others", () => {
