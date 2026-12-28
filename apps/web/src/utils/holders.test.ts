@@ -4,18 +4,18 @@ import { copy } from "../copy/copy";
 import {
   deleteDetail,
   deletedMessage,
-  videoHoldersLine,
-  holdersLine as holdersLineAt,
+  holdersNote,
   holdersSheetRows,
   leaverHolders,
   lacksFullPhoto,
   memberKeeps,
+  sendingWords,
   videoDeleteDetail,
+  videoElsewhere,
 } from "./holders";
 
 const m = (name: string) => ({ key: name, name, connected: true });
 const NOW = 1_000_000;
-const holdersLine = (x: PhotoHolders | undefined, now = NOW) => holdersLineAt(x, now);
 const w = (name: string, connected = true) => ({ key: name, name, connected });
 const h = (p: Partial<PhotoHolders>): PhotoHolders => ({
   kind: "inAlbum",
@@ -31,26 +31,60 @@ const h = (p: Partial<PhotoHolders>): PhotoHolders => ({
   ...p,
 });
 
-describe("holdersLine", () => {
-  it("does not count a leaver as a holder", () => {
-    expect(holdersLine(h({ left: ["Cleo"] })).text).toBe("Only on your phone");
-    expect(holdersLine(h({ others: [m("Nils")], left: ["Cleo"] })).text).toBe(
-      "On Nils's and your phone",
+const video = { codec: "h264", durationMs: 1, width: 1, height: 1, quality: "default" } as const;
+
+describe("holdersNote", () => {
+  it("says it can't tell while nobody is known", () => {
+    expect(holdersNote({ holders: undefined })).toBe("Can't tell who has this photo yet");
+    expect(holdersNote({ holders: undefined, video })).toBe("Can't tell who has this video yet");
+  });
+
+  it("says when only this phone has it, and nothing over a list", () => {
+    const listed: Partial<PhotoHolders>[] = [
+      { here: false },
+      { others: [m("Ben")] },
+      { waiting: [w("Ben")] },
+      { unsure: [m("Ben")] },
+      { former: ["Ben"] },
+      { left: ["Ben"] },
+    ];
+    expect(holdersNote({ holders: h({}) })).toBe("Only on your phone");
+    expect(listed.map((holders) => holdersNote({ holders: h(holders) }))).toEqual(
+      listed.map(() => undefined),
     );
   });
 
-  it("says only 'On your phone' for a removed phone, whatever it holds", () => {
-    expect(holdersLine({ kind: "removed", here: true })).toEqual({
-      text: "On your phone",
-      tappable: true,
-    });
-    expect(holdersLine({ kind: "removed", here: false })).toEqual({
-      text: "Arriving on your phone…",
-      tappable: true,
-    });
+  it("says nothing on a removed phone: its list and note do", () => {
+    for (const here of [true, false]) {
+      expect(holdersNote({ holders: { kind: "removed", here } })).toBeUndefined();
+      expect(holdersNote({ holders: { kind: "removed", here }, video })).toBeUndefined();
+    }
+  });
+});
+
+describe("sendingWords", () => {
+  function words(ben: { connected: boolean; lastSeenAt?: number }): string {
+    return sendingWords({ key: "Ben", name: "Ben", ...ben }, { now: NOW });
+  }
+
+  it("a photo is on its way to a phone that is on, or was a moment ago", () => {
+    expect(words({ connected: true })).toBe("On its way");
+    expect(words({ connected: false, lastSeenAt: NOW - 10_000 })).toBe("On its way");
   });
 
-  it("lists only this phone in the sheet of a removed phone", () => {
+  it("a phone that is off or was never seen is not connected", () => {
+    expect(words({ connected: false, lastSeenAt: NOW - 60_000 })).toBe("Not connected");
+    expect(words({ connected: false })).toBe("Not connected");
+  });
+
+  it("ages with now", () => {
+    expect(words({ connected: false, lastSeenAt: NOW - 29_000 })).toBe("On its way");
+    expect(words({ connected: false, lastSeenAt: NOW - 30_000 })).toBe("Not connected");
+  });
+});
+
+describe("holdersSheetRows", () => {
+  it("lists only this phone on a removed phone", () => {
     const rows = {
       others: [],
       quiet: [],
@@ -69,246 +103,10 @@ describe("holdersLine", () => {
       ...rows,
     });
   });
-
-  describe("a friend whose phone is off", () => {
-    const off = (name: string) => ({ key: name, name, connected: false, lastSeenAt: NOW - 60_000 });
-    const blip = (name: string) => ({
-      key: name,
-      name,
-      connected: false,
-      lastSeenAt: NOW - 10_000,
-    });
-    const never = (name: string) => ({ key: name, name, connected: false });
-    const rows: [string, Partial<PhotoHolders>, string][] = [
-      ["off", { waiting: [off("Ben")] }, "On your phone. Waiting for Ben's phone"],
-      ["on", { waiting: [w("Ben")] }, "On your phone. On its way to Ben's phone"],
-      ["a blip", { waiting: [blip("Ben")] }, "On your phone. On its way to Ben's phone"],
-      ["never seen", { waiting: [never("Ben")] }, "On your phone. Waiting for Ben's phone"],
-      [
-        "previews and off",
-        { previews: [m("Cy")], waiting: [off("Ben")] },
-        "On your phone. Waiting for Ben's phone",
-      ],
-      [
-        "others and off",
-        { others: [m("Cy")], waiting: [off("Ben")] },
-        "On Cy's and your phone. Waiting for Ben's phone",
-      ],
-      [
-        "two off",
-        { waiting: [off("Ben"), off("Dan")] },
-        "On your phone. Waiting for Ben's and Dan's phones",
-      ],
-      [
-        "one on, one off",
-        { waiting: [w("Dan"), off("Ben")] },
-        "On your phone. On its way to Dan's phone. Waiting for Ben's phone",
-      ],
-      [
-        "quiet and off",
-        {
-          quiet: [{ key: "Cy", name: "Cy", connected: false, lastSeenAt: NOW }],
-          waiting: [off("Ben")],
-        },
-        "On your phone. Waiting for Ben's phone. Cy's phone last had it just now",
-      ],
-    ];
-    it.each(rows)("%s", (_name, holders, text) => {
-      expect(holdersLine(h(holders)).text).toBe(text);
-    });
-
-    it("says nothing about waiting phones while the photo is still arriving here", () => {
-      const waiting = [off("Ben"), w("Dan")];
-      expect(holdersLine(h({ here: false, others: [m("Cy")], waiting })).text).toBe(
-        "On Cy's phone. Arriving on yours…",
-      );
-    });
-
-    it("ages with now: the same friend reads as on its way, then waiting", () => {
-      const ben = { key: "Ben", name: "Ben", connected: false, lastSeenAt: 1000 };
-      expect(holdersLine(h({ waiting: [ben] }), 1000 + 29_000).text).toBe(
-        "On your phone. On its way to Ben's phone",
-      );
-      expect(holdersLine(h({ waiting: [ben] }), 1000 + 30_000).text).toBe(
-        "On your phone. Waiting for Ben's phone",
-      );
-    });
-  });
-
-  it("can't tell without holders, and is not tappable", () => {
-    expect(holdersLine(undefined)).toEqual({
-      text: "Can't tell who has this photo yet",
-      tappable: false,
-    });
-  });
-  it("only on your phone", () => {
-    expect(holdersLine(h({}))).toEqual({ text: "Only on your phone", tappable: true });
-  });
-  it("names the friends a photo is on its way to, or counts them", () => {
-    const line = (...names: string[]) => holdersLine(h({ waiting: names.map((n) => w(n)) })).text;
-    expect(line("Ben")).toBe("On your phone. On its way to Ben's phone");
-    expect(line("Ben", "Cy")).toBe("On your phone. On its way to Ben's and Cy's phones");
-    expect(line("a", "b", "c", "d")).toBe("On your phone. On its way to 4 phones");
-    expect(line("Ben", "ben")).toBe("On your phone. On its way to 2 phones");
-  });
-  it("others haven't said stays, and the clause follows it", () => {
-    expect(holdersLine(h({ unsure: [m("Jo")], waiting: [w("Nils")] })).text).toBe(
-      "On your phone. Others haven't said. On its way to Nils's phone",
-    );
-  });
-  it("a named holder line is followed by the waiting clause", () => {
-    expect(holdersLine(h({ others: [m("Nils")], waiting: [w("Maya")] })).text).toBe(
-      "On Nils's and your phone. On its way to Maya's phone",
-    );
-  });
-  it("sheet rows carry waiting", () => {
+  it("carry waiting", () => {
     expect(holdersSheetRows(h({ waiting: [w("Maya")] })).waiting).toEqual([w("Maya")]);
     expect(holdersSheetRows(undefined).waiting).toEqual([]);
   });
-  it("others haven't said", () => {
-    expect(holdersLine(h({ unsure: [m("Jo")] })).text).toBe("On your phone. Others haven't said");
-  });
-  it("names one or two others, you last", () => {
-    expect(holdersLine(h({ others: [m("Nils")] })).text).toBe("On Nils's and your phone");
-    expect(holdersLine(h({ others: [m("Nils"), m("Maya")] })).text).toBe(
-      "On Nils's, Maya's and your phone",
-    );
-  });
-  it("keeps a named form of exactly 36 characters", () => {
-    const text = holdersLine(h({ others: [m("Nils"), m("Mia"), m("J")] })).text;
-    expect(text).toBe("On Nils's, Mia's, J's and your phone");
-    expect(text.length).toBe(36);
-  });
-  it("falls back to a count past 36 characters", () => {
-    expect(holdersLine(h({ others: [m("Nils"), m("Maya"), m("Jo")] })).text).toBe(
-      "On your phone and 3 others",
-    );
-  });
-  it("counts four or more", () => {
-    expect(holdersLine(h({ others: [m("a"), m("b"), m("c"), m("d")] })).text).toBe(
-      "On your phone and 4 others",
-    );
-  });
-  it("names one removed person who keeps a copy", () => {
-    expect(holdersLine(h({ former: ["Ben"] })).text).toBe(
-      "On your phone. Ben was removed and keeps a copy",
-    );
-    expect(holdersLine(h({ former: ["Ben"], unsure: [m("Jo")], waiting: [w("Nils")] })).text).toBe(
-      "On your phone. Ben was removed and keeps a copy. On its way to Nils's phone",
-    );
-  });
-  it("a former holder with others, or several, keeps the count form", () => {
-    expect(holdersLine(h({ former: ["A", "B"] })).text).toBe("On your phone and 2 others");
-    expect(holdersLine(h({ left: ["Ben"] })).text).toBe("Only on your phone");
-    expect(holdersLine(h({ others: [m("Nils")], former: ["Ola"] })).text).toBe(
-      "On your phone and 2 others",
-    );
-  });
-  it("counts the phones when two holders share a name", () => {
-    const ben = (key: string, name = "Ben") => ({ key, name, connected: true });
-    expect(holdersLine(h({ others: [ben("k1"), ben("k2")] })).text).toBe(
-      copy("holders.on_your_phone_and", { k: 2 }),
-    );
-    expect(holdersLine(h({ others: [ben("k1"), ben("k2", " ben")] })).text).toBe(
-      copy("holders.on_your_phone_and", { k: 2 }),
-    );
-    expect(holdersLine(h({ others: [ben("k1"), ben("k2", "Cy")] })).text).toBe(
-      "On Ben's, Cy's and your phone",
-    );
-    expect(holdersLine(h({ here: false, others: [ben("k1"), ben("k2")] })).text).toBe(
-      copy("holders.on_arriving_on_yours", { k: 2 }),
-    );
-  });
-  it("not here: one named other, else counts", () => {
-    expect(holdersLine(h({ here: false, others: [m("Maya")] })).text).toBe(
-      "On Maya's phone. Arriving on yours…",
-    );
-    expect(holdersLine(h({ here: false, others: [m("A very long name indeed")] })).text).toBe(
-      "On 1 phone. Arriving on yours…",
-    );
-    expect(holdersLine(h({ here: false, others: [m("a"), m("b")] })).text).toBe(
-      "On 2 phones. Arriving on yours…",
-    );
-    expect(holdersLine(h({ here: false, others: [m("a")], former: ["z"] })).text).toBe(
-      "On 2 phones. Arriving on yours…",
-    );
-  });
-  it("not here and nobody else", () => {
-    expect(holdersLine(h({ here: false })).text).toBe("Arriving on your phone…");
-  });
-});
-
-describe("holdersLine with a quiet phone", () => {
-  const now = new Date(2026, 10, 18, 9, 0).getTime();
-  const q = (name: string, lastSeenAt: number) => ({
-    key: name,
-    name,
-    connected: false,
-    lastSeenAt,
-  });
-  const friday = new Date(2026, 10, 13, 20, 0).getTime();
-  const nov9 = new Date(2026, 10, 9, 20, 0).getTime();
-
-  it("names the day a quiet phone last had it, with this phone as the base", () => {
-    expect(holdersLine(h({ quiet: [q("Ben", friday)] }), now).text).toBe(
-      "On your phone. Ben's phone last had it Friday",
-    );
-    expect(holdersLine(h({ quiet: [q("Ben", nov9)] }), now).text).toBe(
-      "On your phone. Ben's phone last had it November 9, 2026",
-    );
-  });
-
-  it("keeps the fresh holders in the base", () => {
-    expect(holdersLine(h({ others: [m("Ada")], quiet: [q("Ben", friday)] }), now).text).toBe(
-      "On Ada's and your phone. Ben's phone last had it Friday",
-    );
-  });
-
-  it("lists every quiet phone", () => {
-    expect(holdersLine(h({ quiet: [q("Ben", friday), q("Cy", nov9)] }), now).text).toBe(
-      "On your phone. Ben's phone last had it Friday, Cy's phone last had it November 9, 2026",
-    );
-  });
-
-  it("keeps a removed-person line as the base", () => {
-    expect(holdersLine(h({ former: ["Ola"], quiet: [q("Ben", friday)] }), now).text).toBe(
-      "On your phone. Ola was removed and keeps a copy. Ben's phone last had it Friday",
-    );
-  });
-
-  it("names a quiet phone while this phone is still waiting for its copy", () => {
-    expect(holdersLine(h({ here: false, quiet: [q("Ben", friday)] }), now).text).toBe(
-      copy("holders.line_and_quiet", {
-        line: copy("holders.arriving_on_your_phone"),
-        quiet: copy("holders.quiet_one_when", { name: "Ben's", when: "Friday" }),
-      }),
-    );
-    expect(
-      holdersLine(h({ here: false, others: [m("Ada")], quiet: [q("Ben", friday)] }), now).text,
-    ).toContain("Ben's phone last had it Friday");
-  });
-
-  it("says the day from the clock it is given", () => {
-    const later = new Date(2031, 0, 8, 9, 0).getTime();
-    const monday = new Date(2031, 0, 6, 9, 0).getTime();
-    expect(holdersLine(h({ quiet: [q("Ben", monday)] }), later).text).toBe(
-      "On your phone. Ben's phone last had it Monday",
-    );
-  });
-
-  it("keeps four fresh names as a count with the quiet phone after", () => {
-    expect(
-      holdersLine(h({ others: [m("A"), m("B"), m("C"), m("D")], quiet: [q("Cy", friday)] }), now)
-        .text,
-    ).toBe("On your phone and 4 others. Cy's phone last had it Friday");
-  });
-
-  it("is today's line with nobody quiet", () => {
-    expect(holdersLine(h({ others: [m("Ada")] }), now).text).toBe("On Ada's and your phone");
-  });
-});
-
-describe("holdersSheetRows", () => {
   it("you are arriving only when not here", () => {
     expect(holdersSheetRows(h({ here: false })).youArriving).toBe(true);
     expect(holdersSheetRows(h({})).youArriving).toBe(false);
@@ -566,22 +364,39 @@ describe("memberKeeps", () => {
 describe("a video", () => {
   const now = 1_000_000;
 
-  it("comes to this phone when it is played, and is on its way to nobody by itself", () => {
+  it("comes to this phone when it is played", () => {
     const away = { here: false, previewHere: true };
     const lines = [
       h({ ...away, others: [m("Ben")] }),
       h({ ...away, others: [m("Ana"), m("Ben")] }),
       h({ ...away, others: [m("Ben")], former: ["Eve"] }),
       h(away),
-      h({ others: [m("Ben")], waiting: [w("Cy"), w("Dan", false)] }),
-    ].map((holders) => videoHoldersLine(holders, now).text);
+      h({ ...away, others: [m("Ben")], waiting: [w("Cy"), w("Dan", false)] }),
+    ].map((holders) => videoElsewhere(holders, { now }));
     expect(lines).toEqual([
       "On Ben's phone. Downloads to yours when you play it.",
       "On Ana's and Ben's phones. Downloads to yours when you play it.",
       "On 2 phones. Downloads to yours when you play it.",
       "Not on your phone yet. It downloads when you play it.",
-      "On Ben's and your phone",
+      "On Ben's phone. Downloads to yours when you play it.",
     ]);
+  });
+
+  it("names the phones that had it last, with the day", () => {
+    const today = new Date(2026, 10, 18, 9, 0).getTime();
+    const quiet = [
+      { ...w("Ben", false), lastSeenAt: new Date(2026, 10, 13, 20, 0).getTime() },
+      { ...w("Cy", false), lastSeenAt: new Date(2026, 10, 9, 20, 0).getTime() },
+    ];
+    expect(videoElsewhere(h({ here: false, quiet }), { now: today })).toBe(
+      "Not on your phone yet. It downloads when you play it. Ben's phone last had it Friday, Cy's phone last had it November 9, 2026.",
+    );
+  });
+
+  it("only arrives on a phone that was removed", () => {
+    expect(videoElsewhere({ kind: "removed", here: false }, { now })).toBe(
+      "Arriving on your phone…",
+    );
   });
 
   it("is only on this phone until someone else plays it, when nobody else has it", () => {
@@ -592,7 +407,7 @@ describe("a video", () => {
       h({ previews: [m("Ana")], unsure: [m("Cy")] }),
       h({ former: ["Eve"], previews: [m("Ana")] }),
       h({ quiet, previews: [m("Ana")] }),
-    ].map((holders) => videoHoldersLine(holders, now).text);
+    ].map((holders) => holdersNote({ holders, video }));
     expect(texts.map((text) => text === copy("holders.video_only_here"))).toEqual([
       true,
       false,

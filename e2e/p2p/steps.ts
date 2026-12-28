@@ -1,5 +1,5 @@
 import { startAlbum } from "../album-pages.ts";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
 import { expect } from "../hub/fixtures.ts";
@@ -356,6 +356,11 @@ export async function openDetails(page: Page) {
   const dialog = page.getByRole("dialog", { name: words("lightbox.details") });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** The names the Details sheet lists under "Has the full photo": "You" first, then the others. */
+export function namesWithIt(sheet: Locator): Locator {
+  return sheet.locator("[data-has-it] .text-fg");
 }
 
 /** Presses Close on the Details sheet and waits until the sheet is gone. */

@@ -9,6 +9,7 @@ import { pngOf, runColour } from "../add-photos.js";
 import { spokenSheet } from "../spoken.ts";
 import {
   openDetails,
+  namesWithIt,
   closeDetails,
   askToJoin,
   closePhoto,
@@ -87,8 +88,8 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   await b.getByRole("button", { name: copyText("gallery.view", { name: ADA_1 }) }).click();
   // 60 s: the full photo can take that long to arrive on a loaded runner.
   const benSheet = await openDetails(b);
-  await expect(benSheet.locator(".justus-holders-text"), "open · Ben: holders line").toHaveText(
-    words("holders.on_and_your_phone", { names: "Ada's" }),
+  await expect(namesWithIt(benSheet), "open · Ben: who has it").toHaveText(
+    [words("photo_holders.you"), "Ada"],
     { timeout: 60_000 },
   );
   await closeDetails(b);
@@ -203,10 +204,10 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     const { file, id, params } = options;
     await b.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
     const holders = await openDetails(b);
-    await expect(
-      holders.locator(".justus-holders-text"),
-      `after remove · Ben: ${file} row`,
-    ).toHaveText(words("holders.on_your_phone_removed"), { timeout: 60_000 });
+    await expect(namesWithIt(holders), `after remove · Ben: ${file} row`).toHaveText(
+      [words("photo_holders.you")],
+      { timeout: 60_000 },
+    );
     await expect(
       holders.locator(`[data-copy-id="${id}"]`),
       `after remove · Ben: ${file} note`,

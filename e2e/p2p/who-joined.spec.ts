@@ -66,9 +66,9 @@ test("Ben gets Cy's photos and reads that Cy joined Summer in place of his own l
   await a.getByRole("button", { name: words("gallery.view", { name: FILE }) }).click();
   const knows = await openDetails(a);
   await expect(knows.getByText("Ben", { exact: true }), "Ada's phone: lists Ben").toBeVisible();
-  // 60 s: Ben's report reaches Ada's phone. Until then the line says others haven't said.
+  // 60 s: Ben's report reaches Ada's phone. Until then he is under "Hasn't said yet".
   await expect(
-    knows.getByText(words("holders.on_your_phone_others_haven")),
+    knows.getByText(words("photo_holders.hasn_t_said_yet")),
     "Ada's phone: knows what Ben holds of the first photo",
   ).toHaveCount(0, { timeout: 60_000 });
   await closeDetails(a);

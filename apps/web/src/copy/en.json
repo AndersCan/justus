@@ -609,18 +609,18 @@
     "screen": "lightbox"
   },
   "holders.line_and_quiet": {
-    "text": "{line}. {quiet}",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
+    "text": "{line} {quiet}.",
+    "status": "draft",
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People who open a video their phone doesn't have",
+    "screen": "lightbox"
   },
   "holders.quiet_one_when": {
     "text": "{name} phone last had it {when}",
     "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People who open a video their phone doesn't have",
+    "screen": "lightbox"
   },
   "holders.only_on_your_phone": {
     "text": "Only on your phone",
@@ -636,95 +636,39 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "holders.on_its_way_to_names": {
-    "text": "On its way to {names} {n?phone:phones}",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
+  "holders.on_its_way": {
+    "text": "On its way",
+    "status": "draft",
+    "where": "Photo viewer › Details › under a person who doesn't have the full photo",
+    "who": "People who open Details on a photo their phone has",
+    "screen": "lightbox"
   },
-  "holders.waiting_for_names": {
-    "text": "Waiting for {names} {n?phone:phones}",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.line_and_waiting": {
-    "text": "{line}. {waiting}",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_your_phone_others_haven": {
-    "text": "On your phone. Others haven't said",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_and_your_phone": {
-    "text": "On {names} and your phone",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_your_phone_and": {
-    "text": "On your phone and {k} {k?other:others}",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_your_phone_name_removed": {
-    "text": "On your phone. {name} was removed and keeps a copy",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who open a photo someone removed from the album kept",
-    "screen": ""
-  },
-  "holders.on_your_phone_removed": {
-    "text": "On your phone",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People removed from an album who open a photo they kept; People who tap the photo's holders",
-    "screen": ""
+  "holders.not_connected": {
+    "text": "Not connected",
+    "status": "draft",
+    "where": "Photo viewer › Details › under a person who doesn't have the full photo",
+    "who": "People who open Details on a photo their phone has",
+    "screen": "lightbox"
   },
   "holders.arriving_on_your_phone": {
     "text": "Arriving on your phone…",
     "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_phone_arriving_on_yours": {
-    "text": "On {name} phone. Arriving on yours…",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_arriving_on_yours": {
-    "text": "On {k} {k?phone:phones}. Arriving on yours…",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People removed from an album whose phone never got the video",
+    "screen": "lightbox"
   },
   "holders.video_on_names": {
     "text": "On {names} {n?phone:phones}. Downloads to yours when you play it.",
     "status": "approved",
-    "where": "Video viewer › Details › text",
-    "who": "People who tap the video's holders",
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People who open a video their phone doesn't have",
     "screen": "lightbox"
   },
   "holders.video_comes_when_played": {
     "text": "Not on your phone yet. It downloads when you play it.",
     "status": "approved",
-    "where": "Video viewer › Details › text",
-    "who": "People who tap the video's holders",
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People who open a video their phone doesn't have",
     "screen": "lightbox"
   },
   "invite_link.the_person_who_invited_you": {
