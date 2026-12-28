@@ -4,6 +4,9 @@ import type { SavedAlbum, SavedAlbums } from "./saved-albums";
 
 type Owner = NonNullable<ComputersSummary["owner"]>;
 
+const NEEDS_SCREEN =
+  "To get the albums on a new phone or to start over, open Justus here. That needs a screen.";
+
 export interface StatusFacts {
   version: string;
   hasWindow: boolean;
@@ -92,6 +95,7 @@ export function statusLines(facts: StatusFacts): string[] {
     const deleted = deletedPhotos === 1 ? "1 deleted photo" : `${deletedPhotos} deleted photos`;
     lines.push(`${deleted}, each kept here for 30 days after it was deleted.`);
   }
+  if (isSaving && !hasWindow) lines.push(NEEDS_SCREEN);
   return lines;
 }
 
