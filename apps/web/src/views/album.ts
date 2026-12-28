@@ -11,7 +11,12 @@ import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { folders } from "../machines/folders-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
-import { people, peopleActor, peopleViewModel } from "../machines/people-machine";
+import {
+  people,
+  peopleActor,
+  type PeopleChange,
+  peopleViewModel,
+} from "../machines/people-machine";
 import {
   acceptAllKeys,
   type AcceptedBatch,
@@ -29,7 +34,7 @@ import {
 import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
 import { reportsSheet } from "./reports-sheet.ts";
-import { onPageChange } from "../machines/router-machine";
+import { isPeoplePage, onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import {
   nameKey,
@@ -82,31 +87,13 @@ const removedPeople = new Map<
   }
 >();
 
-onOutput(peopleActor, (e) => {
-  if (e.type !== "viewerLetAddPhotos" && e.type !== "VIEWER_LET_ADD_PHOTOS") return;
-  const { name } = e.payload as { name: string };
-  toast(copy("album.can_add_photos_now", { name: name || copy("album.they") }));
-});
-
-onOutput(peopleActor, (e) => {
-  if (e.type !== "memberMadeViewer" && e.type !== "MEMBER_MADE_VIEWER") return;
-  const key = (e.payload as { memberKey: string }).memberKey;
+function tellMadeViewer(key: string) {
   const name = memberNames.get(key);
   toast(name ? copy("album.is_a_viewer_now", { name }) : copy("album.they_re_a_viewer_now"));
   memberNames.delete(key);
-});
+}
 
-onOutput(peopleActor, (e) => {
-  if (e.type !== "inviteWithdrawn" && e.type !== "INVITE_WITHDRAWN") return;
-  const name = (e.payload as { name: string }).name;
-  toast(
-    name ? copy("invite.took_back_name_s_invite", { name }) : copy("invite.took_back_the_invite"),
-  );
-});
-
-onOutput(peopleActor, (e) => {
-  if (e.type !== "memberRemoved" && e.type !== "MEMBER_REMOVED") return;
-  const key = (e.payload as { memberKey: string }).memberKey;
+function tellRemoved(key: string) {
   const removed = removedPeople.get(key);
   removedPeople.delete(key);
   if (!removed) return;
@@ -116,6 +103,22 @@ onOutput(peopleActor, (e) => {
   toast(text);
   const { name, albumId } = removed;
   alertIfComputerUnreachable([albumId], { removed: { name, keys: [key] } });
+}
+
+onOutput(peopleActor, (e) => {
+  if (e.type !== "PEOPLE_CHANGED") return;
+  const change = e.payload as PeopleChange;
+  if (change.kind === "remove") tellRemoved(change.memberKey);
+  if (change.kind === "makeViewer") tellMadeViewer(change.memberKey);
+  if (change.kind === "letAdd") {
+    toast(copy("album.can_add_photos_now", { name: change.name || copy("album.they") }));
+  }
+  if (change.kind === "takeBackInvite") {
+    const { name } = change;
+    toast(
+      name ? copy("invite.took_back_name_s_invite", { name }) : copy("invite.took_back_the_invite"),
+    );
+  }
 });
 
 /** The toast when Decline is tapped: who was declined, with Undo until it closes. */
@@ -400,7 +403,7 @@ function memberActions(page: PeopleVm, person: Member) {
       confirmLabel: copy("album.make_viewer"),
       cancelLabel: copy("album.keep_as_collaborator"),
     });
-    if (!ok) return;
+    if (!ok || !isPeoplePage(folderId)) return;
     memberNames.set(key, name);
     people.makeViewer(folderId, key);
   }
@@ -419,7 +422,7 @@ function memberActions(page: PeopleVm, person: Member) {
       confirmLabel: copy("album.remove_2"),
       tone: "danger",
     });
-    if (!ok) return;
+    if (!ok || !isPeoplePage(folderId)) return;
     removedPeople.set(key, {
       name,
       album: folder?.name ?? "",

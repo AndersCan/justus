@@ -24,6 +24,7 @@ const mock = vi.hoisted(() => ({
   folders: vi.fn(),
   requests: vi.fn(),
   status: vi.fn(),
+  removeMember: vi.fn(),
   joinOffer: vi.fn(),
   declineOffer: vi.fn(),
   createFolder: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("../gateway", () => ({
     folders: mock.folders,
     requests: mock.requests,
     status: mock.status,
+    removeMember: mock.removeMember,
     ask: mock.ask,
     linkTurnedOff: mock.linkTurnedOff,
     joinOffer: mock.joinOffer,
@@ -182,17 +184,45 @@ describe("albums wiring", () => {
     open("/albums");
   });
 
-  test("moving from one album to another closes the people sheet", async () => {
+  test("leaving a People page closes its invite sheet and forgets its error", async () => {
     const { people, peopleActor } = await import("../machines/people-machine");
     const { open } = await import("../machines/router-machine");
-    open("/sharing/a");
-    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
-    people.openInvite();
-    people.showInvitePart("qr");
-    expect(peopleActor.snapshot().context.invitePart).toBe("qr");
+    const part = () => peopleActor.snapshot().context.invitePart;
+    for (const to of ["/sharing/b", "/albums/a", "/sharing"]) {
+      open("/sharing/a");
+      mock.removeMember.mockResolvedValueOnce([new Error("no"), null]);
+      people.remove("a", "k1");
+      await peopleActor.settled();
+      expect(peopleActor.snapshot().path[0]).toBe("changeNotSaved");
+      people.openInvite();
+      people.showInvitePart("qr");
+      open(to);
+      expect(part()).toBeUndefined();
+      expect(peopleActor.snapshot().path[0]).toBe("resting");
+    }
+  });
+
+  test("a failure that comes on another page is kept until its own People page was open", async () => {
+    const { people, peopleActor } = await import("../machines/people-machine");
+    const { open } = await import("../machines/router-machine");
     open("/sharing/b");
-    await vi.waitFor(() => expect(peopleActor.snapshot().context.invitePart).toBeUndefined());
-    expect(peopleActor.snapshot().path[0]).toBe("showingPeople");
+    mock.removeMember.mockResolvedValueOnce([new Error("no"), null]);
+    people.remove("a", "k1");
+    await peopleActor.settled();
+    open("/sharing/a");
+    expect(peopleActor.snapshot().path[0]).toBe("changeNotSaved");
+    open("/albums");
+    expect(peopleActor.snapshot().path[0]).toBe("resting");
+  });
+
+  test("the invite sheet opened on Sharing is still open on the People page", async () => {
+    const { people, peopleActor } = await import("../machines/people-machine");
+    const { open } = await import("../machines/router-machine");
+    open("/sharing");
+    people.openInvite();
+    open("/sharing/a");
+    expect(peopleActor.snapshot().context.invitePart).toBe("link");
+    open("/albums");
   });
 });
 

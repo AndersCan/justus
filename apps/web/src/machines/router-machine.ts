@@ -104,6 +104,12 @@ export function currentPage(): AppPage | undefined {
   return routerActor.snapshot().context.page;
 }
 
+/** The album's People page is on screen. */
+export function isPeoplePage(folderId: string): boolean {
+  const page = currentPage();
+  return page?.route === "album" && page.params.id === folderId;
+}
+
 let shownHref = hasWindow ? location.href : "";
 
 function sync(): void {

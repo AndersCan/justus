@@ -26,7 +26,13 @@ import {
 } from "./own-computers/not-allowed-yet";
 import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
-import { currentPage, onPageChange, open, type AppPage } from "../machines/router-machine";
+import {
+  currentPage,
+  isPeoplePage,
+  onPageChange,
+  open,
+  type AppPage,
+} from "../machines/router-machine";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { onStateChange } from "../machines/actor-utils";
 import { answerFriendLink } from "../machines/friend-link/friend-links";
@@ -172,15 +178,11 @@ function followRouteAlbum() {
 }
 onStateChange(foldersActor, FOLDERS_STATES, followRouteAlbum);
 
-// The album page is the people sheet's home: open/close its machine with the
-// route, and keep the join-request inbox fresh on the sharing pages. It also
-// runs for the page the app starts on (reload, opening an address).
+// Leaving an album's People page forgets its error and closes its invite sheet, so neither shows on
+// another album. The join-request inbox is kept fresh on the sharing pages, also when the app starts
+// on one (reload, opening an address).
 function followPagePeople(page: AppPage | undefined, old: AppPage | undefined) {
-  if (page?.route === "album" && old?.route === "album" && page.params.id !== old.params.id) {
-    people.close();
-  }
-  if (page?.route === "album") people.open();
-  else if (old?.route === "album") people.close();
+  if (old?.route === "album" && !isPeoplePage(old.params.id)) people.leavePage(old.params.id);
   if (page?.route === "album" || page?.route === "sharing") requests.refresh();
   followRouteAlbum();
 }

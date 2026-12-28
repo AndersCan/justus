@@ -1,7 +1,7 @@
 {
   "justus": [
     {
-      "name": "a saved name, an opened album, a sync status, a waiting request, an open sheet and a refresh each reach the machine they are wired to",
+      "name": "a saved name, an opened album, a sync status, a waiting request and a refresh each reach the machine they are wired to",
       "end": "showingPage",
       "steps": [
         {
@@ -48,36 +48,6 @@
           },
           "actor": {
             "region": "folders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "BLOCKS_LOAD_FAILED",
-          "payload": {
-            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
-          },
-          "actor": {
-            "region": "blocks"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "LOAD_FAILED",
-          "payload": {
-            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
-          },
-          "actor": {
-            "region": "friends"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "SEEN_READ_FAILED",
-          "payload": {
-            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
-          },
-          "actor": {
-            "region": "seen"
           }
         },
         {
@@ -332,22 +302,6 @@
         },
         {
           "kind": "event",
-          "event": "OPEN",
-          "payload": {},
-          "actor": {
-            "region": "people"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "REFRESH",
-          "payload": {},
-          "actor": {
-            "region": "requests"
-          }
-        },
-        {
-          "kind": "event",
           "event": "ADD_MANY",
           "payload": {
             "sources": [
@@ -531,46 +485,6 @@
           "payload": {},
           "actor": {
             "region": "listRefresh"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "LOAD_FAILED",
-          "payload": {
-            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
-          },
-          "actor": {
-            "region": "requests"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "ALBUM_CHECK_FAILED",
-          "payload": {
-            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
-          },
-          "actor": {
-            "region": "sync"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "LOAD_FAILED",
-          "payload": {
-            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
-          },
-          "actor": {
-            "region": "folders"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "LOAD_FAILED",
-          "payload": {
-            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
-          },
-          "actor": {
-            "region": "gallery"
           }
         }
       ]

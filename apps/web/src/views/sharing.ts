@@ -102,7 +102,7 @@ function inviteRow(album: FolderSummary) {
       class="ui-focus flex min-h-13 items-center gap-3 py-3 text-fg"
       href="/sharing/${encodeURIComponent(album.id)}"
       data-invite-album
-      @click=${people.openToInvite}
+      @click=${people.openInvite}
     >
       <span class="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">${album.name}</span>
       <span class="shrink-0 text-muted" aria-hidden="true">›</span>

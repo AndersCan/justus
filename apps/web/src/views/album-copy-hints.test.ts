@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
 import type { SyncStatus } from "@justus/core";
-import { people } from "../machines/people-machine";
 import { requests } from "../machines/requests-machine";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { statusSeen, syncActor } from "../machines/sync-machine";
@@ -68,7 +67,6 @@ const ask = (requesterKey: string, checkCode: string) => ({
 async function show(list: ReturnType<typeof ask>[]) {
   vi.mocked(gateway.requests).mockResolvedValue([null, { requests: list }] as never);
   syncActor.send(statusSeen.create({ status }));
-  people.open();
   requests.refresh();
   const host = document.createElement("div");
   render(albumView("f1"), host);

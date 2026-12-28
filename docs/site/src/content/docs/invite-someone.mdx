@@ -9,13 +9,13 @@ On this page the invite machine runs with a pretend gateway: turning links off a
 
 | What the person sees                                             | What they do                                     | State                               |
 | ---------------------------------------------------------------- | ------------------------------------------------ | ----------------------------------- |
-| The People screen with everyone in the album                     | Opens it from the album                          | `people.showingPeople`              |
+| The People screen with everyone in the album                     | Opens it from the album                          | `people.resting`                    |
 | A member's card                                                  | Taps a member                                    | `friends.showingMember`             |
 | A box to name them                                               | Types a name                                     | `friends.namingFriend`              |
 | The name is being saved                                          | Waits                                            | `friends.savingFriend`              |
-| "Remove" is being carried out                                    | Removes a member                                 | `people.removingMember`             |
-| "Let Nils add photos and videos" is being saved                  | Anna taps Let Nils add photos and videos         | `people.lettingViewerAddPhotos`     |
-| Saving that Nils is a Viewer now                                 | Anna taps Stop Nils adding photos and videos     | `people.makingViewer`               |
+| "Remove" is being carried out                                    | Removes a member                                 | `people.savingChange`               |
+| "Let Nils add photos and videos" is being saved                  | Anna taps Let Nils add photos and videos         | `people.savingChange`               |
+| Saving that Nils is a Viewer now                                 | Anna taps Stop Nils adding photos and videos     | `people.savingChange`               |
 | "This is my computer" on a person's sheet                        | Anna turns it on                                 | `folders.changingAlbum`             |
 | Ben's row says "last seen 2 min ago", the minutes counting       | Waits while Ben's phone is off                   | `presenceClock.someoneNotConnected` |
 | Every row's dot and words stay as they are                       | Nothing                                          | `presenceClock.everyoneConnected`   |
@@ -25,7 +25,7 @@ On this page the invite machine runs with a pretend gateway: turning links off a
 | All links are being turned off                                   | Taps Turn off all links, and confirms            | `inviteLink.turningOffLinks`        |
 | "The link is off", and Send new invite link                      | Waits until the link runs out, or turns it off   | `inviteLink.noLinkYet`              |
 
-**From Sharing.** Under "Invite people to your album" the Admin taps an album. Its People page opens with the invite sheet on it: `people.showingPeople`.
+**From Sharing.** Under "Invite people to your album" the Admin taps an album. Its People page opens with the invite sheet on it: `people.resting`, with the sheet open.
 
 **One link.** Send invite link, Copy link and the QR code all use the link that ends last, and the time at the top is that link's. How long a link is valid is picked before it is sent. For another time, turn the link off, pick the time and send a new one.
 
@@ -37,7 +37,7 @@ On this page the invite machine runs with a pretend gateway: turning links off a
 
 Members who are not the Admin see "Ask &lt;Admin&gt; for the invite link". That is a line on the screen, not a state.
 
-**When it goes wrong.** A member could not be removed: `people.couldNotRemoveMember`. A Viewer could not be let add photos: `people.couldNotLetViewerAddPhotos`. A Collaborator could not be made a Viewer: `people.couldNotMakeViewer`. The choice of a computer could not be saved, and the switch goes back: `folders.couldNotChangeAlbum`.
+**When it goes wrong.** A member could not be removed, a Viewer could not be let add photos, or a Collaborator could not be made a Viewer: `people.changeNotSaved`. The choice of a computer could not be saved, and the switch goes back: `folders.couldNotChangeAlbum`.
 
 <Machine src="apps/web/src/machines/people-machine.ts" />
 

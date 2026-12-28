@@ -19,7 +19,7 @@ import { kidModeMachine } from "./kid-mode-machine";
 import { downloadSpeedMachine } from "./download-speed-machine";
 import { logsMachine } from "./logs-machine";
 import { onboardingMachine, wireOnboardingToFolders } from "./onboarding-machine";
-import { peopleMachine, wirePeopleToRequests } from "./people-machine";
+import { peopleMachine } from "./people-machine";
 import { picturesMachine } from "./pictures-machine";
 import { prefsMachine } from "./prefs-machine";
 import { presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
@@ -27,7 +27,7 @@ import { reachMachine, wireReachToSync } from "./reach-hint-machine";
 import { reportMachine } from "./report-machine";
 import { refreshEverything } from "./refresh-everything";
 import { refreshMachine } from "./refresh-machine";
-import { refresh, requestsMachine, wireRequestsToSync } from "./requests-machine";
+import { requestsMachine, wireRequestsToSync } from "./requests-machine";
 import { routerMachine } from "./router-machine";
 import { copyPhotosMachine } from "./copy-photos/copy-photos-machine";
 import { sharePhotosMachine } from "./share-photos/share-photos-machine";
@@ -53,7 +53,6 @@ export const justusMachine = machine("justus", {
     const folders = foldersMachine.create();
     const sync = syncMachine.create();
     const onboarding = onboardingMachine.create();
-    const people = peopleMachine.create();
     const requests = requestsMachine.create();
     const reach = reachMachine.create({ clock });
     const join = joinRequestMachine.create({ clock });
@@ -64,7 +63,6 @@ export const justusMachine = machine("justus", {
     wireReachToSync(reach, sync);
     wirePresenceClock(presenceClock, { sync, gallery, folders });
     wireRequestsToSync(requests, sync);
-    wirePeopleToRequests(people, { refresh: () => requests.send(refresh.create()) });
     wireAsksToJoin(folders, join);
     const addVideo = addVideoMachine.create({ clock });
     const photoAdd = photoAddMachine.create({
@@ -87,7 +85,7 @@ export const justusMachine = machine("justus", {
       lightbox: lightboxMachine.create(),
       logs: logsMachine.create(),
       onboarding,
-      people,
+      people: peopleMachine.create(),
       pictures: picturesMachine.create(),
       prefs: prefsMachine.create(),
       presenceClock,

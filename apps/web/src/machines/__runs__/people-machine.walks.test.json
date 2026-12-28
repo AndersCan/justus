@@ -1,54 +1,9 @@
 {
   "people": [
     {
-      "name": "Anna opens People, removes Nils, takes back invite to Kim",
-      "end": "showingPeople",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "OPEN",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "REMOVE_MEMBER",
-          "payload": {
-            "folderId": "trip",
-            "memberKey": "nils"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "REMOVED",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "TAKE_BACK_INVITE",
-          "payload": {
-            "folderId": "trip",
-            "identity": "kim",
-            "name": "Kim"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "INVITE_TAKEN_BACK",
-          "payload": {
-            "gone": false
-          }
-        }
-      ]
-    },
-    {
       "name": "Anna opens the invite, shows the time and the QR code, and goes back to the link",
-      "end": "showingPeople",
+      "end": "resting",
       "steps": [
-        {
-          "kind": "event",
-          "event": "OPEN",
-          "payload": {}
-        },
         {
           "kind": "event",
           "event": "OPEN_INVITE",
@@ -83,29 +38,82 @@
       ]
     },
     {
-      "name": "Anna picks her album on Sharing, and its People page opens with the invite sheet",
-      "end": "showingPeople",
+      "name": "Anna removes Nils and takes back the invite to Kim",
+      "end": "resting",
       "steps": [
         {
           "kind": "event",
-          "event": "OPEN_TO_INVITE",
-          "payload": {}
+          "event": "CHANGE_PEOPLE",
+          "payload": {
+            "kind": "remove",
+            "folderId": "trip",
+            "memberKey": "nils"
+          }
         },
         {
           "kind": "event",
-          "event": "CLOSE_INVITE",
-          "payload": {}
+          "event": "CHANGE_SAVED",
+          "payload": {
+            "isGone": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHANGE_PEOPLE",
+          "payload": {
+            "kind": "takeBackInvite",
+            "folderId": "trip",
+            "identity": "kim",
+            "name": "Kim"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHANGE_SAVED",
+          "payload": {
+            "isGone": false
+          }
         }
       ]
     },
     {
-      "name": "The Admin lets a Viewer add photos from the album page",
-      "end": "peopleSheetClosed",
+      "name": "Removing Nils fails, Anna sees why, and it is gone when she leaves the page",
+      "end": "resting",
       "steps": [
         {
           "kind": "event",
-          "event": "LET_VIEWER_ADD_PHOTOS",
+          "event": "CHANGE_PEOPLE",
           "payload": {
+            "kind": "remove",
+            "folderId": "trip",
+            "memberKey": "nils"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHANGE_FAILED",
+          "payload": {
+            "message": "disk full"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FORGET_FAILURE",
+          "payload": {
+            "folderId": "trip"
+          }
+        }
+      ]
+    },
+    {
+      "name": "The Admin lets a Viewer add photos",
+      "end": "resting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "CHANGE_PEOPLE",
+          "payload": {
+            "kind": "letAdd",
             "folderId": "trip",
             "memberKey": "ben",
             "name": "Ben"
@@ -113,8 +121,10 @@
         },
         {
           "kind": "event",
-          "event": "VIEWER_CAN_ADD_PHOTOS",
-          "payload": {}
+          "event": "CHANGE_SAVED",
+          "payload": {
+            "isGone": false
+          }
         }
       ]
     }
