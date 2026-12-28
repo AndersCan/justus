@@ -50,17 +50,36 @@ export const answerFriendLink = {
   takeBack: (secret: string) => answerFriendLinkActor.send(takeBackAccept.create({ secret })),
 };
 
-/** Reads who came by this phone's link, how the accepted links stand, and the friends. At the start, and when the backend says that one of them changed. */
+/** Only the answers to the last read count: an older one can say what changed since. */
+let lastRead = 0;
+
+/** The new friends and accepts that were put away, by identity or secret, oldest first. */
+const putAway: string[] = [];
+
+/**
+ * Reads who came by this phone's link, how the accepted links stand, and the friends. At the start, and when the
+ * backend says that one of them changed.
+ */
 export async function readFriendLinks(): Promise<void> {
-  const [accepts, came, saved] = await Promise.all([
-    gateway.friends.acceptedLinks(),
-    gateway.friends.newcomers(),
-    gateway.friends.list(),
-  ]);
-  // The list first: the sheets name people who are on it by now.
-  if (saved[1]) friends.listRead(saved[1].friends);
-  if (accepts[1]) answerFriendLinkActor.send(acceptsRead.create(accepts[1]));
-  if (came[1]) shareFriendLinkActor.send(newcomersRead.create(came[1]));
+  lastRead += 1;
+  const read = lastRead;
+  const putAwayBefore = putAway.length;
+  const links = Promise.all([gateway.friends.acceptedLinks(), gateway.friends.newcomers()]);
+  // The list first: the sheets name people who are on it by now. It doesn't wait for the links, which answer only
+  // once the albums are open: the person can have changed it by then.
+  const [, saved] = await gateway.friends.list();
+  if (saved && read === lastRead) friends.listRead(saved.friends);
+  const [[, accepts], [, came]] = await links;
+  if (read !== lastRead) return;
+  const gone = new Set(putAway.slice(putAwayBefore));
+  if (accepts) {
+    const accepted = accepts.accepted.filter(({ secret }) => !gone.has(secret));
+    answerFriendLinkActor.send(acceptsRead.create({ accepted }));
+  }
+  if (came) {
+    const newcomers = came.friends.filter(({ identity }) => !gone.has(identity));
+    shareFriendLinkActor.send(newcomersRead.create({ friends: newcomers }));
+  }
 }
 
 /** Opens a link from outside the app: a friend link, one of a computer, or an invite to an album. */
@@ -102,10 +121,12 @@ async function removeFriendAgain(friend: NewFriend): Promise<void> {
 /** Does what the two machines tell the app to do, and shows what came in while the app was closed. */
 export function startFriendLinks(): void {
   onOutput(shareFriendLinkActor, (output) => {
+    putAway.push(output.payload.identity);
     if (newcomerSeen.is(output)) void gateway.friends.newcomerSeen(output.payload.identity);
     if (dropFriend.is(output)) void removeFriendAgain(output.payload);
   });
   onOutput(answerFriendLinkActor, (output) => {
+    putAway.push(output.payload.secret);
     if (forgetAccept.is(output)) void gateway.friends.forgetAccept(output.payload.secret);
   });
   // The backend tells nothing about friends while Kid mode is on.

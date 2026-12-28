@@ -1,0 +1,111 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, test, vi } from "vite-plus/test";
+
+const LINK = { secret: "5e".repeat(32), owner: "0a".repeat(32), name: "Anders" };
+const BEN = { identity: "62".repeat(32), name: "Ben" };
+const EVA = { identity: "63".repeat(32), name: "Eva" };
+
+/** The backend of one phone. The list answers at once, the links only when the albums are open. */
+const backend = vi.hoisted(() => ({
+  friends: [] as { identity: string; name: string }[],
+  accepted: [] as unknown[],
+  came: [] as unknown[],
+  albumsOpen: Promise.resolve(),
+}));
+
+vi.mock("../../gateway", () => {
+  /** What holds when it is asked, told once the albums are open. */
+  async function onceOpen(answer: unknown): Promise<[null, unknown]> {
+    await backend.albumsOpen;
+    return [null, answer];
+  }
+  return {
+    gateway: {
+      friends: {
+        list: () => Promise.resolve([null, { friends: backend.friends }]),
+        words: () => Promise.resolve([null, {}]),
+        acceptedLinks: () => onceOpen({ accepted: backend.accepted }),
+        newcomers: () => onceOpen({ friends: backend.came }),
+        newcomerSeen: () => Promise.resolve([null, {}]),
+        forgetAccept: () => Promise.resolve([null, {}]),
+        remove(identity: string) {
+          backend.friends = backend.friends.filter((each) => each.identity !== identity);
+          return Promise.resolve([null, {}]);
+        },
+      },
+    },
+  };
+});
+
+const { answerFriendLink, answerFriendLinkActor, readFriendLinks, shareFriendLink, ...links } =
+  await import("./friend-links");
+const { friends, friendsActor } = await import("../friends-machine");
+
+links.startFriendLinks();
+
+beforeEach(async () => {
+  Object.assign(backend, { friends: [], accepted: [], came: [] });
+  await readFriendLinks();
+  await friendsActor.settled();
+});
+
+/** The albums are still opening, until the returned function is called. */
+function startOpeningAlbums(): () => void {
+  let open = () => {};
+  backend.albumsOpen = new Promise((resolve) => {
+    open = resolve;
+  });
+  return open;
+}
+
+function savedNames(): string[] {
+  return Object.values(friendsActor.snapshot().context.friends);
+}
+
+test("a friend removed while the albums open stays removed", async () => {
+  const open = startOpeningAlbums();
+  backend.friends = [BEN, EVA];
+  const read = readFriendLinks();
+  await vi.waitFor(() => expect(savedNames()).toEqual(["Ben", "Eva"]));
+  friends.remove(EVA.identity);
+  await friendsActor.settled();
+  open();
+  await read;
+  expect(savedNames()).toEqual(["Ben"]);
+});
+
+test("only the last read counts", async () => {
+  const open = startOpeningAlbums();
+  backend.accepted = [{ ...LINK, state: "waiting" }];
+  const early = readFriendLinks();
+  backend.albumsOpen = Promise.resolve();
+  backend.accepted = [];
+  await readFriendLinks();
+  open();
+  await early;
+  expect(answerFriendLinkActor.snapshot().context.accepted).toEqual([]);
+});
+
+test("a new friend whose sheet was closed isn't shown again by an earlier read, and the next one is", async () => {
+  backend.came = [BEN];
+  await readFriendLinks();
+  const open = startOpeningAlbums();
+  backend.came = [BEN, EVA];
+  const read = readFriendLinks();
+  shareFriendLink.close();
+  open();
+  await read;
+  expect(links.shareFriendLinkActor.snapshot().payload).toEqual(EVA);
+  shareFriendLink.close();
+});
+
+test("an accept that was taken back isn't shown again by an earlier read", async () => {
+  backend.accepted = [{ ...LINK, state: "waiting" }];
+  await readFriendLinks();
+  const open = startOpeningAlbums();
+  const read = readFriendLinks();
+  answerFriendLink.takeBack(LINK.secret);
+  open();
+  await read;
+  expect(answerFriendLinkActor.snapshot().context.accepted).toEqual([]);
+});
