@@ -543,6 +543,8 @@ import {
   offerOthers,
   holdOwed,
   holdUnsure,
+  isBeingDeleted,
+  isCopyOnly,
   liveOwed,
   answerToOffer,
   OFFER_REACH_MS,
@@ -12575,6 +12577,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     completing.add(ask.code);
     try {
       askDriveKeys.set(ask.code, await deps.drives.keyOf(`ask/${ask.code}`));
+      // The old copy is still being deleted: joined now, the album would go with it.
+      const copy = state.folders.find((f) => f.shareKey === ask.shareKey && isBeingDeleted(f));
+      if (copy) await lifecycles.get(copy.id)?.settled();
+      if (closed) return;
       const albumKeys = ask.keyring
         ? await ownAlbumKeys(ask.keyring, { code: short(ask.code) })
         : undefined;
@@ -15147,6 +15153,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const { connId, sender, offer } of waiting) receiveOffer(connId, sender, offer);
   }
 
+  /** Invites that came one time to an album this phone is in, by sender and code. */
+  const invitedWhileIn = new Set<string>();
+
   /** The friend side of an invite: show it, or turn it down when the sender is a stranger. */
   function receiveOffer(
     connId: number,
@@ -15184,21 +15193,30 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       network.sendAnswer(connId, { kind: "offerDeclined", code: offer.code });
       return;
     }
-    const alreadyIn = state.folders.some(
-      (f) => f.invite?.code === offer.code && f.invite.owner === sender,
-    );
-    if (!alreadyIn) {
-      state.offers = holdOffer(state.offers, {
-        code: offer.code,
-        owner: sender,
-        albumName: offer.albumName,
-        ownerName: offer.ownerName,
-        ...withOthers(offer.others),
-      });
-      saveState();
-      // A blocked person is not told: the invite is kept, and shows if they are let back in.
-      if (!isTheirsBlocked(sender)) deps.onChanged({ cause: "offer" });
+    const isIn = state.folders.some((f) => {
+      return f.invite?.code === offer.code && f.invite.owner === sender && !isCopyOnly(f);
+    });
+    const invite = `${sender}:${offer.code}`;
+    const isSecond = invitedWhileIn.delete(invite);
+    if (isIn && !isSecond) {
+      // The Remove before this invite can still be on its way. Unanswered, the invite is sent again after `OFFER_RESEND_MS`.
+      invitedWhileIn.add(invite);
+      return;
     }
+    if (isIn) {
+      network.sendAnswer(connId, { kind: "offerSeen", code: offer.code });
+      return;
+    }
+    state.offers = holdOffer(state.offers, {
+      code: offer.code,
+      owner: sender,
+      albumName: offer.albumName,
+      ownerName: offer.ownerName,
+      ...withOthers(offer.others),
+    });
+    saveState();
+    // A blocked person is not told: the invite is kept, and shows if they are let back in.
+    if (!isTheirsBlocked(sender)) deps.onChanged({ cause: "offer" });
     network.sendAnswer(connId, { kind: "offerSeen", code: offer.code });
   }
 
