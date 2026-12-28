@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import createTestnet from "hyperdht/testnet";
-import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
+import { createHyperPeerNetwork } from "./hyper-peer-network.ts";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -26,7 +26,7 @@ function createPhone(options: CreatePhoneOptions): ReturnType<typeof createHyper
   return network;
 }
 
-it("a silent peer is dropped within 15 s, without a goodbye", async () => {
+it("a silent peer is dropped within 12 s, without a goodbye", async () => {
   const net = await createTestnet(3);
   cleanups.push(() => net.destroy());
   const leftConns: SilenceableConn[] = [];
@@ -57,8 +57,8 @@ it("a silent peer is dropped within 15 s, without a goodbye", async () => {
   }
   const cutAt = performance.now();
   await vi.waitFor(() => expect(stayed.connectionCount()).toBe(0), {
-    timeout: 15_000,
+    timeout: 12_000,
     interval: 100,
   });
-  expect(performance.now() - cutAt).toBeLessThan(15_000);
+  expect(performance.now() - cutAt).toBeLessThan(12_000);
 }, 60_000);

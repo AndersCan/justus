@@ -386,6 +386,7 @@ export function createHyperPeerNetwork(deps: {
       destroy: () => conn.destroy?.(),
     });
     conn.setTimeout?.(DEAD_CONNECTION_MS);
+    conn.on("timeout", () => conn.destroy?.());
     traces.connOpened(connId, { key: noiseKey });
     log("conn.open", { conn: connId, noise: short(noiseKey), initiator: conn.isInitiator });
     conn.on("error", (e: unknown) =>
