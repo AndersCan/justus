@@ -125,3 +125,28 @@ test("a friend's link: Paste shows how to copy it, then fills the box", async ({
   });
   await expect(page.getByText(words("albums.your_friend_sends_the_invite"))).toBeHidden();
 });
+
+test("your album on Sharing opens its People page with the invite sheet on it", async ({
+  page,
+}) => {
+  await page.goto("/sharing");
+  await expect(
+    page.getByRole("heading", { name: copyText("sharing.join_an_album"), exact: true }),
+  ).toBeVisible();
+  const row = page.locator("[data-invite-album]").first();
+  const name = (await row.locator("span").first().textContent()) ?? "";
+  await row.click();
+  await expect(page).toHaveURL(/\/sharing\/.+/);
+  const title = page.getByRole("heading", {
+    name: copyText("invite.sheet_title", { name }),
+    exact: true,
+  });
+  await expect(title).toBeVisible();
+  await page.getByRole("button", { name: copyText("invite.close"), exact: true }).click();
+  await expect(title).toHaveCount(0);
+  await expect(page.locator("[data-invite-open]")).toBeFocused();
+  await page.goBack();
+  await page.goForward();
+  await expect(page.locator("[data-invite-open]")).toBeVisible();
+  await expect(title).toHaveCount(0);
+});
