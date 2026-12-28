@@ -31,7 +31,14 @@ import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-
 import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
-import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
+import {
+  nameKey,
+  nameList,
+  requestRowOf,
+  requestsHint,
+  withLetIn,
+  type Person,
+} from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
 import { countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
@@ -1078,13 +1085,14 @@ export function albumView(id: string) {
         watch(friendsActor, (fs) =>
           watch(presenceClockActor, (pc) => {
             const syncVm = syncViewModel(ss);
+            const requestsVm = requestsViewModel(rs);
             const vm = peopleViewModel(ps, {
-              status: syncVm.status,
+              status: withLetIn(syncVm.status, requestsVm),
               requests: rs.context.requests,
               friends: fs.context.friends,
               presence: pc.context,
             });
-            return albumBody(id, vm, syncVm, fs.context.friends, requestsViewModel(rs));
+            return albumBody(id, vm, syncVm, fs.context.friends, requestsVm);
           }),
         ),
       ),

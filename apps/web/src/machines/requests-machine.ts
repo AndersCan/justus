@@ -273,6 +273,11 @@ export function requestsViewModel(s: Snapshot<RequestsContext>) {
     error: fatal?.message ?? s.context.error,
     fatal: fatal !== null,
     accepted: s.context.accepted,
+    /** The person whose Yes is being sent, else the last one let in. */
+    letIn:
+      state === "sendingAnswer" && s.context.pendingRespond?.approve
+        ? s.context.pendingRespond
+        : s.context.accepted,
     /** Kept Nos, without any still held: those show as held. */
     declined: s.context.declined.filter(
       (d) => !s.context.heldDeclines.some((h) => sameKey(h.request, d)),
