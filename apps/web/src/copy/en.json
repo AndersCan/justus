@@ -7457,28 +7457,42 @@
   "own_computers.photos_left": {
     "text": "{n} {n?photo:photos} left to save to {name}",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet; Settings › under the row",
-    "who": "People with a computer",
-    "screen": ""
-  },
-  "own_computers.albums_left": {
-    "text": "{n} {n?album:albums} left to save to {name}",
-    "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet; Settings › under the row",
+    "where": "Settings › Your computers › under the row",
     "who": "People with a computer",
     "screen": ""
   },
   "own_computers.has_everything": {
     "text": "{name} has everything",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet; Settings › under the row",
+    "where": "Settings › Your computers › under the row",
     "who": "People with a computer",
     "screen": ""
   },
-  "own_computers.had_everything": {
-    "text": "{name} had everything when last connected",
+  "own_computers.photos_left_here": {
+    "text": "{n} {n?photo:photos} left to save",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet; Settings › under the row",
+    "where": "Settings › Your computers › under a computer and in its sheet",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.albums_left_here": {
+    "text": "{n} {n?album:albums} left to save",
+    "status": "approved",
+    "where": "Settings › Your computers › under a computer and in its sheet",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.has_everything_here": {
+    "text": "Has everything",
+    "status": "approved",
+    "where": "Settings › Your computers › under a computer and in its sheet",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.had_everything_here": {
+    "text": "Had everything when last connected",
+    "status": "approved",
+    "where": "Settings › Your computers › under a computer and in its sheet",
     "who": "People with a computer",
     "screen": ""
   },
@@ -7564,6 +7578,13 @@
     "status": "approved",
     "where": "Add a computer › button; Settings › Your computers › row button",
     "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.keep_looking": {
+    "text": "Keep looking",
+    "status": "approved",
+    "where": "Settings › Your computers › Add a computer › button",
+    "who": "People adding their own computer",
     "screen": ""
   },
   "own_computers.is_added": {

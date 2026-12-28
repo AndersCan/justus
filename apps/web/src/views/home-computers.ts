@@ -17,7 +17,7 @@ import {
   ownComputersActor,
 } from "../machines/own-computer/own-computers";
 import { computerCodePart } from "./own-computers/computer-code-part";
-import { progressWords } from "./own-computers/computer-sheet";
+import { namedProgress, progressWords } from "./own-computers/computer-sheet";
 import { personBadge } from "./person-badge";
 
 /** "Connected" or "Unreachable": the one state word for a home computer. */
@@ -93,13 +93,12 @@ function isConnectedWords(computer: OwnComputer): string {
   return computer.isOnline ? copy("home_computers.connected") : copy("home_computers.unreachable");
 }
 
-/** How far one of the person's computers is, and whether this phone reaches it. */
+/** How far one of the person's computers is, and whether this phone reaches it: first what is wrong. */
 function ownStatusLine(computer: OwnComputer): string {
-  const { name, saves, isOnline } = computer;
   const words = isConnectedWords(computer);
-  if (saves === undefined) return words;
-  const progress = progressWords(name, { saves, isOnline });
-  return `${progress} · ${words}`;
+  const progress = namedProgress(computer);
+  if (progress === undefined) return words;
+  return computer.isOnline ? `${progress} · ${words}` : `${words} · ${progress}`;
 }
 
 interface OnlyLineOptions {
@@ -134,15 +133,19 @@ export function homeComputersRow() {
 }
 
 function ownRow(computer: OwnComputer) {
-  const { identity, name, isOnline } = computer;
+  const { identity, name, isOnline, saves } = computer;
   const words = isConnectedWords(computer);
+  const statusColor = isOnline ? "text-muted" : "text-warn-fg";
+  const progress =
+    saves === undefined
+      ? nothing
+      : html`<span class="block text-xs text-muted">${progressWords(saves, computer)}</span>`;
   const dot = presenceDot({
     tone: isOnline ? "success" : "warning",
     label: words,
     size: "md",
     class: "shrink-0",
   });
-  const line = ownStatusLine(computer);
   const open = () => ownComputers.open(identity);
   return html`<li>
     <button
@@ -154,10 +157,11 @@ function ownRow(computer: OwnComputer) {
       ${personBadge({ name, identity })}
       <span class="min-w-0 flex-1">
         <span class="block break-words text-sm font-medium text-fg">${name}</span>
-        <span class="flex items-center gap-1.5 text-xs text-muted">
+        <span class="flex items-center gap-1.5 text-xs ${statusColor}">
           <span aria-hidden="true">${dot}</span>
-          <span>${line}</span>
+          <span>${words}</span>
         </span>
+        ${progress}
       </span>
       <span class="text-muted" aria-hidden="true">›</span>
     </button>
@@ -200,6 +204,8 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
   if (canShowCode(summary))
     return isEmpty ? computerCodePart() : html`${rows} ${computerCodePart()}`;
   const list = isEmpty ? html`<p class="text-sm text-muted">${t("home_computers.none")}</p>` : rows;
+  // One at a time: the phone looks for one computer.
+  if (adding !== nothing) return list;
   return html`${list}
     <button class="ui-btn-primary" type="button" data-add-computer @click=${addComputer.open}>
       ${t("own_computers.add")}

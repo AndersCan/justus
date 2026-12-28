@@ -16,19 +16,27 @@ import { closeButton, sheet } from "../titled-sheet";
 const modal = modalDialog();
 
 interface ProgressOptions {
-  saves: ComputerProgress;
   isOnline: boolean;
 }
 
-/** "42 photos left to save to Home Mac", or that it has everything: while it is off, only what it had then. */
-export function progressWords(name: string, options: ProgressOptions): string {
-  const { photosLeft, albumsLeft } = options.saves;
-  // It said nothing yet about these albums, so the photos in them are not counted.
-  if (albumsLeft > 0) return copy("own_computers.albums_left", { n: albumsLeft, name });
-  if (photosLeft > 0) return copy("own_computers.photos_left", { n: photosLeft, name });
+/** Under the computer's name: "42 photos left to save", or that it has everything. While it is off, only what it had then. */
+export function progressWords(saves: ComputerProgress, options: ProgressOptions): string {
+  const { photosLeft, albumsLeft } = saves;
+  if (albumsLeft > 0) return copy("own_computers.albums_left_here", { n: albumsLeft });
+  if (photosLeft > 0) return copy("own_computers.photos_left_here", { n: photosLeft });
   return options.isOnline
-    ? copy("own_computers.has_everything", { name })
-    : copy("own_computers.had_everything", { name });
+    ? copy("own_computers.has_everything_here")
+    : copy("own_computers.had_everything_here");
+}
+
+/** The same where its name does not stand above: "42 photos left to save to Home Mac". */
+export function namedProgress(computer: OwnComputer): string | undefined {
+  const { name, saves, isOnline } = computer;
+  if (saves === undefined) return undefined;
+  const { photosLeft: n, albumsLeft } = saves;
+  if (albumsLeft === 0 && n > 0) return copy("own_computers.photos_left", { n, name });
+  if (albumsLeft === 0 && isOnline) return copy("own_computers.has_everything", { name });
+  return progressWords(saves, { isOnline });
 }
 
 function saveName(event: SubmitEvent, computer: OwnComputer): void {
@@ -52,12 +60,12 @@ async function remove(computer: OwnComputer): Promise<void> {
 }
 
 function computerBody(computer: OwnComputer): TemplateResult {
-  const { name, saves, isOnline } = computer;
+  const { name, saves } = computer;
   const progress =
     saves === undefined
       ? nothing
       : html`<p class="mt-1 text-sm text-muted" data-computer-progress>
-          ${progressWords(name, { saves, isOnline })}
+          ${progressWords(saves, computer)}
         </p>`;
   return html`${progress}
     <form class="mt-4" @submit=${(event: SubmitEvent) => saveName(event, computer)}>
@@ -73,7 +81,7 @@ function computerBody(computer: OwnComputer): TemplateResult {
           autocomplete="off"
           .value=${name}
         />
-        <button class="ui-btn-ghost" type="submit">${t("friend_sheet.save")}</button>
+        <button class="ui-btn-primary" type="submit">${t("friend_sheet.save")}</button>
       </div>
     </form>
     <button
@@ -84,7 +92,7 @@ function computerBody(computer: OwnComputer): TemplateResult {
     >
       ${t("own_computers.remove", { name })}
     </button>
-    ${closeButton({ close: ownComputers.close, isMain: true })}`;
+    ${closeButton({ close: ownComputers.close })}`;
 }
 
 /** The sheet of one of the person's computers. */

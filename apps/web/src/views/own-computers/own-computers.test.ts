@@ -45,8 +45,11 @@ const {
   shutOutComputer,
   startOwnComputers,
 } = await import("../../machines/own-computer/own-computers");
+const { unlessSomebodys } = await import("./unless-somebodys");
 const { openLinkFromOutside } = await import("../../machines/friend-link/friend-links");
 const { buildComputerLink } = await import("../../utils/computer-link");
+
+const albums = document.createElement("div");
 
 startOwnComputers();
 render(
@@ -96,9 +99,10 @@ test("a computer's link is asked about, looked for, and ends as added", async ()
   tap("Add Home Mac");
   await settled();
   expect(textOf("dialog h3")).toBe("Looking for Home Mac");
-  tap("Close");
+  tap("Keep looking");
   await readOwnComputers();
   expect(textOf("[data-adding-computer]")).toContain("Looking for Home Mac");
+  expect(document.querySelector("[data-add-computer]")).toBeNull();
   await backendSays({ computers: [HOME_MAC], adding: { ...CODE, state: "added" } });
   expect(textOf("dialog h3")).toBe("Added Home Mac");
   backend.summary = { isComputer: false, computers: [HOME_MAC] };
@@ -116,8 +120,9 @@ test("the row and the page say how much is left", async () => {
   await backendSays({ computers: [{ ...HOME_MAC, isOnline: false, saves: everything }] });
   await settled();
   expect(textOf("[data-own-computer]")).toContain(
-    "Home Mac had everything when last connected · Unreachable",
+    "Home Mac Unreachable Had everything when last connected",
   );
+  expect(textOf("nav a")).toContain("Unreachable · Had everything when last connected");
 });
 
 test("a whole link pasted into the box is asked about without another tap", async () => {
@@ -170,6 +175,20 @@ test("a pasted text that is no link of a computer says so", async () => {
   await settled();
   expect(textOf("dialog [role=alert]")).toContain("This isn't a link from a computer.");
   tap("Close");
+});
+
+test("on somebody's computer no album is started, and Sharing says whose it is", async () => {
+  await backendSays({ isComputer: true });
+  render(
+    html`${unlessSomebodys(() => html`<button>New album</button>`)}
+      <section>${unlessSomebodys(() => html`Paste`, { instead: ({ name }) => html`${name}` })}</section>`,
+    albums,
+  );
+  expect(albums.textContent).toContain("New album");
+  await backendSays({ isComputer: true, owner: ANDERS });
+  expect(albums.querySelector("button")).toBeNull();
+  expect(albums.querySelector("section")?.textContent?.trim()).toBe("Anders");
+  await backendSays({ isComputer: true });
 });
 
 test("a computer shows its code, then says whose it is", async () => {

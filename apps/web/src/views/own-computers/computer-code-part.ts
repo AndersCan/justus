@@ -8,7 +8,7 @@ import { qrPicture } from "../invite-qr";
 import { copyText } from "../share-text";
 import { toast } from "../toast";
 
-type Owner = NonNullable<ComputersSummary["owner"]>;
+export type ComputerOwner = NonNullable<ComputersSummary["owner"]>;
 
 async function copyLink(code: ComputerCode): Promise<void> {
   const isCopied = await copyText(buildComputerLink(code));
@@ -40,12 +40,13 @@ interface AskOptions {
 
 function askBody(options: AskOptions): TemplateResult {
   return html`<p class="mt-1 text-sm text-muted" role="status">${options.line}</p>
-    <button class="ui-btn-ghost mt-3" type="button" data-show-code @click=${computerCode.show}>
+    <button class="ui-btn-primary mt-3" type="button" data-show-code @click=${computerCode.show}>
       ${options.label}
     </button>`;
 }
 
-function ownerLine(owner: Owner): TemplateResult {
+/** Whose computer this is, or that they removed it. */
+export function ownerLine(owner: ComputerOwner): TemplateResult {
   const { name, isShutOut } = owner;
   if (isShutOut) {
     return name === ""
@@ -71,7 +72,7 @@ export function computerCodePart(): TemplateResult {
       return codePart(codeBody((payload as { code: ComputerCode }).code));
     }
     if (state === "belongsToPerson" || state === "shutOutByPerson") {
-      const { owner } = payload as { owner: Owner };
+      const { owner } = payload as { owner: ComputerOwner };
       return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>`;
     }
     if (state === "codeRanOut") {

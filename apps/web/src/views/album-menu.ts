@@ -470,8 +470,8 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     status.folder.name,
     peopleToAsk(people, { blocked }).length,
   );
-  // The person leaves and starts albums on their phone; a computer only has them.
-  const others = status.folder.keptForPerson ? all.filter(({ value }) => value === "archive") : all;
+  // The person archives, leaves and starts albums on their phone; a computer only has them.
+  const others = status.folder.keptForPerson ? [] : all;
   const shareItem = {
     value: "sharePhotos",
     label: copy("share_photos.pick"),

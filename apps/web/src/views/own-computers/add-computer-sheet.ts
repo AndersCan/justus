@@ -85,7 +85,7 @@ function lookingBody(line: TemplateResult): TemplateResult {
         ${t("own_computers.stop")}
       </button>
       <button class="ui-btn-primary" type="button" data-dismiss @click=${addComputer.close}>
-        ${t("invite.close")}
+        ${t("own_computers.keep_looking")}
       </button>
     </div>`;
 }
