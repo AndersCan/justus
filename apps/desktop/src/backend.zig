@@ -274,6 +274,34 @@ fn defaultStorage(init: std.process.Init, arena: std.mem.Allocator) ![]const u8 
     };
 }
 
+/// The folder that a Linux desktop calls Downloads, as its `user-dirs.dirs` has it. Null when that names none.
+fn downloadsIn(arena: std.mem.Allocator, home: []const u8, user_dirs: []const u8) !?[]const u8 {
+    var found: ?[]const u8 = null;
+    var lines = std.mem.tokenizeScalar(u8, user_dirs, '\n');
+    while (lines.next()) |line| {
+        const value = std.mem.cutPrefix(u8, std.mem.trim(u8, line, " \t\r"), "XDG_DOWNLOAD_DIR=\"") orelse continue;
+        const quoted = std.mem.cutSuffix(u8, value, "\"") orelse continue;
+        const path = try std.mem.replaceOwned(u8, arena, quoted, "\\", "");
+        const in_home = std.mem.cutPrefix(u8, path, "$HOME/");
+        // The home folder itself stands for "no such folder".
+        const is_none = std.mem.eql(u8, path, "$HOME") or (in_home != null and in_home.?.len == 0);
+        found = if (is_none) null else if (in_home) |rest| try std.fs.path.join(arena, &.{ home, rest }) else if (std.fs.path.isAbsolute(path)) path else null;
+    }
+    return found;
+}
+
+fn downloadsFolder(init: std.process.Init, arena: std.mem.Allocator) ![]const u8 {
+    const home = init.environ_map.get("HOME") orelse return "";
+    const usual = try std.fs.path.join(arena, &.{ home, "Downloads" });
+    if (builtin.os.tag == .macos) return usual;
+    const own_config = try std.fs.path.join(arena, &.{ home, ".config" });
+    const named = init.environ_map.get("XDG_CONFIG_HOME") orelse own_config;
+    const config = if (std.fs.path.isAbsolute(named)) named else own_config;
+    const file = try std.fs.path.join(arena, &.{ config, "user-dirs.dirs" });
+    const user_dirs = Io.Dir.cwd().readFileAlloc(init.io, file, arena, .limited(64 * 1024)) catch return usual;
+    return try downloadsIn(arena, home, user_dirs) orelse usual;
+}
+
 /// `--resources <dir>` / `--storage <dir>` (or `--flag=value`) / `--debug`, then the words of a command.
 /// Defaults suit an `.app` bundle: resources next to `Contents/MacOS`, storage
 /// in Application Support. Arguments macOS itself may pass (`-psn_*`,
@@ -329,11 +357,10 @@ pub fn resolveOptions(init: std.process.Init, arena: std.mem.Allocator) !Options
     }
     // The child runs with its own cwd, so everything handed to it is absolute.
     const cwd = try std.process.currentPathAlloc(init.io, arena);
-    const home = init.environ_map.get("HOME");
     return .{
         .resources = try std.fs.path.resolve(arena, &.{ cwd, resources.? }),
         .storage = try std.fs.path.resolve(arena, &.{ cwd, storage.? }),
-        .downloads = if (home) |dir| try std.fs.path.join(arena, &.{ dir, "Downloads" }) else "",
+        .downloads = try downloadsFolder(init, arena),
         .debug = debug,
         .words = words.items,
         .program = args[0],
@@ -454,6 +481,24 @@ test "only a folder that nobody else can open may hold the other socket" {
     defer std.testing.allocator.free(link);
     try std.testing.expect(!isOnlyOurs(link));
     try std.testing.expect(!isOnlyOurs("/nowhere/at/all"));
+}
+
+test "Downloads is the folder the desktop calls so" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const cases = [_]struct { []const u8, ?[]const u8 }{
+        .{ "# made by xdg-user-dirs-update\nXDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_DOWNLOAD_DIR=\"$HOME/Téléchargements\"\n", "/home/ada/Téléchargements" },
+        .{ "XDG_DOWNLOAD_DIR=\"/mnt/big/in \\$ here\"", "/mnt/big/in $ here" },
+        .{ "XDG_DOWNLOAD_DIR=\"$HOME/\"", null },
+        .{ "XDG_DOWNLOAD_DIR=\"$HOME\"", null },
+        .{ "XDG_DOWNLOAD_DIR=\"elsewhere\"", null },
+        .{ "XDG_DOWNLOAD_DIR=\"", null },
+        .{ "", null },
+    };
+    for (cases) |case| {
+        const found = try downloadsIn(arena.allocator(), "/home/ada", case[0]);
+        try std.testing.expectEqualDeep(case[1], found);
+    }
 }
 
 test "pickPort falls back to 0 when the port is taken" {
