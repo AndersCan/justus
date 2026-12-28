@@ -62,7 +62,7 @@ const mount = (id: string, code: string, live = false) => {
 
 describe("invite card when the album's code is not the link's", () => {
   test("a made link whose code differs from the album's shows nothing sent and no link", async () => {
-    inviteLink.createLink("f1", "c");
+    inviteLink.createLink("f1", { code: "c" });
     await actor.settled();
     const host = mount("f1", "c2");
     expect(host.textContent).not.toContain("Link valid until");
@@ -70,7 +70,7 @@ describe("invite card when the album's code is not the link's", () => {
   });
 
   test("copying when the album's code is refused hands out no link for the old code", async () => {
-    inviteLink.createLink("f1", "c");
+    inviteLink.createLink("f1", { code: "c" });
     await actor.settled();
     inviteLink.turnOffLink("f2", "d");
     await actor.settled();

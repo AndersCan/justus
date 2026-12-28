@@ -2,7 +2,7 @@ import { Actor, event, state, machine } from "@mantaq/core";
 import type { Clock } from "@mantaq/core";
 import type { Expectations } from "@mantaq/inspect";
 import { withTimeout } from "@mantaq/sugar";
-import { runInvoke } from "../actor-utils";
+import { askBackend, type Reply } from "../actor-utils";
 
 import { copy } from "../../copy/copy";
 /**
@@ -59,11 +59,11 @@ type InviteLinkContext = {
 
 /** Turning links off, as the gateway answers it. */
 export type InviteLinkPort = {
-  turnOff(folderId: string): Promise<[unknown, unknown]>;
+  turnOff(folderId: string): Promise<Reply<unknown>>;
   /** Saves the link's end time on this phone. */
-  saveLinkTime(folderId: string, expiresAt: number): Promise<[unknown, unknown]>;
+  saveLinkTime(folderId: string, expiresAt: number): Promise<Reply<unknown>>;
   /** Ends the album's link that ends at `endsAt`; its other links keep working. */
-  endLink(folderId: string, endsAt: number): Promise<[unknown, unknown]>;
+  endLink(folderId: string, endsAt: number): Promise<Reply<unknown>>;
 };
 
 const noPort: InviteLinkPort = {
@@ -83,20 +83,17 @@ const savingLinkTime = state("savingLinkTime")<{
   code: string;
   validFor: ValidFor;
 }>();
-/** A link was made with the album's code `code` and is valid until `expiresAt` (ms since the epoch, whole seconds). */
-const linkMade = state("linkMade")<{ expiresAt: number; code: string }>();
-/** The owner confirmed turning off the links; `before` is the link shown until then, if any. */
-const turningOff = state("turningOff")<{
+/** The link the panel shows: made with the album's code `code`, valid until `expiresAt` (ms since the epoch, whole seconds). */
+type ShownLink = { expiresAt: number; code: string };
+/** A link was made and works. */
+const linkMade = state("linkMade")<ShownLink>();
+/** The owner confirmed turning off links: the one that ends at `endsAt`, or all of them without it. `shown` is the link shown until then, if any. */
+const turningOffLinks = state("turningOffLinks")<{
   folderId: string;
-  code: string;
-  before?: { expiresAt: number; code: string };
-}>();
-
-/** The owner confirmed ending one link; `before` is the link shown until then, if any. */
-const endingLink = state("endingLink")<{
-  folderId: string;
-  endsAt: number;
-  before?: { expiresAt: number; code: string };
+  endsAt?: number;
+  /** The code that stops working; set when all links are turned off. */
+  code?: string;
+  shown?: ShownLink;
 }>();
 
 /** The owner picks how long the link works. */
@@ -112,13 +109,8 @@ export const createLink = event("createLink")<{
   folderId: string;
   /** The album's current invite code. */
   code: string;
-}>();
-/** The owner taps "Make a new link" for an album, even while another of its links works. */
-export const makeNewLink = event("makeNewLink")<{
-  /** The album to make the link for. */
-  folderId: string;
-  /** The album's current invite code. */
-  code: string;
+  /** Makes one more link, also when the one shown still works. */
+  isExtra?: boolean;
 }>();
 /** The owner confirmed ending the album's link that ends at `endsAt`. */
 export const endLink = event("endLink")<{
@@ -137,18 +129,14 @@ export const turnOffLink = event("turnOffLink")<{
 
 /** The link's time ran out. */
 const timeRanOut = event("timeRanOut")();
-/** The album's links were turned off. */
-const linkOff = event("linkOff")<{ folderId: string; code: string }>();
 /** The link's time is saved on this phone. */
 const linkTimeSaved = event("linkTimeSaved")();
 /** Saving the link's time on this phone failed. */
 const linkTimeNotSaved = event("linkTimeNotSaved")();
-/** One link was ended. */
-const oneLinkEnded = event("oneLinkEnded")();
-/** Ending one link failed. */
-const couldNotEndLink = event("couldNotEndLink")();
+/** The links were turned off. */
+const linksOff = event("linksOff")();
 /** Turning the links off failed. */
-const linkOffFailed = event("linkOffFailed")<{ folderId: string }>();
+const linksNotOff = event("linksNotOff")();
 
 /** Tells the owner the links are off. */
 const linkTurnedOff = event("linkTurnedOff")<{ folderId: string }>();
@@ -192,23 +180,25 @@ function endFor(now: number, validFor: ValidFor, lastExpiresAt: number): number 
   return end <= lastExpiresAt && lastExpiresAt - end < 60_000 ? lastExpiresAt + 1000 : end;
 }
 
+interface AnyState {
+  name: string;
+  payload: unknown;
+}
+
+/** The link a state shows, if it shows one. */
+function shownLink(from: AnyState): ShownLink | undefined {
+  return from.name === linkMade.name ? (from.payload as ShownLink) : undefined;
+}
+
 /** Everything but `clock` is optional so the flow inspector can build it from a clock alone. */
 export const inviteLinkMachine = machine("inviteLink", {
   create: (options: { clock: Clock; port?: InviteLinkPort }) => {
     const { clock, port = noPort } = options;
     return Actor({
-      inputs: [chooseLinkTime, createLink, makeNewLink, endLink, turnOffLink],
-      internal: [
-        timeRanOut,
-        linkOff,
-        linkOffFailed,
-        linkTimeSaved,
-        linkTimeNotSaved,
-        oneLinkEnded,
-        couldNotEndLink,
-      ],
+      inputs: [chooseLinkTime, createLink, endLink, turnOffLink],
+      internal: [timeRanOut, linkTimeSaved, linkTimeNotSaved, linksOff, linksNotOff],
       outputs: [linkTurnedOff, turnOffFailed, linkNotSaved, linkEnded, endLinkFailed],
-      states: [noLinkYet, savingLinkTime, linkMade, turningOff, endingLink],
+      states: [noLinkYet, savingLinkTime, linkMade, turningOffLinks],
       initial: noLinkYet,
       clock,
       context: {
@@ -231,96 +221,56 @@ export const inviteLinkMachine = machine("inviteLink", {
               return {};
             },
           });
-        /** Starts saving a new link's end time for `payload`'s album, with the time picked. */
-        const startSaving = (
-          payload: { folderId: string; code: string },
-          context: { get(): InviteLinkContext; set(c: InviteLinkContext): void },
-        ) => {
-          const current = context.get();
-          const validFor = linkTimeFor(current, payload);
-          const expiresAt = endFor(clock.now(), validFor, current.lastExpiresAt);
-          context.set({
-            ...current,
-            validFor,
-            pickedFor: payload.folderId,
-            folderId: payload.folderId,
-            lastExpiresAt: expiresAt,
-            gone: current.gone?.folderId === payload.folderId ? undefined : current.gone,
-          });
-          return {
-            state: savingLinkTime.create({
-              expiresAt,
-              code: payload.code,
-              validFor,
-            }),
-          };
-        };
-        m.state(noLinkYet)
-          /** The owner makes a link that works for the chosen time. */
-          .on(createLink, {
-            to: [savingLinkTime],
-            handler: (e, { context }) => {
-              // The code was just turned off; wait for the album's new one.
-              if (e.payload.folderId === "" || e.payload.code === context.get().offCode) return {};
-              return startSaving(e.payload, context);
-            },
-          })
-          /** The owner makes one more link; the others keep working. */
-          .on(makeNewLink, {
-            to: [savingLinkTime],
-            handler: (e, { context }) => {
-              if (e.payload.folderId === "" || e.payload.code === context.get().offCode) return {};
-              return startSaving(e.payload, context);
-            },
-          })
-          /** The owner ends one link. */
-          .on(endLink, {
-            to: [endingLink],
-            handler: (e) => {
-              if (e.payload.folderId === "") return {};
-              return { state: endingLink.create(e.payload) };
-            },
-          })
-          /** The owner turns off the links before any link was made here. */
-          .on(turnOffLink, {
-            to: [turningOff],
-            handler: (e) => {
-              if (e.payload.folderId === "" || e.payload.code === "") return {};
-              return { state: turningOff.create(e.payload) };
-            },
-          });
+        for (const at of [noLinkYet, linkMade]) {
+          m.state(at)
+            /** The owner makes a link that works for the chosen time. The link already shown for this album and code is kept, unless one more is asked for. */
+            .on(createLink, {
+              to: [savingLinkTime],
+              handler: (e, { context, state: from }) => {
+                const { folderId, code, isExtra } = e.payload;
+                const current = context.get();
+                // The code was just turned off; wait for the album's new one.
+                if (folderId === "" || code === current.offCode) return {};
+                const isShown = folderId === current.folderId && code === shownLink(from)?.code;
+                if (isShown && !isExtra) return {};
+                const validFor = linkTimeFor(current, e.payload);
+                const expiresAt = endFor(clock.now(), validFor, current.lastExpiresAt);
+                context.set({
+                  ...current,
+                  validFor,
+                  pickedFor: folderId,
+                  folderId,
+                  lastExpiresAt: expiresAt,
+                  gone: current.gone?.folderId === folderId ? undefined : current.gone,
+                });
+                return { state: savingLinkTime.create({ expiresAt, code, validFor }) };
+              },
+            })
+            /** The owner ends one link; the link shown stays until the answer comes. */
+            .on(endLink, {
+              to: [turningOffLinks],
+              handler: (e, { state: from }) => {
+                const { folderId, endsAt } = e.payload;
+                if (folderId === "") return {};
+                const shown = shownLink(from);
+                return { state: turningOffLinks.create({ folderId, endsAt, shown }) };
+              },
+            });
+        }
+        for (const at of [noLinkYet, savingLinkTime, linkMade]) {
+          m.state(at)
+            /** The owner turns off all links. A link shown stays until the answer comes; one whose time is being saved is not handed out. */
+            .on(turnOffLink, {
+              to: [turningOffLinks],
+              handler: (e, { state: from }) => {
+                const { folderId, code } = e.payload;
+                if (folderId === "" || code === "") return {};
+                const shown = shownLink(from);
+                return { state: turningOffLinks.create({ folderId, code, shown }) };
+              },
+            });
+        }
         m.state(linkMade)
-          /** A link for another album, or for this album's new code, replaces the one made; the same link is kept. */
-          .on(createLink, {
-            to: [savingLinkTime],
-            handler: (e, { context, state }) => {
-              if (
-                e.payload.folderId === "" ||
-                e.payload.code === context.get().offCode ||
-                (e.payload.folderId === context.get().folderId &&
-                  e.payload.code === state.payload.code)
-              )
-                return {};
-              return startSaving(e.payload, context);
-            },
-          })
-          /** The owner makes another link while one is shown. */
-          .on(makeNewLink, {
-            to: [savingLinkTime],
-            handler: (e, { context }) => {
-              if (e.payload.folderId === "" || e.payload.code === context.get().offCode) return {};
-              return startSaving(e.payload, context);
-            },
-          })
-          /** The owner ends a link while one is shown. */
-          .on(endLink, {
-            to: [endingLink],
-            handler: (e, { state }) => {
-              if (e.payload.folderId === "") return {};
-              const { expiresAt, code } = state.payload as { expiresAt: number; code: string };
-              return { state: endingLink.create({ ...e.payload, before: { expiresAt, code } }) };
-            },
-          })
           /** A timer runs until the link's end time. */
           .effect({
             name: "untilExpiry",
@@ -330,15 +280,6 @@ export const inviteLinkMachine = machine("inviteLink", {
                 input,
                 event: () => timeRanOut.create(),
               }),
-          })
-          /** The owner turns off the links while a link is shown; it stays shown until the answer comes. */
-          .on(turnOffLink, {
-            to: [turningOff],
-            handler: (e, { state }) => {
-              if (e.payload.folderId === "" || e.payload.code === "") return {};
-              const { expiresAt, code } = state.payload as { expiresAt: number; code: string };
-              return { state: turningOff.create({ ...e.payload, before: { expiresAt, code } }) };
-            },
           })
           /** The time ran out, so the panel offers the picker again. */
           .on(timeRanOut, {
@@ -355,67 +296,18 @@ export const inviteLinkMachine = machine("inviteLink", {
               return { state: noLinkYet };
             },
           });
-        m.state(endingLink)
-          /** The link is ended on this phone. */
-          .effect({
-            name: "endLink",
-            sends: [oneLinkEnded, couldNotEndLink],
-            fn: ({ signal, emit, state }) => {
-              const { folderId, endsAt } = state.payload;
-              return runInvoke(
-                signal,
-                () => port.endLink(folderId, endsAt),
-                () => emit(oneLinkEnded.create()),
-                () => emit(couldNotEndLink.create()),
-              );
-            },
-          })
-          /** Ended: the shown link stays unless it was the one ended. */
-          .on(oneLinkEnded, {
-            to: [noLinkYet, linkMade],
-            handler: (_e, { context, state }) => {
-              const { folderId, endsAt, before } = state.payload as {
-                folderId: string;
-                endsAt: number;
-                before?: { expiresAt: number; code: string };
-              };
-              const keep = before !== undefined && before.expiresAt !== endsAt;
-              const current = context.get();
-              context.set({ ...current, gone: { folderId, why: "turnedOff", endsAt } });
-              return {
-                state: keep ? linkMade.create(before) : noLinkYet,
-                emit: [linkEnded.create({ folderId, endsAt })],
-              };
-            },
-          })
-          /** Failed: the panel goes back to what it showed. */
-          .on(couldNotEndLink, {
-            to: [noLinkYet, linkMade],
-            handler: (_e, { state }) => {
-              const { folderId, before } = state.payload as {
-                folderId: string;
-                before?: { expiresAt: number; code: string };
-              };
-              return {
-                state: before ? linkMade.create(before) : noLinkYet,
-                emit: [endLinkFailed.create({ folderId })],
-              };
-            },
-          });
         m.state(savingLinkTime)
           /** The link's time is saved on this phone before the link is handed out. */
           .effect({
             name: "saveLinkTime",
             sends: [linkTimeSaved, linkTimeNotSaved],
-            fn: ({ signal, emit, state, context }) => {
-              const { expiresAt } = state.payload;
-              return runInvoke(
-                signal,
-                () => port.saveLinkTime(context.get().folderId, expiresAt),
-                () => emit(linkTimeSaved.create()),
-                () => emit(linkTimeNotSaved.create()),
-              );
-            },
+            fn: (input) =>
+              askBackend(input, {
+                ask: () =>
+                  port.saveLinkTime(input.context.get().folderId, input.state.payload.expiresAt),
+                done: () => linkTimeSaved.create(),
+                failed: () => linkTimeNotSaved.create(),
+              }),
           })
           /** Saved: the link can be handed out, unless a later pick still needs its own end time saved first. */
           .on(linkTimeSaved, {
@@ -442,57 +334,58 @@ export const inviteLinkMachine = machine("inviteLink", {
               context.set({ ...current, validFor: timeAfterLink(current, current) });
               return { state: noLinkYet, emit: [linkNotSaved.create()] };
             },
-          })
-          /** The owner turns off the links while a link's time saves; no link is handed out. */
-          .on(turnOffLink, {
-            to: [turningOff],
-            handler: (e) => {
-              if (e.payload.folderId === "" || e.payload.code === "") return {};
-              return { state: turningOff.create(e.payload) };
-            },
           });
-        m.state(turningOff)
-          /** The links are turned off on this phone. */
+        m.state(turningOffLinks)
+          /** The one link, or all of them, are turned off on this phone. */
           .effect({
-            name: "turnOff",
-            sends: [linkOff, linkOffFailed],
-            fn: ({ signal, emit, state }) => {
-              const { folderId, code } = state.payload;
-              return runInvoke(
-                signal,
-                () => port.turnOff(folderId),
-                () => emit(linkOff.create({ folderId, code })),
-                () => emit(linkOffFailed.create({ folderId })),
-              );
+            name: "turnOffLinks",
+            sends: [linksOff, linksNotOff],
+            fn: (input) => {
+              const { folderId, endsAt } = input.state.payload;
+              return askBackend(input, {
+                ask: () =>
+                  endsAt === undefined ? port.turnOff(folderId) : port.endLink(folderId, endsAt),
+                done: () => linksOff.create(),
+                failed: () => linksNotOff.create(),
+              });
             },
           })
-          /** Done: another album's link stays shown, otherwise the panel offers the picker. */
-          .on(linkOff, {
+          /** Done: the link shown stays when it is not among those turned off, otherwise the panel offers the picker. */
+          .on(linksOff, {
             to: [noLinkYet, linkMade],
-            handler: (e, { context, state }) => {
+            handler: (_e, { context, state: from }) => {
+              const { folderId, endsAt, code, shown } = from.payload;
               const current = context.get();
-              const { before } = state.payload as { before?: { expiresAt: number; code: string } };
-              const keep = before !== undefined && e.payload.folderId !== current.folderId;
+              if (endsAt !== undefined) {
+                context.set({ ...current, gone: { folderId, why: "turnedOff", endsAt } });
+                const isKept = shown !== undefined && shown.expiresAt !== endsAt;
+                return {
+                  state: isKept ? linkMade.create(shown) : noLinkYet,
+                  emit: [linkEnded.create({ folderId, endsAt })],
+                };
+              }
               context.set({
                 ...current,
-                offCode: e.payload.code,
-                gone: { folderId: e.payload.folderId, why: "turnedOff" },
-                validFor: timeAfterLink(current, e.payload),
+                offCode: code ?? "",
+                gone: { folderId, why: "turnedOff" },
+                validFor: timeAfterLink(current, { folderId }),
               });
+              const isKept = shown !== undefined && folderId !== current.folderId;
               return {
-                state: keep ? linkMade.create(before) : noLinkYet,
-                emit: [linkTurnedOff.create({ folderId: e.payload.folderId })],
+                state: isKept ? linkMade.create(shown) : noLinkYet,
+                emit: [linkTurnedOff.create({ folderId })],
               };
             },
           })
           /** Failed: the panel goes back to what it showed. */
-          .on(linkOffFailed, {
+          .on(linksNotOff, {
             to: [noLinkYet, linkMade],
-            handler: (e, { state }) => {
-              const { before } = state.payload as { before?: { expiresAt: number; code: string } };
+            handler: (_e, { state: from }) => {
+              const { folderId, endsAt, shown } = from.payload;
+              const failed = endsAt === undefined ? turnOffFailed : endLinkFailed;
               return {
-                state: before ? linkMade.create(before) : noLinkYet,
-                emit: [turnOffFailed.create({ folderId: e.payload.folderId })],
+                state: shown ? linkMade.create(shown) : noLinkYet,
+                emit: [failed.create({ folderId })],
               };
             },
           });

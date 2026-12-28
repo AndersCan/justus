@@ -1972,7 +1972,7 @@ describe("album viewer rows", () => {
     syncActor.send(statusSeen.create({ status: withInvite }));
     people.open();
     render(albumView("f1"), host);
-    inviteLink.createLink("f1", "c1");
+    inviteLink.createLink("f1", { code: "c1" });
     await inviteLinkActor.settled();
     const before = inviteLinkViewOf(inviteLinkActor.snapshot());
     expect(before.state).toBe("linkMade");
