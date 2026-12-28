@@ -100,6 +100,22 @@ test("the tabs stay hidden until the name is saved", async ({ page }) => {
   await expect(tabs.getByRole("link", { name: copyText("app.photos") })).toBeVisible();
 });
 
+test("a friend link opened before the welcome shows once the name is saved", async ({ page }) => {
+  const params = new URLSearchParams({ f: "a".repeat(64), o: "b".repeat(64), a: "Tom" });
+  await page.goto(`/join?${params}`);
+  await expect(page).toHaveURL(/\/welcome$/);
+  const sheet = page.getByRole("dialog", {
+    name: copyText("friend_link.wants_to_be_friends", { name: "Tom" }),
+  });
+  await page.getByRole("button", { name: copyText("welcome.skip") }).click();
+  await page.getByLabel(copyText("settings.your_name")).fill("Robin Park");
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole("button", { name: copyText("welcome.continue") }).click();
+  await expect(sheet).toBeVisible({ timeout: 20_000 });
+  await sheet.getByRole("button", { name: copyText("album.decline") }).click();
+  await expect(sheet).toHaveCount(0);
+});
+
 test("an invite link opened before the welcome asks once the name is saved", async ({ page }) => {
   const code = "a".repeat(64);
   const owner = "b".repeat(64);

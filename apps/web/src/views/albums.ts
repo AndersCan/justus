@@ -25,6 +25,8 @@ import { people } from "../machines/people-machine";
 import { currentPage, onPageChange, open, type AppPage } from "../machines/router-machine";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { onStateChange } from "../machines/actor-utils";
+import { answerFriendLink } from "../machines/friend-link/friend-links";
+import { parseFriendLink } from "../utils/friend-link";
 import { albumShown, ownerShown, parseInviteLink } from "../utils/invite-link";
 import { deletedNoticeText, noticeRow, youLeftText } from "./notices";
 import { toast } from "./toast";
@@ -298,9 +300,9 @@ export function offerKey(offer: OfferSummary) {
   return `${offer.code}|${offer.owner}`;
 }
 
-/** True when the pasted text is an invite link: then "Join" is the next step, not Create album. */
+/** True when the pasted text is an invite link or a friend link: then "Join" is the next step, not Create album. */
 export function hasInviteLink(text: string): boolean {
-  return parseInviteLink(text).kind === "invite";
+  return parseFriendLink(text) !== undefined || parseInviteLink(text).kind === "invite";
 }
 
 /** The one filled button on a join card: Join once an invite is in the box, else Create album once the album name has text, else Paste. */
@@ -421,6 +423,13 @@ function markRefusedLinks(root: ParentNode) {
 }
 
 function askWithBox(input: HTMLInputElement) {
+  const friendLink = parseFriendLink(input.value);
+  if (friendLink !== undefined) {
+    input.value = "";
+    applyBoxButtons(input);
+    answerFriendLink.follow(friendLink);
+    return;
+  }
   input.dataset.asked = input.value;
   join.askWithPastedLink(input.value);
 }
