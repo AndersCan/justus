@@ -24,8 +24,9 @@ are online.
 5. **Friends meet without an album.** The answer carries a random topic for the two of them, which both phones
    are on from then on. It is hashed before use, so the other phone cannot pick a topic that means something else here. So an album invite reaches a friend with whom you share no album. Two people who
    open each other's links at once each name a topic, and keep both. Removing a friend ends them.
-6. **A phone stays on the topics of its last 20 links** to say that they are off. A friend who comes by one gets their topic all the same.
-   If the maker's phone never comes back, an accept waits until the person takes it back.
+6. **A phone stays on the topics of the links turned off in the last 7 days, at most 20**, to say that they are off.
+   Blocking somebody who came by the working link makes a new one, and the phone leaves the old topic at once. A friend who comes by one gets their topic all the same.
+   If the maker's phone never comes back, or left the topic by then, an accept waits until the person takes it back.
 7. **A link works for everybody who has it, until it is renewed.** Who accepted is shown, with their ID to
    check, and can be removed. Somebody removed is not taken back through the same link, and hears what everybody hears who
    opens a link that is off. That goes for every phone known to be theirs, and for somebody blocked.
@@ -43,7 +44,8 @@ are online.
   link is the answer to that.
 - People who open the same link are on its topic together while they wait. Each learns the other's identity and
   IP address, and that they have the link.
-- A friend can tell when your phone is on, through the topic of the two of you. Nobody else can.
+- A friend can tell when your phone is on, through the topic of the two of you. Whoever has your working
+  link, or one turned off under 7 days ago, can tell too. Blocking somebody who came by it makes a new link.
 - Friends from before this have no topic of their own. They meet through their albums, as today, until one of them opens
   the other's link.
 - Older versions show a friend link as an invite they do not understand.

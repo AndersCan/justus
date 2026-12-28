@@ -19,7 +19,9 @@ import {
   mayComeBy,
   meetFriend,
   newcomerSeen,
+  nextOffEnd,
   renewLink,
+  replaceLink,
   secretsServed,
   settleAccept,
 } from "./friend-links";
@@ -64,6 +66,7 @@ export interface FriendLinkPorts {
   ownName(): string;
   /** 64 hex of a SHA-256 over the text. */
   digest(text: string): string;
+  now(): number;
   /** 32 random bytes as 64 hex. */
   random(): string;
   /** Every open connection of a peer this version talks with, and who they say they are. */
@@ -170,6 +173,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   /** Accepted links of people who are blocked here, by secret, until the person was told. Not saved: nothing waits for them. */
   const fromBlocked = new Map<string, AcceptedLink>();
   let timer: ReturnType<typeof setInterval> | undefined;
+  /** Fires when the next link turned off has been off long enough to leave its topic. */
+  let offTimer: ReturnType<typeof setTimeout> | undefined;
   let isStarted = false;
 
   function topicOf(secret: string): string {
@@ -211,7 +216,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   function topicsNow(): Map<string, () => boolean> {
     const { accepted, meetings } = ports.kept.load();
     const topics = new Map<string, () => boolean>();
-    const secrets = ports.isResting() ? [] : secretsServed(ports.kept.load());
+    const secrets = ports.isResting() ? [] : secretsServed(ports.kept.load(), { now: ports.now() });
     for (const secret of secrets) {
       const waiting = accepted.find((each) => each.secret === secret && each.state === "waiting");
       // Whoever comes for this phone's own link finds it: there is nobody to look for.
@@ -240,6 +245,26 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       if (served.has(topic)) continue;
       served.add(topic);
       ports.serveTopic(topic, { hasPeer });
+    }
+    const left = nextOffEnd(ports.kept.load(), { now: ports.now() });
+    clearTimeout(offTimer);
+    offTimer = left === undefined ? undefined : setTimeout(serveTopics, left);
+  }
+
+  /** Who came by the link and was blocked still has it, and could tell by its topic when this phone is on. */
+  function endLinkOfBlocked(): void {
+    const { link } = ports.kept.load();
+    if (!isStarted || link === undefined || ports.isResting()) return;
+    if (![...link.cameBy, ...link.removed].some((each) => ports.isBlocked(each))) return;
+    saveOrLog(replaceLink(ports.kept.load(), { secret: ports.random() }));
+  }
+
+  /** For changes nobody waits for: the next start or change tries again. */
+  function saveOrLog(next: FriendLinks): void {
+    try {
+      save(next);
+    } catch (error: unknown) {
+      ports.log("error", { where: "friendLink.save", err: String(error) });
     }
   }
 
@@ -344,7 +369,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
 
   function renew(): FriendLinkShown | undefined {
     if (ports.isResting()) return undefined;
-    save(renewLink(ports.kept.load(), { secret: ports.random() }));
+    save(renewLink(ports.kept.load(), { secret: ports.random(), now: ports.now() }));
     return shown();
   }
 
@@ -355,9 +380,11 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   ): Promise<void> {
     const { conn, sender } = from;
     const { link, off } = ports.kept.load();
-    const secret = [...(link ? [link.secret] : []), ...off].find((each) => {
-      return topicOf(each) === message.topic;
-    });
+    const secret = [...(link ? [link] : []), ...off]
+      .map((each) => each.secret)
+      .find((each) => {
+        return topicOf(each) === message.topic;
+      });
     const own = ports.ownIdentity();
     if (secret === undefined || message.proof !== proofOf({ secret, from: sender, to: own })) {
       ports.log("friendLink.ignored", { sender: short(sender), reason: "proof" });
@@ -437,6 +464,10 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   return {
     start() {
       isStarted = true;
+      const links = ports.kept.load();
+      // A link read without a time counts from now, and only a saved time runs on.
+      if (links.off.length > 0) saveOrLog(links);
+      endLinkOfBlocked();
       serveTopics();
       sendAcceptsOften();
       sendAccepts();
@@ -478,6 +509,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       save(friendGone({ ...links, accepted }, options));
     },
     peopleChanged() {
+      endLinkOfBlocked();
       serveTopics();
       proveFriends();
     },
@@ -497,6 +529,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     close() {
       clearInterval(timer);
       timer = undefined;
+      clearTimeout(offTimer);
+      offTimer = undefined;
       isStarted = false;
     },
   };

@@ -10860,6 +10860,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     ownIdentity: () => ownDrive.key,
     ownName: () => state.name,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    now: () => Date.now(),
     random: () => crypto.randomBytes(32).toString("hex"),
     connections: openConnections,
     provenIdentity: verifiedIdentity,
@@ -10871,7 +10872,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       files: fs,
       paths: path,
       empty: NO_FRIEND_LINKS,
-      fromJson: friendLinksFromJson,
+      fromJson: (parsed) => friendLinksFromJson(parsed, { now: Date.now() }),
       toJson: friendLinksToJson,
     }),
     async addFriend(friend) {

@@ -76,6 +76,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     ownIdentity: () => identity,
     ownName: () => name,
     digest: sha256,
+    now: () => Date.now(),
     random: () => key((randoms += 1)),
     connections: () =>
       meetsOf(phone).map((other) => ({
@@ -94,7 +95,9 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     kept: {
       load: () => saved,
       save(next) {
-        const read = friendLinksFromJson(JSON.parse(JSON.stringify(friendLinksToJson(next))));
+        const read = friendLinksFromJson(JSON.parse(JSON.stringify(friendLinksToJson(next))), {
+          now: Date.now(),
+        });
         if (read === undefined) throw new Error("the saved file cannot be read back");
         saved = read;
       },
@@ -540,6 +543,90 @@ it("sends no accept from a phone that was replaced, until that is undone", async
   expect(anders.heard).toEqual([]);
   ben.isResting = false;
   ben.links.peopleChanged();
+  await timePasses();
+  expect(stateAt(ben)).toBe("friends");
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The topic everybody with the link meets on. */
+function topicOf(link: Pick<FriendLinkShown, "secret">): string {
+  return sha256(`justus-friend/v1:${link.secret}`);
+}
+
+it("leaves the topic of a link seven days after it was turned off, also while the app stays open", async () => {
+  const old = linkOf(anders);
+  anders.links.renew();
+  await timePasses(6 * DAY_MS);
+  expect(anders.topics.has(topicOf(old))).toBe(true);
+  await timePasses(DAY_MS);
+  expect(anders.topics.has(topicOf(old))).toBe(false);
+  expect(anders.topics.has(topicOf(linkOf(anders)))).toBe(true);
+});
+
+it("is not on the topic of a link that ended while the phone was off", async () => {
+  const old = linkOf(anders);
+  anders.links.renew();
+  const saved = anders.saved();
+  turnOff(anders);
+  await timePasses(30 * DAY_MS);
+  anders = phoneOf("Anders", { identity: key(0xa), saved });
+  expect([...anders.topics]).toEqual([topicOf(linkOf(anders))]);
+  // Who meets this phone in an album still hears that the link is off.
+  anders.topics.add("an album");
+  ben.topics.add("an album");
+  ben.links.accept({ secret: old.secret, owner: old.owner, name: old.name });
+  await timePasses();
+  expect(stateAt(ben)).toBe("linkOff");
+});
+
+it("reads a link turned off without a time, or with one still to come, as turned off now", () => {
+  const now = 100 * DAY_MS;
+  const off = [key(1), { secret: key(2), at: now + DAY_MS }, { secret: key(3), at: 5 }];
+  const saved = { version: 1, off, accepted: [], newcomers: [], meetings: {} };
+  expect(friendLinksFromJson(saved, { now })?.off).toEqual([
+    { secret: key(1), at: now },
+    { secret: key(2), at: now },
+    { secret: key(3), at: 5 },
+  ]);
+  expect(friendLinksFromJson({ ...saved, off: [{ secret: key(1) }] }, { now })).toBeUndefined();
+});
+
+it.each(["still a friend", "removed before"])(
+  "makes a new link when somebody who came by it is blocked, %s, and leaves the old topic at once",
+  async (how) => {
+    const old = linkOf(anders);
+    acceptLinkOf(anders, { by: ben });
+    await timePasses();
+    if (how === "removed before") {
+      anders.friends.clear();
+      anders.links.friendGone({ identity: ben.identity });
+    }
+    anders.links.peopleChanged();
+    expect(linkOf(anders).secret).toBe(old.secret);
+    anders.blocked.add(ben.identity);
+    anders.links.peopleChanged();
+    expect(linkOf(anders).secret).not.toBe(old.secret);
+    expect([...anders.topics]).toEqual([topicOf(linkOf(anders))]);
+    expect(anders.saved().off).toEqual([]);
+  },
+);
+
+it("keeps the link when somebody is blocked who did not come by it", () => {
+  const { secret } = linkOf(anders);
+  anders.blocked.add(ben.identity);
+  anders.links.peopleChanged();
+  expect(linkOf(anders).secret).toBe(secret);
+});
+
+it("keeps an accept of a link that works for weeks, until both phones are on", async () => {
+  const link = linkOf(anders);
+  const saved = anders.saved();
+  turnOff(anders);
+  ben.links.accept({ secret: link.secret, owner: link.owner, name: link.name });
+  // Only the clock: the accept looks for its maker every ten seconds, and nothing else happens in between.
+  vi.setSystemTime(Date.now() + 40 * DAY_MS);
+  anders = phoneOf("Anders", { identity: key(0xa), saved });
   await timePasses();
   expect(stateAt(ben)).toBe("friends");
 });
