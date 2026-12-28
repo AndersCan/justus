@@ -2655,7 +2655,7 @@ describe("album ••• menu while a known list reloads", () => {
     host
       .querySelector("wa-dropdown")
       ?.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value: "archive" } } }));
-    expect(folders.state()).toBe("archivingAlbum");
+    expect(folders.state()).toBe("changingAlbum");
     await vi.waitFor(() => expect(gateway.archiveAlbum).toHaveBeenCalledWith("f1"));
     resolve([null, { folders: [], activeFolderId: null }]);
     await vi.waitFor(() => expect(folders.state()).toBe("showingAlbums"));
@@ -2697,7 +2697,7 @@ describe("album ••• menu readiness", () => {
     let finish: (v: unknown) => void = () => {};
     vi.mocked(gateway.archiveAlbum).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
     folders.archive("f1", status.folder.name);
-    expect(folders.state()).toBe("archivingAlbum");
+    expect(folders.state()).toBe("changingAlbum");
     const items = [...host.querySelectorAll("wa-dropdown-item")];
     expect(items.length).toBeGreaterThan(0);
     expect(items.every((i) => i.hasAttribute("disabled"))).toBe(true);

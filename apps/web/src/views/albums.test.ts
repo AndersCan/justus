@@ -27,6 +27,8 @@ const mock = vi.hoisted(() => ({
   joinOffer: vi.fn(),
   declineOffer: vi.fn(),
   createFolder: vi.fn(),
+  archiveAlbum: vi.fn(),
+  restoreAlbum: vi.fn(),
   leaveAlbum: vi.fn(),
   deleteAlbum: vi.fn(),
   setActive: vi.fn(),
@@ -46,6 +48,8 @@ vi.mock("../gateway", () => ({
     joinOffer: mock.joinOffer,
     declineOffer: mock.declineOffer,
     createFolder: mock.createFolder,
+    archiveAlbum: mock.archiveAlbum,
+    restoreAlbum: mock.restoreAlbum,
     leaveAlbum: mock.leaveAlbum,
     deleteAlbum: mock.deleteAlbum,
     setActive: mock.setActive,
@@ -988,6 +992,32 @@ test("a new phone that can't leave or delete an album yet says why", async () =>
     expect(document.body.textContent).toContain(line);
   });
   expect(foldersActor.snapshot().context.folders.map(({ id }) => id)).toEqual(["a"]);
+});
+
+describe("a reload after an album change", () => {
+  test.each([
+    ["archive", "Archived “Reload”"],
+    ["restore", "Restored “Reload”"],
+    ["delete", "Deleted “Reload”"],
+  ] as const)("%s toasts once, and the next reload says nothing", async (kind, words) => {
+    mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
+    for (const call of [mock.archiveAlbum, mock.restoreAlbum, mock.deleteAlbum]) {
+      call.mockResolvedValue([null, { ok: true }]);
+    }
+    folders.refresh();
+    await foldersActor.settled();
+    function timesSaid() {
+      return document.body.textContent?.split(words).length;
+    }
+    expect(timesSaid()).toBe(1);
+    folders[kind]("a", "Reload");
+    await foldersActor.settled();
+    expect(timesSaid()).toBe(2);
+    folders.refresh();
+    await foldersActor.settled();
+    expect(folders.state()).toBe("showingAlbums");
+    expect(timesSaid()).toBe(2);
+  });
 });
 
 describe("a failed dismiss of the who-left line", () => {

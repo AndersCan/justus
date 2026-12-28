@@ -361,8 +361,8 @@ describe("albumHeader when people left", () => {
       ?.click();
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0]).toMatchObject({
-      type: "DISMISS_WHO_LEFT",
-      payload: { folderId: "f1", name: "Trip" },
+      type: "CHANGE_ALBUM",
+      payload: { kind: "dismissWhoLeft", folderId: "f1", name: "Trip" },
     });
     send.mockRestore();
   });
@@ -726,8 +726,8 @@ describe("albumHeader when people joined", () => {
     ]);
     host.querySelector<HTMLButtonElement>(sel)?.click();
     expect(send.mock.calls[0]?.[0]).toMatchObject({
-      type: "DISMISS_ADMIN_CHANGED",
-      payload: { folderId: "f1", name: "Trip" },
+      type: "CHANGE_ALBUM",
+      payload: { kind: "dismissAdminChanged", folderId: "f1", name: "Trip" },
     });
     send.mockRestore();
   });
@@ -755,8 +755,8 @@ describe("albumHeader when people joined", () => {
       ?.click();
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0]).toMatchObject({
-      type: "DISMISS_WHO_JOINED",
-      payload: { folderId: "f1", name: "Trip" },
+      type: "CHANGE_ALBUM",
+      payload: { kind: "dismissWhoJoined", folderId: "f1", name: "Trip" },
     });
     send.mockRestore();
   });

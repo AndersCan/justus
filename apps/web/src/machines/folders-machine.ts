@@ -9,7 +9,14 @@ import type {
   LastCopiesShown,
 } from "@justus/core";
 import { gateway } from "../gateway";
-import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
+import {
+  askBackend,
+  fatalErrorOf,
+  type Reply,
+  runInvoke,
+  stateNameOf,
+  type Why,
+} from "./actor-utils";
 import { statusSeen, syncActor, type SyncActor } from "./sync-machine";
 
 /**
@@ -25,17 +32,7 @@ export const FOLDERS_STATES = [
   "creatingAlbum",
   "openingAlbum",
   "savingName",
-  "archivingAlbum",
-  "restoringAlbum",
-  "leavingAlbum",
-  "deletingAlbum",
-  "dismissingDeletedNotice",
-  "dismissingWhoLeft",
-  "dismissingWhoJoined",
-  "dismissingAdminChanged",
-  "askingToAddPhotos",
-  "settingKeepAll",
-  "choosingComputer",
+  "changingAlbum",
   "couldNotLoadAlbums",
   "couldNotCreateAlbum",
   "couldNotOpenAlbum",
@@ -50,6 +47,12 @@ const nameOf = stateNameOf(FOLDERS_STATES);
 export function foldersViewModel(s: Snapshot<FoldersContext>) {
   const state = nameOf(s);
   const fatal = fatalErrorOf(s);
+  const settled =
+    state === "showingAlbums" ||
+    state === "couldNotCreateAlbum" ||
+    state === "couldNotOpenAlbum" ||
+    state === "couldNotSaveName" ||
+    state === "couldNotChangeAlbum";
   return {
     userName: s.context.userName,
     folders: s.context.folders,
@@ -65,32 +68,11 @@ export function foldersViewModel(s: Snapshot<FoldersContext>) {
       state === "creatingAlbum" ||
       state === "openingAlbum" ||
       state === "savingName" ||
-      state === "archivingAlbum" ||
-      state === "restoringAlbum" ||
-      state === "leavingAlbum" ||
-      state === "deletingAlbum" ||
-      state === "dismissingDeletedNotice" ||
-      state === "dismissingWhoLeft" ||
-      state === "dismissingWhoJoined" ||
-      state === "dismissingAdminChanged" ||
-      state === "askingToAddPhotos" ||
-      state === "settingKeepAll" ||
-      state === "choosingComputer",
+      state === "changingAlbum",
     /** The albums are listed and nothing is in flight: fine, or the last action failed. */
-    settled:
-      state === "showingAlbums" ||
-      state === "couldNotCreateAlbum" ||
-      state === "couldNotOpenAlbum" ||
-      state === "couldNotSaveName" ||
-      state === "couldNotChangeAlbum",
+    settled,
     /** The albums can be changed: settled, or a reload is in flight; the change is made from what is listed. */
-    canChange:
-      state === "showingAlbums" ||
-      state === "couldNotCreateAlbum" ||
-      state === "couldNotOpenAlbum" ||
-      state === "couldNotSaveName" ||
-      state === "couldNotChangeAlbum" ||
-      state === "loadingAlbums",
+    canChange: settled || state === "loadingAlbums",
     error: fatal?.message ?? s.context.error,
     fatal: fatal !== null,
   };
@@ -108,28 +90,8 @@ const creatingAlbum = state("creatingAlbum")();
 const openingAlbum = state("openingAlbum")();
 /** The person's name is being changed. */
 const savingName = state("savingName")();
-/** The album is being hidden on this phone. */
-const archivingAlbum = state("archivingAlbum")();
-/** The album is being brought back from Archived. */
-const restoringAlbum = state("restoringAlbum")();
-/** The person confirmed Leave and the album is being removed from this phone. */
-const leavingAlbum = state("leavingAlbum")();
-/** The Admin confirmed Delete and the album is being removed for everyone. */
-const deletingAlbum = state("deletingAlbum")();
-/** The notice about a deleted album is being dismissed. */
-const dismissingDeletedNotice = state("dismissingDeletedNotice")();
-/** The line naming who left an album is being dismissed. */
-const dismissingWhoLeft = state("dismissingWhoLeft")();
-/** The line naming who joined an album is being dismissed. */
-const dismissingWhoJoined = state("dismissingWhoJoined")();
-/** The line naming who handed an album to whom is being dismissed. */
-const dismissingAdminChanged = state("dismissingAdminChanged")();
-/** A Viewer's ask to add photos is being saved on this phone; it reaches the Admin's phone when both are open. */
-const askingToAddPhotos = state("askingToAddPhotos")();
-/** The album's keep-everything setting (and its mobile data choice) is being saved on this phone. */
-const settingKeepAll = state("settingKeepAll")();
-/** The Admin's choice of the computer that takes requests while this phone is off is being saved. */
-const choosingComputer = state("choosingComputer")();
+/** One change is being saved, and then the lists are loaded again: the album is archived, restored, left or deleted, a notice about it is dismissed, a Viewer asks to add photos, or a setting of it is saved. */
+const changingAlbum = state("changingAlbum")<AlbumChange>();
 /** The albums could not be loaded; the person can try again. */
 const couldNotLoadAlbums = state("couldNotLoadAlbums")();
 
@@ -140,7 +102,7 @@ const couldNotOpenAlbum = state("couldNotOpenAlbum")();
 /** The new name was not saved; the old name stays and the person sees why. */
 const couldNotSaveName = state("couldNotSaveName")();
 
-/** The album did not change (archive, restore, leave, delete, dismiss or ask to add photos); it stays where it was and the context keeps what failed. */
+/** The change was not saved: the album stays where it was and the context keeps what failed. */
 const couldNotChangeAlbum = state("couldNotChangeAlbum")();
 
 /** The app asks for the latest list of albums. */
@@ -156,34 +118,14 @@ const loaded = event("ALBUMS_LOADED")<{
   archived?: FolderSummary[];
   deleted?: DeletedAlbum[];
 }>();
-/** The person archives an album on this phone. */
-const archiveAlbum = event("ARCHIVE_ALBUM")<AlbumTarget>();
-/** The person brings an archived album back. */
-const restoreAlbum = event("RESTORE_ALBUM")<AlbumTarget>();
-/** The person confirmed leaving an album. */
-const leaveAlbum = event("LEAVE_ALBUM")<LeaveTarget>();
+/** The person changes an album or a setting of it, or confirmed doing so; `kind` says which change. */
+const changeAlbum = event("CHANGE_ALBUM")<AlbumChange>();
 /** More photos of others may be only on this phone than the Leave sheet said, or that could not be checked; the album stays, and the person is asked again. */
 const lastCopiesFound = event("LAST_COPIES_FOUND")<LastCopiesShown>();
-/** The Admin confirmed deleting an album for everyone. */
-const deleteAlbum = event("DELETE_ALBUM")<AlbumTarget>();
-/** The person dismisses the notice about a deleted album. */
-const dismissDeletedNotice = event("DISMISS_DELETED_NOTICE")<AlbumTarget>();
-/** The Admin dismissed the line naming who left an album. */
-const dismissWhoLeft = event("DISMISS_WHO_LEFT")<AlbumTarget>();
-/** A member dismissed the line naming who joined an album. */
-const dismissWhoJoined = event("DISMISS_WHO_JOINED")<AlbumTarget>();
-/** A member dismissed the line naming who handed an album to whom. */
-const dismissAdminChanged = event("DISMISS_ADMIN_CHANGED")<AlbumTarget>();
-/** A Viewer asks the Admin to let them add photos. */
-const askToAddPhotos = event("ASK_TO_ADD_PHOTOS")<AlbumTarget>();
-/** The person turns keeping everything in an album on or off, or changes whether that also uses mobile data. */
-const setKeepAll = event("SET_KEEP_ALL")<KeepAllTarget>();
-/** The Admin turns "This is my computer" on or off on a person's sheet. */
-const chooseComputer = event("CHOOSE_COMPUTER")<ComputerTarget>();
 /** The person dismisses the line saying they left an album. */
 const dismissYouLeft = event("DISMISS_YOU_LEFT")();
-/** Archiving, restoring, leaving, deleting, dismissing or asking to add photos did not work. */
-const albumChangeFailed = event("ALBUM_CHANGE_FAILED")<{ message: string; code?: string }>();
+/** The change was not saved, or the lists could not be loaded after it. */
+const albumChangeFailed = event("ALBUM_CHANGE_FAILED")<Why>();
 /** The album list could not be loaded. */
 const loadFailed = event("LOAD_FAILED")<{ message: string }>();
 /** The person names and creates a new album. */
@@ -215,30 +157,31 @@ const renamed = event("RENAMED")<{ name: string }>();
 type AlbumTarget = {
   folderId: string;
   name: string;
-  removed?: true;
 };
-type LeaveTarget = AlbumTarget & LastCopiesShown;
-type KeepAllTarget = AlbumTarget & KeepAllChange;
+/** `removed`: the Admin removed this person before, so only the copy on this phone goes. */
+type LeaveTarget = AlbumTarget & LastCopiesShown & { removed?: true };
 type ComputerTarget = {
   /** Whose computer takes requests in the albums this phone runs where they can add photos; null for nobody's. */
   identity: string | null;
   /** The person on the sheet, for the toast. */
   name: string;
 };
-type PlainChange =
-  | "archive"
-  | "restore"
-  | "leave"
-  | "delete"
-  | "dismiss"
-  | "dismissWhoLeft"
-  | "dismissWhoJoined"
-  | "dismissAdminChanged"
-  | "askToAdd";
-/** A change in flight or just finished: each kind carries exactly the data it needs. */
+/** The backend call of each change that needs only the album. */
+const PLAIN_CALLS = {
+  archive: "archiveAlbum",
+  restore: "restoreAlbum",
+  delete: "deleteAlbum",
+  dismiss: "dismissAlbumNotice",
+  dismissWhoLeft: "dismissWhoLeft",
+  dismissWhoJoined: "dismissWhoJoined",
+  dismissAdminChanged: "dismissAdminChanged",
+  askToAdd: "askToAddPhotos",
+} as const;
+/** One change: each kind carries exactly the data it needs. */
 type AlbumChange =
-  | (LeaveTarget & { kind: PlainChange })
-  | (KeepAllTarget & { kind: "keepAll" })
+  | (AlbumTarget & { kind: keyof typeof PLAIN_CALLS })
+  | (LeaveTarget & { kind: "leave" })
+  | (AlbumTarget & KeepAllChange & { kind: "keepAll" })
   | (ComputerTarget & { kind: "computer" });
 
 type FoldersContext = {
@@ -254,7 +197,7 @@ type FoldersContext = {
   activeId: string | null;
   error: string | null;
   /** The error code of the last failed album change, so the toast can say why. */
-  changeCode: string | undefined;
+  changeCode: string;
   pendingCreate: string | null;
   /** What the album being created holds; unset for smaller copies. */
   pendingKind?: "originals" | undefined;
@@ -266,7 +209,7 @@ type FoldersContext = {
   youLeft: AlbumTarget | undefined;
   /** How many photos of others may be only on this phone, or that it could not be checked, when that stopped the last leave. */
   lastCopies?: LastCopiesShown | undefined;
-  /** The last archive, restore, leave, delete, dismiss, ask to add photos, keep-everything change or choice of a computer, kept after it ends so the screen can toast it. */
+  /** The change being made, kept after it ends so the screen can toast it. */
   pendingChange: AlbumChange | null;
 };
 type FoldersPort = Pick<
@@ -302,7 +245,7 @@ const actableStates = [...settledStates, loadingAlbums] as const;
 
 const noPending = {
   lastCopies: undefined,
-  changeCode: undefined,
+  changeCode: "",
   pendingCreate: null,
   pendingKind: undefined,
   pendingActive: null,
@@ -311,149 +254,57 @@ const noPending = {
   pendingChange: null,
 };
 
-const changeStates = [
-  ["archive", archivingAlbum, archiveAlbum],
-  ["restore", restoringAlbum, restoreAlbum],
-  ["leave", leavingAlbum, leaveAlbum],
-  ["delete", deletingAlbum, deleteAlbum],
-  ["dismiss", dismissingDeletedNotice, dismissDeletedNotice],
-  ["dismissWhoLeft", dismissingWhoLeft, dismissWhoLeft],
-  ["dismissWhoJoined", dismissingWhoJoined, dismissWhoJoined],
-  ["dismissAdminChanged", dismissingAdminChanged, dismissAdminChanged],
-  ["askToAdd", askingToAddPhotos, askToAddPhotos],
-  ["keepAll", settingKeepAll, setKeepAll],
-  ["computer", choosingComputer, chooseComputer],
-] as const;
-
-type ChangeState = (typeof changeStates)[number][1];
-
-function startChange<S extends ChangeState>(kind: PlainChange, inFlight: S) {
-  return (
-    e: { payload: AlbumTarget },
-    opts: { context: { get(): FoldersContext; set(next: FoldersContext): void } },
-  ) => {
-    opts.context.set({
-      ...opts.context.get(),
-      ...noPending,
-      error: null,
-      pendingChange: { kind, ...e.payload },
-    });
-    return { state: inFlight };
-  };
-}
-
-/** Starts the keep-everything change and keeps its isOn and mobileData with it. */
-function startKeepAll(
-  e: { payload: KeepAllTarget },
-  opts: { context: { get(): FoldersContext; set(next: FoldersContext): void } },
-) {
-  opts.context.set({
-    ...opts.context.get(),
-    ...noPending,
-    error: null,
-    pendingChange: { kind: "keepAll", ...e.payload },
-  });
-  return { state: settingKeepAll };
-}
-
-/** Starts saving the choice; it stays in the context, so the switch shows it meanwhile. */
-function startComputer(
-  e: { payload: ComputerTarget },
-  opts: { context: { get(): FoldersContext; set(next: FoldersContext): void } },
-) {
-  opts.context.set({
-    ...opts.context.get(),
-    ...noPending,
-    error: null,
-    pendingChange: { kind: "computer", ...e.payload },
-  });
-  return { state: choosingComputer };
-}
-
-function runChange(
-  port: FoldersPort,
-  {
-    signal,
-    emit,
-    context,
-    onLastCopies,
-  }: {
-    signal: AbortSignal;
-    emit: (
-      event: ReturnType<typeof loaded.create> | ReturnType<typeof albumChangeFailed.create>,
-    ) => void;
-    context: { get(): FoldersContext };
-    /** The album was not left: the person has to be told this first. */
-    onLastCopies?: (found: LastCopiesShown) => void;
-  },
-) {
-  const pending = context.get().pendingChange;
-  if (!pending) {
-    emit(albumChangeFailed.create({ message: "no album to change" }));
-    return;
+/** Makes one change. */
+function callFor(port: FoldersPort, change: AlbumChange): Promise<Reply<object>> {
+  if (change.kind === "leave") {
+    const { folderId, lastCopies, isUnchecked } = change;
+    return port.leaveAlbum(folderId, { lastCopies, isUnchecked });
   }
-  const calls = {
-    archive: port.archiveAlbum,
-    restore: port.restoreAlbum,
-    delete: port.deleteAlbum,
-    dismiss: port.dismissAlbumNotice,
-    dismissWhoLeft: port.dismissWhoLeft,
-    dismissWhoJoined: port.dismissWhoJoined,
-    dismissAdminChanged: port.dismissAdminChanged,
-    askToAdd: port.askToAddPhotos,
-  };
-  function run(change: AlbumChange) {
-    if (change.kind === "leave") {
-      const { folderId, lastCopies, isUnchecked } = change;
-      return port.leaveAlbum(folderId, { lastCopies, isUnchecked });
-    }
-    if (change.kind === "computer") return port.setHelper(change.identity);
-    if (change.kind !== "keepAll") return calls[change.kind](change.folderId);
+  if (change.kind === "keepAll") {
     const { folderId, isOn, mobileData, skipsBigVideos } = change;
     return port.setKeepAll({ folderId, isOn, mobileData, skipsBigVideos });
   }
-  let code: string | undefined;
-  const fail = (message: string) => emit(albumChangeFailed.create({ message, code }));
-  return runInvoke(
-    signal,
-    async () => {
-      const outcome = await run(pending);
-      code = (outcome[0] as { code?: string } | null)?.code;
-      return outcome;
-    },
-    (done) => {
-      const { lastCopies, isUnchecked } = (done ?? {}) as LastCopiesShown;
-      if (isUnchecked) return onLastCopies?.({ isUnchecked });
-      if (lastCopies !== undefined) return onLastCopies?.({ lastCopies });
-      void runInvoke(
-        signal,
-        () => port.folders(),
-        (result) => {
-          const r = result as {
-            folders?: FolderSummary[];
-            activeFolderId?: string;
-            asks?: AskSummary[];
-            offers?: OfferSummary[];
-            archived?: FolderSummary[];
-            deleted?: DeletedAlbum[];
-          } | null;
-          if (!r?.folders) return fail("albums returned no data");
-          emit(
-            loaded.create({
-              folders: r.folders,
-              asks: r.asks ?? [],
-              offers: r.offers ?? [],
-              activeId: r.activeFolderId ?? null,
-              archived: r.archived ?? [],
-              deleted: r.deleted ?? [],
-            }),
-          );
-        },
-        fail,
-      );
-    },
-    fail,
-  );
+  if (change.kind === "computer") return port.setHelper(change.identity);
+  return port[PLAIN_CALLS[change.kind]](change.folderId);
+}
+
+type AlbumLists = Awaited<ReturnType<FoldersPort["folders"]>>[1];
+type Listed = ReturnType<typeof loaded.create>;
+type LastCopies = ReturnType<typeof lastCopiesFound.create>;
+
+const NO_LISTS = { message: "albums returned no data" };
+
+/**
+ * The lists as the event they become; undefined when the answer holds none. A missing `activeFolderId` is fine: a
+ * fresh device has no album chosen yet.
+ */
+function listedFrom(answer: AlbumLists): Listed | undefined {
+  if (!answer?.folders) return undefined;
+  return loaded.create({
+    folders: answer.folders,
+    asks: answer.asks ?? [],
+    offers: answer.offers ?? [],
+    activeId: answer.activeFolderId ?? null,
+    userName: answer.userName,
+    archived: answer.archived ?? [],
+    deleted: answer.deleted ?? [],
+  });
+}
+
+/** Makes the change, then asks for the lists again so every list is current. A leave can stop first: the person has to be told about last copies. */
+async function changeAndList(
+  port: FoldersPort,
+  change: AlbumChange,
+): Promise<Reply<Listed | LastCopies>> {
+  const [error, result] = await callFor(port, change);
+  if (error) return [error, undefined];
+  const { lastCopies, isUnchecked }: LastCopiesShown = result;
+  if (isUnchecked) return [undefined, lastCopiesFound.create({ isUnchecked })];
+  if (lastCopies !== undefined) return [undefined, lastCopiesFound.create({ lastCopies })];
+  const [listError, answer] = await port.folders();
+  if (listError) return [listError, undefined];
+  const listed = listedFrom(answer);
+  return listed ? [undefined, listed] : [NO_LISTS, undefined];
 }
 
 /** Album calls run through `gateway` so tests and the flow inspector can drive them. */
@@ -468,17 +319,7 @@ export const foldersMachine = machine("folders", {
         setName,
         retry,
         nameSeen,
-        archiveAlbum,
-        setKeepAll,
-        chooseComputer,
-        restoreAlbum,
-        leaveAlbum,
-        deleteAlbum,
-        dismissDeletedNotice,
-        dismissWhoLeft,
-        dismissWhoJoined,
-        dismissAdminChanged,
-        askToAddPhotos,
+        changeAlbum,
         dismissYouLeft,
       ],
       internal: [
@@ -501,17 +342,7 @@ export const foldersMachine = machine("folders", {
         creatingAlbum,
         openingAlbum,
         savingName,
-        archivingAlbum,
-        restoringAlbum,
-        leavingAlbum,
-        deletingAlbum,
-        dismissingDeletedNotice,
-        dismissingWhoLeft,
-        dismissingWhoJoined,
-        dismissingAdminChanged,
-        askingToAddPhotos,
-        settingKeepAll,
-        choosingComputer,
+        changingAlbum,
         couldNotLoadAlbums,
         couldNotCreateAlbum,
         couldNotOpenAlbum,
@@ -589,43 +420,12 @@ export const foldersMachine = machine("folders", {
           .effect({
             name: "loadingAlbums",
             sends: [loaded, loadFailed],
-            fn: ({ signal, emit }) => {
-              return runInvoke(
-                signal,
-                () => port.folders(),
-                (result) => {
-                  const r = result as {
-                    folders?: FolderSummary[];
-                    activeFolderId?: string;
-                    userName?: string;
-                    asks?: AskSummary[];
-                    offers?: OfferSummary[];
-                    archived?: FolderSummary[];
-                    deleted?: DeletedAlbum[];
-                  } | null;
-                  // `activeFolderId` may legitimately be null (a fresh device with no
-                  // folder chosen yet) — only a missing folder list is a real load
-                  // failure. Treating null as an error wedged first-run users on the
-                  // error screen instead of the empty gallery.
-                  if (!r?.folders) {
-                    emit(loadFailed.create({ message: "albums returned no data" }));
-                    return;
-                  }
-                  emit(
-                    loaded.create({
-                      folders: r.folders,
-                      asks: r.asks ?? [],
-                      offers: r.offers ?? [],
-                      activeId: r.activeFolderId ?? null,
-                      userName: r.userName,
-                      archived: r.archived ?? [],
-                      deleted: r.deleted ?? [],
-                    }),
-                  );
-                },
-                (message) => emit(loadFailed.create({ message })),
-              );
-            },
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.folders(),
+                done: (answer) => listedFrom(answer) ?? loadFailed.create(NO_LISTS),
+                failed: ({ message }) => loadFailed.create({ message }),
+              }),
           })
           /** The albums are listed, with this device's name if it was not known, and the active album is marked; an empty first-run device with no album chosen is fine. */
           .on(loaded, {
@@ -875,54 +675,34 @@ export const foldersMachine = machine("folders", {
 
         for (const at of actableStates) {
           m.state(at)
-            /** The person archives an album; the screen shows it is busy. */
-            .on(archiveAlbum, {
-              to: [archivingAlbum],
-              handler: startChange("archive", archivingAlbum),
+            /** The person changes an album; the screen shows it is busy. */
+            .on(changeAlbum, {
+              to: [changingAlbum],
+              handler: ({ payload: change }, { context }) => {
+                // In the context too: the screen says how it ended once this state is left.
+                context.set({
+                  ...context.get(),
+                  ...noPending,
+                  error: null,
+                  pendingChange: change,
+                });
+                return { state: changingAlbum.create(change) };
+              },
             });
         }
-        m.state(archivingAlbum)
+        m.state(changingAlbum)
           /** The change is made, then the lists are loaded again so every list is current. */
           .effect({
-            name: "archivingAlbum",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
-            /** The person restores an archived album; the screen shows it is busy. */
-            .on(restoreAlbum, {
-              to: [restoringAlbum],
-              handler: startChange("restore", restoringAlbum),
-            });
-        }
-        m.state(restoringAlbum)
-          /** The change is made, then the lists are loaded again so every list is current. */
-          .effect({
-            name: "restoringAlbum",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
-            /** The person leaves an album; the screen shows it is busy. */
-            .on(leaveAlbum, {
-              to: [leavingAlbum],
-              handler: startChange("leave", leavingAlbum),
-            });
-        }
-        m.state(leavingAlbum)
-          /** The change is made, then the lists are loaded again so every list is current. */
-          .effect({
-            name: "leavingAlbum",
+            name: "changingAlbum",
             sends: [loaded, lastCopiesFound, albumChangeFailed],
-            fn: (args) =>
-              runChange(port, {
-                ...args,
-                onLastCopies: (found) => args.emit(lastCopiesFound.create(found)),
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => changeAndList(port, input.state.payload),
+                done: (outcome) => outcome,
+                failed: (why) => albumChangeFailed.create(why),
               }),
           })
-          /** The album is still here: the Leave sheet asks again, with the right number. */
+          /** The album was not left: the Leave sheet asks again, with the right number. */
           .on(lastCopiesFound, {
             to: [showingAlbums],
             handler: (e, opts) => {
@@ -930,159 +710,42 @@ export const foldersMachine = machine("folders", {
               opts.context.set({ ...opts.context.get(), pendingChange: null, lastCopies });
               return { state: showingAlbums };
             },
+          })
+          /** The change is done and the lists are current. */
+          .on(loaded, {
+            to: [showingAlbums],
+            handler: (e, opts) => {
+              const before = opts.context.get();
+              const left = opts.state.payload;
+              opts.context.set({
+                ...before,
+                youLeft:
+                  left.kind === "leave" && !left.removed
+                    ? { folderId: left.folderId, name: left.name }
+                    : before.youLeft,
+                folders: e.payload.folders,
+                asks: e.payload.asks,
+                offers: e.payload.offers,
+                archived: e.payload.archived ?? [],
+                deleted: e.payload.deleted ?? [],
+                activeId: e.payload.activeId,
+                error: null,
+              });
+              return { state: showingAlbums };
+            },
+          })
+          /** The change failed: the album stays where it was and the context keeps what failed. */
+          .on(albumChangeFailed, {
+            to: [couldNotChangeAlbum],
+            handler: (e, opts) => {
+              opts.context.set({
+                ...opts.context.get(),
+                error: e.payload.message,
+                changeCode: e.payload.code,
+              });
+              return { state: couldNotChangeAlbum };
+            },
           });
-        for (const at of actableStates) {
-          m.state(at)
-            /** The Admin deletes an album; the screen shows it is busy. */
-            .on(deleteAlbum, {
-              to: [deletingAlbum],
-              handler: startChange("delete", deletingAlbum),
-            });
-        }
-        m.state(deletingAlbum)
-          /** The change is made, then the lists are loaded again so every list is current. */
-          .effect({
-            name: "deletingAlbum",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
-            /** The person dismisses the deleted-album notice; the screen shows it is busy. */
-            .on(dismissDeletedNotice, {
-              to: [dismissingDeletedNotice],
-              handler: startChange("dismiss", dismissingDeletedNotice),
-            });
-        }
-        m.state(dismissingDeletedNotice)
-          /** The change is made, then the lists are loaded again so every list is current. */
-          .effect({
-            name: "dismissingDeletedNotice",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
-            /** The Admin dismisses the line naming who left; the screen shows it is busy. */
-            .on(dismissWhoLeft, {
-              to: [dismissingWhoLeft],
-              handler: startChange("dismissWhoLeft", dismissingWhoLeft),
-            });
-        }
-        m.state(dismissingWhoLeft)
-          /** The change is made, then the lists are loaded again so every list is current. */
-          .effect({
-            name: "dismissingWhoLeft",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
-            /** A member dismisses the line naming who joined; the screen shows it is busy. */
-            .on(dismissWhoJoined, {
-              to: [dismissingWhoJoined],
-              handler: startChange("dismissWhoJoined", dismissingWhoJoined),
-            });
-        }
-        m.state(dismissingWhoJoined)
-          /** The change is made, then the lists are loaded again so every list is current. */
-          .effect({
-            name: "dismissingWhoJoined",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
-            /** A member dismisses the line naming who handed the album to whom; the screen shows it is busy. */
-            .on(dismissAdminChanged, {
-              to: [dismissingAdminChanged],
-              handler: startChange("dismissAdminChanged", dismissingAdminChanged),
-            });
-        }
-        m.state(dismissingAdminChanged)
-          /** The change is made, then the lists are loaded again so every list is current. */
-          .effect({
-            name: "dismissingAdminChanged",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
-            /** A Viewer asks to add photos; the screen shows it is busy. */
-            .on(askToAddPhotos, {
-              to: [askingToAddPhotos],
-              handler: startChange("askToAdd", askingToAddPhotos),
-            });
-        }
-        m.state(askingToAddPhotos)
-          /** The ask is saved, then the lists are loaded again so the album says it was asked. */
-          .effect({
-            name: "askingToAddPhotos",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
-            /** The person changes whether this phone keeps everything in the album; the screen shows it is busy. */
-            .on(setKeepAll, { to: [settingKeepAll], handler: startKeepAll });
-        }
-        m.state(settingKeepAll)
-          /** The setting is saved, then the lists are loaded again so the album shows it. */
-          .effect({
-            name: "settingKeepAll",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
-            /** The Admin picks the computer that takes requests while this phone is off, or none. */
-            .on(chooseComputer, { to: [choosingComputer], handler: startComputer });
-        }
-        m.state(choosingComputer)
-          /** The choice is saved, then the lists are loaded again so each album says who it is. */
-          .effect({
-            name: "choosingComputer",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const [, inFlight] of changeStates) {
-          m.state(inFlight)
-            /** The change is done and the lists are current. */
-            .on(loaded, {
-              to: [showingAlbums],
-              handler: (e, opts) => {
-                const before = opts.context.get();
-                const left = before.pendingChange;
-                opts.context.set({
-                  ...before,
-                  youLeft:
-                    left?.kind === "leave" && !left.removed
-                      ? { folderId: left.folderId, name: left.name }
-                      : before.youLeft,
-                  folders: e.payload.folders,
-                  asks: e.payload.asks,
-                  offers: e.payload.offers,
-                  archived: e.payload.archived ?? [],
-                  deleted: e.payload.deleted ?? [],
-                  activeId: e.payload.activeId,
-                  error: null,
-                });
-                return { state: showingAlbums };
-              },
-            })
-            /** The change failed: the album stays where it was and the context keeps what failed. */
-            .on(albumChangeFailed, {
-              to: [couldNotChangeAlbum],
-              handler: (e, opts) => {
-                opts.context.set({
-                  ...opts.context.get(),
-                  error: e.payload.message,
-                  changeCode: e.payload.code,
-                });
-                return { state: couldNotChangeAlbum };
-              },
-            });
-        }
       },
     });
   },
@@ -1119,6 +782,10 @@ export function wireFoldersToSync(folders: FoldersActor, sync: SyncActor): () =>
 
 wireFoldersToSync(foldersActor, syncActor);
 
+function startChange(change: AlbumChange) {
+  foldersActor.send(changeAlbum.create(change));
+}
+
 export const folders = {
   state: () => nameOf(foldersActor.snapshot()),
   refresh: () => foldersActor.send(refresh.create()),
@@ -1127,30 +794,27 @@ export const folders = {
   switchTo: (folderId: string) => foldersActor.send(setActive.create({ folderId })),
   rename: (name: string) => foldersActor.send(setName.create({ name })),
   retry: () => foldersActor.send(retry.create()),
-  archive: (folderId: string, name: string) =>
-    foldersActor.send(archiveAlbum.create({ folderId, name })),
-  restore: (folderId: string, name: string) =>
-    foldersActor.send(restoreAlbum.create({ folderId, name })),
+  archive: (folderId: string, name: string) => startChange({ kind: "archive", folderId, name }),
+  restore: (folderId: string, name: string) => startChange({ kind: "restore", folderId, name }),
   /** Resolves once the album was left or not. With an answer the album is still here: tell the person this and ask again. */
-  async leave(change: LeaveTarget): Promise<LastCopiesShown | undefined> {
-    foldersActor.send(leaveAlbum.create(change));
+  async leave(target: LeaveTarget): Promise<LastCopiesShown | undefined> {
+    startChange({ kind: "leave", ...target });
     await foldersActor.settled();
     return foldersActor.snapshot().context.lastCopies;
   },
-  delete: (folderId: string, name: string) =>
-    foldersActor.send(deleteAlbum.create({ folderId, name })),
+  delete: (folderId: string, name: string) => startChange({ kind: "delete", folderId, name }),
   dismissYouLeft: () => foldersActor.send(dismissYouLeft.create()),
   dismissNotice: (folderId: string, name: string) =>
-    foldersActor.send(dismissDeletedNotice.create({ folderId, name })),
+    startChange({ kind: "dismiss", folderId, name }),
   dismissWhoLeft: (folderId: string, name: string) =>
-    foldersActor.send(dismissWhoLeft.create({ folderId, name })),
+    startChange({ kind: "dismissWhoLeft", folderId, name }),
   dismissWhoJoined: (folderId: string, name: string) =>
-    foldersActor.send(dismissWhoJoined.create({ folderId, name })),
+    startChange({ kind: "dismissWhoJoined", folderId, name }),
   dismissAdminChanged: (folderId: string, name: string) =>
-    foldersActor.send(dismissAdminChanged.create({ folderId, name })),
+    startChange({ kind: "dismissAdminChanged", folderId, name }),
   askToAddPhotos: (folderId: string, name: string) =>
-    foldersActor.send(askToAddPhotos.create({ folderId, name })),
-  setKeepAll: (change: KeepAllChange, name: string) =>
-    foldersActor.send(setKeepAll.create({ ...change, name })),
-  chooseComputer: (choice: ComputerTarget) => foldersActor.send(chooseComputer.create(choice)),
+    startChange({ kind: "askToAdd", folderId, name }),
+  setKeepAll: (setting: KeepAllChange, name: string) =>
+    startChange({ kind: "keepAll", ...setting, name }),
+  chooseComputer: (choice: ComputerTarget) => startChange({ kind: "computer", ...choice }),
 };

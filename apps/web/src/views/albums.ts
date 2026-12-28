@@ -107,20 +107,21 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
     );
     return;
   }
-  if (next !== "showingAlbums" || kind === "computer") return;
-  const { folderId } = change;
-  if (prev === "archivingAlbum") {
+  // The change stays in the context after it ended, so a plain reload must not say it again.
+  if (next !== "showingAlbums" || prev !== "changingAlbum") return;
+  if (change.kind === "archive") {
+    const { folderId } = change;
     open("/albums", { replace: true });
     toast(copy("albums.archived", { name }), {
       action: { label: copy("albums.undo"), run: () => folders.restore(folderId, name) },
     });
   }
-  if (prev === "restoringAlbum") toast(copy("albums.is_back_in_your_albums", { name }));
-  if (prev === "leavingAlbum") {
+  if (kind === "restore") toast(copy("albums.is_back_in_your_albums", { name }));
+  if (change.kind === "leave") {
     open("/albums", { replace: true });
     if (change.removed) toast(copy("albums.deleted_from_this_phone", { name }));
   }
-  if (prev === "deletingAlbum") {
+  if (kind === "delete") {
     open("/albums", { replace: true });
     toast(copy("albums.deleted", { name }));
   }
