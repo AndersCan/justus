@@ -13,6 +13,8 @@ const noFriendLinkOpen = state("noFriendLinkOpen")();
 const showingFriendRequest = state("showingFriendRequest")<{ link: string; name: string }>();
 /** Accepted, but the other phone has not heard it yet. It is told the next time both have Justus open. */
 const waitingToTellFriend = state("waitingToTellFriend")<{ link: string; name: string }>();
+/** The accept was taken back. When the other phone had it already, they become friends after all. */
+const acceptTakenBack = state("acceptTakenBack")<{ name: string }>();
 /** Both phones have each other as a friend. */
 const becameFriends = state("becameFriends")<{ name: string }>();
 /** The person declined. Nothing was sent. */
@@ -34,10 +36,7 @@ export const declineFriend = event("declineFriend")();
 /** The person takes the accept back before the other phone heard it. */
 export const takeBackAccept = event("takeBackAccept")();
 /** The other phone has the accept. */
-export const friendHeard = event("friendHeard")<{
-  /** @example "Anders" */
-  name: string;
-}>();
+export const friendHeard = event("friendHeard")();
 /** The other phone says that this link no longer works. */
 export const linkWasTurnedOff = event("linkWasTurnedOff")();
 
@@ -62,13 +61,20 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
         noFriendLinkOpen,
         showingFriendRequest,
         waitingToTellFriend,
+        acceptTakenBack,
         becameFriends,
         declinedFriend,
         friendLinkTurnedOff,
       ],
       initial: noFriendLinkOpen,
       setup: (m) => {
-        for (const from of [noFriendLinkOpen, becameFriends, declinedFriend, friendLinkTurnedOff]) {
+        for (const from of [
+          noFriendLinkOpen,
+          acceptTakenBack,
+          becameFriends,
+          declinedFriend,
+          friendLinkTurnedOff,
+        ]) {
           m.state(from)
             /** A friend link opens: the sheet says who it is from. */
             .on(followFriendLink, {
@@ -77,12 +83,16 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
             });
         }
 
-        m.state(noFriendLinkOpen)
-          /** The accept was taken back too late: the other phone had it already, so they are friends. */
-          .on(friendHeard, {
-            to: [becameFriends],
-            handler: (e) => ({ state: becameFriends.create({ name: e.payload.name }) }),
-          });
+        for (const from of [waitingToTellFriend, acceptTakenBack]) {
+          m.state(from)
+            /** The other phone has the accept, also when it was taken back too late: they are friends on both phones. */
+            .on(friendHeard, {
+              to: [becameFriends],
+              handler: (_e, { state: current }) => ({
+                state: becameFriends.create({ name: current.payload.name }),
+              }),
+            });
+        }
 
         m.state(showingFriendRequest)
           /** Accept: it goes to the other phone, or waits here until that one is on. */
@@ -102,11 +112,6 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
           });
 
         m.state(waitingToTellFriend)
-          /** The other phone has it: they are friends on both phones. */
-          .on(friendHeard, {
-            to: [becameFriends],
-            handler: (e) => ({ state: becameFriends.create({ name: e.payload.name }) }),
-          })
           /** The link was renewed in the meantime. */
           .on(linkWasTurnedOff, {
             to: [friendLinkTurnedOff],
@@ -116,9 +121,9 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
           })
           /** The accept is taken back before anybody heard it. */
           .on(takeBackAccept, {
-            to: [noFriendLinkOpen],
+            to: [acceptTakenBack],
             handler: (_e, { state: current }) => ({
-              state: noFriendLinkOpen,
+              state: acceptTakenBack.create({ name: current.payload.name }),
               emit: [stopAccept.create({ link: current.payload.link })],
             }),
           });

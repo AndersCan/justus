@@ -111,3 +111,31 @@ test("A phone comes with a code for a new phone that no longer shows", () => {
     told: ["saveEveryAlbum", "sayCodeTooOld"],
   });
 });
+
+test("The new phone missed the answer, and the same code tells it again", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  const end = watchWalk(actor);
+  const phone = "new phone";
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(showCodeForNewPhone.create({ code: phoneCode }));
+  actor.send(newPhoneCame.create({ code: phoneCode, phone }));
+  actor.send(newPhoneCame.create({ code: phoneCode, phone }));
+  expect(end()).toEqual({
+    state: "belongsToPerson",
+    payload: { person },
+    told: ["saveEveryAlbum", "bringInNewPhone", "bringInNewPhone"],
+  });
+});
+
+test("Home Mac is started over, and the phone it brought in before is not told again", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  const phone = "new phone";
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(showCodeForNewPhone.create({ code: phoneCode }));
+  actor.send(newPhoneCame.create({ code: phoneCode, phone }));
+  actor.send(startComputerOver.create({ code: nextCode }));
+  actor.send(codeWasEntered.create({ code: nextCode, person: "Kim" }));
+  const end = watchWalk(actor);
+  actor.send(newPhoneCame.create({ code: phoneCode, phone }));
+  expect(end().told).toEqual(["sayCodeTooOld"]);
+});

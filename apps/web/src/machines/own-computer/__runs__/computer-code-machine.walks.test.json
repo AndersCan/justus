@@ -104,6 +104,58 @@
       ]
     },
     {
+      "name": "Home Mac is started over, and the phone it brought in before is not told again",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "showCodeForNewPhone",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneCame",
+          "payload": {
+            "code": "moss-bell",
+            "phone": "new phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "startComputerOver",
+          "payload": {
+            "code": "cloud-stone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "cloud-stone",
+            "person": "Kim"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneCame",
+          "payload": {
+            "code": "moss-bell",
+            "phone": "new phone"
+          }
+        }
+      ]
+    },
+    {
       "name": "Home Mac is stolen, and Anders shuts it out from his phone",
       "end": "shutOutByPerson",
       "steps": [
@@ -193,6 +245,43 @@
           "payload": {
             "code": "cloud-stone",
             "person": "Anders"
+          }
+        }
+      ]
+    },
+    {
+      "name": "The new phone missed the answer, and the same code tells it again",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "showCodeForNewPhone",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneCame",
+          "payload": {
+            "code": "moss-bell",
+            "phone": "new phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneCame",
+          "payload": {
+            "code": "moss-bell",
+            "phone": "new phone"
           }
         }
       ]

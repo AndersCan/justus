@@ -11,6 +11,11 @@ import { withTimeout } from "@mantaq/sugar";
 /** Placeholder, not decided: how long a code works. */
 export const COMPUTER_CODE_MS = 15 * 60_000;
 
+/** The new phone this computer brought in last, and with which code. */
+type ComputerCodeContext = { lastNewPhone?: { code: string; phone: string } };
+
+const noNewPhoneYet: ComputerCodeContext = {};
+
 /** The computer is nobody's yet. Placeholder, not decided: the code works for 15 minutes, and then a new one can be shown. */
 const showingCode = state("showingCode")<{ code: string }>();
 /** Nobody used the code in time. The computer is still nobody's. */
@@ -86,6 +91,7 @@ export const computerCodeMachine = machine("computerCode", {
       outputs: [saveEveryAlbum, sayCodeTooOld, sayCodeUsed, deleteEverythingSaved, bringInNewPhone],
       states: [showingCode, codeRanOut, belongsToPerson, showingNewPhoneCode, shutOutByPerson],
       initial: showingCode.create({ code: "river-lamp" }),
+      context: noNewPhoneYet,
       setup: (m) => {
         m.state(showingCode)
           /** The first phone with this code gets the computer, and the code is used up. An earlier code no longer works. */
@@ -138,13 +144,28 @@ export const computerCodeMachine = machine("computerCode", {
                 : { emit: [sayCodeUsed.create()] };
             },
           })
+          /** A new phone comes when no code for one shows, and is told that its code does not work. The phone that was just brought in and missed the answer gets it once more. */
+          .on(newPhoneCame, {
+            to: [belongsToPerson],
+            handler: (e, { state: current, context }) => {
+              const { code, phone } = e.payload;
+              const last = context.get().lastNewPhone;
+              const isSameAgain = last?.code === code && last.phone === phone;
+              return isSameAgain
+                ? { emit: [bringInNewPhone.create({ person: current.payload.person, phone })] }
+                : { emit: [sayCodeTooOld.create()] };
+            },
+          })
           /** It is the wrong person's: the computer deletes what it saved and shows a fresh code. */
           .on(startComputerOver, {
             to: [showingCode],
-            handler: (e) => ({
-              state: showingCode.create({ code: e.payload.code }),
-              emit: [deleteEverythingSaved.create()],
-            }),
+            handler: (e, { context }) => {
+              context.set({});
+              return {
+                state: showingCode.create({ code: e.payload.code }),
+                emit: [deleteEverythingSaved.create()],
+              };
+            },
           })
           /** The phone is lost: a code for the new one shows. */
           .on(showCodeForNewPhone, {
@@ -159,16 +180,20 @@ export const computerCodeMachine = machine("computerCode", {
           /** The person shut the computer out. */
           .on(shutOutHeard, {
             to: [shutOutByPerson],
-            handler: () => ({ state: shutOutByPerson, emit: [deleteEverythingSaved.create()] }),
+            handler: (_e, { context }) => {
+              context.set({});
+              return { state: shutOutByPerson, emit: [deleteEverythingSaved.create()] };
+            },
           });
 
         m.state(showingNewPhoneCode)
           /** The new phone gets the albums, and the old phone and everybody in them are told. Another code no longer works. */
           .on(newPhoneCame, {
             to: [belongsToPerson, showingNewPhoneCode],
-            handler: (e, { state: current }) => {
+            handler: (e, { state: current, context }) => {
               const { code, person } = current.payload;
               if (e.payload.code !== code) return { emit: [sayCodeTooOld.create()] };
+              context.set({ lastNewPhone: e.payload });
               return {
                 state: belongsToPerson.create({ person }),
                 emit: [bringInNewPhone.create({ person, phone: e.payload.phone })],
@@ -192,7 +217,10 @@ export const computerCodeMachine = machine("computerCode", {
           /** The person shut the computer out while the code showed. */
           .on(shutOutHeard, {
             to: [shutOutByPerson],
-            handler: () => ({ state: shutOutByPerson, emit: [deleteEverythingSaved.create()] }),
+            handler: (_e, { context }) => {
+              context.set({});
+              return { state: shutOutByPerson, emit: [deleteEverythingSaved.create()] };
+            },
           })
           /** The code works for a limited time. */
           .effect({
@@ -202,7 +230,7 @@ export const computerCodeMachine = machine("computerCode", {
               withTimeout(COMPUTER_CODE_MS, { input, event: () => codeTimeIsOver.create() }),
           });
 
-        for (const from of [codeRanOut, belongsToPerson, shutOutByPerson]) {
+        for (const from of [codeRanOut, shutOutByPerson]) {
           m.state(from)
             /** A new phone comes when no code for one shows, and is told that its code does not work. */
             .on(newPhoneCame, {

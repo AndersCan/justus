@@ -1,6 +1,50 @@
 {
   "personDevices": [
     {
+      "name": "A second computer of Anders shows up while a new phone waits, and gets the album",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneShown",
+          "payload": {
+            "newPhone": "new phone",
+            "broughtBy": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Office Mac"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 900000
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneStayedSilent",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his",
       "end": "givingAlbumToDevices",
       "steps": [
@@ -177,6 +221,40 @@
         {
           "kind": "advance",
           "ms": 900000
+        }
+      ]
+    },
+    {
+      "name": "Anders starts Home Mac over after a shut-out, and it gets the album again",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerWasShutOut",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac, started over"
+          }
         }
       ]
     },

@@ -11,6 +11,11 @@ import { withTimeout } from "@mantaq/sugar";
 /** How long the phone tries to reach the computer; the same wait as joining an album. */
 export const REACH_COMPUTER_MS = 30_000;
 
+/** The last code this phone sent to a computer; "" before the first. A yes to any other code is not for this phone. */
+type AddComputerContext = { sentCode: string };
+
+const nothingSent: AddComputerContext = { sentCode: "" };
+
 /** Settings › Your computers, with "Add a computer". */
 const showingComputers = state("showingComputers")();
 /** The sheet scans the code on the computer, or takes it as text. */
@@ -39,6 +44,8 @@ export const enterComputerCode = event("enterComputerCode")<{
 export const closeAddComputer = event("closeAddComputer")();
 /** The computer took the code and belongs to this person now. */
 export const computerAdded = event("computerAdded")<{
+  /** @example "river-lamp" */
+  code: string;
   /** @example "Home Mac" */
   computer: string;
   /** @example 42 */
@@ -85,6 +92,7 @@ export const addComputerMachine = machine("addComputer", {
         computerNotReached,
       ],
       initial: showingComputers,
+      context: nothingSent,
       setup: (m) => {
         m.state(showingComputers)
           /** The sheet opens, ready to scan. */
@@ -103,12 +111,26 @@ export const addComputerMachine = machine("addComputer", {
             /** The code goes to the computer. */
             .on(enterComputerCode, {
               to: [reachingComputer],
-              handler: (e) => ({
-                state: reachingComputer.create({ code: e.payload.code }),
-                emit: [claimComputer.create({ code: e.payload.code })],
-              }),
-            })
-            /** Back to the list of computers. */
+              handler: (e, { context }) => {
+                const { code } = e.payload;
+                context.set({ sentCode: code });
+                return {
+                  state: reachingComputer.create({ code }),
+                  emit: [claimComputer.create({ code })],
+                };
+              },
+            });
+        }
+
+        for (const from of [
+          enteringComputerCode,
+          reachingComputer,
+          codeTooOld,
+          codeUsedBySomebodyElse,
+          computerNotReached,
+        ]) {
+          m.state(from)
+            /** Back to the list of computers. A code that was sent can still get its yes. */
             .on(closeAddComputer, {
               to: [showingComputers],
               handler: () => ({ state: showingComputers }),
@@ -119,9 +141,10 @@ export const addComputerMachine = machine("addComputer", {
           m.state(from)
             /** The computer is this person's and starts saving every album. An answer that comes late counts too, also after the sheet was closed. */
             .on(computerAdded, {
-              to: [savingAlbums, everyAlbumSaved],
-              handler: (e) => {
-                const { computer, photosLeft } = e.payload;
+              to: [savingAlbums, everyAlbumSaved, from],
+              handler: (e, { context }) => {
+                const { code, computer, photosLeft } = e.payload;
+                if (code !== context.get().sentCode) return {};
                 return photosLeft > 0
                   ? { state: savingAlbums.create({ computer, photosLeft }) }
                   : { state: everyAlbumSaved.create({ computer }) };
@@ -130,13 +153,6 @@ export const addComputerMachine = machine("addComputer", {
         }
 
         m.state(reachingComputer)
-          /** The code ran out. */
-          .on(codeWasTooOld, { to: [codeTooOld], handler: () => ({ state: codeTooOld }) })
-          /** Somebody else was first. */
-          .on(codeWasUsed, {
-            to: [codeUsedBySomebodyElse],
-            handler: () => ({ state: codeUsedBySomebodyElse }),
-          })
           /** No answer: the sheet says so and the code can be tried again. */
           .on(waitedTooLong, {
             to: [computerNotReached],
@@ -149,6 +165,17 @@ export const addComputerMachine = machine("addComputer", {
             fn: (input) =>
               withTimeout(REACH_COMPUTER_MS, { input, event: () => waitedTooLong.create() }),
           });
+
+        for (const from of [reachingComputer, computerNotReached]) {
+          m.state(from)
+            /** The code ran out. */
+            .on(codeWasTooOld, { to: [codeTooOld], handler: () => ({ state: codeTooOld }) })
+            /** Somebody else was first. */
+            .on(codeWasUsed, {
+              to: [codeUsedBySomebodyElse],
+              handler: () => ({ state: codeUsedBySomebodyElse }),
+            });
+        }
 
         for (const from of [savingAlbums, everyAlbumSaved]) {
           m.state(from)

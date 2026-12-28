@@ -3,6 +3,7 @@ import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
 import {
   addComputerMachine,
+  closeAddComputer,
   codeWasTooOld,
   codeWasUsed,
   computerAdded,
@@ -21,7 +22,7 @@ test("Anders adds Home Mac with its code, and it starts saving all his albums", 
   const end = watchWalk(actor);
   actor.send(openAddComputer.create());
   actor.send(enterComputerCode.create({ code: "river-lamp" }));
-  actor.send(computerAdded.create({ computer, photosLeft: 55 }));
+  actor.send(computerAdded.create({ code: "river-lamp", computer, photosLeft: 55 }));
   actor.send(photosLeftChanged.create({ photosLeft: 42 }));
   expect(end()).toEqual({
     state: "savingAlbums",
@@ -34,7 +35,7 @@ test("Home Mac has saved everything, and a new photo starts the count again", ()
   const actor = make.create({ clock: VirtualClock() });
   actor.send(openAddComputer.create());
   actor.send(enterComputerCode.create({ code: "river-lamp" }));
-  actor.send(computerAdded.create({ computer, photosLeft: 1 }));
+  actor.send(computerAdded.create({ code: "river-lamp", computer, photosLeft: 1 }));
   actor.send(photosLeftChanged.create({ photosLeft: 0 }));
   const saved = actor.state.name;
   actor.send(photosLeftChanged.create({ photosLeft: 1 }));
@@ -49,7 +50,7 @@ test("The code on Home Mac ran out, and Anders uses a new one", () => {
   actor.send(codeWasTooOld.create());
   expect(actor.state.name).toBe("codeTooOld");
   actor.send(enterComputerCode.create({ code: "cloud-stone" }));
-  actor.send(computerAdded.create({ computer, photosLeft: 55 }));
+  actor.send(computerAdded.create({ code: "cloud-stone", computer, photosLeft: 55 }));
   expect(end()).toEqual({
     state: "savingAlbums",
     payload: { computer, photosLeft: 55 },
@@ -65,7 +66,7 @@ test("Somebody else used the code on Home Mac first, and Anders starts it over",
   actor.send(codeWasUsed.create());
   expect(actor.state.name).toBe("codeUsedBySomebodyElse");
   actor.send(enterComputerCode.create({ code: "cloud-stone" }));
-  actor.send(computerAdded.create({ computer, photosLeft: 55 }));
+  actor.send(computerAdded.create({ code: "cloud-stone", computer, photosLeft: 55 }));
   expect(end()).toEqual({
     state: "savingAlbums",
     payload: { computer, photosLeft: 55 },
@@ -80,6 +81,16 @@ test("Home Mac doesn't answer within 30 seconds, and its late answer still count
   actor.send(enterComputerCode.create({ code: "river-lamp" }));
   clock.advance(REACH_COMPUTER_MS);
   const inTime = actor.state.name;
-  actor.send(computerAdded.create({ computer, photosLeft: 55 }));
+  actor.send(computerAdded.create({ code: "river-lamp", computer, photosLeft: 55 }));
   expect([inTime, actor.state.name]).toEqual(["computerNotReached", "savingAlbums"]);
+});
+
+test("Anders closes the sheet while his phone looks for Home Mac, and its yes still counts", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  actor.send(openAddComputer.create());
+  actor.send(enterComputerCode.create({ code: "river-lamp" }));
+  actor.send(closeAddComputer.create());
+  const closed = actor.state.name;
+  actor.send(computerAdded.create({ code: "river-lamp", computer, photosLeft: 55 }));
+  expect([closed, actor.state.name]).toEqual(["showingComputers", "savingAlbums"]);
 });

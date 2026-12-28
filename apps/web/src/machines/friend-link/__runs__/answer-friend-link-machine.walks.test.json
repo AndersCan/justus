@@ -44,9 +44,7 @@
         {
           "kind": "event",
           "event": "friendHeard",
-          "payload": {
-            "name": "Anders"
-          }
+          "payload": {}
         }
       ]
     },
@@ -70,9 +68,7 @@
         {
           "kind": "event",
           "event": "friendHeard",
-          "payload": {
-            "name": "Anders"
-          }
+          "payload": {}
         }
       ]
     },
@@ -97,7 +93,7 @@
     },
     {
       "name": "Ben takes the accept back before Anders's phone heard it",
-      "end": "noFriendLinkOpen",
+      "end": "acceptTakenBack",
       "steps": [
         {
           "kind": "event",
@@ -144,9 +140,7 @@
         {
           "kind": "event",
           "event": "friendHeard",
-          "payload": {
-            "name": "Anders"
-          }
+          "payload": {}
         }
       ]
     }

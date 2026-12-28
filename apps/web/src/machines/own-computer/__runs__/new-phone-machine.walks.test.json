@@ -20,6 +20,7 @@
           "kind": "event",
           "event": "albumsCameBack",
           "payload": {
+            "code": "moss-bell",
             "person": "Anders"
           }
         },
@@ -27,6 +28,37 @@
           "kind": "event",
           "event": "oldPhoneSaidNo",
           "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders goes back while the new phone looks for Home Mac, and the albums still come",
+      "end": "albumsBackToLookAt",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "bringAlbumsBack",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterNewPhoneCode",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "goBackToStart",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "albumsCameBack",
+          "payload": {
+            "code": "moss-bell",
+            "person": "Anders"
+          }
         }
       ]
     },
@@ -50,6 +82,7 @@
           "kind": "event",
           "event": "albumsCameBack",
           "payload": {
+            "code": "moss-bell",
             "person": "Anders"
           }
         },

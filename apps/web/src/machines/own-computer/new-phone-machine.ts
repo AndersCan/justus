@@ -11,6 +11,11 @@ import { withTimeout } from "@mantaq/sugar";
 /** How long the new phone tries to reach the computer; the same wait as joining an album. */
 export const REACH_OWN_COMPUTER_MS = 30_000;
 
+/** The last code this phone sent to a computer; "" before the first. */
+type NewPhoneContext = { sentCode: string };
+
+const nothingSent: NewPhoneContext = { sentCode: "" };
+
 /** The first screen on a new phone, with "I had Justus before". */
 const choosingHowToStart = state("choosingHowToStart")();
 /** The screen scans the code for a new phone on the computer, or takes it as text. */
@@ -39,6 +44,8 @@ export const enterNewPhoneCode = event("enterNewPhoneCode")<{
 export const goBackToStart = event("goBackToStart")();
 /** The computer took the code and gives this phone the albums. */
 export const albumsCameBack = event("albumsCameBack")<{
+  /** @example "moss-bell" */
+  code: string;
   /** @example "Anders" */
   person: string;
 }>();
@@ -82,6 +89,7 @@ export const newPhoneMachine = machine("newPhone", {
         ownComputerNotReached,
       ],
       initial: choosingHowToStart,
+      context: nothingSent,
       setup: (m) => {
         m.state(choosingHowToStart)
           /** The phone is ready to scan. */
@@ -92,12 +100,13 @@ export const newPhoneMachine = machine("newPhone", {
 
         for (const from of [
           enteringNewPhoneCode,
+          reachingOwnComputer,
           newPhoneCodeTooOld,
           ownComputerNotReached,
           refusedByOldPhone,
         ]) {
           m.state(from)
-            /** Back to the first screen. */
+            /** Back to the first screen. A code that was sent can still bring the albums back. */
             .on(goBackToStart, {
               to: [choosingHowToStart],
               handler: () => ({ state: choosingHowToStart }),
@@ -109,19 +118,28 @@ export const newPhoneMachine = machine("newPhone", {
             /** The code goes to the computer. */
             .on(enterNewPhoneCode, {
               to: [reachingOwnComputer],
-              handler: (e) => ({
-                state: reachingOwnComputer.create({ code: e.payload.code }),
-                emit: [claimAsNewPhone.create({ code: e.payload.code })],
-              }),
+              handler: (e, { context }) => {
+                const { code } = e.payload;
+                context.set({ sentCode: code });
+                return {
+                  state: reachingOwnComputer.create({ code }),
+                  emit: [claimAsNewPhone.create({ code })],
+                };
+              },
             });
         }
 
-        for (const from of [reachingOwnComputer, ownComputerNotReached]) {
+        for (const from of [reachingOwnComputer, ownComputerNotReached, choosingHowToStart]) {
           m.state(from)
-            /** The albums are back to look at. An answer that comes late counts too. */
+            /** The albums are back to look at. An answer that comes late counts too, also on the first screen. */
             .on(albumsCameBack, {
-              to: [albumsBackToLookAt],
-              handler: (e) => ({ state: albumsBackToLookAt.create({ person: e.payload.person }) }),
+              to: [albumsBackToLookAt, from],
+              handler: (e, { context }) => {
+                const { code, person } = e.payload;
+                return code === context.get().sentCode
+                  ? { state: albumsBackToLookAt.create({ person }) }
+                  : {};
+              },
             });
         }
 
@@ -158,7 +176,10 @@ export const newPhoneMachine = machine("newPhone", {
           /** The old phone said no: the albums go again. */
           .on(oldPhoneSaidNo, {
             to: [refusedByOldPhone],
-            handler: () => ({ state: refusedByOldPhone, emit: [deleteAlbumsHere.create()] }),
+            handler: (_e, { context }) => {
+              context.set({ sentCode: "" });
+              return { state: refusedByOldPhone, emit: [deleteAlbumsHere.create()] };
+            },
           });
       },
     }),

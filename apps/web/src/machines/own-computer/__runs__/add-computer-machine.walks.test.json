@@ -20,6 +20,7 @@
           "kind": "event",
           "event": "computerAdded",
           "payload": {
+            "code": "river-lamp",
             "computer": "Home Mac",
             "photosLeft": 55
           }
@@ -29,6 +30,38 @@
           "event": "photosLeftChanged",
           "payload": {
             "photosLeft": 42
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders closes the sheet while his phone looks for Home Mac, and its yes still counts",
+      "end": "savingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "code": "river-lamp",
+            "computer": "Home Mac",
+            "photosLeft": 55
           }
         }
       ]
@@ -62,6 +95,7 @@
           "kind": "event",
           "event": "computerAdded",
           "payload": {
+            "code": "river-lamp",
             "computer": "Home Mac",
             "photosLeft": 55
           }
@@ -88,6 +122,7 @@
           "kind": "event",
           "event": "computerAdded",
           "payload": {
+            "code": "river-lamp",
             "computer": "Home Mac",
             "photosLeft": 1
           }
@@ -140,6 +175,7 @@
           "kind": "event",
           "event": "computerAdded",
           "payload": {
+            "code": "cloud-stone",
             "computer": "Home Mac",
             "photosLeft": 55
           }
@@ -178,6 +214,7 @@
           "kind": "event",
           "event": "computerAdded",
           "payload": {
+            "code": "cloud-stone",
             "computer": "Home Mac",
             "photosLeft": 55
           }

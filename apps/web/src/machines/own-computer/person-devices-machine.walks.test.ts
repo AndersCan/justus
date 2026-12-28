@@ -122,3 +122,25 @@ test("Home Mac was shut out before Anders joins Maya's album, and never gets it"
   actor.send(computerShowedSignature.create({ computer }));
   expect(actor.snapshot().payload).toEqual({ phone, computers: [] });
 });
+
+test("Anders starts Home Mac over after a shut-out, and it gets the album again", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  const startedOver = "Home Mac, started over";
+  actor.send(personLetIn.create({ phone }));
+  actor.send(computerShowedSignature.create({ computer }));
+  actor.send(computerWasShutOut.create({ computer }));
+  actor.send(computerShowedSignature.create({ computer: startedOver }));
+  expect(actor.snapshot().payload).toEqual({ phone, computers: [startedOver] });
+});
+
+test("A second computer of Anders shows up while a new phone waits, and gets the album", () => {
+  const clock = VirtualClock();
+  const actor = make.create({ clock });
+  const secondMac = "Office Mac";
+  actor.send(personLetIn.create({ phone }));
+  actor.send(computerShowedSignature.create({ computer }));
+  actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
+  actor.send(computerShowedSignature.create({ computer: secondMac }));
+  clock.advance(OLD_PHONE_ANSWER_MS);
+  expect(actor.snapshot().payload).toEqual({ phone: newPhone, computers: [computer, secondMac] });
+});

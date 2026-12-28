@@ -12,6 +12,7 @@ import { withTimeout } from "@mantaq/sugar";
 /** Placeholder, not decided: how long a new phone waits for the old one to say no. */
 export const OLD_PHONE_ANSWER_MS = 15 * 60_000;
 
+/** Each device goes by its own key, shown here as a name. A computer that is started over has a new key. */
 type Devices = { phone: string; computers: string[] };
 /** Computers that were shut out, and new phones the old one refused. They count no more, also when they come again. A computer that is started over is a new one. */
 type PersonDevicesContext = { shutOut: string[] };
@@ -183,6 +184,24 @@ export const personDevicesMachine = machine("personDevices", {
                   computers: computers.filter((c) => c !== broughtBy),
                 }),
                 emit: [stopGiving.create({ devices: [newPhone, broughtBy] })],
+              };
+            },
+          })
+          /** Another computer of this person shows the signature meanwhile. It gets the album, and the wait starts again. One that was shut out gets nothing. */
+          .on(computerShowedSignature, {
+            to: [waitingForOldPhone],
+            handler: (e, { state: current, context }) => {
+              const { computer } = e.payload;
+              const { computers } = current.payload;
+              if (context.get().shutOut.includes(computer) || computers.includes(computer)) {
+                return {};
+              }
+              return {
+                state: waitingForOldPhone.create({
+                  ...current.payload,
+                  computers: [...computers, computer],
+                }),
+                emit: [startGiving.create({ device: computer })],
               };
             },
           })
