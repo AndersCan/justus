@@ -59,7 +59,7 @@
     "apps/web/src/machines/own-computer/add-computer-machine.ts",
     "apps/web/src/machines/own-computer/computer-code-machine.ts",
     "apps/web/src/machines/own-computer/person-devices-machine.ts",
-    "apps/web/src/machines/own-computer/computer-album-machine.ts",
+    "apps/web/src/machines/own-computer/own-computers-machine.ts",
     "apps/web/src/machines/own-computer/new-phone-machine.ts",
     "apps/web/src/machines/own-computer/shut-out-computer-machine.ts"
   ],

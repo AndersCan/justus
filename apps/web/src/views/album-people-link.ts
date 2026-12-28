@@ -10,11 +10,13 @@ const FACES_AT_MOST = 3;
 
 interface FacesOptions {
   friends: Readonly<Record<string, string>>;
+  /** The first one is this phone. */
+  hasYou: boolean;
 }
 
 function faces(members: readonly SyncMember[], options: FacesOptions) {
   const shown = members.slice(0, FACES_AT_MOST).map((member, index) => {
-    const isYou = index === 0;
+    const isYou = options.hasYou && index === 0;
     const name = isYou ? member.name : shownName(member, options.friends);
     const { key: memberKey, color, identity } = member;
     return personBadge({ name, memberKey, color, identity, isYou, size: "ui-avatar-sm" });
@@ -31,13 +33,16 @@ interface PeopleLinkOptions {
 
 /** Who is in the album, as faces: the way to its People page. */
 export function peopleLink(album: FolderSummary, options: PeopleLinkOptions) {
-  const members = options.status?.members ?? [];
+  const all = options.status?.members ?? [];
+  // Somebody's own computer is not one of the people.
+  const members = album.keptForPerson ? all.slice(1) : all;
+  const hasYou = album.keptForPerson === undefined;
   return html`<a
     class="ui-btn-ghost inline-flex shrink-0 items-center gap-2"
     href="/sharing/${encodeURIComponent(album.id)}"
     data-people-link
   >
-    ${watch(friendsActor, ({ context }) => faces(members, { friends: context.friends }))}
+    ${watch(friendsActor, ({ context }) => faces(members, { friends: context.friends, hasYou }))}
     ${t("gallery.invite_members")}
   </a>`;
 }

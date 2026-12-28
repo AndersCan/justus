@@ -30,7 +30,7 @@ import { createHyperPeerNetwork } from "./adapters/hyper-peer-network";
 import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
 import { createComputersPlugin } from "./computers-plugin";
-import { nameOfComputer } from "./devices/computer-name";
+import { isComputerPlatform, nameOfComputer } from "./devices/computer-name";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createFriendsStore } from "./friends-store";
 import { createPictureStore } from "./profile-pictures/picture-store";
@@ -229,6 +229,7 @@ const store: PhotoStore = createPhotoStore({
   ],
   server: runtime.server,
   computerName: nameOfComputer(Bare.platform),
+  isComputer: isComputerPlatform(Bare.platform) && config.isPhone !== true,
   deviceName: `Device-${Math.floor(Math.random() * 100000)}`,
   onChanged: pushChange,
   onClearing: pushClearing,

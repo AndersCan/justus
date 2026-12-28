@@ -86,6 +86,11 @@ it("a computer saves its person's albums, also somebody else's, later ones and w
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg"]);
   await expect.poll(() => savesOf(ben), WAIT).toEqual({ photosLeft: 0, albumsLeft: 0 });
 
+  const own = await ben.store.computers();
+  const identity = own.read().computers[0]?.identity ?? "";
+  expect(await own.rename({ identity, name: "Study" })).toBeUndefined();
+  await expect.poll(async () => (await mac.store.status()).members[0]?.name, WAIT).toBe("Study");
+
   const [failed, created] = await ben.store.createFolder("Garden");
   if (failed) throw failed;
   await addPhoto(ben, { name: "own.jpg", folderId: created.folder.id });
@@ -95,6 +100,10 @@ it("a computer saves its person's albums, also somebody else's, later ones and w
   await addPhoto(ada, { name: "later.jpg" });
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg", "later.jpg", "own.jpg"]);
   expect(await albumsOn(mac)).toEqual(["Garden", "Shared"]);
+
+  const { folders } = await mac.store.folders();
+  const off = { folderId: folders[0]?.id ?? "", isOn: false, mobileData: false };
+  expect((await mac.store.setKeepAll(off))[0], "a computer keeps everything").not.toBeNull();
 }, 120_000);
 
 const LATER = 29 * 24 * 60 * 60_000;
@@ -131,6 +140,10 @@ it("keeps an album its person left for 30 days, also their own photos", async ()
   await expect
     .poll(() => savedAlbum(mac, { name: "Shared" })?.endsAt, WAIT)
     .toBeGreaterThan(Date.now() + LATER);
+  // When it goes is all there is to say: nobody removed anybody.
+  const { folders } = await mac.store.folders();
+  expect(folders[0]?.keptForPerson?.endsAt).toBeGreaterThan(Date.now() + LATER);
+  expect(folders[0]?.notice).toBeUndefined();
   // Ada's phone took Ben out by now, and Ben's photos went from it.
   expect(await photosOn(mac)).toEqual(["a.jpg", "ben.jpg"]);
 }, 120_000);

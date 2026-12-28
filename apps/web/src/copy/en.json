@@ -7217,10 +7217,10 @@
     "screen": ""
   },
   "home_computers.none": {
-    "text": "No computer yet. In an album, tap People, tap your computer and turn on “This is my computer”.",
+    "text": "A computer you add saves every album you're in.",
     "status": "approved",
     "where": "Settings › Your computers › text",
-    "who": "Everyone without a computer that takes requests",
+    "who": "Everyone without a computer",
     "screen": ""
   },
   "computer_alert.title": {
@@ -7445,6 +7445,370 @@
     "status": "approved",
     "where": "Opened friend link › error",
     "who": "People opening a friend link",
+    "screen": ""
+  },
+  "own_computers.add": {
+    "text": "Add a computer",
+    "status": "approved",
+    "where": "Settings › Your computers › button and sheet title",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.photos_left": {
+    "text": "{n} {n?photo:photos} left to save to {name}",
+    "status": "approved",
+    "where": "Settings › Your computers › under the row",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.has_everything": {
+    "text": "{name} has everything",
+    "status": "approved",
+    "where": "Settings › Your computers › under the row",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.photos_left_here": {
+    "text": "{n} {n?photo:photos} left to save",
+    "status": "approved",
+    "where": "Settings › Your computers › under a computer and in its sheet",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.albums_left_here": {
+    "text": "{n} {n?album:albums} left to save",
+    "status": "approved",
+    "where": "Settings › Your computers › under a computer and in its sheet",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.has_everything_here": {
+    "text": "Has everything",
+    "status": "approved",
+    "where": "Settings › Your computers › under a computer and in its sheet",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.had_everything_here": {
+    "text": "Had everything when last connected",
+    "status": "approved",
+    "where": "Settings › Your computers › under a computer and in its sheet",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.the_computer": {
+    "text": "your computer",
+    "status": "approved",
+    "where": "Settings › Your computers › Add a computer › in place of a missing name",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.how_to_scan": {
+    "text": "On the computer, open Settings › Your computers in Justus and choose Show code. Scan it with this phone's camera.",
+    "status": "approved",
+    "where": "Settings › Your computers › Add a computer › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.or_paste": {
+    "text": "Or paste the link from the computer",
+    "status": "approved",
+    "where": "Settings › Your computers › Add a computer › label",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.not_a_link": {
+    "text": "This isn't a link from a computer. On the computer, choose Copy link under the code.",
+    "status": "approved",
+    "where": "Settings › Your computers › Add a computer › error",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.add_question": {
+    "text": "Add {name}?",
+    "status": "approved",
+    "where": "Opened computer link › title",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.it_can_open_everything": {
+    "text": "It saves every album you're in and can open all the photos. Only add your own computer.",
+    "status": "approved",
+    "where": "Opened computer link › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.add_name": {
+    "text": "Add {name}",
+    "status": "approved",
+    "where": "Opened computer link › button",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.looking_for": {
+    "text": "Looking for {name}",
+    "status": "approved",
+    "where": "Add a computer › title; Settings › Your computers › row",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.keep_both_open": {
+    "text": "Keep Justus open on the computer and on this phone.",
+    "status": "approved",
+    "where": "Add a computer › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.not_found_yet": {
+    "text": "Couldn't find {name} yet",
+    "status": "approved",
+    "where": "Add a computer › title",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.check_the_computer": {
+    "text": "Check that Justus is open on the computer and that it has internet. This phone keeps looking.",
+    "status": "approved",
+    "where": "Add a computer › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.stop": {
+    "text": "Stop looking",
+    "status": "approved",
+    "where": "Add a computer › button; Settings › Your computers › row button",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.keep_looking": {
+    "text": "Keep looking",
+    "status": "approved",
+    "where": "Settings › Your computers › Add a computer › button",
+    "who": "People adding their own computer",
+    "screen": ""
+  },
+  "own_computers.is_added": {
+    "text": "Added {name}",
+    "status": "approved",
+    "where": "Add a computer › title",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.saving_now": {
+    "text": "Keep Justus open on the computer and on this phone while your albums are saved.",
+    "status": "approved",
+    "where": "Add a computer › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.couldn_t_add": {
+    "text": "Couldn't add {name}",
+    "status": "approved",
+    "where": "Add a computer › title",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.code_too_old": {
+    "text": "This code no longer works. Show a new one on the computer.",
+    "status": "approved",
+    "where": "Add a computer › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.code_used": {
+    "text": "This computer already belongs to someone else.",
+    "status": "approved",
+    "where": "Add a computer › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.too_many": {
+    "text": "You can have 8 computers. Remove one first.",
+    "status": "approved",
+    "where": "Add a computer › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.was_removed": {
+    "text": "You removed this computer before, so you can't add it again.",
+    "status": "approved",
+    "where": "Add a computer › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.failed": {
+    "text": "Make sure this phone has free space, then try again.",
+    "status": "approved",
+    "where": "Add a computer › text",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.is_owned": {
+    "text": "This computer belongs to a phone. Add the other one from that phone.",
+    "status": "approved",
+    "where": "Add a computer › text",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.name": {
+    "text": "Name",
+    "status": "approved",
+    "where": "Settings › Your computers › a computer › label",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.couldn_t_rename": {
+    "text": "Couldn't save the name. Try again.",
+    "status": "approved",
+    "where": "Settings › Your computers › a computer › toast",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.remove": {
+    "text": "Remove {name}",
+    "status": "approved",
+    "where": "Settings › Your computers › a computer › button and dialog button",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.remove_question": {
+    "text": "Remove {name}?",
+    "status": "approved",
+    "where": "Settings › Your computers › a computer › Remove › dialog",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.remove_detail": {
+    "text": "It gets nothing new from your albums. What it has saved stays on it, and you can't add it again.",
+    "status": "approved",
+    "where": "Settings › Your computers › a computer › Remove › dialog",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.removed": {
+    "text": "{name} removed",
+    "status": "approved",
+    "where": "Settings › Your computers › a computer › toast",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.couldn_t_remove": {
+    "text": "Couldn't remove {name}. Try again.",
+    "status": "approved",
+    "where": "Settings › Your computers › a computer › toast",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.save_here": {
+    "text": "Save your phone's albums here",
+    "status": "approved",
+    "where": "Settings › Your computers › title on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.how_to_show": {
+    "text": "Show a code here and scan it with your phone.",
+    "status": "approved",
+    "where": "Settings › Your computers › text on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.show_code": {
+    "text": "Show code",
+    "status": "approved",
+    "where": "Settings › Your computers › button on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.hide_code": {
+    "text": "Hide code",
+    "status": "approved",
+    "where": "Settings › Your computers › button on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.qr_code": {
+    "text": "QR code for adding this computer",
+    "status": "approved",
+    "where": "Settings › Your computers › screen reader label on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.scan_this": {
+    "text": "Scan this with your phone's camera within 15 minutes.",
+    "status": "approved",
+    "where": "Settings › Your computers › text on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.link_copied": {
+    "text": "Link copied",
+    "status": "approved",
+    "where": "Settings › Your computers › toast on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.couldn_t_copy": {
+    "text": "Couldn't copy the link. Try again.",
+    "status": "approved",
+    "where": "Settings › Your computers › toast on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.code_ran_out": {
+    "text": "The code ran out.",
+    "status": "approved",
+    "where": "Settings › Your computers › text on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.show_new_code": {
+    "text": "Show a new code",
+    "status": "approved",
+    "where": "Settings › Your computers › button on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.no_code": {
+    "text": "Couldn't make a code. Try again.",
+    "status": "approved",
+    "where": "Settings › Your computers › error on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.of_person": {
+    "text": "This is {name}'s computer. It saves every album {name} is in.",
+    "status": "approved",
+    "where": "Settings › Your computers › text on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.of_a_phone": {
+    "text": "This computer saves every album on the phone that added it.",
+    "status": "approved",
+    "where": "Settings › Your computers › text on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.removed_by": {
+    "text": "{name} removed this computer. It keeps what it has saved and gets nothing new.",
+    "status": "approved",
+    "where": "Settings › Your computers › text on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.removed_by_phone": {
+    "text": "The phone that added this computer removed it. It keeps what it has saved and gets nothing new.",
+    "status": "approved",
+    "where": "Settings › Your computers › text on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.album_goes": {
+    "text": "This album is no longer on the phone. This computer keeps it until {date}.",
+    "status": "approved",
+    "where": "Album › text on a computer",
+    "who": "People at a computer",
     "screen": ""
   }
 }

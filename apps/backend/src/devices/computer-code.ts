@@ -18,7 +18,7 @@ import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import type { DeviceMessages } from "./device-messages";
 import { type ListedComputer, readMyPerson, writeMyPerson } from "./device-texts";
-import type { Meetings } from "./meetings";
+import type { Meeting, Meetings } from "./meetings";
 import { computersOf, lastWordOf, listWith, listWithout, nextWordCounter } from "./known-devices";
 
 /** How long a code works. */
@@ -57,6 +57,10 @@ export interface ComputerCodePorts {
   ownIdentity(): string;
   /** What this computer calls itself. */
   ownName(): string;
+  /** What the person of this phone calls themselves. */
+  personName(): string;
+  /** Whether this device can show a code: a phone never is somebody's computer. */
+  isComputer: boolean;
   digest(text: string): string;
   random(): string;
   sign: DriveStore["signAsIdentity"];
@@ -135,7 +139,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
 
   function owner(): ComputersSummary["owner"] {
     const { person, isShutOut } = ports.devices.whose(ports.ownIdentity());
-    return person === ports.ownIdentity() ? undefined : { identity: person, isShutOut };
+    if (person === ports.ownIdentity()) return undefined;
+    const name = ports.meetings.load()[person]?.name ?? "";
+    return { identity: person, name, isShutOut };
   }
 
   function isConnected(identity: string): boolean {
@@ -161,8 +167,8 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const { secret, computer } = adding;
       topics.set(topicOf(secret), () => isConnected(computer));
     }
-    for (const [identity, meeting] of Object.entries(ports.meetings.load())) {
-      if (isMet(identity)) topics.set(meetingTopicOf(meeting), () => isConnected(identity));
+    for (const [identity, { secret }] of Object.entries(ports.meetings.load())) {
+      if (isMet(identity)) topics.set(meetingTopicOf(secret), () => isConnected(identity));
     }
     return topics;
   }
@@ -231,7 +237,8 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const isWaiting = adding?.state === "reaching" && adding.secret === secret;
       if (!isWaiting) return;
       const proof = ports.digest(proofText({ secret, from: ports.ownIdentity(), to: identity }));
-      ports.send(conn, { kind: "computerClaim", topic: topicOf(secret), proof });
+      const name = ports.personName();
+      ports.send(conn, { kind: "computerClaim", topic: topicOf(secret), proof, name });
     }
   }
 
@@ -242,14 +249,10 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     });
   }
 
-  interface MeetingOptions {
-    meeting: string;
-  }
-
   /** False when the disk was full. */
-  function keepMeeting(identity: string, options: MeetingOptions): boolean {
+  function keepMeeting(identity: string, meeting: Meeting): boolean {
     try {
-      ports.meetings.save({ ...ports.meetings.load(), [identity]: options.meeting });
+      ports.meetings.save({ ...ports.meetings.load(), [identity]: meeting });
       return true;
     } catch (error: unknown) {
       ports.log("error", { where: "computer.meeting", err: String(error) });
@@ -323,9 +326,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       return;
     }
     asked.usedBy = sender;
-    const meeting = ports.meetings.load()[sender] ?? ports.random();
+    const meeting = ports.meetings.load()[sender]?.secret ?? ports.random();
     // The phone asks again until there is space.
-    if (!keepMeeting(sender, { meeting })) return;
+    if (!keepMeeting(sender, { secret: meeting, name: message.name })) return;
     const word = await wordTo(sender, {
       // While an earlier word is signed, the code can be taken back, or somebody else come with a newer one.
       isWanted() {
@@ -357,7 +360,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     const said = readMyPerson(word, { verify: ports.verify });
     if (said?.person !== person || said.from !== sender) return;
     // Before the list: listed without it, the two would never meet again.
-    if (!keepMeeting(sender, { meeting })) return endAdding("failed");
+    if (!keepMeeting(sender, { secret: meeting })) return endAdding("failed");
     const computer = { identity: sender, name };
     const refused = await ports.devices.signList(
       () => (promisedTo() ? "failed" : listWith(ports.devices.known(), { person, computer })),
@@ -391,6 +394,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       });
       const { usedBy: _usedBy, ...shown } = code ?? { usedBy: undefined };
       return {
+        isComputer: ports.isComputer,
         computers,
         ...(adding ? { adding } : {}),
         ...(theirs ? { owner: theirs } : {}),
@@ -399,7 +403,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     },
     showCode() {
       const own = ports.ownIdentity();
-      if (owner() || hasComputers()) return "owned";
+      if (!ports.isComputer || owner() || hasComputers()) return "owned";
       // Either this device is added, or it adds one.
       stopClaiming();
       adding = undefined;

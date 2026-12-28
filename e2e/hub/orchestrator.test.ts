@@ -121,6 +121,12 @@ describe("buildOrchestratorPlan", () => {
     expect(given).toEqual([["bootstrap=127.0.0.1:41567"], ["bootstrap=127.0.0.1:41567"]]);
   });
 
+  it("starts every device as a phone but the last", () => {
+    const { plan } = buildOrchestratorPlan({ count: 3 });
+    const isPhone = plan.worklets.map(({ args }) => args.includes("device=phone"));
+    expect(isPhone).toEqual([true, true, false]);
+  });
+
   it("never lands an instance on the DHT port", () => {
     const plan = buildOrchestratorPlan({ basePort: 9000, dhtPort: 8999 });
     for (const w of plan.plan.worklets) {

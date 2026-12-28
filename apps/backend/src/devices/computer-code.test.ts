@@ -106,6 +106,8 @@ async function deviceOf(name: string): Promise<Device> {
   const computers = createComputerCodes({
     ...shared,
     ownName: () => name,
+    personName: () => name,
+    isComputer: true,
     digest: sha256,
     random,
     devices,
@@ -184,14 +186,15 @@ describe("adding a computer with the code it shows", () => {
       adding: { state: "added", name: "Mac" },
     });
     expect(mac.computers.read()).toEqual({
+      isComputer: true,
       computers: [listed],
-      owner: { identity: anders.identity, isShutOut: false },
+      owner: { identity: anders.identity, name: "Anders's phone", isShutOut: false },
     });
   });
 
   it("lets the two meet on a topic of their own from then on", async () => {
     await added();
-    expect(anders.meetings()[mac.identity]).toBe(mac.meetings()[anders.identity]);
+    expect(anders.meetings()[mac.identity]?.secret).toBe(mac.meetings()[anders.identity]?.secret);
     await timePasses(COMPUTER_CODE_MS);
     anders.computers.stopAdding();
     expect(peersOf(anders)).toEqual([mac]);
@@ -250,7 +253,7 @@ describe("adding a computer with the code it shows", () => {
     anders.computers.add(codeOf(mac));
     anders.computers.stopAdding();
     await timePasses();
-    expect(anders.computers.read()).toEqual({ computers: [] });
+    expect(anders.computers.read()).toEqual({ isComputer: true, computers: [] });
   });
 
   it("shows no code on a computer that is somebody's, and none on a phone with computers", async () => {
@@ -298,6 +301,7 @@ describe("a device belongs to one person", () => {
     await timePasses();
     expect(ben.computers.read()).toMatchObject({ computers: [] });
     expect(anders.computers.read()).toEqual({
+      isComputer: true,
       computers: [{ identity: mac.identity, name: "Mac", isOnline: true }],
       adding: { ...codeOfMac, state: "added" },
     });
@@ -389,7 +393,7 @@ describe("when something goes wrong", () => {
       return signAsIdentity.call(anders.drives, message);
     };
     await timePasses();
-    expect(anders.computers.read()).toEqual({ computers: [] });
+    expect(anders.computers.read()).toEqual({ isComputer: true, computers: [] });
   });
 });
 
@@ -400,7 +404,7 @@ describe("somebody who only knows the computer's identity", () => {
     const topic = sha256(`justus-computer/v1:${secret}`);
     ben.topics.add(topic);
     await mac.computers.hear(
-      { kind: "computerClaim", topic, proof: random() },
+      { kind: "computerClaim", topic, proof: random(), name: "Kim" },
       { conn: ben.conn, sender: ben.identity },
     );
     expect(ben.heard).toEqual([]);
@@ -435,8 +439,9 @@ describe("the person's computers", () => {
     await timePasses();
     expect(anders.computers.read().computers).toEqual([]);
     expect(mac.computers.read()).toEqual({
+      isComputer: true,
       computers: [],
-      owner: { identity: anders.identity, isShutOut: true },
+      owner: { identity: anders.identity, name: "Anders's phone", isShutOut: true },
     });
     expect(mac.computers.showCode()).toBe("owned");
   });

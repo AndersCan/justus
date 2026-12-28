@@ -31,7 +31,7 @@ test("Anders joins Maya's album, and Home Mac saves it without Maya doing anythi
   });
 });
 
-test("Maya removes Anders, and both his phone and Home Mac lose the album", () => {
+test("Maya removes Anders, and neither his phone nor Home Mac gets anything more", () => {
   const actor = make.create({ clock: VirtualClock() });
   const end = watchWalk(actor);
   actor.send(personLetIn.create({ phone }));

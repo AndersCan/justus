@@ -26,6 +26,7 @@ export function planAdd(
   const album = folders.find((f) => f.id === folderId);
   if (!album) return { kind: "direct", folderId };
   if (album.pending) return { kind: "pending", album };
+  if (album.keptForPerson) return { kind: "viewer", album };
   if (album.role !== "reader") {
     if (album.kind === "newer" || album.kind === "unread") return { kind: album.kind, album };
     return { kind: "direct", folderId: album.id };

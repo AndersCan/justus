@@ -1191,6 +1191,8 @@ describe("roleAndCount", () => {
   });
   test("an album with nobody else in it says so", () => {
     expect(roleAndCount(album("a") as never)).toBe("Yours · Only you");
+    // On a person's computer "you" would be the computer.
+    expect(roleAndCount({ ...album("a", "reader"), keptForPerson: {} } as never)).toBe("");
   });
 });
 

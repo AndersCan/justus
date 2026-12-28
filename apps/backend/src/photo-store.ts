@@ -902,6 +902,8 @@ export type PhotoStoreDeps = {
   deviceName: string;
   /** What this device calls itself as somebody's computer. */
   computerName?: string;
+  /** It runs on a computer: it can be somebody's own, and show a code for that. */
+  isComputer?: boolean;
   /** Push a backend → web `photos.changed` dispatch. */
   onChanged: (change: PhotoChanged) => void;
   /** Push a backend → web `photos.clearing` dispatch. */
@@ -8039,6 +8041,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const helping = helperSummaryOf(rt);
     if (helping !== undefined) summary.helper = helping;
+    const { ofPerson, endsAt } = rt.record;
+    if (ofPerson) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
+    // The person's phone let it go. When it leaves this computer says it all; nobody removed anybody.
+    if (endsAt !== undefined) delete summary.notice;
     const { keepAll, kind } = rt.record;
     if (kind && kind !== "copies") summary.kind = kind;
     const leftOut = (rt.record.photosLeftOut ?? []).filter(({ isDismissed }) => !isDismissed);
@@ -8093,6 +8099,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     timeoutMs: number;
   }
 
+  /** What the person calls this computer, or what it calls itself. */
+  function ownNameOnList(person: string): string {
+    const listed = computersOf(devices.known(), { person });
+    const own = listed.find(({ identity }) => identity === ownDrive.key);
+    return own?.name ?? deps.computerName ?? state.name;
+  }
+
   /** Everyone in the album as this phone sees it: this phone, the Admin, the
    * enrolled members, the Viewers, and (on the Admin's phone) people still moving. */
   async function albumPeople(
@@ -8123,7 +8136,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return [
       {
         key: selfKey,
-        name: state.name,
+        name: rt.record.ofPerson ? ownNameOnList(rt.record.ofPerson) : state.name,
         admin: isAdmin,
         self: true,
         viewer: rt.record.role === "reader" && rt.viewers[selfKey] !== undefined,
@@ -8681,7 +8694,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         person.self
           ? {
               key: selfKey,
-              name: state.name,
+              name: person.name,
               admin: person.admin,
               connected: true,
               identity: ownDrive.key,
@@ -10369,6 +10382,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const computers = createComputerCodes({
     ownIdentity: () => ownDrive.key,
     ownName: () => deps.computerName ?? "Computer",
+    personName: () => state.name,
+    isComputer: deps.isComputer === true,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     random: () => crypto.randomBytes(32).toString("hex"),
     sign: (message) => deps.drives.signAsIdentity(message),
@@ -14886,6 +14901,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      if (rt.record.ofPerson && !isOn) {
+        return err(PhotoError.INVALID_ROLE, "Somebody's computer keeps everything in the album");
+      }
       for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
         if (!target) continue;
         if (isOn) target.keepAll = readKeepAll({ mobileData, skipsBigVideos });
@@ -14955,6 +14973,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return err(
           PhotoError.ADMIN_CANNOT_LEAVE,
           "The Admin cannot leave; delete the album instead",
+        );
+      }
+      if (rt.record.ofPerson) {
+        return err(
+          PhotoError.INVALID_ROLE,
+          "The person's phone leaves the album, not their computer",
         );
       }
       if (rt.record.lifecycle === "archived") {

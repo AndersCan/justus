@@ -86,11 +86,11 @@ describe("homeComputersView", () => {
     expect(host.textContent).not.toContain("last seen");
   });
 
-  test("no computer: one line on how to choose one", async () => {
+  test("no computer: one line on what adding one does", async () => {
     await show([{ id: "f1", name: "Trip", role: "creator" } as FolderSummary]);
-    expect(host.textContent).toContain("No computer yet.");
+    expect(host.textContent).toContain("A computer you add saves every album you're in.");
     const links = [...host.querySelectorAll("main a")].map((link) => link.getAttribute("href"));
-    expect(links).toEqual(["/settings", "/albums"]);
+    expect(links).toEqual(["/settings"]);
   });
 
   test("Connected becomes Unreachable as time passes, with no other event", async () => {

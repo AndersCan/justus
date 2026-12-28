@@ -113,6 +113,7 @@ import "./joined-read";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
+import { unlessSomebodys } from "./own-computers/unless-somebodys";
 import { batchEnded, photoAdd, photoAddActor } from "../machines/photo-add-machine";
 
 import { copy, t } from "../copy/copy";
@@ -782,8 +783,16 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
     </div>${removed ? nothing : albumAddBody(page, album)}`;
 }
 
+/** On somebody's own computer nothing is added. It says so when the album is about to go. */
+function keptUntilLine(kept: NonNullable<FolderSummary["keptForPerson"]>) {
+  if (kept.endsAt === undefined) return nothing;
+  const date = new Date(kept.endsAt).toLocaleDateString(undefined, { dateStyle: "long" });
+  return html`<p class="text-sm text-muted">${t("own_computers.album_goes", { date })}</p>`;
+}
+
 /** The add row for an album that is still joined: kept out of albumAddRow so its status region stays put. */
 function albumAddBody(page: PhotosPage, album: FolderSummary) {
+  if (album.keptForPerson) return keptUntilLine(album.keptForPerson);
   const plan = planAdd(album.id, page.folders, page.status);
   if (plan.kind === "unknown") {
     return html`<p class="text-sm text-muted">${t("gallery.getting_your_access")}</p>`;
@@ -874,12 +883,14 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
     }
     return emptyState(copy("gallery.no_photos_yet"), {
       body: nothing,
-      actions: html`<wa-button variant="brand" @click=${() => void newAlbum()}
-          >${t("gallery.start_an_album")}</wa-button
-        >
-        <a class="ui-btn-ghost inline-flex items-center" href="/join"
-          >${t("albums.join_with_an_invite_link")}</a
-        >`,
+      actions: unlessSomebodys(
+        () => html`<wa-button variant="brand" @click=${() => void newAlbum()}
+            >${t("gallery.start_an_album")}</wa-button
+          >
+          <a class="ui-btn-ghost inline-flex items-center" href="/join"
+            >${t("albums.join_with_an_invite_link")}</a
+          >`,
+      ),
     });
   }
   const canAdd = !page.isKidMode && addTargets(page.folders).length > 0;
@@ -1372,8 +1383,10 @@ export function galleryView(scope: PhotoScope) {
   return pageView((page) => photosBody(page, scope));
 }
 
-function peopleCount({ members, notice }: FolderSummary) {
+function peopleCount({ members, notice, keptForPerson }: FolderSummary) {
   if (notice?.kind === "removed") return html`· ${t("photo_holders.no_longer_in_this_album")}`;
+  // On somebody's computer "Only you" would be the computer.
+  if (keptForPerson && members === 1) return nothing;
   return members === 1 ? t("gallery.only_you") : t("gallery.member", { members });
 }
 
@@ -1497,7 +1510,7 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
                     newCount(options.seenNow, page.photos, [card.folder.id]),
                   ),
               )}
-              ${page.isKidMode ? nothing : newAlbumTile()}
+              ${page.isKidMode ? nothing : unlessSomebodys(newAlbumTile)}
             </ul>`
       }
       ${page.isKidMode ? nothing : archivedSection(options.archived, options.canChange)}

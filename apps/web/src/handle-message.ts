@@ -10,6 +10,7 @@ import { friendOffer } from "./machines/sharing/friend-offer";
 import { pictures } from "./machines/pictures-machine";
 import { join } from "./machines/sharing/join-request";
 import { readFriendLinks } from "./machines/friend-link/friend-links";
+import { albumsChanged, readOwnComputers } from "./machines/own-computer/own-computers";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
 import { sync, syncActor } from "./machines/sync-machine";
 import { downloadSpeed } from "./machines/download-speed-machine";
@@ -124,6 +125,11 @@ export function handleMessage(msg: WireMessage) {
       void readFriendLinks();
       return;
     }
+    // The person's own computers changed, or how far one is.
+    if (changeCause(h) === "computers") {
+      void readOwnComputers();
+      return;
+    }
     // One original can be loaded now, or is stuck for another reason: the open photo's line, then the list.
     if (changeCause(h) === "original") {
       // guardPush has checked the shape.
@@ -160,6 +166,7 @@ export function handleMessage(msg: WireMessage) {
     sync.refresh();
     folders.refresh();
     requests.refresh();
+    albumsChanged();
     void pictures.load();
     const roleChange = roleChangeOf(h.args);
     if (roleChange) roleToast.changed(roleChange);

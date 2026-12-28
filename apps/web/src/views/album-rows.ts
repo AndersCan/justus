@@ -23,6 +23,8 @@ export function roleAndCount(folder: FolderSummary): string {
     folder.members === 1
       ? copy("albums.only_you")
       : copy("albums.member", { members: folder.members });
+  // "Only you" would be the computer.
+  if (folder.keptForPerson) return folder.members === 1 ? "" : count;
   return `${roleLabel(folder.role, folder.pending)} · ${count}`;
 }
 

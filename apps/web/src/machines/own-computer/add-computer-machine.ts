@@ -1,173 +1,258 @@
-import { Actor, event, machine, state } from "@mantaq/core";
+import { type AddingComputer, type ComputerCode, ComputerError } from "@justus/core";
+import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
+import { gateway } from "../../gateway";
 
 /**
- * Design only, no app code runs it yet. The phone adds the person's own
- * computer: scan or paste the code the computer shows, once. From then on the
- * computer saves every album of this person, also ones they join later. One of
- * these runs for each computer.
+ * The phone adds the person's own computer: it opens the link in the QR code the computer shows, or
+ * pastes that link, and the person agrees. The backend brings the code to the computer, also after the
+ * sheet is closed (docs/adr/0009-a-person-has-devices.md).
  */
 
-/** How long the phone tries to reach the computer; the same wait as joining an album. */
+/** How long the sheet looks for the computer before it says what to check; the same wait as joining an album. */
 export const REACH_COMPUTER_MS = 30_000;
 
-/** The last code this phone sent to a computer; "" when there is none. A yes to any other code is not for this phone. */
-type AddComputerContext = { sentCode: string };
+export type AddComputerPort = Pick<typeof gateway.computers, "add">;
 
-const nothingSent: AddComputerContext = { sentCode: "" };
+/** Why the computer was not added. "owned": this device is somebody's computer itself. */
+export type NotAddedWhy = "tooOld" | "used" | "full" | "shutOut" | "failed" | "owned";
 
-/** Settings › Your computers, with "Add a computer". */
-const showingComputers = state("showingComputers")();
-/** The sheet scans the code on the computer, or takes it as text. */
+type Adding = { adding?: AddingComputer };
+
+/**
+ * `adding`: the computer the backend adds now, or added last and nobody has seen yet.
+ * `asked`: the code the sheet is about. Here and not in the states: a new one in the same state has to be drawn.
+ */
+type AddComputerContext = Adding & { asked?: ComputerCode };
+
+const nothingAdded: AddComputerContext = {};
+
+/** No sheet is open. A computer can be on its way meanwhile; Settings › Your computers shows it. */
+const noAddComputerSheet = state("noAddComputerSheet")();
+/** The sheet says to point the phone's camera at the code, and has a box for the copied link. */
 const enteringComputerCode = state("enteringComputerCode")();
-/** The phone brings the code to the computer and waits for its answer. */
-const reachingComputer = state("reachingComputer")<{ code: string }>();
-/** The computer is this person's, and photos are on their way: "42 photos left to save to Home Mac". */
-const savingAlbums = state("savingAlbums")<{ computer: string; photosLeft: number }>();
-/** The computer has every photo of every album. A new photo starts the count again. */
-const everyAlbumSaved = state("everyAlbumSaved")<{ computer: string }>();
-/** The code ran out. The computer can show a new one. */
-const codeTooOld = state("codeTooOld")();
-/** Somebody else used this code first, so the computer is theirs until it is started over. */
-const codeUsedBySomebodyElse = state("codeUsedBySomebodyElse")();
-/** The computer did not answer: it is off, or not connected. */
+/** The same, and what was pasted is not the link of a computer. */
+const linkIsNoComputer = state("linkIsNoComputer")();
+/** The sheet asks before the computer gets every album: a link can come from somebody else. */
+const confirmingComputer = state("confirmingComputer")();
+/** The phone looks for the computer. */
+const reachingComputer = state("reachingComputer")();
+/** The computer has not answered yet: it is off, or not connected. The phone goes on looking. */
 const computerNotReached = state("computerNotReached")();
+/** The computer is this person's and saves every album from now on. */
+const computerIsAdded = state("computerIsAdded")();
+/** The computer was not added. */
+const computerNotAdded = state("computerNotAdded")<{ why: NotAddedWhy }>();
 
 /** The person taps "Add a computer". */
 export const openAddComputer = event("openAddComputer")();
-/** The person scanned or pasted the code. */
-export const enterComputerCode = event("enterComputerCode")<{
-  /** @example "river-lamp" */
-  code: string;
-}>();
-/** The person closes the sheet. */
+/** The person pasted a link, or opened the one in the QR code. */
+export const computerCodeRead = event("computerCodeRead")<{ code: ComputerCode }>();
+/** What the person pasted holds no code of a computer. */
+export const noComputerCodeRead = event("noComputerCodeRead")();
+/** The person agrees that this computer saves all their albums, or taps Try again. */
+export const agreeToComputer = event("agreeToComputer")();
+/** The person closes the sheet. The phone goes on looking for the computer. */
 export const closeAddComputer = event("closeAddComputer")();
-/** The computer took the code and belongs to this person now. */
-export const computerAdded = event("computerAdded")<{
-  /** @example "river-lamp" */
-  code: string;
-  /** @example "Home Mac" */
-  computer: string;
-  /** @example 42 */
-  photosLeft: number;
-}>();
-/** The computer says that the code ran out. */
-export const codeWasTooOld = event("codeWasTooOld")<{
-  /** @example "river-lamp" */
-  code: string;
-}>();
-/** The computer says that somebody else used the code. */
-export const codeWasUsed = event("codeWasUsed")<{
-  /** @example "river-lamp" */
-  code: string;
-}>();
-/** The computer was started over or shut out, so it is not this person's any more. */
-export const computerIsGone = event("computerIsGone")();
-/** The newest count from the computer: how many photos and videos it still has to save, over all albums. */
-export const photosLeftChanged = event("photosLeftChanged")<{
-  /** @example 42 */
-  photosLeft: number;
-}>();
+/** The person stops adding the computer, in the sheet or in the list. */
+export const stopAddingComputer = event("stopAddingComputer")();
+/** The backend says how adding a computer goes. */
+export const addingRead = event("addingRead")<Adding>();
+
+/** The backend took the code. */
+const addingBegan = event("addingBegan")<Adding>();
+/** The backend did not take the code. */
+const addingRefused = event("addingRefused")<{ why: NotAddedWhy }>();
 /** The computer did not answer in time. */
 const waitedTooLong = event("waitedTooLong")();
 
-/** Tells the app to bring the code, with proof of who this is, to the computer. */
-export const claimComputer = event("claimComputer")<{ code: string }>();
+/** Tells the app to stop looking for the computer, or that its answer was shown. */
+export const forgetAdding = event("forgetAdding")();
+
+function codeOf(adding: AddingComputer): ComputerCode {
+  const { secret, computer, name } = adding;
+  return { secret, computer, name };
+}
+
+/** What the sheet says once the computer answered; undefined while it has not. */
+function answerOf(adding: AddingComputer | undefined) {
+  if (adding === undefined || adding.state === "reaching") return undefined;
+  return adding.state === "added"
+    ? computerIsAdded
+    : computerNotAdded.create({ why: adding.state });
+}
+
+/** What shows when no code is asked about: the answer nobody has seen, or no sheet. */
+function restingOn(adding: AddingComputer | undefined) {
+  const resting = answerOf(adding) ?? noAddComputerSheet;
+  const isAnswer = adding !== undefined && adding.state !== "reaching";
+  return { state: resting, context: { adding, ...(isAnswer ? { asked: codeOf(adding) } : {}) } };
+}
+
+interface BringOptions {
+  port: AddComputerPort;
+}
+
+/** Gives the backend the code; what it says to that. */
+function bring(code: ComputerCode, options: BringOptions) {
+  return options.port.add(code).then(
+    ([error, summary]) => {
+      if (error === null) return addingBegan.create({ adding: summary.adding });
+      const why = error.code === ComputerError.IS_OWNED ? "owned" : "failed";
+      return addingRefused.create({ why });
+    },
+    () => addingRefused.create({ why: "failed" }),
+  );
+}
 
 export const addComputerMachine = machine("addComputer", {
-  create: ({ clock }) =>
-    Actor({
+  create: (options: { clock?: Clock; port?: AddComputerPort }) => {
+    const { clock, port = gateway.computers } = options;
+    return Actor({
       clock,
       inputs: [
         openAddComputer,
-        enterComputerCode,
+        computerCodeRead,
+        noComputerCodeRead,
+        agreeToComputer,
         closeAddComputer,
-        computerAdded,
-        codeWasTooOld,
-        codeWasUsed,
-        computerIsGone,
-        photosLeftChanged,
+        stopAddingComputer,
+        addingRead,
       ],
-      internal: [waitedTooLong],
-      outputs: [claimComputer],
+      internal: [addingBegan, addingRefused, waitedTooLong],
+      outputs: [forgetAdding],
       states: [
-        showingComputers,
+        noAddComputerSheet,
         enteringComputerCode,
+        linkIsNoComputer,
+        confirmingComputer,
         reachingComputer,
-        savingAlbums,
-        everyAlbumSaved,
-        codeTooOld,
-        codeUsedBySomebodyElse,
         computerNotReached,
+        computerIsAdded,
+        computerNotAdded,
       ],
-      initial: showingComputers,
-      context: nothingSent,
+      initial: noAddComputerSheet,
+      context: nothingAdded,
       setup: (m) => {
-        m.state(showingComputers)
-          /** The sheet opens, ready to scan. */
+        const answers = [computerIsAdded, computerNotAdded];
+        const looking = [reachingComputer, computerNotReached];
+        const entering = [enteringComputerCode, linkIsNoComputer];
+
+        m.state(noAddComputerSheet)
+          /** The sheet opens. While the phone looks for a computer, it shows that one. */
           .on(openAddComputer, {
-            to: [enteringComputerCode],
-            handler: () => ({ state: enteringComputerCode }),
+            to: [enteringComputerCode, reachingComputer],
+            handler: (_e, { context }) => {
+              const { adding } = context.get();
+              if (adding?.state !== "reaching") return { state: enteringComputerCode };
+              context.set({ adding, asked: codeOf(adding) });
+              return { state: reachingComputer };
+            },
+          })
+          /** The computer answered while no sheet was open: the answer shows. */
+          .on(addingRead, {
+            to: [noAddComputerSheet, ...answers],
+            handler: (e, { context }) => {
+              const next = restingOn(e.payload.adding);
+              context.set(next.context);
+              return { state: next.state };
+            },
+          })
+          /** Stopped in the list. */
+          .on(stopAddingComputer, {
+            handler: (_e, { context }) => {
+              context.set({});
+              return { emit: [forgetAdding.create()] };
+            },
           });
 
         for (const from of [
-          enteringComputerCode,
-          codeTooOld,
-          codeUsedBySomebodyElse,
-          computerNotReached,
+          noAddComputerSheet,
+          ...entering,
+          confirmingComputer,
+          ...looking,
+          ...answers,
         ]) {
           m.state(from)
-            /** The code goes to the computer. */
-            .on(enterComputerCode, {
-              to: [reachingComputer],
+            /** A code came in: the sheet asks first, whoever the link is from. */
+            .on(computerCodeRead, {
+              to: [confirmingComputer],
               handler: (e, { context }) => {
-                const { code } = e.payload;
-                context.set({ sentCode: code });
-                return {
-                  state: reachingComputer.create({ code }),
-                  emit: [claimComputer.create({ code })],
-                };
+                context.set({ ...context.get(), asked: e.payload.code });
+                return { state: confirmingComputer };
               },
             });
         }
 
-        for (const from of [
-          enteringComputerCode,
-          reachingComputer,
-          codeTooOld,
-          codeUsedBySomebodyElse,
-          computerNotReached,
-        ]) {
+        m.state(enteringComputerCode)
+          /** What was pasted is not the link a computer shows. */
+          .on(noComputerCodeRead, {
+            to: [linkIsNoComputer],
+            handler: () => ({ state: linkIsNoComputer }),
+          });
+
+        for (const from of [...entering, confirmingComputer]) {
           m.state(from)
-            /** Back to the list of computers. A code that was sent can still get its yes. */
+            /** What is on screen stays; how the last computer went shows once it is closed. */
+            .on(addingRead, {
+              handler: (e, { context }) => {
+                context.set({ ...context.get(), ...e.payload });
+                return {};
+              },
+            })
+            /** Nothing is added. */
             .on(closeAddComputer, {
-              to: [showingComputers],
-              handler: () => ({ state: showingComputers }),
+              to: [noAddComputerSheet, ...answers],
+              handler: (_e, { context }) => {
+                const next = restingOn(context.get().adding);
+                context.set(next.context);
+                return { state: next.state };
+              },
             });
         }
 
-        for (const from of [
-          reachingComputer,
-          computerNotReached,
-          showingComputers,
-          enteringComputerCode,
-        ]) {
+        for (const from of [confirmingComputer, computerNotAdded]) {
           m.state(from)
-            /** The computer is this person's and starts saving every album. An answer that comes late counts too, also after the sheet was closed. */
-            .on(computerAdded, {
-              to: [savingAlbums, everyAlbumSaved, from],
-              handler: (e, { context }) => {
-                const { code, computer, photosLeft } = e.payload;
-                if (code !== context.get().sentCode) return {};
-                return photosLeft > 0
-                  ? { state: savingAlbums.create({ computer, photosLeft }) }
-                  : { state: everyAlbumSaved.create({ computer }) };
+            /** The phone looks for the computer. A code it looked for before is left. */
+            .on(agreeToComputer, {
+              to: [reachingComputer],
+              handler: (_e, { context }) => {
+                context.set({ asked: context.get().asked });
+                return { state: reachingComputer };
               },
             });
         }
 
         m.state(reachingComputer)
-          /** No answer: the sheet says so and the code can be tried again. */
+          /** The backend brings the code to the computer, and goes on until the code ran out. */
+          .effect({
+            name: "bringingCode",
+            sends: [addingBegan, addingRefused],
+            fn: async ({ signal, emit, context }) => {
+              const { adding, asked } = context.get();
+              // It looks for this one already: the sheet was opened again.
+              if (asked === undefined || adding?.secret === asked.secret) return;
+              const answer = await bring(asked, { port });
+              if (!signal.aborted) emit(answer);
+            },
+          })
+          /** The computer can have answered by now. */
+          .on(addingBegan, {
+            to: answers,
+            handler: (e, { context }) => {
+              const { asked } = context.get();
+              if (e.payload.adding?.secret !== asked?.secret) return {};
+              context.set({ ...e.payload, asked });
+              const answer = answerOf(e.payload.adding);
+              return answer === undefined ? {} : { state: answer };
+            },
+          })
+          /** The backend did not take the code. */
+          .on(addingRefused, {
+            to: [computerNotAdded],
+            handler: (e) => ({ state: computerNotAdded.create(e.payload) }),
+          })
+          /** No answer yet: the sheet says what to check. */
           .on(waitedTooLong, {
             to: [computerNotReached],
             handler: () => ({ state: computerNotReached }),
@@ -180,44 +265,47 @@ export const addComputerMachine = machine("addComputer", {
               withTimeout(REACH_COMPUTER_MS, { input, event: () => waitedTooLong.create() }),
           });
 
-        for (const from of [reachingComputer, computerNotReached]) {
+        for (const from of looking) {
           m.state(from)
-            /** The code ran out. An answer about an earlier code changes nothing. */
-            .on(codeWasTooOld, {
-              to: [codeTooOld, from],
-              handler: (e, { context }) =>
-                e.payload.code === context.get().sentCode ? { state: codeTooOld } : {},
+            /** The computer answered, also when it is late. An answer about an earlier code changes nothing. */
+            .on(addingRead, {
+              to: answers,
+              handler: (e, { context }) => {
+                const { adding } = e.payload;
+                const { asked } = context.get();
+                if (adding?.secret !== asked?.secret) return {};
+                context.set({ adding, asked });
+                const answer = answerOf(adding);
+                return answer === undefined ? {} : { state: answer };
+              },
             })
-            /** Somebody else was first. An answer about an earlier code changes nothing. */
-            .on(codeWasUsed, {
-              to: [codeUsedBySomebodyElse, from],
-              handler: (e, { context }) =>
-                e.payload.code === context.get().sentCode ? { state: codeUsedBySomebodyElse } : {},
+            /** The sheet closes and the phone goes on looking. */
+            .on(closeAddComputer, {
+              to: [noAddComputerSheet],
+              handler: () => ({ state: noAddComputerSheet }),
+            })
+            /** The person gives up, and the code is forgotten. */
+            .on(stopAddingComputer, {
+              to: [noAddComputerSheet],
+              handler: (_e, { context }) => {
+                context.set({});
+                return { state: noAddComputerSheet, emit: [forgetAdding.create()] };
+              },
             });
         }
 
-        for (const from of [savingAlbums, everyAlbumSaved]) {
+        for (const from of answers) {
           m.state(from)
-            /** The computer was started over or shut out: it goes from the list, and can be added again with a new code. */
-            .on(computerIsGone, {
-              to: [showingComputers],
+            /** The answer was seen. */
+            .on(closeAddComputer, {
+              to: [noAddComputerSheet],
               handler: (_e, { context }) => {
-                context.set({ sentCode: "" });
-                return { state: showingComputers };
-              },
-            })
-            /** The count changes: at none left, every album is saved; a new photo starts it again. */
-            .on(photosLeftChanged, {
-              to: [savingAlbums, everyAlbumSaved],
-              handler: (e, { state: current }) => {
-                const { computer } = current.payload;
-                const { photosLeft } = e.payload;
-                return photosLeft > 0
-                  ? { state: savingAlbums.create({ computer, photosLeft }) }
-                  : { state: everyAlbumSaved.create({ computer }) };
+                context.set({});
+                return { state: noAddComputerSheet, emit: [forgetAdding.create()] };
               },
             });
         }
       },
-    }),
+    });
+  },
 });

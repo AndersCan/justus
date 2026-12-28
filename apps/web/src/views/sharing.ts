@@ -13,6 +13,8 @@ import { avatarBadge } from "./avatar";
 import { errorBanner } from "./error-banner";
 import { requestLineText } from "./gallery";
 import { gridMotion } from "./grid-motion";
+import { type ComputerOwner, ownerLine } from "./own-computers/computer-code-part";
+import { unlessSomebodys } from "./own-computers/unless-somebodys";
 import { refreshButton } from "./pull-to-refresh";
 
 type FoldersView = ReturnType<typeof foldersViewModel>;
@@ -132,6 +134,15 @@ function albumsError(view: FoldersView) {
   });
 }
 
+function joinSection() {
+  return html`<h2 class="ui-label mb-2">${t("sharing.join_an_album")}</h2>
+    <div class="ui-card p-4">${joinBox()}</div>`;
+}
+
+function whoseComputer(owner: ComputerOwner) {
+  return html`<p class="text-sm text-fg">${ownerLine(owner)}</p>`;
+}
+
 function sharingSections(options: WaitingSection) {
   const { requests, view } = options;
   const asks = openAsks(view.asks);
@@ -145,10 +156,7 @@ function sharingSections(options: WaitingSection) {
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
     ${albumsError(view)} ${waitingSection(options)} ${askedSection(asks)}
     ${inviteSection(view.folders)}
-    <section data-motion-key="section:join">
-      <h2 class="ui-label mb-2">${t("sharing.join_an_album")}</h2>
-      <div class="ui-card p-4">${joinBox()}</div>
-    </section>
+    <section data-motion-key="section:join">${unlessSomebodys(joinSection, { instead: whoseComputer })}</section>
   </div>`;
 }
 

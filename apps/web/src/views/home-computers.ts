@@ -10,6 +10,14 @@ import { pathFor } from "../machines/router-machine";
 import { presenceWords } from "../utils/people";
 import { presenceOf, type PresenceClock } from "../utils/presence";
 import { homeComputers, type HomeComputer } from "../utils/home-computers";
+import type { ComputersSummary, OwnComputer } from "@justus/core";
+import {
+  addComputer,
+  ownComputers,
+  ownComputersActor,
+} from "../machines/own-computer/own-computers";
+import { computerCodePart } from "./own-computers/computer-code-part";
+import { namedProgress, progressWords } from "./own-computers/computer-sheet";
 import { personBadge } from "./person-badge";
 
 /** "Connected" or "Unreachable": the one state word for a home computer. */
@@ -72,48 +80,162 @@ function statusLine(computer: HomeComputer, clock: PresenceClock): string {
   return lastSeen ? `${words} · ${lastSeen}` : words;
 }
 
-/** The row in Settings that opens the page. With one computer it says at once whether this phone can reach it. */
+/** The computers that take requests in an album, without the person's own: those are listed on their own. */
+function otherComputers(folders: Folders, summary: ComputersSummary | undefined): HomeComputer[] {
+  const own = new Set(summary?.computers.map(({ identity }) => identity.toLowerCase()));
+  const all = homeComputers([...folders.folders, ...folders.archived]);
+  return all.filter(({ identity }) => !own.has(identity.toLowerCase()));
+}
+
+type Folders = ReturnType<typeof foldersActor.snapshot>["context"];
+
+function isConnectedWords(computer: OwnComputer): string {
+  return computer.isOnline ? copy("home_computers.connected") : copy("home_computers.unreachable");
+}
+
+/** How far one of the person's computers is, and whether this phone reaches it: first what is wrong. */
+function ownStatusLine(computer: OwnComputer): string {
+  const words = isConnectedWords(computer);
+  const progress = namedProgress(computer);
+  if (progress === undefined) return words;
+  return computer.isOnline ? `${progress} · ${words}` : `${words} · ${progress}`;
+}
+
+interface OnlyLineOptions {
+  others: readonly HomeComputer[];
+  clock: PresenceClock;
+}
+
+/** How the only computer stands; nothing when there are none, or several. */
+function onlyLine(own: readonly OwnComputer[], options: OnlyLineOptions): string {
+  const { others, clock } = options;
+  if (own.length + others.length !== 1) return "";
+  if (own[0] !== undefined) return ownStatusLine(own[0]);
+  return others[0] === undefined ? "" : statusLine(others[0], clock);
+}
+
+/** The row in Settings that opens the page. With one computer it says at once how that one stands. */
 export function homeComputersRow() {
   return watch(foldersActor, ({ context }) =>
-    watch(presenceClockActor, ({ context: clock }) => {
-      const [only, ...others] = homeComputers([...context.folders, ...context.archived]);
-      const isOne = only !== undefined && others.length === 0;
-      return listRow({
-        title: t("home_computers.title"),
-        subtitle: isOne ? statusLine(only, clock) : "",
-        href: pathFor("computers"),
-        chevron: true,
-      });
-    }),
+    watch(ownComputersActor, ({ context: { summary } }) =>
+      watch(presenceClockActor, ({ context: clock }) => {
+        const isOwned = summary?.owner !== undefined;
+        const own = isOwned ? [] : (summary?.computers ?? []);
+        return listRow({
+          title: t("home_computers.title"),
+          subtitle: onlyLine(own, { others: otherComputers(context, summary), clock }),
+          href: pathFor("computers"),
+          chevron: true,
+        });
+      }),
+    ),
   );
 }
 
-function computerList(computers: readonly HomeComputer[], options: ComputerRowOptions) {
-  if (computers.length === 0) {
-    return html`<p class="text-sm text-muted">${t("home_computers.none")}</p>
-      <a class="ui-btn-primary" href=${pathFor("photoAlbums")}>${t("gallery.albums")}</a>`;
-  }
-  const rows = computers.map((computer) => computerRow(computer, options));
-  return html`<ul class="divide-y divide-line">
-    ${rows}
-  </ul>`;
+function ownRow(computer: OwnComputer) {
+  const { identity, name, isOnline, saves } = computer;
+  const words = isConnectedWords(computer);
+  const statusColor = isOnline ? "text-muted" : "text-warn-fg";
+  const progress =
+    saves === undefined
+      ? nothing
+      : html`<span class="block text-xs text-muted">${progressWords(saves, computer)}</span>`;
+  const dot = presenceDot({
+    tone: isOnline ? "success" : "warning",
+    label: words,
+    size: "md",
+    class: "shrink-0",
+  });
+  const open = () => ownComputers.open(identity);
+  return html`<li>
+    <button
+      class="flex w-full items-center gap-3 py-3 text-left"
+      type="button"
+      data-own-computer
+      @click=${open}
+    >
+      ${personBadge({ name, identity })}
+      <span class="min-w-0 flex-1">
+        <span class="block break-words text-sm font-medium text-fg">${name}</span>
+        <span class="flex items-center gap-1.5 text-xs ${statusColor}">
+          <span aria-hidden="true">${dot}</span>
+          <span>${words}</span>
+        </span>
+        ${progress}
+      </span>
+      <span class="text-muted" aria-hidden="true">›</span>
+    </button>
+  </li>`;
 }
 
-/** Settings › Your computers: each home computer, Connected or Unreachable. */
+/** The computer this phone looks for, with the way to stop. */
+function addingRow(summary: ComputersSummary | undefined) {
+  const { adding } = summary ?? {};
+  if (adding?.state !== "reaching") return nothing;
+  const name = adding.name === "" ? copy("own_computers.the_computer") : adding.name;
+  return html`<li class="flex items-center justify-between gap-3 py-3" data-adding-computer>
+    <span class="min-w-0 flex-1 text-sm text-muted [overflow-wrap:anywhere]">
+      ${t("own_computers.looking_for", { name })}
+    </span>
+    <button class="ui-btn-ghost" type="button" @click=${addComputer.stop}>
+      ${t("own_computers.stop")}
+    </button>
+  </li>`;
+}
+
+interface PageOptions extends ComputerRowOptions {
+  others: readonly HomeComputer[];
+}
+
+/** A computer that is nobody's shows its code; the phone it is for scans that. */
+function canShowCode(summary: ComputersSummary | undefined): boolean {
+  return summary?.isComputer === true && summary.computers.length === 0;
+}
+
+/** The computers, and the way to add one. */
+function computerList(summary: ComputersSummary | undefined, options: PageOptions) {
+  const { others } = options;
+  const own = summary?.computers ?? [];
+  const adding = addingRow(summary);
+  const rows = html`<ul class="divide-y divide-line">
+    ${own.map(ownRow)} ${others.map((computer) => computerRow(computer, options))} ${adding}
+  </ul>`;
+  const isEmpty = own.length + others.length === 0 && adding === nothing;
+  if (canShowCode(summary))
+    return isEmpty ? computerCodePart() : html`${rows} ${computerCodePart()}`;
+  const list = isEmpty ? html`<p class="text-sm text-muted">${t("home_computers.none")}</p>` : rows;
+  // One at a time: the phone looks for one computer.
+  if (adding !== nothing) return list;
+  return html`${list}
+    <button class="ui-btn-primary" type="button" data-add-computer @click=${addComputer.open}>
+      ${t("own_computers.add")}
+    </button>`;
+}
+
+/** What the page shows on somebody's computer: whose it is. */
+function pageBody(summary: ComputersSummary | undefined, options: PageOptions) {
+  if (summary?.owner !== undefined) return computerCodePart();
+  return computerList(summary, options);
+}
+
+/** Settings › Your computers: the person's own, which save every album, and those that take requests. */
 export function homeComputersView() {
   return watch(foldersActor, ({ context }) =>
-    watch(friendsActor, ({ context: { friends } }) =>
-      watch(presenceClockActor, ({ context: clock }) => {
-        const computers = homeComputers([...context.folders, ...context.archived]);
-        const settingsPath = pathFor("settings");
-        return html`<div class="mx-auto max-w-2xl space-y-4">
-          <a class="text-sm text-muted hover:text-fg" href=${settingsPath}>${t("help.settings")}</a>
-          <h1 class="text-2xl font-semibold tracking-tight text-fg">
-            ${t("home_computers.title")}
-          </h1>
-          ${computerList(computers, { names: friends, clock })}
-        </div>`;
-      }),
+    watch(ownComputersActor, ({ context: { summary } }) =>
+      watch(friendsActor, ({ context: { friends } }) =>
+        watch(presenceClockActor, ({ context: clock }) => {
+          const others = otherComputers(context, summary);
+          const body = pageBody(summary, { names: friends, clock, others });
+          const settingsPath = pathFor("settings");
+          return html`<div class="mx-auto max-w-2xl space-y-4">
+            <a class="text-sm text-muted hover:text-fg" href=${settingsPath}>${t("help.settings")}</a>
+            <h1 class="text-2xl font-semibold tracking-tight text-fg">
+              ${t("home_computers.title")}
+            </h1>
+            ${body}
+          </div>`;
+        }),
+      ),
     ),
   );
 }

@@ -1,10 +1,11 @@
 // @ts-check
-// Reads the invite or friend link after the "#". apps/web/src/utils/invite-link.ts and friend-link.ts build it and
+// Reads the invite, friend or computer link after the "#". apps/web/src/utils/invite-link.ts, friend-link.ts and computer-link.ts build it and
 // scripts/join-page.test.ts pins the two together: change one, change the other.
 // ACCEPT_LINE is pinned to en.json join_page.* by the same test.
 
 export const ACCEPT_LINE = "{owner} will get your request and has to accept it.";
 const FRIEND_HEADING = "{name} wants to be friends";
+const COMPUTER_HEADING = "Add {name} to save your albums";
 
 const HEX64 = /^[0-9a-f]{64}$/i;
 
@@ -18,6 +19,7 @@ function isKey(value) {
 
 /** @typedef {{ state: "showingInvitePage", target: string, album: string, owner: string }
  *   | { state: "showingFriendPage", target: string, name: string }
+ *   | { state: "showingComputerPage", target: string, name: string }
  *   | { state: "showingPageWithoutKey" }} InvitePage */
 
 /** @typedef {{ readonly code: string | null, readonly owner: string | null, end: string | null, protocol?: string | null, album: string, name: string }} Fields */
@@ -88,6 +90,20 @@ function friendPage(params) {
 }
 
 /**
+ * The link of a computer: `c` is its code, `m` the fingerprint of the computer, `n` its name.
+ * @param {URLSearchParams} params
+ * @returns {InvitePage}
+ */
+function computerPage(params) {
+  const secret = params.get("c");
+  const computer = params.get("m");
+  if (!isKey(secret) || !isKey(computer)) return { state: "showingPageWithoutKey" };
+  const name = (params.get("n") ?? "").trim();
+  const target = new URLSearchParams({ c: secret, m: computer, n: name });
+  return { state: "showingComputerPage", target: `justus://join?${target}`, name };
+}
+
+/**
  * @param {string} hash location.hash, with or without "#"
  * @returns {InvitePage}
  */
@@ -95,6 +111,7 @@ export function readInvitePage(hash) {
   const fragment = hash.replace(/^#/, "");
   const params = new URLSearchParams(fragment);
   if (params.has("f")) return friendPage(params);
+  if (params.has("c")) return computerPage(params);
   /** @type {Fields | undefined} */
   const fields = params.has("i")
     ? {
@@ -138,6 +155,10 @@ function headingOf(page) {
     const name = page.name === "" ? "Someone" : page.name;
     return FRIEND_HEADING.replace("{name}", () => name);
   }
+  if (page.state === "showingComputerPage") {
+    const name = page.name === "" ? "your computer" : page.name;
+    return COMPUTER_HEADING.replace("{name}", () => name);
+  }
   const owner = page.owner === "" ? "Someone" : page.owner;
   return `${owner} invited you to “${page.album}”`;
 }
@@ -157,7 +178,7 @@ export function showInvitePage(doc, page) {
   open.hidden = false;
   after.textContent = "Nothing happened? Justus isn't on this phone yet. Get it below.";
   const line = doc.getElementById("accept-line");
-  // A friend link needs no request: accepting it in the app is all.
+  // The other two need no request: the app asks, and that is all.
   if (line && page.state === "showingInvitePage") {
     const name = page.owner === "" ? "The person who invited you" : page.owner;
     line.textContent = ACCEPT_LINE.replace("{owner}", () => name);

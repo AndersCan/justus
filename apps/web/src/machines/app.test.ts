@@ -15,7 +15,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const notWiredYet = [
   join(here, "video", "player-machine.ts"),
   join(here, "photo", "full-photo-machine.ts"),
-  ...machineFiles(join(here, "own-computer")),
+  join(here, "own-computer", "new-phone-machine.ts"),
+  join(here, "own-computer", "person-devices-machine.ts"),
+  join(here, "own-computer", "shut-out-computer-machine.ts"),
 ];
 
 function machineFiles(dir: string): string[] {
@@ -63,7 +65,7 @@ test("fuzzing finds exactly the seventeen wires between the app's machines", asy
     "sync → reach",
     "sync → requests",
   ]);
-  expect(machine?.regions).toHaveLength(35);
+  expect(machine?.regions).toHaveLength(38);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
@@ -210,6 +212,7 @@ test("every timed part runs on the clock the app is given", () => {
   expect(Object.fromEntries(timed)).toEqual({
     reach: true,
     presenceClock: true,
+    addComputer: true,
     downloadSpeed: true,
     kidMode: true,
     listRefresh: true,

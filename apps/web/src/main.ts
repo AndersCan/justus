@@ -69,6 +69,10 @@ import { friendLinkFromAddress } from "./utils/friend-link";
 import { inviteLinkFromAddress } from "./utils/invite-link";
 import { openLinkFromOutside, startFriendLinks } from "./machines/friend-link/friend-links";
 import { friendLinkSheets } from "./views/friend-link-sheet";
+import { startOwnComputers } from "./machines/own-computer/own-computers";
+import { computerLinkFromAddress } from "./utils/computer-link";
+import { addComputerSheet } from "./views/own-computers/add-computer-sheet";
+import { computerSheet } from "./views/own-computers/computer-sheet";
 import { join } from "./machines/sharing/join-request";
 import { startAddVideo } from "./add-video/start-add-video";
 import { useAddVideo } from "./add-video/current-add-video";
@@ -95,7 +99,9 @@ if (appStart) {
 startKidMode({ openInvite: openLinkFromOutside });
 // First run: show the "no servers" welcome screen once per install.
 const addressInvite = invitesNow(
-  friendLinkFromAddress(location) ?? inviteLinkFromAddress(location.pathname, location.search),
+  friendLinkFromAddress(location) ??
+    computerLinkFromAddress(location) ??
+    inviteLinkFromAddress(location.pathname, location.search),
 );
 if (!hasSeenWelcome()) {
   join.welcomeStarted();
@@ -144,6 +150,7 @@ sync.refresh();
 folders.refresh();
 requests.refresh();
 startFriendLinks();
+startOwnComputers();
 void pictures.load();
 
 // Small shared animations for confirm sheets, toasts and new log lines (respects reduced
@@ -360,7 +367,7 @@ render(
     ${statusRegion()} ${lightboxView()}
     ${exceptInKidMode(
       () =>
-        html`${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()} ${afterWelcome(friendLinkSheets)}`)}
+        html`${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()}`)}`)}
         ${copyPhotosSheet()}`,
     )}
   `,
