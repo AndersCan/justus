@@ -109,7 +109,7 @@ export interface FriendLinkMessages {
   start(): void;
   /** This phone's link; made at the first call. None while the links rest. */
   link(): FriendLinkShown | undefined;
-  /** Who came by the link that works now, also those removed since: blocking one of them ends it. */
+  /** Who came by the link that works now, also those removed since: blocking one of them ends it. Nobody while the links rest. */
   heldBy(): readonly string[];
   /** Ends the link and makes another. None while the links rest. */
   renew(): FriendLinkShown | undefined;
@@ -255,13 +255,13 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
 
   function heldBy(): readonly string[] {
     const { link } = ports.kept.load();
-    return link === undefined ? [] : [...link.cameBy, ...link.removed];
+    return link === undefined || ports.isResting() ? [] : [...link.cameBy, ...link.removed];
   }
 
   /** Who came by the link and was blocked still has it, and could tell by its topic when this phone is on. */
   function endLinkOfBlocked(): void {
     const { link } = ports.kept.load();
-    if (!isStarted || link === undefined || ports.isResting()) return;
+    if (!isStarted || link === undefined) return;
     if (!heldBy().some((each) => ports.isBlocked(each))) return;
     saveOrLog(replaceLink(ports.kept.load(), { secret: ports.random() }));
   }
