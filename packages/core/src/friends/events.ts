@@ -51,7 +51,7 @@ export const friendSpecs = {
     args: {} as Record<string, never>,
     result: {} as { link: FriendLink; full?: FriendsFull },
   },
-  /** Who has this phone's link, by identity: blocking one of them ends it. Nobody when there is no link, and none is made. */
+  /** Who has this phone's link, by every identity of theirs: blocking one of them ends it. Nobody when there is no link, and none is made. */
   linkHolders: {
     pluginId: "justus.friends",
     name: "friends.linkHolders",
