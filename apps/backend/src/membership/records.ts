@@ -577,9 +577,11 @@ export const MAX_SIGNED_BYTES = 8 * 1024;
 /** Lists of one person's computers with the same counter that are kept and passed on. */
 export const MAX_DEVICE_LISTS = 4;
 /** Shut-out computers kept for one person. */
-export const MAX_SHUT_OUT = 200;
+export const MAX_SHUT_OUT = 100;
 /** Words of computers in one bundle: of those shut out, and of those on the lists. */
-const MAX_DEVICE_WORDS = MAX_SHUT_OUT + 50;
+const MAX_DEVICE_WORDS = MAX_SHUT_OUT + 32;
+/** A word says little; without a limit of its own, a bundle could be made very large. */
+const MAX_WORD_CHARS = 512;
 
 /** What an Admin tells a joiner who asked through an invite code (`justus/answer/v1`). */
 export type Answer =
@@ -920,7 +922,9 @@ export function readDeviceBundle(value: unknown): DeviceBundle | undefined {
   const { person } = value;
   const lists = readAllSigned(value.lists, { most: MAX_DEVICE_LISTS });
   const words = readAllSigned(value.words, { most: MAX_DEVICE_WORDS });
-  if (!isHexOf(person, 64) || lists === undefined || words === undefined) return undefined;
+  if (!isHexOf(person, 64) || lists === undefined) return undefined;
+  const isTooLong = words?.some(({ text }) => text.length > MAX_WORD_CHARS) ?? true;
+  if (words === undefined || isTooLong) return undefined;
   return { person: person.toLowerCase(), lists, words };
 }
 

@@ -13,6 +13,8 @@ export type AlbumServing = {
   /** The Admin's identity, when known. */
   admin: string | undefined;
   standings: Standings;
+  /** The person of this device, while it is in the album: their other devices get it from here. No standing says so. */
+  self?: string;
   /** Whose device this is: a computer gets what its person gets. Decision in docs/adr/0009-a-person-has-devices.md. */
   whose: (identity: string) => Whose;
 };
@@ -39,7 +41,21 @@ function standingOf(identity: string, album: AlbumServing): DeviceStanding {
   const { person, isShutOut } = album.whose(identity);
   if (isShutOut) return { person, name: "shutOut" };
   const own = album.standings[identity]?.name ?? "unknown";
-  return { person, name: isOut(own) ? own : (album.standings[person]?.name ?? "unknown") };
+  if (isOut(own)) return { person, name: own };
+  const name = album.standings[person]?.name ?? "unknown";
+  return { person, name: person === album.self && !isOut(name) ? "inAlbum" : name };
+}
+
+interface PersonOptions {
+  person: string;
+}
+
+/** Whether the album says anything about the person: they are in it, or were. Who only asked is nobody here yet. */
+export function isAbout(album: AlbumServing, options: PersonOptions): boolean {
+  const { person } = options;
+  const name = album.standings[person]?.name ?? "unknown";
+  const isTheirs = person === album.admin || person === album.self;
+  return isTheirs || (name !== "unknown" && name !== "asked");
 }
 
 /**
@@ -65,6 +81,7 @@ export function decideServing(identity: string | undefined, album: AlbumServing)
   if (identity === undefined) return { isServed: false, reason: "unproven" };
   const { person, name } = standingOf(identity, album);
   if (name === "shutOut" || isOut(name)) return { isServed: false, reason: name };
+  if (person === album.self) return { isServed: true, reason: name };
   if (person === album.admin) return { isServed: true, reason: "admin" };
   // The lists may say by now that this person is out.
   if (!album.areListsRead) return { isServed: false, reason: "listsUnread" };

@@ -1,5 +1,5 @@
-import { definePlugin, err } from "@ekrooh/bare/core";
-import { ComputerError, computerSpecs } from "@justus/core";
+import { type CoreError, definePlugin, type Either, err } from "@ekrooh/bare/core";
+import { ComputerError, computerSpecs, type ComputersSummary } from "@justus/core";
 import type { ComputerCodes, ComputerRefusal } from "./devices/computer-code";
 import { MAX_COMPUTER_NAME } from "./devices/device-texts";
 import { cutName } from "./cut-name";
@@ -21,8 +21,10 @@ function nameOf(name: unknown): string {
 
 /** The `justus.computers` plugin: this person's own computers, and the code that adds one. */
 export function createComputersPlugin(deps: ComputersPluginOptions) {
-  async function answer(refusal: ComputerRefusal | undefined) {
-    if (refusal === undefined) return [null, (await deps.computers()).read()] as const;
+  async function answer(
+    refusal: ComputerRefusal | undefined,
+  ): Promise<Either<CoreError, ComputersSummary>> {
+    if (refusal === undefined) return [null, (await deps.computers()).read()];
     const { code, message } = REFUSED[refusal];
     return err(code, message);
   }

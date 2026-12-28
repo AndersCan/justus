@@ -156,6 +156,8 @@ export interface ServingAlbumOptions {
   ownKeyring?: string;
   /** Whose drive this is, by its signed device file as read since start. */
   identityOf(driveKey: string): string | undefined;
+  /** The person of this device, while it is in the album. */
+  self?: string;
   /** Whose device this is. */
   whose: AlbumServing["whose"];
 }
@@ -399,6 +401,7 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
         admin: record.invite?.owner,
         standings: standingsIn(record),
         whose: options.whose,
+        ...(options.self === undefined ? {} : { self: options.self }),
       };
       return serving;
     },

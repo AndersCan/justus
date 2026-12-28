@@ -19,7 +19,8 @@ import type { DeviceMessages } from "./device-messages";
 import {
   type DeviceListText,
   type ListedComputer,
-  readMyPerson,  writeDeviceList,
+  readMyPerson,
+  writeDeviceList,
   writeMyPerson,
 } from "./device-texts";
 import type { Meetings } from "./meetings";
@@ -397,7 +398,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       if (!mine(computer)) return "notFound";
       const person = ports.ownIdentity();
       const refused = await signList(() => listWith(ports.devices.known(), { person, computer }));
-      return refused && "notSaved";
+      return refused === undefined ? undefined : "notSaved";
     },
     async shutOut(options) {
       const { identity } = options;
@@ -406,7 +407,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const refused = await signList(() => {
         return listWithout(ports.devices.known(), { person, identity });
       });
-      return refused && "notSaved";
+      return refused === undefined ? undefined : "notSaved";
     },
     devicesChanged() {
       // The person's phone put this computer on its list: the code did its work.

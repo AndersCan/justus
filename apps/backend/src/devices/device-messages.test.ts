@@ -24,6 +24,7 @@ interface Device {
 const hub = createFakeHub();
 /** The devices that are on. A device has one connection number for good. */
 let devices: Device[] = [];
+let isDiskFull = false;
 
 function at(conn: number): Device | undefined {
   return devices.find((each) => each.conn === conn);
@@ -46,7 +47,13 @@ async function deviceOf(people: Set<string>): Promise<Device> {
       at(conn)?.messages.hear(message, { sender: identity });
       return true;
     },
-    kept: { load: () => saved, save: (value) => void (saved = value) },
+    kept: {
+      load: () => saved,
+      save(devicesNow) {
+        if (isDiskFull) throw new Error("no space left on device");
+        saved = devicesNow;
+      },
+    },
     isKnown: (person) => people.has(person),
     mayHearAbout: (other, { person }) => {
       return devices.some((each) => each.identity === other && each.people.has(person));
@@ -67,6 +74,7 @@ let kim: Device;
 beforeEach(async () => {
   vi.useFakeTimers();
   devices = [];
+  isDiskFull = false;
   // Everybody is in one album, and knows Anders by it.
   const people = new Set<string>();
   anders = await deviceOf(people);
@@ -159,4 +167,46 @@ it("signs a newer list when the phone signed two under one counter", async () =>
   });
   expect(counters).toEqual([[2], [2], [2]]);
   expect(computersAt(ben)).toEqual([]);
+});
+
+/** What Anders's phone tells now, as a message. */
+function andersTells(): DevicesMessage {
+  const bundle = bundleOf(anders.messages.known(), { person: anders.identity });
+  if (bundle === undefined) throw new Error("no bundle");
+  return { kind: "devices", ...bundle };
+}
+
+it("lets no older news take the place of newer, while it does not know the person", async () => {
+  await addMac();
+  const older = andersTells();
+  const person = anders.identity;
+  const shutOut = [mac.identity];
+  await list({ v: 1, person, from: person, counter: 2, computers: [], shutOut });
+  kim.messages.hear(andersTells(), { sender: ben.identity });
+  kim.messages.hear(older, { sender: mac.identity });
+  kim.messages.hear({ ...older, lists: [], words: [] }, { sender: mac.identity });
+  kim.people.add(person);
+  kim.messages.mayTellMore();
+  await timePasses();
+  expect(kim.messages.whose(mac.identity)).toEqual({ person, isShutOut: true });
+});
+
+it("shuts a computer out also when that cannot be saved, and saves it later", async () => {
+  await addMac();
+  isDiskFull = true;
+  const person = anders.identity;
+  const shutOut = [mac.identity];
+  await list({ v: 1, person, from: person, counter: 2, computers: [], shutOut });
+  await timePasses();
+  expect(ben.messages.whose(mac.identity).isShutOut).toBe(true);
+  expect(ben.changed).toHaveLength(2);
+});
+
+it("takes nothing in once it is closed", async () => {
+  await addMac();
+  const message = andersTells();
+  kim.people.add(anders.identity);
+  kim.messages.close();
+  kim.messages.hear(message, { sender: ben.identity });
+  expect(kim.messages.known()).toEqual({});
 });

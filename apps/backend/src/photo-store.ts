@@ -130,7 +130,7 @@ import {
   readFormerKeyNotes,
   withFormerKeyNote,
 } from "./albums/former-key-notes";
-import { decideServing, mayBeInAlbum, peopleServed } from "./albums/serve-rule";
+import { decideServing, isAbout, mayBeInAlbum, peopleServed } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   holdersOf,
@@ -1411,7 +1411,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           if (!picturesReady) return "unknown";
           return relationOf({
             identity,
-            isBlocked: deps.isBlocked?.(identity) ?? false,
+            isBlocked: isDeviceBlocked(identity),
             isFriend: deps.isFriend?.(identity) ?? false,
             albums: albumsForPictures ?? albumsWithPictures(),
           });
@@ -2439,7 +2439,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isKnown(person) {
       if (person === ownDrive.key || person === ownPerson()) return true;
       if (deps.isFriend?.(person)) return true;
-      return servingAlbums().some((album) => isPersonIn(album, { person }));
+      return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
     mayHearAbout: mayHearAboutDevices,
     changed() {
@@ -2459,24 +2459,33 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     person: string;
   }
 
-  /** Whether the album's people know the person as one of them. */
-  function isPersonIn(album: ServingAlbum, options: AboutPersonOptions): boolean {
-    const { serving, isPutAway } = album;
-    if (isPutAway) return false;
-    return decideServing(options.person, { ...serving, areListsRead: true }).isServed;
+  /** Whether the person is one of the album's people, or was: who went out takes their computers with them. */
+  function isPersonOf(album: ServingAlbum, options: AboutPersonOptions): boolean {
+    return !album.isPutAway && isAbout(album.serving, options);
+  }
+
+  /** A computer that was shut out is a stranger too. */
+  function isDeviceBlocked(identity: string): boolean {
+    const { person, isShutOut } = devices.whose(identity);
+    return (
+      isShutOut || (deps.isBlocked?.(identity) ?? false) || (deps.isBlocked?.(person) ?? false)
+    );
   }
 
   function mayHearAboutDevices(identity: string, options: AboutPersonOptions): boolean {
     const { person } = options;
-    const { person: theirs } = devices.whose(identity);
-    if (deps.isBlocked?.(theirs)) return false;
-    // Also a computer that was shut out: it hears so.
-    if (theirs === person) return true;
+    const { person: theirs, isShutOut } = devices.whose(identity);
+    // A computer that was shut out hears so, and nothing more.
+    if (theirs === person) return !deps.isBlocked?.(person);
+    if (isShutOut || isDeviceBlocked(identity)) return false;
     if (person === ownPerson() && deps.isFriend?.(theirs)) return true;
     return servingAlbums().some((album) => {
-      const isSomebodyUnknown = album.unknownHolders.size > 0;
+      if (album.isPutAway) return false;
+      const isOwn = person === ownPerson();
+      // They may have to learn who this device's person is before they can say who they are. Nobody else's news goes to somebody this phone does not know.
+      const isSomebodyUnknown = isOwn && album.unknownHolders.size > 0;
       const isWithThem = mayBeInAlbum(identity, { album: album.serving, isSomebodyUnknown });
-      return isWithThem && (person === ownPerson() || isPersonIn(album, { person }));
+      return isWithThem && (isOwn || isPersonOf(album, { person }));
     });
   }
 
@@ -2529,6 +2538,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ownKeyring: rt && ownKeyringKeys.get(rt.record.id),
       identityOf: (key) => presence.identities.get(key),
       whose: devices.whose,
+      ...(rt && isStaying(rt) && !isNotedOut(rt) ? { self: ownPerson() } : {}),
     };
   }
 
@@ -12998,6 +13008,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     helper.start();
     named.start();
     friendLinks.start();
+    devices.start();
     computers.start();
     resumeOwed();
     resumeDeleted();

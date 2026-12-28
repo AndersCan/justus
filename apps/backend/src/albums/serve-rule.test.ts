@@ -5,6 +5,7 @@ import { type Seat, type Standing, type StandingName } from "./person-in-album-m
 import {
   type AlbumServing,
   decideServing,
+  isAbout,
   mayBeInAlbum,
   peopleServed,
   type ServeReason,
@@ -209,17 +210,19 @@ describe("a person's computer", () => {
     mac?: StandingName;
     isShutOut?: boolean;
     admin?: string;
+    /** The person of the device that is asked. */
+    self?: string;
   }
 
   function decide(options: MacOptions) {
-    const { ben, mac, isShutOut = false, admin = ADMIN } = options;
+    const { ben, mac, isShutOut = false, admin = ADMIN, self } = options;
     const standings: Standings = {
       ...(ben === undefined ? {} : { [BEN]: standing(ben) }),
       ...(mac === undefined ? {} : { [MAC]: standing(mac) }),
     };
     const whose = (identity: string): Whose =>
       identity === MAC ? { person: BEN, isShutOut } : ownPerson(identity);
-    return decideServing(MAC, album({ admin, standings, whose }));
+    return decideServing(MAC, album({ admin, standings, whose, self }));
   }
 
   it.each<[string, MacOptions, ServeReason, boolean]>([
@@ -235,6 +238,24 @@ describe("a person's computer", () => {
     ["is out when it was removed itself", { ben: "inAlbum", mac: "removed" }, "removed", false],
     ["gets nothing by a place of its own", { mac: "inAlbum" }, "unknown", false],
     ["gets the Admin's albums when it is the Admin's", { admin: BEN }, "admin", true],
+    [
+      "gets an album from its person's phone, which has no standing of its own",
+      { self: BEN },
+      "inAlbum",
+      true,
+    ],
+    [
+      "gets nothing from its person's phone once it is shut out",
+      { self: BEN, isShutOut: true },
+      "shutOut",
+      false,
+    ],
+    [
+      "gets nothing from its person's phone when it was removed itself",
+      { self: BEN, mac: "removed" },
+      "removed",
+      false,
+    ],
     ["gets nothing once it is shut out", { ben: "inAlbum", isShutOut: true }, "shutOut", false],
     [
       "gets nothing of its Admin once it is shut out",
@@ -245,4 +266,17 @@ describe("a person's computer", () => {
   ])("%s", (_name, options, reason, isServed) => {
     expect(decide(options)).toEqual({ isServed, reason });
   });
+});
+
+it.each<[StandingName | undefined, boolean]>([
+  [undefined, false],
+  ["unknown", false],
+  ["asked", false],
+  ["lettingIn", true],
+  ["inAlbum", true],
+  ["removed", true],
+  ["left", true],
+])("an album says something about somebody whose standing is %s: %s", (name, expected) => {
+  const standings: Standings = name === undefined ? {} : { [BEN]: standing(name) };
+  expect(isAbout(album({ standings }), { person: BEN })).toBe(expected);
 });

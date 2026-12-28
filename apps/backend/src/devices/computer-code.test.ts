@@ -234,7 +234,9 @@ describe("adding a computer with the code it shows", () => {
     await added();
     expect(mac.computers.showCode()).toBe("owned");
     expect(anders.computers.showCode()).toBe("owned");
-    expect(mac.computers.add({ secret: random(), computer: ben.identity, name: "PC" })).toBe("owned");
+    expect(mac.computers.add({ secret: random(), computer: ben.identity, name: "PC" })).toBe(
+      "owned",
+    );
   });
 });
 

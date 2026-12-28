@@ -53,6 +53,7 @@ import { logUncaught } from "./uncaught-log";
 import { sendHandoff, watchParentDeath } from "./desktop";
 
 declare const Bare: {
+  readonly platform: string;
   exit(code?: number): void;
   on(event: "suspend" | "resume", handler: () => void): void;
   on(event: "uncaughtException" | "unhandledRejection", handler: (thrown: unknown) => void): void;
