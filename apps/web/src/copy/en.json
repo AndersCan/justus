@@ -8057,7 +8057,7 @@
     "screen": ""
   },
   "new_phone.yes_or_no": {
-    "text": "If it's yours, this phone stops showing your albums. If it isn't, that phone gets nothing new and {name} is removed.",
+    "text": "Yes: this phone stops showing your albums. No: the new phone gets nothing new and {name} is removed.",
     "status": "approved",
     "where": "Question on the old phone › text",
     "who": "Person with their old phone",
@@ -8183,7 +8183,7 @@
     "screen": ""
   },
   "new_phone.yes_or_no_only": {
-    "text": "If it's yours, this phone stops showing your albums. If it isn't, that phone gets nothing new.",
+    "text": "Yes: this phone stops showing your albums. No: the new phone gets nothing new.",
     "status": "approved",
     "where": "Question on a new phone that waits › text",
     "who": "Person with a new phone",
