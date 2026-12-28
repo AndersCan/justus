@@ -20,14 +20,16 @@
  *     vanishing,
  *   - SIGKILLing a host takes its backend down too (stdin-EOF parent-death
  *     detection),
- *   - a restart on the same storage lands on the same origin.
+ *   - a restart on the same storage lands on the same origin,
+ *   - `justus start` runs without a window and answers the other commands, makes
+ *     way for a window, goes on when that is closed, and takes its backend down.
  *
  * The hosts copy the handoff they receive to a file through the
  * `JUSTUS_TEST_HANDOFF_COPY` test hook; nothing else exposes the nonce.
  *
  * Usage (from apps/desktop): node scripts/smoke.ts
  */
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -66,6 +68,8 @@ type Settled<T> = { ok: true; value: T } | { ok: false };
 
 interface LaunchOptions {
   storage?: string;
+  /** A command. Default: open the window. */
+  words?: string[];
 }
 
 /** A launched host and its backend, as tracked by the test. */
@@ -146,13 +150,28 @@ function connectedPids(port: number): number[] {
   return owned.map((l) => Number(l.slice(1)));
 }
 
+interface Status {
+  running: boolean;
+  window?: boolean;
+}
+
+/** What `justus status --json` says. It ends with 1 when Justus does not run. */
+function status(options: UnsafeExecFileSyncOptions): Status {
+  const { stdout } = spawnSync(host, [...options.args, "status", "--json"], {
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  const said: Status = JSON.parse(stdout);
+  return said;
+}
+
 const instances: Instance[] = [];
 const tmp = mkdtempSync(path.join(tmpdir(), "justus-desktop-smoke-"));
 
 function launch(name: string, options: LaunchOptions = {}) {
   const storage = options.storage ?? path.join(tmp, name);
   const handoffCopy = path.join(tmp, `${name}.handoff.json`);
-  const child = spawn(host, ["--storage", storage], {
+  const child = spawn(host, ["--storage", storage, ...(options.words ?? [])], {
     stdio: "inherit",
     env: { ...process.env, JUSTUS_TEST_HANDOFF_COPY: handoffCopy },
   });
@@ -286,6 +305,32 @@ try {
   if (restarted.origin !== infoA.origin)
     fail(`restart bound ${restarted.origin}, not ${infoA.origin}`);
   console.log(`ok: a restart keeps ${infoA.origin}`);
+
+  const folder = path.join(tmp, "no-window");
+  const asked = { args: ["--storage", folder] };
+  if (status(asked).running) fail("status says Justus runs before it was started");
+  const start = launch("start", { storage: folder, words: ["start"] });
+  await until("Justus to run without a window", { check: () => status(asked).window === false });
+  start.backend = backendsOf(start.child.pid)[0] ?? 0;
+  console.log("ok: runs without a window, and says so");
+
+  const opened = launch("opened", { storage: folder });
+  await handoff(opened);
+  await until("the window to be told of", { check: () => status(asked).window === true });
+  if (!alive(start.child.pid)) fail("start ended when a window opened");
+  opened.child.kill("SIGKILL");
+  await until("Justus to go on without the window", {
+    check: () => status(asked).window === false,
+  });
+  start.backend = backendsOf(start.child.pid)[0] ?? 0;
+  console.log("ok: makes way for a window, and goes on when that is closed");
+
+  start.child.kill("SIGINT");
+  await until("the backend to end after start", {
+    check: () => start.backend > 0 && !alive(start.backend),
+    timeoutMs: 10_000,
+  });
+  console.log("ok: no orphan backend after start");
 } catch (err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`FAIL: ${message}`);

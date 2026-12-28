@@ -33,7 +33,7 @@ const JSON_FILES = [
   "seen",
 ];
 
-/** Whether Justus saved this in its folder. The lock and the log of the window's own process are not saved for anybody. */
+/** Whether Justus saved this in its folder. The lock, the log and the socket of the running program are not saved for anybody. */
 export function isSaved(name: string): boolean {
   // Also "justus.json.tmp" and "justus.json.damaged-1766900000000".
   const [file, ending] = name.split(".", 2);

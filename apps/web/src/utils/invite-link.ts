@@ -1,4 +1,4 @@
-import { cleanPeerText } from "@justus/core";
+import { cleanPeerText, JOIN_PAGE } from "@justus/core";
 import { copy } from "../copy/copy";
 
 /** Same cap as the backend's MAX_PEER_NAME: longest name read from a link or another phone. */
@@ -32,8 +32,6 @@ const SECONDS = /^\d{1,12}$/;
 const PROTOCOL = /^[1-9]\d{0,2}$/;
 /** What this phone writes in its links: PEER_PROTOCOL in apps/backend/src/versions.ts, pinned by scripts/join-page.test.ts. */
 export const OWN_PROTOCOL = 8;
-/** The page people open from a chat. The invite sits after the "#", which browsers never send. */
-export const INVITE_PAGE = "https://anderscan.github.io/justus/join/";
 const PAGE_LINK = /https:\/\/anderscan\.github\.io\/justus\/join\/?#([^\s]*)/i;
 const LINK = /justus:\/\/join\?([^\s]*)/i;
 const OLD_LINK = /justus:\/\/join\/[0-9a-f]{64}(?![0-9a-f])(?:\?([^\s]*))?/i;
@@ -80,7 +78,7 @@ export function buildInviteLink(invite: JoinInvite & LinkHints): string {
     n: invite.album,
     a: invite.ownerName,
   });
-  return `${INVITE_PAGE}#${params.toString()}`;
+  return `${JOIN_PAGE}#${params.toString()}`;
 }
 
 /** The packed page-link form, unpadded base64url. Layout: docs/site/public/join/join.js. */

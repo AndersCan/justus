@@ -32,6 +32,24 @@ The phone asks before it adds a computer because anybody can send a link: the co
 - [Home Mac doesn't answer within 30 seconds, and its late answer still counts](?machine=addComputer&run=Home%20Mac%20doesn't%20answer%20within%2030%20seconds%2C%20and%20its%20late%20answer%20still%20counts)
 - [Somebody sends Anders the link of their computer, and he doesn't add it](?machine=addComputer&run=Somebody%20sends%20Anders%20the%20link%20of%20their%20computer%2C%20and%20he%20doesn't%20add%20it)
 
+## Without a window
+
+Home Mac can also save his albums with no window open. In a terminal, Anders types the program and then one of these words. On a Mac the program is `/Applications/Justus.app/Contents/MacOS/justus`, on Linux `bin/justus`.
+
+| Word     | What it does                                                                               |
+| -------- | ------------------------------------------------------------------------------------------ |
+| `start`  | Runs Justus without a window until he presses Ctrl+C                                       |
+| `pair`   | Shows the QR code and the link, and waits until his phone has added the computer           |
+| `status` | Whose computer it is, whether his phone is connected, and how many photos are left to save |
+| `albums` | Each album, with how many photos it has and how many are left to save                      |
+| `help`   | This list                                                                                  |
+
+`pair`, `status` and `albums` ask the Justus that runs, with or without a window. After `start` he types them in a second terminal. With `--json` they answer in JSON. They return 0 when it went well, 1 when it didn't and 2 for a word they don't know. They ask over a socket in Justus's own folder, which only the person logged in on Home Mac can open.
+
+When he opens Justus while `start` runs, the window takes over. When he closes it, `start` goes on.
+
+On Linux the commands need neither GTK nor WebKitGTK, so a computer without a screen can save his albums too.
+
 ## An album somebody else made
 
 Maya accepts Anders, as today. Anders's phone gives Home Mac the album, and Home Mac proves to the phones in it that it is Anders's. Nobody asks Maya `personDevices.givingAlbumToDevices`. When Maya removes Anders, the phones give nothing more to his phone or to Home Mac `personDevices.personOutOfAlbum`. Home Mac keeps what it saved. When Anders leaves an album or deletes it, Home Mac keeps it for 30 days more.
