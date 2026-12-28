@@ -32,6 +32,8 @@ import {
 export const LOOK_AGAIN_MS = 60_000;
 /** Somebody who just connected can bring a no that waited: they are heard first, before a silence counts. */
 export const HEAR_FIRST_MS = 5_000;
+/** The shortest wait before it looks again. */
+const SOON_MS = 1_000;
 /** The oldest goes first. */
 const MAX_EARLY = 200;
 const MAX_EARLY_PER_SENDER = 20;
@@ -263,14 +265,24 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     return settledPhones(phones, { computers, now, isConnected, mayStillHear, isClose });
   }
 
+  /**
+   * How long until those connected had their time. Never nothing: a timer can fire a moment early, and the
+   * silence it was for is then decided soon after, not at the next slow look.
+   */
+  function untilHeard(): number {
+    isEverybodyHeard();
+    if (connectedAt.size === 0) return LOOK_AGAIN_MS;
+    const newest = Math.max(...connectedAt.values());
+    return Math.max(newest + HEAR_FIRST_MS - ports.now(), SOON_MS);
+  }
+
   function lookLater(): void {
     clearTimeout(timer);
     timer = undefined;
     const end = isStarted ? nextSilenceEnds(view()) : undefined;
     if (end === undefined) return;
     const left = Math.min(end - ports.now(), MAX_TIMER_MS);
-    const isHearing = !isEverybodyHeard() && connectedAt.size > 0;
-    timer = setTimeout(decide, Math.max(left, isHearing ? HEAR_FIRST_MS : LOOK_AGAIN_MS));
+    timer = setTimeout(decide, Math.max(left, untilHeard()));
   }
 
   function changed(phones: NewPhones): void {

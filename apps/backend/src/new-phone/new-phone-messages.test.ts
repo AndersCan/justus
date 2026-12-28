@@ -247,6 +247,20 @@ it("hears the no of the old phone that connects before a silence that is over co
   expect(maya.messages.stateOf(fresh.identity)?.state).toBe("out");
 });
 
+it("decides soon when its timer fires a moment early", async () => {
+  online = [];
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  online = [maya, mac];
+  maya.messages.mayTellMore();
+  // The clock is a millisecond behind the timers from here.
+  vi.setSystemTime(Date.now() - 1);
+  await vi.advanceTimersByTimeAsync(HEAR_FIRST_MS);
+  expect(followedBy(maya)).toBe(old.identity);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(followedBy(maya)).toBe(fresh.identity);
+});
+
 it("goes on with a full disk, and does not count what had to be saved", async () => {
   isDiskFull = true;
   const news = await naming();
