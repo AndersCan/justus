@@ -136,13 +136,19 @@ async function endAccept(accept: EndedAccept): Promise<void> {
 /** Does what the two machines tell the app to do, and shows what came in while the app was closed. */
 export function startFriendLinks(): void {
   onOutput(shareFriendLinkActor, (output) => {
-    putAway.push(output.payload.identity);
-    if (newcomerSeen.is(output)) void gateway.friends.newcomerSeen(output.payload.identity);
-    if (dropFriend.is(output)) void removeFriendAgain(output.payload);
+    if (newcomerSeen.is(output)) {
+      putAway.push(output.payload.identity);
+      void gateway.friends.newcomerSeen(output.payload.identity);
+    }
+    if (dropFriend.is(output)) {
+      putAway.push(output.payload.identity);
+      void removeFriendAgain(output.payload);
+    }
   });
   onOutput(answerFriendLinkActor, (output) => {
+    if (!forgetAccept.is(output)) return;
     putAway.push(output.payload.secret);
-    if (forgetAccept.is(output)) void endAccept(output.payload);
+    void endAccept(output.payload);
   });
   // The backend tells nothing about friends while Kid mode is on.
   onOutput(kidModeActor, (output) => {

@@ -55,6 +55,7 @@ links.startFriendLinks();
 
 beforeEach(async () => {
   Object.assign(backend, { friends: [], accepted: [], came: [], isDiskFull: false, toasts: [] });
+  backend.albumsOpen = Promise.resolve();
   await readFriendLinks();
   await friendsActor.settled();
 });
@@ -73,10 +74,13 @@ function savedNames(): string[] {
 }
 
 test("a friend removed while the albums open stays removed", async () => {
-  const open = startOpeningAlbums();
   backend.friends = [BEN, EVA];
+  await readFriendLinks();
+  expect(savedNames()).toEqual(["Ben", "Eva"]);
+  const open = startOpeningAlbums();
   const read = readFriendLinks();
-  await vi.waitFor(() => expect(savedNames()).toEqual(["Ben", "Eva"]));
+  // The list has answered by now.
+  await new Promise((resolve) => setTimeout(resolve, 0));
   friends.remove(EVA.identity);
   await friendsActor.settled();
   open();
