@@ -6600,6 +6600,13 @@
     "who": "People in an Originals album",
     "screen": ""
   },
+  "originals.added_unopened": {
+    "text": "{n} {n?photo:photos} added, but Justus can't open {n?it:them}.",
+    "status": "draft",
+    "where": "Album › toast after an add",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
   "originals.waiting_for_format": {
     "text": "This phone can't show it. Getting a copy from another phone…",
     "status": "approved",

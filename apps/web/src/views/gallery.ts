@@ -248,6 +248,10 @@ onOutput(photoAddActor, (e) => {
     photoAdd.dismiss(folderId);
     return;
   }
+  const { unopened } = batch;
+  if (unopened !== undefined) {
+    toast(copy("originals.added_unopened", { n: unopened }), { duration: DUPLICATES_TOAST_MS });
+  }
   if (failed && onAlbum) return;
   const takeAnother =
     camera && !failed && scope

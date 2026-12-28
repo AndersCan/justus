@@ -51,6 +51,8 @@ export type AddBatch = {
   added: number;
   duplicates: number;
   failed: FailedPhoto[];
+  /** Added, but of a kind Justus cannot show. Unset while there are none. */
+  unopened?: number;
   /** Ids this batch has added, to tell the same photo picked twice. */
   addedIds: string[];
   /** Picked, not begun; next one first. */
@@ -243,6 +245,10 @@ async function addOneOriginal(port: PhotoAddPort, options: AddOneOptions): Promi
  * triggers brings the full photo in on the reload after the batch. */
 async function addOne(port: PhotoAddPort, options: AddOneOptions): Promise<AddAnswer> {
   const { source, folderId } = options;
+  if (source.kind === "file" && source.file.size === 0) {
+    const code = "justus.photos/original-not-a-photo";
+    return { error: Object.assign(new Error("empty"), { code }), photo: undefined };
+  }
   const isOriginal = source.kind === "file" ? source.isOriginal : source.untouched;
   if (isOriginal) return addOneOriginal(port, options);
   if (source.kind === "file") {
@@ -276,8 +282,8 @@ async function tryAdd(port: PhotoAddPort, options: TryAddOptions): Promise<Photo
   const duplicate =
     answer.wasHere === true ||
     before.some((p) => p.id === photoRef.id && p.folderId === photoRef.folderId);
-  // A path add answers with the photo; an upload with its id only.
-  return source.kind === "path"
+  // A path add and an original answer with the photo; an upload of a copy with its id only.
+  return source.kind === "path" || source.isOriginal
     ? { ok: true, item: photoRef, photo: value, duplicate }
     : { ok: true, item: photoRef, duplicate };
 }
@@ -417,10 +423,12 @@ export const photoAddMachine = machine("photoAdd", {
                 folderId,
                 change: (batch) => {
                   const isNew = !duplicate && !batch.addedIds.includes(item.id);
+                  const isUnopened = isNew && photo?.originalState === "cannotOpen";
                   return {
                     added: batch.added + (isNew ? 1 : 0),
                     duplicates: batch.duplicates + (isNew ? 0 : 1),
                     addedIds: [...batch.addedIds, item.id],
+                    ...(isUnopened ? { unopened: (batch.unopened ?? 0) + 1 } : {}),
                   };
                 },
               });
