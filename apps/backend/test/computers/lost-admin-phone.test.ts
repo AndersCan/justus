@@ -121,9 +121,10 @@ it("does not lead an album that an earlier version handed to Carol, and follows 
     async beforeLost(ada, { hub }) {
       carol = await letIn(ada, { hub, name: "Carol" });
       const [admins, carols] = await Promise.all([ownAlbumDrive(ada), ownAlbumDrive(carol)]);
-      for (const path of ["/folder.json", "/members.json"]) {
-        lists.push({ path, value: JSON.parse((await admins.readSmall(path, 100_000)) ?? "{}") });
-      }
+      const texts = ["/folder.json", "/members.json"].map(async (path) => {
+        return { path, value: JSON.parse((await admins.readSmall(path, 100_000)) ?? "{}") };
+      });
+      lists.push(...(await Promise.all(texts)));
       const next = { key: carols.key, identity: identityOf(carol), name: "Carol" };
       await putJson(admins, { path: "/admin.json", value: { version: 1, next, at: 1 } });
       await settle();

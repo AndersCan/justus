@@ -267,7 +267,8 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     connectedAt = new Map(open);
     const isQuiet = open.length > 0 && open.every(([, since]) => now - since >= HEAR_FIRST_MS);
     const end = nextSilenceEnds(view());
-    if (isQuiet || end === undefined || end > now) waitedMs = 0;
+    const isWaiting = end !== undefined && end <= now;
+    if (isQuiet || !isWaiting) waitedMs = 0;
     // A phone that slept looks again hours later: only as long as somebody can be new counts.
     else if (wasConnected) waitedMs += Math.min(Math.max(now - lookedAt, 0), HEAR_FIRST_MS);
     lookedAt = now;
