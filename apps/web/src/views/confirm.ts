@@ -15,7 +15,7 @@ type ConfirmOptions = {
   confirmLabel: string;
   /** The button that backs out; defaults to Keep. */
   cancelLabel?: string;
-  tone?: "danger" | "accent";
+  tone?: "danger";
 };
 
 /** Like confirmAction, plus a box that starts unticked; `checked` is the box when the confirm button was pressed. */
@@ -77,7 +77,7 @@ function openConfirm(
           </label>
           <p id=${hintId} class="mt-1 pl-7 text-xs text-muted">${options.checkboxHint}</p>`
       : nothing;
-    const confirmVariant = options.tone === "danger" ? "danger" : "primary";
+    const confirmVariant = options.tone ?? "action";
     const confirmButton = options.confirmLabel
       ? button({
           label: options.confirmLabel,

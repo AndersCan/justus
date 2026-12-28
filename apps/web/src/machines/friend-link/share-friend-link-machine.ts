@@ -38,7 +38,7 @@ export const closeFriendSheet = event("closeFriendSheet")();
 /** The backend says who came by the link and was not shown yet. */
 export const newcomersRead = event("newcomersRead")<{ friends: readonly Friend[] }>();
 /** The person does not know who accepted, and removes them again. */
-export const removeNewFriend = event("removeNewFriend")();
+export const removeNewFriend = event("removeNewFriend")<{ identity: string }>();
 
 /** The backend gave the link that works now. */
 const linkRead = event("linkRead")<{ link: FriendLink }>();
@@ -206,7 +206,9 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
           /** Not who it was meant for: they are removed again, and cannot come back through this link. */
           .on(removeNewFriend, {
             to: [friendAdded, showingFriends],
-            handler: (_e, { state: current, context }) => {
+            handler: (e, { state: current, context }) => {
+              // The question was about somebody who left the screen meanwhile.
+              if (e.payload.identity !== current.payload.identity) return {};
               const [, ...others] = context.get().newcomers;
               context.set({ newcomers: others, words: undefined });
               const [next] = others;

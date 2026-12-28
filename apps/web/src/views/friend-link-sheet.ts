@@ -1,5 +1,5 @@
 import { watch } from "@mantaq/lit";
-import type { AcceptedFriendLink, FriendLink } from "@justus/core";
+import type { AcceptedFriendLink, Friend, FriendLink } from "@justus/core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../copy/copy";
 import type { RefusedWhy } from "../machines/friend-link/answer-friend-link-machine";
@@ -65,9 +65,19 @@ async function renew(): Promise<void> {
     detail: copy("friend_link.new_link_detail"),
     confirmLabel: copy("friend_link.new_link"),
     cancelLabel: copy("invite.cancel"),
-    tone: "accent",
   });
   if (isSure) shareFriendLink.renew();
+}
+
+async function removeNewFriend(friend: Friend): Promise<void> {
+  const { identity, name } = friend;
+  const isSure = await confirmAction({
+    title: copy("settings_friends.confirm_title", { name }),
+    detail: copy("settings_friends.confirm_detail", { name }),
+    confirmLabel: copy("settings_friends.remove"),
+    tone: "danger",
+  });
+  if (isSure) shareFriendLink.removeNewFriend(identity);
 }
 
 function linkButtons(link: FriendLink): TemplateResult {
@@ -86,7 +96,7 @@ function linkButtons(link: FriendLink): TemplateResult {
     </button>`;
 }
 
-/** The link as a QR code and to send; an empty box of the same size until it is here. */
+/** The link as a QR code and to send; a box of the same size until it is here. */
 function linkBody(link: FriendLink | undefined): TemplateResult {
   const address = link === undefined ? undefined : buildFriendLink(link);
   const buttons = link === undefined ? nothing : linkButtons(link);
@@ -115,26 +125,30 @@ interface AddedOptions {
   words: string | undefined;
 }
 
-/** Somebody came by the link: their ID to check, and the way to put them out again. */
-function addedBody(name: string, options: AddedOptions): TemplateResult {
+/** An ID to compare with the one on the other phone. The name can be empty. */
+function idToCheck(name: string, options: AddedOptions): TemplateResult | typeof nothing {
   const { words } = options;
-  const check =
-    words === undefined
-      ? nothing
-      : html`<p class="mt-3 text-sm font-medium text-fg [overflow-wrap:anywhere]">
-            ${t("friend_sheet.words_of", { name })}
-          </p>
-          <p class="mt-1 break-words text-lg font-semibold text-fg" data-friend-words>${words}</p>
-          <p class="mt-1 text-sm text-fg [overflow-wrap:anywhere]">
-            ${t("friend_sheet.same_words_on_name", { name })}
-          </p>`;
-  return html`${check}
+  if (words === undefined) return nothing;
+  const isUnnamed = name === "";
+  const whose = isUnnamed ? t("friend_sheet.their_words") : t("friend_sheet.words_of", { name });
+  const howToCheck = isUnnamed
+    ? t("friend_sheet.same_words_on_their_phone")
+    : t("friend_sheet.same_words_on_name", { name });
+  return html`<p class="mt-3 text-sm font-medium text-fg [overflow-wrap:anywhere]">${whose}</p>
+    <p class="mt-1 break-words text-lg font-semibold text-fg" data-friend-words>${words}</p>
+    <p class="mt-1 text-sm text-fg [overflow-wrap:anywhere]">${howToCheck}</p>`;
+}
+
+/** Somebody came by the link: their ID to check, and the way to put them out again. */
+function addedBody(friend: Friend, options: AddedOptions): TemplateResult {
+  const { name } = friend;
+  return html`${idToCheck(name, options)}
     <div class="mt-4 flex justify-end gap-2">
       <button
         class="ui-btn-ghost text-danger-fg"
         type="button"
         data-remove-new-friend
-        @click=${shareFriendLink.removeNewFriend}
+        @click=${() => removeNewFriend(friend)}
       >
         ${t("friend_link.remove", { name })}
       </button>
@@ -159,9 +173,12 @@ function shareSheet(): TemplateResult {
     if (state === "friendLinkFailed")
       return sheet(title, { modal: shareModal, body: failedBody() });
     if (state !== "friendAdded") return nothing;
-    const { name } = payload as { name: string };
-    const body = addedBody(name, { words: context.words });
-    return sheet(copy("friend_link.is_your_friend", { name }), { modal: shareModal, body });
+    const friend = payload as Friend;
+    const body = addedBody(friend, { words: context.words });
+    return sheet(copy("friend_link.is_your_friend", { name: friend.name }), {
+      modal: shareModal,
+      body,
+    });
   })}`;
 }
 
@@ -218,7 +235,7 @@ function waitingBody(link: FriendLink): TemplateResult {
     <div class="mt-4 flex justify-end gap-2">
       ${stopWaitingButton(link)}
       <button class="ui-btn-primary" type="button" data-dismiss @click=${answerFriendLink.close}>
-        ${t("invite.close")}
+        ${t("friend_link.keep_waiting")}
       </button>
     </div>`;
 }
@@ -237,7 +254,7 @@ function stopWaitingButton(link: FriendLink): TemplateResult {
 
 /** The phone that opened a link. */
 function answerSheet(): TemplateResult {
-  return html`${watch(answerFriendLinkActor, ({ path, payload }) => {
+  return html`${watch(answerFriendLinkActor, ({ path, payload, context }) => {
     const [state] = path;
     if (state === "noFriendLinkOpen" || payload === undefined) return nothing;
     const { link, why } = payload as { link: FriendLink; why?: RefusedWhy };
@@ -245,7 +262,10 @@ function answerSheet(): TemplateResult {
     const close = closeButton({ close: answerFriendLink.close, isMain: true });
     const modal = answerModal;
     if (state === "showingFriendRequest" || state === "savingAccept") {
-      const body = requestButtons({ isSaving: state === "savingAccept" });
+      const { ownerId } = context;
+      const words = ownerId?.owner === link.owner ? ownerId.words : undefined;
+      const body = html`${idToCheck(link.name, { words })}
+      ${requestButtons({ isSaving: state === "savingAccept" })}`;
       return sheet(copy("friend_link.wants_to_be_friends", { name: shownNameFirst(link.name) }), {
         modal,
         body,

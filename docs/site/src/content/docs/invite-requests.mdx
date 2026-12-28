@@ -39,12 +39,12 @@ Two people, two phones. Nils is the Admin; Kari is a saved friend. Both phones m
 
 Two people, two phones. Anders wants Ben as a friend, and they share no album yet.
 
-| Moment                                 | Anders sees                                                                             | Ben sees                                                                                        |
-| -------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Anders taps "Add a friend" in Settings | His friend link, as a QR code and to send `shareFriendLink.showingFriendLink`           | Nothing                                                                                         |
-| Ben scans the code or opens the link   | The same                                                                                | "Anders wants to be friends", Accept and Decline `answerFriendLink.showingFriendRequest`        |
-| Ben taps Accept                        | "Ben is your friend", Ben's ID to check, and "Remove Ben" `shareFriendLink.friendAdded` | "You and Anders are friends", once Anders's phone has answered `answerFriendLink.becameFriends` |
-| Anders adds Ben to Summer house        | "Invited Ben. They can add photos and videos." `addFriend.showingPeopleWithAddFriend`   | The album at the top of the albums list, with Join `friendOffer.showingFriendOffers`            |
+| Moment                                 | Anders sees                                                                                               | Ben sees                                                                                                       |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Anders taps "Add a friend" in Settings | His friend link, as a QR code and to send `shareFriendLink.showingFriendLink`                             | Nothing                                                                                                        |
+| Ben scans the code or opens the link   | The same                                                                                                  | "Anders wants to be friends", Anders's ID to check, Accept and Decline `answerFriendLink.showingFriendRequest` |
+| Ben taps Accept                        | "Ben is your friend", Ben's ID to check, and "Remove Ben", which asks first `shareFriendLink.friendAdded` | "You and Anders are friends", once Anders's phone has answered `answerFriendLink.becameFriends`                |
+| Anders adds Ben to Summer house        | "Invited Ben. They can add photos and videos." `addFriend.showingPeopleWithAddFriend`                     | The album at the top of the albums list, with Join `friendOffer.showingFriendOffers`                           |
 
 A friend sees nothing until they are added to an album. The link holds a secret, not Anders's ID, so nobody can follow him with an old one.
 

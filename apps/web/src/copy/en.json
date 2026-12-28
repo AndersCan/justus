@@ -5418,7 +5418,7 @@
     "screen": "settings"
   },
   "settings_friends.empty": {
-    "text": "No friends yet. Tap someone in an album's People to save them as a friend.",
+    "text": "No friends yet.",
     "status": "approved",
     "where": "Settings › Friends › text",
     "who": "People with saved friends",
@@ -7381,6 +7381,13 @@
     "text": "Waiting for {name}",
     "status": "approved",
     "where": "Opened friend link › title; Settings › Friends › row",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.keep_waiting": {
+    "text": "Keep waiting",
+    "status": "approved",
+    "where": "Opened friend link › button",
     "who": "People opening a friend link",
     "screen": ""
   },

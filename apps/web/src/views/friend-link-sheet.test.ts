@@ -89,6 +89,11 @@ test("somebody who came is shown with their ID, and can be removed", async () =>
   expect(document.querySelector("[data-friend-words]")?.textContent).toBe("a b c d e f");
   backend.came = [];
   tap("Remove Ben");
+  expect(document.querySelector("wa-dialog h3")?.textContent).toBe("Remove Ben from friends?");
+  expect(backend.calls, "nobody is removed before the answer").toEqual([]);
+  tap("Remove");
+  document.querySelector("wa-dialog")?.dispatchEvent(new Event("wa-after-hide"));
+  await vi.waitFor(() => expect(title()).toBeUndefined());
   expect(backend.calls).toEqual([["remove", BEN.identity]]);
   expect(title()).toBeUndefined();
 });
@@ -97,10 +102,12 @@ test("an opened link is accepted, waits in the friends list, and ends as friends
   backend.accepted = acceptedAs("waiting");
   openLinkFromOutside(buildFriendLink(LINK));
   expect(title()).toBe("Anders wants to be friends");
+  await settled();
+  expect(document.querySelector("[data-friend-words]")?.textContent).toBe("a b c d e f");
   tap("Accept");
   await settled();
   expect(title()).toBe("Waiting for Anders");
-  tap("Close");
+  tap("Keep waiting");
   expect(document.querySelector("[data-friend-waiting]")?.textContent).toContain(
     "Waiting for Anders",
   );

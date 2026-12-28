@@ -68,7 +68,7 @@ test("Somebody Anders doesn't know accepts a forwarded link, and Anders removes 
   const { actor, end } = await opened();
   actor.send(newcomersRead.create({ friends: [kim] }));
   await actor.settled();
-  actor.send(removeNewFriend.create());
+  actor.send(removeNewFriend.create({ identity: kim.identity }));
   expect(end()).toEqual({ state: "showingFriends", payload: undefined, told: ["dropFriend"] });
 });
 
@@ -126,4 +126,14 @@ test("Ben accepts while Anders is asked about a new link, and the new link is ma
   expect(end()).toEqual({ state: "showingFriendLink", payload: { link: newLink }, told: [] });
   actor.send(newcomersRead.create({ friends: [ben] }));
   expect(end().payload).toEqual(ben);
+});
+
+test("Kim takes the friendship back while Anders is asked about removing Kim, and Ben stays", async () => {
+  const actor = make.create({ port });
+  const end = watchWalk(actor);
+  actor.send(newcomersRead.create({ friends: [kim, ben] }));
+  actor.send(newcomersRead.create({ friends: [ben] }));
+  actor.send(removeNewFriend.create({ identity: kim.identity }));
+  await actor.settled();
+  expect(end()).toEqual({ state: "friendAdded", payload: ben, told: [] });
 });
