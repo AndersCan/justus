@@ -2,6 +2,7 @@ import { describe, expect, test } from "vite-plus/test";
 import {
   holdOffer,
   keepInvitedRoles,
+  coMemberIdentities,
   MAX_OFFERS_PER_SENDER,
   mayShowOfferFrom,
   offerOthers,
@@ -63,6 +64,17 @@ describe("mayShowOfferFrom", () => {
     expect(mayShowOfferFrom(a, { ...none, coMembers: new Set([a]) })).toBe(true);
     expect(mayShowOfferFrom(a, { ...none, albumAdmins: new Set([a]) })).toBe(true);
     expect(mayShowOfferFrom(a, { ...none, albumAdmins: new Set([b]) })).toBe(false);
+  });
+});
+
+describe("coMemberIdentities", () => {
+  test("counts who presence heard and who an album lists, before any device text", () => {
+    expect([...coMemberIdentities([], [{ k1: a }])]).toEqual([a]);
+    expect([...coMemberIdentities([b], [{ k1: a }, {}])].sort()).toEqual([a, b].sort());
+  });
+
+  test("a stranger in no list is still not a co-member", () => {
+    expect(coMemberIdentities([], []).has(a)).toBe(false);
   });
 });
 

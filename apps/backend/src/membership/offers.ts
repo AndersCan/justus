@@ -66,6 +66,19 @@ export function mayShowOfferFrom(
   return known.isFriend || known.coMembers.has(sender) || known.albumAdmins.has(sender);
 }
 
+/**
+ * The identities a phone counts as co-members: those its presence has heard, and those its albums list. A list
+ * names a member before that member's device text reaches this phone, so an invite from them is not refused then.
+ */
+export function coMemberIdentities(
+  heard: Iterable<string>,
+  listed: Iterable<Readonly<Record<string, string>>>,
+): Set<string> {
+  const out = new Set(heard);
+  for (const holders of listed) for (const identity of Object.values(holders)) out.add(identity);
+  return out;
+}
+
 /** A friend invite nobody answered waits this long on the Admin's phone. */
 export const OFFER_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
 /** An album keeps at most this many waiting friend invites; the oldest go first. */

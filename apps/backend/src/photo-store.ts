@@ -541,6 +541,7 @@ import {
   offerOthers,
   holdOwed,
   liveOwed,
+  coMemberIdentities,
   mayShowOfferFrom,
   OFFER_REACH_MS,
   OFFER_RESEND_MS,
@@ -14921,7 +14922,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const known = {
       isFriend: deps.isFriend?.(sender) ?? false,
-      coMembers: new Set(presence.identities.values()),
+      coMembers: coMemberIdentities(
+        presence.identities.values(),
+        [...runtimes.values()].map((rt) => holdersOf(rt.record, servingOptionsOf(rt))),
+      ),
       albumAdmins: new Set([
         ...state.folders.flatMap((f) => (f.invite?.owner ? [f.invite.owner] : [])),
         ...state.asks.map((a) => a.owner),
