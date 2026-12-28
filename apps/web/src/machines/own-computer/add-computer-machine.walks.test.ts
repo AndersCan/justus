@@ -1,4 +1,4 @@
-import { CoreError } from "@ekrooh/bare/core";
+import { CoreError, ErrorCode } from "@ekrooh/bare/core";
 import { type AddingState, type ComputerCode, ComputerError } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { recordRuns } from "@mantaq/inspect/record";
@@ -156,6 +156,13 @@ test("The backend doesn't answer, and the sheet offers to try again", async () =
     port: { ...port, add: () => Promise.reject(new Error("no answer")) },
   });
   expect(end().payload).toEqual({ why: "failed" });
+});
+
+test("The backend is too slow to say that it looks for Home Mac, and Home Mac is added all the same", async () => {
+  const { actor, end } = await agreed({ port: portThatRefuses(ErrorCode.TIMEOUT) });
+  expect(end()).toEqual({ state: "computerNotReached", payload: undefined, told: [] });
+  actor.send(addingRead.create(stands(code, "added")));
+  expect(end()).toEqual({ state: "computerIsAdded", payload: undefined, told: [] });
 });
 
 test("Anders opens a second computer's link, and the sheet asks about that one", () => {

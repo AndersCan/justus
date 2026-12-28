@@ -34,6 +34,8 @@ interface Phone {
   blocked: Set<string>;
   /** Whose device it is, for the devices this phone knows are somebody's. */
   persons: Map<string, string>;
+  /** The other phones of a person, for the people this phone knows more than one of. */
+  otherPhones: Map<string, string[]>;
   /** Devices their person shut out: a lost phone, or a computer taken off the list. */
   shutOut: Set<string>;
   /** Another phone took its place, or it was refused. */
@@ -70,6 +72,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
   const friends = new Map<string, string>();
   const blocked = new Set<string>();
   const persons = new Map<string, string>();
+  const otherPhones = new Map<string, string[]>();
   const shutOut = new Set<string>();
   const heard: FriendLinkMessage[] = [];
   const links = createFriendLinkMessages({
@@ -109,6 +112,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     isFriend: (each) => friends.has(each),
     friendCount: () => friends.size,
     isBlocked: (each) => blocked.has(each),
+    identitiesOf: (each) => [each, ...(otherPhones.get(each) ?? [])],
     isShutOut: (each) => shutOut.has(each),
     personOf: (each) => persons.get(each) ?? each,
     isResting: () => phones.get(identity)?.isResting ?? false,
@@ -127,6 +131,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     friends,
     blocked,
     persons,
+    otherPhones,
     shutOut,
     isResting: false,
     heard,
@@ -652,6 +657,13 @@ it.each(["still a friend", "removed before"])(
     expect(anders.saved().off).toEqual([]);
   },
 );
+
+it("names who came by the link by each of their phones", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.otherPhones.set(ben.identity, [key(0xb2)]);
+  expect(anders.links.heldBy()).toEqual([ben.identity, key(0xb2)]);
+});
 
 it("has no holders and makes no link when nobody asked for one", () => {
   expect(anders.links.heldBy()).toEqual([]);

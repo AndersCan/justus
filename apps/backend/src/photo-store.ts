@@ -11066,6 +11066,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isFriend: (identity) => deps.isFriend?.(identity) ?? false,
     friendCount: () => deps.friends?.().length ?? 0,
     isBlocked: isTheirsBlocked,
+    identitiesOf: identitiesOfPerson,
     isShutOut: (identity) => whoseDevice(identity).isShutOut,
     personOf: (identity) => whoseDevice(identity).person,
     serveTopic: serveMeetingTopic,

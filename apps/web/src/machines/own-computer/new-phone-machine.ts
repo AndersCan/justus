@@ -2,6 +2,7 @@ import { type BringingBack, type ComputerCode, NewPhoneError } from "@justus/cor
 import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
 import { gateway } from "../../gateway";
+import { isAnswer } from "../../utils/is-answer";
 
 /**
  * The person lost their phone: a new one gets their albums back from their own computer. It opens the
@@ -120,6 +121,8 @@ function bring(code: ComputerCode, options: BringOptions) {
   return options.port.bring(code).then(
     ([error, summary]) => {
       if (error === null) return bringingBegan.create({ bringing: summary.bringing });
+      // The backend can have taken it all the same, so nobody knows yet.
+      if (!isAnswer(error)) return waitedForComputer.create();
       return bringingRefused.create({ why: whyNotBrought(error) });
     },
     () => bringingRefused.create({ why: "failed" }),
@@ -244,7 +247,7 @@ export const newPhoneMachine = machine("newPhone", {
           /** The backend brings the code to the computer, and goes on until the code ran out. */
           .effect({
             name: "bringingCodeForNewPhone",
-            sends: [bringingBegan, bringingRefused],
+            sends: [bringingBegan, bringingRefused, waitedForComputer],
             fn: async ({ signal, emit, context }) => {
               const { bringing, asked } = context.get();
               // It looks for this one already: the sheet was opened again.

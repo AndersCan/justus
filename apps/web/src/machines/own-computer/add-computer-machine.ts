@@ -2,6 +2,7 @@ import { type AddingComputer, type ComputerCode, ComputerError } from "@justus/c
 import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
 import { gateway } from "../../gateway";
+import { isAnswer } from "../../utils/is-answer";
 import type { PhoneUnlock } from "../kid-mode-machine";
 
 /**
@@ -130,6 +131,8 @@ function bring(code: ComputerCode, options: BringOptions) {
   return options.port.add(code).then(
     ([error, summary]) => {
       if (error === null) return addingBegan.create({ adding: summary.adding });
+      // The backend can have taken it all the same, so nobody knows yet.
+      if (!isAnswer(error)) return waitedTooLong.create();
       return addingRefused.create({ why: whyRefused(error) });
     },
     () => addingRefused.create({ why: "failed" }),
@@ -283,7 +286,7 @@ export const addComputerMachine = machine("addComputer", {
           /** The backend brings the code to the computer, and goes on until the code ran out. */
           .effect({
             name: "bringingCode",
-            sends: [addingBegan, addingRefused],
+            sends: [addingBegan, addingRefused, waitedTooLong],
             fn: async ({ signal, emit, context }) => {
               const { adding, asked } = context.get();
               // It looks for this one already: the sheet was opened again.

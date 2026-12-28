@@ -81,6 +81,8 @@ export interface FriendLinkPorts {
   friendCount(): number;
   /** The person of the device is blocked. */
   isBlocked(identity: string): boolean;
+  /** Every identity whose block also blocks this one, itself among them. */
+  identitiesOf(identity: string): string[];
   /** Its person shut the device out: a lost phone, or a computer off their list. */
   isShutOut(identity: string): boolean;
   /** Whose device it is. The device itself when nobody is known. */
@@ -109,7 +111,7 @@ export interface FriendLinkMessages {
   start(): void;
   /** This phone's link; made at the first call. None while the links rest. */
   link(): FriendLinkShown | undefined;
-  /** Who came by the link that works now, also those removed since: blocking one of them ends it. Nobody while the links rest. */
+  /** Who came by the link that works now, also those removed since, by every identity of theirs: blocking one of them ends it. Nobody while the links rest. */
   heldBy(): readonly string[];
   /** Ends the link and makes another. None while the links rest. */
   renew(): FriendLinkShown | undefined;
@@ -249,7 +251,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     offTimer = left === undefined ? undefined : setTimeout(serveTopics, left);
   }
 
-  function heldBy(): readonly string[] {
+  function linkHolders(): readonly string[] {
     const { link } = ports.kept.load();
     return link === undefined || ports.isResting() ? [] : [...link.cameBy, ...link.removed];
   }
@@ -258,7 +260,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   function endLinkOfBlocked(): void {
     const { link } = ports.kept.load();
     if (!isStarted || link === undefined) return;
-    if (!heldBy().some((each) => ports.isBlocked(each))) return;
+    if (!linkHolders().some((each) => ports.isBlocked(each))) return;
     saveOrLog(replaceLink(ports.kept.load(), { secret: ports.random() }));
   }
 
@@ -480,7 +482,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     },
     full,
     link: shown,
-    heldBy,
+    heldBy: () => [...new Set(linkHolders().flatMap(ports.identitiesOf))],
     renew,
     accepted() {
       const blocked = [...fromBlocked.values()].map(({ secret, owner, name }) => {
