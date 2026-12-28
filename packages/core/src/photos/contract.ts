@@ -289,6 +289,7 @@ export const folderSummarySchema = s.object({
       answersOnTheWay: s.number,
     }),
   ),
+  hasNoHelper: s.optional(s.true),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 

@@ -138,6 +138,12 @@ export async function peopleOn({ store }: Device): Promise<string[]> {
   return names.toSorted();
 }
 
+/** Whether the Admin is told that no computer takes requests. */
+export async function hasNoHelper({ store }: Device): Promise<boolean> {
+  const { folders } = await store.folders();
+  return folders.some((folder) => folder.hasNoHelper);
+}
+
 /** Long enough for anything that is on its way to arrive. */
 export function settle(): Promise<void> {
   return new Promise((done) => setTimeout(done, 2_500));

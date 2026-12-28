@@ -16,6 +16,7 @@ import {
   closeDevices,
   type Device,
   expectPhotos,
+  hasNoHelper,
   identityOf,
   letIn,
   lostPhone,
@@ -281,6 +282,19 @@ describe("the old phone, found again", () => {
     }
   }, 60_000);
 });
+
+it("says until the Admin decides that no computer takes requests on the new phone", async () => {
+  const { fresh, ben } = await lostPhone();
+  expect(await hasNoHelper(fresh)).toBe(true);
+  expect(await hasNoHelper(ben)).toBe(false);
+  let again = await startAgain(fresh);
+  expect(await hasNoHelper(again)).toBe(true);
+  await again.store.setHelper({ identity: identityOf(ben) });
+  expect(await hasNoHelper(again)).toBe(false);
+  await again.store.setHelper({ identity: null });
+  again = await startAgain(again);
+  expect(await hasNoHelper(again)).toBe(false);
+}, 60_000);
 
 it("is a Viewer after a start that cannot read the lists", async () => {
   const { fresh, ben } = await lostPhone();

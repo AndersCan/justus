@@ -221,6 +221,7 @@ import {
 } from "./membership/helping";
 import { choiceFromJson, choiceToJson, NO_HELPER } from "./membership/helper";
 import { type AlbumToHelp, createNamedHelper } from "./membership/named-helper";
+import { NO_NOTICE, noticeFromJson, noticeToJson } from "./membership/no-helper-notice";
 import { type AskText, isOlderLetter, type LetterText } from "./membership/letters";
 import { mergeOutboxes, relayedOutbox } from "./membership/relayed-asks";
 import { inviteTopic } from "./membership/invite";
@@ -8484,6 +8485,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const helping = helperSummaryOf(rt);
     if (helping !== undefined) summary.helper = helping;
+    if (isNoHelperNews(rt)) summary.hasNoHelper = true;
     const { endsAt } = rt.record;
     const isKept = isKeptForPerson(rt.record) || mayOnlyLook(rt.record) || endsAt !== undefined;
     if (isKept) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
@@ -11591,6 +11593,33 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  const noHelperNotice = createKeptJsonFile({
+    dir: deps.storageDir,
+    name: "no-helper-notice.json",
+    files: fs,
+    paths: path,
+    empty: NO_NOTICE,
+    fromJson: noticeFromJson,
+    toJson: noticeToJson,
+  });
+
+  /** Whether the Admin has to hear that no computer takes the requests, saved; an error when the disk refused. */
+  function saveNoHelper(isDue: boolean): Error | null {
+    if (noHelperNotice.load().isDue === isDue) return null;
+    try {
+      noHelperNotice.save({ isDue });
+      return null;
+    } catch (error: unknown) {
+      log("error", { where: "noHelper.save", err: errText(error) });
+      return error instanceof Error ? error : new Error(errText(error));
+    }
+  }
+
+  function isNoHelperNews({ record }: FolderRuntime): boolean {
+    if (record.role !== "creator" || !noHelperNotice.load().isDue) return false;
+    return !named.hasHelper() && !isReplaced();
+  }
+
   const named = createNamedHelper({
     ownIdentity: () => ownDrive.key,
     sign: (message) => deps.drives.signAsIdentity(message),
@@ -11622,6 +11651,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deliver(identity) {
       acceptExpected(identity);
       void deliverAnswers(identity).catch(answerErr("deliver"));
+    },
+    helpEnds({ helper: identity }) {
+      if (isPhoneReplaced(identity)) saveNoHelper(true);
     },
     helperChanged: () => helper.helperChanged(),
     summaryChanged(folderId) {
@@ -13931,6 +13963,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // It can have been refused while the lists were copied.
       if (closed || !isOwnToLead(rt)) return;
       const before = knownBefore(rt.record);
+      const hasLed = [...runtimes.values()].some(({ record }) => {
+        return record.role === "creator" && record.takeovers !== undefined;
+      });
+      // Whom the lost phone had picked is not known here. Once is enough, also when more albums follow.
+      if (!hasLed && !named.hasHelper()) saveNoHelper(true);
       const isLed = await leadFromHere(rt, {
         invite: { code: newInviteCode() },
         adminWords: withWord(adminWords, { word, isFollowed: isFollowedAdmin }),
@@ -16204,9 +16241,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         }
       }
       const [error] = named.choose(chosen);
-      return error
-        ? err(ErrorCode.HOST_ERROR, `Cannot save the helper: ${error.message}`)
-        : ok({ ok: true });
+      const isNews = noHelperNotice.load().isDue;
+      const unsaved = error ?? saveNoHelper(false);
+      if (unsaved) return err(ErrorCode.HOST_ERROR, `Cannot save the helper: ${unsaved.message}`);
+      for (const { record } of isNews ? runtimes.values() : []) {
+        if (record.role === "creator") deps.onChanged({ cause: "enroll", folderId: record.id });
+      }
+      return ok({ ok: true });
     },
 
     async linkTurnedOff(code, owner) {

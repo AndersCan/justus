@@ -12,6 +12,7 @@ import {
   closeDevices,
   type Device,
   expectPhotos,
+  hasNoHelper,
   identityOf,
   letIn,
   ownAlbumDrive,
@@ -89,6 +90,9 @@ it("ends the help of a phone that was replaced, on both sides", async () => {
     return JSON.parse(textOf(ada, { name: "helper.json" }) || "{}").helper;
   }
   await expect.poll(helperOf, WAIT).not.toBe(lost);
+  expect(await hasNoHelper(ada)).toBe(true);
+  ada = await startAgain(ada);
+  expect(await hasNoHelper(ada)).toBe(true);
 
   const before = codeOf(ada);
   await ada.store.turnOffInvite(albumOf(ada).id);
@@ -102,6 +106,7 @@ it("ends the help of a phone that was replaced, on both sides", async () => {
   // The Admin can pick the new phone.
   await ada.store.setHelper({ identity: identityOf(fresh) });
   await expect.poll(() => textOf(fresh, { name: "helping.json" }), WAIT).toContain(codeOf(ada));
+  expect(await hasNoHelper(ada)).toBe(false);
 }, 120_000);
 
 async function membersOf(admin: Device): Promise<string[]> {

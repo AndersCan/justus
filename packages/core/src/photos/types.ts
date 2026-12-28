@@ -220,6 +220,8 @@ export type FolderSummary = {
   keptForPerson?: { endsAt?: number };
   /** Admin only: the device this phone named its helper, when it is a Collaborator in the album. */
   helper?: AlbumHelper;
+  /** Admin only: no device is the helper since a phone was lost, and the Admin did not say yet whether they want one. `photos.setHelper` ends it. */
+  hasNoHelper?: true;
   /** Everyone else in the album whose identity this phone has read: their key in the album and their identity key, the one friends are saved under. This phone and people not read yet are left out. Unset when none. */
   identities?: { key: string; identity: string }[];
 };

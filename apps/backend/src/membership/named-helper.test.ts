@@ -89,6 +89,7 @@ function annsPhone() {
     hasPlace: ({ key: drive }) => drives.has(drive),
     isLetIn: ({ identity }) => letIn.has(identity),
     deliver: (identity) => void delivered.push(identity),
+    helpEnds() {},
     helperChanged() {},
     versionsOf: () => ({ ...album }),
     summaryChanged: (folderId) => void changed.push(folderId),
