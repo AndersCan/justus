@@ -24,6 +24,7 @@ const mock = vi.hoisted(() => ({
   folders: vi.fn(),
   requests: vi.fn(),
   status: vi.fn(),
+  cancelAsk: vi.fn(),
   joinOffer: vi.fn(),
   declineOffer: vi.fn(),
   createFolder: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("../gateway", () => ({
     status: mock.status,
     ask: mock.ask,
     linkTurnedOff: mock.linkTurnedOff,
+    cancelAsk: mock.cancelAsk,
     joinOffer: mock.joinOffer,
     declineOffer: mock.declineOffer,
     createFolder: mock.createFolder,
@@ -99,7 +101,7 @@ function subtitleOf(host: HTMLElement) {
 async function load(
   ids: string[],
   asks: ReturnType<typeof ask>[] = [],
-  offers: (typeof offer & Pick<OfferSummary, "others">)[] = [],
+  offers: (typeof offer & Pick<OfferSummary, "others" | "asked">)[] = [],
 ) {
   mock.folders.mockResolvedValue([
     null,
@@ -890,6 +892,23 @@ describe("friend invites", () => {
     await vi.waitFor(() => expect(host.textContent).toContain("Joining “Lisbon trip”…"));
     const buttons = [...host.querySelectorAll("li button")];
     expect(buttons.map((button) => button.hasAttribute("disabled"))).toEqual([true, true]);
+  });
+
+  test("a Join that waits says for whom, and can be taken back", async () => {
+    await endAnyJoin();
+    mock.cancelAsk.mockResolvedValue([null, { ok: true }]);
+    const host = document.createElement("div");
+    render(sharingView(), host);
+    await load([], [], [{ ...offer, asked: true }]);
+    expect(rows(host), "nothing waits for you").toEqual([]);
+    const card = host.querySelector("section[aria-labelledby='asked-to-join'] li");
+    expect(card?.textContent).toContain("Waiting for Nils");
+    const buttons = [...(card?.querySelectorAll("button") ?? [])];
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(["Cancel request"]);
+    buttons[0]?.click();
+    expect(mock.cancelAsk).toHaveBeenCalledWith("o1");
+    await load([], [], [offer]);
+    expect(rows(host)[0]?.textContent).toContain("invited you");
   });
 
   test("an accepted answer opens the album", async () => {

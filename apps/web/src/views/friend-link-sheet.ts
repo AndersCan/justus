@@ -304,6 +304,9 @@ function answerSheet(): TemplateResult {
     if (state === "waitingToTellFriend") {
       return sheet(copy("friend_link.waiting_for", { name }), { modal, body: waitingBody(link) });
     }
+    if (state === "alreadyFriends") {
+      return sheet(copy("friend_link.you_are_friends", { name }), { modal, body: close });
+    }
     if (state === "becameFriends") {
       const body = html`${idToCheck(link.name, { words: context.words })} ${close}`;
       return sheet(copy("friend_link.you_are_friends", { name }), { modal, body });

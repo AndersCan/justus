@@ -30,6 +30,16 @@ export const FriendError = {
   NOT_THEIR_PHONE: "justus.friends/not-their-phone",
 } as const;
 
+interface FriendLinkOwner {
+  secret: string;
+  identity: string;
+}
+
+/** What the fingerprint in a friend link is the SHA-256 of: it tells whoever knows the identity who made the link, and nobody else. */
+export function friendLinkOwnerText(options: FriendLinkOwner): string {
+  return `justus-friend-owner/v1:${options.secret}:${options.identity}`;
+}
+
 /** Two people check each other: each phone shows the other person's six words, and its own to read out. */
 export interface FriendWords {
   theirs: string;

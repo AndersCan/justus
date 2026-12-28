@@ -18,12 +18,14 @@ Two people, two phones. Nils is the Admin; Kari is a saved friend. Both phones m
 
 **When it goes wrong.**
 
-| What went wrong                                | What the person sees                                                                                      | State                                        |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Kari's phone does not know Nils                | Nils: "Couldn't add Kari from here. Send Kari a link instead."                                            | `addFriend.showingWhoWasAsked` (refused)     |
-| Kari's phone is off or does not answer         | Nils: "Couldn't reach Kari. Ask Kari to open Justus, then try again."                                     | `addFriend.showingWhoWasAsked` (unreachable) |
-| Nils's phone does not answer within 30 seconds | Kari: the row returns to Join, with "Couldn't join “&lt;album&gt;”. &lt;Admin&gt; needs Justus open too." | `friendOffer.showingFriendOffers`            |
-| Nils took the invite back                      | Kari: the invite row goes away, with no message                                                           | `friendOffer.showingFriendOffers`            |
+| What went wrong                               | What the person sees                                                                                      | State                                        |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Kari's phone does not know Nils               | Nils: "Couldn't add Kari from here. Send Kari a link instead."                                            | `addFriend.showingWhoWasAsked` (refused)     |
+| Kari's phone is off or does not answer        | Nils: "Couldn't reach Kari. Ask Kari to open Justus, then try again."                                     | `addFriend.showingWhoWasAsked` (unreachable) |
+| Nils's phone does not answer within 5 seconds | Kari: "Waiting for Nils", with "Cancel request". It stays until his phone is on, or she cancels           | `friendOffer.waitingForAdminsPhone`          |
+| Nils blocked Kari after he invited her        | Kari: the same                                                                                            | `friendOffer.waitingForAdminsPhone`          |
+| Kari's phone cannot send the request          | Kari: the row returns to Join, with "Couldn't join “&lt;album&gt;”. &lt;Admin&gt; needs Justus open too." | `friendOffer.showingFriendOffers`            |
+| Nils took the invite back                     | Kari: the invite row goes away, with no message                                                           | `friendOffer.showingFriendOffers`            |
 
 **Walks.** Each link opens the machine at the end of the walk.
 
@@ -54,6 +56,7 @@ A friend sees nothing until they are added to an album. The link holds a secret,
 | Anders's phone is off when Ben accepts       | Ben: "Waiting for Anders", "You both need Justus open." and "Stop waiting", also in Settings. Once both phones are on it becomes "You and Anders are friends", and Anders sees "Ben is your friend". | `answerFriendLink.waitingToTellFriend` |
 | Anders made a new link in the meantime       | Ben: "This friend link no longer works. Ask Anders for a new one."                                                                                                                                   | `answerFriendLink.friendLinkTurnedOff` |
 | Ben opens the friend link of Ben's own phone | Ben: "This is your own friend link."                                                                                                                                                                 | `answerFriendLink.acceptNotSaved`      |
+| Ben and Anders are friends already           | Ben: "You and Anders are friends".                                                                                                                                                                   | `answerFriendLink.alreadyFriends`      |
 | Ben blocked Anders                           | Ben: "This link is from someone you blocked." Nothing is sent.                                                                                                                                       | `answerFriendLink.linkFromBlocked`     |
 | A hundred people came by Anders's link       | Anders: "This link is full. Make a new one." The next one: "This friend link no longer works."                                                                                                       | `shareFriendLink.showingFriendLink`    |
 | Ben's phone is off when Anders adds Ben      | Anders: Ben's invite waits. It goes out the next time both phones have Justus open.                                                                                                                  | `addFriend.showingWhoWasAsked`         |

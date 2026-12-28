@@ -1,4 +1,4 @@
-import type { FriendLink } from "@justus/core";
+import { type FriendLink, friendLinkOwnerText } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { kidModeActor } from "../../kid-mode/kid-mode";
@@ -7,7 +7,8 @@ import { gateway } from "../../gateway";
 import { parseComputerLink, parseNewPhoneLink } from "../../utils/computer-link";
 import { parseFriendLink } from "../../utils/friend-link";
 import { toast } from "../../views/toast";
-import { friends } from "../friends-machine";
+import { blocksActor, isBlocked } from "../blocks-machine";
+import { friends, friendsActor } from "../friends-machine";
 import { bringBack } from "../own-computer/new-phones";
 import { addComputer } from "../own-computer/own-computers";
 import { currentPage, open, pathFor } from "../router-machine";
@@ -33,7 +34,32 @@ import {
 } from "./share-friend-link-machine";
 
 export const shareFriendLinkActor = shareFriendLinkMachine.create({});
-export const answerFriendLinkActor = answerFriendLinkMachine.create({});
+export const answerFriendLinkActor = answerFriendLinkMachine.create({
+  port: {
+    acceptLink: (link) => gateway.friends.acceptLink(link),
+    words: (identity) => gateway.friends.words(identity),
+    isFriendsLink,
+  },
+});
+
+async function sha256(text: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Only a friend this phone finds without an album counts: to the others the link brings that. Nor does one blocked here, whose link says so. */
+async function isFriendsLink(link: FriendLink): Promise<boolean> {
+  const [, met] = await gateway.friends.met();
+  const saved = friendsActor.snapshot().context.friends;
+  const known = (met?.identities ?? []).filter((identity) => {
+    return saved[identity] !== undefined && !isBlocked(blocksActor.snapshot(), identity);
+  });
+  const { secret, owner } = link;
+  const made = await Promise.all(
+    known.map((identity) => sha256(friendLinkOwnerText({ secret, identity }))),
+  );
+  return made.includes(owner);
+}
 
 export const shareFriendLink = {
   open: () => shareFriendLinkActor.send(openFriendLink.create()),

@@ -21,6 +21,8 @@ are online.
    shows that the sender has the link, and cannot be passed on or sent back.
 4. **Accept makes both friends.** It is sent again until the other phone answers. A decline sends nothing, and
    the other person is not told. It goes only to a phone that has proved who it is.
+   Opening the link of a friend this phone already meets asks nothing. The accept goes out all the same, in case they
+   removed this person, and the page does not show that it waits.
 5. **Friends meet without an album.** The answer carries a random topic for the two of them, which both phones
    are on from then on. It is hashed before use, so the other phone cannot pick a topic that means something else here. So an album invite reaches a friend with whom you share no album. Two people who
    open each other's links at once each name a topic, and keep both. Removing a friend ends them.

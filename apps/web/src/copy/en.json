@@ -3831,8 +3831,8 @@
   "invite.add_a_friend": {
     "text": "Invite from friends list",
     "status": "approved",
-    "where": "Invite & join › button",
-    "who": "Admins sending invites; people joining by a link",
+    "where": "Invite & join › button; Sharing › album you tapped Join on",
+    "who": "Admins sending invites; people joining by a link or a friend's invite",
     "screen": ""
   },
   "invite.all_friends_in_or_invited": {
@@ -6006,8 +6006,8 @@
     "screen": ""
   },
   "friend_sheet.block_confirm_detail": {
-    "text": "They won't know. Their photos and videos are hidden on this phone, and they can't join your albums.",
-    "status": "approved",
+    "text": "Their photos and videos are hidden on this phone, and they can't join your albums. They still see new photos in albums you share. Justus doesn't tell them.",
+    "status": "draft",
     "where": "Friend sheet › block confirm › text",
     "who": "People you can block",
     "screen": ""
@@ -7443,7 +7443,7 @@
   "friend_link.waiting_for": {
     "text": "Waiting for {name}",
     "status": "approved",
-    "where": "Opened friend link › title; Settings › Friends › row",
+    "where": "Opened friend link › title; Settings › Friends › row; Sharing › album you tapped Join on",
     "who": "People opening a friend link",
     "screen": ""
   },
