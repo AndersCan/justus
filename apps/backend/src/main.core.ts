@@ -233,6 +233,7 @@ const store: PhotoStore = createPhotoStore({
     const [error, friends] = friendsStore.list();
     return error ? [] : friends;
   },
+  friendsDamage: friendsStore.damage,
   async addFriend({ identity, name }) {
     const [error] = await friendsStore.add(identity, name);
     return !error;

@@ -30,7 +30,11 @@ beforeEach(() => {
   fs.mkdirSync(path.join(storageDir, "corestore", "db"), { recursive: true });
   fs.mkdirSync(path.join(storageDir, "cache"));
   fs.writeFileSync(path.join(storageDir, "corestore", "db", "photos"), "photos");
-  for (const file of ["devices.json", "justus.json", "justus.json.damaged-17", ...NOT_SAVED]) {
+  const saved = ["devices.json", "justus.json", "friends.json.last"];
+  // Each can hold album keys too.
+  const besides = ["last", "last.tmp", "tmp", "fresh", "fresh.tmp", "damaged-17"];
+  const copies = besides.map((ending) => `justus.json.${ending}`);
+  for (const file of [...saved, ...copies, ...NOT_SAVED]) {
     fs.writeFileSync(path.join(storageDir, file), file);
   }
 });
@@ -112,6 +116,8 @@ test("a file with a name of its own is not Justus's", () => {
   const names = [
     "corestore",
     "seen.json.tmp",
+    "justus.json.last",
+    "justus.json.last.tmp",
     "convert-crash-1.2.3.json",
     "justus",
     "corestore.old",
@@ -121,7 +127,13 @@ test("a file with a name of its own is not Justus's", () => {
     "helper.json.old.txt",
     "x",
   ];
-  expect(names.filter(isSaved)).toEqual(["corestore", "seen.json.tmp", "convert-crash-1.2.3.json"]);
+  expect(names.filter(isSaved)).toEqual([
+    "corestore",
+    "seen.json.tmp",
+    "justus.json.last",
+    "justus.json.last.tmp",
+    "convert-crash-1.2.3.json",
+  ]);
 });
 
 test("what a phone keeps in the folder next to it goes too, and what the app itself put there stays", () => {

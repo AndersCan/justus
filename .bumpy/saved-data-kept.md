@@ -1,0 +1,10 @@
+---
+"@justus/android": patch
+"@justus/backend": patch
+"@justus/web": patch
+"@justus/core": patch
+---
+
+[user]: Your albums and friends stay when the phone runs out of battery or its storage gives an error while Justus saves. If what was saved is damaged, Justus uses its last good copy and tells you.
+
+Saved JSON files reach the disk before they replace the old one, and each keeps its last good copy as `<name>.last`. A damaged file moves to `<name>.damaged-<time>`. When `justus.json` cannot be read, the store opens nothing and writes nothing.

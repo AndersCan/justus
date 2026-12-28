@@ -37,8 +37,8 @@ const JSON_FILES = [
   "seen",
 ];
 
-/** Also "justus.json.tmp" and "justus.json.damaged-1766900000000", but no copy a person made. */
-const JSON_FILE = /^([^.]+)\.json(\.tmp|\.damaged-\d+)?$/;
+/** Also "justus.json.last", "justus.json.last.tmp" and "justus.json.damaged-1766900000000", which hold album keys too, but no copy a person made. */
+const JSON_FILE = /^([^.]+)\.json(\.last|\.fresh)?(\.tmp|\.damaged-\d+)?$/;
 
 /** Named after the version of the app. */
 const CRASH_NOTE = /^convert-crash-.*\.json$/;

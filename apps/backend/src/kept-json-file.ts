@@ -1,18 +1,16 @@
-import { writeJsonFile } from "./json-file";
+import { syncFolder, writeTextFile } from "./json-file";
 import type { Files, Paths } from "./ports/files";
 
 interface KeptJsonFileOptions<Value> {
   dir: string;
   name: string;
   files: Files;
-  paths: Paths;
-  /** What a missing or damaged file reads as. */
+  paths: Pick<Paths, "join">;
+  /** What a missing file reads as, and a damaged one without a good copy. */
   empty: Value;
   /** The value in the parsed JSON; undefined when it has an unexpected shape. */
   fromJson: (parsed: unknown) => Value | undefined;
   toJson: (value: Value) => unknown;
-  /** Set when something is deleted that only this file could replace: `save` then waits for the disk. */
-  isSynced?: true;
 }
 
 export interface KeptJsonFile<Value> {
@@ -21,18 +19,44 @@ export interface KeptJsonFile<Value> {
   save: (value: Value) => void;
 }
 
+/** `restored`: the last good copy was used, which can lack the newest change. `lost`: there was none. */
+export type SavedDamage = "restored" | "lost";
+
+export interface OpenedJsonFile<Value> extends KeptJsonFile<Value> {
+  /** The last `load` could not read what is there, although it can be whole. */
+  isUnreadable: () => boolean;
+  /** How the file was found damaged since the app started, for the person to know. */
+  damage: () => SavedDamage | undefined;
+}
+
+type Found<Value> =
+  | { kind: "missing" }
+  | { kind: "unreadable" | "damaged"; why: string }
+  | { kind: "whole"; value: Value };
+
+function isMissing(thrown: unknown): boolean {
+  return thrown instanceof Error && "code" in thrown && thrown.code === "ENOENT";
+}
+
 /**
- * A JSON file read on first use, then served from memory. A file that could not be read is tried
+ * A JSON file read on first use, then served from memory. Each save also writes `<name>.last`, the
+ * last good copy, which is used when the file is damaged. A file that could not be read is tried
  * again on the next use, since that may pass. What is still unreadable or damaged when a new file
  * is saved moves to `<name>.damaged-<time>`: nothing is lost, and saving works again.
+ * Starting over deletes all of these (start-over/start-over.ts).
  */
 export function createKeptJsonFile<Value>(
   options: KeptJsonFileOptions<Value>,
-): KeptJsonFile<Value> {
-  const { dir, name, files, paths, empty, fromJson, toJson, isSynced } = options;
+): OpenedJsonFile<Value> {
+  const { dir, name, files, paths, empty, fromJson, toJson } = options;
   const file = paths.join(dir, name);
+  const copy = `${file}.last`;
   let cache: { value: Value } | undefined;
   let problem: string | undefined;
+  let isUnreadable = false;
+  let damage: SavedDamage | undefined;
+  /** What `damage` becomes when a file that could not be read is replaced. */
+  let damageOnSave: SavedDamage | undefined;
 
   /** Logged once, not on every use of a file that stays unreadable. */
   function setProblem(found: string): void {
@@ -40,50 +64,96 @@ export function createKeptJsonFile<Value>(
     problem = found;
   }
 
-  function parse(text: string): Value {
+  function readFrom(source: string): Found<Value> {
+    let text: string;
+    try {
+      text = String(files.readFileSync(source, "utf8"));
+    } catch (error: unknown) {
+      if (isMissing(error)) return { kind: "missing" };
+      return { kind: "unreadable", why: `unreadable: ${String(error)}` };
+    }
     try {
       const value = fromJson(JSON.parse(text));
-      if (value !== undefined) return value;
-      setProblem("has an unexpected shape");
+      if (value !== undefined) return { kind: "whole", value };
+      return { kind: "damaged", why: "has an unexpected shape" };
     } catch (error: unknown) {
-      setProblem(`is not JSON: ${String(error)}`);
+      return { kind: "damaged", why: `is not JSON: ${String(error)}` };
     }
-    return empty;
+  }
+
+  /** The file is not whole: the last good copy, or empty. */
+  function loadCopy(found: Exclude<Found<Value>, { kind: "whole" }>): Value {
+    const last = readFrom(copy);
+    const isFirstStart = found.kind === "missing" && last.kind === "missing";
+    if (isFirstStart) {
+      problem = undefined;
+      cache = { value: empty };
+      return empty;
+    }
+    const isCopyWhole = last.kind === "whole";
+    const why = found.kind === "missing" ? "is missing" : found.why;
+    setProblem(isCopyWhole ? `${why}; using the last good copy` : why);
+    const value = isCopyWhole ? last.value : empty;
+    isUnreadable = found.kind === "unreadable" || last.kind === "unreadable";
+    damageOnSave = isCopyWhole ? "restored" : "lost";
+    if (isUnreadable) return value;
+    damage = damageOnSave;
+    cache = { value };
+    return value;
   }
 
   function load(): Value {
     if (cache) return cache.value;
-    let text: string | undefined;
-    try {
-      if (files.existsSync(file)) text = String(files.readFileSync(file, "utf8"));
-    } catch (error: unknown) {
-      setProblem(`unreadable: ${String(error)}`);
-      return empty;
-    }
+    isUnreadable = false;
+    const found = readFrom(file);
+    if (found.kind !== "whole") return loadCopy(found);
     problem = undefined;
-    cache = { value: text === undefined ? empty : parse(text) };
-    return cache.value;
+    cache = { value: found.value };
+    return found.value;
   }
 
-  function write(target: string, value: Value): void {
-    writeJsonFile(files, dir, target, toJson(value), { isSynced });
-  }
-
-  /** The new file is complete before the old one moves, so a full disk changes nothing. */
-  function saveBesideDamaged(value: Value): void {
+  /**
+   * The new file is complete before the old one moves, so a full disk changes nothing. The copy is the new
+   * one by then too: an app that is ended between the two renames finds that.
+   */
+  function saveBesideDamaged(text: string): void {
     const fresh = `${file}.fresh`;
-    write(fresh, value);
+    writeTextFile(files, { dir, file: fresh, text });
+    writeTextFile(files, { dir, file: copy, text });
     if (files.existsSync(file)) files.renameSync(file, `${file}.damaged-${Date.now()}`);
     files.renameSync(fresh, file);
+    syncFolder(files, dir);
+  }
+
+  /**
+   * After the file, so one of the two is whole at every moment, and a failure here fails nothing. The
+   * disk has the file by then, so nothing waits until it has the copy too: a slow phone waits once per save.
+   */
+  function saveCopy(text: string): void {
+    try {
+      files.writeFileSync(`${copy}.tmp`, text);
+      files.renameSync(`${copy}.tmp`, copy);
+    } catch (error: unknown) {
+      console.error(`[justus] the copy of ${name} was not saved: ${String(error)}`);
+    }
   }
 
   return {
     load,
     save(value) {
-      if (problem === undefined) write(file, value);
-      else saveBesideDamaged(value);
+      const text = JSON.stringify(toJson(value));
+      if (problem === undefined) {
+        writeTextFile(files, { dir, file, text });
+        saveCopy(text);
+      } else {
+        saveBesideDamaged(text);
+        damage = damageOnSave;
+      }
       problem = undefined;
+      isUnreadable = false;
       cache = { value };
     },
+    isUnreadable: () => isUnreadable,
+    damage: () => damage,
   };
 }

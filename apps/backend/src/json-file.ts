@@ -18,12 +18,18 @@ export function readJsonFile(files: Files, file: string, name: string): unknown 
   }
 }
 
-/** Waits until the bytes of `file` are on the disk: a rename can outlive a power cut that the bytes do not. Throws on failure. */
+interface WriteTextOptions {
+  dir: string;
+  file: string;
+  text: string;
+}
+
+/** Waits until the bytes of `target` are on the disk: a rename can outlive a power cut that the bytes do not. Throws on failure. */
 export function syncFile(
   files: Pick<Files, "closeSync" | "fsyncSync" | "openSync">,
-  file: string,
+  target: string,
 ): void {
-  const handle = files.openSync(file, "r+");
+  const handle = files.openSync(target, "r");
   try {
     files.fsyncSync(handle);
   } finally {
@@ -31,22 +37,27 @@ export function syncFile(
   }
 }
 
-interface WriteJsonOptions {
-  /** Also a power cut right after keeps the new file whole. It takes a moment in which nothing else runs. */
-  isSynced?: true | undefined;
+/** So that a power cut does not undo a rename in it. Not every system allows this for a folder: the old or the new file is there then. */
+export function syncFolder(files: Files, dir: string): void {
+  try {
+    syncFile(files, dir);
+  } catch {
+    // Not allowed here.
+  }
 }
 
-/** Writes `body` to a temp file and renames it over `file`, so a crash keeps the old file. Throws on failure. */
-export function writeJsonFile(
-  files: Files,
-  dir: string,
-  file: string,
-  body: unknown,
-  options: WriteJsonOptions = {},
-): void {
+/** Writes `text` to a temp file, waits until the disk has it, and renames it over `file`, so a crash or a power cut keeps the old file. Throws on failure. */
+export function writeTextFile(files: Files, options: WriteTextOptions): void {
+  const { dir, file, text } = options;
   const tmp = `${file}.tmp`;
   files.mkdirSync(dir, { recursive: true });
-  files.writeFileSync(tmp, JSON.stringify(body));
-  if (options.isSynced) syncFile(files, tmp);
+  files.writeFileSync(tmp, text);
+  syncFile(files, tmp);
   files.renameSync(tmp, file);
+  syncFolder(files, dir);
+}
+
+/** Writes `body` as JSON, as `writeTextFile` does. */
+export function writeJsonFile(files: Files, dir: string, file: string, body: unknown): void {
+  writeTextFile(files, { dir, file, text: JSON.stringify(body) });
 }

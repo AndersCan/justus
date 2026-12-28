@@ -376,8 +376,7 @@ import {
 } from "./video/add-video";
 import type { CancelSwitch } from "./video/cancel-switch";
 import { refuse, toCoreError, type VideoRefusal } from "./video/video-refusal";
-import { writeJsonFile } from "./json-file";
-import { createKeptJsonFile } from "./kept-json-file";
+import { createKeptJsonFile, type SavedDamage } from "./kept-json-file";
 import {
   createFriendLinkMessages,
   type FriendLinkMessages,
@@ -522,10 +521,9 @@ import {
   createPresence,
   learnDevices,
   memberPresence,
-  parseLastSeen,
+  lastSeenFromJson,
   peerConnected,
   peerDisconnected,
-  serializeLastSeen,
   type DeviceSource,
 } from "./presence/presence";
 import { maySwitch } from "./membership/may-switch";
@@ -1004,6 +1002,8 @@ export type PhotoStoreDeps = {
   isFriend?: (identity: string) => boolean;
   /** The saved friends, with the names this person gave them. */
   friends?: () => readonly NamedPerson[];
+  /** How the saved friends were found damaged since the app started. */
+  friendsDamage?: () => SavedDamage | undefined;
   /** Saves somebody who became a friend through a friend link. False when that failed. */
   addFriend?: (friend: { identity: string; name: string }) => Promise<boolean>;
   /** True when this phone has blocked `identity`: their photos are hidden and not fetched, and their join requests are declined. */
@@ -1533,7 +1533,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     videoMedia.drop(route);
   }
   const network = deps.network;
-  const stateFile = path.join(deps.storageDir, STATE_FILE);
   /** Profile picture sharing. Off without `pictureStore`; on once the network starts. */
   const pictureSharing = deps.pictureStore
     ? createPictureSharing({
@@ -1600,10 +1599,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return new Map([...keys].map(([identity, found]) => [identity, [...found]]));
   }
 
-  /** The saved state was written by a newer Justus: touch nothing. */
-  let tooNew = false;
+  /** Why the saved state was not opened, when a newer Justus wrote it or it could not be read: touch nothing. */
+  let unopened: Unopened | undefined;
   /** The saved state still has the version 1 shape (see `migrateFromV1`). */
   let migrating = false;
+  /** `justus.json`, with its last good copy. */
+  const savedState = createKeptJsonFile<SavedState>({
+    dir: deps.storageDir,
+    name: STATE_FILE,
+    files: fs,
+    paths: path,
+    empty: { version: STATE_VERSION, state: emptyState() },
+    fromJson: stateFromJson,
+    toJson: stateToJson,
+  });
   let state: PersistedState = loadState();
   /** The device's identity drive: `/device.json` and the join-request outbox.
    * It holds no photos: every album has a drive of its own, so a photo only
@@ -1751,40 +1760,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const contentIndex = new Map<string, IndexedPhoto[]>();
 
   function loadState(): PersistedState {
-    try {
-      const raw = fs.readFileSync(stateFile, "utf8");
-      const parsed = JSON.parse(raw);
-      if (isTextJSON(parsed)) {
-        const version = stateVersionOf(parsed);
-        if (version > STATE_VERSION) tooNew = true;
-        // A file without `version` predates the key move; it is saved as
-        // version 2 only once every album of ours has moved.
-        if (version < STATE_VERSION) migrating = true;
-        const name = typeof parsed.name === "string" ? parsed.name : deps.deviceName;
-        const activeFolderId =
-          typeof parsed.activeFolderId === "string" ? parsed.activeFolderId : null;
-        const rawFolders = Array.isArray(parsed.folders) ? (parsed.folders as unknown[]) : [];
-        const folders: FolderRecord[] = [];
-        for (const f of rawFolders) {
-          const folder = loadFolder(f);
-          if (folder) folders.push(folder);
-        }
-        return {
-          name,
-          folders,
-          activeFolderId,
-          asks: loadAsks(parsed.asks),
-          offers: loadOffers(parsed.offers),
-          declinedOffers: loadDeclinedOffers(parsed.declinedOffers),
-          gone: loadGone(parsed.gone),
-          ...(parsed.identityClearPending === true ? { identityClearPending: true as const } : {}),
-          ...(parsed.identityClearOwed === true ? { identityClearOwed: true as const } : {}),
-          ...(parsed.identityChecked === true ? { identityChecked: true as const } : {}),
-        };
-      }
-    } catch {
-      // Fresh state.
+    let saved = savedState.load();
+    for (let reads = 1; reads < STATE_READS && savedState.isUnreadable(); reads += 1) {
+      saved = savedState.load();
     }
+    if (savedState.isUnreadable()) {
+      unopened = { code: PhotoError.SAVED_DATA_UNREADABLE, text: SAVED_DATA_UNREADABLE_TEXT };
+      return emptyState();
+    }
+    if (saved.version > STATE_VERSION) {
+      unopened = { code: PhotoError.UPDATE_REQUIRED, text: UPDATE_REQUIRED_TEXT };
+    }
+    // A file without `version` predates the key move; it is saved as
+    // version 2 only once every album of ours has moved.
+    if (saved.version < STATE_VERSION) migrating = true;
+    return saved.state;
+  }
+
+  function emptyState(): PersistedState {
     return {
       name: deps.deviceName,
       folders: [],
@@ -1794,6 +1787,42 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       declinedOffers: [],
       gone: [],
     };
+  }
+
+  function stateFromJson(parsed: unknown): SavedState | undefined {
+    if (!isTextJSON(parsed)) return undefined;
+    const version = stateVersionOf(parsed);
+    // Refused by its version alone: its shape can be one this version does not know.
+    if (version > STATE_VERSION) return { version, state: emptyState() };
+    if (!Array.isArray(parsed.folders)) return undefined;
+    const name = typeof parsed.name === "string" ? parsed.name : deps.deviceName;
+    const activeFolderId = typeof parsed.activeFolderId === "string" ? parsed.activeFolderId : null;
+    const rawFolders: unknown[] = parsed.folders;
+    const folders: FolderRecord[] = [];
+    for (const f of rawFolders) {
+      const folder = loadFolder(f);
+      if (folder) folders.push(folder);
+    }
+    const state = {
+      name,
+      folders,
+      activeFolderId,
+      asks: loadAsks(parsed.asks),
+      offers: loadOffers(parsed.offers),
+      declinedOffers: loadDeclinedOffers(parsed.declinedOffers),
+      gone: loadGone(parsed.gone),
+      ...(parsed.identityClearPending === true ? { identityClearPending: true as const } : {}),
+      ...(parsed.identityClearOwed === true ? { identityClearOwed: true as const } : {}),
+      ...(parsed.identityChecked === true ? { identityChecked: true as const } : {}),
+    };
+    return { version, state };
+  }
+
+  function stateToJson({ version, state: saved }: SavedState) {
+    const folders = saved.folders.map(withDamagedAlbumKeys);
+    return version < STATE_VERSION
+      ? { ...saved, folders }
+      : { version: STATE_VERSION, ...saved, folders };
   }
 
   function loadFolder(f: unknown): FolderRecord | undefined {
@@ -2371,16 +2400,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Saves the state; false when it could not be written, and the file is then as it was. */
   function saveState(): boolean {
     servingMayHaveChanged();
-    if (tooNew) return false;
+    if (unopened) return false;
     helper.albumsMayHaveChanged();
     named.albumsMayHaveChanged();
     if (setupDone) computerAlbums.mayTellMore();
     try {
-      const folders = state.folders.map(withDamagedAlbumKeys);
-      const file = migrating
-        ? { ...state, folders }
-        : { version: STATE_VERSION, ...state, folders };
-      writeJsonFile(fs, path.dirname(stateFile), stateFile, file);
+      savedState.save({ version: migrating ? 1 : STATE_VERSION, state });
       isSaveOwed = false;
       for (const resume of waitingForSave) resume();
       waitingForSave.clear();
@@ -2424,20 +2449,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   // --- Presence: which members this device can reach right now. -----------
-  const PRESENCE_FILE = path.join(deps.storageDir, "presence.json");
-  const presence = createPresence({ lastSeen: readLastSeenFile() });
-
-  function readLastSeenFile(): [string, number][] {
-    try {
-      return parseLastSeen(fs.readFileSync(PRESENCE_FILE, "utf8"));
-    } catch {
-      return [];
-    }
-  }
+  const lastSeenFile = createKeptJsonFile<[string, number][]>({
+    dir: deps.storageDir,
+    name: "presence.json",
+    files: fs,
+    paths: path,
+    empty: [],
+    fromJson: lastSeenFromJson,
+    toJson: (lastSeen) => Object.fromEntries(lastSeen),
+  });
+  const presence = createPresence({ lastSeen: lastSeenFile.load() });
 
   function saveLastSeen() {
     try {
-      fs.writeFileSync(PRESENCE_FILE, serializeLastSeen(presence));
+      lastSeenFile.save([...presence.lastSeen]);
     } catch (e) {
       console.error(`[justus] failed to persist presence: ${errMsg(e)}`);
     }
@@ -9193,6 +9218,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         members: [],
         updateNeeded,
         peersBehind: [...peersBehind],
+        ...damageShown(),
       };
     }
     const selfKey = selfKeyOf(rt);
@@ -9240,7 +9266,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       members: memberList,
       updateNeeded,
       peersBehind: [...peersBehind],
+      ...damageShown(),
     };
+  }
+
+  /** What the person should know about the files with their albums and friends. */
+  function damageShown(): Pick<SyncStatus, "savedDamage"> {
+    const found = [savedState.damage(), deps.friendsDamage?.()];
+    const savedDamage = found.includes("lost") ? "lost" : (found[0] ?? found[1]);
+    return savedDamage === undefined ? {} : { savedDamage };
   }
 
   /**
@@ -9779,7 +9813,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   async function setup(): Promise<void> {
     await deps.drives.ready();
-    if (tooNew) return;
+    if (unopened) return;
     ownDrive = await deps.drives.openOwn();
     await ensureOwnDriveIdentity();
     await settleIdentityAndStart();
@@ -10916,7 +10950,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       empty: NO_KEPT_PHOTOS,
       fromJson: keptPhotosFromJson,
       toJson: keptPhotosToJson,
-      isSynced: true,
     }),
     files: fs,
     paths: path,
@@ -14037,7 +14070,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const copiedDrives = new Map<string, string>();
   /** The drives moves are filling, so a failed or killed one gives its space back. */
   const moveTargets = unfinishedMoves(fs, {
-    dir: path.dirname(stateFile),
+    dir: deps.storageDir,
     join: (dir, name) => path.join(dir, name),
   });
   /** Accept or Decline tapped and waiting for its turn, as folderId:requesterKey. */
@@ -14084,7 +14117,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** At start: deletes what moves cut short by a kill left behind. */
   async function clearUnfinishedMoves(): Promise<void> {
-    if (tooNew) return;
+    if (unopened) return;
     const albums = moveTargets.albums();
     await Promise.all(
       albums.map((albumId) => oneChangePerAlbum(albumId, () => clearUnfinishedMove(albumId))),
@@ -14993,8 +15026,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     helper.start();
     named.start();
-    // With a state from a newer Justus nothing is opened, and this device does not know who it is.
-    if (!tooNew) {
+    // With a state that was not opened nothing else is, and this device does not know who it is.
+    if (!unopened) {
       friendLinks.start();
       devices.start();
       newPhones.start();
@@ -16933,17 +16966,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
   };
 
-  return tooNew ? updateRequiredStore(store) : store;
+  return unopened ? unopenedStore(store, unopened) : store;
 }
 
 const UPDATE_REQUIRED_TEXT = "Update Justus to open your albums.";
+const SAVED_DATA_UNREADABLE_TEXT = "Could not read the saved data.";
+/** A disk error can be over at once. When it is not, the next start of the app tries again. */
+const STATE_READS = 3;
 
-/** What a newer Justus left behind cannot be read here: every call says so and
- * nothing is read or written. */
-function updateRequiredStore(inner: PhotoStore): PhotoStore {
-  const refuse = (): Promise<EitherResult<never>> =>
-    Promise.resolve(err(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT));
-  const fail = (): Promise<never> => Promise.reject(new Error(UPDATE_REQUIRED_TEXT));
+interface SavedState {
+  version: number;
+  state: PersistedState;
+}
+
+interface Unopened {
+  code: string;
+  text: string;
+}
+
+/** What is saved cannot be read here: every call says why and nothing is read
+ * or written. */
+function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
+  const refuse = (): Promise<EitherResult<never>> => Promise.resolve(err(reason.code, reason.text));
+  const fail = (): Promise<never> => Promise.reject(new Error(reason.text));
   return {
     ready: () => inner.ready(),
     // Removing a staged original is still wanted: it may carry location data.
@@ -16957,8 +17002,8 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     storage: refuse,
     clearSpace: refuse,
     emptyCache: refuse,
-    findVideoRefusal: async () => new CoreError(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT),
-    runVideoJob: () => Promise.resolve(err(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT)),
+    findVideoRefusal: async () => new CoreError(reason.code, reason.text),
+    runVideoJob: () => Promise.resolve(err(reason.code, reason.text)),
     cancelAddVideo: () => Promise.resolve(false),
     remove: refuse,
     copyTo: refuse,
