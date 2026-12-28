@@ -123,12 +123,15 @@ it("shows a person's old role until each of their drives has the new one", async
   const shown = members.find((key) => key !== albumOf(ben).driveKey) ?? "";
   let writesLeft = 1;
   let failing = "/viewers.json";
+  // Opening gives the same drive again: each is wrapped once.
+  const limited = new Set<unknown>();
   function failSecond(deps: FakeStoreDeps): void {
     const openDrive = deps.drives.open.bind(deps.drives);
     deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
       const opened = await openDrive(...args);
       const [, drive] = opened;
-      if (drive === null) return opened;
+      if (drive === null || limited.has(drive)) return opened;
+      limited.add(drive);
       const put = drive.put.bind(drive);
       drive.put = async (...asked: Parameters<Drive["put"]>) => {
         if (asked[0] !== failing) return put(...asked);
