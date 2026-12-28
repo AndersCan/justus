@@ -116,6 +116,8 @@ async function deviceOf(name: string): Promise<Device> {
       relationTo: (options) => relationTo(devices.known(), options),
       hasList: (phone) => (devices.known()[phone]?.lists.length ?? 0) > 0,
       isOnList: (options) => isOnList(devices.known(), options),
+      isShutOutBy: ({ person, identity: computer }) =>
+        devices.known()[person]?.shutOut.includes(computer) ?? false,
     },
     isClose: () => false,
     isPerson: () => false,

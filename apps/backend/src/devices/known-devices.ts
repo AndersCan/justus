@@ -76,6 +76,8 @@ interface PersonOptions {
 
 interface ListWithOptions extends PersonOptions {
   computer: ListedComputer;
+  /** Others that come onto the list later: their places are taken. */
+  toCome?: readonly ListedComputer[];
 }
 
 interface ListWithoutOptions extends PersonOptions, IdentityOptions {}
@@ -326,11 +328,13 @@ export function listWith(
   options: ListWithOptions,
 ): DeviceListText | "full" | "shutOut" {
   const list = listNow(known, options);
-  const { computer } = options;
+  const { computer, toCome = [] } = options;
   if (list.shutOut.includes(computer.identity)) return "shutOut";
   const others = list.computers.filter(({ identity }) => identity !== computer.identity);
-  const isFull = others.length >= MAX_COMPUTERS;
-  if (isFull || others.length + list.shutOut.length >= MAX_ON_LIST) return "full";
+  const places = new Set([...others, ...toCome].map(({ identity }) => identity));
+  places.delete(computer.identity);
+  const isFull = places.size >= MAX_COMPUTERS;
+  if (isFull || places.size + list.shutOut.length >= MAX_ON_LIST) return "full";
   return { ...list, counter: list.counter + 1, computers: [...others, computer] };
 }
 

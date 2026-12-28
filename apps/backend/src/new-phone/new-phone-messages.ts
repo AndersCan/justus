@@ -54,7 +54,7 @@ export interface NewPhoneMessagePorts {
   baseOf(identity: string): Whose;
   /** Whether that is a phone of this device's person or of a friend: what was named for them stays when there is too much. */
   isClose(phone: string): boolean;
-  /** Whether this device knows that phone as a person of its own: it is in an album here, or this device's person. */
+  /** Whether this device knows that phone as a person of its own: it is in an album here, a friend, or this device's person. */
   isPerson(phone: string): boolean;
   /** Whether the device at the other end may hear about the person. */
   mayHearAbout(identity: string, options: AboutOptions): boolean;
@@ -93,6 +93,10 @@ export interface NewPhoneMessages {
   /** What that phone says of a computer, also before it signed anything. */
   relationTo: PhonesView["relationTo"];
   listedBy: PhonesView["listedBy"];
+  /** That person's phones, the first one first, without those that were refused. */
+  phonesOf(person: string): string[];
+  /** Whether the person's new phone took over without this computer: it gets nothing, and nobody removed it. */
+  isLeftOut(computer: string): boolean;
   /** What a new phone has to hear before it can be named for that one. */
   newsBefore(phone: string): NewPhoneNews[];
   /** New phones nobody listens to. The same set while nothing changed. */
@@ -115,6 +119,10 @@ export interface NewPhoneMessages {
 function versionOf(naming: NewPhone): string {
   const signatures = naming.answers.map(({ signed }) => signed.signature);
   return signatures.join();
+}
+
+function isFollowed(naming: NewPhone): boolean {
+  return naming.followedAt !== undefined || isAgreed(naming);
 }
 
 export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMessages {
@@ -158,6 +166,19 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     const stands = standsFor(view(), { identity, base });
     answered.set(identity, stands);
     return stands;
+  }
+
+  function phonesOf(person: string): string[] {
+    const named = all().map(({ said }) => said.phone);
+    const theirs = named.filter((phone) => {
+      return whose(phone).person === person && !view().isRefused(phone);
+    });
+    return [...new Set([person, ...theirs])];
+  }
+
+  function isLeftOut(computer: string): boolean {
+    const base = ports.baseOf(computer);
+    return base.person !== computer && !base.isShutOut && whose(computer).isShutOut;
   }
 
   function newsFor(identity: string): News<NewPhoneMessage>[] {
@@ -223,14 +244,20 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     return view().relationTo({ person: old, identity: computer }) !== "none";
   }
 
-  /** A phone is new when it is named: one this device knows as a person was not, and whoever found it cannot make it somebody else's. */
+  /**
+   * Whoever found a phone cannot make it somebody else's new one: not one this device follows already, nor one
+   * it knows with computers of its own. One it only met first, in an album, can be new.
+   */
   function isMadeUp(news: NewPhoneNews): boolean {
     const [naming] = hearNewPhone([], { news, verify: ports.verify });
     if (naming === undefined) return true;
-    const { phone } = naming.said;
+    const { phone, old, computer } = naming.said;
+    const before = all().filter(({ said }) => said.phone === phone);
     // It can be named once more, by another computer.
-    if (all().some(({ said }) => said.phone === phone)) return false;
-    return phone === ports.ownIdentity() || ports.isPerson(phone);
+    if (before.length > 0) return before.some((each) => each.said.old !== old && isFollowed(each));
+    if (phone === ports.ownIdentity()) return true;
+    const isListed = computers.isOnList({ person: phone, identity: computer });
+    return ports.isPerson(phone) && computers.hasList(phone) && !isListed;
   }
 
   /** The lists of computers can come after the naming that needs them. */
@@ -293,6 +320,8 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     stateOf: (phone) => stateOf(view(), { phone }),
     relationTo: (options) => view().relationTo(options),
     listedBy: (phone) => view().listedBy(phone),
+    phonesOf,
+    isLeftOut,
     newsBefore: (phone) => namingsBefore(view(), { phone }).map(newsOf),
     refused() {
       refused ??= refusedPhones(view());

@@ -9,7 +9,7 @@ import {
   type NewPhoneMessage,
   type NewPhoneMessages,
 } from "./new-phone-messages";
-import { writeNewPhone } from "./new-phone-texts";
+import { writeNewPhone, writePhoneAnswer } from "./new-phone-texts";
 import { type NewPhones, NO_NEW_PHONES } from "./namings";
 import { NO_DELETE_MS, SILENCE_MS } from "./new-phones";
 
@@ -30,11 +30,26 @@ let isDiskFull: boolean;
 let isMacListed: boolean;
 let strangers: string[];
 let people: string[];
+/** The computers on the lists of the other phones. */
+let lists: Map<string, string[]>;
+/** Computers that gave a phone their word. */
+let words: Map<string, string>;
 
 let old: Device;
 let mac: Device;
 let fresh: Device;
 let maya: Device;
+
+interface ListedOptions {
+  person: string;
+  identity: string;
+}
+
+function isListed(options: ListedOptions): boolean {
+  const { person, identity: computer } = options;
+  if (person === old.identity) return isMacListed && computer === mac.identity;
+  return lists.get(person)?.includes(computer) ?? false;
+}
 
 async function deviceOf(): Promise<Device> {
   const drives = createFakeDriveStore({ hub, node: addFakeNode(hub) });
@@ -65,16 +80,14 @@ async function deviceOf(): Promise<Device> {
       },
     },
     computers: {
-      relationTo({ person, identity: computer }) {
-        const isMac = person === old.identity && computer === mac.identity;
-        return isMac && isMacListed ? "computer" : "none";
-      },
-      hasList: (phone) => phone === old.identity,
-      isOnList: () => isMacListed,
+      relationTo: (options) => (isListed(options) ? "computer" : "none"),
+      hasList: (phone) => phone === old.identity || lists.has(phone),
+      isOnList: isListed,
+      isShutOutBy: () => false,
     },
     isClose: () => false,
     isPerson: (phone) => people.includes(phone),
-    baseOf: (each) => ({ person: each, isShutOut: false }),
+    baseOf: (each) => ({ person: words.get(each) ?? each, isShutOut: false }),
     mayHearAbout: (each) => !strangers.includes(each),
     changed: () => (changes += 1),
     now: () => Date.now(),
@@ -90,6 +103,8 @@ beforeEach(async () => {
   isMacListed = true;
   strangers = [];
   people = [];
+  lists = new Map();
+  words = new Map();
   online = [mac, fresh, maya];
   for (const { messages } of [old, mac, fresh, maya]) messages.start();
 });
@@ -99,15 +114,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function naming(): Promise<NewPhoneNews> {
+interface NamingOptions {
+  replaces?: Device;
+  by?: Device;
+}
+
+async function naming(options: NamingOptions = {}): Promise<NewPhoneNews> {
+  const { replaces = old, by = mac } = options;
   const text = {
     v: 1,
-    old: old.identity,
+    old: replaces.identity,
     phone: fresh.identity,
-    computer: mac.identity,
+    computer: by.identity,
     counter: 1,
   } as const;
-  const [macError, byComputer] = await writeNewPhone((m) => mac.drives.signAsIdentity(m), text);
+  const [macError, byComputer] = await writeNewPhone((m) => by.drives.signAsIdentity(m), text);
   const [phoneError, byPhone] = await writeNewPhone((m) => fresh.drives.signAsIdentity(m), text);
   if (macError || phoneError) throw macError ?? phoneError;
   return { byComputer, byPhone, answers: [] };
@@ -196,10 +217,12 @@ it("goes on with a full disk, and does not count what had to be saved", async ()
 
 it("does not hear that a phone it knew before, or itself, is somebody's new one", async () => {
   people = [fresh.identity];
+  lists.set(fresh.identity, [maya.identity]);
   const message = { kind: "newPhone" as const, ...(await naming()) };
   maya.messages.hear(message, { sender: mac.identity });
   expect(maya.saved()).toEqual([]);
   people = [];
+  lists.clear();
   fresh.messages.hear(message, { sender: mac.identity });
   expect(fresh.saved()).toEqual([]);
 });
@@ -222,4 +245,59 @@ it("writes nothing any more once it is closed", async () => {
   maya.messages.close();
   maya.messages.hear({ kind: "newPhone", ...(await naming()) }, { sender: mac.identity });
   expect(maya.saved()).toEqual([]);
+});
+
+it("hears that a phone it met in an album first is a new one, also once that has a list", async () => {
+  people = [fresh.identity];
+  const message = { kind: "newPhone" as const, ...(await naming()) };
+  maya.messages.hear(message, { sender: mac.identity });
+  expect(maya.messages.whose(fresh.identity).person).toBe(old.identity);
+  lists.set(fresh.identity, [mac.identity]);
+  online[0]?.messages.hear(message, { sender: maya.identity });
+  expect(mac.messages.whose(fresh.identity).person).toBe(old.identity);
+});
+
+it.each(["silence", "yes"])(
+  "keeps a phone it follows by %s when a finder names it",
+  async (why) => {
+    const news = await naming();
+    const text = { v: 1, from: old.identity, phone: fresh.identity, answer: "yes" } as const;
+    const [error, yes] = await writePhoneAnswer((m) => old.drives.signAsIdentity(m), text);
+    if (error) throw error;
+    const answers = why === "yes" ? [yes] : [];
+    maya.messages.hear({ kind: "newPhone", ...news, answers }, { sender: mac.identity });
+    if (why === "silence") await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+    expect(followedBy(maya)).toBe(fresh.identity);
+    const [stranger, theirs] = await Promise.all([deviceOf(), deviceOf()]);
+    lists.set(stranger.identity, [theirs.identity]);
+    const made = await naming({ replaces: stranger, by: theirs });
+    maya.messages.hear({ kind: "newPhone", ...made }, { sender: theirs.identity });
+    expect(followedBy(maya)).toBe(fresh.identity);
+    expect(maya.messages.whose(fresh.identity)).toEqual({ person: old.identity, isShutOut: false });
+  },
+);
+
+it("knows a person by each of their phones, without one that was refused", async () => {
+  expect(maya.messages.phonesOf(old.identity)).toEqual([old.identity]);
+  const news = await naming();
+  maya.messages.put(news);
+  expect(maya.messages.phonesOf(old.identity)).toEqual([old.identity, fresh.identity]);
+  old.messages.put(news);
+  await old.messages.answer({ phone: fresh.identity, answer: "no" });
+  const [refused] = old.saved();
+  if (refused === undefined) throw new Error("the old phone heard nothing");
+  maya.messages.put({ ...news, answers: refused.answers.map(({ signed }) => signed) });
+  expect(maya.messages.phonesOf(old.identity)).toEqual([old.identity]);
+});
+
+it("knows a computer that the new phone took over without", async () => {
+  words.set(maya.identity, old.identity);
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  lists.set(fresh.identity, [mac.identity]);
+  maya.messages.mayDecide();
+  expect(maya.messages.isLeftOut(maya.identity)).toBe(true);
+  lists.set(fresh.identity, [mac.identity, maya.identity]);
+  maya.messages.mayDecide();
+  expect(maya.messages.isLeftOut(maya.identity)).toBe(false);
 });

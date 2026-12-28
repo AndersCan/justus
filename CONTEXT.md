@@ -77,7 +77,7 @@ The one text in which a phone says which computers are its person's, and which i
 _Avoid_: certificate, registry
 
 **Takeover**:
-A new phone takes the place of a lost one: one of the person's own computers names it, and the old phone has 24 hours to refuse. A refusal within 30 days undoes it. Proposed in `docs/adr/0011-a-lost-phone.md`.
+A new phone takes the place of a lost one: one of the person's own computers names it, and the old phone has 24 hours to refuse. A refusal undoes it, however late. Proposed in `docs/adr/0011-a-lost-phone.md`.
 _Avoid_: restore, recovery, handover (the ended way to pass an album on)
 
 **Friend link**:
