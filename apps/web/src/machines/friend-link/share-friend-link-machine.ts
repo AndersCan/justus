@@ -14,7 +14,7 @@ const noLinkYet: ShareFriendLinkContext = { workingLink: "", friends: [], remove
 
 /** The friends list, with "Add a friend". The link may still be out there and work. */
 const showingFriends = state("showingFriends")();
-/** The friend link shows, as a QR code and as text to send. It works until it is renewed. */
+/** The friend link shows, as a QR code and as text to send. It works until a new one takes its place. */
 const showingFriendLink = state("showingFriendLink")<{ link: string }>();
 /** Somebody accepted the link and is a friend now. The sheet shows their name and their ID to check, and a way to remove them again. Later that is done from the friends list. They see no album yet. */
 const friendAdded = state("friendAdded")<{ identity: string; name: string }>();

@@ -18,7 +18,7 @@ type Takeover = { oldPhone: string; newPhone: string; broughtBy: string };
 
 /**
  * `shutOut`: computers that were shut out and phones that were refused. They count no more, also when they come again.
- * `takeovers`: every change of phone, oldest first. A yes does not clear it: the phone that says yes can itself be refused later.
+ * `takeovers`: every change of phone that still stands, oldest first. A yes does not clear it: the phone that says yes can itself be refused later.
  */
 type PersonDevicesContext = { shutOut: string[]; takeovers: Takeover[] };
 
@@ -196,7 +196,7 @@ export const personDevicesMachine = machine("personDevices", {
               };
             },
           })
-          /** The person shut a computer out: it gets nothing more. When it had brought in a phone that took over while the phone that says this was silent, that phone goes too. */
+          /** The person shut a computer out: it gets nothing more. When it had brought in a phone that took the place of the phone that says this, that new phone goes too. */
           .on(computerWasShutOut, {
             to: [givingAlbumToDevices],
             handler: (e, { state: current, context }) => {
@@ -217,7 +217,7 @@ export const personDevicesMachine = machine("personDevices", {
               };
             },
           })
-          /** A computer of this person brings in a new phone: the old one is asked first. A computer that is not theirs is not believed, and a phone that was refused, or replaced by a newer one, is not asked about again. The phone they have already only hears once more that it counts. */
+          /** A computer of this person brings in a new phone: the old one is asked first. A computer that is not theirs is not believed, and a new phone that was refused, or replaced by a newer one, is not asked about again. The phone they have already only hears once more that it counts. */
           .on(newPhoneShown, {
             to: [waitingForOldPhone, givingAlbumToDevices],
             handler: (e, { state: current, context }) => {
