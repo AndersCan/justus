@@ -78,6 +78,16 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         return [null, { accepted: links.accepted() }];
       },
       acceptedLinks: async () => [null, { accepted: (await deps.links()).accepted() }],
+      newcomers: async () => {
+        const [error, saved] = deps.store.list();
+        if (error) return [error, null];
+        const came = (await deps.links()).newcomers();
+        return [null, { friends: saved.filter(({ identity }) => came.includes(identity)) }];
+      },
+      newcomerSeen: async (args) => {
+        (await deps.links()).newcomerSeen({ identity: args.identity.toLowerCase() });
+        return [null, {}];
+      },
       forgetAccept: async (args) => {
         const links = await deps.links();
         links.forget({ secret: args.secret.toLowerCase() });

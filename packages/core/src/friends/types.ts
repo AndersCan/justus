@@ -5,9 +5,6 @@ export const FRIEND_NAME_MAX = 40;
 /** What a friend link holds: a secret, a fingerprint of who made it, and their name. None of it is an identity. */
 export type FriendLink = { secret: string; owner: string; name: string };
 
-/** This phone's own link, and who became a friend through it, newest last. */
-export type OwnFriendLink = FriendLink & { cameBy: readonly string[] };
-
 /** A link this person accepted. "waiting" until the other phone answers. */
 export type AcceptedFriendLink = FriendLink & { state: "waiting" | "friends" | "linkOff" };
 

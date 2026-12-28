@@ -15,6 +15,7 @@ import {
   type FriendLinks,
   mayComeBy,
   meetFriend,
+  newcomerSeen,
   renewLink,
   secretsServed,
   settleAccept,
@@ -85,8 +86,6 @@ export interface FriendLinkShown {
   secret: string;
   owner: string;
   name: string;
-  /** Who became a friend through it, newest last. */
-  cameBy: readonly string[];
 }
 
 export interface FriendLinkMessages {
@@ -97,6 +96,9 @@ export interface FriendLinkMessages {
   /** Ends the link and makes another. */
   renew(): FriendLinkShown;
   accepted(): readonly AcceptedLink[];
+  /** Who became a friend through this phone's link and was not shown to the person yet, oldest first. */
+  newcomers(): readonly string[];
+  newcomerSeen(options: { identity: string }): void;
   /** False when too many accepts wait already. */
   accept(link: Omit<AcceptedLink, "state">): boolean;
   forget(options: { secret: string }): void;
@@ -271,9 +273,9 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   function shown(): FriendLinkShown {
     const { link } = ports.kept.load();
     if (link === undefined) return renew();
-    const { secret, cameBy } = link;
+    const { secret } = link;
     const owner = ports.digest(fingerprintText({ secret, identity: ports.ownIdentity() }));
-    return { secret, owner, name: ports.ownName(), cameBy };
+    return { secret, owner, name: ports.ownName() };
   }
 
   function renew(): FriendLinkShown {
@@ -373,6 +375,10 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     link: shown,
     renew,
     accepted: () => ports.kept.load().accepted,
+    newcomers: () => ports.kept.load().newcomers.filter((identity) => ports.isFriend(identity)),
+    newcomerSeen(options) {
+      ports.kept.save(newcomerSeen(ports.kept.load(), options));
+    },
     accept(link) {
       const next = acceptLink(ports.kept.load(), link);
       if (next === undefined) return false;

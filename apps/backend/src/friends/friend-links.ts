@@ -11,6 +11,8 @@ export const MAX_LINKS_OFF = 20;
 export const MAX_ACCEPTS = 50;
 /** How many friends this phone meets on a topic of their own. */
 export const MAX_MEETINGS = 500;
+/** How many people who came by the link wait to be seen by the person. */
+export const MAX_NEWCOMERS = 50;
 /** Two people who open each other's links at once each name a topic: both phones stay on both. */
 export const MAX_TOPICS_PER_FRIEND = 2;
 
@@ -33,11 +35,13 @@ export type FriendLinks = {
   /** Secrets of links turned off, newest first. */
   off: readonly string[];
   accepted: readonly AcceptedLink[];
+  /** Who became a friend through a link of this phone and was not shown to the person yet, oldest first. */
+  newcomers: readonly string[];
   /** The topics this phone meets each friend on, by identity, newest first. */
   meetings: Readonly<Record<string, readonly string[]>>;
 };
 
-export const NO_FRIEND_LINKS: FriendLinks = { off: [], accepted: [], meetings: {} };
+export const NO_FRIEND_LINKS: FriendLinks = { off: [], accepted: [], newcomers: [], meetings: {} };
 
 interface SecretOptions {
   secret: string;
@@ -75,7 +79,9 @@ export function mayComeBy(link: OwnLink, options: IdentityOptions): boolean {
 /** Somebody became a friend through this phone's link. */
 export function friendCame(links: FriendLinks, options: FriendMadeOptions): FriendLinks {
   const { identity } = options;
-  const met = meetFriend(links, options);
+  const others = links.newcomers.filter((each) => each !== identity);
+  const newcomers = [...others, identity].slice(-MAX_NEWCOMERS);
+  const met = { ...meetFriend(links, options), newcomers };
   const { link } = met;
   if (link === undefined || link.cameBy.includes(identity)) return met;
   return { ...met, link: { ...link, cameBy: [...link.cameBy, identity] } };
@@ -97,10 +103,16 @@ export function friendGone(links: FriendLinks, options: IdentityOptions): Friend
   const { identity } = options;
   const { link } = links;
   const { [identity]: _gone, ...meetings } = links.meetings;
-  if (link === undefined) return { ...links, meetings };
+  const { newcomers } = newcomerSeen(links, options);
+  if (link === undefined) return { ...links, newcomers, meetings };
   const removed = [...new Set([...link.removed, identity])];
   const cameBy = link.cameBy.filter((each) => each !== identity);
-  return { ...links, meetings, link: { ...link, cameBy, removed } };
+  return { ...links, newcomers, meetings, link: { ...link, cameBy, removed } };
+}
+
+/** The person was shown who came. */
+export function newcomerSeen(links: FriendLinks, options: IdentityOptions): FriendLinks {
+  return { ...links, newcomers: links.newcomers.filter((each) => each !== options.identity) };
 }
 
 /** The person accepts a link, also again after it was off or they were friends before. The oldest settled one makes way. */
@@ -193,10 +205,12 @@ export function friendLinksFromJson(parsed: unknown): FriendLinks | undefined {
   const link = readOwnLink(parsed.link);
   const off = readKeys(parsed.off);
   const accepted = parseAll(parsed.accepted, { most: MAX_ACCEPTS, read: readAccepted });
+  const newcomers = readKeys(parsed.newcomers);
   const meetings = readMeetings(parsed.meetings);
   if (parsed.link !== undefined && link === undefined) return undefined;
-  if (off === undefined || accepted === undefined || meetings === undefined) return undefined;
-  return { ...(link === undefined ? {} : { link }), off, accepted, meetings };
+  if (off === undefined || accepted === undefined) return undefined;
+  if (newcomers === undefined || meetings === undefined) return undefined;
+  return { ...(link === undefined ? {} : { link }), off, accepted, newcomers, meetings };
 }
 
 export function friendLinksToJson(links: FriendLinks): unknown {
