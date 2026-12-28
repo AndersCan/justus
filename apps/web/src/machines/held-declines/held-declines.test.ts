@@ -103,6 +103,26 @@ describe("a No held when the page reloads", () => {
     expect(items.has("justus:held-declines")).toBe(false);
   });
 
+  test("a newer ask after a reload: declining it waits for Undo, and Undo brings the card back", async () => {
+    const { store } = deviceStore();
+    const before = pageLoad([request("f1", "k1", 100)], store);
+    await before.open();
+    before.actor.send(ev("HOLD_DECLINE", { folderId: "f1", requesterKey: "k1" }));
+
+    const after = pageLoad([request("f1", "k1", 200)], store);
+    await after.open();
+    after.actor.send(ev("HOLD_DECLINE", { folderId: "f1", requesterKey: "k1" }));
+    await after.actor.settled();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(after.respond).not.toHaveBeenCalled();
+    expect(shownKeys(after.actor)).toEqual([]);
+
+    after.actor.send(ev("UNDO_DECLINE", { folderId: "f1", requesterKey: "k1" }));
+    await after.actor.settled();
+    expect(after.respond).not.toHaveBeenCalled();
+    expect(shownKeys(after.actor)).toEqual(["k1"]);
+  });
+
   test("a stored entry that is not a list of requests is ignored", async () => {
     const { store, items } = deviceStore();
     items.set("justus:held-declines", '{"not":"a list"}');

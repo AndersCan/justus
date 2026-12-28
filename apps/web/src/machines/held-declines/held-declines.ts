@@ -52,8 +52,13 @@ function writeHeld(options: WriteHeldOptions): void {
   }
 }
 
-function sameAskKey(a: JoinRequest, b: JoinRequest): boolean {
-  return a.folderId === b.folderId && a.requesterKey === b.requesterKey;
+/** The same ask: same folder, same person, and the same ask time, so a newer ask from them is not the old one. */
+function sameAsk(a: JoinRequest, b: JoinRequest): boolean {
+  return (
+    a.folderId === b.folderId &&
+    a.requesterKey === b.requesterKey &&
+    a.requestedAt === b.requestedAt
+  );
 }
 
 /**
@@ -75,7 +80,7 @@ export function keepHeldDeclines(actor: RequestsActor, options: KeepHeldDeclines
       // Only the Nos a reload left are sent, and only once the inbox has been loaded.
       if (!loadedOnce) return;
       for (const request of left) {
-        const stillHeld = heldDeclines.some((h) => sameAskKey(h.request, request));
+        const stillHeld = heldDeclines.some((h) => sameAsk(h.request, request));
         if (sent.has(request) || !stillHeld) continue;
         sent.add(request);
         void send(request);
