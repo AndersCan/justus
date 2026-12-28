@@ -1,7 +1,7 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
 import type { Photo, SyncStatus } from "@justus/core";
 import { gateway } from "../gateway";
-import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
+import { codeOf, fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
 
 /**
  * The gallery state machine. All gallery state lives here (a mantaq actor);
@@ -24,14 +24,6 @@ const nameOf = stateNameOf(GALLERY_STATES);
 
 /** The backend's code for a photo that is not in the album (already deleted). */
 export const PHOTO_GONE_CODE = "justus.photos/not-found";
-
-/** The backend's error code, or "" when the error carries none. */
-function codeOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    return typeof error.code === "string" ? error.code : "";
-  }
-  return "";
-}
 
 /** The gallery UI's view model as a pure function of the actor snapshot.
  * `busy` is exactly "a remove is in flight"; `role` comes from the

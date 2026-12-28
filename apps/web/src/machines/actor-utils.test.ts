@@ -1,5 +1,13 @@
 import { describe, expect, test, vi } from "vite-plus/test";
-import { fatalErrorOf, onStateChange, runInvoke, stateNameOf } from "./actor-utils";
+import {
+  askBackend,
+  codeOf,
+  fatalErrorOf,
+  onStateChange,
+  type Reply,
+  runInvoke,
+  stateNameOf,
+} from "./actor-utils";
 
 /** Minimal `Snapshot`-shaped object — the imported type is erased at runtime. */
 function snapshot(path: string[], error?: unknown): any {
@@ -88,6 +96,110 @@ describe("runInvoke", () => {
     await runInvoke(aborted, async () => [null, { ok: true }], onSuccess, onFailure);
     expect(onSuccess).not.toHaveBeenCalled();
     expect(onFailure).not.toHaveBeenCalled();
+  });
+});
+
+test.each([
+  ["a code", { code: "justus.photos/not-found" }, "justus.photos/not-found"],
+  ["a code that is no text", { code: 404 }, ""],
+  ["no code", new Error("boom"), ""],
+  ["no error", null, ""],
+])("codeOf reads %s", (_name, error, code) => {
+  expect(codeOf(error)).toBe(code);
+});
+
+describe("askBackend", () => {
+  /** Asks once and records what the machine would hear. */
+  function setup(ask: () => Promise<Reply<number>>) {
+    const left = new AbortController();
+    const heard: string[] = [];
+    function emit(event: string) {
+      heard.push(event);
+    }
+    const running = askBackend(
+      { signal: left.signal, emit },
+      {
+        ask,
+        done: (result) => (result === 0 ? undefined : `done ${result}`),
+        failed: ({ message, code }) =>
+          message === "say nothing" ? undefined : `failed ${message} (${code})`,
+      },
+    );
+    return { left, heard, running };
+  }
+
+  const denied = Object.assign(new Error("denied"), { code: "justus.photos/denied" });
+  const three: Reply<number> = [null, 3];
+  const refused: Reply<number> = [denied, null];
+
+  test.each<[string, () => Promise<Reply<number>>, string]>([
+    ["a result is done", () => Promise.resolve(three), "done 3"],
+    [
+      "an error reply fails with its code",
+      () => Promise.resolve(refused),
+      "failed denied (justus.photos/denied)",
+    ],
+    [
+      "an error reply without a code",
+      () => Promise.resolve([{ message: "no" }, null]),
+      "failed no ()",
+    ],
+    [
+      "a rejection fails with its code",
+      () => Promise.reject(denied),
+      "failed denied (justus.photos/denied)",
+    ],
+    ["a rejection that is no Error", () => Promise.reject("gone"), "failed gone ()"],
+  ])("%s", async (_name, ask, expected) => {
+    const { heard, running } = setup(ask);
+    await running;
+    expect(heard).toEqual([expected]);
+  });
+
+  test.each<[string, Reply<number>]>([
+    ["done", [undefined, 0]],
+    ["failed", [{ message: "say nothing" }, null]],
+  ])("%s without an event says nothing", async (_name, reply) => {
+    const { heard, running } = setup(() => Promise.resolve(reply));
+    await running;
+    expect(heard).toEqual([]);
+  });
+
+  test.each<[string, () => Promise<Reply<number>>]>([
+    ["a result", () => Promise.resolve(three)],
+    ["an error reply", () => Promise.resolve(refused)],
+    ["a rejection", () => Promise.reject(denied)],
+  ])("%s after the state was left says nothing", async (_name, ask) => {
+    const { left, heard, running } = setup(ask);
+    left.abort();
+    await running;
+    expect(heard).toEqual([]);
+  });
+
+  test("leaving the state after the answer takes nothing back", async () => {
+    const { left, heard, running } = setup(() => Promise.resolve(three));
+    await running;
+    left.abort();
+    expect(heard).toEqual(["done 3"]);
+  });
+
+  test("a throw while reading the result is not a failed call", async () => {
+    const heard: string[] = [];
+    function emit(event: string) {
+      heard.push(event);
+    }
+    const running = askBackend(
+      { signal: new AbortController().signal, emit },
+      {
+        ask: () => Promise.resolve(three),
+        done: (): string => {
+          throw new Error("bug");
+        },
+        failed: () => "failed",
+      },
+    );
+    await expect(running).rejects.toThrow("bug");
+    expect(heard).toEqual([]);
   });
 });
 

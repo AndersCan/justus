@@ -26,6 +26,61 @@ export function runInvoke(
   })();
 }
 
+/** An answer from the backend: `[error, nothing]`, or `[nothing, result]`. */
+export type Reply<R> =
+  | readonly [{ message: string; code?: string }, unknown]
+  | readonly [null | undefined, R];
+
+/** Why a call failed. `code` is "" when the error carries none. */
+export interface Why {
+  message: string;
+  code: string;
+}
+
+/** Where an effect hears that its state was left, and where it sends its events. */
+interface AskInput<Sent> {
+  signal: AbortSignal;
+  emit(event: Sent): void;
+}
+
+/** One call and the event each outcome becomes; undefined when the machine has nothing to hear. */
+interface Question<R, Sent> {
+  ask(): Promise<Reply<R>>;
+  done(result: R): Sent | undefined;
+  /** An error reply and a rejection alike. */
+  failed(why: Why): Sent | undefined;
+}
+
+/** The error's code, or "" when it carries none. */
+export function codeOf(error: unknown): string {
+  const hasCode = typeof error === "object" && error !== null && "code" in error;
+  return hasCode && typeof error.code === "string" ? error.code : "";
+}
+
+/**
+ * Asks the backend inside a mantaq effect and emits what came of it. A rejection counts as a
+ * failed call, so it cannot wedge the machine in a busy state. Nothing is emitted once the state
+ * was left. Return the promise from the effect: `settled()` waits for it.
+ */
+export async function askBackend<R, Sent>(
+  input: AskInput<Sent>,
+  question: Question<R, Sent>,
+): Promise<void> {
+  let reply: Reply<R>;
+  try {
+    reply = await question.ask();
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    reply = [{ message, code: codeOf(error) }, undefined];
+  }
+  if (input.signal.aborted) return;
+  const [error, result] = reply;
+  const event = error
+    ? question.failed({ message: error.message, code: codeOf(error) })
+    : question.done(result);
+  if (event !== undefined) input.emit(event);
+}
+
 /** Maps an actor snapshot to its state name, normalising anything not in `states`
  * (mantaq's universal `__error` state included) to "__error" — the shared safety
  * net every state atom in this app uses. */
