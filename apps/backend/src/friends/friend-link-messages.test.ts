@@ -614,6 +614,18 @@ it.each(["still a friend", "removed before"])(
   },
 );
 
+it("has no holders and makes no link when nobody asked for one", () => {
+  expect(anders.links.heldBy()).toEqual([]);
+  expect(anders.saved().link).toBeUndefined();
+});
+
+it("names nobody while the links rest: a block does not end the link then", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.isResting = true;
+  expect(anders.links.heldBy()).toEqual([]);
+});
+
 it("keeps the link when somebody is blocked who did not come by it", () => {
   const { secret } = linkOf(anders);
   anders.blocked.add(ben.identity);

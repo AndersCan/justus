@@ -152,11 +152,23 @@ onOutput(blocksActor, (e) => {
   }
 });
 
+/** The backend answers at once, except while its albums still open. The dialog waits no longer than a tap may. */
+const LINK_HOLDERS_WAIT_MS = 1_000;
+
+/** Who has this phone's friend link. Nobody when that is not known in time. */
+async function linkHolders(): Promise<readonly string[]> {
+  const tooSlow = new Promise<undefined>((resolve) => {
+    setTimeout(() => resolve(undefined), LINK_HOLDERS_WAIT_MS);
+  });
+  const reading = gateway.friends.linkHolders().catch(() => undefined);
+  const answer = await Promise.race([reading, tooSlow]);
+  return answer?.[1]?.heldBy ?? [];
+}
+
 /** What a block does. It also ends this phone's friend link when the person has it. */
 async function blockDetail(target: FriendTarget): Promise<string> {
   const detail = copy("friend_sheet.block_confirm_detail");
-  const [, answer] = await gateway.friends.link();
-  if (!answer?.heldBy?.includes(target.identity)) return detail;
+  if (!(await linkHolders()).includes(target.identity)) return detail;
   return `${detail}\n\n${copy("friend_sheet.block_ends_friend_link")}`;
 }
 

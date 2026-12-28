@@ -60,6 +60,22 @@ export function offerOthers(
   return { count: others.length, people: people.slice(0, MAX_OFFER_PEOPLE) };
 }
 
+interface AlbumHere {
+  notice?: { kind: string };
+  lifecycle?: string;
+}
+
+/** Whether this phone is deleting its copy of the album. */
+export function isBeingDeleted(album: AlbumHere): boolean {
+  const { lifecycle } = album;
+  return lifecycle === "leaving" || lifecycle === "deleting";
+}
+
+/** Whether only a copy is left on this phone: the person was removed from the album, or the copy is being deleted. */
+export function isCopyOnly(album: AlbumHere): boolean {
+  return album.notice?.kind === "removed" || isBeingDeleted(album);
+}
+
 interface KnownPeople {
   isFriend: boolean;
   albumAdmins: ReadonlySet<string>;

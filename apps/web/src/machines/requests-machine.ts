@@ -4,6 +4,7 @@ import { gateway } from "../gateway";
 import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
 import { removeRequestFromList } from "./requests-list";
 import { syncActor, type SyncActor } from "./sync-machine";
+import type { LetIn } from "../utils/people";
 
 import { copy } from "../copy/copy";
 /**
@@ -169,6 +170,8 @@ type RequestsContext = {
   heldDeclines: { request: JoinRequest; index: number }[];
   /** The last person let in; the album page shows it until the page changes. */
   accepted: JoinRequest | null;
+  /** Everybody the Admin said Yes to since the page opened, sent or not. */
+  letIn: readonly LetIn[];
   /** The member keys (lowercase) of the album this phone shows, as sync last reported them. */
   members: { folderId: string; keys: string[] } | null;
   /** The accepted person has been on that list since Accept; only then can leaving it take the card away. */
@@ -189,6 +192,7 @@ const initialContext: RequestsContext = {
   stoppedBatch: null,
   heldDeclines: [],
   accepted: null,
+  letIn: [],
   members: null,
   acceptedListed: false,
   unlistedLists: 0,
@@ -273,11 +277,7 @@ export function requestsViewModel(s: Snapshot<RequestsContext>) {
     error: fatal?.message ?? s.context.error,
     fatal: fatal !== null,
     accepted: s.context.accepted,
-    /** The person whose Yes is being sent, else the last one let in. */
-    letIn:
-      state === "sendingAnswer" && s.context.pendingRespond?.approve
-        ? s.context.pendingRespond
-        : s.context.accepted,
+    letIn: s.context.letIn,
     /** Kept Nos, without any still held: those show as held. */
     declined: s.context.declined.filter(
       (d) => !s.context.heldDeclines.some((h) => sameKey(h.request, d)),
@@ -375,10 +375,11 @@ export const requestsMachine = machine("requests", {
               to: [],
               handler: (_e, opts) => {
                 const ctx = opts.context.get();
-                if (ctx.accepted === null) return {};
+                if (ctx.accepted === null && ctx.letIn.length === 0) return {};
                 opts.context.set({
                   ...ctx,
                   accepted: null,
+                  letIn: [],
                   acceptedListed: false,
                   unlistedLists: 0,
                 });
@@ -494,8 +495,10 @@ export const requestsMachine = machine("requests", {
               to: [sendingAnswer],
               handler: (e, opts) => {
                 const context = opts.context.get();
+                const { letIn } = context;
                 opts.context.set({
                   ...context,
+                  letIn: e.payload.approve ? [...letIn, e.payload] : letIn,
                   error: null,
                   reloadAsked: context.reloadAsked || isListOld,
                   stoppedBatch: null,
@@ -550,16 +553,20 @@ export const requestsMachine = machine("requests", {
             to: [sendingAnswersToAll, showingRequests],
             handler: (_e, opts) => {
               const { folderId, role, askedBy } = opts.state.payload;
+              const ctx = opts.context.get();
               /** Only rows still on screen are answered; a row that left the list meanwhile is skipped. */
-              const shown = opts.context
-                .get()
-                .requests.filter((r) => r.folderId === folderId)
+              const shown = ctx.requests
+                .filter((r) => r.folderId === folderId)
                 .map((r) => r.requesterKey);
               const requesterKeys = opts.state.payload.requesterKeys.filter((k) =>
                 shown.includes(k),
               );
               const [next, ...after] = requesterKeys;
               if (next === undefined) return { state: showingRequests };
+              const letIn = requesterKeys.map((requesterKey) => {
+                return { folderId, requesterKey, requesterIdentity: askedBy[requesterKey] };
+              });
+              opts.context.set({ ...ctx, letIn: [...ctx.letIn, ...letIn] });
               return {
                 state: sendingAnswersToAll.create({
                   folderId,

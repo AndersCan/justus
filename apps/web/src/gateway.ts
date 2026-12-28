@@ -326,6 +326,7 @@ export const gateway = {
     words: (identity: string) => invoke(friendEvents.words(identity)),
     ownWords: () => invoke(friendEvents.ownWords()),
     link: () => invoke(friendEvents.link()),
+    linkHolders: () => invoke(friendEvents.linkHolders()),
     renewLink: () => invoke(friendEvents.renewLink()),
     acceptLink: (link: FriendLink) => invoke(friendEvents.acceptLink(link)),
     acceptedLinks: () => invoke(friendEvents.acceptedLinks()),

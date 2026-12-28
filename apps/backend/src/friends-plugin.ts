@@ -85,9 +85,9 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
       },
       link: async () => {
         const links = await deps.links();
-        const [refused, answer] = linkAnswer(links.link(), { links });
-        return refused ? [refused, null] : [null, { ...answer, heldBy: links.heldBy() }];
+        return linkAnswer(links.link(), { links });
       },
+      linkHolders: async () => [null, { heldBy: (await deps.links()).heldBy() }],
       renewLink: async () => {
         const links = await deps.links();
         return linkAnswer(links.renew(), { links });

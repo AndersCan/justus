@@ -169,20 +169,21 @@ export function addAsksOf(
 export type LetIn = { folderId: string; requesterKey: string; requesterIdentity?: string };
 
 interface WithLetInOptions {
-  letIn: LetIn | null;
+  letIn: readonly LetIn[];
 }
 
-/** The status, with the identity from the ask for somebody just let in: the member list has the person before it knows who they are. */
+/** The status, with the identity from the ask for everybody just let in: the member list has a person before it knows who they are. */
 export function withLetIn(status: SyncStatus | null, options: WithLetInOptions): SyncStatus | null {
-  const { letIn } = options;
-  if (status === null || letIn?.requesterIdentity === undefined) return status;
-  if (letIn.folderId !== status.folder.id) return status;
-  const key = letIn.requesterKey.toLowerCase();
-  const members = status.members.map((member) =>
-    member.identity === undefined && member.key.toLowerCase() === key
-      ? { ...member, identity: letIn.requesterIdentity }
-      : member,
+  if (status === null) return status;
+  const letIn = options.letIn.filter(({ folderId }) => folderId === status.folder.id);
+  if (letIn.length === 0) return status;
+  const identities = new Map(
+    letIn.map((each) => [each.requesterKey.toLowerCase(), each.requesterIdentity]),
   );
+  const members = status.members.map((member) => {
+    const identity = member.identity ?? identities.get(member.key.toLowerCase());
+    return identity === undefined ? member : { ...member, identity };
+  });
   return { ...status, members };
 }
 
