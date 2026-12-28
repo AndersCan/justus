@@ -205,7 +205,7 @@ export function friendLinksFromJson(parsed: unknown): FriendLinks | undefined {
   const link = readOwnLink(parsed.link);
   const off = readKeys(parsed.off);
   const accepted = parseAll(parsed.accepted, { most: MAX_ACCEPTS, read: readAccepted });
-  const newcomers = readKeys(parsed.newcomers);
+  const newcomers = parsed.newcomers === undefined ? [] : readKeys(parsed.newcomers);
   const meetings = readMeetings(parsed.meetings);
   if (parsed.link !== undefined && link === undefined) return undefined;
   if (off === undefined || accepted === undefined) return undefined;

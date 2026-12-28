@@ -13769,10 +13769,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const rt of runtimes.values())
         deps.onChanged({ cause: "blocks", folderId: rt.record.id });
       recheckPictures();
+      friendLinks.peopleChanged();
     },
 
     friendsChanged() {
       recheckPictures();
+      friendLinks.peopleChanged();
     },
 
     async friendLinks() {
