@@ -40,7 +40,7 @@ for (const width of [320, 390]) {
   test(`at ${width} px with text twice as large, the album menu opens, stays on the screen and scrolls`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 640 });
+    await page.setViewportSize({ width, height: 568 });
     await startAlbum(page, { name: NAME });
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await page.getByRole("button", { name: copyText("album.more_options") }).click();
@@ -51,6 +51,8 @@ for (const width of [320, 390]) {
       expect(box?.x).toBeGreaterThanOrEqual(0);
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
       expect(await isCut(item)).toBe(false);
+      const spill = await item.evaluate((each) => each.scrollHeight - each.clientHeight);
+      expect(spill, "words that run into the next line of the menu").toBeLessThanOrEqual(1);
     }
     await expect(last).toBeInViewport({ ratio: 0.9 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
