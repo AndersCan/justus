@@ -68,7 +68,7 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         if (!isHexKey(secret) || !isHexKey(owner)) {
           return err(FriendError.INVALID_LINK, "not a friend link");
         }
-        const name = cutName(peerName(args.name, "New friend"), { max: FRIEND_NAME_MAX });
+        const name = cutName(peerName(args.name, ""), { max: FRIEND_NAME_MAX });
         const link = { secret: secret.toLowerCase(), owner: owner.toLowerCase(), name };
         const links = await deps.links();
         if (links.isOwn(link)) return err(FriendError.OWN_LINK, "this phone's own friend link");

@@ -64,6 +64,11 @@ function closeButton(options: CloseOptions): TemplateResult {
 
 /** The name in the link, which can be empty. */
 function shownName(name: string): string {
+  return name === "" ? copy("friend_link.who_sent_it") : name;
+}
+
+/** The same where the name starts the sentence. */
+function shownNameFirst(name: string): string {
   return name === "" ? copy("friend_link.somebody") : name;
 }
 
@@ -276,10 +281,13 @@ function answerSheet(): TemplateResult {
     const modal = answerModal;
     if (state === "showingFriendRequest" || state === "savingAccept") {
       const body = requestButtons({ isSaving: state === "savingAccept" });
-      return sheet(copy("friend_link.wants_to_be_friends", { name }), { modal, body });
+      return sheet(copy("friend_link.wants_to_be_friends", { name: shownNameFirst(link.name) }), {
+        modal,
+        body,
+      });
     }
     if (state === "acceptNotSaved" && why !== undefined) {
-      const title = copy("friend_link.wants_to_be_friends", { name });
+      const title = copy("friend_link.wants_to_be_friends", { name: shownNameFirst(link.name) });
       return sheet(why === "ownLink" ? copy("friend_link.add_a_friend") : title, {
         modal,
         body: refusedBody(why),

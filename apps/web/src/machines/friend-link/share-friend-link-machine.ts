@@ -31,7 +31,7 @@ const friendAdded = state("friendAdded")<Friend>();
 
 /** The person taps "Add a friend", or Try again. */
 export const openFriendLink = event("openFriendLink")();
-/** The person taps "New link": the one shown before stops working. */
+/** The person taps "Make a new link": the one shown before stops working. */
 export const renewFriendLink = event("renewFriendLink")();
 /** The person closes the sheet. */
 export const closeFriendSheet = event("closeFriendSheet")();
