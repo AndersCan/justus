@@ -100,6 +100,11 @@ test("a Not visible line with no reason is not accepted", () => {
   expect(webVisibilityGap([web("Not visible:")])).toBe(true);
 });
 
+test("a Not visible line whose reason is on the next line is not accepted", () => {
+  expect(webVisibilityGap([web("Not visible:\nInternal refactor.")])).toBe(true);
+  expect(webVisibilityGap([web("Not visible:\n\nInternal refactor.")])).toBe(true);
+});
+
 test("a PR with no web bump is not a web gap", () => {
   expect(webVisibilityGap([android("Plain note.")])).toBe(false);
   expect(webVisibilityGap([])).toBe(false);

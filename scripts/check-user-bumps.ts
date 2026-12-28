@@ -13,7 +13,7 @@ export const ANDROID = "@justus/android";
 const USER_LINE = /^\[user\]:/m;
 const ANDROID_BUMP = /^"@justus\/android"\s*:/m;
 const WEB_BUMP = /^"@justus\/web"\s*:/m;
-const NOT_VISIBLE = /^Not visible:\s*\S/m;
+const NOT_VISIBLE = /^Not visible:[ \t]*\S/m;
 
 export interface BumpFile {
   name: string;
