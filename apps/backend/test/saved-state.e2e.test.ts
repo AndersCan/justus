@@ -3,8 +3,9 @@
  * what is left when the app is ended in the middle of a save. A real folder, the store on fake drives.
  */
 import nodeFs from "node:fs";
-import { join } from "node:path";
+import path, { join } from "node:path";
 import { expect, test, vi } from "vite-plus/test";
+import { createBlocksStore } from "../src/blocks-store.ts";
 import { PhotoError } from "../src/photo-error.ts";
 import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
 import type { Files } from "../src/ports/files.ts";
@@ -87,6 +88,35 @@ test.each(DAMAGES)(
     nodeFs.rmSync(copyOf(deps));
     expect(await startOnce(deps)).toEqual({ albums: [], savedDamage: "lost" });
     expect(damagedIn(deps)).toEqual([damaged]);
+  },
+);
+
+test("a damaged list of blocked people is told, like damaged albums", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const deps = await phoneWithTrip();
+  const { storageDir: dir } = deps;
+  function open() {
+    return createBlocksStore({ dir, files: realFiles, paths: path });
+  }
+  async function damageAtStart() {
+    const { savedDamage } = await startOnce({ ...deps, blocksDamage: open().damage });
+    return savedDamage;
+  }
+  await open().add("a".repeat(64), "Mallory");
+  expect(await damageAtStart()).toBeUndefined();
+  nodeFs.truncateSync(join(dir, "blocked.json"), 20);
+  expect(await damageAtStart()).toBe("restored");
+  nodeFs.rmSync(join(dir, "blocked.json.last"));
+  expect(await damageAtStart()).toBe("lost");
+});
+
+test.each(["devices.json", "new-phones.json"])(
+  "%s damaged can let somebody back in, so the person hears it",
+  async (name) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const deps = await phoneWithTrip();
+    nodeFs.writeFileSync(join(deps.storageDir, name), "{");
+    expect((await startOnce(deps)).savedDamage).toBe("lost");
   },
 );
 

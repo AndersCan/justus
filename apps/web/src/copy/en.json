@@ -4693,14 +4693,14 @@
     "text": "Saved data was damaged. Newest changes may be missing.",
     "status": "draft",
     "where": "Banners › text, until Justus is opened again",
-    "who": "Anyone whose saved albums or friends were damaged, when the last good copy is used",
+    "who": "Anyone whose saved albums, friends, blocked people or devices were damaged, when the last good copy is used",
     "screen": ""
   },
   "notices.saved_data_lost": {
-    "text": "Saved data was damaged. Albums or friends may be missing.",
+    "text": "Saved data was damaged. Albums, friends or blocked people may be missing.",
     "status": "draft",
     "where": "Banners › text, until Justus is opened again",
-    "who": "Anyone whose saved albums or friends were damaged, when there is no good copy",
+    "who": "Anyone whose saved albums, friends, blocked people or devices were damaged, when there is no good copy",
     "screen": ""
   },
   "notices.update_justus_to_keep_syncing": {

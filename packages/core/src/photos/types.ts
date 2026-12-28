@@ -343,7 +343,7 @@ export type SyncStatus = {
   updateNeeded: boolean;
   /** Names of phones on an older Justus that this one refused. */
   peersBehind: string[];
-  /** The saved albums or friends were damaged at this start. `restored`: the last good copy is used, which can lack the newest change. `lost`: there was none. */
+  /** The saved albums, friends, blocked people or devices were damaged at this start. `restored`: the last good copy is used, which can lack the newest change. `lost`: there was none. */
   savedDamage?: "restored" | "lost";
 };
 
