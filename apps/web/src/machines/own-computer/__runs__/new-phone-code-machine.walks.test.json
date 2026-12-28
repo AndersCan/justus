@@ -151,6 +151,29 @@
       ]
     },
     {
+      "name": "Home Mac sleeps while the code for the new phone shows, and the code is over when it wakes up",
+      "end": "newPhoneCodeRanOut",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "newPhoneStandRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1798482375034
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneCodeEnded",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Somebody at Home Mac puts the code for a new phone away, and it works no longer",
       "end": "noNewPhoneCode",
       "steps": [

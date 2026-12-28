@@ -1,7 +1,7 @@
 import { CoreError } from "@ekrooh/bare/core";
 import { type ComputerCode, NewPhoneError } from "@justus/core";
 import { recordRuns } from "@mantaq/inspect/record";
-import { expect, test } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   hideNewPhoneCode,
   newPhoneCodeMachine,
@@ -101,4 +101,21 @@ test("The window of Home Mac opens again while the code for a new phone shows, a
   const end = watchWalk(actor);
   actor.send(newPhoneStandRead.create({ code: shown }));
   expect(end()).toEqual({ state: "showingNewPhoneCode", payload: { code: shown }, told: [] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("Home Mac sleeps while the code for the new phone shows, and the code is over when it wakes up", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  const actor = make.create({ port });
+  const endsAt = Date.now() + 15 * 60_000;
+  actor.send(newPhoneStandRead.create({ code: { ...code, endsAt } }));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(actor.state.name).toBe("showingNewPhoneCode");
+  // Timers stand still while it sleeps, the clock does not.
+  vi.setSystemTime(endsAt);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(actor.state.name).toBe("newPhoneCodeRanOut");
 });
