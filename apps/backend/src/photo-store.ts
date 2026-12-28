@@ -7120,6 +7120,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               );
             }
           }
+          if (isOthers && asked.isForGrid) {
+            const inGrid = await checkPictureFile(fs, {
+              path: spoolPath,
+              limit: PICTURE_LIMITS.cameraInGrid,
+            });
+            // The file stays: opening the photo has more room.
+            if (inGrid !== "good") throw new Error("the photo is only for opening");
+          }
           return spoolPath;
         },
       });

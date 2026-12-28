@@ -2,7 +2,7 @@ import { Readable, Writable } from "node:stream";
 import { describe, expect, test, vi } from "vite-plus/test";
 import { createLazyMedia, type MediaResponse, type RouteServer } from "./lazy-media";
 
-type RouteHandler = (req: unknown, res: MediaResponse) => void;
+type RouteHandler = (req: { url?: string }, res: MediaResponse) => void;
 
 type FakeResponse = {
   status: number;

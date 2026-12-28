@@ -3,11 +3,13 @@ import { Directive, directive } from "lit-html/directive.js";
 import { arrivalFocus } from "./arrival-focus";
 import { takenMonthLine } from "./taken-month";
 import { repeat } from "lit-html/directives/repeat.js";
+import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import { kidModeActor } from "../kid-mode/kid-mode";
 import { isKidModeOn } from "../machines/kid-mode-machine";
 import { isRefusingChanges } from "../kid-mode/refusing";
 import { onOutput } from "@mantaq/sugar";
+import { FOR_GRID } from "@justus/core";
 import type {
   DownloadSpeed,
   FolderSummary,
@@ -426,6 +428,16 @@ function tileName(photo: Photo, options: TileNameOptions): string {
     : copy("gallery.view_video", { name, length, date, adder: adder.name });
 }
 
+/**
+ * What a grid or a cover loads. An original can be huge, on another phone, or of a kind the page cannot draw, so
+ * only its grid picture is asked for. The whole file of somebody else is sent only while it is small enough.
+ */
+function smallPictureUrl(photo: Photo): string | undefined {
+  const { thumbUrl, original, mine, url } = photo;
+  if (thumbUrl !== undefined || original !== undefined) return thumbUrl;
+  return mine ? url : `${url}${FOR_GRID}`;
+}
+
 /** The tile's picture. A video shows its poster only: its own address is the whole video. */
 function tilePicture(photo: Photo): TemplateResult {
   if (photo.video !== undefined) {
@@ -436,16 +448,26 @@ function tilePicture(photo: Photo): TemplateResult {
       class: "transition duration-200 group-hover:brightness-90",
     });
   }
-  // An original can be huge, on another phone, or of a kind the page cannot draw: only its grid picture is asked for.
-  if (photo.original !== undefined && photo.thumbUrl === undefined) {
+  const src = smallPictureUrl(photo);
+  if (photo.thumbUrl === undefined && !(photo.mine && src)) {
+    // The name stays where no picture comes: one that is not sent draws nothing over it.
     return html`<div
-      class="flex aspect-square w-full items-center justify-center bg-subtle p-2 text-center text-xs text-muted"
+      class="relative flex aspect-square w-full items-center justify-center bg-subtle p-2 text-center text-xs text-muted"
       data-no-picture
     >
       <span class="line-clamp-3 [overflow-wrap:anywhere]">${photo.name}</span>
+      ${when(
+        src,
+        (known) => html`<img
+          class="absolute inset-0 h-full w-full object-cover"
+          src=${known}
+          alt=""
+          referrerpolicy="no-referrer"
+          loading="lazy"
+        />`,
+      )}
     </div>`;
   }
-  const src = photo.thumbUrl ?? photo.url;
   return html`<img
     class="aspect-square w-full object-cover transition duration-200 group-hover:brightness-90"
     src="${src}"
@@ -1416,9 +1438,8 @@ function peopleCount({ members, notice, keptForPerson }: FolderSummary) {
 
 function albumCard(card: AlbumCard, waiting: number, fresh: number) {
   const { folder } = card;
-  // An original is never loaded for a cover: only its grid picture is.
-  const isOriginalOnly = card.cover?.original !== undefined && card.cover.thumbUrl === undefined;
-  const cover = isOriginalOnly ? undefined : card.cover;
+  const coverUrl = card.cover && smallPictureUrl(card.cover);
+  const cover = coverUrl === undefined ? undefined : card.cover;
   const albumItems = itemsText(card.count);
   // Nobody can add to an album they were removed from.
   const plus =
@@ -1436,7 +1457,7 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
             ? html`<img
                 class="h-full w-full object-cover transition duration-200 group-hover:brightness-90"
                 data-album-cover=${photoKey(cover)}
-                src="${cover.thumbUrl ?? cover.url}"
+                src=${coverUrl}
                 alt=""
                 referrerpolicy="no-referrer"
                 loading="lazy"

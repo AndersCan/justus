@@ -183,6 +183,16 @@ test("an original without a grid picture shows its name in the grid and is not l
   expect(host.querySelector("[data-no-picture]")?.textContent).toContain("beach.heic");
 });
 
+test("somebody else's photo without a grid picture asks for a small one, over its name", () => {
+  const host = document.createElement("div");
+  const { original: _facts, ...old } = original;
+  render(photoTile(old, [old]), host);
+  expect(host.querySelector("img")?.getAttribute("src")).toBe("/full/beach?for=grid");
+  expect(host.querySelector("[data-no-picture]")?.textContent).toContain("beach.heic");
+  render(photoTile({ ...old, mine: true }, [old]), host);
+  expect(host.querySelector("img")?.getAttribute("src")).toBe("/full/beach");
+});
+
 test.each([
   ["waitingForFormat", "Getting a copy from another phone"],
   ["nobodyCanOpen", "Waiting for a phone that can"],

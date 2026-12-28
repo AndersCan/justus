@@ -262,7 +262,8 @@ async function fromAda(options: FromAdaOptions) {
     getForTest(path: string): Promise<{ status: number; body: Buffer }>;
   };
   async function statusOf(url = ""): Promise<number> {
-    return (await server.getForTest(new URL(url).pathname)).status;
+    const { pathname, search } = new URL(url);
+    return (await server.getForTest(`${pathname}${search}`)).status;
   }
   function cachedPath(url = ""): string {
     return join(deps.cacheDir, "photos", folderId, url.slice(url.lastIndexOf("/") + 1));
@@ -299,6 +300,17 @@ it.each([
   const { photo, statusOf } = await fromAda({ album: COPIES, extension: "jpg", full, grid });
   expect(await statusOf(photo?.url)).toBe(200);
   expect(await statusOf(photo?.thumbUrl ?? photo?.url)).toBe(200);
+});
+
+it.each([
+  { what: "a phone's own JPEG", full: jpeg({ width: 4_624, height: 3_468 }), inGrid: 200 },
+  { what: "a larger JPEG", full: jpeg({ width: 8_192, height: 6_144 }), inGrid: 502 },
+  { what: "a PNG", full: png({ width: 8_000, height: 8_000 }), inGrid: 502 },
+])("answers $inGrid in the grid for $what without a grid picture, and opens it", async (row) => {
+  const { photo, statusOf } = await fromAda({ album: COPIES, extension: "jpg", full: row.full });
+  expect(photo?.thumbUrl).toBeUndefined();
+  expect(await statusOf(`${photo?.url}?for=grid`)).toBe(row.inGrid);
+  expect(await statusOf(photo?.url)).toBe(200);
 });
 
 it("serves no huge picture that is in the cache already, and copies it only once", async () => {

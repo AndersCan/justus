@@ -57,7 +57,7 @@ export class FakeLoopbackServer {
   async getForTest(
     path: string,
   ): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
-    const handler = this.handlers.get(`GET ${path}`);
+    const handler = this.handlers.get(`GET ${path.split("?")[0]}`);
     if (!handler) return { status: 404, headers: {}, body: Buffer.alloc(0) };
     const chunks: Buffer[] = [];
     let status = 0;
