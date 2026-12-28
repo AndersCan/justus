@@ -69,6 +69,9 @@ const readFailed = event("READ_FAILED")();
 /** The clearing or emptying ended, well or not. */
 const ended = event("ENDED")<{ ending: StorageEnding }>();
 
+/** How long the bar stands still before the phone is asked whether it still clears. Asking counts every file, so not more often. */
+const STILL_MS = 10_000;
+
 function isUnderWay(progress: ClearProgress | undefined): boolean {
   return progress !== undefined && progress.done < progress.total;
 }
@@ -202,6 +205,36 @@ export const storageMachine = machine("storage", {
             },
           });
         m.state(followingClear)
+          /** A clearing that stopped midway, because Justus started again, never tells its end. */
+          .effect({
+            name: "askingWhetherItClears",
+            sends: [storageRead],
+            fn: ({ signal, emit, context }) => {
+              let seen = context.get().progress;
+              let isAsking = false;
+              const timer = setInterval(async () => {
+                const { progress } = context.get();
+                const hasMoved = progress !== seen;
+                seen = progress;
+                if (hasMoved || isAsking) return;
+                isAsking = true;
+                const report = await port.read().catch(() => undefined);
+                isAsking = false;
+                if (report && !signal.aborted) emit(storageRead.create({ report }));
+              }, STILL_MS);
+              signal.addEventListener("abort", () => clearInterval(timer));
+            },
+          })
+          /** It still clears, or the page shows what the phone keeps now. */
+          .on(storageRead, {
+            to: [showingStorage],
+            handler: (e, { context }) => {
+              const { report } = e.payload;
+              if (isUnderWay(report.clearing)) return {};
+              context.set({ report });
+              return { state: showingStorage };
+            },
+          })
           /** The bar moves; at the end the phone counts again. */
           .on(progressed, {
             to: [readingStorage],
