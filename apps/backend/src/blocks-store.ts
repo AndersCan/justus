@@ -1,6 +1,6 @@
 import { CoreError, err, ok } from "@ekrooh/bare/core";
 import { BLOCK_NAME_MAX, BlockError, type Blocked } from "@justus/core";
-import { createKeptJsonFile } from "./kept-json-file";
+import { createKeptJsonFile, type SavedDamage } from "./kept-json-file";
 import { isHexKey } from "./membership/records";
 import type { Files, Paths } from "./ports/files";
 import { cutName } from "./cut-name";
@@ -13,6 +13,8 @@ export type BlocksStore = {
   has(identity: string): boolean;
   add(identity: string, name: string): Promise<[null, Blocked] | [CoreError, null]>;
   remove(identity: string): Promise<[null, { removed: boolean }] | [CoreError, null]>;
+  /** How the file was found damaged since the app started. Reads it when nothing has yet. */
+  damage(): SavedDamage | undefined;
 };
 
 /** The people in the parsed file; undefined when it has an unexpected shape. */
@@ -45,7 +47,7 @@ function blocksToJson(blocked: Map<string, Blocked>) {
  * Writes go to a temp file and are renamed over the real one, so a crash keeps
  * the old file. A damaged file is kept beside the new one. */
 export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
-  const { load, save } = createKeptJsonFile<Map<string, Blocked>>({
+  const { load, save, damage } = createKeptJsonFile<Map<string, Blocked>>({
     ...opts,
     name: "blocked.json",
     empty: new Map(),
@@ -54,6 +56,10 @@ export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
   });
 
   return {
+    damage() {
+      load();
+      return damage();
+    },
     list() {
       return ok([...load().values()]);
     },

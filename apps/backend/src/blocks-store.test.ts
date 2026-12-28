@@ -154,6 +154,16 @@ describe("blocks store", () => {
     expect(keptAside()).toEqual([]);
   });
 
+  test("a damaged file says so before anybody is looked up", async () => {
+    await open().add(A, "Sam");
+    expect(open().damage()).toBeUndefined();
+    files.writeFileSync(blockedFile(), "{not json");
+    const store = open();
+    expect([store.damage(), store.has(A)]).toEqual(["restored", true]);
+    files.rmSync(`${blockedFile()}.last`);
+    expect(open().damage()).toBe("lost");
+  });
+
   test("entries with a bad identity, name or time are dropped", () => {
     files.mkdirSync(dir, { recursive: true });
     files.writeFileSync(

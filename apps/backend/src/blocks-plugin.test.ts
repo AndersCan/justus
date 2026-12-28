@@ -20,6 +20,7 @@ function invoke(
 function memoryStore(): BlocksStore {
   const stored: Blocked[] = [];
   return {
+    damage: () => undefined,
     list: () => [null, stored],
     has: (identity) => stored.some((b) => b.identity === identity),
     add: async (identity, name) => {

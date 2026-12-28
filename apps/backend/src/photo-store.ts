@@ -1010,6 +1010,8 @@ export type PhotoStoreDeps = {
   addFriend?: (friend: { identity: string; name: string }) => Promise<boolean>;
   /** True when this phone has blocked `identity`: their photos are hidden and not fetched, and their join requests are declined. */
   isBlocked?: (identity: string) => boolean;
+  /** How the list of blocked people was found damaged since the app started. */
+  blocksDamage?: () => SavedDamage | undefined;
   /** Profile pictures on disk. Unset: sharing is off. */
   pictureStore?: PictureStore;
   /** How long `offerAlbum` waits for the friend's phone. Defaults to {@link OFFER_REACH_MS}. */
@@ -1768,6 +1770,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (let reads = 1; reads < STATE_READS && savedState.isUnreadable(); reads += 1) {
       saved = savedState.load();
     }
+    // The next save puts the unread file aside.
+    if (savedState.isUnreadable() && savedState.acceptCopy()) saved = savedState.load();
     if (savedState.isUnreadable()) {
       unopened = { code: PhotoError.SAVED_DATA_UNREADABLE, text: SAVED_DATA_UNREADABLE_TEXT };
       return emptyState();
@@ -2602,6 +2606,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   // --- Who gets which drive (see albums/serving.ts). ----------------------
   /** Code of an ask to this phone's own drive for it, learned when its topic is served or its join starts. */
   const askDriveKeys = new Map<string, string>();
+  const devicesFile = createKeptJsonFile({
+    dir: deps.storageDir,
+    name: "devices.json",
+    files: fs,
+    paths: path,
+    empty: NO_DEVICES,
+    fromJson: (parsed) =>
+      devicesFromJson(parsed, {
+        verify: (proof) => deps.drives.verifyIdentity(proof),
+        self: ownDrive.key,
+      }),
+    toJson: devicesToJson,
+  });
   /** Whose computers are whose: a computer gets what its person gets. */
   const devices = createDeviceMessages({
     ownIdentity: () => ownDrive.key,
@@ -2610,19 +2627,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     connections: openConnections,
     provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),
-    kept: createKeptJsonFile({
-      dir: deps.storageDir,
-      name: "devices.json",
-      files: fs,
-      paths: path,
-      empty: NO_DEVICES,
-      fromJson: (parsed) =>
-        devicesFromJson(parsed, {
-          verify: (proof) => deps.drives.verifyIdentity(proof),
-          self: ownDrive.key,
-        }),
-      toJson: devicesToJson,
-    }),
+    kept: devicesFile,
     isKnown(phone) {
       const { person } = newPhones.whose(phone);
       if (person === ownDrive.key || person === ownPerson()) return true;
@@ -2652,6 +2657,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return person === ownPerson() || isFriendPerson(person);
   }
 
+  const newPhonesFile = createKeptJsonFile({
+    dir: deps.storageDir,
+    name: "new-phones.json",
+    files: fs,
+    paths: path,
+    empty: NO_NEW_PHONES,
+    fromJson: (parsed) =>
+      newPhonesFromJson(parsed, { verify: (proof) => deps.drives.verifyIdentity(proof) }),
+    toJson: newPhonesToJson,
+  });
   /** Which new phone stands for which lost one. */
   const newPhones = createNewPhoneMessages({
     ownIdentity: () => ownDrive.key,
@@ -2660,16 +2675,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     connections: openConnections,
     provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),
-    kept: createKeptJsonFile({
-      dir: deps.storageDir,
-      name: "new-phones.json",
-      files: fs,
-      paths: path,
-      empty: NO_NEW_PHONES,
-      fromJson: (parsed) =>
-        newPhonesFromJson(parsed, { verify: (proof) => deps.drives.verifyIdentity(proof) }),
-      toJson: newPhonesToJson,
-    }),
+    kept: newPhonesFile,
     computers: {
       relationTo: (options) => relationTo(devices.known(), options),
       hasList: (phone) => (devices.known()[phone]?.lists.length ?? 0) > 0,
@@ -9279,10 +9285,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     };
   }
 
-  /** What the person should know about the files with their albums and friends. */
+  /** What the person should know about the files with their albums and friends, and with who is shut out. */
   function damageShown(): Pick<SyncStatus, "savedDamage"> {
-    const found = [savedState.damage(), deps.friendsDamage?.()];
-    const savedDamage = found.includes("lost") ? "lost" : (found[0] ?? found[1]);
+    const found = [
+      savedState.damage(),
+      deps.friendsDamage?.(),
+      deps.blocksDamage?.(),
+      devicesFile.damage(),
+      newPhonesFile.damage(),
+    ];
+    const isLost = found.includes("lost");
+    const savedDamage = isLost ? "lost" : found.find((damage) => damage !== undefined);
     return savedDamage === undefined ? {} : { savedDamage };
   }
 
@@ -17222,7 +17235,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
 const UPDATE_REQUIRED_TEXT = "Update Justus to open your albums.";
 const SAVED_DATA_UNREADABLE_TEXT = "Could not read the saved data.";
-/** A disk error can be over at once. When it is not, the next start of the app tries again. */
+/** A disk error can be over at once. When it is not, the last good copy is used; without one the next start of the app tries again. */
 const STATE_READS = 3;
 
 interface SavedState {
