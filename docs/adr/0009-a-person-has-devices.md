@@ -1,0 +1,85 @@
+# 9. A person has devices: one signed list says which computers are theirs
+
+Status: accepted (2026-12-28). Context: #1893. Builds on [ADR 0006](0006-remove-by-list.md)
+and [ADR 0007](0007-helper.md).
+
+## Context
+
+Every device is its own member. So a person's own computer joins each album like a stranger, the
+Admin accepts it each time, a Remove can leave it behind, and nothing connects it to the phone it
+belongs to. When that phone is lost, its albums are lost with it, although the computer has every
+photo.
+
+## Decision
+
+How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md).
+
+### Who is who
+
+1. **The person is the identity of their first phone, for good.** Album lists, notes and `personInAlbum`
+   go on naming it. To decide who gets an album, a device that is theirs is looked up as that person.
+   This is only for being served: a message counts only from the phone that speaks for the person, never
+   from a computer.
+2. **The phone signs a device list** (`justus-devices/v1:`): the person, itself, a counter, up to 8
+   computers (identity and name) and the computers it shut out. Counters are compared only between lists of one
+   signer. Of two lists with one counter, a computer named by only one is dropped. Shut-outs only
+   grow. The text is at most 8 KB: when it is full, no computer can be added, but one can still be shut out.
+3. **The computer agrees** (`justus-my-person/v1:`: the person, itself, a counter). A computer on a list
+   without its own word is nobody's, and its newest word names one person. So nobody can claim somebody
+   else's phone or computer.
+4. **`decideServing` asks for the person.** A computer gets what its person gets, so one Remove takes out both,
+   and a computer needs no accept. A computer that was also let into an album the old way keeps its place there, but that
+   place can only take away: it is out when it or its person is out. News about a person looks
+   again at the connections of all their devices, and a shut-out cuts a connection off at once, as a Remove does.
+
+### How it travels
+
+5. **One bundle per person** on `justus/answer/v1`: the newest list and the computers' words. Devices show it to
+   everybody they share an album or a friend topic with, and those pass on the newest they have. A
+   computer also shows the "in" note of its person, and gets the notes about them.
+6. **The phone gives its computer the albums** over their proven connection: for each the share key, the
+   Admin's identity and drive, all album keys with their ids, the keyring and the person's "in" note, and also the
+   names and identities of the friends, but no friend topic: whoever is on one sees when that friend is on. When an album gets a new
+   key while the phone is off, the computer waits for the phone.
+7. **A computer deletes an album only when its person's phone says "left" or "deleted" about that album, and only
+   30 days after.** On an "out" or a shut-out it gets nothing more and shows nothing, and keeps what it has, as a removed
+   phone does today. An album missing from what the phone gives is kept: a phone that is just starting must not
+   empty the only copy.
+8. **The computer has a role of its own, `ownComputer`**: no drive in the album, no ask, on no list, and shown
+   under its person, not counted. It tells its person's phone what it holds, so that phone can say how many
+   photos are left to save.
+
+### Adding a computer
+
+9. **With a code that works once.** The computer shows its identity and a random secret, as a QR code
+   and as text. Both meet on a topic made from the secret and prove who they are. The phone proves first that it
+   knows the secret, with a hash over the secret and both identities. The
+   computer then belongs to that person until it is started over. A code ends after 15 minutes or
+   at its first use, and the computer can always show a new one.
+10. **An Admin's own computer can be their helper** (ADR 0007) without being a Collaborator.
+
+### Shutting out
+
+11. **A shut-out changes no album key**, as a Remove does not.
+
+## Consequences
+
+- **A computer is trusted.** It can open every photo its person can, and whoever has it can look at what it
+  saved. A shut-out stops new photos and takes back nothing.
+- Whoever holds the unlocked phone can shut a computer out, but cannot empty it: that takes 30 days.
+- The people in an album learn the names of each other's computers and that they belong together.
+- The phone's secret keys never leave it. The album keys do, to the person's own computers.
+- **Older versions** drop the new messages. 1.4.0 and older speak another peer protocol and do not sync with
+  2.0.0 at all, and this comes with 2.0.0, so the peer protocol stays 8. A test build of 2.0.0 from before
+  this gives a computer nothing until it is updated.
+
+## Rejected
+
+- **The phone joins the computer to each album.** In an album of somebody else, that Admin is asked once per
+  computer, and a Remove can leave the computer behind.
+- **A person key that signs every device, the phone too.** It would have to live somewhere when the phone is
+  lost, and every list and note would change to name it.
+- **A shut-out computer deletes its albums.** A thief keeps it off the network, so only an honest computer would
+  ever do it, and an unlocked phone in the wrong hands could empty every copy at once.
+- **New album keys on a shut-out.** Only the Admin of each album can make them, and people who stay would pay
+  for it, which ADR 0006 ended.

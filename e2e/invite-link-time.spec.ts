@@ -72,13 +72,14 @@ test("a time picked before the first link is the time of the copied link, while 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await holdFirstLinkSave(page, { holdMs: 3000 });
   await openSheetAfterReload(page, { name: "Time first" });
-  // No link yet: the time part opens from the button and its radios default to 1 day.
+  // No link yet: the time part opens from the button with 1 day chosen, and a tap on a time goes back to the link.
   await page.getByRole("button", { name: copyText("invite.change_what"), exact: true }).click();
   const time = page.locator('[data-invite-part="time"]');
   await expect(time).toBeVisible();
-  await expect(time.locator('input[name="link-valid-for"][value="1d"]')).toBeChecked();
-  await time.locator('input[name="link-valid-for"][value="7d"]').check();
-  await time.getByRole("button", { name: copyText("invite.close"), exact: true }).click();
+  await expect(time.getByRole("radio", { checked: true })).toHaveText(
+    copyText("invite_link.1_day"),
+  );
+  await time.getByRole("radio", { name: copyText("invite_link.7_days"), exact: true }).click();
   await expect(page.locator('[data-invite-part="link"]')).toBeVisible();
   await page.evaluate(() => navigator.clipboard.writeText(""));
   const tappedAt = Date.now();
@@ -109,8 +110,7 @@ test("for a longer time the link is turned off and a new one copied: only the ne
   await expect(page.getByText(copyText("invite.link_is_off"), { exact: true })).toBeVisible();
 
   await change.click();
-  await page.getByRole("radio", { name: copyText("invite_link.7_days"), exact: true }).check();
-  await page.getByRole("button", { name: copyText("invite.close"), exact: true }).click();
+  await page.getByRole("radio", { name: copyText("invite_link.7_days"), exact: true }).click();
   await page.evaluate(() => navigator.clipboard.writeText(""));
   const tappedAt = Date.now();
   await copyLinkButton(page).click();

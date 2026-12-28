@@ -237,6 +237,8 @@ fn spawnBackend(io: Io, arena: std.mem.Allocator, launch: Launch, port: u16) !Ba
             try std.fmt.allocPrint(arena, "storage={s}", .{opts.storage}),
             try std.fmt.allocPrint(arena, "cache={s}", .{try std.fs.path.join(arena, &.{ opts.storage, "cache" })}),
             "auth=on",
+            // A computer has no mobile data: albums kept in full download with no album open.
+            "network=unmetered",
             try std.fmt.allocPrint(arena, "port={d}", .{port}),
             try std.fmt.allocPrint(arena, "handoff={d}", .{fds[1]}),
         },

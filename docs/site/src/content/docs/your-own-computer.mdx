@@ -1,0 +1,66 @@
+---
+title: "Your own computer"
+description: "Drawn, not built: a computer you add once saves every album, and brings them back when the phone is lost."
+---
+
+import Machine from "@mantaq/inspect/astro/Machine.astro";
+
+**Drawn, not built.** Anders has a phone and a computer, Home Mac. Maya is the Admin of an album he joins. The words in quotes are drafts.
+
+Home Mac is trusted: it can open the photos. How long its codes work isn't decided: 15 minutes is drawn. It shows under its person, "Anders · phone, Home Mac", and isn't counted as one more person.
+
+## Add a computer
+
+| Moment                          | On Home Mac                                                                                                                                                                           | On Anders's phone                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Home Mac starts                 | A code that works once, as a QR code and as text `computerCode.showingCode`                                                                                                           | Nothing                                                                                          |
+| Anders taps "Add a computer"    | The same                                                                                                                                                                              | A scanner, and Paste `addComputer.enteringComputerCode`                                          |
+| He scans the code               | "This is Anders's computer" `computerCode.belongsToPerson`                                                                                                                            | "42 photos left to save to Home Mac" `addComputer.savingAlbums`                                  |
+| Every album is there            | The same                                                                                                                                                                              | "Home Mac has everything" `addComputer.everyAlbumSaved`                                          |
+| The code ran out before he came | "The code ran out", and a button for a new one `computerCode.codeRanOut`                                                                                                              | "This code no longer works. Show a new one on the computer." `addComputer.codeTooOld`            |
+| Somebody else was first         | "This is Kim's computer", and a secondary "Start over" button. It asks first: "This computer loses Kim's albums.", with "Start over" and "Keep Kim's". `computerCode.belongsToPerson` | "Somebody else used this code. Start over on the computer." `addComputer.codeUsedBySomebodyElse` |
+
+"42 photos left to save to Home Mac" takes the place of "42 photos wait for Home Mac's phone" in the album.
+
+- [Anders adds Home Mac with its code, and it starts saving all his albums](?machine=addComputer&machine=computerCode&run=Anders%20adds%20Home%20Mac%20with%20its%20code%2C%20and%20it%20starts%20saving%20all%20his%20albums)
+- [The code on Home Mac ran out, and Anders uses a new one](?machine=addComputer&machine=computerCode&run=The%20code%20on%20Home%20Mac%20ran%20out%2C%20and%20Anders%20uses%20a%20new%20one)
+- [Somebody else used the code on Home Mac first, and Anders starts it over](?machine=addComputer&machine=computerCode&run=Somebody%20else%20used%20the%20code%20on%20Home%20Mac%20first%2C%20and%20Anders%20starts%20it%20over)
+- [Home Mac doesn't answer within 30 seconds, and its late answer still counts](?machine=addComputer&run=Home%20Mac%20doesn't%20answer%20within%2030%20seconds%2C%20and%20its%20late%20answer%20still%20counts)
+
+## An album somebody else made
+
+Maya accepts Anders, as today. Home Mac proves to the phones in the album that it is Anders's, and they give it the album without asking Maya `personDevices.givingAlbumToDevices`. When Maya removes Anders, they give nothing more to his phone or to Home Mac `personDevices.personOutOfAlbum`, and Home Mac deletes the album `computerAlbum.albumGoneAfterRemove`.
+
+- [Anders joins Maya's album, and Home Mac saves it without Maya doing anything](?machine=personDevices&machine=computerAlbum&run=Anders%20joins%20Maya's%20album%2C%20and%20Home%20Mac%20saves%20it%20without%20Maya%20doing%20anything)
+- [Maya removes Anders, and both his phone and Home Mac lose the album](?machine=personDevices&machine=computerAlbum&run=Maya%20removes%20Anders%2C%20and%20both%20his%20phone%20and%20Home%20Mac%20lose%20the%20album)
+
+## A lost phone
+
+Anders asks Home Mac for a code for a new phone `computerCode.showingNewPhoneCode` and scans it with the new phone. The albums are back at once, to look at `newPhone.albumsBackToLookAt`. The old phone asks "Is this new phone yours? If it is, this phone loses your albums." and has some time to say no `personDevices.waitingForOldPhone`. How long isn't decided: 15 minutes is drawn. When it stays silent, the new phone takes its place, also as Admin `newPhone.backAsAdmin`, and the old one loses the albums `shutOutComputer.movedToNewPhone`. Each phone in the albums follows either the old phone or the new one, never both. A No always wins, also when a phone hears it late, so they all end up with the same Admin.
+
+- [Anders lost his phone, and a new one is Admin again through Home Mac](?machine=newPhone&machine=computerCode&machine=personDevices&run=Anders%20lost%20his%20phone%2C%20and%20a%20new%20one%20is%20Admin%20again%20through%20Home%20Mac)
+- [Anders has both phones and says the new one is his](?machine=shutOutComputer&run=Anders%20has%20both%20phones%20and%20says%20the%20new%20one%20is%20his)
+- [Anders finds the lost phone after the new one took over, and it loses the albums](?machine=shutOutComputer&run=Anders%20finds%20the%20lost%20phone%20after%20the%20new%20one%20took%20over%2C%20and%20it%20loses%20the%20albums)
+
+## A stolen computer
+
+Anders taps "Remove computer" on his phone. That control is a secondary button under Home Mac's row in the Computers list, never beside a person's Remove, so it cannot be taken for one. It asks "Remove Home Mac? It loses your albums when it connects.", with two buttons under the question: "Remove Home Mac" and "Keep Home Mac" `shutOutComputer.confirmingShutOut`. Each phone in his albums refuses it as soon as it has heard `shutOutComputer.tellingOtherPhones`. No album gets a new key, as after a Remove. Home Mac deletes the albums when it connects and hears it `computerAlbum.albumGoneAfterShutOut`. If it never connects, the photos it had saved stay on it.
+
+A thief can also use Home Mac to bring in a phone of their own. Anders's phone then asks him, and one No shuts out both `shutOutComputer.askingAboutNewPhone`.
+
+- [Home Mac is stolen, and Anders shuts it out from his phone](?machine=shutOutComputer&machine=personDevices&machine=computerCode&machine=computerAlbum&run=Home%20Mac%20is%20stolen%2C%20and%20Anders%20shuts%20it%20out%20from%20his%20phone)
+- [A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his](?machine=shutOutComputer&machine=newPhone&machine=personDevices&run=A%20thief%20brings%20in%20a%20phone%20with%20the%20stolen%20Home%20Mac%2C%20and%20Anders%20says%20it%20isn't%20his)
+
+## The machines
+
+<Machine src="apps/web/src/machines/own-computer/add-computer-machine.ts" />
+
+<Machine src="apps/web/src/machines/own-computer/computer-code-machine.ts" />
+
+<Machine src="apps/web/src/machines/own-computer/person-devices-machine.ts" />
+
+<Machine src="apps/web/src/machines/own-computer/computer-album-machine.ts" />
+
+<Machine src="apps/web/src/machines/own-computer/new-phone-machine.ts" />
+
+<Machine src="apps/web/src/machines/own-computer/shut-out-computer-machine.ts" />

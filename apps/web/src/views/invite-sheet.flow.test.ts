@@ -136,8 +136,8 @@ test("Ada copies a link, turns it off, picks 7 days, and copies a new one", asyn
   await vi.waitFor(() => expect(topKind()).toBe("turnedOff"));
   draw();
   tap("Change");
-  host.querySelector<HTMLInputElement>('input[value="7d"]')?.click();
-  tap("Close");
+  tap("7 days");
+  expect(host.textContent).toContain("Link valid for 7 days");
   tap("Copy invite link");
   await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
   draw();
