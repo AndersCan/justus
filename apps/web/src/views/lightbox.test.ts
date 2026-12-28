@@ -20,6 +20,7 @@ wirePhotoAddToGallery(photoAddActor, galleryActor);
 import { syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { friendsActor } from "../machines/friends-machine";
+import * as ownComputers from "../machines/own-computer/own-computers";
 import type { Photo } from "@justus/core";
 import { openDetails } from "./photo-holders";
 
@@ -214,6 +215,24 @@ describe("Delete", () => {
       confirmLabel: "Delete",
       tone: "danger",
     });
+  });
+
+  it("says that the person's own computer keeps what they added, and only then", async () => {
+    const hasEverything = vi.spyOn(ownComputers, "hasComputerWithEverything").mockReturnValue(true);
+    vi.mocked(confirmAction).mockResolvedValue(false);
+    const [mine, theirs] = [
+      { ...a, mine: true },
+      { ...a, mine: false },
+    ];
+    const video = { ...mine, mime: "video/mp4", video: { durationMs: 1 } } as unknown as Photo;
+    for (const each of [mine, video, theirs]) await deleteFromLightbox(each);
+    hasEverything.mockReturnValue(false);
+    await deleteFromLightbox(mine);
+    vi.mocked(confirmAction).mockResolvedValue(true);
+    hasEverything.mockRestore();
+    const details = vi.mocked(confirmAction).mock.calls.map(([{ detail }]) => String(detail));
+    const kept = "Your computer keeps it for 30 days. Copies saved outside Justus stay.";
+    expect(details.map((detail) => detail.endsWith(kept))).toEqual([true, true, false, false]);
   });
 
   it("says it goes for everyone, without a line per phone", async () => {

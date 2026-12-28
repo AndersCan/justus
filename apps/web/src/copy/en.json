@@ -4388,6 +4388,13 @@
     "who": "Everyone in the album",
     "screen": ""
   },
+  "lightbox.your_computer_keeps_it": {
+    "text": "Your computer keeps it for 30 days.",
+    "status": "draft",
+    "where": "Photo viewer › Delete › text",
+    "who": "People who delete a photo they added, while their own computer is connected and has everything",
+    "screen": ""
+  },
   "lightbox.deleting_can_t_take_back": {
     "text": "Copies saved outside Justus stay.",
     "status": "approved",

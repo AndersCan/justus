@@ -225,23 +225,36 @@ function removedKeeps(names: readonly string[]): string {
   return names.length === 1 ? copy("full_photo.name_removed_keeps", { name: names[0] }) : "";
 }
 
+interface DeleteDetailOptions {
+  /** The person added it, and a computer of theirs has it. */
+  isOnOwnComputer: boolean;
+}
+
+function computerKeeps(options?: DeleteDetailOptions): string {
+  return options?.isOnOwnComputer ? copy("lightbox.your_computer_keeps_it") : "";
+}
+
 /** The delete dialog's text for a photo: it leaves everyone's album, who was removed but keeps a copy, and who has no full photo. */
-export function deleteDetail(h: PhotoHolders | undefined): string {
+export function deleteDetail(h: PhotoHolders | undefined, options?: DeleteDetailOptions): string {
   const gone = copy("lightbox.it_will_be_gone_from");
   const live = h?.kind === "inAlbum" ? h : undefined;
   const lack = (live?.waiting ?? []).map((m) => m.name);
   const back = copy("lightbox.deleting_can_t_take_back");
-  return [gone, removedKeeps(live?.former ?? []), lacksFullPhoto(lack), back]
-    .filter((x) => x !== "")
-    .join(" ");
+  const kept = [removedKeeps(live?.former ?? []), computerKeeps(options)];
+  return [gone, ...kept, lacksFullPhoto(lack), back].filter((x) => x !== "").join(" ");
 }
 
 /** The delete dialog's text for a video: what goes from this phone, and who was removed but keeps a copy. */
-export function videoDeleteDetail(video: Pick<Photo, "holders" | "mine">): string {
+export function videoDeleteDetail(
+  video: Pick<Photo, "holders" | "mine">,
+  options?: DeleteDetailOptions,
+): string {
   const live = video.holders?.kind === "inAlbum" ? video.holders : undefined;
   const kept = removedKeeps(live?.former ?? []);
   const back = copy("lightbox.deleting_can_t_take_back");
-  const sentences = [videoGone(video), kept, back].filter((sentence) => sentence !== "");
+  const sentences = [videoGone(video), kept, computerKeeps(options), back].filter(
+    (sentence) => sentence !== "",
+  );
   return sentences.join(" ");
 }
 

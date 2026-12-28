@@ -80,6 +80,7 @@ const { computerSheet } = await import("./computer-sheet");
 const {
   addComputerActor,
   computerCodeActor,
+  hasComputerWithEverything,
   readOwnComputers,
   shutOutComputer,
   startOwnComputers,
@@ -401,4 +402,22 @@ test("a computer the person stopped looking for says nothing when it is refused"
   await settled();
   expect(textOf("dialog h3")).toBe("");
   backend.adding = undefined;
+});
+
+test("a phone knows that its computer has everything only while the two are connected", async () => {
+  const everything = { photosLeft: 0, albumsLeft: 0 };
+  const has = { ...HOME_MAC, saves: everything };
+  const cases = [
+    [has, true],
+    [{ ...has, isOnline: false }, false],
+    [HOME_MAC, false],
+    [{ ...has, saves: { ...everything, albumsLeft: 1 } }, false],
+    [{ ...has, saves: undefined }, false],
+  ] as const;
+  for (const [computer, isAllThere] of cases) {
+    await backendSays({ computers: [computer] });
+    expect(hasComputerWithEverything()).toBe(isAllThere);
+  }
+  await backendSays({});
+  expect(hasComputerWithEverything()).toBe(false);
 });
