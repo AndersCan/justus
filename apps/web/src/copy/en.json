@@ -7939,245 +7939,245 @@
   },
   "new_phone.had_justus": {
     "text": "I had Justus before",
-    "status": "draft",
+    "status": "approved",
     "where": "Welcome › button",
     "who": "New person",
     "screen": ""
   },
   "new_phone.get_back": {
     "text": "Get your albums back",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › title",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.only_your_computer": {
     "text": "A computer that saved your albums can bring them back.",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › text",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.not_a_link": {
     "text": "This isn't a link for a new phone. On the computer, choose Copy link under the code.",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › error",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.get_from": {
     "text": "Get your albums from {name}?",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › title",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.old_phone_loses": {
-    "text": "If you still have your old phone, it loses your albums.",
-    "status": "draft",
+    "text": "This phone replaces your old one, which then stops showing your albums.",
+    "status": "approved",
     "where": "New phone sheet › text",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.get_albums": {
     "text": "Get albums",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › button",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.coming_back": {
     "text": "Your albums are coming back",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › title",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.couldn_t_get": {
     "text": "Couldn't get your albums",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › title",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.code_used": {
     "text": "This code was already used. Show a new one on the computer.",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › error",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.not_new": {
-    "text": "This phone already has albums or a computer. Only a new phone can get your albums back.",
-    "status": "draft",
+    "text": "Only a phone with no albums or computers yet can get them back.",
+    "status": "approved",
     "where": "New phone sheet › error",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.look_until": {
-    "text": "You can only look at your albums until {end}. Your old phone can still say no.",
-    "status": "draft",
+    "text": "You can only look at your albums until {end}, or until you say yes on your old phone.",
+    "status": "approved",
     "where": "Every page › notice on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.look_until_yes": {
     "text": "You can only look at your albums until you say yes on your old phone.",
-    "status": "draft",
+    "status": "approved",
     "where": "Every page › notice on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.is_it_yours": {
-    "text": "Is this new phone yours?",
-    "status": "draft",
+    "text": "Is the new phone yours?",
+    "status": "approved",
     "where": "Question on the old phone › title",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.got_albums": {
-    "text": "{name} gave a new phone your albums.",
-    "status": "draft",
+    "text": "A new phone got your albums from {name}.",
+    "status": "approved",
     "where": "Question on the old phone › text",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.will_replace_this": {
-    "text": "{name} gave a new phone your albums. After {end} it replaces this phone.",
-    "status": "draft",
+    "text": "A new phone got your albums from {name}. After {end} it replaces this phone.",
+    "status": "approved",
     "where": "Question on the old phone › text",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.replaced_this": {
-    "text": "{name} gave a new phone your albums, and it replaced this phone.",
-    "status": "draft",
+    "text": "A new phone got your albums from {name} and replaced this phone.",
+    "status": "approved",
     "where": "Question on the old phone › text",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.yes_or_no": {
-    "text": "If it's yours, this phone loses your albums. If it isn't, {name} is removed too.",
-    "status": "draft",
+    "text": "If it's yours, this phone stops showing your albums. If it isn't, it gets nothing new and {name} is removed.",
+    "status": "approved",
     "where": "Question on the old phone › text",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.is_mine": {
     "text": "Yes, it's mine",
-    "status": "draft",
+    "status": "approved",
     "where": "Question on the old phone › button",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.not_mine": {
     "text": "No, it isn't mine",
-    "status": "draft",
+    "status": "approved",
     "where": "Question on the old phone › button",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.not_saved": {
     "text": "Couldn't save your answer. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Question on the old phone › error",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.answer": {
     "text": "Answer",
-    "status": "draft",
+    "status": "approved",
     "where": "Every page › notice on the old phone › button",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.moved": {
     "text": "Your albums are on your new phone",
-    "status": "draft",
+    "status": "approved",
     "where": "Whole screen on the old phone › title",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.gets_nothing_new": {
     "text": "This phone gets nothing new.",
-    "status": "draft",
+    "status": "approved",
     "where": "Whole screen on the old phone › text",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.refused": {
-    "text": "Your old phone said no",
-    "status": "draft",
+    "text": "This phone doesn't get your albums",
+    "status": "approved",
     "where": "Whole screen on a new phone › title",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.gets_no_albums": {
-    "text": "This phone doesn't get your albums.",
-    "status": "draft",
+    "text": "Your old phone said no, or another new phone has them.",
+    "status": "approved",
     "where": "Whole screen on a new phone › text",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.lost_your_phone": {
     "text": "Lost your phone?",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › title on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "new_phone.how_to_show": {
-    "text": "Show a code here and scan it with your new phone.",
-    "status": "draft",
+    "text": "Show a code here and scan it with your new phone to get your albums back.",
+    "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "new_phone.scan_this": {
     "text": "Scan this with your new phone's camera within 15 minutes.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "new_phone.qr_code": {
     "text": "QR code for a new phone",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › screen reader label on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "new_phone.replaces_after": {
-    "text": "A new phone has your albums. It replaces the old one after {end}, unless the old one says no.",
-    "status": "draft",
+    "text": "A new phone has your albums. It replaces the old one after {end}, unless you say no on the old one.",
+    "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "new_phone.waits_for_yes": {
-    "text": "A new phone has your albums. It replaces the old one once the old one says yes.",
-    "status": "draft",
+    "text": "A new phone has your albums. It replaces the old one once you say yes on the old one.",
+    "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "new_phone.start_over_question": {
     "text": "Start over on this phone?",
-    "status": "draft",
+    "status": "approved",
     "where": "Start over on a phone › title",
     "who": "Person with a phone that was replaced",
     "screen": ""
   },
   "new_phone.start_over_detail": {
     "text": "The next time Justus opens, it deletes everything it saved here. Photos and videos that are only in Justus on this phone are gone for good.",
-    "status": "draft",
+    "status": "approved",
     "where": "Start over on a phone › text",
     "who": "Person with a phone that was replaced",
     "screen": ""
   },
   "new_phone.close_and_open": {
-    "text": "Nothing is deleted yet. Swipe Justus away from your recent apps and open it again to delete everything.",
-    "status": "draft",
+    "text": "Nothing is deleted yet. Swipe Justus away in your recent apps and open it again to delete everything.",
+    "status": "approved",
     "where": "Whole screen on a replaced phone › text",
     "who": "Person with a phone that was replaced",
     "screen": ""
