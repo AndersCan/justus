@@ -146,6 +146,8 @@ export type ServingRecord = {
   leftDrives?: string[];
   answers?: Record<string, "accepted" | "declined">;
   removals?: Record<string, unknown>;
+  /** Admin: let in and then blocked, and it is not known whether they have the album. They get nothing of it. */
+  unsureYeses?: string[];
   moving?: Record<string, { key: string }>;
   movingUnknown?: Record<string, { key: string }>;
   notes?: Record<string, MembershipNote>;
@@ -430,6 +432,14 @@ function unknownHoldersOf(record: ServingRecord, options: ServingAlbumOptions): 
   return new Set(listedDrives(record, options).filter((key) => known[key] === undefined));
 }
 
+function sureStandingsIn(record: ServingRecord): Standings {
+  const standings = standingsIn(record);
+  const { unsureYeses } = record;
+  if (unsureYeses === undefined) return standings;
+  const sure = Object.entries(standings).filter(([identity]) => !unsureYeses.includes(identity));
+  return Object.fromEntries(sure);
+}
+
 /**
  * The album as it is now, to be used at once. Finding the album of one core needs the drives of every
  * album but the people of one or two, so who is in it is worked out only when read.
@@ -452,7 +462,7 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
       serving ??= {
         areListsRead: options.lists !== undefined,
         admin: adminOf(record, options),
-        standings: standingsIn(record),
+        standings: sureStandingsIn(record),
         whose: options.whose,
         phonesOf: options.phonesOf,
         ...(options.self === undefined ? {} : { self: options.self }),

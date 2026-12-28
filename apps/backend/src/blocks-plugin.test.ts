@@ -57,9 +57,9 @@ describe("justus.blocks plugin", () => {
   test("the block still stands while what it held back is ended", async () => {
     const store = memoryStore();
     const seen: boolean[] = [];
-    const onUnblock = async () => {
+    const onUnblock = async ({ identity }: { identity: string }) => {
       await Promise.resolve();
-      seen.push(store.has(A));
+      seen.push(store.has(identity));
     };
     const plugin = createBlocksPlugin({ store, ownIdentity: () => B, onUnblock });
     await invoke(plugin, "blocks.add", { identity: A, name: "Sam" });

@@ -47,7 +47,7 @@ function blocksToJson(blocked: Map<string, Blocked>) {
  * Writes go to a temp file and are renamed over the real one, so a crash keeps
  * the old file. A damaged file is kept beside the new one. */
 export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
-  const { load, save, damage } = createKeptJsonFile<Map<string, Blocked>>({
+  const { load, save, damage, isUnreadable } = createKeptJsonFile<Map<string, Blocked>>({
     ...opts,
     name: "blocked.json",
     empty: new Map(),
@@ -57,8 +57,10 @@ export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
 
   return {
     damage() {
-      load();
-      return damage();
+      const blocked = load();
+      // Until it can be read nobody counts as blocked, and the person has to know.
+      const isNobodyKnown = isUnreadable() && blocked.size === 0;
+      return damage() ?? (isNobodyKnown ? "lost" : undefined);
     },
     list() {
       return ok([...load().values()]);

@@ -339,7 +339,7 @@ runtime.pluginRegistry.register(
     store: blocksStore,
     ownIdentity: () => store.identity(),
     onChanged: () => store.blocksChanged(),
-    onUnblock: () => store.blockEnding(),
+    onUnblock: (options) => store.blockEnding(options),
   }),
 );
 

@@ -33,6 +33,7 @@ interface SavedAlbum {
   id: string;
   shareKey: string;
   notes?: Record<string, { state: string }>;
+  holders?: Record<string, string>;
   albumKeys?: { id: string }[];
   moveOwed?: string[];
   whoLeft?: string[];
@@ -388,3 +389,28 @@ it.each([
   },
   60_000,
 );
+
+it("blocking a person ends the yes their other device did not collect, and leaves them in the album", async () => {
+  const s = await threeInAlbum();
+  const { cleo: person, folderId } = s;
+  const other = phone(s.anna.deps.hub, { deviceName: "Iris" });
+  await other.store.ready();
+  await other.store.ask({ code: s.inviteCode, owner: identityOf(s.anna) });
+  const requests = async () => (await s.anna.store.requests()).requests;
+  await until(async () => (await requests()).length === 1);
+  const [{ requesterKey = "" } = {}] = await requests();
+  // Off before the answer.
+  setFakeNodeConnected({ hub: s.anna.deps.hub, node: other.deps.node, connected: false });
+  expect((await s.anna.store.respond(folderId, requesterKey, true, "member"))[0]).toBeNull();
+  const anna = await startedKnowing(s.anna, { person, computer: other, isListed: true });
+  const people = () => Object.values(savedAlbum(anna, { folderId }).holders ?? {});
+  expect(people()).toEqual(expect.arrayContaining([person, other].map(identityOf)));
+
+  anna.deps.isBlocked = (each) => each === identityOf(person);
+  anna.store.blocksChanged();
+  await until(() => !people().includes(identityOf(other)));
+  await settled();
+  expect(people()).toContain(identityOf(person));
+  expect(savedAlbum(anna, { folderId }).notes?.[identityOf(person)]?.state).toBe("in");
+  await Promise.all([anna, s.nils, person, other].map(({ store }) => store.close()));
+}, 60_000);
