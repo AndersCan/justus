@@ -19,7 +19,10 @@ interface PeopleOptions {
 }
 
 /** Who is on which list, by what the drive has now. */
-function people(now: { members?: object; viewers?: object }, options: PeopleOptions = {}) {
+function people(
+  now: Partial<Parameters<typeof peopleOfLostAdmin>[0]["now"]>,
+  options: PeopleOptions = {},
+) {
   const { isAgreed, takenOut } = options;
   const { members, viewers } = peopleOfLostAdmin({
     now: { members: {}, viewers: {}, ...now },
