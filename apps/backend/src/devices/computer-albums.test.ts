@@ -75,6 +75,8 @@ let isDiskFull: boolean;
 let isListed: boolean;
 /** An album that never opens. */
 let broken: string | undefined;
+/** Each album takes until then to open. */
+let isOpened: Promise<void>;
 
 function deviceOf(own: string): Device {
   let kept: GivenAlbums = NO_GIVEN_ALBUMS;
@@ -116,9 +118,10 @@ function deviceOf(own: string): Device {
     albums: () => (own === PHONE ? phoneAlbums : []),
     people: () => phonePeople,
     personNamed: (person) => named.push(person),
-    take({ id }) {
+    async take({ id }) {
       taken.push(id);
-      return Promise.resolve(opens && id !== broken);
+      await isOpened;
+      return opens && id !== broken;
     },
     letGo({ id }) {
       letGo.push(id);
@@ -168,6 +171,7 @@ beforeEach(() => {
   isDiskFull = false;
   isListed = true;
   broken = undefined;
+  isOpened = Promise.resolve();
   phone = deviceOf(PHONE);
   mac = deviceOf(MAC);
 });
@@ -191,6 +195,21 @@ describe("computer albums", () => {
     await roundsPass();
     expect(mac.taken).toEqual(["garden", "beach"]);
     expect(phone.sent.filter(({ kind }) => kind === "yourAlbum")).toHaveLength(2);
+  });
+
+  it("opens a few albums at a time, and all in the end", async () => {
+    phoneAlbums = Array.from({ length: 11 }, (_, at) => {
+      return { ...GARDEN, id: `album-${at}`, shareKey: at.toString(16).padStart(64, "0") };
+    });
+    let open = () => {};
+    isOpened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    await roundsPass();
+    expect(mac.taken).toHaveLength(4);
+    open();
+    await roundsPass();
+    expect(new Set(mac.taken).size).toBe(11);
   });
 
   it("gives nothing to somebody else, or to a computer that was shut out", async () => {
