@@ -157,6 +157,7 @@ function addDropped(scope: PhotoScope, files: FileList | File[] | null | undefin
   }
   const folderId = addableAlbum(scope.id);
   if (!folderId) return;
+  refuseOtherFiles(files);
   if (holdsOriginals(folderId)) void addDroppedFiles(folderId, { images, videos });
   else addFiles(folderId, { images, videos });
 }
@@ -214,8 +215,7 @@ if (typeof document !== "undefined" && !inNativeShell()) {
     const scope = routeScope();
     const target = e.target as HTMLElement | null;
     if (!scope || target?.closest("input, textarea, [contenteditable]")) return;
-    const pasted = e.clipboardData?.files;
-    const files = [...imageFiles(pasted), ...addableVideos(pasted)];
+    const files = [...(e.clipboardData?.files ?? [])];
     if (files.length === 0) return;
     e.preventDefault();
     addDropped(scope, files);

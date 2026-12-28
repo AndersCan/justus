@@ -2736,6 +2736,13 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
+  "gallery.other_files_left_out": {
+    "text": "{n} {n?file:files} not added. Only photos and videos can be added.",
+    "status": "draft",
+    "where": "Album › toast after a pick, a drop or a paste",
+    "who": "People who add photos in a browser or on a computer",
+    "screen": ""
+  },
   "gallery.open_an_album_to_add": {
     "text": "Open an album to add photos or videos to it",
     "status": "approved",
