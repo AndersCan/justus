@@ -54,6 +54,8 @@ export interface NewPhoneMessagePorts {
   baseOf(identity: string): Whose;
   /** Whether that is a phone of this device's person or of a friend: what was named for them stays when there is too much. */
   isClose(phone: string): boolean;
+  /** Whether this device knows that phone as a person of its own: it is in an album here, or this device's person. */
+  isPerson(phone: string): boolean;
   /** Whether the device at the other end may hear about the person. */
   mayHearAbout(identity: string, options: AboutOptions): boolean;
   /** Who stands for whom changed, or a new phone was named. */
@@ -221,14 +223,14 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     return view().relationTo({ person: old, identity: computer }) !== "none";
   }
 
-  /** A phone is new when it is named: one this device knows as a person, or this one itself, was not. */
+  /** A phone is new when it is named: one this device knows as a person was not, and whoever found it cannot make it somebody else's. */
   function isMadeUp(news: NewPhoneNews): boolean {
     const [naming] = hearNewPhone([], { news, verify: ports.verify });
     if (naming === undefined) return true;
     const { phone } = naming.said;
     // It can be named once more, by another computer.
     if (all().some(({ said }) => said.phone === phone)) return false;
-    return phone === ports.ownIdentity() || ports.isClose(phone);
+    return phone === ports.ownIdentity() || ports.isPerson(phone);
   }
 
   /** The lists of computers can come after the naming that needs them. */
@@ -236,7 +238,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     const known = early.filter(({ news }) => isByTheirComputer(news));
     if (known.length === 0) return;
     early = early.filter((each) => !known.includes(each));
-    for (const { news } of known) put(news);
+    for (const { news } of known) if (!isMadeUp(news)) put(news);
   }
 
   /** One sender cannot push out what the others said. */

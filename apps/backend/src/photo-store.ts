@@ -399,6 +399,7 @@ import {
   computersOf,
   devicesFromJson,
   devicesToJson,
+  isOnList,
   lastWordOf,
   NO_DEVICES,
   relationTo,
@@ -2568,9 +2569,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     computers: {
       relationTo: (options) => relationTo(devices.known(), options),
       hasList: (phone) => (devices.known()[phone]?.lists.length ?? 0) > 0,
+      isOnList: (options) => isOnList(devices.known(), options),
     },
     baseOf: devices.whose,
     isClose: (phone) => isClosePerson(phone),
+    isPerson(phone) {
+      if (phone === ownPerson()) return true;
+      return servingAlbums().some((album) => isPersonOf(album, { person: phone }));
+    },
     mayHearAbout: mayHearAboutDevices,
     changed: peoplesDevicesChanged,
     now: () => Date.now(),
@@ -5965,7 +5971,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const note = await readDeleteNote(rt.folderDrive, { log, timeoutMs });
     if (!note) return;
     // A computer lets an album go only when its person's phone says so. Until then it keeps what it has.
-    if (rt.record.ofPerson) return hearRemoved(rt);
+    if (rt.record.ofPerson && isSomebodysComputer()) return hearRemoved(rt);
     const actor = lifecycleOf(rt, note);
     const name = actor.state.name;
     if (name !== "shownInYourAlbums" && name !== "archived") return;
@@ -6011,7 +6017,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * person's "I left". The note is written before the photos are deleted, so whoever sees them gone sees it too.
    */
   function endsGivenAlbum(record: FolderRecord, options: EndsGivenAlbumOptions): boolean {
-    if (!record.ofPerson) return false;
+    if (!record.ofPerson || !isSomebodysComputer()) return false;
     const { paths, driveKey } = options;
     if (driveKey === record.personDrive && paths.has(DRIVE_PATH_LEFT)) return true;
     return paths.has(DRIVE_PATH_DELETED);
@@ -9580,7 +9586,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // A delete the Admin made while this phone was away, or work a restart
       // must finish: the album is removed before anything else opens.
       const deleteNote =
-        isCreator || record.ofPerson
+        isCreator || (record.ofPerson && isSomebodysComputer())
           ? undefined
           : await readDeleteNote(fd, { log, timeoutMs: 2_000 });
       if (deleteNote || rt.record.lifecycle === "deleting" || rt.record.lifecycle === "leaving") {
@@ -10717,7 +10723,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const isTheirs = ownNamings().some(({ said }) => {
           return newPhones.relationTo({ person: said.old, identity }) === "computer";
         });
-        return isTheirs && isStandIn();
+        // This phone can have shut it out since.
+        return isTheirs && !newPhones.whose(identity).isShutOut && isStandIn();
       },
       isTheirs(identity) {
         const { person, isShutOut } = newPhones.whose(identity);
@@ -10737,10 +10744,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     devices,
     replaced() {
       if (newPhones.stateOf(ownDrive.key)?.state !== "followed") return undefined;
-      return ownNamings()[0]?.said.old;
+      return ownNamings()[0]?.said;
     },
     listedBy: (phone) => newPhones.listedBy(phone),
-    phoneNow: (person) => newPhones.phoneNow(person),
+    phoneNow: (phone) => newPhones.phoneNow(newPhones.whose(phone).person),
     giveWord: (person) => computers.followPhone(person),
     log,
   });
@@ -15321,7 +15328,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-      if (rt.record.ofPerson && !isOn) {
+      if (rt.record.ofPerson && isSomebodysComputer() && !isOn) {
         return err(PhotoError.INVALID_ROLE, "Somebody's computer keeps everything in the album");
       }
       for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {

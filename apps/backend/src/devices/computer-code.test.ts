@@ -15,8 +15,10 @@ import {
   type KnownDevices,
   lastWordOf,
   NO_DEVICES,
+  relationTo,
   whoseDevice,
 } from "./known-devices";
+import { writeDeviceList, writeMyPerson } from "./device-texts";
 import { type Meetings, meetingsFromJson, meetingsToJson, NO_MEETINGS } from "./meetings";
 
 interface Device {
@@ -463,6 +465,37 @@ describe("the person's computers", () => {
       owner: { identity: anders.identity, name: "Anders's phone", isShutOut: true },
     });
     expect(mac.computers.showCode()).toBe("owned");
+  });
+
+  it("can be shut out also when it gave its word to somebody else since", async () => {
+    await added();
+    const text = { v: 1, person: ben.identity, from: mac.identity, counter: 9 } as const;
+    const [error, word] = await writeMyPerson((m) => mac.drives.signAsIdentity(m), text);
+    if (error) throw error;
+    const [, list] = await writeDeviceList((m) => ben.drives.signAsIdentity(m), {
+      v: 1,
+      person: ben.identity,
+      from: ben.identity,
+      counter: 1,
+      computers: [{ identity: mac.identity, name: "Mac" }],
+      shutOut: [],
+    });
+    if (list === null) throw new Error("no list");
+    anders.devices.put({ person: ben.identity, lists: [list], words: [word] });
+    expect(anders.computers.read().computers).toEqual([]);
+    expect(await anders.computers.shutOut({ identity: mac.identity })).toBeUndefined();
+    expect(
+      relationTo(anders.devices.known(), { person: anders.identity, identity: mac.identity }),
+    ).toBe("shutOut");
+  });
+
+  it("serve the topic of a new phone also before they know that it is one", () => {
+    const secret = "5".repeat(64);
+    const before = mac.topics.size;
+    expect(mac.computers.keepMeeting(ben.identity, { secret })).toBe(true);
+    expect(mac.topics.size).toBe(before);
+    expect(mac.computers.keepMeeting(ben.identity, { secret, isNewPhone: true })).toBe(true);
+    expect(mac.topics.size).toBe(before + 1);
   });
 
   it("can start over, also once shut out, and a phone or nobody's computer cannot", async () => {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world";
 import { createDeviceMessages, type DeviceMessages } from "../devices/device-messages";
 import { writeDeviceList, writeMyPerson } from "../devices/device-texts";
-import { type KnownDevices, NO_DEVICES, relationTo } from "../devices/known-devices";
+import { isOnList, type KnownDevices, NO_DEVICES, relationTo } from "../devices/known-devices";
 import type { Meetings } from "../devices/meetings";
 import { TELL_SETTLE_MS } from "../devices/news-teller";
 import type { FriendMessage } from "../membership/records";
@@ -111,8 +111,10 @@ async function deviceOf(name: string): Promise<Device> {
     computers: {
       relationTo: (options) => relationTo(devices.known(), options),
       hasList: (phone) => (devices.known()[phone]?.lists.length ?? 0) > 0,
+      isOnList: (options) => isOnList(devices.known(), options),
     },
     isClose: () => false,
+    isPerson: () => false,
     baseOf: devices.whose,
     mayHearAbout: () => true,
     changed: () => codes.mayGoOn(),
@@ -283,6 +285,16 @@ describe("a new phone with the code of a computer", () => {
     expect(old.codes.read()).toEqual({ questions: [], isMoved: true });
     expect(fresh.codes.read().cameBack).toMatchObject({ state: "followed" });
     expect(await old.codes.answer({ phone: other.identity, isMine: true })).toBe("notFound");
+  });
+});
+
+it("meets the new phone again when the connection goes before its yes arrives", async () => {
+  mac.codes.showCode();
+  fresh.codes.bring(codeOf(mac));
+  await vi.waitFor(() => expect(fresh.codes.read().bringing?.state).toBe("came"));
+  expect(mac.meetings()[fresh.identity]).toMatchObject({
+    secret: fresh.meetings()[mac.identity]?.secret,
+    isNewPhone: true,
   });
 });
 

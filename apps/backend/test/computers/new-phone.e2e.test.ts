@@ -52,7 +52,11 @@ async function lostPhone() {
   expect((await ben.store.setActive(created.folder.id))[0]).toBeNull();
   expect((await ben.store.addBytes("own.jpg", new Uint8Array(200_000).fill(7)))[0]).toBeNull();
   await expect
-    .poll(async () => (await mac.store.savedAlbums()).albums.map(({ left }) => left), WAIT)
+    .poll(
+      async () =>
+        (await mac.store.savedAlbums()).albums.map((album: { left: number }) => album.left),
+      WAIT,
+    )
     .toEqual([0, 0]);
   await ben.stop();
   return { net, ada, ben, mac };
@@ -111,7 +115,7 @@ it("takes the lost phone's place after a day, with the computer, and loses both 
     macNow.store.computers(),
   ]);
   await expect.poll(() => codes.read().cameBack?.state, SLOW).toBe("followed");
-  await expect.poll(() => computers.read().computers.map(({ name }) => name), SLOW).toHaveLength(1);
+  await expect.poll(() => computers.read().computers.length, SLOW).toBe(1);
   const { identity } = ownerOf(owned.read());
   expect(identity).not.toBe("");
   await expect.poll(() => albumsOn(macNow), WAIT).toEqual(["Garden", "Shared"]);

@@ -5,18 +5,18 @@
  */
 import type { DeviceMessages } from "../devices/device-messages";
 import type { ListedComputer } from "../devices/device-texts";
-import { listWith, relationTo } from "../devices/known-devices";
+import { listWithAll, relationTo } from "../devices/known-devices";
 import type { P2pLog } from "../p2p-log";
 
 export interface ComputersMovePorts {
   ownIdentity(): string;
   devices: Pick<DeviceMessages, "known" | "signList" | "whose">;
-  /** New phone: the phone whose place it took, once it did. */
-  replaced(): string | undefined;
+  /** New phone: the phone whose place it took, once it did, and the computer that named it. */
+  replaced(): { old: string; computer: string } | undefined;
   /** Whose list of computers counts for that phone. */
   listedBy(phone: string): string;
-  /** The phone that speaks for the person now. */
-  phoneNow(person: string): string;
+  /** The phone that speaks now for the person of that phone, whichever of theirs it is. */
+  phoneNow(phone: string): string;
   /** Computer: gives that phone its word. */
   giveWord(person: string): Promise<void>;
   log: P2pLog;
@@ -32,27 +32,35 @@ export function createComputersMove(ports: ComputersMovePorts): ComputersMove {
   let isMoving = false;
   let isAsked = false;
 
-  /** New phone: the computers of the lost one that are not on its own list yet. */
-  function computersToTake(old: string): ListedComputer[] {
+  /**
+   * New phone: the computers of the lost one, the one that named it first. None once it has that one: what
+   * the lost phone's list says later is said by whoever has it.
+   */
+  function computersToTake(options: { old: string; computer: string }): ListedComputer[] {
     const known = devices.known();
     const { lists = [], shutOut = [] } = known[ports.ownIdentity()] ?? {};
     const listed = lists.flatMap(({ said }) => said.computers.map(({ identity }) => identity));
-    const settled = new Set([...listed, ...shutOut]);
-    const person = ports.listedBy(old);
+    if ([...listed, ...shutOut].includes(options.computer)) return [];
+    const person = ports.listedBy(options.old);
     const theirs = (known[person]?.lists ?? []).flatMap(({ said }) => said.computers);
-    return theirs.filter(({ identity }) => {
-      return !settled.has(identity) && relationTo(known, { person, identity }) === "computer";
+    const kept = theirs.filter(({ identity }) => {
+      return relationTo(known, { person, identity }) === "computer";
+    });
+    return kept.toSorted((one, two) => {
+      return Number(two.identity === options.computer) - Number(one.identity === options.computer);
     });
   }
 
   async function takeComputers(): Promise<void> {
-    const old = ports.replaced();
-    if (old === undefined) return;
+    const replaced = ports.replaced();
+    if (replaced === undefined) return;
     const person = ports.ownIdentity();
-    for (const computer of computersToTake(old)) {
-      const options = { isWanted: () => ports.replaced() === old };
-      await devices.signList(() => listWith(devices.known(), { person, computer }), options);
-    }
+    const computers = computersToTake(replaced);
+    if (computers.length === 0) return;
+    // All in one list: one that is not on it is nobody's from then on.
+    await devices.signList(() => listWithAll(devices.known(), { person, computers }), {
+      isWanted: () => ports.replaced()?.old === replaced.old,
+    });
   }
 
   /** Computer: only once the phone lists it. Before, it would be nobody's. */

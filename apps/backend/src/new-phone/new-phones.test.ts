@@ -79,6 +79,7 @@ const computers: PhoneComputers = {
   hasList(phone) {
     return [...listed, ...shutOut].some((pair) => pair.startsWith(phone));
   },
+  isOnList: (options) => listed.has(`${options.person} ${options.identity}`),
 };
 
 function both(person: Device, computer: Device): string {
@@ -422,6 +423,19 @@ describe("new phones", () => {
     expect(refusedPhones(view())).toEqual(new Set());
     hear({ ...second, answers: [await answer(fresh, { phone: next, says: "no" })] });
     expect(refusedPhones(view())).toEqual(new Set([next.identity]));
+  });
+
+  it("counts no computer that the replaced phone adds, once the new one has a list of its own", async () => {
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    function isTheirs(computer: Device): boolean {
+      const base = { person: old.identity, isShutOut: false };
+      return !standsFor(view(), { identity: computer.identity, base }).isShutOut;
+    }
+    expect([isTheirs(mac), isTheirs(ben)]).toEqual([true, true]);
+    listed.add(both(fresh, mac));
+    listed.add(both(old, ben));
+    expect([isTheirs(mac), isTheirs(ben)]).toEqual([true, false]);
   });
 
   it("lets silence decide nothing for a computer that names one phone after the other", async () => {

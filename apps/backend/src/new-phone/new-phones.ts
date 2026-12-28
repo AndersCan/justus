@@ -36,6 +36,8 @@ export interface PhoneComputers {
   relationTo(options: RelationOptions): Relation;
   /** Whether that phone ever signed a list. */
   hasList(phone: string): boolean;
+  /** Whether the device is on that phone's newest list, also before it gave the phone its word. */
+  isOnList(options: RelationOptions): boolean;
 }
 
 interface ViewOptions {
@@ -68,6 +70,8 @@ export interface PhonesView {
   listedBy(phone: string): string;
   /** Whether nobody listens to the phone: the old one said no, or yes to another one. Also those named for it. */
   isRefused(phone: string): boolean;
+  /** Whether a computer of that phone is still the person's: a phone that took its place since has it on its list too. */
+  isKept(options: RelationOptions): boolean;
 }
 
 /** A value for each phone, worked out once. A circle ends at `whileBusy`. */
@@ -234,7 +238,14 @@ export function viewOf(all: NewPhones, options: ViewOptions): PhonesView {
     { whileBusy: false },
   );
 
-  return { all, lineAfter, namingOf, relationTo, listedBy, isRefused };
+  /** Whoever has the replaced phone could else go on adding computers. */
+  function isKept(asked: RelationOptions): boolean {
+    const { person, identity } = asked;
+    const lister = listedBy(lastInLine(lineAfter, { phone: person }));
+    return lister === person || computers.isOnList({ person: lister, identity });
+  }
+
+  return { all, lineAfter, namingOf, relationTo, listedBy, isRefused, isKept };
 }
 
 function firstFollowedFirst(one: NewPhone, two: NewPhone): number {
@@ -334,11 +345,15 @@ export function nextSilenceEnds(view: PhonesView): number | undefined {
 
 /** The phone that speaks for the person now, whichever of their phones is named. */
 export function phoneNow(view: PhonesView, options: PhoneOptions): string {
+  return lastInLine(view.lineAfter, options);
+}
+
+function lastInLine(lineAfter: PhonesView["lineAfter"], options: PhoneOptions): string {
   const seen = new Set<string>();
   let { phone } = options;
   while (!seen.has(phone)) {
     seen.add(phone);
-    phone = view.lineAfter(phone).next?.said.phone ?? phone;
+    phone = lineAfter(phone).next?.said.phone ?? phone;
   }
   return phone;
 }
@@ -382,7 +397,7 @@ export function standsFor(view: PhonesView, options: StandOptions): Whose {
   // A computer goes on as the person's, whichever of their phones it is with, unless that one was refused.
   const isPhone = person === identity;
   if (isPhone) isShutOut ||= phoneNow(view, { phone: identity }) !== identity;
-  else isShutOut ||= view.isRefused(person);
+  else isShutOut ||= view.isRefused(person) || !view.isKept({ person, identity });
   const seen = new Set<string>();
   while (!seen.has(person)) {
     seen.add(person);

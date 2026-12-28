@@ -29,7 +29,7 @@ let isDiskFull: boolean;
 /** Whether the others have the old phone's list with the computer on it. */
 let isMacListed: boolean;
 let strangers: string[];
-let friends: string[];
+let people: string[];
 
 let old: Device;
 let mac: Device;
@@ -70,8 +70,10 @@ async function deviceOf(): Promise<Device> {
         return isMac && isMacListed ? "computer" : "none";
       },
       hasList: (phone) => phone === old.identity,
+      isOnList: () => isMacListed,
     },
-    isClose: (phone) => friends.includes(phone),
+    isClose: () => false,
+    isPerson: (phone) => people.includes(phone),
     baseOf: (each) => ({ person: each, isShutOut: false }),
     mayHearAbout: (each) => !strangers.includes(each),
     changed: () => (changes += 1),
@@ -87,7 +89,7 @@ beforeEach(async () => {
   isDiskFull = false;
   isMacListed = true;
   strangers = [];
-  friends = [];
+  people = [];
   online = [mac, fresh, maya];
   for (const { messages } of [old, mac, fresh, maya]) messages.start();
 });
@@ -193,11 +195,11 @@ it("goes on with a full disk, and does not count what had to be saved", async ()
 });
 
 it("does not hear that a phone it knew before, or itself, is somebody's new one", async () => {
-  friends = [fresh.identity];
+  people = [fresh.identity];
   const message = { kind: "newPhone" as const, ...(await naming()) };
   maya.messages.hear(message, { sender: mac.identity });
   expect(maya.saved()).toEqual([]);
-  friends = [];
+  people = [];
   fresh.messages.hear(message, { sender: mac.identity });
   expect(fresh.saved()).toEqual([]);
 });

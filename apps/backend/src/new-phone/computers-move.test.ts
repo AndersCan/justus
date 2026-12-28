@@ -32,7 +32,7 @@ let own: string;
 let known: KnownDevices;
 let person: string;
 let isShutOut: boolean;
-let replaced: string | undefined;
+let replaced: { old: string; computer: string } | undefined;
 let speaker: string;
 let signed: string[][];
 let words: string[];
@@ -43,7 +43,7 @@ beforeEach(() => {
   known = devicesOf(OLD, { computers: [MAC, LAPTOP] });
   person = NEW;
   isShutOut = false;
-  replaced = OLD;
+  replaced = { old: OLD, computer: LAPTOP };
   speaker = NEW;
   signed = [];
   words = [];
@@ -78,13 +78,20 @@ async function moved(): Promise<void> {
   await new Promise((done) => setTimeout(done, 0));
 }
 
-it("puts the lost phone's computers on the new one's list, once", async () => {
+it("puts the lost phone's computers on the new one's list, the one that named it first", async () => {
   await moved();
+  expect(signed).toEqual([[LAPTOP, MAC]]);
+});
+
+it("takes none that the lost phone adds after it was replaced", async () => {
   await moved();
-  expect(signed).toEqual([[MAC], [MAC, LAPTOP]]);
+  known = { ...known, ...devicesOf(OLD, { computers: [MAC, LAPTOP, "e".repeat(64)] }) };
+  await moved();
+  expect(signed).toEqual([[LAPTOP, MAC]]);
 });
 
 it("does not take back one the new phone shut out, nor one the lost phone did", async () => {
+  replaced = { old: OLD, computer: MAC };
   known = {
     ...devicesOf(OLD, { computers: [MAC], shutOut: [LAPTOP] }),
     ...devicesOf(NEW, { computers: [], shutOut: [MAC] }),

@@ -20,7 +20,14 @@ import type { StartOver } from "../start-over/start-over";
 import type { DeviceMessages } from "./device-messages";
 import { type ListedComputer, readMyPerson, writeMyPerson } from "./device-texts";
 import type { Meeting, Meetings } from "./meetings";
-import { computersOf, lastWordOf, listWith, listWithout, nextWordCounter } from "./known-devices";
+import {
+  computersOf,
+  lastWordOf,
+  listWith,
+  listWithout,
+  nextWordCounter,
+  relationTo,
+} from "./known-devices";
 
 /** How long a code works. */
 export const COMPUTER_CODE_MS = 15 * 60_000;
@@ -187,8 +194,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const { secret, computer } = adding;
       topics.set(topicOf(secret), () => isConnected(computer));
     }
-    for (const [identity, { secret }] of Object.entries(ports.meetings.load())) {
-      if (isMet(identity)) topics.set(meetingTopicOf(secret), () => isConnected(identity));
+    for (const [identity, { secret, isNewPhone }] of Object.entries(ports.meetings.load())) {
+      if (isNewPhone || isMet(identity))
+        topics.set(meetingTopicOf(secret), () => isConnected(identity));
     }
     return topics;
   }
@@ -473,8 +481,10 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     },
     async shutOut(options) {
       const { identity } = options;
-      if (!mine(options)) return "notFound";
       const person = ports.ownIdentity();
+      // Also one that gave its word to somebody else since: it can still name a new phone for this person.
+      const isTheirs = relationTo(ports.devices.known(), { person, identity }) !== "none";
+      if (!isTheirs) return "notFound";
       // On a full disk it counts until the app ends, and the answer says that it is not saved.
       const refused = await ports.devices.signList(() => {
         return listWithout(ports.devices.known(), { person, identity });
