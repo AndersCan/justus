@@ -327,11 +327,13 @@ it("a Remove of a person in the album twice, killed between their two places, ta
 interface OwnerOptions {
   person: Phone;
   computer: Phone;
+  /** False when the person took the computer off their list again. */
+  isListed: boolean;
 }
 
-/** Starts the phone again, now knowing that the one is the other's computer. */
+/** Starts the phone again, now knowing that the one is, or was, the other's computer. */
 async function startedKnowing(stopped: Phone, options: OwnerOptions): Promise<Phone> {
-  const { person, computer } = options;
+  const { person, computer, isListed } = options;
   const [owner, mac] = [identityOf(person), identityOf(computer)];
   const [listError, list] = await writeDeviceList(
     (text: Uint8Array) => person.deps.drives.signAsIdentity(text),
@@ -340,7 +342,7 @@ async function startedKnowing(stopped: Phone, options: OwnerOptions): Promise<Ph
       person: owner,
       from: owner,
       counter: 1,
-      computers: [{ identity: mac, name: "Mac" }],
+      computers: isListed ? [{ identity: mac, name: "Mac" }] : [],
       shutOut: [],
     },
   );
@@ -359,23 +361,30 @@ async function startedKnowing(stopped: Phone, options: OwnerOptions): Promise<Ph
   return again;
 }
 
-it("removing a person takes out their computer that had joined by itself too", async () => {
-  const s = await threeInAlbum();
-  const { nils: computer, cleo: person } = s;
-  const anna = await startedKnowing(s.anna, { person, computer });
-  function stateOf(one: Phone) {
-    return savedAlbum(anna, { folderId: s.folderId }).notes?.[identityOf(one)]?.state;
-  }
-  async function keyOf(one: Phone) {
-    const summary = (await anna.store.folders()).folders.find(({ id }) => id === s.folderId);
-    return (
-      summary?.identities?.find((each: { identity: string }) => each.identity === identityOf(one))
-        ?.key ?? ""
-    );
-  }
-  await until(async () => (await keyOf(person)) !== "" && (await keyOf(computer)) !== "");
+it.each([
+  { why: "that had joined by itself", isListed: true },
+  { why: "they took off their list before", isListed: false },
+])(
+  "removing a person takes out their computer $why too",
+  async ({ isListed }) => {
+    const s = await threeInAlbum();
+    const { nils: computer, cleo: person } = s;
+    const anna = await startedKnowing(s.anna, { person, computer, isListed });
+    function stateOf(one: Phone) {
+      return savedAlbum(anna, { folderId: s.folderId }).notes?.[identityOf(one)]?.state;
+    }
+    async function keyOf(one: Phone) {
+      const summary = (await anna.store.folders()).folders.find(({ id }) => id === s.folderId);
+      return (
+        summary?.identities?.find((each: { identity: string }) => each.identity === identityOf(one))
+          ?.key ?? ""
+      );
+    }
+    await until(async () => (await keyOf(person)) !== "" && (await keyOf(computer)) !== "");
 
-  expect((await anna.store.removeMember(s.folderId, await keyOf(person)))[0]).toBeNull();
-  await until(() => stateOf(person) === "out" && stateOf(computer) === "out");
-  await Promise.all([anna.store.close(), computer.store.close(), person.store.close()]);
-}, 60_000);
+    expect((await anna.store.removeMember(s.folderId, await keyOf(person)))[0]).toBeNull();
+    await until(() => stateOf(person) === "out" && stateOf(computer) === "out");
+    await Promise.all([anna.store.close(), computer.store.close(), person.store.close()]);
+  },
+  60_000,
+);

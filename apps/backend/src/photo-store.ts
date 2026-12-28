@@ -2768,10 +2768,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return whoseDevice(identity).isShutOut || isTheirsBlocked(identity);
   }
 
-  /** Whether the person of the device is blocked, or whose computer it was: they can take it off their list. */
+  /** Whether the person of the device is blocked, by any of their phones, or whose computer it was: they can take it off their list. */
   function isTheirsBlocked(identity: string): boolean {
     const { person, formerly = [] } = whoseDevice(identity);
-    return [identity, person, ...formerly].some((each) => deps.isBlocked?.(each) ?? false);
+    const people = [person, ...formerly];
+    const phones = people.flatMap((each) => newPhones.phonesFor(each));
+    return [identity, ...people, ...phones].some((each) => deps.isBlocked?.(each) ?? false);
   }
 
   function mayHearAboutDevices(identity: string, options: AboutPersonOptions): boolean {
@@ -2779,7 +2781,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { person } = whoseDevice(options.person);
     const { person: theirs, isShutOut } = whoseDevice(identity);
     // A computer that was shut out hears so, and nothing more. So does a phone that was replaced or refused.
-    if (theirs === person) return !deps.isBlocked?.(person);
+    if (theirs === person) return !isTheirsBlocked(person);
     if (isShutOut || isDeviceBlocked(identity)) return false;
     if (person === ownPerson() && isFriendPerson(theirs)) return true;
     return servingAlbums().some((album) => {
@@ -16820,7 +16822,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Someone let in twice has two places in the album, and so has a computer of theirs that joined by itself, and their new phone: all go.
         const alsoTheirs = others.filter((_, index) => {
           const identity = identities[index];
-          return identity !== undefined && whoseDevice(identity).person === who;
+          if (who === undefined || identity === undefined) return false;
+          // Also a computer they took off their list before: it is nobody's now.
+          const { person, formerly = [] } = whoseDevice(identity);
+          return [person, ...formerly].includes(who);
         });
         const places = [key, ...alsoTheirs];
         for (const [index, each] of places.entries()) {

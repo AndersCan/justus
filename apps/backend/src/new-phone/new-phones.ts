@@ -464,7 +464,12 @@ export function standsFor(view: PhonesView, options: StandOptions): Whose {
     if (isPhone) isShutOut ||= stateOf(view, { phone: person })?.state === "out";
     person = naming.said.old;
   }
-  return { ...base, person, isShutOut };
+  if (base.formerly === undefined) return { ...base, person, isShutOut };
+  // The phone that listed it stays too: one that was refused, or still waits, is no phone of that person.
+  const formerly = base.formerly.flatMap((phone) => {
+    return [phone, namingsBefore(view, { phone })[0]?.said.old ?? phone];
+  });
+  return { ...base, person, isShutOut, formerly: [...new Set(formerly)] };
 }
 
 /** The new phones whose lists of computers count for nothing. */

@@ -216,6 +216,33 @@ describe("new phones", () => {
     expect(isIn(fresh, next)).toBe(false);
   });
 
+  it("knows whose a computer was by the person's first phone, and by the one that listed it", async () => {
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    listed.add(both(fresh, mac));
+    hear(await naming(next, { replaces: fresh, counter: 2 }));
+    pass(SILENCE_MS);
+    function formerlyOf(...before: Device[]) {
+      const formerly = before.map(({ identity }) => identity);
+      const base = { person: laptop.identity, isShutOut: false, formerly };
+      return standsFor(view(), { identity: laptop.identity, base }).formerly;
+    }
+    expect(formerlyOf(next)).toEqual([next.identity, old.identity]);
+    expect(formerlyOf(fresh, old)).toEqual([fresh.identity, old.identity]);
+    expect(formerlyOf(ben)).toEqual([ben.identity]);
+  });
+
+  it("ends when phones are named for each other", async () => {
+    listed.add(both(fresh, laptop));
+    // Named first with the higher counter: else the second is no naming that counts.
+    hear(await naming(fresh, { counter: 2 }));
+    hear(await naming(old, { by: laptop, replaces: fresh }));
+    expect(view().namingOf(old.identity)?.said.old).toBe(fresh.identity);
+    expect(view().namingOf(fresh.identity)?.said.old).toBe(old.identity);
+    const base = { person: mac.identity, isShutOut: false, formerly: [fresh.identity] };
+    expect(standsFor(view(), { identity: mac.identity, base })).toEqual(base);
+  });
+
   it("does not take silence for a yes while it is connected to nobody", async () => {
     isConnected = false;
     hear(await naming(fresh));

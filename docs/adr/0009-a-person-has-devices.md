@@ -32,6 +32,9 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    place can only take away: it is out when it or its person is out. That stays so when a later list of that person
    does not name it: a computer that is nobody's now is out where somebody is whose it was. News about a person looks
    again at the connections of all their devices, and a shut-out cuts a connection off at once, as a Remove does.
+   Remove also takes the place of a computer they took off their list before. A block of any phone this device
+   follows as the person's covers all of them and their computers, also those they took off their list. A block of
+   a new phone that still waits, or that another one came in for, covers that phone and its computers only.
 
 ### How it travels
 
@@ -77,6 +80,11 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
 - **A shut-out counts for a device only once it heard of it.** There is no server to ask. A device that was off, or
   is new in the album, can hear the older list from the shut-out computer first, and gives it photos until
   another device brings the newer list.
+- **A computer its person took off the list can keep a place of its own** where the Admin's phone does not know
+  whose it was: it never heard so, or the computer joined after the Remove. The Admin then let it in as
+  somebody of their own, sees it in the album and can remove it. Who joins later hears whose it was only until
+  four newer lists came, and else goes by the Admin's lists. Sending more lists only raises that number, and
+  words that no list names would let anybody fill the room and keep a real computer out.
 - Whoever holds the unlocked phone can shut a computer out, but cannot empty it: that takes 30 days.
 - The people in an album learn the names of each other's computers and that they belong together.
 - The phone's secret keys never leave it. The album keys do, to the person's own computers.
