@@ -340,6 +340,7 @@ runtime.pluginRegistry.register(
     ownIdentity: () => store.identity(),
     onChanged: () => store.blocksChanged(),
     onUnblock: () => store.blockEnding(),
+    otherPhonesOf: (identity) => store.otherPhonesOf(identity),
   }),
 );
 

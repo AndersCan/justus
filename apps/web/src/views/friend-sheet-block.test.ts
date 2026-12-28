@@ -30,7 +30,7 @@ vi.mock("../gateway", () => ({
       add: vi.fn(),
       rename: vi.fn(),
       remove: vi.fn(),
-      words: vi.fn(),
+      words: async () => [null, {}],
       link: hoisted.friendLink,
     },
     blocks: { list: hoisted.blocksList, add: hoisted.blocksAdd, remove: hoisted.blocksRemove },
@@ -50,7 +50,13 @@ beforeEach(() => {
 const BEN = "b".repeat(64);
 const CAL = "c".repeat(64);
 
-async function open(identity: string, blockedNow: { identity: string; name: string }[] = []) {
+interface BlockedNow {
+  identity: string;
+  name: string;
+  otherPhones?: string[];
+}
+
+async function open(identity: string, blockedNow: BlockedNow[] = []) {
   hoisted.blocksList.mockResolvedValue([
     null,
     { blocked: blockedNow.map((b) => ({ ...b, at: 1 })) },
@@ -82,6 +88,28 @@ describe("friend sheet Block and Unblock", () => {
 
   test("a blocked person gets Unblock instead of Block", async () => {
     const { host } = await open(BEN, [{ identity: BEN, name: "Ben B" }]);
+    expect(blockButton(host)?.textContent?.trim()).toBe("Unblock");
+  });
+
+  test("a person blocked through their new phone gets Unblock under their first one", async () => {
+    const { host, blocksActor } = await open(BEN, [
+      { identity: CAL, name: "Ben B", otherPhones: [BEN] },
+    ]);
+    expect(blockButton(host)?.textContent?.trim()).toBe("Unblock");
+    blockButton(host)!.click();
+    await blocksActor.settled();
+    expect(hoisted.blocksRemove).toHaveBeenCalledWith(BEN);
+    expect(blockButton(host)?.textContent?.trim()).toBe("Block");
+  });
+
+  test("opening the sheet reads the blocked list again", async () => {
+    const { host, blocksActor } = await open(BEN, [{ identity: CAL, name: "Ben B" }]);
+    expect(blockButton(host)?.textContent?.trim()).toBe("Block");
+    const blocked = [{ identity: CAL, name: "Ben B", at: 1, otherPhones: [BEN] }];
+    hoisted.blocksList.mockResolvedValue([null, { blocked }]);
+    const { rememberFocus } = await import("./friend-sheet");
+    rememberFocus(document.createElement("button"));
+    await blocksActor.settled();
     expect(blockButton(host)?.textContent?.trim()).toBe("Unblock");
   });
 

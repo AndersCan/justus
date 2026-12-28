@@ -1126,6 +1126,8 @@ export interface PhotoStore {
   requests(): Promise<{ requests: JoinRequest[]; declined: DeclinedAsk[] }>;
   /** A block was added or removed on this phone: every shown album lists again. */
   blocksChanged(): void;
+  /** The same person's other phones, as far as this phone knows: a block of one covers them all. */
+  otherPhonesOf(identity: string): string[];
   /** A block is about to be lifted. Resolves once no yes from before it is left: they have to ask again. */
   blockEnding(): Promise<void>;
   /** This phone's profile picture, and those of friends and people in its albums. */
@@ -2771,14 +2773,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return whoseDevice(identity).isShutOut || isTheirsBlocked(identity);
   }
 
-  /** Whether the person of the device is blocked, by any of their phones, or whose computer it was: they can take it off their list. */
-  function isTheirsBlocked(identity: string): boolean {
+  /** The device, its person, their phones, and whose computer it was: they can take it off their list. */
+  function identitiesOfPerson(identity: string): string[] {
     const { person, formerly = [] } = whoseDevice(identity);
     const people = [person, ...formerly];
     const phones = people.flatMap((each) => {
       return [...newPhones.phonesFor(each), ...newPhones.phonesThatBroke(each)];
     });
-    return [identity, ...people, ...phones].some((each) => deps.isBlocked?.(each) ?? false);
+    return [...new Set([identity, ...people, ...phones])];
+  }
+
+  /** Whether the person of the device is blocked, by any of their phones. */
+  function isTheirsBlocked(identity: string): boolean {
+    return identitiesOfPerson(identity).some((each) => deps.isBlocked?.(each) ?? false);
   }
 
   function mayHearAboutDevices(identity: string, options: AboutPersonOptions): boolean {
@@ -16061,7 +16068,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // The album's key goes only to a proven identity: nobody else is listed or invited.
       // Somebody removed is refused as well: their code may prove who they are until a restart, and not after it.
       const isRemoved =
-        holder.kind === "notInAlbum" && rt.record.removals?.[holder.identity] !== undefined;
+        holder.kind === "notInAlbum" &&
+        identitiesOfPerson(holder.identity).some((each) => rt.record.removals?.[each]);
       const isRefused = isBlocked || isRemoved;
       if (holder.kind === "unknown" || isRefused) {
         return err(PhotoError.PHONE_CODE_UNKNOWN, "Nobody known has this phone code");
@@ -16303,6 +16311,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       friendLinks.peopleChanged();
       tellOfDevices();
       if (setupDone) void endBlockedAccepts().catch(answerErr("blockedAccept"));
+    },
+
+    otherPhonesOf(identity) {
+      if (!setupDone) return [];
+      // A computer, or a phone that still waits, is covered by the person's block and covers nobody.
+      return identitiesOfPerson(identity).filter((each) => {
+        return each !== identity && identitiesOfPerson(each).includes(identity);
+      });
     },
 
     async blockEnding() {
@@ -17376,6 +17392,7 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     setName: refuse,
     requests: fail,
     blocksChanged: () => {},
+    otherPhonesOf: () => [],
     blockEnding: async () => {},
     friendsChanged: () => {},
     pictures: fail,
