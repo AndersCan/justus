@@ -222,6 +222,36 @@ describe("a computer that was shut out", () => {
     });
   });
 
+  it("is proven to others by the older list, until a newer one says it again", async () => {
+    const words = [await wordOf(mac)];
+    const shut = tell({
+      lists: [await listOf([], { counter: 4, shutOut: [mac.identity] })],
+      words,
+    });
+    const known = tell({ known: shut, lists: [await listOf([mac], { counter: 5 })] });
+    const bundle = bundleOf(known, { person: anders.identity });
+    // The phone itself, put back from a copy from before the shut-out.
+    const phone = tell({ lists: [await listOf([mac], { counter: 5 })], words });
+    const heard = tell({ known: phone, lists: [...(bundle?.lists ?? [])] });
+    expect(whoseMac(heard)).toEqual({ person: anders.identity, isShutOut: true });
+    expect(settledList(heard, { person: anders.identity })).toMatchObject({
+      counter: 6,
+      computers: [],
+      shutOut: [mac.identity],
+    });
+  });
+
+  it("says nothing new when more of them than fit are heard again", async () => {
+    const many = Array.from({ length: 130 }, (_each, at) => at.toString(16).padStart(64, "0"));
+    const lists = [
+      await listOf([], { shutOut: many.slice(0, 70) }),
+      await listOf([], { shutOut: many.slice(70) }),
+    ];
+    const known = tell({ lists });
+    expect(tell({ known, lists })).toBe(known);
+    expect(tell({ known, lists: lists.toReversed() })).toBe(known);
+  });
+
   it("is only whose own word it is: nobody can shut out somebody else's phone", async () => {
     const known = tell({ lists: [await listOf([], { shutOut: [ben.identity] })] });
     expect(whoseDevice(known, { identity: ben.identity })).toEqual({
@@ -320,11 +350,17 @@ it("reads back what it saved, with a shut-out that no list says any more", async
 
 it("forgets people it has nothing to do with only once there are too many", async () => {
   const known = tell({ lists: [await listOf([mac])], words: [await wordOf(mac)] });
-  const isKept = (person: string) => person === anders.identity;
-  expect(withoutStrangers(known, { isKept })).toBe(known);
+  function isAnders(person: string) {
+    return person === anders.identity;
+  }
+  const options = { isKept: isAnders, isClose: isAnders };
+  expect(withoutStrangers(known, options)).toBe(known);
   const devices = known[anders.identity];
   if (devices === undefined) throw new Error("no devices");
   const crowd = Array.from({ length: MAX_PEOPLE }, (_each, at) => [`person ${at}`, devices]);
   const crowded: KnownDevices = { ...Object.fromEntries(crowd), ...known };
-  expect(withoutStrangers(crowded, { isKept })).toEqual(known);
+  expect(withoutStrangers(crowded, options)).toEqual(known);
+  // An album that lists people who do not exist pushes out nobody close.
+  const kept = withoutStrangers(crowded, { ...options, isKept: () => true });
+  expect([Object.keys(kept).length, kept[anders.identity]]).toEqual([MAX_PEOPLE, devices]);
 });

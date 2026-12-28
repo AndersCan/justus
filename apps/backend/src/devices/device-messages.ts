@@ -20,10 +20,10 @@ import { type DeviceListText, writeDeviceList } from "./device-texts";
 
 /** A burst of changes ends in one round of telling. */
 export const TELL_SETTLE_MS = 300;
-/** People this device does not know yet, but may a moment later: what it heard of them waits. */
-const MAX_EARLY = 50;
+/** People this device does not know yet, but may a moment later: what it heard of them waits. The oldest goes first. */
+const MAX_EARLY = 200;
 /** Of them, those one device may tell about. */
-const MAX_EARLY_PER_SENDER = 20;
+const MAX_EARLY_PER_SENDER = 50;
 
 export type DevicesMessage = Extract<FriendMessage, { kind: "devices" }>;
 
@@ -44,6 +44,8 @@ export interface DeviceMessagePorts {
   kept: KeptJsonFile<KnownDevices>;
   /** Whether this device has anything to do with the person: an album, a friendship, or it is theirs. */
   isKnown(person: string): boolean;
+  /** Whether the person is a friend or whose device this is: they stay known when there are too many. */
+  isClose(person: string): boolean;
   /** Whether the device at the other end may hear about the person. */
   mayHearAbout(identity: string, options: { person: string }): boolean;
   /** Somebody's computers changed. */
@@ -120,9 +122,11 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     const { verify } = ports;
     const devices = hearDevices(before?.devices ?? {}, { bundle, verify, self: "" });
     if (devices[person] === undefined || devices === before?.devices) return;
-    const theirs = [...early.values()].filter((each) => each.sender === sender);
-    const isFull = early.size >= MAX_EARLY || theirs.length >= MAX_EARLY_PER_SENDER;
-    if (before === undefined && isFull) return;
+    if (before === undefined) {
+      const theirs = [...early].filter(([, each]) => each.sender === sender);
+      if (theirs.length >= MAX_EARLY_PER_SENDER) early.delete(theirs[0]?.[0] ?? "");
+      if (early.size >= MAX_EARLY) early.delete([...early.keys()][0] ?? "");
+    }
     early.set(person, { sender: before?.sender ?? sender, devices });
   }
 
@@ -170,7 +174,7 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     const { verify } = ports;
     const after = hearDevices(before, { bundle, verify, self: ports.ownIdentity() });
     if (after === before) return;
-    save(withoutStrangers(after, { isKept: ports.isKnown }));
+    save(withoutStrangers(after, { isKept: ports.isKnown, isClose: ports.isClose }));
     ports.log("devices.changed", { person: short(bundle.person) });
     ports.changed(bundle.person);
     settle();

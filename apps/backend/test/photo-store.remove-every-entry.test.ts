@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vite-plus/test";
+import { writeDeviceList, writeMyPerson } from "../src/devices/device-texts.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import {
   addFakeNode,
@@ -322,3 +323,59 @@ it("a Remove of a person in the album twice, killed between their two places, ta
   );
   await Promise.all([again.store.close(), s.nils.store.close(), cleo.store.close()]);
 }, 90_000);
+
+interface OwnerOptions {
+  person: Phone;
+  computer: Phone;
+}
+
+/** Starts the phone again, now knowing that the one is the other's computer. */
+async function startedKnowing(stopped: Phone, options: OwnerOptions): Promise<Phone> {
+  const { person, computer } = options;
+  const [owner, mac] = [identityOf(person), identityOf(computer)];
+  const [listError, list] = await writeDeviceList(
+    (text: Uint8Array) => person.deps.drives.signAsIdentity(text),
+    {
+      v: 1,
+      person: owner,
+      from: owner,
+      counter: 1,
+      computers: [{ identity: mac, name: "Mac" }],
+      shutOut: [],
+    },
+  );
+  const [wordError, word] = await writeMyPerson(
+    (text: Uint8Array) => computer.deps.drives.signAsIdentity(text),
+    { v: 1, person: owner, from: mac, counter: 1 },
+  );
+  if (listError || wordError) throw listError ?? wordError;
+  await stopped.store.close();
+  const deps = restarted(stopped.deps);
+  const people = [{ person: owner, lists: [list], words: [word], shutOut: [] }];
+  const file = join(deps.storageDir, "devices.json");
+  deps.fs.writeFileSync(file, JSON.stringify({ version: 1, people }));
+  const again = { deps, store: createPhotoStore(deps) };
+  await again.store.ready();
+  return again;
+}
+
+it("removing a person takes out their computer that had joined by itself too", async () => {
+  const s = await threeInAlbum();
+  const { nils: computer, cleo: person } = s;
+  const anna = await startedKnowing(s.anna, { person, computer });
+  function stateOf(one: Phone) {
+    return savedAlbum(anna, { folderId: s.folderId }).notes?.[identityOf(one)]?.state;
+  }
+  async function keyOf(one: Phone) {
+    const summary = (await anna.store.folders()).folders.find(({ id }) => id === s.folderId);
+    return (
+      summary?.identities?.find((each: { identity: string }) => each.identity === identityOf(one))
+        ?.key ?? ""
+    );
+  }
+  await until(async () => (await keyOf(person)) !== "" && (await keyOf(computer)) !== "");
+
+  expect((await anna.store.removeMember(s.folderId, await keyOf(person)))[0]).toBeNull();
+  await until(() => stateOf(person) === "out" && stateOf(computer) === "out");
+  await Promise.all([anna.store.close(), computer.store.close(), person.store.close()]);
+}, 60_000);
