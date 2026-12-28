@@ -14,15 +14,18 @@ import {
 const DIR = "/justus/deleted-photos";
 const DOWNLOADS = "/home/downloads";
 const NOW = 1_000_000;
+const DAY = 24 * 60 * 60_000;
 
 let files: FakeFiles;
 let list: KeptPhotos;
+let ended: readonly string[];
 let changes: number;
 
 beforeEach(() => {
   files = createFakeFiles();
   files.mkdirSync("/justus", { recursive: true });
   list = [];
+  ended = [];
   changes = 0;
 });
 
@@ -69,7 +72,10 @@ async function writeFile(source: AsyncIterable<Uint8Array>, to: string): Promise
 function deletedPhotos(options: Partial<DeletedPhotosPorts> = {}) {
   return createDeletedPhotos({
     dir: DIR,
-    kept: { load: () => list, save: (photos) => void (list = photos) },
+    kept: {
+      load: () => ({ photos: list, ended }),
+      save: (saved) => void ({ photos: list, ended } = saved),
+    },
     files,
     paths: { join },
     digest: (text) => Buffer.from(text).toString("hex").slice(-32),
@@ -233,14 +239,44 @@ test("a photo that could not be copied is told, and leaves no part of itself", a
   expect(files.readdirSync(DOWNLOADS)).toEqual([]);
 });
 
+/** The computer looks once a day, on each of the first `days` days. */
+function lookDaily(days: number): void {
+  for (let day = 1; day <= days; day++) deletedPhotos({ now: () => NOW + day * DAY }).endOld();
+}
+
 test("after 30 days the files go, and not before", async () => {
   await deletedPhotos().keep(deleted({ before: driveWith([BEACH, BEACH_THUMB, DUCK]) }));
+  lookDaily(29);
   deletedPhotos({ now: () => NOW + DELETED_PHOTO_KEPT_MS - 1 }).endOld();
   expect(files.readdirSync(DIR)).toHaveLength(2);
   deletedPhotos({ now: () => NOW + DELETED_PHOTO_KEPT_MS }).endOld();
   expect(files.readdirSync(DIR)).toEqual([]);
   expect(list).toEqual([]);
-  expect(changes).toBe(3);
+  expect(changes).toBe(32);
+});
+
+test("a clock that was wrong when a photo was put aside does not end its 30 days at once", async () => {
+  let now = NOW;
+  const photos = deletedPhotos({ now: () => now });
+  await photos.keep(deleted({ before: driveWith([BEACH, DUCK]) }));
+  now += 60 * DAY;
+  photos.endOld();
+  expect(list[0]?.endsAt).toBe(now + 29 * DAY);
+  expect(textIn(list[0]?.file ?? "")).toBe(BEACH);
+});
+
+test("what the Admin took out and is still on the drive does not come back after its 30 days", async () => {
+  const live = driveWith([BEACH, DUCK]);
+  const paths = new Set([BEACH, DUCK]);
+  const taken = deleted({ live, paths, removedIds: new Set(["beach"]) });
+  await deletedPhotos().keep(taken);
+  lookDaily(30);
+  expect(list).toEqual([]);
+  expect(await deletedPhotos().keep(taken)).toBe(true);
+  expect(list).toEqual([]);
+  // Its adder's phone is back and deletes it.
+  expect(await deletedPhotos().keep(deleted({ before: live }))).toBe(true);
+  expect(list).toEqual([]);
 });
 
 test("a file in no list goes 30 days after it was written", () => {

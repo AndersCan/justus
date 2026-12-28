@@ -11,16 +11,19 @@ import { idOf } from "../photos/copy-own-photo";
 import { DRIVE_PATH_PHOTOS, DRIVE_PATH_THUMBS } from "../photos/gallery";
 import type { DeletedEntry, Drive, DriveEntry, RangeStream } from "../ports/drive-store";
 import type { Files, Paths } from "../ports/files";
-import type { KeptPhoto, KeptPhotos } from "./deleted-list";
+import type { DeletedList, KeptPhoto, KeptPhotos } from "./deleted-list";
+import { countOn } from "./end-date";
 
 export const DELETED_PHOTO_KEPT_MS = 30 * 24 * 60 * 60_000;
 /** The longest wait for a next part of a file. All of it is on this computer. */
 const READ_WAIT_MS = 5_000;
+/** Without a limit the list would grow for ever. A photo beyond it that is still on a drive only stays another 30 days. */
+const MAX_ENDED = 5_000;
 
 export interface DeletedPhotosPorts {
   /** Holds only the files of this list. */
   dir: string;
-  kept: KeptJsonFile<KeptPhotos>;
+  kept: KeptJsonFile<DeletedList>;
   files: Pick<
     Files,
     | "createReadStream"
@@ -185,8 +188,10 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
       file,
       ...(hasThumb ? { thumb: thumbName } : {}),
       endsAt: ports.now() + DELETED_PHOTO_KEPT_MS,
+      countedAt: ports.now(),
     };
-    kept.save([photo, ...kept.load()]);
+    const { photos, ended } = kept.load();
+    kept.save({ photos: [photo, ...photos], ended });
   }
 
   interface KeepOneOptions {
@@ -219,9 +224,10 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
   }
 
   async function keepAll(deleted: DeletedFromAlbum): Promise<boolean> {
+    const ended = new Set(kept.load().ended);
     for (const entry of await deletedIn(deleted)) {
       const id = ports.digest(`${deleted.live.key}:${entry.path}`).slice(0, 32);
-      if (kept.load().some((photo) => photo.id === id)) continue;
+      if (ended.has(id) || kept.load().photos.some((photo) => photo.id === id)) continue;
       await keepOne(entry, { deleted, id });
     }
     return true;
@@ -233,7 +239,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
 
   async function copyTo(options: SaveToOptions): Promise<SavedPhotos> {
     const { ids } = options;
-    const photos = kept.load().filter(({ id }) => ids?.includes(id) ?? true);
+    const photos = kept.load().photos.filter(({ id }) => ids?.includes(id) ?? true);
     let saved = 0;
     files.mkdirSync(options.dir, { recursive: true });
     for (const photo of photos) {
@@ -273,7 +279,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
         return false;
       }
     },
-    list: () => kept.load(),
+    list: () => kept.load().photos,
     saveTo(options) {
       // One after the other: two would write the same files.
       const copied = copying.then(() => copyTo(options));
@@ -281,16 +287,21 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
       return copied;
     },
     endOld() {
-      const photos = kept.load();
-      const over = photos.filter(({ endsAt }) => endsAt <= ports.now());
+      const now = ports.now();
+      const { photos: before, ended } = kept.load();
+      const photos = before.map((photo) => ({ ...photo, ...countOn(photo, { now }) }));
+      const over = photos.filter(({ endsAt }) => endsAt <= now);
       const stay = photos.filter((photo) => !over.includes(photo));
       try {
         for (const file of over.flatMap(filesOf)) {
           files.rmSync(paths.join(dir, file), { force: true });
         }
-        if (over.length > 0) kept.save(stay);
-        // Also for the days that the others have left.
-        if (photos.length > 0) ports.changed();
+        if (photos.length > 0) {
+          const allEnded = [...over.map(({ id }) => id), ...ended];
+          kept.save({ photos: stay, ended: allEnded.slice(0, MAX_ENDED) });
+          // Also for the days that the others have left.
+          ports.changed();
+        }
         if (files.existsSync(dir)) endLeftFiles(stay);
       } catch (thrown: unknown) {
         log("error", { where: "computer.endDeleted", err: errText(thrown) });

@@ -48,6 +48,8 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    What the person added to an album and then deleted, or the Admin took out, stays on the computer as plain
    files for 30 days too, for who did not mean it: the album shows it no longer and nobody gets it. What
    somebody else deleted goes at once, as on a phone.
+   Both 30 days are counted while the computer looks, at each start and every six hours, and one look takes off a day
+   at most. A clock that was wrong or jumps ends nothing at once, and a computer that is often off keeps things longer.
 8. **The computer has a role of its own, `ownComputer`**: no drive in the album, no ask, on no list, and shown
    under its person, not counted. It tells its person's phone what it holds, so that phone can say how many
    photos are left to save.
