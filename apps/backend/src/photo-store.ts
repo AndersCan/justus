@@ -330,7 +330,7 @@ import {
   parseRegistry,
   type Signed,
 } from "./membership/records";
-import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover";
+import { followAdmin, hasHandedOn, parseChains, parseSavedHandover } from "./albums/handover";
 import { clearSharedOut, copyOwnPhotoOut } from "./photos/copy-out.ts";
 import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
 import { dropDeleted } from "./photos/drop";
@@ -13817,6 +13817,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const old = adminIdentityOf(rt.record);
       if (closed || old === undefined || !isOwnToLead(rt)) return;
       const from = rt.folderDrive;
+      // An earlier version handed the album on: it goes to the Admin the lost phone named.
+      const isGone = await hasHandedOn(from).catch(() => undefined);
+      if (isGone === undefined) return reviewLater(rt);
+      if (isGone) return log("newPhone.handedOn", { folder: short(id) });
       const keyId = pastKeyIds?.[from.key] ?? albumKeys?.[0]?.id;
       const [copyError, copied] = await copyAdminLists(from, {
         to: rt.selfDrive,

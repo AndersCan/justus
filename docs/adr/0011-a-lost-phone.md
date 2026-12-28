@@ -51,6 +51,7 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 10. **The new phone makes a drive of its own the Admin's**: with a copy of the lists, the old drive among the earlier ones,
     and a signed word which drive it is (`justus-admin-drive/v1:`). Others follow it as they follow a handover (ADR 0003), once they decided
     for the new phone. The album keeps its key, so a no can put everything back.
+    An album the lost phone had handed on (ADR 0003) goes to the Admin named there, and the new phone does not lead it.
 11. **Each device keeps what it knew before it followed**: the Admin's drive, the notes and who was in. A no puts that back.
 12. **Nobody is let back in or lost by an old copy.** An "out" of the old Admin stands until the new one signs an "in" by hand.
     When the new phone reads somebody on the old drive who is missing from its copy, and nobody took them out, it adds them.

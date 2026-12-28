@@ -113,6 +113,34 @@ describe("somebody a new phone lets in during the 30 days", () => {
   }, 60_000);
 });
 
+it("does not lead an album that an earlier version handed to Carol, and follows her", async () => {
+  let carol: Device | undefined;
+  const lists: JsonFile[] = [];
+  const { fresh, ben, mac } = await lostPhone({
+    isLed: false,
+    async beforeLost(ada, { hub }) {
+      carol = await letIn(ada, { hub, name: "Carol" });
+      const [admins, carols] = await Promise.all([ownAlbumDrive(ada), ownAlbumDrive(carol)]);
+      for (const path of ["/folder.json", "/members.json"]) {
+        lists.push({ path, value: JSON.parse((await admins.readSmall(path, 100_000)) ?? "{}") });
+      }
+      const next = { key: carols.key, identity: identityOf(carol), name: "Carol" };
+      await putJson(admins, { path: "/admin.json", value: { version: 1, next, at: 1 } });
+      await settle();
+    },
+  });
+  await settle();
+  expect(albumOf(fresh).role).not.toBe("creator");
+  if (!carol) throw new Error("no Carol");
+  // Her lists reach the others only now.
+  const carols = await ownAlbumDrive(carol);
+  for (const list of lists) await putJson(carols, list);
+  for (const device of [fresh, ben, mac]) {
+    await expect.poll(() => savedAlbum(device)?.invite?.owner, WAIT).toBe(identityOf(carol));
+  }
+  expect(albumOf(fresh).role).not.toBe("creator");
+}, 90_000);
+
 it("takes whom a new phone let in back to the old one's lists after a no, and not before", async () => {
   const { hub, ada, fresh, ben } = await lostPhone();
   let eve = await letIn(fresh, { hub, name: "Eve" });

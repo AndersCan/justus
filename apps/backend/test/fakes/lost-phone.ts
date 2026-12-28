@@ -191,8 +191,16 @@ export interface LostPhone {
   mac: Device;
 }
 
+interface LostPhoneOptions {
+  /** What happens in the album before the phone is lost, when the computer has everything. */
+  beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<void>;
+  /** False when the lost phone had handed the album on: nobody becomes Admin in its place. */
+  isLed?: boolean;
+}
+
 /** The new phone is the Admin, and Ben's phone and the computer follow it. Everybody has "ada.jpg" and "ben.jpg". */
-export async function lostPhone(): Promise<LostPhone> {
+export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPhone> {
+  const { beforeLost, isLed = true } = options;
   const hub = createFakeHub();
   const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
   let mac = await start(fakeStoreDeps({ hub, deviceName: "Mac", isComputer: true }));
@@ -210,6 +218,7 @@ export async function lostPhone(): Promise<LostPhone> {
     return photosOn(computer);
   }
   await expect.poll(photosOnMac, WAIT).toEqual(["ada.jpg", "ben.jpg"]);
+  await beforeLost?.(ada, { hub });
   await stop(ada);
 
   let fresh = await start(fakeStoreDeps({ hub, deviceName: "Fresh" }));
@@ -219,8 +228,8 @@ export async function lostPhone(): Promise<LostPhone> {
   fresh = await startNextDay(fresh);
   mac = await startNextDay(mac);
   ben = await startNextDay(ben);
-  await expect.poll(() => savedAlbum(fresh)?.role, WAIT).toBe("creator");
-  for (const device of [ben, mac]) {
+  if (isLed) await expect.poll(() => savedAlbum(fresh)?.role, WAIT).toBe("creator");
+  for (const device of isLed ? [ben, mac] : []) {
     await expect.poll(() => savedAlbum(device)?.invite?.owner, WAIT).toBe(identityOf(fresh));
   }
   await expectPhotos([fresh, ben, mac], ["ada.jpg", "ben.jpg"]);
