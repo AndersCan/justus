@@ -79,7 +79,10 @@ test("an album list that does not load keeps the link, and Join opens an album t
   await app.listAnswers([{ message: "no answer" }, null]);
   expect(app.state()).toBe("decidingToAsk");
   calls.folders.mockResolvedValue([null, { ...NO_ALBUMS, folders: [albumOf("member")] }]);
-  const refused = { code: "justus.photos/already-enrolled", message: "You already have this album" };
+  const refused = {
+    code: "justus.photos/already-enrolled",
+    message: "You already have this album",
+  };
   calls.ask.mockResolvedValue([refused, null]);
   app.join.askToJoin({ keepAll: false });
   await vi.waitFor(() => expect(location.pathname).toBe("/albums/f1"));
