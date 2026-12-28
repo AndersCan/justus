@@ -98,6 +98,7 @@ export type AlbumSummarySource = {
     name: string;
     role: Role;
     pending?: boolean;
+    ofPerson?: string;
     shareKey: string;
     createdAt: number;
     invite?: { code: string; owner?: string; links?: readonly LinkTime[] };
@@ -165,7 +166,8 @@ export function albumSummary(
   const people = new Set([
     // After a handover the share key is still the first Admin's drive.
     record.adminChain?.at(-1) ?? record.shareKey,
-    selfDrive.key,
+    // Somebody's own computer is on no list and counts as nobody.
+    ...(record.ofPerson ? [] : [selfDrive.key]),
     ...Object.keys(viewers),
     ...Object.values(record.moving ?? {}).map((m) => m.key),
     ...Object.values(record.movingUnknown ?? {}).map((m) => m.key),

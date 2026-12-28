@@ -216,6 +216,8 @@ export type FolderSummary = {
   declinedFriends?: string[];
   /** Set when this phone keeps everything in the album. Never told to the other people. */
   keepAll?: KeepAll;
+  /** Set on somebody's own computer, for an album it has because that person is in it. `endsAt` (ms): the person left or deleted the album, and the computer deletes it then. */
+  keptForPerson?: { endsAt?: number };
   /** Admin only: the device this phone named its helper, when it is a Collaborator in the album. */
   helper?: AlbumHelper;
   /** Everyone else in the album whose identity this phone has read: their key in the album and their identity key, the one friends are saved under. This phone and people not read yet are left out. Unset when none. */

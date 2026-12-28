@@ -462,7 +462,7 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     hint: undefined,
     danger: false,
   };
-  const others = albumMenuItems(
+  const all = albumMenuItems(
     status.folder.role,
     // An album handed over in an earlier version is no longer this phone's to delete.
     Boolean(status.folder.pending) || status.folder.handingOver !== undefined,
@@ -470,6 +470,8 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     status.folder.name,
     peopleToAsk(people, { blocked }).length,
   );
+  // The person leaves and starts albums on their phone; a computer only has them.
+  const others = status.folder.keptForPerson ? all.filter(({ value }) => value === "archive") : all;
   const shareItem = {
     value: "sharePhotos",
     label: copy("share_photos.pick"),

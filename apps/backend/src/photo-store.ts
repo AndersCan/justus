@@ -8041,6 +8041,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const helping = helperSummaryOf(rt);
     if (helping !== undefined) summary.helper = helping;
+    const { ofPerson, endsAt } = rt.record;
+    if (ofPerson) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
     const { keepAll, kind } = rt.record;
     if (kind && kind !== "copies") summary.kind = kind;
     const leftOut = (rt.record.photosLeftOut ?? []).filter(({ isDismissed }) => !isDismissed);
@@ -8125,7 +8127,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return [
       {
         key: selfKey,
-        name: state.name,
+        name: rt.record.ofPerson ? (deps.computerName ?? state.name) : state.name,
         admin: isAdmin,
         self: true,
         viewer: rt.record.role === "reader" && rt.viewers[selfKey] !== undefined,
@@ -14959,6 +14961,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return err(
           PhotoError.ADMIN_CANNOT_LEAVE,
           "The Admin cannot leave; delete the album instead",
+        );
+      }
+      if (rt.record.ofPerson) {
+        return err(
+          PhotoError.INVALID_ROLE,
+          "The person's phone leaves the album, not their computer",
         );
       }
       if (rt.record.lifecycle === "archived") {

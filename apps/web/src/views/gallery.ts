@@ -782,8 +782,16 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
     </div>${removed ? nothing : albumAddBody(page, album)}`;
 }
 
+/** On somebody's own computer nothing is added. It says so when the album is about to go. */
+function keptUntilLine(kept: NonNullable<FolderSummary["keptForPerson"]>) {
+  if (kept.endsAt === undefined) return nothing;
+  const date = new Date(kept.endsAt).toLocaleDateString(undefined, { dateStyle: "long" });
+  return html`<p class="text-sm text-muted">${t("own_computers.album_goes", { date })}</p>`;
+}
+
 /** The add row for an album that is still joined: kept out of albumAddRow so its status region stays put. */
 function albumAddBody(page: PhotosPage, album: FolderSummary) {
+  if (album.keptForPerson) return keptUntilLine(album.keptForPerson);
   const plan = planAdd(album.id, page.folders, page.status);
   if (plan.kind === "unknown") {
     return html`<p class="text-sm text-muted">${t("gallery.getting_your_access")}</p>`;

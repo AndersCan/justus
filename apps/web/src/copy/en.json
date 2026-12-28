@@ -7768,5 +7768,12 @@
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
     "screen": ""
+  },
+  "own_computers.album_goes": {
+    "text": "This album is no longer on the phone. This computer keeps it until {date}.",
+    "status": "draft",
+    "where": "Album › text on a computer",
+    "who": "People at a computer",
+    "screen": ""
   }
 }
