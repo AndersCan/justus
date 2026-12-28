@@ -94,6 +94,29 @@
       ]
     },
     {
+      "name": "Anders says no before the albums reach the thief's phone, and they never come",
+      "end": "refusedByOldPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "bringAlbumsBack",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterNewPhoneCode",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneSaidNo",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Anders's no is heard after the thief's phone took over, and it loses the albums",
       "end": "refusedByOldPhone",
       "steps": [

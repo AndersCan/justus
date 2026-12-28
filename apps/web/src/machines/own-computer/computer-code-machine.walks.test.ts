@@ -156,3 +156,16 @@ test("A new code on Home Mac gets its own full time", () => {
   clock.advance(1);
   expect([stillShown, actor.state.name]).toEqual(["showingCode", "codeRanOut"]);
 });
+
+test("Anders starts Home Mac over while a code for a new phone shows", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  const end = watchWalk(actor);
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(showCodeForNewPhone.create({ code: phoneCode }));
+  actor.send(startComputerOver.create({ code: nextCode }));
+  expect(end()).toEqual({
+    state: "showingCode",
+    payload: { code: nextCode },
+    told: ["saveEveryAlbum", "sayStartedOver", "deleteEverythingSaved"],
+  });
+});

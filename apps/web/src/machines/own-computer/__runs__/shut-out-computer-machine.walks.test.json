@@ -29,6 +29,7 @@
           "kind": "event",
           "event": "newPhoneTookOver",
           "payload": {
+            "computer": "Home Mac",
             "newPhone": "new phone"
           }
         }
@@ -76,6 +77,48 @@
           "kind": "event",
           "event": "newPhoneTookOver",
           "payload": {
+            "computer": "Home Mac",
+            "newPhone": "new phone"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders shut out Home Mac, and the phone it brings in later is refused without a question",
+      "end": "tellingOtherPhones",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openComputer",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "askToShutOut",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "confirmShutOut",
+          "payload": {
+            "phonesLeft": 3
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneAsked",
+          "payload": {
+            "computer": "Home Mac",
+            "newPhone": "new phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneTookOver",
+          "payload": {
+            "computer": "Home Mac",
             "newPhone": "new phone"
           }
         }

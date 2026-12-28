@@ -30,6 +30,49 @@
       ]
     },
     {
+      "name": "Anders removes Ben from his friends, and Ben can't come back through the old link",
+      "end": "showingFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "friendWasRemoved",
+          "payload": {
+            "identity": "ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
       "name": "Ben accepts Anders's friend link, and Anders adds Ben to Summer house",
       "end": "friendAdded",
       "steps": [

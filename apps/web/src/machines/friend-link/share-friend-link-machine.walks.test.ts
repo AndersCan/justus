@@ -2,6 +2,7 @@ import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
 import {
   closeFriendSheet,
+  friendWasRemoved,
   linkAccepted,
   openFriendLink,
   renewFriendLink,
@@ -77,4 +78,19 @@ test("Ben's phone missed the answer, and asks again after Anders made a new link
   actor.send(renewFriendLink.create({ link: "friend-link-cedar" }));
   actor.send(linkAccepted.create({ link, ...ben }));
   expect(end().told).toEqual(["confirmFriend", "turnOffFriendLink", "confirmFriend"]);
+});
+
+test("Anders removes Ben from his friends, and Ben can't come back through the old link", () => {
+  const actor = make.create({});
+  const end = watchWalk(actor);
+  actor.send(openFriendLink.create({ link }));
+  actor.send(linkAccepted.create({ link, ...ben }));
+  actor.send(closeFriendSheet.create());
+  actor.send(friendWasRemoved.create({ identity: ben.identity }));
+  actor.send(linkAccepted.create({ link, ...ben }));
+  expect(end()).toEqual({
+    state: "showingFriends",
+    payload: undefined,
+    told: ["confirmFriend", "sayLinkTurnedOff"],
+  });
 });

@@ -7,10 +7,18 @@ import { Actor, event, machine, state } from "@mantaq/core";
  * albums refuses the computer once it has heard, as after a Remove (ADR 0006).
  */
 
-/** New phones this person said no to. */
-type ShutOutComputerContext = { refused: string[] };
+/** New phones this person said no to, and computers they shut out. */
+type ShutOutComputerContext = { refused: string[]; shutOut: string[] };
 
-const nobodyRefused: ShutOutComputerContext = { refused: [] };
+const nobodyRefused: ShutOutComputerContext = { refused: [], shutOut: [] };
+
+type NewPhone = { computer: string; newPhone: string };
+
+/** True when the person said no to this phone, or shut out the computer that brought it. */
+function isRefused(known: ShutOutComputerContext, options: NewPhone) {
+  const { computer, newPhone } = options;
+  return known.refused.includes(newPhone) || known.shutOut.includes(computer);
+}
 
 /** Settings › Your computers. */
 const showingYourComputers = state("showingYourComputers")();
@@ -64,6 +72,8 @@ export const phonesLeftToTell = event("phonesLeftToTell")<{
 }>();
 /** The other phones waited for this one in vain, and follow the new phone. */
 export const newPhoneTookOver = event("newPhoneTookOver")<{
+  /** @example "Home Mac" */
+  computer: string;
   /** @example "new phone" */
   newPhone: string;
 }>();
@@ -137,9 +147,11 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
           /** The computer is shut out, and the other phones are told as they connect. */
           .on(confirmShutOut, {
             to: [tellingOtherPhones, everyPhoneRefuses],
-            handler: (e, { state: current }) => {
+            handler: (e, { state: current, context }) => {
               const { computer } = current.payload;
               const { phonesLeft } = e.payload;
+              const { refused, shutOut: earlier } = context.get();
+              context.set({ refused, shutOut: [...earlier, computer] });
               return {
                 state:
                   phonesLeft > 0
@@ -158,12 +170,12 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
           everyPhoneRefuses,
         ]) {
           m.state(from)
-            /** A computer brought in a new phone: this phone asks at once. It does not ask twice about one the person refused. */
+            /** A computer brought in a new phone: this phone asks at once. One that the person refused, or that a shut-out computer brings, gets the same no without a question. */
             .on(newPhoneAsked, {
               to: [askingAboutNewPhone, from],
               handler: (e, { context }) =>
-                context.get().refused.includes(e.payload.newPhone)
-                  ? {}
+                isRefused(context.get(), e.payload)
+                  ? { emit: [refuseNewPhone.create({ newPhone: e.payload.newPhone })] }
                   : { state: askingAboutNewPhone.create(e.payload) },
             });
         }
@@ -181,7 +193,7 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
             .on(newPhoneTookOver, {
               to: [movedToNewPhone, from],
               handler: (e, { context }) =>
-                context.get().refused.includes(e.payload.newPhone)
+                isRefused(context.get(), e.payload)
                   ? { emit: [refuseNewPhone.create({ newPhone: e.payload.newPhone })] }
                   : { state: movedToNewPhone, emit: [deleteAlbumsOnOldPhone.create()] },
             });
@@ -204,7 +216,8 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
             to: [tellingOtherPhones, everyPhoneRefuses],
             handler: (e, { state: current, context }) => {
               const { computer, newPhone } = current.payload;
-              context.set({ refused: [...context.get().refused, newPhone] });
+              const { refused, shutOut: earlier } = context.get();
+              context.set({ refused: [...refused, newPhone], shutOut: [...earlier, computer] });
               const { phonesLeft } = e.payload;
               return {
                 state:
@@ -216,12 +229,14 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
             },
           });
 
-        m.state(everyPhoneRefuses)
-          /** Back to the list, without this computer. */
-          .on(closeComputer, {
-            to: [showingYourComputers],
-            handler: () => ({ state: showingYourComputers }),
-          });
+        for (const from of [tellingOtherPhones, everyPhoneRefuses]) {
+          m.state(from)
+            /** Back to the list, without this computer. The other phones are still told as they connect. */
+            .on(closeComputer, {
+              to: [showingYourComputers],
+              handler: () => ({ state: showingYourComputers }),
+            });
+        }
 
         m.state(tellingOtherPhones)
           /** One more phone heard it. At none left, nobody gives the computer anything. */

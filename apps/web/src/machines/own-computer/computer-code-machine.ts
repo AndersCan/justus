@@ -16,6 +16,14 @@ type ComputerCodeContext = { lastNewPhone?: { code: string; phone: string } };
 
 const noNewPhoneYet: ComputerCodeContext = {};
 
+type NewPhoneClaim = { code: string; phone: string };
+
+/** True for the phone that was brought in last, with the code it used. */
+function isLastNewPhone(known: ComputerCodeContext, options: NewPhoneClaim) {
+  const { code, phone } = options;
+  return known.lastNewPhone?.code === code && known.lastNewPhone.phone === phone;
+}
+
 /** The computer is nobody's yet. Placeholder, not decided: the code works for 15 minutes, and then a new one can be shown. */
 const showingCode = state("showingCode")<{ code: string }>();
 /** Nobody used the code in time. The computer is still nobody's. */
@@ -158,32 +166,39 @@ export const computerCodeMachine = machine("computerCode", {
             });
         }
 
+        for (const from of [belongsToPerson, showingNewPhoneCode]) {
+          m.state(from)
+            /** It is the wrong person's: their phone is told, and the computer deletes what it saved and shows a fresh code. */
+            .on(startComputerOver, {
+              to: [showingCode],
+              handler: (e, { state: current, context }) => {
+                context.set({});
+                return {
+                  state: showingCode.create({ code: e.payload.code }),
+                  emit: [
+                    sayStartedOver.create({ person: current.payload.person }),
+                    deleteEverythingSaved.create(),
+                  ],
+                };
+              },
+            });
+        }
+
         m.state(belongsToPerson)
-          /** A new phone comes when no code for one shows, and is told that its code does not work. The phone that was just brought in and missed the answer gets it once more. */
+          /** A new phone comes when no code for one shows, and is told that its code does not work. The phone that was brought in last and missed the answer gets it once more. */
           .on(newPhoneCame, {
             to: [belongsToPerson],
-            handler: (e, { state: current, context }) => {
-              const { code, phone } = e.payload;
-              const last = context.get().lastNewPhone;
-              const isSameAgain = last?.code === code && last.phone === phone;
-              return isSameAgain
-                ? { emit: [bringInNewPhone.create({ person: current.payload.person, phone })] }
-                : { emit: [sayCodeTooOld.create({ code: e.payload.code })] };
-            },
-          })
-          /** It is the wrong person's: their phone is told, and the computer deletes what it saved and shows a fresh code. */
-          .on(startComputerOver, {
-            to: [showingCode],
-            handler: (e, { state: current, context }) => {
-              context.set({});
-              return {
-                state: showingCode.create({ code: e.payload.code }),
-                emit: [
-                  sayStartedOver.create({ person: current.payload.person }),
-                  deleteEverythingSaved.create(),
-                ],
-              };
-            },
+            handler: (e, { state: current, context }) =>
+              isLastNewPhone(context.get(), e.payload)
+                ? {
+                    emit: [
+                      bringInNewPhone.create({
+                        person: current.payload.person,
+                        phone: e.payload.phone,
+                      }),
+                    ],
+                  }
+                : { emit: [sayCodeTooOld.create({ code: e.payload.code })] },
           })
           /** The phone is lost: a code for the new one shows. */
           .on(showCodeForNewPhone, {
@@ -205,11 +220,15 @@ export const computerCodeMachine = machine("computerCode", {
           });
 
         m.state(showingNewPhoneCode)
-          /** The new phone gets the albums, and the old phone and everybody in them are told. Another code no longer works. */
+          /** The new phone gets the albums, and the old phone and everybody in them are told. The phone that was brought in last gets its answer once more, and any other code no longer works. */
           .on(newPhoneCame, {
             to: [belongsToPerson, showingNewPhoneCode],
             handler: (e, { state: current, context }) => {
               const { code, person } = current.payload;
+              const { phone } = e.payload;
+              if (isLastNewPhone(context.get(), e.payload)) {
+                return { emit: [bringInNewPhone.create({ person, phone })] };
+              }
               if (e.payload.code !== code) {
                 return { emit: [sayCodeTooOld.create({ code: e.payload.code })] };
               }

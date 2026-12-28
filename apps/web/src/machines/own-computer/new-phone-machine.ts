@@ -11,7 +11,7 @@ import { withTimeout } from "@mantaq/sugar";
 /** How long the new phone tries to reach the computer; the same wait as joining an album. */
 export const REACH_OWN_COMPUTER_MS = 30_000;
 
-/** The last code this phone sent to a computer; "" before the first. */
+/** The last code this phone sent to a computer; "" when none can bring the albums. */
 type NewPhoneContext = { sentCode: string };
 
 const nothingSent: NewPhoneContext = { sentCode: "" };
@@ -24,7 +24,7 @@ const enteringNewPhoneCode = state("enteringNewPhoneCode")();
 const reachingOwnComputer = state("reachingOwnComputer")<{ code: string }>();
 /** The computer gives the phone every album to look at. It is not the person's phone for anybody else yet: the old phone can still say no. */
 const albumsBackToLookAt = state("albumsBackToLookAt")<{ person: string }>();
-/** Everybody takes this as the person's phone now. It is Admin of the albums the person made. A no of the old phone that is heard late still counts. */
+/** Everybody takes this as the person's phone now. It is Admin of the albums the person made. From here it is used like any phone. A no of the old phone that is heard late still counts. */
 const backAsAdmin = state("backAsAdmin")<{ person: string }>();
 /** The old phone said no. The albums are gone from this phone. */
 const refusedByOldPhone = state("refusedByOldPhone")();
@@ -191,9 +191,26 @@ export const newPhoneMachine = machine("newPhone", {
             },
           });
 
-        for (const from of [albumsBackToLookAt, backAsAdmin]) {
+        for (const from of [choosingHowToStart, enteringNewPhoneCode]) {
           m.state(from)
-            /** The old phone said no, also when it is heard late: the albums go again. */
+            /** The old phone said no before the albums came: they do not come any more. */
+            .on(oldPhoneSaidNo, {
+              to: [from],
+              handler: (_e, { context }) => {
+                context.set({ sentCode: "" });
+                return {};
+              },
+            });
+        }
+
+        for (const from of [
+          reachingOwnComputer,
+          ownComputerNotReached,
+          albumsBackToLookAt,
+          backAsAdmin,
+        ]) {
+          m.state(from)
+            /** The old phone said no, before the albums came or late: this phone has no albums. */
             .on(oldPhoneSaidNo, {
               to: [refusedByOldPhone],
               handler: (_e, { context }) => {

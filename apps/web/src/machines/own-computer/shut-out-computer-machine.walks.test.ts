@@ -55,7 +55,7 @@ test("Anders has both phones and says the new one is his", () => {
 test("Anders finds the lost phone after the new one took over, and it loses the albums", () => {
   const actor = make.create({});
   const end = watchWalk(actor);
-  actor.send(newPhoneTookOver.create({ newPhone }));
+  actor.send(newPhoneTookOver.create({ computer, newPhone }));
   expect(end()).toEqual({
     state: "movedToNewPhone",
     payload: undefined,
@@ -68,7 +68,7 @@ test("Anders said no, and a phone that hasn't heard it follows the new one for a
   const end = watchWalk(actor);
   actor.send(newPhoneAsked.create({ computer, newPhone }));
   actor.send(sayNewPhoneIsNotMine.create({ phonesLeft: 3 }));
-  actor.send(newPhoneTookOver.create({ newPhone }));
+  actor.send(newPhoneTookOver.create({ computer, newPhone }));
   expect(end()).toEqual({
     state: "tellingOtherPhones",
     payload: { computer, phonesLeft: 3 },
@@ -84,4 +84,19 @@ test("Anders shuts out an old computer, and Home Mac still can bring in a new ph
   const shutOutOne = actor.state.name;
   actor.send(newPhoneAsked.create({ computer, newPhone }));
   expect([shutOutOne, actor.state.name]).toEqual(["everyPhoneRefuses", "askingAboutNewPhone"]);
+});
+
+test("Anders shut out Home Mac, and the phone it brings in later is refused without a question", () => {
+  const actor = make.create({});
+  const end = watchWalk(actor);
+  actor.send(openComputer.create({ computer }));
+  actor.send(askToShutOut.create());
+  actor.send(confirmShutOut.create({ phonesLeft: 3 }));
+  actor.send(newPhoneAsked.create({ computer, newPhone }));
+  actor.send(newPhoneTookOver.create({ computer, newPhone }));
+  expect(end()).toEqual({
+    state: "tellingOtherPhones",
+    payload: { computer, phonesLeft: 3 },
+    told: ["shutOut", "refuseNewPhone", "refuseNewPhone"],
+  });
 });

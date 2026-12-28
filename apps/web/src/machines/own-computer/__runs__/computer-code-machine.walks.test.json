@@ -108,6 +108,34 @@
       ]
     },
     {
+      "name": "Anders starts Home Mac over while a code for a new phone shows",
+      "end": "showingCode",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "showCodeForNewPhone",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "startComputerOver",
+          "payload": {
+            "code": "cloud-stone"
+          }
+        }
+      ]
+    },
+    {
       "name": "Anders's phone missed the answer, and the same code tells it again",
       "end": "belongsToPerson",
       "steps": [

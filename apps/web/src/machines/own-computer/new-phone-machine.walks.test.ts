@@ -73,3 +73,12 @@ test("Anders's no is heard after the thief's phone took over, and it loses the a
   actor.send(oldPhoneSaidNo.create());
   expect(actor.state.name).toBe("refusedByOldPhone");
 });
+
+test("Anders says no before the albums reach the thief's phone, and they never come", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  actor.send(bringAlbumsBack.create());
+  actor.send(enterNewPhoneCode.create({ code }));
+  actor.send(oldPhoneSaidNo.create());
+  actor.send(albumsCameBack.create({ code, person }));
+  expect(actor.state.name).toBe("refusedByOldPhone");
+});

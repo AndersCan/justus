@@ -173,7 +173,8 @@
           "kind": "event",
           "event": "computerWasShutOut",
           "payload": {
-            "computer": "Old Mac"
+            "computer": "Old Mac",
+            "saidBy": "Anders's phone"
           }
         },
         {
@@ -217,7 +218,8 @@
           "kind": "event",
           "event": "computerWasShutOut",
           "payload": {
-            "computer": "Home Mac"
+            "computer": "Home Mac",
+            "saidBy": "Anders's phone"
           }
         },
         {
@@ -248,7 +250,8 @@
           "kind": "event",
           "event": "computerWasShutOut",
           "payload": {
-            "computer": "Home Mac"
+            "computer": "Home Mac",
+            "saidBy": "Anders's phone"
           }
         },
         {
@@ -306,7 +309,8 @@
           "kind": "event",
           "event": "computerWasShutOut",
           "payload": {
-            "computer": "Home Mac"
+            "computer": "Home Mac",
+            "saidBy": "Anders's phone"
           }
         },
         {
@@ -341,7 +345,8 @@
           "kind": "event",
           "event": "computerWasShutOut",
           "payload": {
-            "computer": "Home Mac"
+            "computer": "Home Mac",
+            "saidBy": "Anders's phone"
           }
         },
         {
@@ -404,7 +409,8 @@
           "kind": "event",
           "event": "computerWasShutOut",
           "payload": {
-            "computer": "Home Mac"
+            "computer": "Home Mac",
+            "saidBy": "Anders's phone"
           }
         },
         {

@@ -64,7 +64,7 @@ test("Home Mac is stolen, and Anders shuts it out from his phone", () => {
   const end = watchWalk(actor);
   actor.send(personLetIn.create({ phone }));
   actor.send(computerShowedSignature.create({ computer }));
-  actor.send(computerWasShutOut.create({ computer }));
+  actor.send(computerWasShutOut.create({ computer, saidBy: phone }));
   actor.send(computerShowedSignature.create({ computer }));
   expect(end()).toEqual({
     state: "givingAlbumToDevices",
@@ -94,7 +94,7 @@ test("Anders shuts out Home Mac instead of answering about the new phone, and bo
   actor.send(personLetIn.create({ phone }));
   actor.send(computerShowedSignature.create({ computer }));
   actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
-  actor.send(computerWasShutOut.create({ computer }));
+  actor.send(computerWasShutOut.create({ computer, saidBy: phone }));
   clock.advance(OLD_PHONE_ANSWER_MS);
   expect(end()).toEqual({
     state: "givingAlbumToDevices",
@@ -111,14 +111,14 @@ test("Anders shuts out an old computer while the new phone waits, and only that 
   actor.send(computerShowedSignature.create({ computer }));
   actor.send(computerShowedSignature.create({ computer: oldMac }));
   actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
-  actor.send(computerWasShutOut.create({ computer: oldMac }));
+  actor.send(computerWasShutOut.create({ computer: oldMac, saidBy: phone }));
   clock.advance(OLD_PHONE_ANSWER_MS);
   expect(actor.snapshot().payload).toEqual({ phone: newPhone, computers: [computer] });
 });
 
 test("Home Mac was shut out before Anders joins Maya's album, and never gets it", () => {
   const actor = make.create({ clock: VirtualClock() });
-  actor.send(computerWasShutOut.create({ computer }));
+  actor.send(computerWasShutOut.create({ computer, saidBy: phone }));
   actor.send(personLetIn.create({ phone }));
   actor.send(computerShowedSignature.create({ computer }));
   expect(actor.snapshot().payload).toEqual({ phone, computers: [] });
@@ -129,7 +129,7 @@ test("Anders starts Home Mac over after a shut-out, and it gets the album again"
   const startedOver = "Home Mac, started over";
   actor.send(personLetIn.create({ phone }));
   actor.send(computerShowedSignature.create({ computer }));
-  actor.send(computerWasShutOut.create({ computer }));
+  actor.send(computerWasShutOut.create({ computer, saidBy: phone }));
   actor.send(computerShowedSignature.create({ computer: startedOver }));
   expect(actor.snapshot().payload).toEqual({ phone, computers: [startedOver] });
 });
@@ -154,7 +154,7 @@ test("Anders's no reaches Maya's phone after its wait was over, and the no still
   actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
   clock.advance(OLD_PHONE_ANSWER_MS);
   actor.send(oldPhoneRefused.create({ newPhone }));
-  actor.send(computerWasShutOut.create({ computer }));
+  actor.send(computerWasShutOut.create({ computer, saidBy: phone }));
   actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
   expect(actor.snapshot().payload).toEqual({ phone, computers: [] });
 });

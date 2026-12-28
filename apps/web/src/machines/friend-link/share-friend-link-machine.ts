@@ -43,19 +43,49 @@ export const linkAccepted = event("linkAccepted")<{
 /** The person does not know who accepted, and takes them off the list again. */
 export const takeOffNewFriend = event("takeOffNewFriend")();
 
+/** The person removed this friend from the friends list, as today. */
+export const friendWasRemoved = event("friendWasRemoved")<{
+  /** @example "ben" */
+  identity: string;
+}>();
+
 /** Tells the app to turn the old link off. */
 export const turnOffFriendLink = event("turnOffFriendLink")<{ link: string }>();
-/** Tells the phone that accepted that both are friends now. It asks until it hears this. */
+/** Tells the phone that accepted that both are friends now. That phone asks again until it hears this. */
 export const confirmFriend = event("confirmFriend")<{ identity: string }>();
 /** Tells the phone that accepted that this link no longer works for it. */
 export const sayLinkTurnedOff = event("sayLinkTurnedOff")<{ link: string }>();
 /** Tells the app to take this friend off the list. */
 export const dropFriend = event("dropFriend")<{ identity: string }>();
 
+type Memory = { get(): ShareFriendLinkContext; set(next: ShareFriendLinkContext): void };
+
+interface TakeOffOptions {
+  identity: string;
+}
+
+/** Remembers that this person is no friend any more, and cannot use the link that works now. */
+function takeOff(memory: Memory, options: TakeOffOptions) {
+  const { identity } = options;
+  const { workingLink, friends, takenOff } = memory.get();
+  memory.set({
+    workingLink,
+    friends: friends.filter((friend) => friend !== identity),
+    takenOff: [...takenOff, identity],
+  });
+}
+
 export const shareFriendLinkMachine = machine("shareFriendLink", {
   create: () =>
     Actor({
-      inputs: [openFriendLink, renewFriendLink, closeFriendSheet, linkAccepted, takeOffNewFriend],
+      inputs: [
+        openFriendLink,
+        renewFriendLink,
+        closeFriendSheet,
+        linkAccepted,
+        takeOffNewFriend,
+        friendWasRemoved,
+      ],
       outputs: [turnOffFriendLink, confirmFriend, sayLinkTurnedOff, dropFriend],
       states: [showingFriends, showingFriendLink, friendAdded],
       initial: showingFriends,
@@ -80,6 +110,14 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
                   state: friendAdded.create({ identity, name }),
                   emit: [confirmFriend.create({ identity })],
                 };
+              },
+            })
+            /** A friend who was removed from the list cannot come back through this link either. */
+            .on(friendWasRemoved, {
+              to: [from],
+              handler: (e, { context }) => {
+                takeOff(context, { identity: e.payload.identity });
+                return {};
               },
             });
         }
@@ -120,12 +158,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
             to: [showingFriends],
             handler: (_e, { state: current, context }) => {
               const { identity } = current.payload;
-              const { friends, takenOff, ...link } = context.get();
-              context.set({
-                ...link,
-                friends: friends.filter((friend) => friend !== identity),
-                takenOff: [...takenOff, identity],
-              });
+              takeOff(context, { identity });
               return { state: showingFriends, emit: [dropFriend.create({ identity })] };
             },
           })

@@ -11,7 +11,7 @@ import { withTimeout } from "@mantaq/sugar";
 /** How long the phone tries to reach the computer; the same wait as joining an album. */
 export const REACH_COMPUTER_MS = 30_000;
 
-/** The last code this phone sent to a computer; "" before the first. A yes to any other code is not for this phone. */
+/** The last code this phone sent to a computer; "" when there is none. A yes to any other code is not for this phone. */
 type AddComputerContext = { sentCode: string };
 
 const nothingSent: AddComputerContext = { sentCode: "" };
