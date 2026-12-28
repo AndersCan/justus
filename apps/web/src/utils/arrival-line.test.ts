@@ -82,7 +82,12 @@ describe("arrivalLine", () => {
       true,
       { kind: "saved", saved: { here: 3, total: 12 } },
     ],
-    ["says when all is saved", 12, true, { kind: "allSaved" }],
+    [
+      "counts to the total when all is saved",
+      12,
+      true,
+      { kind: "saved", saved: { here: 12, total: 12 } },
+    ],
   ] as const)("%s", (_name, here, isDone, lead) => {
     const saved = { here, total: 12 };
     const shown = arrivalLine({}, { speed: speed({ isDone }), albumId: "f1", saved });

@@ -2480,7 +2480,7 @@ describe("album menu items", () => {
 
     test("all here, and an album with nothing in it", () => {
       const keepAll = { mobileData: false };
-      expect(savedText(keepAll, { here: 3, total: 3 })).toBe("All saved");
+      expect(savedText(keepAll, { here: 3, total: 3 })).toBe("3 of 3 saved");
       expect(savedText(keepAll, { here: 0, total: 0 })).toBeUndefined();
     });
 

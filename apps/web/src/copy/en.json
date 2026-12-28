@@ -1182,13 +1182,6 @@
     "who": "People who keep everything in this album, when their phone is nearly full",
     "screen": ""
   },
-  "keep_all.all_saved": {
-    "text": "All saved",
-    "status": "approved",
-    "where": "Album › More options",
-    "who": "People who keep everything in this album, when nothing is missing",
-    "screen": ""
-  },
   "keep_all.mobile_data": {
     "text": "Use mobile data too",
     "status": "approved",

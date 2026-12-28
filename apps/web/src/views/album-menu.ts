@@ -327,7 +327,7 @@ export function countSaved(photos: readonly CountedPhoto[], keepAll?: KeepAll): 
 export function savedText(keepAll: KeepAll, saved: SavedCount): string | undefined {
   const { here, total } = saved;
   if (total === 0) return undefined;
-  if (here === total) return copy("keep_all.all_saved");
+  if (here === total) return copy("gallery.saved_count", { here, total });
   if (keepAll.paused === "mobileData") return copy("keep_all.saved_wifi", { here, total });
   if (keepAll.paused === "noSpace") return copy("keep_all.saved_no_space", { here, total });
   return copy("keep_all.saved", { here, total });

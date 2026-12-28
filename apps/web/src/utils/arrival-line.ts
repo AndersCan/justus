@@ -8,7 +8,6 @@ export type Saved = { here: number; total: number };
 /** What the speed row starts with: how far along it is, as well as that is known. */
 export type SpeedLead =
   | { kind: "saved"; saved: Saved }
-  | { kind: "allSaved" }
   | { kind: "coming"; count: number }
   | { kind: "downloading" }
   | { kind: "downloaded" };
@@ -32,7 +31,7 @@ interface SpeedLeadOptions {
 
 function speedLead(wait: PhotoWait, options: SpeedLeadOptions): SpeedLead {
   const { isDone, saved } = options;
-  if (saved) return saved.here < saved.total ? { kind: "saved", saved } : { kind: "allSaved" };
+  if (saved) return { kind: "saved", saved };
   if (wait.coming !== undefined) return { kind: "coming", count: wait.coming };
   return { kind: isDone ? "downloaded" : "downloading" };
 }
