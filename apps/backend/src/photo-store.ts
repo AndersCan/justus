@@ -5129,6 +5129,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     } else {
       dropWaysBackIn(rt, { identity, going: key });
     }
+    // Before the lists: the "out" note and its entry on the removed list. No reader may see them missing from the lists without that entry.
+    let signed = false;
+    if (identity !== undefined) {
+      const unsigned = await writeOutNote(rt, { key, identity }, key);
+      if (unsigned) {
+        log("error", { where: "signLeaverOut", err: unsigned });
+        return Either.left({ reason: unsigned });
+      }
+      signed = true;
+    }
     if (registry.members[key]) {
       await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
       const [removeErr] = await removeAlbumMember(rt.folderDrive, { memberKey: key, log });
@@ -5157,10 +5167,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       dropWaysBackIn(rt, { identity, going: key });
     }
     // Every phone still has their "in" note, which would go on giving them the album.
-    const unsigned =
-      identity === undefined ? await signUnnamedOut(rt) : await writeOutNote(rt, { key, identity });
-    if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
-    else if (identity !== undefined) dropOutOwed(rt, { identity });
+    if (identity === undefined) {
+      const unsigned = await signUnnamedOut(rt);
+      if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
+    } else if (signed) dropOutOwed(rt, { identity });
     if (leaver !== undefined) {
       const whoLeft = [...(rt.record.whoLeft ?? []), peerName(leaver, leaver)];
       for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
@@ -11968,20 +11978,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** The proven identities behind the people an album lists now, as far as this phone knows them. */
-  async function listedIdentities(rt: FolderRuntime): Promise<string[]> {
+  async function listedIdentities(rt: FolderRuntime, leaving?: string): Promise<string[]> {
     const people = await albumPeople(rt);
-    return people.flatMap(({ key }) => presence.identities.get(key) ?? []);
+    return people
+      .filter(({ key }) => key !== leaving)
+      .flatMap(({ key }) => presence.identities.get(key) ?? []);
   }
 
   /** Admin: the signed "out" of a Remove, handed to every phone connected. Nothing while nobody knows who they are: `learnRemoved` writes it then. Resolves to why it failed. */
   async function writeOutNote(
     rt: FolderRuntime,
     options: GoneOptions,
+    leaving?: string,
   ): Promise<string | undefined> {
     const { key, identity } = options;
     if (identity === undefined) return undefined;
-    // Listed with another drive too: they are still in the album.
-    if ((await listedIdentities(rt)).includes(identity)) return undefined;
+    // Listed with another drive too: they are still in the album. `leaving`: their drive, not yet off the lists.
+    if ((await listedIdentities(rt, leaving)).includes(identity)) return undefined;
     // An accept from before the Remove would sign them in again.
     setAnswer(rt, identity, undefined);
     const [error] = await writeNote(rt, (album) =>
