@@ -10630,6 +10630,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const phoneCodes = createNewPhoneCodes({
     ownIdentity: () => ownDrive.key,
     ownName: () => deps.computerName ?? "Computer",
+    isComputer: deps.isComputer === true,
+    startOver,
     owner() {
       const { person, isShutOut } = devices.whose(ownDrive.key);
       if (person === ownDrive.key || isShutOut) return undefined;

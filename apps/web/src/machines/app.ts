@@ -5,7 +5,10 @@ import { answerFriendLinkMachine } from "./friend-link/answer-friend-link-machin
 import { shareFriendLinkMachine } from "./friend-link/share-friend-link-machine";
 import { addComputerMachine } from "./own-computer/add-computer-machine";
 import { computerCodeMachine } from "./own-computer/computer-code-machine";
+import { newPhoneCodeMachine } from "./own-computer/new-phone-code-machine";
+import { newPhoneMachine } from "./own-computer/new-phone-machine";
 import { ownComputersMachine } from "./own-computer/own-computers-machine";
+import { phonePlaceMachine } from "./own-computer/phone-place-machine";
 import { deletedPhotosMachine } from "./deleted-photos/deleted-photos-machine";
 import { flagsMachine } from "./flags-machine";
 import { foldersMachine, wireFoldersToSync } from "./folders-machine";
@@ -105,6 +108,9 @@ export const justusMachine = machine("justus", {
       ownComputers: ownComputersMachine.create({}),
       addComputer: addComputerMachine.create({ clock }),
       computerCode: computerCodeMachine.create({}),
+      newPhone: newPhoneMachine.create({ clock }),
+      newPhoneCode: newPhoneCodeMachine.create({}),
+      phonePlace: phonePlaceMachine.create({}),
       deletedPhotos: deletedPhotosMachine.create({}),
       friendOffer: friendOfferMachine.create({ clock }),
       inviteLink: inviteLinkMachine.create({ clock }),

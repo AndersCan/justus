@@ -5,6 +5,7 @@ import { gateway } from "../../gateway";
 import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseNewPhoneLink } from "../../utils/computer-link";
+import { forgetPageChoices } from "../../utils/device-prefs";
 import { isStoreApp } from "../../utils/is-store-app";
 import { toast } from "../../views/toast";
 import { kidModeTurnedOff } from "../kid-mode-machine";
@@ -43,7 +44,7 @@ export const newPhoneCodeActor = newPhoneCodeMachine.create({ port: gateway.newP
 /** On every phone: whether it is its person's phone. */
 export const phonePlaceActor = phonePlaceMachine.create({
   port: {
-    answer: gateway.newPhone.answer,
+    answer: (said) => gateway.newPhone.answer(said),
     askPhone: () => askPhone({ isPhoneApp: isStoreApp, confirm: gateway.lock.confirm }),
   },
 });
@@ -85,7 +86,8 @@ let lastAsked = 0;
 const READ_AGAIN_MS = 3_000;
 
 function tellMachines(summary: NewPhoneSummary): void {
-  const { bringing, code, named } = summary;
+  const { bringing, code, named, willStartOver } = summary;
+  if (willStartOver) forgetPageChoices(localStorage);
   newPhoneActor.send(bringingRead.create({ bringing }));
   newPhoneCodeActor.send(newPhoneStandRead.create({ code, named }));
   phonePlaceActor.send(phonePlaceRead.create({ stand: summary }));
@@ -109,16 +111,27 @@ export async function readNewPhone(): Promise<void> {
   await ask(gateway.newPhone.read);
 }
 
+/** On a phone that was replaced or refused: the next time Justus opens it deletes everything saved here, or no longer. */
+export async function startPhoneOver(options: { isWanted: boolean }): Promise<void> {
+  const { isWanted } = options;
+  await ask(() => gateway.newPhone.startOver(isWanted));
+  // Without an answer it can have been done all the same.
+  await readNewPhone();
+  const { willStartOver = false } = phonePlaceActor.snapshot().context.stand;
+  if (willStartOver === isWanted) return;
+  toast(isWanted ? copy("own_computers.couldn_t_start_over") : copy("own_computers.couldn_t_keep"));
+}
+
 interface StartOptions {
-  /** The albums came back: the app shows them. */
-  showAlbums: () => void;
+  /** The albums came back: the app shows them. `person`: the name they had there. */
+  showAlbums: (person: string) => void;
 }
 
 /** Does what the machines tell the app to do, and shows how the phones stand. */
 export function startNewPhones(options: StartOptions): void {
   onOutput(newPhoneActor, (output) => {
     if (forgetBringing.is(output)) void ask(gateway.newPhone.stopBringing);
-    if (showAlbums.is(output)) options.showAlbums();
+    if (showAlbums.is(output)) options.showAlbums(output.payload.person);
   });
   onOutput(newPhoneCodeActor, (output) => {
     if (endNewPhoneCode.is(output)) void ask(gateway.newPhone.hideCode);

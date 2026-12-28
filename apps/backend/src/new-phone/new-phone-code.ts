@@ -18,6 +18,7 @@ import type { Meeting, Meetings } from "../devices/meetings";
 import type { FriendMessage, Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
+import type { StartOver } from "../start-over/start-over";
 import type { NewPhoneMessages } from "./new-phone-messages";
 import { type NewPhoneText, readNewPhone, writeNewPhone } from "./new-phone-texts";
 import type { NewPhone } from "./namings";
@@ -55,6 +56,9 @@ export interface NewPhoneCodePorts {
   ownName(): string;
   /** Computer: the phone it gave its word, and what its person calls themselves; undefined on a phone, and when it was shut out. */
   owner(): { person: string; name: string } | undefined;
+  /** Justus runs on a computer: that one starts over as somebody's computer (devices/computer-code.ts), and not here. */
+  isComputer: boolean;
+  startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
   /** Whether this device was used before: in an album, or with a computer. Then it is nobody's new phone. */
   isUsed(): boolean;
   digest(text: string): string;
@@ -89,11 +93,15 @@ export interface NewPhoneCodePorts {
   log: P2pLog;
 }
 
-export type NewPhoneRefusal = "notOwned" | "used" | "notFound" | "notSaved";
+export type NewPhoneRefusal = "notOwned" | "used" | "notFound" | "notReplaced" | "notSaved";
 
 interface AnswerOptions {
   phone: string;
   isMine: boolean;
+}
+
+interface StartOverChoice {
+  isWanted: boolean;
 }
 
 export interface NewPhoneCodes {
@@ -106,6 +114,8 @@ export interface NewPhoneCodes {
   stopBringing(): void;
   /** On the old phone. A no also shuts out the computer that named the phone. */
   answer(options: AnswerOptions): Promise<NewPhoneRefusal | undefined>;
+  /** On a phone that was replaced or refused: whether the next start deletes everything saved on it. */
+  startOver(options: StartOverChoice): NewPhoneRefusal | undefined;
   /** Somebody connected, or who stands for whom changed. */
   mayGoOn(): void;
   hear(message: NewPhoneCodeMessage, options: ProvenSender): Promise<void>;
@@ -364,6 +374,31 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     return newPhones.phoneNow(own) !== own;
   }
 
+  /** Whether nobody counts on this phone any more: another one took its place, or the old phone refused it. */
+  function mayStartOver(): boolean {
+    return isMoved() || newPhones.stateOf(ports.ownIdentity())?.state === "out";
+  }
+
+  function isStartingOver(): boolean {
+    return !ports.isComputer && ports.startOver.isAsked();
+  }
+
+  /** False when what is saved here can still go at the next start. */
+  function cancelStartOver(): boolean {
+    try {
+      if (isStartingOver()) ports.startOver.cancel();
+      return true;
+    } catch (error: unknown) {
+      ports.log("error", { where: "newPhone.startOver", err: String(error) });
+      return false;
+    }
+  }
+
+  /** The next start only sees that somebody asked, so that must be gone as soon as this is the person's phone again. */
+  function keepWhatCounts(): void {
+    if (isStarted && isStartingOver() && !mayStartOver()) cancelStartOver();
+  }
+
   /** What the person called their computers. */
   function bundleNames(person: string): Map<string, string> {
     const lists = ports.devices.known()[newPhones.listedBy(person)]?.lists ?? [];
@@ -377,6 +412,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
   return {
     start() {
       isStarted = true;
+      keepWhatCounts();
       serveTopics();
     },
     read() {
@@ -390,6 +426,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
         ...(named ? { named } : {}),
         ...(bringing ? { bringing } : {}),
         ...("secret" in shown ? { code: shown } : {}),
+        ...(isStartingOver() ? { willStartOver: true } : {}),
       };
     },
     showCode() {
@@ -428,6 +465,8 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     async answer({ phone, isMine }) {
       const naming = namingOf(phone);
       if (naming === undefined) return "notFound";
+      // Before the no is saved: Justus can end between the two, and who says no keeps this phone.
+      if (!isMine && !cancelStartOver()) return "notSaved";
       const failed = await newPhones.answer({ phone, answer: isMine ? "yes" : "no" });
       if (failed === "unknown") return "notFound";
       if (failed === "notSaved") return "notSaved";
@@ -436,7 +475,21 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
       const refused = isMine ? undefined : await ports.shutOut({ identity: computer });
       return refused === "notSaved" ? "notSaved" : undefined;
     },
+    startOver({ isWanted }) {
+      if (ports.isComputer || (isWanted && !mayStartOver())) return "notReplaced";
+      if (isWanted) {
+        try {
+          ports.startOver.ask();
+        } catch (error: unknown) {
+          ports.log("error", { where: "newPhone.startOver", err: String(error) });
+          return "notSaved";
+        }
+      } else if (!cancelStartOver()) return "notSaved";
+      changed();
+      return undefined;
+    },
     mayGoOn() {
+      keepWhatCounts();
       // The phone agreed: the code did its work.
       const isAgreed = newPhones.all().some(({ byComputer }) => {
         return code?.named !== undefined && byComputer.text === code.named.text;

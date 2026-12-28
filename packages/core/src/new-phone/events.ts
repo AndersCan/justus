@@ -42,6 +42,12 @@ export const newPhoneSpecs = {
     args: {} as { phone: string; isMine: boolean },
     result: {} as NewPhoneSummary,
   },
+  startOver: {
+    pluginId: "justus.newPhone",
+    name: "newPhone.startOver",
+    args: {} as { isWanted: boolean },
+    result: {} as NewPhoneSummary,
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const newPhoneEvents = {
@@ -66,5 +72,9 @@ export const newPhoneEvents = {
   /** On the old phone: whether the new one is this person's. A no also removes the computer that named it. */
   answer(phone: string, isMine: boolean) {
     return invokeEvent(newPhoneSpecs.answer, { phone, isMine }, null, NEW_PHONE_TIMEOUT_MS);
+  },
+  /** On a phone that was replaced or refused: whether the next start deletes everything Justus saved on it. */
+  startOver(isWanted: boolean) {
+    return invokeEvent(newPhoneSpecs.startOver, { isWanted }, null, NEW_PHONE_TIMEOUT_MS);
   },
 };

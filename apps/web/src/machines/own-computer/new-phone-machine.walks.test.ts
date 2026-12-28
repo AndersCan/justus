@@ -1,84 +1,170 @@
+import { CoreError } from "@ekrooh/bare/core";
+import { type BringingState, type ComputerCode, NewPhoneError } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
 import {
-  albumsCameBack,
-  bringAlbumsBack,
-  enterNewPhoneCode,
-  goBackToStart,
-  newPhoneCodeWasTooOld,
+  agreeToNewPhone,
+  bringingRead,
+  closeNewPhone,
+  newPhoneCodeRead,
   newPhoneMachine,
-  oldPhoneSaidNo,
-  otherPhonesFollow,
+  type NewPhonePort,
+  noNewPhoneCodeRead,
+  openNewPhone,
   REACH_OWN_COMPUTER_MS,
+  stopBringing,
 } from "./new-phone-machine";
 import { watchWalk } from "../walk-end";
 
 const make = recordRuns(newPhoneMachine);
-const person = "Anders";
-const code = "moss-bell";
+const code: ComputerCode = {
+  secret: "c0".repeat(32),
+  computer: "0c".repeat(32),
+  name: "Home Mac",
+};
+const newCode: ComputerCode = { ...code, secret: "c1".repeat(32) };
 
-test("Anders lost his phone, and a new one is Admin again through Home Mac", () => {
-  const actor = make.create({ clock: VirtualClock() });
-  const end = watchWalk(actor);
-  actor.send(bringAlbumsBack.create());
-  actor.send(enterNewPhoneCode.create({ code }));
-  actor.send(albumsCameBack.create({ code, person }));
-  expect(actor.state.name).toBe("albumsBackToLookAt");
-  actor.send(otherPhonesFollow.create());
-  expect(end()).toEqual({ state: "backAsAdmin", payload: { person }, told: ["claimAsNewPhone"] });
-});
+/** The backend took the code and looks for the computer; the computer answers later. */
+const port: NewPhonePort = {
+  bring: (asked) => Promise.resolve([null, { questions: [], ...stands(asked) }]),
+};
 
-test("A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his", () => {
-  const actor = make.create({ clock: VirtualClock() });
+function stands(asked: ComputerCode, state: BringingState = "reaching") {
+  return { bringing: { ...asked, state } };
+}
+
+function portThatRefuses(why: string): NewPhonePort {
+  return { bring: () => Promise.resolve([new CoreError(why, "refused"), null]) };
+}
+
+interface AgreedOptions {
+  port: NewPhonePort;
+}
+
+/** Anders scans the code on Home Mac with his new phone and agrees. */
+async function agreed(options: AgreedOptions = { port }) {
+  const clock = VirtualClock();
+  const actor = make.create({ clock, port: options.port });
   const end = watchWalk(actor);
-  actor.send(bringAlbumsBack.create());
-  actor.send(enterNewPhoneCode.create({ code }));
-  actor.send(albumsCameBack.create({ code, person }));
-  actor.send(oldPhoneSaidNo.create());
+  actor.send(openNewPhone.create());
+  actor.send(newPhoneCodeRead.create({ code }));
+  actor.send(agreeToNewPhone.create());
+  await actor.settled();
+  return { actor, clock, end };
+}
+
+test("Anders lost his phone, and a new one shows his albums through Home Mac", async () => {
+  const { actor, end } = await agreed();
+  expect(end()).toEqual({ state: "reachingOwnComputer", payload: undefined, told: [] });
+  actor.send(bringingRead.create(stands(code, "came")));
+  expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
+  actor.send(closeNewPhone.create());
   expect(end()).toEqual({
-    state: "refusedByOldPhone",
+    state: "noNewPhoneSheet",
     payload: undefined,
-    told: ["claimAsNewPhone", "deleteAlbumsHere"],
+    told: ["forgetBringing", "showAlbums"],
   });
 });
 
-test("The code for a new phone no longer works, and then Home Mac doesn't answer", () => {
-  const clock = VirtualClock();
-  const actor = make.create({ clock });
-  actor.send(bringAlbumsBack.create());
-  actor.send(enterNewPhoneCode.create({ code }));
-  actor.send(newPhoneCodeWasTooOld.create({ code }));
-  const first = actor.state.name;
-  actor.send(enterNewPhoneCode.create({ code: "fern-coin" }));
+test("The code for the new phone ran out, and Anders uses a new one", async () => {
+  const { actor, end } = await agreed();
+  actor.send(bringingRead.create(stands(code, "tooOld")));
+  expect(end()).toEqual({ state: "albumsNotBack", payload: { why: "tooOld" }, told: [] });
+  actor.send(newPhoneCodeRead.create({ code: newCode }));
+  actor.send(agreeToNewPhone.create());
+  await actor.settled();
+  actor.send(bringingRead.create(stands(newCode, "came")));
+  expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
+});
+
+test("Somebody else used the code for the new phone first", async () => {
+  const { actor, end } = await agreed();
+  actor.send(bringingRead.create(stands(code, "used")));
+  expect(end()).toEqual({ state: "albumsNotBack", payload: { why: "used" }, told: [] });
+});
+
+test("Home Mac doesn't answer the new phone within 30 seconds, and its late answer still counts", async () => {
+  const { actor, clock, end } = await agreed();
   clock.advance(REACH_OWN_COMPUTER_MS);
-  expect([first, actor.state.name]).toEqual(["newPhoneCodeTooOld", "ownComputerNotReached"]);
+  expect(end()).toEqual({ state: "ownComputerNotReached", payload: undefined, told: [] });
+  actor.send(bringingRead.create(stands(code, "came")));
+  expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
 });
 
-test("Anders goes back while the new phone looks for Home Mac, and the albums still come", () => {
-  const actor = make.create({ clock: VirtualClock() });
-  actor.send(bringAlbumsBack.create());
-  actor.send(enterNewPhoneCode.create({ code }));
-  actor.send(goBackToStart.create());
-  actor.send(albumsCameBack.create({ code, person }));
-  expect(actor.state.name).toBe("albumsBackToLookAt");
+test("Anders closes the sheet while his new phone looks for Home Mac, and his albums still come", async () => {
+  const { actor, end } = await agreed();
+  actor.send(closeNewPhone.create());
+  actor.send(openNewPhone.create());
+  expect(actor.state.name).toBe("reachingOwnComputer");
+  actor.send(closeNewPhone.create());
+  actor.send(bringingRead.create(stands(code, "came")));
+  expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
 });
 
-test("Anders's no is heard after the thief's phone took over, and it loses the albums", () => {
-  const actor = make.create({ clock: VirtualClock() });
-  actor.send(bringAlbumsBack.create());
-  actor.send(enterNewPhoneCode.create({ code }));
-  actor.send(albumsCameBack.create({ code, person }));
-  actor.send(otherPhonesFollow.create());
-  actor.send(oldPhoneSaidNo.create());
-  expect(actor.state.name).toBe("refusedByOldPhone");
+test("Anders stops looking for Home Mac on his new phone", async () => {
+  const { actor, end } = await agreed();
+  actor.send(stopBringing.create());
+  expect(end()).toEqual({ state: "noNewPhoneSheet", payload: undefined, told: ["forgetBringing"] });
 });
 
-test("Anders says no before the albums reach the thief's phone, and they never come", () => {
-  const actor = make.create({ clock: VirtualClock() });
-  actor.send(bringAlbumsBack.create());
-  actor.send(enterNewPhoneCode.create({ code }));
-  actor.send(oldPhoneSaidNo.create());
-  actor.send(albumsCameBack.create({ code, person }));
-  expect(actor.state.name).toBe("refusedByOldPhone");
+test("A late no about the first code for the new phone doesn't stop the second one", async () => {
+  const { actor, end } = await agreed();
+  actor.send(newPhoneCodeRead.create({ code: newCode }));
+  actor.send(agreeToNewPhone.create());
+  actor.send(bringingRead.create(stands(code, "tooOld")));
+  expect(end()).toEqual({ state: "reachingOwnComputer", payload: undefined, told: [] });
+});
+
+test("Somebody sends Anders a link for a new phone, and he doesn't use it", () => {
+  const actor = make.create({ clock: VirtualClock(), port });
+  const end = watchWalk(actor);
+  actor.send(newPhoneCodeRead.create({ code }));
+  expect(end()).toEqual({ state: "confirmingNewPhone", payload: undefined, told: [] });
+  actor.send(closeNewPhone.create());
+  expect(end()).toEqual({ state: "noNewPhoneSheet", payload: undefined, told: [] });
+});
+
+test("Anders pastes an invite link where the link for a new phone goes, and then the right one", () => {
+  const actor = make.create({ clock: VirtualClock(), port });
+  const end = watchWalk(actor);
+  actor.send(openNewPhone.create());
+  actor.send(noNewPhoneCodeRead.create());
+  expect(end()).toEqual({ state: "linkIsNotForNewPhone", payload: undefined, told: [] });
+  actor.send(newPhoneCodeRead.create({ code }));
+  expect(end()).toEqual({ state: "confirmingNewPhone", payload: undefined, told: [] });
+});
+
+test("The phone Anders scans the code with isn't new", async () => {
+  const { actor, end } = await agreed({ port: portThatRefuses(NewPhoneError.NOT_NEW) });
+  expect(end()).toEqual({ state: "albumsNotBack", payload: { why: "notNew" }, told: [] });
+  actor.send(closeNewPhone.create());
+  expect(end()).toEqual({ state: "noNewPhoneSheet", payload: undefined, told: ["forgetBringing"] });
+});
+
+test("The new phone can't save what Anders asks, and he tries again", async () => {
+  let tries = 0;
+  const { actor, end } = await agreed({
+    port: {
+      bring(asked) {
+        tries += 1;
+        return tries === 1 ? Promise.reject(new Error("no answer")) : port.bring(asked);
+      },
+    },
+  });
+  expect(end()).toEqual({ state: "albumsNotBack", payload: { why: "failed" }, told: [] });
+  actor.send(agreeToNewPhone.create());
+  await actor.settled();
+  actor.send(bringingRead.create(stands(code, "came")));
+  expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
+});
+
+test("Home Mac answers the new phone while another code is asked about, and the answer shows after it", () => {
+  const actor = make.create({ clock: VirtualClock(), port });
+  const end = watchWalk(actor);
+  actor.send(newPhoneCodeRead.create({ code: newCode }));
+  actor.send(bringingRead.create(stands(code, "came")));
+  expect(end()).toEqual({ state: "confirmingNewPhone", payload: undefined, told: [] });
+  actor.send(closeNewPhone.create());
+  expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
 });

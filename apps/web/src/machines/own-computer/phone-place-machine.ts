@@ -4,7 +4,7 @@ import { gateway } from "../../gateway";
 import type { PhoneUnlock } from "../kid-mode-machine";
 
 /**
- * Which phone is the person's, on that phone itself. An old phone askingAboutNewPhone whether a new one that came through
+ * Which phone is the person's, on that phone itself. An old phone asks whether a new one that came through
  * their computer is theirs, and shows nothing else once the new one took its place. A new one says until
  * when the old one can say no, and shows nothing else after a no (docs/adr/0011-a-lost-phone.md).
  */
@@ -17,11 +17,11 @@ export interface PhonePlacePort {
 
 /** For a phone without a screen lock, and the drawing. */
 const withoutLock: PhonePlacePort = {
-  answer: gateway.newPhone.answer,
+  answer: (said) => gateway.newPhone.answer(said),
   askPhone: () => Promise.resolve("noScreenLock"),
 };
 
-type Stand = Pick<NewPhoneSummary, "questions" | "isMoved" | "cameBack">;
+type Stand = Pick<NewPhoneSummary, "questions" | "isMoved" | "cameBack" | "willStartOver">;
 
 /** `stand`: what the backend said last. `asked`: the new phone the sheet is about. Here and not in the states: a new time in the same state has to be drawn. */
 type PhonePlaceContext = { stand: Stand; asked?: NewPhoneQuestion };
@@ -77,7 +77,10 @@ function showing(stand: Stand, options: StandOptions) {
   const question = open ?? stand.questions[0];
   if (question !== undefined) {
     const isLeft = isLater && question.phone === asked?.phone;
-    return { state: isLeft ? answeringLater : askingAboutNewPhone, context: { stand, asked: question } };
+    return {
+      state: isLeft ? answeringLater : askingAboutNewPhone,
+      context: { stand, asked: question },
+    };
   }
   const isRefused = stand.cameBack?.state === "refused";
   const place = stand.isMoved ? movedToNewPhone : isRefused ? refusedByOldPhone : beingTheirPhone;
@@ -93,9 +96,7 @@ async function save(port: PhonePlacePort, options: SaveOptions) {
   // Whoever has this phone unlocked in their hand could else give the albums away.
   if (isMine && (await port.askPhone()) === "notUnlocked") return phoneNotUnlocked.create();
   const [error, summary] = await port.answer({ phone: asked.phone, isMine });
-  return error === null
-    ? answerSaved.create({ stand: summary })
-    : answerFailed.create({ isMine });
+  return error === null ? answerSaved.create({ stand: summary }) : answerFailed.create({ isMine });
 }
 
 export const phonePlaceMachine = machine("phonePlace", {
@@ -117,9 +118,21 @@ export const phonePlaceMachine = machine("phonePlace", {
       initial: beingTheirPhone,
       context: ordinary,
       setup: (m) => {
-        const places = [beingTheirPhone, askingAboutNewPhone, answeringLater, movedToNewPhone, refusedByOldPhone];
+        const places = [
+          beingTheirPhone,
+          askingAboutNewPhone,
+          answeringLater,
+          movedToNewPhone,
+          refusedByOldPhone,
+        ];
 
-        for (const from of [beingTheirPhone, askingAboutNewPhone, answerNotSaved, movedToNewPhone, refusedByOldPhone]) {
+        for (const from of [
+          beingTheirPhone,
+          askingAboutNewPhone,
+          answerNotSaved,
+          movedToNewPhone,
+          refusedByOldPhone,
+        ]) {
           m.state(from)
             /** A new phone came or was answered about, or the old phone answered. */
             .on(phonePlaceRead, {
@@ -145,7 +158,10 @@ export const phonePlaceMachine = machine("phonePlace", {
             },
           })
           /** The sheet opens again. */
-          .on(openQuestion, { to: [askingAboutNewPhone], handler: () => ({ state: askingAboutNewPhone }) });
+          .on(openQuestion, {
+            to: [askingAboutNewPhone],
+            handler: () => ({ state: askingAboutNewPhone }),
+          });
 
         for (const from of [askingAboutNewPhone, answerNotSaved]) {
           m.state(from)
@@ -190,9 +206,17 @@ export const phonePlaceMachine = machine("phonePlace", {
             to: [answerNotSaved],
             handler: (e) => ({ state: answerNotSaved.create(e.payload) }),
           })
-          /** Back to the question: nothing was answered. */
-          .on(phoneNotUnlocked, { to: [askingAboutNewPhone], handler: () => ({ state: askingAboutNewPhone }) })
-          /** What the backend says meanwhile is kept; its answer comes after it. */
+          /** Nothing was answered: back to the question, as the backend said it last. */
+          .on(phoneNotUnlocked, {
+            to: places,
+            handler: (_e, { context }) => {
+              const { stand, asked } = context.get();
+              const next = showing(stand, { asked, isLater: false });
+              context.set(next.context);
+              return { state: next.state };
+            },
+          })
+          /** What the backend says meanwhile is kept for when nothing is answered. */
           .on(phonePlaceRead, {
             handler: (e, { context }) => {
               context.set({ ...context.get(), ...e.payload });

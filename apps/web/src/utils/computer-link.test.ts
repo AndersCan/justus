@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { buildComputerLink } from "@justus/core";
-import { computerLinkFromAddress, parseComputerLink } from "./computer-link";
+import { buildComputerLink, buildNewPhoneLink } from "@justus/core";
+import { computerLinkFromAddress, parseComputerLink, parseNewPhoneLink } from "./computer-link";
 import { buildFriendLink, parseFriendLink } from "./friend-link";
 import { parseInviteLink } from "./invite-link";
 
@@ -28,6 +28,30 @@ test("a cut link, a friend link and plain text are no computer", () => {
     undefined,
     undefined,
   ]);
+});
+
+test("the new-phone link is found in other text and in the justus:// form", () => {
+  const link = buildNewPhoneLink(code);
+  expect(parseNewPhoneLink(`On my new phone: (${link}).`)).toEqual(code);
+  const params = new URLSearchParams({ b: code.secret, m: code.computer, n: code.name });
+  expect(parseNewPhoneLink(`justus://join?${params}`)).toEqual(code);
+});
+
+test("the new-phone address of the join page is read to its link", () => {
+  const params = new URLSearchParams({ b: code.secret, m: code.computer, n: code.name });
+  expect(computerLinkFromAddress({ pathname: "/join", search: `?${params}` })).toBe(
+    buildNewPhoneLink(code),
+  );
+});
+
+test("a cut new-phone link is no link", () => {
+  const cut = buildNewPhoneLink(code).slice(0, 90);
+  expect(parseNewPhoneLink(cut)).toBeUndefined();
+});
+
+test("a computer link is not a new-phone link, and the other way round", () => {
+  expect(parseNewPhoneLink(buildComputerLink(code))).toBeUndefined();
+  expect(parseComputerLink(buildNewPhoneLink(code))).toBeUndefined();
 });
 
 test("the link of a computer is no invite and no friend link", () => {

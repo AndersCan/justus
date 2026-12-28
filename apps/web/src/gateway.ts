@@ -355,6 +355,7 @@ export const gateway = {
     bring: (code: ComputerCode) => invoke(newPhoneEvents.bring(code)),
     stopBringing: () => invoke(newPhoneEvents.stopBringing()),
     answer: (said: NewPhoneAnswer) => invoke(newPhoneEvents.answer(said.phone, said.isMine)),
+    startOver: (isWanted: boolean) => invoke(newPhoneEvents.startOver(isWanted)),
   },
   blocks: {
     list: () => invoke(blockEvents.list()),

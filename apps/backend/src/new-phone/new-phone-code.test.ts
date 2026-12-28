@@ -30,6 +30,8 @@ interface Device {
   topics: Set<string>;
   heard: NewPhoneCodeMessage[];
   removed: string[];
+  /** Whether the next start deletes everything. */
+  isAsked: () => boolean;
   meetings: () => Meetings;
 }
 
@@ -42,6 +44,8 @@ let conns = 0;
 let secrets = 0;
 let isDiskFull: boolean;
 let used: Set<string>;
+/** Those that Justus calls computers, by name. */
+const COMPUTERS = ["Mac"];
 
 function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
@@ -121,8 +125,15 @@ async function deviceOf(name: string): Promise<Device> {
   });
   const topics = new Set<string>();
   const removed: string[] = [];
+  let isAsked = false;
   const codes = createNewPhoneCodes({
     ...shared,
+    isComputer: COMPUTERS.includes(name),
+    startOver: {
+      isAsked: () => isAsked,
+      ask: () => keep((asked: boolean) => (isAsked = asked))(true),
+      cancel: () => keep((asked: boolean) => (isAsked = asked))(false),
+    },
     ownName: () => name,
     owner() {
       const { person, isShutOut } = devices.whose(identity);
@@ -158,6 +169,7 @@ async function deviceOf(name: string): Promise<Device> {
     topics,
     heard: [],
     removed,
+    isAsked: () => isAsked,
     meetings: () => meetings,
   };
   all.push(device);
@@ -313,6 +325,87 @@ it("brings back a second new phone when the first one broke too", async () => {
   await timePasses(SILENCE_MS + 60_000);
   const speakers = [mac, other].map(({ newPhones }) => newPhones.phoneNow(old.identity));
   expect(speakers).toEqual([other.identity, other.identity]);
+});
+
+describe("starting a phone over", () => {
+  /** The old phone meets the Mac, which named the new one. */
+  async function replaced(): Promise<void> {
+    online.add(old);
+    old.topics.add("home");
+    mac.topics.add("home");
+    await broughtBack();
+    await timePasses(TELL_SETTLE_MS * 4);
+    await timePasses(SILENCE_MS + 60_000);
+    expect(old.codes.read().isMoved).toBe(true);
+  }
+
+  it("is refused while the phone is somebody's, also while a new one waits", async () => {
+    expect(other.codes.startOver({ isWanted: true })).toBe("notReplaced");
+    online.add(old);
+    old.topics.add("home");
+    mac.topics.add("home");
+    await broughtBack();
+    await timePasses(TELL_SETTLE_MS * 4);
+    expect(old.codes.read().questions).toHaveLength(1);
+    const asked = [old, fresh, mac].map(({ codes }) => codes.startOver({ isWanted: true }));
+    expect(asked).toEqual(["notReplaced", "notReplaced", "notReplaced"]);
+    expect(all.some((device) => device.isAsked())).toBe(false);
+  });
+
+  it("is for a phone that was replaced, and can be taken back", async () => {
+    await replaced();
+    expect(fresh.codes.startOver({ isWanted: true })).toBe("notReplaced");
+    expect(old.codes.startOver({ isWanted: true })).toBeUndefined();
+    expect(old.codes.read()).toMatchObject({ isMoved: true, willStartOver: true });
+    // News that changes nothing about it.
+    old.newPhones.mayDecide();
+    old.codes.mayGoOn();
+    expect(old.isAsked()).toBe(true);
+    expect(old.codes.startOver({ isWanted: false })).toBeUndefined();
+    expect(old.codes.read()).not.toHaveProperty("willStartOver");
+  });
+
+  it("is off again once the phone says no, before that no is saved", async () => {
+    await replaced();
+    old.codes.startOver({ isWanted: true });
+    const said = old.codes.answer({ phone: fresh.identity, isMine: false });
+    expect([old.isAsked(), old.codes.read().isMoved]).toEqual([false, true]);
+    expect(await said).toBeUndefined();
+    expect(old.codes.read()).toEqual({ questions: [] });
+    expect(old.codes.startOver({ isWanted: true })).toBe("notReplaced");
+  });
+
+  it("says when the disk is full, and a no waits until it is off", async () => {
+    await replaced();
+    isDiskFull = true;
+    expect(old.codes.startOver({ isWanted: true })).toBe("notSaved");
+    isDiskFull = false;
+    old.codes.startOver({ isWanted: true });
+    isDiskFull = true;
+    expect(old.codes.startOver({ isWanted: false })).toBe("notSaved");
+    expect(await old.codes.answer({ phone: fresh.identity, isMine: false })).toBe("notSaved");
+    expect(old.codes.read()).toMatchObject({ isMoved: true, willStartOver: true });
+    expect(old.removed).toEqual([]);
+  });
+
+  it("is off again when news from somebody else makes it the person's phone", async () => {
+    await replaced();
+    old.codes.startOver({ isWanted: true });
+    vi.spyOn(old.newPhones, "phoneNow").mockReturnValue(old.identity);
+    old.codes.mayGoOn();
+    expect(old.isAsked()).toBe(false);
+  });
+
+  it("is for a phone that was refused", async () => {
+    await replaced();
+    await old.codes.answer({ phone: fresh.identity, isMine: false });
+    await timePasses(TELL_SETTLE_MS * 4);
+    expect(fresh.codes.read().cameBack).toMatchObject({ state: "refused" });
+    expect(fresh.codes.startOver({ isWanted: true })).toBeUndefined();
+    expect(fresh.codes.read().willStartOver).toBe(true);
+    // The computer that named it starts over as somebody's computer.
+    expect(mac.codes.startOver({ isWanted: true })).toBe("notReplaced");
+  });
 });
 
 describe("a code for a new phone", () => {

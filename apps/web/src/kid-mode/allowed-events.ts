@@ -75,6 +75,7 @@ export const KID_MODE_EVENTS = {
   "newPhone.bring": "refused",
   "newPhone.stopBringing": "refused",
   "newPhone.answer": "refused",
+  "newPhone.startOver": "refused",
   "photos.add": "refused",
   "photos.addOriginal": "refused",
   "photos.addVideo": "refused",

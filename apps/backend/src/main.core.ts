@@ -73,9 +73,16 @@ const storageDir = config.storage ?? ".justus-storage";
 const cacheDir = config.cache ?? ".justus-cache";
 
 const bareFiles = createBareFiles();
-const startOver = createStartOver({ storageDir, files: bareFiles.fs, paths: bareFiles.path });
-// Before anything in the folder is open. A phone is never started over.
-if (isComputerPlatform(Bare.platform)) startOver.finish();
+const startOver = createStartOver({
+  storageDir,
+  // On a computer the cache is in `storageDir`, and goes with it.
+  ...(isComputerPlatform(Bare.platform) ? {} : { cacheDir }),
+  files: bareFiles.fs,
+  paths: bareFiles.path,
+});
+// Before anything in the folder is open. On a phone only one that was replaced or refused can ask for
+// it, and that is taken back once it is the person's phone again (new-phone/new-phone-code.ts).
+startOver.finish();
 
 // Debug-log collector: capture the backend's own console output from the very
 // first line of startup into a bounded ring buffer + rotating JSONL, served

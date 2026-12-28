@@ -3,15 +3,16 @@ import { expectAllStatesReached, expectNoDesignErrors, type InspectTarget } from
 import { expect, test } from "vite-plus/test";
 import { addComputerMachine } from "./add-computer-machine";
 import { computerCodeMachine } from "./computer-code-machine";
+import { newPhoneCodeMachine } from "./new-phone-code-machine";
 import { newPhoneMachine } from "./new-phone-machine";
 import { ownComputersMachine } from "./own-computers-machine";
-import { personDevicesMachine } from "./person-devices-machine";
-import { shutOutComputerMachine } from "./shut-out-computer-machine";
+import { phonePlaceMachine } from "./phone-place-machine";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
 const code = { secret: "c0".repeat(32), computer: "0c".repeat(32), name: "Home Mac" };
 const owner = { identity: "0a".repeat(32), name: "Anders", isShutOut: false };
+const question = { phone: "0b".repeat(32), computer: code.name, isFollowed: false };
 const homeMac = { identity: code.computer, name: code.name, isOnline: true };
 
 type Design = [
@@ -52,9 +53,39 @@ const designs: Design[] = [
       openComputer: [{ identity: code.computer }],
     },
   ],
-  ["new-phone-machine.ts", newPhoneMachine],
-  ["person-devices-machine.ts", personDevicesMachine],
-  ["shut-out-computer-machine.ts", shutOutComputerMachine],
+  [
+    "new-phone-machine.ts",
+    newPhoneMachine,
+    {
+      newPhoneCodeRead: [{ code }],
+      bringingRead: [
+        {},
+        ...(["reaching", "came", "tooOld"] as const).map((state) => ({
+          bringing: { ...code, state },
+        })),
+      ],
+    },
+  ],
+  [
+    "new-phone-code-machine.ts",
+    newPhoneCodeMachine,
+    {
+      newPhoneStandRead: [{}, { code }, { named: { state: "waiting", isOnline: true } }],
+    },
+  ],
+  [
+    "phone-place-machine.ts",
+    phonePlaceMachine,
+    {
+      phonePlaceRead: [
+        { stand: { questions: [] } },
+        { stand: { questions: [question] } },
+        { stand: { questions: [], isMoved: true } },
+        { stand: { questions: [], cameBack: { computer: code.name, state: "refused" } } },
+      ],
+      answerNewPhone: [{ isMine: true }, { isMine: false }],
+    },
+  ],
 ];
 
 /** It tries every order of messages: seconds on a busy machine. */

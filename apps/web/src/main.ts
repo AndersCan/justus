@@ -44,10 +44,11 @@ import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
 import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
 import {
-  welcomeView,
+  endWelcomeWithAlbums,
   hasSeenWelcome,
   readLockForOnboarding,
   readOwnWordsForOnboarding,
+  welcomeView,
 } from "./views/welcome";
 import { afterTerms, navAllowedByTerms, termsView } from "./views/terms";
 import { pictures } from "./machines/pictures-machine";
@@ -74,6 +75,14 @@ import { startDeletedPhotos } from "./machines/deleted-photos/deleted-photos";
 import { computerLinkFromAddress } from "./utils/computer-link";
 import { addComputerSheet } from "./views/own-computers/add-computer-sheet";
 import { computerSheet } from "./views/own-computers/computer-sheet";
+import { newPhoneSheet } from "./views/own-computers/new-phone-sheet";
+import {
+  isStopped,
+  newPhoneQuestionSheet,
+  phonePlaceNotice,
+  unlessStopped,
+} from "./views/own-computers/phone-place";
+import { phonePlaceActor, startNewPhones } from "./machines/own-computer/new-phones";
 import { join } from "./machines/sharing/join-request";
 import { startAddVideo } from "./add-video/start-add-video";
 import { useAddVideo } from "./add-video/current-add-video";
@@ -152,6 +161,7 @@ folders.refresh();
 requests.refresh();
 startFriendLinks();
 startOwnComputers();
+startNewPhones({ showAlbums: endWelcomeWithAlbums });
 startDeletedPhotos();
 void pictures.load();
 
@@ -266,13 +276,12 @@ function withAppNav<T>(pick: (shows: boolean, page: AppPage | undefined) => T) {
   return watch(routerActor, (r) =>
     watch(onboardingActor, (o) =>
       watch(prefsActor, (p) =>
-        pick(
-          navAllowedByTerms({
-            termsAccepted: p.context.termsAccepted,
-            shows: showsAppNav(r.context.page?.route, onboardingViewModel(o, "").state),
-          }),
-          r.context.page,
-        ),
+        watch(phonePlaceActor, (place) => {
+          const isShown = showsAppNav(r.context.page?.route, onboardingViewModel(o, "").state);
+          const { termsAccepted } = p.context;
+          const shows = navAllowedByTerms({ termsAccepted, shows: isShown && !isStopped(place) });
+          return pick(shows, r.context.page);
+        }),
       ),
     ),
   );
@@ -281,7 +290,7 @@ function withAppNav<T>(pick: (shows: boolean, page: AppPage | undefined) => T) {
 function mainContent() {
   return watch(prefsActor, (p) =>
     p.context.termsAccepted === 1
-      ? watch(routerActor, (s) => cache(routeView(s.context.page)))
+      ? unlessStopped(() => watch(routerActor, (s) => cache(routeView(s.context.page))))
       : termsView(),
   );
 }
@@ -360,7 +369,8 @@ render(
                 ${hint} <a class="underline" href="${pathFor("help")}">${t("app.more_help")}</a>
               </p>`
             : null;
-        })}`,
+        })}
+        ${phonePlaceNotice()}`,
         )}
         ${mainContent()}
       </main>
@@ -369,7 +379,7 @@ render(
     ${statusRegion()} ${lightboxView()}
     ${exceptInKidMode(
       () =>
-        html`${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()}`)}`)}
+        html`${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${newPhoneQuestionSheet()}`)} ${newPhoneSheet()}`)}
         ${copyPhotosSheet()}`,
     )}
   `,

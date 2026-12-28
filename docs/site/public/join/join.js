@@ -1,11 +1,12 @@
 // @ts-check
-// Reads the invite, friend or computer link after the "#". apps/web/src/utils/invite-link.ts, friend-link.ts and computer-link.ts build it and
-// scripts/join-page.test.ts pins the two together: change one, change the other.
+// Reads the invite, friend, computer or new-phone link after the "#". apps/web/src/utils/invite-link.ts, friend-link.ts and computer-link.ts
+// build it and scripts/join-page.test.ts pins the two together: change one, change the other.
 // ACCEPT_LINE is pinned to en.json join_page.* by the same test.
 
 export const ACCEPT_LINE = "{owner} will get your request and has to accept it.";
 const FRIEND_HEADING = "{name} wants to be friends";
 const COMPUTER_HEADING = "Add {name} to save your albums";
+const NEW_PHONE_HEADING = "Get your albums back from {name}";
 
 const HEX64 = /^[0-9a-f]{64}$/i;
 
@@ -20,7 +21,10 @@ function isKey(value) {
 /** @typedef {{ state: "showingInvitePage", target: string, album: string, owner: string }
  *   | { state: "showingFriendPage", target: string, name: string }
  *   | { state: "showingComputerPage", target: string, name: string }
+ *   | { state: "showingNewPhonePage", target: string, name: string }
  *   | { state: "showingPageWithoutKey" }} InvitePage */
+
+/** @typedef {{ purpose: "c" | "b" }} ComputerOptions */
 
 /** @typedef {{ readonly code: string | null, readonly owner: string | null, end: string | null, protocol?: string | null, album: string, name: string }} Fields */
 
@@ -90,17 +94,21 @@ function friendPage(params) {
 }
 
 /**
- * The link of a computer: `c` is its code, `m` the fingerprint of the computer, `n` its name.
+ * The link of a computer, or the one it shows for a new phone: `c` (`b` for a new phone) is the code, `m` the fingerprint of the
+ * computer, `n` its name.
  * @param {URLSearchParams} params
+ * @param {ComputerOptions} options
  * @returns {InvitePage}
  */
-function computerPage(params) {
-  const secret = params.get("c");
+function computerPage(params, options) {
+  const secret = params.get(options.purpose);
   const computer = params.get("m");
   if (!isKey(secret) || !isKey(computer)) return { state: "showingPageWithoutKey" };
   const name = (params.get("n") ?? "").trim();
-  const target = new URLSearchParams({ c: secret, m: computer, n: name });
-  return { state: "showingComputerPage", target: `justus://join?${target}`, name };
+  const fields = new URLSearchParams({ [options.purpose]: secret, m: computer, n: name });
+  const target = `justus://join?${fields}`;
+  if (options.purpose === "b") return { state: "showingNewPhonePage", target, name };
+  return { state: "showingComputerPage", target, name };
 }
 
 /**
@@ -111,7 +119,8 @@ export function readInvitePage(hash) {
   const fragment = hash.replace(/^#/, "");
   const params = new URLSearchParams(fragment);
   if (params.has("f")) return friendPage(params);
-  if (params.has("c")) return computerPage(params);
+  if (params.has("c")) return computerPage(params, { purpose: "c" });
+  if (params.has("b")) return computerPage(params, { purpose: "b" });
   /** @type {Fields | undefined} */
   const fields = params.has("i")
     ? {
@@ -158,6 +167,10 @@ function headingOf(page) {
   if (page.state === "showingComputerPage") {
     const name = page.name === "" ? "your computer" : page.name;
     return COMPUTER_HEADING.replace("{name}", () => name);
+  }
+  if (page.state === "showingNewPhonePage") {
+    const name = page.name === "" ? "your computer" : page.name;
+    return NEW_PHONE_HEADING.replace("{name}", () => name);
   }
   const owner = page.owner === "" ? "Someone" : page.owner;
   return `${owner} invited you to “${page.album}”`;

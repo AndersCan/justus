@@ -37,6 +37,8 @@ export type NewPhoneSummary = {
   code?: ShownComputerCode;
   /** On the computer: the phone it named last. */
   named?: { state: NewPhoneState; isOnline: boolean; endsAt?: number };
+  /** On a phone that was replaced or refused: somebody asked to start it over, and the next start does it. */
+  willStartOver?: true;
 };
 
 export const NewPhoneError = {
@@ -46,5 +48,7 @@ export const NewPhoneError = {
   /** This phone is in an album, or has a computer: it is not new. */
   NOT_NEW: "justus.newPhone/not-new",
   NOT_FOUND: "justus.newPhone/not-found",
+  /** This phone was neither replaced nor refused, so it cannot start over. */
+  NOT_REPLACED: "justus.newPhone/not-replaced",
   WRITE_FAILED: "justus.newPhone/write-failed",
 } as const;

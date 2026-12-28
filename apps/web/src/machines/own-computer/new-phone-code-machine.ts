@@ -41,6 +41,12 @@ const newPhoneCodeFailed = event("newPhoneCodeFailed")();
 /** Tells the app to end the code. */
 export const endNewPhoneCode = event("endNewPhoneCode")();
 
+/** Whether the phone the computer named last came in since: one that waited already did not use this code. */
+function isNewlyNamed(before: Stand, after: Stand): boolean {
+  if (after.named?.state !== "waiting") return false;
+  return before.named?.state !== "waiting" || before.named.endsAt !== after.named.endsAt;
+}
+
 /** What the backend says when it is asked for a code. */
 function make(port: NewPhoneCodePort) {
   return port.showCode().then(
@@ -135,10 +141,10 @@ export const newPhoneCodeMachine = machine("newPhoneCode", {
           .on(newPhoneStandRead, {
             to: [noNewPhoneCode, newPhoneCodeRanOut],
             handler: (e, { context }) => {
+              const isUsed = isNewlyNamed(context.get(), e.payload);
               context.set(e.payload);
-              const { code, named } = e.payload;
-              if (code) return {};
-              return { state: named?.state === "waiting" ? noNewPhoneCode : newPhoneCodeRanOut };
+              if (e.payload.code) return {};
+              return { state: isUsed ? noNewPhoneCode : newPhoneCodeRanOut };
             },
           })
           /** The code goes, and nobody can use it any more. */

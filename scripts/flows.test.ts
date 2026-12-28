@@ -48,34 +48,49 @@ test("no page shows a machine twice", () => {
   expect(twice).toEqual([]);
 });
 
-test("every state a page names exists, and journey pages name some", async () => {
+/** The pages that may name no state. */
+const STATELESS = new Set(["flows", "internals", "whole-app", "two-designs"]);
+
+/** The state ids of the machines, by machine id. Only the text names them all at once; running every machine for it takes a minute. */
+function statesByMachine(): Map<string, Set<string>> {
   const statesOf = new Map<string, Set<string>>();
   for (const file of listed) {
-    const loaded = await inspectFile(join(root, file), { fuzz: false });
-    for (const machine of loaded.machines) {
+    const text = readFileSync(join(root, file), "utf8");
+    const states = [...text.matchAll(/\bstate\(\s*"([A-Za-z]+)"/g)].map(([, state]) => state);
+    for (const [, id] of text.matchAll(/\bmachine\(\s*"([A-Za-z]+)"/g)) {
+      statesOf.set(id, new Set(states));
+    }
+  }
+  return statesOf;
+}
+
+test("every state a page names exists, and journey pages name some", async () => {
+  const statesOf = statesByMachine();
+  /** For a machine whose states the text does not name: this one runs it. */
+  async function readStates(id: string): Promise<Set<string> | undefined> {
+    const file = listed.find((one) =>
+      readFileSync(join(root, one), "utf8").includes(`machine("${id}"`),
+    );
+    if (file === undefined) return undefined;
+    const { machines } = await inspectFile(join(root, file), { fuzz: false });
+    for (const machine of machines) {
       statesOf.set(machine.id, new Set(machine.states.map((state) => state.id)));
     }
+    return statesOf.get(id);
   }
   const problems: string[] = [];
   for (const key of ["flows", ...Object.keys(manifest)]) {
     const page = readFileSync(join(root, "docs/site/src/content/docs", `${key}.mdx`), "utf8");
     const cited = [...page.matchAll(/`([a-z][A-Za-z]*)\.([a-z][A-Za-z]*)`/g)];
     for (const [, id, state] of cited) {
-      const states = statesOf.get(id);
+      let states = statesOf.get(id);
+      if (states !== undefined && !states.has(state)) states = await readStates(id);
       if (states === undefined) problems.push(`${key}: ${id}.${state}: no machine ${id}`);
       else if (!states.has(state)) {
         problems.push(`${key}: ${id}.${state}: ${id} has ${[...states].join(", ")}`);
       }
     }
-    if (
-      key !== "flows" &&
-      key !== "internals" &&
-      key !== "whole-app" &&
-      key !== "two-designs" &&
-      cited.length === 0
-    ) {
-      problems.push(`${key}: names no state`);
-    }
+    if (!STATELESS.has(key) && cited.length === 0) problems.push(`${key}: names no state`);
   }
   expect(problems).toEqual([]);
 }, 120_000);

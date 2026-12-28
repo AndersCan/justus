@@ -97,6 +97,39 @@ test("a folder that is not there yet has nothing to clear", () => {
 });
 
 test("a file with a name of its own is not Justus's", () => {
-  const names = ["corestore", "seen.json.tmp", "justus", "corestore.old", "photos.json", "x"];
-  expect(names.filter(isSaved)).toEqual(["corestore", "seen.json.tmp"]);
+  const names = [
+    "corestore",
+    "seen.json.tmp",
+    "convert-crash-1.2.3.json",
+    "justus",
+    "corestore.old",
+    "photos.json",
+    "x",
+  ];
+  expect(names.filter(isSaved)).toEqual(["corestore", "seen.json.tmp", "convert-crash-1.2.3.json"]);
+});
+
+test("what a phone keeps in the folder next to it goes too, and what the app itself put there stays", () => {
+  const cacheDir = path.join(parent, "bare-cache");
+  const ours = ["photos/beach.jpg", "uploads/a", "shared-out/b/c.jpg", "shared-in/batch-1/d.jpg"];
+  const apps = ["asset-cache/addon", "imports/e.jpg", "shared-in/.batch-2/f.jpg", "videos/g.mp4"];
+  for (const file of [...ours, ...apps]) {
+    fs.mkdirSync(path.dirname(path.join(cacheDir, file)), { recursive: true });
+    fs.writeFileSync(path.join(cacheDir, file), file);
+  }
+  for (const file of ["upload-1.jpg", "justus-log-17.jsonl"]) {
+    fs.writeFileSync(path.join(cacheDir, file), file);
+  }
+  startOver({ cacheDir }).finish();
+  expect(fs.existsSync(path.join(cacheDir, "photos/beach.jpg"))).toBe(true);
+  startOver({ cacheDir }).ask();
+  startOver({ cacheDir }).finish();
+  startOver({ cacheDir }).clearLeft();
+  const files = fs.readdirSync(cacheDir, { recursive: true, withFileTypes: true });
+  const paths = files.flatMap((entry) => {
+    return entry.isFile() ? [path.relative(cacheDir, path.join(entry.parentPath, entry.name))] : [];
+  });
+  expect(paths.toSorted()).toEqual(apps);
+  expect(fs.readdirSync(path.join(cacheDir, "shared-in"))).toEqual([".batch-2"]);
+  expect(left()).toEqual(NOT_SAVED);
 });

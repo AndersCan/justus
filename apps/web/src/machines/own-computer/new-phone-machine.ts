@@ -68,8 +68,8 @@ const waitedForComputer = event("waitedForComputer")();
 
 /** Tells the app to stop looking for the computer, or that its answer was shown. */
 export const forgetBringing = event("forgetBringing")();
-/** Tells the app that the person saw their albums come back: it shows them. */
-export const showAlbums = event("showAlbums")();
+/** Tells the app that the person saw their albums come back: it shows them. `person`: the name they had there. */
+export const showAlbums = event("showAlbums")<{ person: string }>();
 
 function codeOf(bringing: BringingBack): ComputerCode {
   const { secret, computer, name } = bringing;
@@ -299,8 +299,12 @@ export const newPhoneMachine = machine("newPhone", {
           .on(closeNewPhone, {
             to: [noNewPhoneSheet],
             handler: (_e, { context }) => {
+              const person = context.get().bringing?.person ?? "";
               context.set({});
-              return { state: noNewPhoneSheet, emit: [forgetBringing.create(), showAlbums.create()] };
+              return {
+                state: noNewPhoneSheet,
+                emit: [forgetBringing.create(), showAlbums.create({ person })],
+              };
             },
           });
 

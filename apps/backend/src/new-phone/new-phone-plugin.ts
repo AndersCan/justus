@@ -13,6 +13,10 @@ const REFUSED: Record<NewPhoneRefusal, { code: string; message: string }> = {
   notOwned: { code: NewPhoneError.NOT_OWNED, message: "this device is nobody's computer" },
   used: { code: NewPhoneError.NOT_NEW, message: "this phone is not new" },
   notFound: { code: NewPhoneError.NOT_FOUND, message: "no such new phone" },
+  notReplaced: {
+    code: NewPhoneError.NOT_REPLACED,
+    message: "this phone was not replaced or refused",
+  },
   notSaved: { code: NewPhoneError.WRITE_FAILED, message: "could not save the answer" },
 };
 
@@ -54,6 +58,9 @@ export function createNewPhonePlugin(deps: NewPhonePluginOptions) {
       answer: async (args) => {
         const phone = String(args.phone).toLowerCase();
         return answer(await (await deps.codes()).answer({ phone, isMine: args.isMine === true }));
+      },
+      startOver: async ({ isWanted }) => {
+        return answer((await deps.codes()).startOver({ isWanted: isWanted === true }));
       },
     },
   });
