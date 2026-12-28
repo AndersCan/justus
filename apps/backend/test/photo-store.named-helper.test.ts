@@ -399,14 +399,19 @@ it.each<{ what: string; isLetIn: boolean }>([
     await new Promise((resolve) => setTimeout(resolve, 4_000));
     expect([adaAgain.sent.length, macAgain.sent.length]).toEqual(quiet);
     expect(await helperIn(adaAgain, folderId)).toMatchObject({ answersOnTheWay: 0 });
-    expect(keptBy(macAgain)).toMatchObject({ asks: [zoeId], answered: isLetIn ? [zoeId] : [] });
+    // A block ends the ask too, so the helper has a no for her instead.
+    expect(keptBy(macAgain)).toMatchObject({ asks: [zoeId], answered: [zoeId] });
     await adaAgain.stop();
 
     const zoeAgain = await startAgain(zoe);
     await meeting(zoeAgain, macAgain);
     if (isLetIn) {
       await until(async () => (await zoeAgain.store.folders()).folders.length === 1, "the album");
-    } else await settled();
+    } else {
+      await until(async () => {
+        return (await zoeAgain.store.folders()).asks[0]?.status === "declined";
+      }, "the no");
+    }
     const { folders } = await zoeAgain.store.folders();
     expect(folders.map((album) => album.shareKey)).toEqual(isLetIn ? [shareKey] : []);
   },

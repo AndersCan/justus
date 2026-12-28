@@ -24,6 +24,7 @@ Two people, two phones. Nils is the Admin; Kari is a saved friend. Both phones m
 | Kari's phone is off or does not answer        | Nils: "Couldn't reach Kari. Ask Kari to open Justus, then try again."                                     | `addFriend.showingWhoWasAsked` (unreachable) |
 | Nils's phone does not answer within 5 seconds | Kari: "Waiting for Nils", with "Cancel request". It stays until his phone is on, or she cancels           | `friendOffer.waitingForAdminsPhone`          |
 | Nils blocked Kari after he invited her        | Kari: the same                                                                                            | `friendOffer.waitingForAdminsPhone`          |
+| Nils unblocks Kari after that                 | Kari: her invite is over. She cancels and taps Join again, and Nils is asked                              | `friendOffer.waitingForAdminsPhone`          |
 | Kari's phone cannot send the request          | Kari: the row returns to Join, with "Couldn't join “&lt;album&gt;”. &lt;Admin&gt; needs Justus open too." | `friendOffer.showingFriendOffers`            |
 | Nils took the invite back                     | Kari: the invite row goes away, with no message                                                           | `friendOffer.showingFriendOffers`            |
 
