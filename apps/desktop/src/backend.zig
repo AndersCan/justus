@@ -267,7 +267,9 @@ fn defaultStorage(init: std.process.Init, arena: std.mem.Allocator) ![]const u8 
             if (std.fs.path.isAbsolute(xdg)) return std.fs.path.join(arena, &.{ xdg, "justus" });
         }
     }
-    const home = init.environ_map.get("HOME") orelse return error.HomeNotSet;
+    const home = init.environ_map.get("HOME") orelse {
+        return refuse(init.io, "Justus has no home folder to save in. Name a folder: --storage <folder>", .{});
+    };
     return switch (builtin.os.tag) {
         .macos => std.fs.path.join(arena, &.{ home, "Library", "Application Support", "Justus" }),
         else => std.fs.path.join(arena, &.{ home, ".local", "share", "justus" }),
@@ -300,6 +302,15 @@ fn downloadsFolder(init: std.process.Init, arena: std.mem.Allocator) ![]const u8
     const file = try std.fs.path.join(arena, &.{ config, "user-dirs.dirs" });
     const user_dirs = Io.Dir.cwd().readFileAlloc(init.io, file, arena, .limited(64 * 1024)) catch return usual;
     return try downloadsIn(arena, home, user_dirs) orelse usual;
+}
+
+/// Answered without a folder, so also where there is none.
+fn asksAboutProgram(words: []const []const u8) bool {
+    if (words.len == 0) return false;
+    for ([_][]const u8{ "help", "--help", "-h", "--version" }) |word| {
+        if (std.mem.eql(u8, words[0], word)) return true;
+    }
+    return false;
 }
 
 /// `--resources <dir>` / `--storage <dir>` (or `--flag=value`) / `--debug`, then the words of a command.
@@ -353,7 +364,7 @@ pub fn resolveOptions(init: std.process.Init, arena: std.mem.Allocator) !Options
         resources = try std.fs.path.resolve(arena, &.{ exe_dir, "..", res_dir });
     }
     if (storage == null) {
-        storage = try defaultStorage(init, arena);
+        storage = if (asksAboutProgram(words.items)) "" else try defaultStorage(init, arena);
     }
     // The child runs with its own cwd, so everything handed to it is absolute.
     const cwd = try std.process.currentPathAlloc(init.io, arena);

@@ -6,6 +6,7 @@ const std = @import("std");
 const Io = std.Io;
 const posix = std.posix;
 const sidecar = @import("backend.zig");
+const version = @import("build_options").version;
 const Options = sidecar.Options;
 
 const usage =
@@ -45,13 +46,27 @@ pub fn run(io: Io, a: std.mem.Allocator, opts: Options) !u8 {
         try say(io, a, .stdout(), usage, .{ program, program, program, program, program });
         return 0;
     }
+    if (std.mem.eql(u8, word, "--version")) {
+        try say(io, a, .stdout(), "Justus {s}", .{version});
+        return 0;
+    }
     if (std.mem.eql(u8, word, "start") and rest.len == 0) return start(io, a, opts);
     for ([_][]const u8{ "pair", "status", "albums" }) |name| {
         if (std.mem.eql(u8, word, name)) return forward(io, a, opts);
     }
     const unknown = if (std.mem.eql(u8, word, "start")) rest[0] else word;
-    try say(io, a, .stderr(), "There is no \"{s}\". See all commands: {s} help", .{ unknown, opts.program });
+    return sayUnknown(io, a, unknown, opts);
+}
+
+fn sayUnknown(io: Io, a: std.mem.Allocator, word: []const u8, opts: Options) !u8 {
+    try say(io, a, .stderr(), "There is no \"{s}\". See all commands: {s} help", .{ word, opts.program });
     return 2;
+}
+
+/// The first word after the command that no command knows.
+fn unknownOption(words: []const []const u8) ?[]const u8 {
+    for (words[1..]) |word| if (!std.mem.eql(u8, word, "--json")) return word;
+    return null;
 }
 
 fn print(io: Io, file: Io.File, text: []const u8) !void {
@@ -73,7 +88,8 @@ fn forward(io: Io, a: std.mem.Allocator, opts: Options) !u8 {
         .code => |code| return code,
         .stopped => try say(io, a, .stderr(), "Justus closed before this was done. Try again.", .{}),
         .not_running => {
-            const wants_json = opts.words.len == 2 and std.mem.eql(u8, opts.words[1], "--json");
+            if (unknownOption(opts.words)) |option| return sayUnknown(io, a, option, opts);
+            const wants_json = opts.words.len > 1;
             const is_in_use = sidecar.isInUse(io, opts.storage);
             if (wants_json and std.mem.eql(u8, opts.words[0], "status")) {
                 try say(io, a, stdout, "{{\"running\":{}}}", .{is_in_use});
@@ -400,6 +416,11 @@ test "a folder that cannot hold a socket is reached through the other one" {
     try testing.expectEqual(0, std.c.listen(server, 1));
     const fd = try connectTo(testing.io, arena.allocator(), storage);
     _ = std.c.close(fd orelse return error.NobodyAnswered);
+}
+
+test "the word that no command knows is named" {
+    try testing.expectEqual(null, unknownOption(&.{ "status", "--json" }));
+    try testing.expectEqualStrings("--all", unknownOption(&.{ "status", "--json", "--all" }).?);
 }
 
 test {
