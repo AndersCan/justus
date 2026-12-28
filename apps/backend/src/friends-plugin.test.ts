@@ -148,6 +148,19 @@ describe("justus.friends plugin", () => {
       expect([came, after]).toEqual([{ friends: [{ identity: A, name: "Sam" }] }, { friends: [] }]);
     });
 
+    test("a phone that was replaced shows no link and makes none", async () => {
+      const replaced = createFriendsPlugin({
+        store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
+        ownIdentity: () => B,
+        crypto,
+        links: async () => ({ ...(await links()), link: () => undefined, renew: () => undefined }),
+      });
+      for (const name of ["friends.link", "friends.renewLink"]) {
+        const [error] = await invoke(replaced, name, {});
+        expect(error?.code).toBe("justus.friends/not-their-phone");
+      }
+    });
+
     test("a new link takes the place of the one before", async () => {
       const [, before] = await invoke(plugin, "friends.link", {});
       const [, after] = await invoke(plugin, "friends.renewLink", {});

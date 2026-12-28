@@ -18,6 +18,8 @@ export const FriendError = {
   INVALID_LINK: "justus.friends/invalid-link",
   /** Too many accepted links wait for an answer. */
   TOO_MANY_WAITING: "justus.friends/too-many-waiting",
+  /** Another phone took this one's place, or the old phone refused it: it has no friend link. */
+  NOT_THEIR_PHONE: "justus.friends/not-their-phone",
 } as const;
 
 /** Two people check each other: each phone shows the other person's six words, and its own to read out. */

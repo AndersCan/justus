@@ -761,6 +761,8 @@ export type FriendMessage =
   | ({ kind: "newPhone" } & NewPhoneNews)
   /** A new phone to the Admin: this is its own drive in the album, for the album's lists. `album` is the discovery key of the share key. Rules in new-phone/album-places.ts. */
   | { kind: "newPhoneDrive"; album: string; drive: string }
+  /** A new phone took the place of an album's Admin, and keeps the lists on this drive. Anybody in the album may pass it on. Rules in new-phone/admin-takeover.ts. */
+  | ({ kind: "adminDrive" } & Signed)
   /** A new phone brings the code a computer shows for it. `topic` names the code, `proof` shows they have it. Rules in new-phone/new-phone-code.ts. */
   | { kind: "newPhoneClaim"; topic: string; proof: string }
   /** The computer names the phone, shows whose computer it is, and says where the two meet from now on and what its person is called. */
@@ -1183,7 +1185,7 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
     if (askers === undefined || !isCount(helpId)) return undefined;
     return { kind, askers, ...(helpId === undefined ? {} : { helpId }) };
   }
-  if (kind === "card" || kind === "ask" || kind === "letter") {
+  if (kind === "card" || kind === "ask" || kind === "letter" || kind === "adminDrive") {
     const signed = parseSigned(value);
     return signed && { kind, ...signed };
   }

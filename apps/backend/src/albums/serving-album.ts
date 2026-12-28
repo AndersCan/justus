@@ -120,6 +120,8 @@ export type ServingRecord = {
   standings?: Standings;
   /** An album put away: who was in it then. */
   people?: string[];
+  /** Set when a new phone took the Admin's place: the lists go on naming their first phone's person. */
+  takeovers?: readonly unknown[];
 };
 
 /** Drive key to the identity its signed device file proved, so that a restart does not make its holder a stranger. */
@@ -239,6 +241,14 @@ interface RemovedOptions extends ServingAlbumOptions {
   known: SavedHolders;
 }
 
+/** Who is Admin: with a new phone in their place still the person whose first phone they were let in with. */
+function adminOf(record: ServingRecord, options: Pick<ServingAlbumOptions, "whose" | "self">) {
+  const { takeovers = [], invite, role } = record;
+  if (takeovers.length === 0) return invite?.owner;
+  if (role === "creator") return options.self;
+  return invite?.owner && options.whose(invite.owner).person;
+}
+
 function removedOf(record: ServingRecord, options: RemovedOptions) {
   const { lists, identityOf, known } = options;
   const removed = new Map<string, number | undefined>();
@@ -280,9 +290,15 @@ export function listsNewsOf(
   // An album that never had a Viewer has no list of them.
   if (lists?.members === undefined) return undefined;
   const known = holdersOf(record, options);
+  const admin = (record.takeovers ?? []).length > 0 ? adminOf(record, options) : undefined;
   return {
-    // On their way to the album's new drives: the lists there do not name them yet.
-    listed: new Set([...Object.values(known), ...Object.keys(record.moving ?? {})]),
+    listed: new Set([
+      ...Object.values(known),
+      // On their way to the album's new drives: the lists there do not name them yet.
+      ...Object.keys(record.moving ?? {}),
+      // Their drive is the new phone's now, and they did not leave.
+      ...(admin === undefined ? [] : [admin]),
+    ]),
     removed: removedOf(record, { ...options, known }),
     isSomebodyUnknown:
       !lists.areNewest || listedDrives(record, options).some((key) => known[key] === undefined),
@@ -399,7 +415,7 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
     get serving() {
       serving ??= {
         areListsRead: options.lists !== undefined,
-        admin: record.invite?.owner,
+        admin: adminOf(record, options),
         standings: standingsIn(record),
         whose: options.whose,
         phonesOf: options.phonesOf,

@@ -24,6 +24,7 @@ import {
   settledPhones,
   standsFor,
   stateOf,
+  tookPlaceOf,
   viewOf,
 } from "./new-phones";
 
@@ -74,6 +75,11 @@ interface AnswerOptions {
   answer: "yes" | "no";
 }
 
+interface PlaceOptions {
+  phone: string;
+  old: string;
+}
+
 interface HearOptions {
   /** The device at the other end. */
   sender: string;
@@ -90,6 +96,8 @@ export interface NewPhoneMessages {
   phoneNow(identity: string): string;
   /** How far this device is with a phone that was named; undefined when none named it. */
   stateOf(phone: string): PhoneState | undefined;
+  /** Whether this device follows the phone in the place of the old one. */
+  tookPlaceOf(options: PlaceOptions): boolean;
   /** What that phone says of a computer, also before it signed anything. */
   relationTo: PhonesView["relationTo"];
   listedBy: PhonesView["listedBy"];
@@ -335,6 +343,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     whose,
     phoneNow: (identity) => phoneNow(view(), { phone: identity }),
     stateOf: (phone) => stateOf(view(), { phone }),
+    tookPlaceOf: (options) => tookPlaceOf(view(), options),
     relationTo: (options) => view().relationTo(options),
     listedBy: (phone) => view().listedBy(phone),
     phonesOf,

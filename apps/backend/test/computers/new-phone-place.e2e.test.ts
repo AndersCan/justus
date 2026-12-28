@@ -147,7 +147,8 @@ it("adds photos for its person, who is shown once, until the old phone says no",
   const own = savedAlbums(fresh)[0];
   expect(own?.ofPerson).toBeUndefined();
   const [freshAlbum] = (await fresh.store.folders()).folders;
-  expect((await fresh.store.leaveAlbum(freshAlbum?.id ?? ""))[0]).not.toBeNull();
+  const [refusal] = await fresh.store.leaveAlbum(freshAlbum?.id ?? "");
+  expect(refusal?.code).toBe("justus.photos/new-phone-cannot-delete-yet");
 
   const back = await net.peer("Ben", ben.storageDir);
   const old = await back.store.newPhoneCodes();

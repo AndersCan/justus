@@ -3423,21 +3423,21 @@
     "screen": ""
   },
   "help.your_photos_are_stored_on": {
-    "text": "Photos and videos are only on the phones in the album that have received them, not in the cloud. A photo is safe once another phone has it, a video once someone else has played all of it. What was only on the lost phone is gone.",
+    "text": "What was only on the lost phone is gone. A photo is safe once another phone in the album or your own computer has it, a video once someone else has played all of it or your computer has saved it.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.on_a_new_phone_join": {
-    "text": "On a new phone, join the album again with its invite link.",
+    "text": "If you added your own computer, it can bring your albums back. Tap “I had Justus before” on the new phone before you join or make an album there. Without a computer, join each album again with its invite link.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.if_the_lost_phone_belonged": {
-    "text": "If the lost phone was the Admin's, nobody new can be accepted. Everyone in the album keeps their photos and videos and gets new ones. To add someone, use “New album with these people” in the album's menu.",
+    "text": "If you were the Admin and have no computer, nobody new can join the album, not even you. The people in it keep their photos and videos and still get new ones. One of them can tap “New album with these people” in the album's menu and send you an invite link.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3605,7 +3605,7 @@
     "screen": ""
   },
   "help.is_my_video_safe_answer": {
-    "text": "Only if someone else in the album has played all of it. Until then it's only on your phone. Under the video you can see who has it.",
+    "text": "Only if someone else in the album has played all of it, or your own computer has saved it. Until then it's only on your phone. Under the video you can see who has it.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -8187,6 +8187,13 @@
     "status": "approved",
     "where": "Question on a new phone that waits › text",
     "who": "Person with a new phone",
+    "screen": ""
+  },
+  "new_phone.cannot_yet": {
+    "text": "You can't {action} “{name}” in the first 30 days on a new phone, unless you say yes on the old one.",
+    "status": "approved",
+    "where": "Photo, album and Reports › toast on a new phone",
+    "who": "Person whose phone was lost",
     "screen": ""
   }
 }

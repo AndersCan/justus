@@ -47,9 +47,9 @@ export const HELP_QA: HelpItem[] = [
   {
     q: copy("help.what_if_i_lose_my"),
     a: [
-      copy("help.your_photos_are_stored_on"),
       copy("help.on_a_new_phone_join"),
       copy("help.if_the_lost_phone_belonged"),
+      copy("help.your_photos_are_stored_on"),
     ],
   },
   {

@@ -23,6 +23,7 @@ import {
   settledPhones,
   SILENCE_MS,
   standsFor,
+  tookPlaceOf,
   viewOf,
 } from "./new-phones";
 
@@ -195,6 +196,24 @@ describe("new phones", () => {
     // The replaced phone gets nothing more, and is still known as the person's.
     expect(whose(old)).toEqual({ ...isOld, isShutOut: true });
     expect(nextSilenceEnds(view())).toBeUndefined();
+  });
+
+  it("knows whose place a phone took, also when others came between them", async () => {
+    const isIn = (phone: Device, before: Device) => {
+      return tookPlaceOf(view(), { phone: phone.identity, old: before.identity });
+    };
+    hear(await naming(fresh));
+    expect(isIn(fresh, old)).toBe(false);
+    pass(SILENCE_MS);
+    expect(isIn(fresh, old)).toBe(true);
+    expect(isIn(old, old)).toBe(false);
+    expect(isIn(ben, old)).toBe(false);
+    listed.add(both(fresh, mac));
+    hear(await naming(next, { replaces: fresh, counter: 2 }));
+    pass(SILENCE_MS);
+    expect(isIn(next, fresh)).toBe(true);
+    expect(isIn(next, old)).toBe(true);
+    expect(isIn(fresh, next)).toBe(false);
   });
 
   it("does not take silence for a yes while it is connected to nobody", async () => {
