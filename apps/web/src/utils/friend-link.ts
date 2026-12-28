@@ -6,7 +6,7 @@ const MAX_LINK_NAME = 80;
 const HEX64 = /^[0-9a-f]{64}$/i;
 /** The page link and the `justus://join?` form the hosts open. An invite link has neither `f=`. */
 const FRIEND_LINK =
-  /(?:https:\/\/anderscan\.github\.io\/justus\/join\/?#|justus:\/\/join\?)([^\s]*)/i;
+  /(?:https:\/\/anderscan\.github\.io\/justus\/join\/?(?:\?[^\s#]*)?#|justus:\/\/join\?)([^\s]*)/i;
 
 function linkOf(params: URLSearchParams): FriendLink | undefined {
   const secret = params.get("f");
@@ -19,7 +19,8 @@ function linkOf(params: URLSearchParams): FriendLink | undefined {
 
 /** docs/site/public/join/join.js reads this link; scripts/join-page.test.ts pins both. */
 export function buildFriendLink(link: FriendLink): string {
-  const params = new URLSearchParams({ f: link.secret, o: link.owner, a: link.name });
+  // The name is not the last: a full stop typed after the link would become part of it.
+  const params = new URLSearchParams({ f: link.secret, o: link.owner, a: link.name, v: "1" });
   return `${INVITE_PAGE}#${params.toString()}`;
 }
 

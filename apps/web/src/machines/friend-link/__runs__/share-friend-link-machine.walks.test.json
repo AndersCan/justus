@@ -113,6 +113,76 @@
       ]
     },
     {
+      "name": "Ben accepts while Anders is asked about a new link, and the new link is made",
+      "end": "friendAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkRead",
+          "payload": {
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newcomersRead",
+          "payload": {
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "renewFriendLink",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkRead",
+          "payload": {
+            "link": {
+              "secret": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newcomersRead",
+          "payload": {
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "wordsRead",
+          "payload": {
+            "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+            "words": "prevent goat health base hobby fence"
+          }
+        }
+      ]
+    },
+    {
       "name": "Ben accepts while Anders's phone is off, and they're friends once both are on",
       "end": "friendAdded",
       "steps": [

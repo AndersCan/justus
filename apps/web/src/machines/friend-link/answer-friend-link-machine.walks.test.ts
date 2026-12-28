@@ -117,3 +117,39 @@ test("Ben opens the friend link of Ben's own phone, and nothing is sent", async 
   await actor.settled();
   expect(end()).toEqual({ state: "acceptNotSaved", payload: { link, why: "ownLink" }, told: [] });
 });
+
+test("Ben opens the link again before the app has read that the accept waits", () => {
+  const actor = make.create({ port });
+  const end = watchWalk(actor);
+  actor.send(followFriendLink.create({ link }));
+  actor.send(acceptsRead.create({ accepted: [waiting(link)] }));
+  expect(end()).toEqual({ state: "waitingToTellFriend", payload: { link }, told: [] });
+});
+
+test("Ben opens Kari's link while the accept of Anders's is being saved, and it shows after", async () => {
+  const actor = make.create({ port });
+  const end = watchWalk(actor);
+  actor.send(followFriendLink.create({ link }));
+  actor.send(acceptFriend.create());
+  actor.send(followFriendLink.create({ link: fromKari }));
+  await actor.settled();
+  expect(end()).toEqual({ state: "showingFriendRequest", payload: { link: fromKari }, told: [] });
+  expect(actor.snapshot().context).toEqual({ accepted: [waiting(link)] });
+});
+
+test("Ben gives up on an accept that couldn't be saved, and Kari's link shows", async () => {
+  const error = new CoreError("TIMEOUT", "timed out");
+  const actor = make.create({ port: { acceptLink: () => Promise.resolve([error, null]) } });
+  const end = watchWalk(actor);
+  actor.send(followFriendLink.create({ link }));
+  actor.send(acceptFriend.create());
+  actor.send(followFriendLink.create({ link: fromKari }));
+  await actor.settled();
+  expect(end()).toEqual({ state: "acceptNotSaved", payload: { link, why: "failed" }, told: [] });
+  actor.send(closeFriendRequest.create());
+  expect(end()).toEqual({
+    state: "showingFriendRequest",
+    payload: { link: fromKari },
+    told: ["forgetAccept"],
+  });
+});

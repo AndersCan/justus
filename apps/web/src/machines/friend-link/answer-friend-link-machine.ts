@@ -15,7 +15,11 @@ export type AnswerFriendLinkPort = Pick<typeof gateway.friends, "acceptLink">;
 export type RefusedWhy = "ownLink" | "tooManyWaiting" | "failed";
 
 /** The links this person accepted, oldest first: those that wait, and those that were answered and not shown yet. */
-type AnswerFriendLinkContext = { accepted: readonly AcceptedFriendLink[] };
+type AnswerFriendLinkContext = {
+  accepted: readonly AcceptedFriendLink[];
+  /** A link opened while the accept of another was being saved. It shows once that is done. */
+  openedMeanwhile?: FriendLink;
+};
 
 const nothingAccepted: AnswerFriendLinkContext = { accepted: [] };
 
@@ -79,6 +83,14 @@ function nextAnswer(accepted: readonly AcceptedFriendLink[]) {
   return answered === undefined ? noFriendLinkOpen : answerTo(answered);
 }
 
+/** Asks about a link, or says that the accept of it still waits. */
+function requestOf(link: FriendLink, options: AnswerFriendLinkContext) {
+  const isWaiting = options.accepted.some((each) => {
+    return each.secret === link.secret && each.state === "waiting";
+  });
+  return isWaiting ? waitingToTellFriend.create({ link }) : showingFriendRequest.create({ link });
+}
+
 function whyRefused(code: string | undefined): RefusedWhy {
   if (code === FriendError.OWN_LINK) return "ownLink";
   return code === FriendError.TOO_MANY_WAITING ? "tooManyWaiting" : "failed";
@@ -117,22 +129,34 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
             .on(followFriendLink, {
               to: [showingFriendRequest, waitingToTellFriend],
               handler: (e, { context }) => {
-                const { link } = e.payload;
-                const isWaiting = context.get().accepted.some((each) => {
-                  return each.secret === link.secret && each.state === "waiting";
-                });
-                const opened = isWaiting ? waitingToTellFriend : showingFriendRequest;
-                return { state: opened.create({ link }) };
+                const { accepted } = context.get();
+                context.set({ accepted });
+                return { state: requestOf(e.payload.link, { accepted }) };
               },
             });
         }
 
-        for (const from of [showingFriendRequest, savingAccept, acceptNotSaved, ...answers]) {
+        m.state(showingFriendRequest)
+          /** This link was accepted before, and that was not read yet: the sheet says how it stands. Another link's answer waits. */
+          .on(acceptsRead, {
+            to: [showingFriendRequest, waitingToTellFriend, ...answers],
+            handler: (e, { state: current, context }) => {
+              const { accepted } = e.payload;
+              const { link } = current.payload;
+              context.set({ accepted });
+              const mine = accepted.find(({ secret }) => secret === link.secret);
+              if (mine === undefined) return { state: showingFriendRequest.create({ link }) };
+              const isWaiting = mine.state === "waiting";
+              return { state: isWaiting ? waitingToTellFriend.create({ link }) : answerTo(mine) };
+            },
+          });
+
+        for (const from of [savingAccept, acceptNotSaved, ...answers]) {
           m.state(from)
             /** What is on screen stays; an answer to another link shows once it is closed. */
             .on(acceptsRead, {
               handler: (e, { context }) => {
-                context.set(e.payload);
+                context.set({ ...context.get(), ...e.payload });
                 return {};
               },
             });
@@ -146,13 +170,36 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
               handler: (_e, { state: current }) => ({
                 state: savingAccept.create({ link: current.payload.link }),
               }),
-            })
-            /** Decline: the sheet closes and the other person is not told. */
-            .on(closeFriendRequest, {
-              to: [noFriendLinkOpen, ...answers],
-              handler: (_e, { context }) => ({ state: nextAnswer(context.get().accepted) }),
             });
         }
+
+        m.state(showingFriendRequest)
+          /** Decline: the sheet closes and the other person is not told. */
+          .on(closeFriendRequest, {
+            to: [noFriendLinkOpen, ...answers],
+            handler: (_e, { context }) => ({ state: nextAnswer(context.get().accepted) }),
+          });
+
+        m.state(acceptNotSaved)
+          /** Given up. The backend may have saved the accept after all, so it is told to forget it. */
+          .on(closeFriendRequest, {
+            to: [noFriendLinkOpen, showingFriendRequest, waitingToTellFriend, ...answers],
+            handler: (_e, { state: current, context }) => {
+              const { link, why } = current.payload;
+              const { openedMeanwhile } = context.get();
+              const accepted = without(context.get().accepted, link);
+              context.set({ accepted });
+              const { secret } = link;
+              const next =
+                openedMeanwhile === undefined
+                  ? nextAnswer(accepted)
+                  : requestOf(openedMeanwhile, { accepted });
+              return {
+                state: next,
+                emit: why === "failed" ? [forgetAccept.create({ secret })] : [],
+              };
+            },
+          });
 
         for (const from of [noFriendLinkOpen, showingFriendRequest, acceptNotSaved, ...answers]) {
           m.state(from)
@@ -209,12 +256,21 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
               );
             },
           })
-          /** Saved. The other phone may have answered by now. */
+          /** Another link opens: this accept is saved first. */
+          .on(followFriendLink, {
+            handler: (e, { context }) => {
+              context.set({ ...context.get(), openedMeanwhile: e.payload.link });
+              return {};
+            },
+          })
+          /** Saved. The other phone may have answered by now. A link opened meanwhile shows; this accept is in the friends list. */
           .on(acceptSaved, {
-            to: [waitingToTellFriend],
+            to: [waitingToTellFriend, showingFriendRequest],
             handler: (e, { state: current, context }) => {
+              const { link } = current.payload;
+              const { openedMeanwhile = link } = context.get();
               context.set(e.payload);
-              return { state: waitingToTellFriend.create(current.payload) };
+              return { state: requestOf(openedMeanwhile, context.get()) };
             },
           })
           /** The sheet says why not. */

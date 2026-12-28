@@ -23,7 +23,7 @@ const readingFriendLink = state("readingFriendLink")();
 /** The friend link shows, as a QR code and as text to send. It works until a new one takes its place. */
 const showingFriendLink = state("showingFriendLink")<{ link: FriendLink }>();
 /** A new link is being made. The one before stops working. */
-const renewingFriendLink = state("renewingFriendLink")<{ link: FriendLink }>();
+const renewingFriendLink = state("renewingFriendLink")();
 /** The link could not be read or made. */
 const friendLinkFailed = state("friendLinkFailed")();
 /** Somebody accepted the link and is a friend now. The sheet shows their name and their ID to check, and a way to remove them again. Later that is done from the friends list. They see no album yet. */
@@ -138,14 +138,14 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
               ),
           });
 
-        m.state(showingFriendLink)
-          /** A new link takes the place of this one. Friends stay friends. */
-          .on(renewFriendLink, {
-            to: [renewingFriendLink],
-            handler: (_e, { state: current }) => ({
-              state: renewingFriendLink.create(current.payload),
-            }),
-          });
+        for (const from of [showingFriendLink, friendAdded]) {
+          m.state(from)
+            /** A new link takes the place of this one. Friends stay friends. Somebody can come while the app asks "Make a new link?": they show again after. */
+            .on(renewFriendLink, {
+              to: [renewingFriendLink],
+              handler: () => ({ state: renewingFriendLink }),
+            });
+        }
 
         m.state(renewingFriendLink)
           /** The backend turns the link off and makes another. */

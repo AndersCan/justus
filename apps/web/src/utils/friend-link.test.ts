@@ -25,3 +25,9 @@ it("takes no invite link, no damaged one and no other text", () => {
 it("is no invite link to the invite reader, so the two are never mixed up", () => {
   expect(parseInviteLink(buildFriendLink(link)).kind).toBe("garbled");
 });
+
+it("keeps the name whole when text follows the link at once, and allows a query before the #", () => {
+  const address = buildFriendLink(link);
+  expect(parseFriendLink(`(${address}).`)).toEqual(link);
+  expect(parseFriendLink(address.replace("#", "?fbclid=x#"))).toEqual(link);
+});

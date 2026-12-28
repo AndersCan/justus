@@ -376,9 +376,9 @@ function exceptInKidMode(draw: () => unknown) {
   return watch(kidModeActor, (kid) => (isKidModeOn(kid) ? nothing : draw()));
 }
 
-/** A friend link opened before the welcome is through waits: the other person must read this one's name. */
+/** A friend link opened before this person's name is saved waits: the other person must read it. */
 function afterWelcome(draw: () => unknown) {
-  return watch(routerActor, (r) => (r.context.page?.route === "welcome" ? nothing : draw()));
+  return withAppNav((shows) => (shows ? draw() : nothing));
 }
 
 function routeView(page: AppPage | undefined) {

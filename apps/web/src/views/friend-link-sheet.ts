@@ -19,7 +19,12 @@ import { copyText, shareText } from "./share-text";
 import { toast } from "./toast";
 
 let opener: HTMLElement | undefined;
-const shareModal = modalDialog(() => opener);
+const shareModal = modalDialog(() => {
+  const back = opener?.isConnected === true ? opener : undefined;
+  // The next sheet can open by itself, when somebody came.
+  opener = undefined;
+  return back;
+});
 const answerModal = modalDialog();
 
 interface SheetOptions {
@@ -30,7 +35,9 @@ interface SheetOptions {
 function sheet(title: string, options: SheetOptions): TemplateResult {
   return html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(options.modal)}>
     <div class="justus-sheet ui-sheet" data-friend-link-sheet>
-      <h3 class="text-base font-semibold text-fg [overflow-wrap:anywhere]">${title}</h3>
+      <div role="status">
+        <h3 class="text-base font-semibold text-fg [overflow-wrap:anywhere]">${title}</h3>
+      </div>
       ${options.body}
     </div>
   </dialog>`;

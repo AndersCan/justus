@@ -117,3 +117,13 @@ test("Anders's friend link can't be read, and Try again reads it", async () => {
   await actor.settled();
   expect(end()).toEqual({ state: "showingFriendLink", payload: { link }, told: [] });
 });
+
+test("Ben accepts while Anders is asked about a new link, and the new link is made", async () => {
+  const { actor, end } = await opened();
+  actor.send(newcomersRead.create({ friends: [ben] }));
+  actor.send(renewFriendLink.create());
+  await actor.settled();
+  expect(end()).toEqual({ state: "showingFriendLink", payload: { link: newLink }, told: [] });
+  actor.send(newcomersRead.create({ friends: [ben] }));
+  expect(end().payload).toEqual(ben);
+});
