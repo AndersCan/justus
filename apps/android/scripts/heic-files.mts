@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Makes the photos HeicConvertTest.kt reads, laid out as an iPhone does: 512 x 512 tiles, turned, in Display P3.
+ * Makes the photos HeicConvertTest.kt reads, laid out as an iPhone does: 512 x 512 tiles of HEVC's Main Still
+ * Picture profile, turned, in Display P3.
  * Needs ffmpeg with libx265. Usage: node heic-files.mts <folder with iphone-13-pro.heic, which gets the others>
  */
 import assert from "node:assert/strict";
@@ -83,8 +84,10 @@ function encode(filter: string, options: EncodeOptions): CodedPicture {
   const input = ["-f", "lavfi", "-i", drawn, "-frames:v", "1"];
   const codec = ["-c:v", "libx265", "-preset", "ultrafast", "-crf", "20", "-tag:v", "hvc1"];
   const colours = ["-color_range", "pc", "-colorspace", "smpte170m"];
-  const quiet = ["-x265-params", "log-level=error:info=0:keyint=1"];
-  const args = ["-loglevel", "error", "-y", ...input, ...codec, ...colours, ...quiet, path];
+  // Without the frame count, x265 writes a lone picture as "Main Intra", which no iPhone does.
+  const still = options.pixels === "yuvj420p" ? ":ref=1:bframes=0:total-frames=1" : "";
+  const extra = ["-x265-params", `log-level=error:info=0${still}`];
+  const args = ["-loglevel", "error", "-y", ...input, ...codec, ...colours, ...extra, path];
   execFileSync("ffmpeg", args, { stdio: "inherit" });
   const file = readFileSync(path);
   rmSync(folder, { recursive: true });
@@ -96,13 +99,12 @@ function encode(filter: string, options: EncodeOptions): CodedPicture {
 
 /** Noise gives the decoder about as much to read as a photo does. */
 function drawTile(colour: string): string {
-  return `color=c=${colour}:s=${TILE_SIDE}x${TILE_SIDE},format=gbrp,noise=alls=12`;
+  return `color=c=${colour}:s=${TILE_SIDE}x${TILE_SIDE},format=gbrp,noise=alls=9`;
 }
 
-/** The first item is the picture. The others are its tiles, in rows from the top left. */
+/** The last item is the picture. The others are its tiles, in rows from the top left. */
 function heic(items: Item[]): Buffer {
   const properties = [...new Set(items.flatMap((item) => item.properties))];
-  const pieces = [...new Set(items.map((item) => item.data))];
   const infos = items.map(({ type, isHidden }, at) =>
     box(
       "infe",
@@ -115,30 +117,32 @@ function heic(items: Item[]): Buffer {
     const numbers = item.properties.map((property) => properties.indexOf(property) + 1);
     return Buffer.concat([uint16(at + 1), uint8(numbers.length, ...numbers)]);
   });
-  const tiles = Array.from({ length: items.length - 1 }, (_, at) => at + 2);
+  const picture = items.length;
+  const tiles = Array.from({ length: picture - 1 }, (_, at) => at + 1);
   const handler = fullBox("hdlr", uint32(0), Buffer.from("pict", "latin1"), Buffer.alloc(13));
   const ftyp = box("ftyp", Buffer.from("heic\0\0\0\0mif1heic", "latin1"));
   function metaAt(dataStart: number): Buffer {
+    let start = dataStart;
     const places = items.map(({ data }, at) => {
-      const before = pieces.slice(0, pieces.indexOf(data));
-      const start = before.reduce((total, piece) => total + piece.length, dataStart);
-      return Buffer.concat([uint16(at + 1, 0, 1), uint32(start, data.length)]);
+      const place = Buffer.concat([uint16(at + 1, 0, 1), uint32(start, data.length)]);
+      start += data.length;
+      return place;
     });
     return fullBox(
       "meta",
       handler,
-      fullBox("pitm", uint16(1)),
+      fullBox("pitm", uint16(picture)),
       fullBox("iloc", uint8(0x44, 0), uint16(items.length), ...places),
       fullBox("iinf", uint16(items.length), ...infos),
       ...(tiles.length > 0
-        ? [fullBox("iref", box("dimg", uint16(1, tiles.length, ...tiles)))]
+        ? [fullBox("iref", box("dimg", uint16(picture, tiles.length, ...tiles)))]
         : []),
       box("iprp", box("ipco", ...properties), fullBox("ipma", uint32(items.length), ...uses)),
     );
   }
   // Every number in it has a fixed length, so where the data starts does not change the length.
   const dataStart = ftyp.length + metaAt(0).length + 8;
-  return Buffer.concat([ftyp, metaAt(dataStart), box("mdat", ...pieces)]);
+  return Buffer.concat([ftyp, metaAt(dataStart), box("mdat", ...items.map((item) => item.data))]);
 }
 
 interface PhotoOptions extends Size {
@@ -152,6 +156,7 @@ function tiledPhoto(options: PhotoOptions): Buffer {
   const columns = Math.ceil(width / TILE_SIDE);
   const rows = Math.ceil(height / TILE_SIDE);
   const tileSize = sizeBox({ width: TILE_SIDE, height: TILE_SIDE });
+  // Four tiles are enough: every place in the picture has a copy of its own in the file.
   const quarters = COLOURS.map((colour): Item => {
     const { settings, data } = encode(drawTile(colour), { pixels });
     return { type: "hvc1", properties: [tileSize, settings, profile], data, isHidden: true };
@@ -168,7 +173,7 @@ function tiledPhoto(options: PhotoOptions): Buffer {
     properties: [sizeBox(options), profile, box("irot", uint8(TURNED_RIGHT))],
     data: Buffer.concat([uint8(0, 0, rows - 1, columns - 1), uint16(width, height)]),
   };
-  return heic([grid, ...tiles]);
+  return heic([...tiles, grid]);
 }
 
 /** The whole photo as one picture. No iPhone does this, and many decoders stop at 4096 x 4096. */

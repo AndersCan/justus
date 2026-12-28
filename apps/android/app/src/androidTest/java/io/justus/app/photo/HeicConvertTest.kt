@@ -178,7 +178,8 @@ class HeicConvertTest {
 
     private fun assertColour(expected: Int, x: Float, y: Float) {
         val found = colourAt(x, y)
-        val isNear = found.zip(partsOf(expected)).all { (a, b) -> abs(a - b) <= TOLERANCE }
+        val tolerance = if (Build.VERSION.SDK_INT >= FULL_RANGE_SDK) TOLERANCE else STRONG_CONTRAST_TOLERANCE
+        val isNear = found.zip(partsOf(expected)).all { (a, b) -> abs(a - b) <= tolerance }
         assertTrue("at $x, $y: $found, not ${partsOf(expected)}", isNear)
     }
 
@@ -219,6 +220,9 @@ class HeicConvertTest {
         const val SPOT = 16
         /** A picture that loses its Display P3 profile is off by more than this. */
         const val TOLERANCE = 10
+        /** Android 10 to 12 take the brightness for that of a video, 16 to 235: dark gets darker, light gets lighter. */
+        const val FULL_RANGE_SDK = 33
+        const val STRONG_CONTRAST_TOLERANCE = 22
         val HEIC_DECODER_TYPES = setOf("video/hevc", "image/vnd.android.heic")
     }
 }
