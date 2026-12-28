@@ -9,20 +9,13 @@ import type {
   LastCopiesShown,
 } from "@justus/core";
 import { gateway } from "../gateway";
-import {
-  askBackend,
-  fatalErrorOf,
-  type Reply,
-  runInvoke,
-  stateNameOf,
-  type Why,
-} from "./actor-utils";
+import { askBackend, fatalErrorOf, type Reply, stateNameOf, type Why } from "./actor-utils";
 import { statusSeen, syncActor, type SyncActor } from "./sync-machine";
 
 /**
  * Folder management: the device's user name, its folder list, and the active
- * folder it is showing. Same actor pattern as the gallery/sync machines — the
- * context holds the in-flight create/rename targets the effects read.
+ * folder it is showing. Same actor pattern as the gallery/sync machines: each
+ * state in flight carries what its effect needs.
  */
 
 export const FOLDERS_STATES = [
@@ -85,11 +78,11 @@ const loadingAlbums = state("loadingAlbums")();
 /** The albums are listed and one is open. */
 const showingAlbums = state("showingAlbums")();
 /** A new album is being created. */
-const creatingAlbum = state("creatingAlbum")();
+const creatingAlbum = state("creatingAlbum")<NewAlbum>();
 /** The person is moving to another album. */
-const openingAlbum = state("openingAlbum")();
+const openingAlbum = state("openingAlbum")<{ folderId: string }>();
 /** The person's name is being changed. */
-const savingName = state("savingName")();
+const savingName = state("savingName")<{ name: string }>();
 /** One change is being saved, and then the lists are loaded again: the album is archived, restored, left or deleted, a notice about it is dismissed, a Viewer asks to add photos, or a setting of it is saved. */
 const changingAlbum = state("changingAlbum")<AlbumChange>();
 /** The albums could not be loaded; the person can try again. */
@@ -105,7 +98,7 @@ const couldNotSaveName = state("couldNotSaveName")();
 /** The change was not saved: the album stays where it was and the context keeps what failed. */
 const couldNotChangeAlbum = state("couldNotChangeAlbum")();
 
-/** The app asks for the latest list of albums. */
+/** The app asks for the latest list of albums, or the person taps Try again after an error. */
 const refresh = event("REFRESH")();
 /** The album list arrived. */
 const loaded = event("ALBUMS_LOADED")<{
@@ -129,7 +122,7 @@ const albumChangeFailed = event("ALBUM_CHANGE_FAILED")<Why>();
 /** The album list could not be loaded. */
 const loadFailed = event("LOAD_FAILED")<{ message: string }>();
 /** The person names and creates a new album. */
-const createFolder = event("CREATE_FOLDER")<{ name: string; kind?: "originals" }>();
+const createFolder = event("CREATE_FOLDER")<NewAlbum>();
 /** The new album was created. */
 const created = event("CREATED")<{ folder: FolderSummary }>();
 /** The album could not be created. */
@@ -146,14 +139,14 @@ const setName = event("SET_NAME")<{ name: string }>();
 const nameSaved = event("NAME_SAVED")<{ name: string }>();
 /** The new name could not be saved. */
 const renameFailed = event("RENAME_FAILED")<{ message: string }>();
-/** The person taps Try again after an error. */
-const retry = event("RETRY")();
 /** Another part of the app reports the name the backend holds for this device. */
 export const nameSeen = event("NAME_SEEN")<{ name: string }>();
 
 /** The new name was saved and should be shown everywhere. */
 const renamed = event("RENAMED")<{ name: string }>();
 
+/** `kind` is what the album holds; unset for smaller copies. */
+type NewAlbum = { name: string; kind?: "originals" };
 type AlbumTarget = {
   folderId: string;
   name: string;
@@ -198,11 +191,6 @@ type FoldersContext = {
   error: string | null;
   /** The error code of the last failed album change, so the toast can say why. */
   changeCode: string;
-  pendingCreate: string | null;
-  /** What the album being created holds; unset for smaller copies. */
-  pendingKind?: "originals" | undefined;
-  pendingActive: string | null;
-  pendingName: string | null;
   /** The name was saved while the album list was loading, so the load was dropped and must run again. */
   reloadAfterName: boolean;
   /** The album this person left last, until dismissed or the next leave replaces it. */
@@ -243,13 +231,11 @@ const settledStates = [
 /** A reload in flight does not stop the person acting on an album already listed. */
 const actableStates = [...settledStates, loadingAlbums] as const;
 
-const noPending = {
+/** What an action leaves in the context, cleared when the next one starts. */
+const cleanSlate = {
+  error: null,
   lastCopies: undefined,
   changeCode: "",
-  pendingCreate: null,
-  pendingKind: undefined,
-  pendingActive: null,
-  pendingName: null,
   reloadAfterName: false,
   pendingChange: null,
 };
@@ -312,16 +298,7 @@ export const foldersMachine = machine("folders", {
   create: (options: { gateway?: FoldersPort }) => {
     const port = options.gateway ?? gateway;
     return Actor({
-      inputs: [
-        refresh,
-        createFolder,
-        setActive,
-        setName,
-        retry,
-        nameSeen,
-        changeAlbum,
-        dismissYouLeft,
-      ],
+      inputs: [refresh, createFolder, setActive, setName, nameSeen, changeAlbum, dismissYouLeft],
       internal: [
         loaded,
         loadFailed,
@@ -359,8 +336,7 @@ export const foldersMachine = machine("folders", {
         deleted: [],
         youLeft: undefined,
         activeId: null,
-        error: null,
-        ...noPending,
+        ...cleanSlate,
       } as FoldersContext,
       setup: (m) => {
         m.any()
@@ -378,18 +354,9 @@ export const foldersMachine = machine("folders", {
               return {};
             },
           });
-        m.state(albumsNotLoaded)
-          /** First load of albums starts and any error is cleared. */
-          .on(refresh, {
-            to: [loadingAlbums],
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), error: null });
-              return { state: loadingAlbums };
-            },
-          });
-        for (const at of settledStates) {
+        for (const at of [albumsNotLoaded, ...settledStates, couldNotLoadAlbums]) {
           m.state(at)
-            /** Refreshing the albums starts a reload and clears any error. */
+            /** The albums load, for the first time, again or after an error, and any error is cleared. */
             .on(refresh, {
               to: [loadingAlbums],
               handler: (_e, opts) => {
@@ -398,23 +365,6 @@ export const foldersMachine = machine("folders", {
               },
             });
         }
-        m.state(couldNotLoadAlbums)
-          /** After an error, refreshing starts a reload and clears the error. */
-          .on(refresh, {
-            to: [loadingAlbums],
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), error: null });
-              return { state: loadingAlbums };
-            },
-          })
-          /** Try again after an error reloads the albums. */
-          .on(retry, {
-            to: [loadingAlbums],
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), error: null });
-              return { state: loadingAlbums };
-            },
-          });
         m.state(loadingAlbums)
           /** The albums are fetched from the app's storage. */
           .effect({
@@ -464,14 +414,8 @@ export const foldersMachine = machine("folders", {
             .on(createFolder, {
               to: [creatingAlbum],
               handler: (e, opts) => {
-                opts.context.set({
-                  ...opts.context.get(),
-                  ...noPending,
-                  error: null,
-                  pendingCreate: e.payload.name,
-                  pendingKind: e.payload.kind,
-                });
-                return { state: creatingAlbum };
+                opts.context.set({ ...opts.context.get(), ...cleanSlate });
+                return { state: creatingAlbum.create(e.payload) };
               },
             });
         }
@@ -480,21 +424,16 @@ export const foldersMachine = machine("folders", {
           .effect({
             name: "creatingAlbum",
             sends: [created, createFailed],
-            fn: ({ signal, emit, context }) => {
-              const { pendingCreate: name, pendingKind: kind } = context.get();
-              if (!name) {
-                emit(createFailed.create({ message: "no album name" }));
-                return;
-              }
-              return runInvoke(
-                signal,
-                () => (kind ? port.createFolder(name, kind) : port.createFolder(name)),
-                (result) =>
+            fn: (input) => {
+              const { name, kind } = input.state.payload;
+              return askBackend(input, {
+                ask: () => (kind ? port.createFolder(name, kind) : port.createFolder(name)),
+                done: (result) =>
                   result
-                    ? emit(created.create({ folder: (result as { folder: FolderSummary }).folder }))
-                    : emit(createFailed.create({ message: "create returned no album" })),
-                (message) => emit(createFailed.create({ message })),
-              );
+                    ? created.create({ folder: result.folder })
+                    : createFailed.create({ message: "create returned no album" }),
+                failed: ({ message }) => createFailed.create({ message }),
+              });
             },
           })
           /** The new album appears first in the list and is opened. */
@@ -504,10 +443,9 @@ export const foldersMachine = machine("folders", {
               const context = opts.context.get();
               opts.context.set({
                 ...context,
-                ...noPending,
+                ...cleanSlate,
                 folders: [e.payload.folder, ...context.folders],
                 activeId: e.payload.folder.id,
-                error: null,
               });
               return { state: showingAlbums };
             },
@@ -516,7 +454,7 @@ export const foldersMachine = machine("folders", {
           .on(createFailed, {
             to: [couldNotCreateAlbum],
             handler: (e, opts) => {
-              opts.context.set({ ...opts.context.get(), ...noPending, error: e.payload.message });
+              opts.context.set({ ...opts.context.get(), ...cleanSlate, error: e.payload.message });
               return { state: couldNotCreateAlbum };
             },
           });
@@ -527,13 +465,8 @@ export const foldersMachine = machine("folders", {
             .on(setActive, {
               to: [openingAlbum],
               handler: (e, opts) => {
-                opts.context.set({
-                  ...opts.context.get(),
-                  ...noPending,
-                  error: null,
-                  pendingActive: e.payload.folderId,
-                });
-                return { state: openingAlbum };
+                opts.context.set({ ...opts.context.get(), ...cleanSlate });
+                return { state: openingAlbum.create(e.payload) };
               },
             });
         }
@@ -542,22 +475,15 @@ export const foldersMachine = machine("folders", {
           .effect({
             name: "openingAlbum",
             sends: [switched, switchFailed],
-            fn: ({ signal, emit, context }) => {
-              const folderId = context.get().pendingActive;
-              if (!folderId) {
-                emit(switchFailed.create({ message: "no album to switch to" }));
-                return;
-              }
-              return runInvoke(
-                signal,
-                () => port.setActive(folderId),
-                (result) =>
-                  result
-                    ? emit(switched.create({ status: result as SyncStatus }))
-                    : emit(switchFailed.create({ message: "switch returned no status" })),
-                (message) => emit(switchFailed.create({ message })),
-              );
-            },
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.setActive(input.state.payload.folderId),
+                done: (status) =>
+                  status
+                    ? switched.create({ status })
+                    : switchFailed.create({ message: "switch returned no status" }),
+                failed: ({ message }) => switchFailed.create({ message }),
+              }),
           })
           /** The picked album is now open and the sync status follows it. */
           .on(switched, {
@@ -565,9 +491,8 @@ export const foldersMachine = machine("folders", {
             handler: (e, opts) => {
               opts.context.set({
                 ...opts.context.get(),
-                ...noPending,
+                ...cleanSlate,
                 activeId: e.payload.status.folder.id,
-                error: null,
               });
               return {
                 state: showingAlbums,
@@ -579,7 +504,7 @@ export const foldersMachine = machine("folders", {
           .on(switchFailed, {
             to: [couldNotOpenAlbum],
             handler: (e, opts) => {
-              opts.context.set({ ...opts.context.get(), ...noPending, error: e.payload.message });
+              opts.context.set({ ...opts.context.get(), ...cleanSlate, error: e.payload.message });
               return { state: couldNotOpenAlbum };
             },
           });
@@ -590,13 +515,8 @@ export const foldersMachine = machine("folders", {
             .on(setName, {
               to: [savingName],
               handler: (e, opts) => {
-                opts.context.set({
-                  ...opts.context.get(),
-                  ...noPending,
-                  error: null,
-                  pendingName: e.payload.name,
-                });
-                return { state: savingName };
+                opts.context.set({ ...opts.context.get(), ...cleanSlate });
+                return { state: savingName.create(e.payload) };
               },
             });
         }
@@ -607,12 +527,10 @@ export const foldersMachine = machine("folders", {
             handler: (e, opts) => {
               opts.context.set({
                 ...opts.context.get(),
-                ...noPending,
-                error: null,
-                pendingName: e.payload.name,
+                ...cleanSlate,
                 reloadAfterName: true,
               });
-              return { state: savingName };
+              return { state: savingName.create(e.payload) };
             },
           });
         m.state(savingName)
@@ -620,26 +538,15 @@ export const foldersMachine = machine("folders", {
           .effect({
             name: "savingName",
             sends: [nameSaved, renameFailed],
-            fn: ({ signal, emit, context }) => {
-              const name = context.get().pendingName;
-              if (!name) {
-                emit(renameFailed.create({ message: "no name given" }));
-                return;
-              }
-              return runInvoke(
-                signal,
-                () => port.setName(name),
-                (result) =>
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.setName(input.state.payload.name),
+                done: (result) =>
                   result
-                    ? emit(
-                        nameSaved.create({
-                          name: (result as { name?: string } | null)?.name ?? name,
-                        }),
-                      )
-                    : emit(renameFailed.create({ message: "setName returned no data" })),
-                (message) => emit(renameFailed.create({ message })),
-              );
-            },
+                    ? nameSaved.create({ name: result.name })
+                    : renameFailed.create({ message: "setName returned no data" }),
+                failed: ({ message }) => renameFailed.create({ message }),
+              }),
           })
           /** The new name is saved and shown everywhere. */
           .on(nameSaved, {
@@ -648,9 +555,8 @@ export const foldersMachine = machine("folders", {
               const reload = opts.context.get().reloadAfterName;
               opts.context.set({
                 ...opts.context.get(),
-                ...noPending,
+                ...cleanSlate,
                 userName: e.payload.name,
-                error: null,
               });
               return {
                 state: reload ? loadingAlbums : showingAlbums,
@@ -665,7 +571,7 @@ export const foldersMachine = machine("folders", {
               const reload = opts.context.get().reloadAfterName;
               opts.context.set({
                 ...opts.context.get(),
-                ...noPending,
+                ...cleanSlate,
                 reloadAfterName: reload,
                 error: e.payload.message,
               });
@@ -682,8 +588,7 @@ export const foldersMachine = machine("folders", {
                 // In the context too: the screen says how it ended once this state is left.
                 context.set({
                   ...context.get(),
-                  ...noPending,
-                  error: null,
+                  ...cleanSlate,
                   pendingChange: change,
                 });
                 return { state: changingAlbum.create(change) };
@@ -793,7 +698,10 @@ export const folders = {
     foldersActor.send(createFolder.create(kind ? { name, kind } : { name })),
   switchTo: (folderId: string) => foldersActor.send(setActive.create({ folderId })),
   rename: (name: string) => foldersActor.send(setName.create({ name })),
-  retry: () => foldersActor.send(retry.create()),
+  /** Loads the albums again only when they did not load: a page's Retry can be about its photos alone. */
+  retry: () => {
+    if (folders.state() === "couldNotLoadAlbums") folders.refresh();
+  },
   archive: (folderId: string, name: string) => startChange({ kind: "archive", folderId, name }),
   restore: (folderId: string, name: string) => startChange({ kind: "restore", folderId, name }),
   /** Resolves once the album was left or not. With an answer the album is still here: tell the person this and ask again. */

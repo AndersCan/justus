@@ -238,7 +238,7 @@ describe("folders factory", () => {
     await vi.waitFor(() => expect(path(actor)).toBe("couldNotLoadAlbums"));
     expect(ctx(actor).error).toBe("offline");
     fail.mockResolvedValue([null, { folders: [], activeFolderId: null }]);
-    send(actor, "RETRY");
+    send(actor, "REFRESH");
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(ctx(actor).error).toBeNull();
   });
