@@ -3,7 +3,7 @@ import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
 import { PRESENCE_TICK_MS } from "../utils/presence";
 import { REACH_HINT_AFTER_MS, reachHintOf } from "../utils/reach-hint";
-import { membersChanged, presenceClockMachine } from "./presence-clock-machine";
+import { appShown, membersChanged, presenceClockMachine } from "./presence-clock-machine";
 
 const make = recordRuns(presenceClockMachine);
 
@@ -22,6 +22,18 @@ test("Nobody in Trip can be reached, and after a while Anna sees the WiFi hint",
   const clock = VirtualClock();
   const actor = make.create({ clock });
   actor.send(membersChanged.create({ someoneNotConnected: true, unreachable: "Nils" }));
+  clock.advance(REACH_HINT_AFTER_MS);
+  await actor.settled();
+  expect(reachHintOf(actor.snapshot().context)).toMatch(/Can't reach Nils/);
+});
+
+test("Anna comes back to the app with nobody reachable yet: connecting again first, then the WiFi hint", async () => {
+  const clock = VirtualClock();
+  const actor = make.create({ clock });
+  actor.send(membersChanged.create({ someoneNotConnected: true, unreachable: "Nils" }));
+  clock.advance(REACH_HINT_AFTER_MS);
+  actor.send(appShown.create());
+  expect(reachHintOf(actor.snapshot().context)).toBeNull();
   clock.advance(REACH_HINT_AFTER_MS);
   await actor.settled();
   expect(reachHintOf(actor.snapshot().context)).toMatch(/Can't reach Nils/);
