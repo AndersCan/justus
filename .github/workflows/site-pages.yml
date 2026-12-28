@@ -45,7 +45,6 @@ jobs:
         env:
           # The machines are walked at random while they are drawn, which comes close to Node's 4 GB.
           NODE_OPTIONS: --max-old-space-size=8192
-        env:
           GH_TOKEN: ${{ github.token }}
           SITE_BASE: ${{ github.event_name == 'pull_request' && format('/justus/pr/{0}', github.event.pull_request.number) || '/justus' }}
 
