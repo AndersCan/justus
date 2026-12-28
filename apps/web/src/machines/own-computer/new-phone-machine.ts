@@ -1,7 +1,7 @@
 import { type BringingBack, type ComputerCode, NewPhoneError } from "@justus/core";
 import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
-import type { gateway } from "../../gateway";
+import { gateway } from "../../gateway";
 
 /**
  * The person lost their phone: a new one gets their albums back from their own computer. It opens the
@@ -109,8 +109,8 @@ function bring(code: ComputerCode, options: BringOptions) {
 }
 
 export const newPhoneMachine = machine("newPhone", {
-  create: (options: { clock?: Clock; port: NewPhonePort }) => {
-    const { clock, port } = options;
+  create: (options: { clock?: Clock; port?: NewPhonePort }) => {
+    const { clock, port = gateway.newPhone } = options;
     return Actor({
       clock,
       inputs: [

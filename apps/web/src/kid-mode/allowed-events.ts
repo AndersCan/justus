@@ -1,6 +1,7 @@
 import type {
   blockSpecs,
   computerSpecs,
+  newPhoneSpecs,
   convertSpecs,
   friendSpecs,
   lockSpecs,
@@ -19,6 +20,7 @@ type NamesIn<TSpecs extends Record<string, { name: string }>> = TSpecs[keyof TSp
 export type CoreEventName =
   | NamesIn<typeof blockSpecs>
   | NamesIn<typeof computerSpecs>
+  | NamesIn<typeof newPhoneSpecs>
   | NamesIn<typeof convertSpecs>
   | NamesIn<typeof friendSpecs>
   | NamesIn<typeof lockSpecs>

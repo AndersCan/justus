@@ -1,6 +1,6 @@
 import type { ComputerCode, NewPhoneSummary } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
-import type { gateway } from "../../gateway";
+import { gateway } from "../../gateway";
 
 /**
  * The person lost their phone: their computer shows a code for the new one. Somebody at the computer has
@@ -53,8 +53,9 @@ function make(port: NewPhoneCodePort) {
 }
 
 export const newPhoneCodeMachine = machine("newPhoneCode", {
-  create: (options: { port: NewPhoneCodePort }) =>
-    Actor({
+  create: (options: { port?: NewPhoneCodePort }) => {
+    const { port = gateway.newPhone } = options;
+    return Actor({
       inputs: [showNewPhoneCode, hideNewPhoneCode, newPhoneStandRead],
       internal: [newPhoneCodeMade, newPhoneCodeFailed],
       outputs: [endNewPhoneCode],
@@ -99,7 +100,7 @@ export const newPhoneCodeMachine = machine("newPhoneCode", {
             name: "makingNewPhoneCode",
             sends: [newPhoneCodeMade, newPhoneCodeFailed],
             fn: async ({ signal, emit }) => {
-              const answer = await make(options.port);
+              const answer = await make(port);
               if (!signal.aborted) emit(answer);
             },
           })
@@ -146,5 +147,6 @@ export const newPhoneCodeMachine = machine("newPhoneCode", {
             handler: () => ({ state: noNewPhoneCode, emit: [endNewPhoneCode.create()] }),
           });
       },
-    }),
+    });
+  },
 });

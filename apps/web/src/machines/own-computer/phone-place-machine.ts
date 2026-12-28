@@ -1,6 +1,6 @@
 import type { NewPhoneQuestion, NewPhoneSummary } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
-import type { gateway } from "../../gateway";
+import { gateway } from "../../gateway";
 import type { PhoneUnlock } from "../kid-mode-machine";
 
 /**
@@ -14,6 +14,12 @@ export interface PhonePlacePort {
   /** Asks for the phone's own unlock. A phone without one has none to give. */
   askPhone: () => Promise<PhoneUnlock>;
 }
+
+/** For a phone without a screen lock, and the drawing. */
+const withoutLock: PhonePlacePort = {
+  answer: gateway.newPhone.answer,
+  askPhone: () => Promise.resolve("noScreenLock"),
+};
 
 type Stand = Pick<NewPhoneSummary, "questions" | "isMoved" | "cameBack">;
 
@@ -93,8 +99,9 @@ async function save(port: PhonePlacePort, options: SaveOptions) {
 }
 
 export const phonePlaceMachine = machine("phonePlace", {
-  create: (options: { port: PhonePlacePort }) =>
-    Actor({
+  create: (options: { port?: PhonePlacePort }) => {
+    const { port = withoutLock } = options;
+    return Actor({
       inputs: [phonePlaceRead, answerNewPhone, answerLater, openQuestion],
       internal: [answerSaved, answerFailed, phoneNotUnlocked],
       outputs: [saidNotMine],
@@ -160,7 +167,7 @@ export const phonePlaceMachine = machine("phonePlace", {
               const { asked } = context.get();
               if (asked === undefined) return;
               const { isMine } = current.payload;
-              const done = await save(options.port, { asked, isMine }).catch(() => {
+              const done = await save(port, { asked, isMine }).catch(() => {
                 return answerFailed.create({ isMine });
               });
               if (!signal.aborted) emit(done);
@@ -193,5 +200,6 @@ export const phonePlaceMachine = machine("phonePlace", {
             },
           });
       },
-    }),
+    });
+  },
 });
