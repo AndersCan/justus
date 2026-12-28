@@ -5350,6 +5350,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const news = { type: "leaveRead" } as const;
       const standings = tellPerson(standingsIn(rt.record), { identity, news });
       patchRecord(rt, { standings, outOwed: withOutsOwed(rt, [identity]) });
+      // Before the lists: whoever reads them without the leaver finds why, also when this phone stops in between.
+      const isStillIn = (await listedIdentities(rt, { except: key })).includes(identity);
+      const [unlisted] = isStillIn
+        ? [null]
+        : await addRemovedPerson(rt.folderDrive, { key, identity, log });
+      if (unlisted) return Either.left({ reason: unlisted.reason });
     } else {
       dropWaysBackIn(rt, { identity, going: key });
     }
@@ -11436,6 +11442,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return true;
   }
 
+  /** Whether the drive holds its person's "I left". */
+  async function saysLeft(rt: FolderRuntime, options: DriveKeyOptions): Promise<boolean> {
+    const { key } = options;
+    const drive = await openDriveWithTopic(key, {
+      server: false,
+      albumKey: driveAlbumKey(rt.record, key),
+    });
+    const note = await readLeftNote(drive, { log, timeoutMs: 2_000 }).finally(() =>
+      deps.drives.release(drive),
+    );
+    return note !== undefined;
+  }
+
   /**
    * Admin: a new phone was let in again after a Remove, and with it the drives of the phones it stands for: they
    * have the person's earlier photos. Runs inside `oneChangePerAlbum`.
@@ -11447,6 +11466,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     let isListed = false;
     for (const { key, identity } of earlierDrivesOf(removed, { phone, personOf: personOnLists })) {
       if (newPhones.refused().has(identity)) continue;
+      // Somebody who left is on that list too, and their old drive says so: listed again, it would take them out.
+      if (await saysLeft(rt, { key })) continue;
       const [error] = await listLike(rt, { key, like: newKey });
       // Listed before this phone was stopped: the rest is still to do.
       if (error && error.kind !== "already-enrolled") {
@@ -12792,9 +12813,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return personOnLists(identity) !== identity;
   }
 
+  interface ListedIdentitiesOptions {
+    /** A drive that is about to go off the lists. */
+    except?: string;
+  }
+
   /** The proven identities behind the people an album lists now, as far as this phone knows them. */
-  async function listedIdentities(rt: FolderRuntime): Promise<string[]> {
-    const people = await albumPeople(rt);
+  async function listedIdentities(
+    rt: FolderRuntime,
+    options: ListedIdentitiesOptions = {},
+  ): Promise<string[]> {
+    const people = (await albumPeople(rt)).filter(({ key }) => key !== options.except);
     return people.flatMap(({ key }) => presence.identities.get(key) ?? []);
   }
 
@@ -12821,6 +12850,28 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return undefined;
   }
 
+  interface OutOnListOptions {
+    identity: string;
+  }
+
+  /** Admin: writes the counter of somebody's "out" beside each of their entries on the removed list. Resolves to why it failed. */
+  async function noteOutOnList(
+    rt: FolderRuntime,
+    options: OutOnListOptions,
+  ): Promise<string | undefined> {
+    const { identity } = options;
+    const note = rt.record.notes?.[identity];
+    if (note?.state !== "out") return undefined;
+    const { counter } = note;
+    for (const person of await readPeople(rt.folderDrive, { log })) {
+      if (person.identity !== identity) continue;
+      const { key } = person;
+      const [error] = await noteOutCounter(rt.folderDrive, { key, identity, counter, log });
+      if (error) return error.reason;
+    }
+    return undefined;
+  }
+
   /** Admin: signs the "out" of each identity whose drive turned out to be somebody else's. Runs inside `oneChangePerAlbum`. Resolves to why one failed; it stays owed. */
   async function signOutsOwed(rt: FolderRuntime): Promise<string | undefined> {
     for (const identity of rt.record.outOwed ?? []) {
@@ -12834,6 +12885,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),
         );
         if (error) return error.message;
+        const unlisted = await noteOutOnList(rt, { identity });
+        if (unlisted) return unlisted;
         giveNotesToConnected();
       }
       if (closed) return undefined;
