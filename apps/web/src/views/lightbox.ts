@@ -535,7 +535,8 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
 
 /** The photo's tile, or when the photo is gone the one that shows next, else the one before it. */
 function tileNear(key: string, among: readonly string[]): HTMLElement | undefined {
-  const all = document.querySelectorAll<HTMLElement>("[data-photo-tile]");
+  // A photo that just went still fades out as an inert picture.
+  const all = document.querySelectorAll<HTMLElement>("[data-photo-tile]:not([inert])");
   const tiles = new Map([...all].map((tile) => [tile.dataset.photoTile, tile]));
   const at = among.indexOf(key);
   const nearest = [key, ...among.slice(at + 1), ...among.slice(0, Math.max(at, 0)).reverse()];

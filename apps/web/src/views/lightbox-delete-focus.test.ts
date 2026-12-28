@@ -43,6 +43,8 @@ beforeEach(() => {
 afterEach(() => {
   for (const { id, folderId } of [first, middle, last]) gallery.undoRemove(id, folderId);
   render(null, document.body);
+  document.querySelector("body > [inert]")?.remove();
+  vi.restoreAllMocks();
 });
 
 function focusedTile() {
@@ -59,6 +61,18 @@ test.each([
   openLightbox(deleted, shownPhotos(galleryActor.snapshot().context));
   await deleteFromLightbox(deleted);
   await vi.waitFor(() => expect(focusedTile()).toBe(photoKey(focused)));
+});
+
+test("the picture that fades out where the deleted photo was does not take the focus", async () => {
+  const fading = { finished: new Promise(() => {}) };
+  vi.spyOn(Element.prototype, "getAnimations").mockReturnValue([]);
+  vi.spyOn(Element.prototype, "animate").mockReturnValue(fading as unknown as Animation);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 9, 9));
+  await albumHolds([first, middle, last]);
+  openLightbox(middle, [first, middle, last]);
+  await deleteFromLightbox(middle);
+  await vi.waitFor(() => expect(focusedTile()).toBe(photoKey(last)));
+  expect(document.querySelectorAll("[data-photo-tile][inert]")).toHaveLength(1);
 });
 
 test("after deleting the only photo, focus is on the empty grid", async () => {
