@@ -104,6 +104,8 @@ test("a file with a name of its own is not Justus's", () => {
     "justus",
     "corestore.old",
     "photos.json",
+    "friends.json.bak",
+    "helper.json.old.txt",
     "x",
   ];
   expect(names.filter(isSaved)).toEqual(["corestore", "seen.json.tmp", "convert-crash-1.2.3.json"]);
