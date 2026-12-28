@@ -61,7 +61,7 @@ const button = (host: HTMLElement, label: RegExp) =>
 async function copiedLink(album: FolderSummary) {
   const writeText = vi.fn(async (_text: string) => {});
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  await mod.copyInviteLink(album, "Nils");
+  await mod.copyMadeLink(album, "Nils");
   expect(writeText).toHaveBeenCalledTimes(1);
   return writeText.mock.calls[0]?.[0] ?? "";
 }
