@@ -12,7 +12,8 @@ let justIn: string | undefined;
 /** Says "You're now in" on the album's page, once the album list has its name. */
 function tellJoined(): void {
   const page = currentPage();
-  if (justIn === undefined || page?.route !== "photoAlbum" || page.params.id !== justIn) return;
+  const isOnItsPage = page?.route === "photoAlbum" && page.params.id === justIn;
+  if (!isOnItsPage) return;
   const album = foldersActor.snapshot().context.folders.find((folder) => folder.id === justIn);
   if (album === undefined) return;
   justIn = undefined;
@@ -21,10 +22,8 @@ function tellJoined(): void {
 
 // The join screens open the album first, so the toast belongs to its page.
 onOutput(joinActor, (output) => {
-  if (output.type !== openAlbum.type) return;
-  const { folderId, isJustIn } = output.payload as ReturnType<typeof openAlbum.create>["payload"];
-  if (isJustIn !== true) return;
-  justIn = folderId;
+  if (!openAlbum.is(output) || output.payload.isJustIn !== true) return;
+  justIn = output.payload.folderId;
   tellJoined();
 });
 

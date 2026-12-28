@@ -17,7 +17,6 @@ import {
 } from "../machines/people-machine";
 import {
   acceptAllKeys,
-  type AcceptAllRole,
   type AcceptedBatch,
   allAccepted,
   answerSent,
@@ -145,13 +144,7 @@ export function acceptAllToast(batch: AcceptedBatch): string {
     : copy("album.people_are_in_as_viewers", { count });
 }
 
-interface SentAnswer {
-  folderId: string;
-  requesterName: string;
-  requesterIdentity: string | undefined;
-  approve: boolean;
-  role: AcceptAllRole;
-}
+type SentAnswer = ReturnType<typeof answerSent.create>["payload"];
 
 /** The toast after one Accept: who is in, by your own name for a friend. */
 function isInToast(answer: SentAnswer): string {
@@ -207,8 +200,8 @@ onOutput(requestsActor, (e) => {
     toast(copy("album.cancelled_this_request", { requesterName }));
     return;
   }
-  if (e.type !== answerSent.type) return;
-  const answer = e.payload as SentAnswer;
+  if (!answerSent.is(e)) return;
+  const answer = e.payload;
   if (!answer.approve) {
     toast(declinedToast(answer.requesterName));
     return;
