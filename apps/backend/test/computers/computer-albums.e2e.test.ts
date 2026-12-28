@@ -108,6 +108,10 @@ it("a computer saves its person's albums, also somebody else's, later ones and w
     .poll(() => mac.store.savedAlbums(), WAIT)
     .toEqual({ albums, isPersonConnected: true });
 
+  expect((await ben.store.setName("Benny"))[0]).toBeNull();
+  const codes = await mac.store.computers();
+  await expect.poll(() => codes.read().owner?.name, WAIT).toBe("Benny");
+
   await ben.stop();
   await expect
     .poll(async () => (await mac.store.savedAlbums()).isPersonConnected, WAIT)

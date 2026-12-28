@@ -1,5 +1,14 @@
-/** What this device keeps about the albums of a person's computers. On the computer: the albums it was given. On the phone: how far each computer is. */
-import { type GivenAlbum, isHexKey, isTextJSON, readGivenAlbum } from "../membership/records";
+/** What this device keeps for a person's computers. On the computer: the albums and friends it was given. On the phone: how far each computer is. */
+import {
+  type GivenAlbum,
+  isHexKey,
+  isTextJSON,
+  MAX_KEPT_FRIENDS,
+  type NamedPerson,
+  readGivenAlbum,
+  readIdentities,
+  readNamedPeople,
+} from "../membership/records";
 
 /** At most so many albums of one person are kept in the file. */
 export const MAX_GIVEN_ALBUMS = 1_000;
@@ -14,9 +23,19 @@ export type GivenAlbums = {
   gone: readonly GoneAlbum[];
   /** Phone: how many photos each computer lacks, by computer and album id. */
   photosLeft: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** Computer: the person's friends, for a new phone when theirs is lost. */
+  friends: readonly NamedPerson[];
+  /** Phone: friends the person took off their list. */
+  friendsGone: readonly string[];
 };
 
-export const NO_GIVEN_ALBUMS: GivenAlbums = { given: [], gone: [], photosLeft: {} };
+export const NO_GIVEN_ALBUMS: GivenAlbums = {
+  given: [],
+  gone: [],
+  photosLeft: {},
+  friends: [],
+  friendsGone: [],
+};
 
 interface GivenOptions {
   album: GivenAlbum;
@@ -91,6 +110,43 @@ export function withCount(albums: GivenAlbums, options: CountOptions): GivenAlbu
   };
 }
 
+interface FriendsOptions {
+  friends: readonly NamedPerson[];
+  removed: readonly string[];
+}
+
+/**
+ * With the friends the phone names now. One it does not name stays unless it says they were removed: a phone whose
+ * list was damaged must not empty the only copy.
+ */
+export function withFriends(albums: GivenAlbums, options: FriendsOptions): GivenAlbums {
+  const { friends, removed } = options;
+  const settled = new Set([...removed, ...friends.map(({ identity }) => identity)]);
+  const others = albums.friends.filter(({ identity }) => !settled.has(identity));
+  const after = [...others, ...friends].slice(-MAX_KEPT_FRIENDS);
+  const isSame = JSON.stringify(after) === JSON.stringify(albums.friends);
+  return isSame ? albums : { ...albums, friends: after };
+}
+
+/** Without those who are friends again among the ones who are gone. */
+export function withFriendsBack(
+  albums: GivenAlbums,
+  options: Pick<FriendsOptions, "friends">,
+): GivenAlbums {
+  const now = new Set(options.friends.map(({ identity }) => identity));
+  const friendsGone = albums.friendsGone.filter((each) => !now.has(each));
+  return friendsGone.length === albums.friendsGone.length ? albums : { ...albums, friendsGone };
+}
+
+interface FriendOptions {
+  identity: string;
+}
+
+export function withFriendGone(albums: GivenAlbums, options: FriendOptions): GivenAlbums {
+  const others = albums.friendsGone.filter((each) => each !== options.identity);
+  return { ...albums, friendsGone: [...others, options.identity].slice(-MAX_KEPT_FRIENDS) };
+}
+
 function readGone(value: unknown): GoneAlbum[] {
   if (!isTextJSON(value) || !Array.isArray(value.heardBy)) return [];
   const { id, shareKey } = value;
@@ -120,6 +176,8 @@ export function givenAlbumsFromJson(parsed: unknown): GivenAlbums | undefined {
     photosLeft: Object.fromEntries(
       Object.entries(photosLeft).map(([computer, counts]) => [computer, readCounts(counts)]),
     ),
+    friends: readNamedPeople(parsed.friends),
+    friendsGone: readIdentities(parsed.friendsGone),
   };
 }
 

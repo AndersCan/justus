@@ -30,6 +30,13 @@ const shutOutByPerson = state("shutOutByPerson")<{ owner: Owner }>();
 /** Somebody asked to start this computer over. The next time Justus opens it deletes everything saved here. */
 const waitingToReopen = state("waitingToReopen")();
 
+interface ComputerCodeContext {
+  /** Whose the computer is, as heard last: they can call themselves something else later. */
+  owner?: Owner;
+}
+
+const nobodys: ComputerCodeContext = {};
+
 /** Somebody at the computer asks for a code, or for a new one. */
 export const showCode = event("showCode")();
 /** Somebody at the computer puts the code away. It works no longer. */
@@ -83,6 +90,7 @@ export const computerCodeMachine = machine("computerCode", {
         waitingToReopen,
       ],
       initial: noComputerCode,
+      context: nobodys,
       setup: (m) => {
         const owned = [belongsToPerson, shutOutByPerson, waitingToReopen];
 
@@ -158,8 +166,9 @@ export const computerCodeMachine = machine("computerCode", {
             /** The person shut the computer out, or somebody at the computer starts it over. */
             .on(ownStandRead, {
               to: [noComputerCode, ...owned],
-              handler: (e) => {
+              handler: (e, { context }) => {
                 const { owner } = e.payload;
+                context.set({ owner });
                 return { state: owner ? ofOwner(owner) : noComputerCode };
               },
             });

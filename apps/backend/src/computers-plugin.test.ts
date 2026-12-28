@@ -35,6 +35,7 @@ function fakeCodes(options: FakeOptions = {}) {
     shutOut: (computer) => Promise.resolve(answer({ shutOut: computer })),
     startOver: (choice) => answer({ startOver: choice }),
     devicesChanged() {},
+    personNamed() {},
     presenceChanged() {},
     hear: () => Promise.resolve(),
     close() {},

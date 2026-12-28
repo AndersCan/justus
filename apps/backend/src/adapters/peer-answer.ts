@@ -35,5 +35,12 @@ export function openAnswers(
     onmessage: (value: unknown) => onAnswer(value),
   });
   channel.open();
-  return { send: (value) => open && message !== null && message.send(value) };
+  return {
+    send(value) {
+      if (!open || message === null) return false;
+      // Its false only says that the stream is full for now: the message is on its way all the same.
+      message.send(value);
+      return true;
+    },
+  };
 }

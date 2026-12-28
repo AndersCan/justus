@@ -1,17 +1,20 @@
 /**
  * The phone gives its person's computers every album, and they say how many photos they lack. A computer lets an
  * album go only on the phone's word: one it does not name is kept, or a phone that just starts would empty the
- * only copy. Decision in docs/adr/0009-a-person-has-devices.md.
+ * only copy. It also gives them the names of the person and their friends, for a new phone. Decision in docs/adr/0009-a-person-has-devices.md.
  */
 import type { ComputerProgress } from "@justus/core";
 import type { KeptJsonFile } from "../kept-json-file";
-import type { FriendMessage, GivenAlbum } from "../membership/records";
+import type { FriendMessage, GivenAlbum, NamedPerson } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DeviceMessages } from "./device-messages";
 import { lastWordOf } from "./known-devices";
 import {
   type GivenAlbums,
   withCount,
+  withFriendGone,
+  withFriends,
+  withFriendsBack,
   withGiven,
   withGone,
   withGoneHeard,
@@ -27,12 +30,12 @@ const MAX_TAKING = 4;
 
 export type ComputerAlbumMessage = Extract<
   FriendMessage,
-  { kind: "yourAlbum" | "yourAlbumGone" | "albumKept" | "albumGoneHeard" }
+  { kind: "yourAlbum" | "yourAlbumGone" | "yourPeople" | "albumKept" | "albumGoneHeard" }
 >;
 
 export function isComputerAlbumMessage(message: FriendMessage): message is ComputerAlbumMessage {
   const { kind } = message;
-  const isPhones = kind === "yourAlbum" || kind === "yourAlbumGone";
+  const isPhones = kind === "yourAlbum" || kind === "yourAlbumGone" || kind === "yourPeople";
   return isPhones || kind === "albumKept" || kind === "albumGoneHeard";
 }
 
@@ -57,6 +60,10 @@ export interface ComputerAlbumPorts {
   kept: KeptJsonFile<GivenAlbums>;
   /** Phone: every album the person is in, or was removed from. */
   albums(): GivenAlbum[];
+  /** Phone: what the person calls themselves, and their friends. */
+  people(): { name: string; friends: readonly NamedPerson[] };
+  /** Computer: what its person calls themselves now. */
+  personNamed(person: NamedPerson): void;
   /** Computer: opens the album or brings it up to date. False when it could not yet. */
   take(album: GivenAlbum): Promise<boolean>;
   /** Computer: the person left or deleted the album. False when it could not be marked yet. */
@@ -81,6 +88,8 @@ export interface ComputerAlbums {
   mayTellMore(): void;
   /** Phone: the person left or deleted the album. */
   albumGone(album: AlbumOptions): void;
+  /** Phone: the person took a friend off their list. */
+  friendGone(friend: Pick<NamedPerson, "identity">): void;
   /** Computer: how many of the album's photos it lacks now, by the album's id on the phone. */
   counted(id: string, options: CountedOptions): void;
   progressOf(computer: string): ComputerProgress;
@@ -90,7 +99,13 @@ export interface ComputerAlbums {
   close(): void;
 }
 
-type PhoneMessage = Extract<ComputerAlbumMessage, { kind: "yourAlbum" | "yourAlbumGone" }>;
+type PhoneMessage = Extract<
+  ComputerAlbumMessage,
+  { kind: "yourAlbum" | "yourAlbumGone" | "yourPeople" }
+>;
+
+/** No album has such an id. */
+const PEOPLE = ":people";
 
 interface EarlyMessage {
   sender: string;
@@ -109,6 +124,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
   const counts = new Map<string, number>();
   /** Computer: what its person's phone said about albums before the list that has this computer on it was here. */
   let early: EarlyMessage[] = [];
+  let hearingEarly: Promise<void> = Promise.resolve();
   /** What a full disk did not take: it counts all the same, and is saved with the next change. */
   let unsaved: GivenAlbums | undefined;
   let isStarted = false;
@@ -180,6 +196,11 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     for (const album of albums) {
       tell(conn, { message: { kind: "yourAlbum", album }, about: album.id });
     }
+    const { name, friends } = ports.people();
+    save(withFriendsBack(known(), { friends }));
+    const removed = [...known().friendsGone];
+    const message = { kind: "yourPeople" as const, name, friends: [...friends], removed };
+    tell(conn, { message, about: PEOPLE });
   }
 
   async function tellPhone(peer: Connected): Promise<void> {
@@ -246,12 +267,23 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       await letGo({ id, shareKey, phone: options.sender });
       return;
     }
+    if (message.kind === "yourPeople") {
+      const { name, friends, removed } = message;
+      save(withFriends(known(), { friends, removed }));
+      if (name !== "") ports.personNamed({ identity: options.sender, name });
+      return;
+    }
     save(withGiven(known(), { album: message.album }));
     mayTellMore();
   }
 
-  /** The list is here now: what the phone said before counts, in the order it came. */
-  async function hearEarly(): Promise<void> {
+  /** The list is here now: what the phone said before counts, in the order it came, and before what it says next. */
+  function hearEarly(): Promise<void> {
+    hearingEarly = hearingEarly.then(hearWaiting).catch(noteFailure);
+    return hearingEarly;
+  }
+
+  async function hearWaiting(): Promise<void> {
     const person = owner();
     if (person === undefined || early.length === 0) return;
     const waited = early;
@@ -263,7 +295,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
 
   function round(): void {
     roundTimer = undefined;
-    void hearEarly().catch(noteFailure);
+    void hearEarly();
     const connected = ports.connections();
     const open = new Set(connected.map(({ conn }) => conn));
     for (const conn of told.keys()) if (!open.has(conn)) told.delete(conn);
@@ -312,6 +344,11 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       save(withGone(known(), album));
       mayTellMore();
     },
+    friendGone(friend) {
+      if (ports.computers().length === 0) return;
+      save(withFriendGone(known(), friend));
+      mayTellMore();
+    },
     counted(id, options: CountedOptions) {
       const { photosLeft } = options;
       if (counts.get(id) === photosLeft) return;
@@ -330,10 +367,13 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     async hear(message, options: HearOptions) {
       const { sender } = options;
       const { kind } = message;
-      if (kind === "yourAlbum" || kind === "yourAlbumGone") {
+      if (message.kind !== "albumKept" && message.kind !== "albumGoneHeard") {
         if (!isStarted) return;
         // Only the phone that speaks for the person gives and takes albums.
-        if (sender === owner()) return hearPhone(message, { sender });
+        if (sender === owner()) {
+          await hearEarly();
+          return hearPhone(message, { sender });
+        }
         // It says each thing once per connection, and its list can come after that.
         if (isPromisedTo(sender)) early.push({ sender, message });
         return;

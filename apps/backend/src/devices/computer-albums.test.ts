@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { GivenAlbum } from "../membership/records";
+import type { GivenAlbum, NamedPerson } from "../membership/records";
 import type { KnownDevices } from "./known-devices";
 import {
   type ComputerAlbumMessage,
@@ -56,11 +56,14 @@ interface Device {
   saved(): GivenAlbums;
   taken: string[];
   letGo: string[];
+  /** What the phone said its person is called. */
+  named: NamedPerson[];
 }
 
 let devices: Map<string, Device>;
 let owned: Set<string>;
 let phoneAlbums: GivenAlbum[];
+let phonePeople: { name: string; friends: NamedPerson[] };
 let connected: string[];
 let opens: boolean;
 let isDiskFull: boolean;
@@ -74,6 +77,7 @@ function deviceOf(own: string): Device {
   const sent: ComputerAlbumMessage[] = [];
   const taken: string[] = [];
   const letGo: string[] = [];
+  const named: NamedPerson[] = [];
   const albums = createComputerAlbums({
     ownIdentity: () => own,
     devices: {
@@ -106,6 +110,8 @@ function deviceOf(own: string): Device {
       },
     },
     albums: () => (own === PHONE ? phoneAlbums : []),
+    people: () => phonePeople,
+    personNamed: (person) => named.push(person),
     take({ id }) {
       taken.push(id);
       return Promise.resolve(opens && id !== broken);
@@ -117,7 +123,7 @@ function deviceOf(own: string): Device {
     changed() {},
     log() {},
   });
-  const device = { albums, sent, taken, letGo, saved: () => kept };
+  const device = { albums, sent, taken, letGo, named, saved: () => kept };
   devices.set(own, device);
   albums.start();
   return device;
@@ -131,6 +137,7 @@ beforeEach(() => {
   devices = new Map();
   owned = new Set([MAC]);
   phoneAlbums = [GARDEN, BEACH];
+  phonePeople = { name: "Anders", friends: [] };
   connected = [PHONE, MAC, BEN];
   opens = true;
   isDiskFull = false;
@@ -158,7 +165,7 @@ describe("computer albums", () => {
     phone.albums.mayTellMore();
     await roundsPass();
     expect(mac.taken).toEqual(["garden", "beach"]);
-    expect(phone.sent).toHaveLength(2);
+    expect(phone.sent.filter(({ kind }) => kind === "yourAlbum")).toHaveLength(2);
   });
 
   it("gives nothing to somebody else, or to a computer that was shut out", async () => {
@@ -254,6 +261,75 @@ describe("computer albums", () => {
     expect(mac.saved().given.map(({ id }) => id)).toEqual(["beach"]);
   });
 
+  it("keeps the person's friends, also when the phone lost its list", async () => {
+    const ben = { identity: BEN, name: "Ben" };
+    const kari = { identity: "d".repeat(64), name: "Kari" };
+    phonePeople = { name: "Anders", friends: [ben, kari] };
+    await roundsPass();
+    expect(mac.saved().friends).toEqual([ben, kari]);
+    expect(mac.named).toEqual([{ identity: PHONE, name: "Anders" }]);
+
+    phonePeople = { name: "Anders J", friends: [{ ...ben, name: "Benny" }] };
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.saved().friends).toEqual([kari, { ...ben, name: "Benny" }]);
+    expect(mac.named.at(-1)?.name).toBe("Anders J");
+  });
+
+  it("forgets a friend the person removed, also while the computer was off, until they are added again", async () => {
+    const kari = { identity: "d".repeat(64), name: "Kari" };
+    phonePeople.friends = [kari];
+    await roundsPass();
+    connected = [PHONE];
+    phonePeople.friends = [];
+    phone.albums.friendGone(kari);
+    await roundsPass();
+    expect(mac.saved().friends).toEqual([kari]);
+    connected = [PHONE, MAC];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.saved().friends).toEqual([]);
+
+    phonePeople.friends = [kari];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.saved().friends).toEqual([kari]);
+  });
+
+  it("does not forget a friend who was added again when the phone loses its list later", async () => {
+    const kari = { identity: "d".repeat(64), name: "Kari" };
+    phone.albums.friendGone(kari);
+    phonePeople.friends = [kari];
+    await roundsPass();
+    phonePeople.friends = [];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.saved().friends).toEqual([kari]);
+  });
+
+  it("takes friends only from the phone of its person, and in the order it named them", async () => {
+    const kari = { identity: "d".repeat(64), name: "Kari" };
+    connected = [];
+    isListed = false;
+    const named = { kind: "yourPeople" as const, name: "Anders", friends: [kari], removed: [] };
+    await mac.albums.hear({ ...named, name: "Ben" }, { sender: BEN });
+    await mac.albums.hear(named, { sender: PHONE });
+    isListed = true;
+    // Before the round that takes what was said earlier.
+    const newer = { ...named, friends: [], removed: [kari.identity] };
+    await mac.albums.hear(newer, { sender: PHONE });
+    await roundsPass();
+    expect(mac.saved().friends).toEqual([]);
+    expect(mac.named).toEqual([
+      { identity: PHONE, name: "Anders" },
+      { identity: PHONE, name: "Anders" },
+    ]);
+
+    owned.delete(MAC);
+    await mac.albums.hear(named, { sender: PHONE });
+    expect(mac.saved().friends).toEqual([]);
+  });
+
   it("goes on with a full disk, and saves with the next change", async () => {
     await roundsPass();
     isDiskFull = true;
@@ -265,6 +341,8 @@ describe("computer albums", () => {
   });
 
   it("reads its file back as it was", async () => {
+    phonePeople.friends = [{ identity: BEN, name: "Ben" }];
+    phone.albums.friendGone({ identity: "d".repeat(64) });
     await roundsPass();
     mac.albums.counted(GARDEN.id, { photosLeft: 3 });
     phone.albums.albumGone(BEACH);

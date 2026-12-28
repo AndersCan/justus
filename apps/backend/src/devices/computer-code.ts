@@ -105,6 +105,8 @@ export interface ComputerCodes {
   startOver(options: StartOverChoice): ComputerRefusal | undefined;
   /** Somebody connected, or somebody's computers changed. */
   devicesChanged(): void;
+  /** Computer: what its person calls themselves now. */
+  personNamed(person: { identity: string; name: string }): void;
   /** Somebody proved who they are, or went away. */
   presenceChanged(identity: string): void;
   hear(message: ComputerCodeMessage, options: ProvenSender): Promise<void>;
@@ -490,6 +492,12 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       if (code && owner()) endCode();
       changed();
       claimSoon();
+    },
+    personNamed(person) {
+      const { identity, name } = person;
+      const meeting = ports.meetings.load()[identity];
+      if (meeting === undefined || meeting.name === name) return;
+      if (keepMeeting(identity, { ...meeting, name })) ports.changed();
     },
     presenceChanged(identity) {
       if (isStarted && isMet(identity)) ports.changed();
