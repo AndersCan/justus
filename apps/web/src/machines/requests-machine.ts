@@ -1,9 +1,8 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
-import type { DeclinedAsk, JoinRequest, SyncStatus } from "@justus/core";
+import type { DeclinedAsk, JoinRequest } from "@justus/core";
 import { gateway } from "../gateway";
-import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
+import { askBackend, codeOf, fatalErrorOf, stateNameOf } from "./actor-utils";
 import { removeRequestFromList } from "./requests-list";
-import { syncActor, type SyncActor } from "./sync-machine";
 import type { LetIn } from "../utils/people";
 
 import { copy } from "../copy/copy";
@@ -16,15 +15,18 @@ import { copy } from "../copy/copy";
 /** The role Accept all lets everyone in as: Viewer ("reader") or Collaborator ("member"). */
 export type AcceptAllRole = "reader" | "member";
 
-/** Accept all in progress: `next` is being sent now, `after` waits its turn, `sent` are already in. */
-type Batch = {
+/** The answers on their way: `next` is being sent now, `after` waits its turn, `sent` have gone. */
+type Answers = {
   folderId: string;
+  approve: boolean;
   role: AcceptAllRole;
   next: string;
   after: string[];
   sent: number;
   /** The identity each person's row showed when it was tapped. */
   askedBy: Record<string, string | undefined>;
+  /** Started on the Accept all sheet: the end is one total, not a word per person. */
+  isAcceptAll: boolean;
 };
 
 /** The people the Accept all sheet names, and the role they get. */
@@ -41,8 +43,7 @@ const REQUESTS_STATES = [
   "loadingRequests",
   "showingRequests",
   "confirmingAcceptAll",
-  "sendingAnswer",
-  "sendingAnswersToAll",
+  "sendingAnswers",
   "couldNotLoadRequests",
   "couldNotSendAnswer",
 ] as const;
@@ -55,12 +56,10 @@ const loadingRequests = state("loadingRequests")();
 const showingRequests = state("showingRequests")();
 /** The Admin tapped Accept all: a sheet names everyone it would let in, with their check codes; nobody is answered until Accept. */
 const confirmingAcceptAll = state("confirmingAcceptAll")<AcceptAllSheet>();
-/** Sending the person's Yes or No; buttons are disabled meanwhile. */
-const sendingAnswer = state("sendingAnswer")();
-/** Accept all is sending the answers one by one, with the role picked; every button is off and each card leaves as its answer is sent. */
-const sendingAnswersToAll = state("sendingAnswersToAll")<Batch>();
+/** Sending the Yes or No, or each Yes of Accept all in turn; every button is off meanwhile and each card leaves as its answer is sent. */
+const sendingAnswers = state("sendingAnswers")<Answers>();
 /** The Yes or No did not go through; the request stays and its card shows why, with Retry. */
-const couldNotSendAnswer = state("couldNotSendAnswer")();
+const couldNotSendAnswer = state("couldNotSendAnswer")<Answers>();
 /** The requests could not be loaded; the person sees the problem and can try again. */
 const couldNotLoadRequests = state("couldNotLoadRequests")();
 
@@ -103,23 +102,21 @@ const respond = event("RESPOND")<{
   requesterIdentity?: string;
 }>();
 /** The answer was sent. */
-const responded = event("RESPONDED")<{ folderId: string; requesterKey: string }>();
-/** The joiner cancelled before the answer; the card leaves and the Admin is told. */
-const requestWasCancelled = event("REQUEST_WAS_CANCELLED")<{
-  folderId: string;
-  requesterKey: string;
-}>();
+const responded = event("RESPONDED")();
+/** The joiner cancelled before the answer; the card leaves. */
+const requestWasCancelled = event("REQUEST_WAS_CANCELLED")();
 /** The Admin answered a request its joiner had already cancelled; the view says who cancelled. */
 export const requestCancelledBeforeAnswer = event("REQUEST_CANCELLED_BEFORE_ANSWER")<{
   requesterName: string;
 }>();
 /** The answer could not be sent. */
 const respondFailed = event("RESPOND_FAILED")<{ message: string }>();
-/** The Yes or No went through; the view scrolls to the new member row (Accept) or toasts the outcome (Decline). */
+/** The Yes or No went through; the view says who is in or who was declined. */
 export const answerSent = event("ANSWER_SENT")<{
   folderId: string;
   requesterKey: string;
   requesterName: string;
+  requesterIdentity: string | undefined;
   approve: boolean;
   role: "reader" | "member";
   viaInvite: boolean;
@@ -140,44 +137,20 @@ export const declineHeld = event("DECLINE_HELD")<{
   requesterKey: string;
   requesterName: string;
 }>();
-/** The album page closed: the "is in" card is forgotten. */
-const forgetAccepted = event("FORGET_ACCEPTED")();
-/** Sync reported this album's member list; the "is in" card goes once its person has been on it and is not any more. */
-export const membersSeen = event("MEMBERS_SEEN")<{ folderId: string; keys: string[] }>();
-/** The person on the "is in" card is no longer a member: removed by any Admin, or left. The card has gone. */
-export const acceptedPersonLeft = event("ACCEPTED_PERSON_LEFT")<{
-  folderId: string;
-  requesterKey: string;
-}>();
+/** The page changed: who was let in from it is forgotten. */
+const forgetLetIn = event("FORGET_LET_IN")();
 /** The person taps Try again after an error, or Retry after a failed answer (the same answer is sent again). */
 const retry = event("RETRY")();
 
 type RequestsContext = {
-  pendingRespond: {
-    folderId: string;
-    requesterKey: string;
-    approve: boolean;
-    role: "reader" | "member";
-    requesterIdentity?: string;
-  } | null;
   requests: JoinRequest[];
   /** A list has been loaded at least once, so a later new ask is news. */
   loadedOnce: boolean;
   error: string | null;
-  /** The Accept all answer that failed, kept so Retry carries on with the rest. */
-  stoppedBatch: Batch | null;
   /** Declines waiting for their toast to close, with where each card sat. */
   heldDeclines: { request: JoinRequest; index: number }[];
-  /** The last person let in; the album page shows it until the page changes. */
-  accepted: JoinRequest | null;
   /** Everybody the Admin said Yes to since the page opened, sent or not. */
   letIn: readonly LetIn[];
-  /** The member keys (lowercase) of the album this phone shows, as sync last reported them. */
-  members: { folderId: string; keys: string[] } | null;
-  /** The accepted person has been on that list since Accept; only then can leaving it take the card away. */
-  acceptedListed: boolean;
-  /** Member lists of that album, in a row since Accept, that did not name the accepted person. */
-  unlistedLists: number;
   /** The Nos this phone sent in the last 7 days, as the last load returned them; the album page names them. */
   declined: DeclinedAsk[];
   /** A reload was asked for while one was under way or an answer was being sent: another load follows. */
@@ -185,34 +158,17 @@ type RequestsContext = {
 };
 
 const initialContext: RequestsContext = {
-  pendingRespond: null,
   requests: [],
   loadedOnce: false,
   error: null,
-  stoppedBatch: null,
   heldDeclines: [],
-  accepted: null,
   letIn: [],
-  members: null,
-  acceptedListed: false,
-  unlistedLists: 0,
   declined: [],
   reloadAsked: false,
 };
 
 /** The error code the backend gives when the joiner cancelled the request. */
 export const REQUEST_CANCELLED_CODE = "justus.photos/request-cancelled";
-
-function codeOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    return typeof error.code === "string" ? error.code : "";
-  }
-  return "";
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : "unknown error";
-}
 
 /** The same ask: one person, one album, one time of asking (a re-ask after a No differs). */
 function sameAsk(a: JoinRequest, b: JoinRequest): boolean {
@@ -233,17 +189,7 @@ function sameKey(request: RequestKey, key: RequestKey): boolean {
   return request.folderId === key.folderId && request.requesterKey === key.requesterKey;
 }
 
-function listedIn(members: RequestsContext["members"], request: JoinRequest): boolean {
-  return (
-    members?.folderId === request.folderId &&
-    members.keys.includes(request.requesterKey.toLowerCase())
-  );
-}
-
-function restoreHeld(
-  context: { get: () => RequestsContext; set: (c: RequestsContext) => void },
-  key: { folderId: string; requesterKey: string },
-) {
+function restoreHeld(context: ContextStore, key: { folderId: string; requesterKey: string }) {
   const ctx = context.get();
   const held = ctx.heldDeclines.find((h) => sameKey(h.request, key));
   if (!held) return null;
@@ -259,6 +205,35 @@ function restoreHeld(
 
 const nameOf = stateNameOf(REQUESTS_STATES);
 
+/** Whose answer is being sent now. */
+function askerOf(answers: Answers): RequestKey {
+  return { folderId: answers.folderId, requesterKey: answers.next };
+}
+
+interface ContextStore {
+  get: () => RequestsContext;
+  set: (context: RequestsContext) => void;
+}
+
+/** The person just answered leaves the list and the next answer goes. After the last one the list reloads, if Accept all sent it or a reload was asked for meanwhile. */
+function answerNext(store: ContextStore, answers: Answers) {
+  const context = store.get();
+  const [next, ...after] = answers.after;
+  const requests = removeRequestFromList(context.requests, answers.folderId, answers.next);
+  if (next !== undefined) {
+    store.set({ ...context, requests });
+    return { state: sendingAnswers.create({ ...answers, next, after }) };
+  }
+  store.set({ ...context, requests, error: null, reloadAsked: false });
+  const { folderId, role, sent, isAcceptAll } = answers;
+  if (!isAcceptAll) return { state: context.reloadAsked ? loadingRequests : showingRequests };
+  if (sent === 0) return { state: loadingRequests };
+  return {
+    state: loadingRequests,
+    emit: [allAccepted.create({ count: sent, role, folderId })],
+  };
+}
+
 /** The requests inbox view model as a pure function of the actor snapshot. */
 export function requestsViewModel(s: Snapshot<RequestsContext>) {
   const state = nameOf(s);
@@ -266,17 +241,14 @@ export function requestsViewModel(s: Snapshot<RequestsContext>) {
   return {
     requests: s.context.requests,
     state,
-    responding:
-      state === "sendingAnswer" ||
-      state === "sendingAnswersToAll" ||
-      state === "confirmingAcceptAll",
+    responding: state === "sendingAnswers" || state === "confirmingAcceptAll",
     /** The people the Accept all sheet names, or null when it is closed. */
     acceptAllSheet: state === "confirmingAcceptAll" ? (s.payload as AcceptAllSheet) : null,
-    failedAnswer: state === "couldNotSendAnswer" ? s.context.pendingRespond : null,
+    /** Whose answer did not go through, or null. */
+    failedAnswer: state === "couldNotSendAnswer" ? askerOf(s.payload as Answers) : null,
     settled: state === "showingRequests" || state === "couldNotSendAnswer",
     error: fatal?.message ?? s.context.error,
     fatal: fatal !== null,
-    accepted: s.context.accepted,
     letIn: s.context.letIn,
     /** Kept Nos, without any still held: those show as held. */
     declined: s.context.declined.filter(
@@ -305,8 +277,7 @@ export const requestsMachine = machine("requests", {
         undoDecline,
         declineSent,
         declineFailed,
-        forgetAccepted,
-        membersSeen,
+        forgetLetIn,
       ],
       internal: [loaded, loadFailed, responded, respondFailed, requestWasCancelled],
       outputs: [
@@ -316,15 +287,13 @@ export const requestsMachine = machine("requests", {
         requestCancelledBeforeAnswer,
         declineHeld,
         declineNotSent,
-        acceptedPersonLeft,
       ],
       states: [
         requestsNotLoaded,
         loadingRequests,
         showingRequests,
         confirmingAcceptAll,
-        sendingAnswer,
-        sendingAnswersToAll,
+        sendingAnswers,
         couldNotLoadRequests,
         couldNotSendAnswer,
       ],
@@ -334,8 +303,7 @@ export const requestsMachine = machine("requests", {
         const askedStates = [
           showingRequests,
           couldNotSendAnswer,
-          sendingAnswer,
-          sendingAnswersToAll,
+          sendingAnswers,
           loadingRequests,
           confirmingAcceptAll,
           couldNotLoadRequests,
@@ -370,19 +338,13 @@ export const requestsMachine = machine("requests", {
                 };
               },
             })
-            /** The album page closed: the "is in" card is forgotten. */
-            .on(forgetAccepted, {
+            /** The page changed: who was let in from it is forgotten. */
+            .on(forgetLetIn, {
               to: [],
               handler: (_e, opts) => {
                 const ctx = opts.context.get();
-                if (ctx.accepted === null && ctx.letIn.length === 0) return {};
-                opts.context.set({
-                  ...ctx,
-                  accepted: null,
-                  letIn: [],
-                  acceptedListed: false,
-                  unlistedLists: 0,
-                });
+                if (ctx.letIn.length === 0) return {};
+                opts.context.set({ ...ctx, letIn: [] });
                 return {};
               },
             })
@@ -417,40 +379,6 @@ export const requestsMachine = machine("requests", {
               },
             });
         }
-        for (const at of [requestsNotLoaded, ...askedStates]) {
-          m.state(at)
-            /** The member list is kept; the "is in" card goes when its person was on it and is not any more. */
-            .on(membersSeen, {
-              to: [],
-              handler: (e, opts) => {
-                const ctx = opts.context.get();
-                const { folderId, keys } = e.payload;
-                const members = { folderId, keys: keys.map((key) => key.toLowerCase()) };
-                const card = ctx.accepted?.folderId === folderId ? ctx.accepted : null;
-                const acceptedListed = card ? listedIn(members, card) : ctx.acceptedListed;
-                // A person never seen on the list is taken to have left after two lists in a row
-                // without them; one list may still be ahead of their join.
-                const unlistedLists = card
-                  ? acceptedListed
-                    ? 0
-                    : ctx.unlistedLists + 1
-                  : ctx.unlistedLists;
-                const left = ctx.acceptedListed && !acceptedListed;
-                const gone = card && (left || unlistedLists >= 2) ? card : null;
-                opts.context.set({
-                  ...ctx,
-                  members,
-                  acceptedListed,
-                  unlistedLists: gone ? 0 : unlistedLists,
-                  accepted: gone ? null : ctx.accepted,
-                });
-                if (!gone) return {};
-                return {
-                  emit: [acceptedPersonLeft.create({ folderId, requesterKey: gone.requesterKey })],
-                };
-              },
-            });
-        }
         m.state(requestsNotLoaded)
           /** The first load starts and any old error is cleared. */
           .on(refresh, {
@@ -459,8 +387,6 @@ export const requestsMachine = machine("requests", {
               opts.context.set({
                 ...opts.context.get(),
                 error: null,
-                pendingRespond: null,
-                stoppedBatch: null,
               });
               return { state: loadingRequests };
             },
@@ -474,8 +400,6 @@ export const requestsMachine = machine("requests", {
                 opts.context.set({
                   ...opts.context.get(),
                   error: null,
-                  pendingRespond: null,
-                  stoppedBatch: null,
                 });
                 return { state: loadingRequests };
               },
@@ -492,7 +416,7 @@ export const requestsMachine = machine("requests", {
           m.state(at)
             /** Sending the Yes or No starts and any earlier error is cleared. A reload it cuts short, or one that failed, runs again after the answer. */
             .on(respond, {
-              to: [sendingAnswer],
+              to: [sendingAnswers],
               handler: (e, opts) => {
                 const context = opts.context.get();
                 const { letIn } = context;
@@ -501,16 +425,20 @@ export const requestsMachine = machine("requests", {
                   letIn: e.payload.approve ? [...letIn, e.payload] : letIn,
                   error: null,
                   reloadAsked: context.reloadAsked || isListOld,
-                  stoppedBatch: null,
-                  pendingRespond: {
-                    folderId: e.payload.folderId,
-                    requesterKey: e.payload.requesterKey,
-                    approve: e.payload.approve,
-                    role: e.payload.role,
-                    requesterIdentity: e.payload.requesterIdentity,
-                  },
                 });
-                return { state: sendingAnswer };
+                const { folderId, requesterKey, approve, role, requesterIdentity } = e.payload;
+                return {
+                  state: sendingAnswers.create({
+                    folderId,
+                    approve,
+                    role,
+                    next: requesterKey,
+                    after: [],
+                    sent: 0,
+                    askedBy: { [requesterKey]: requesterIdentity },
+                    isAcceptAll: false,
+                  }),
+                };
               },
             })
             /** Accept all opens the sheet with the people on screen at the tap who are still waiting in that album, and the role picked; with none, nothing happens. */
@@ -524,7 +452,7 @@ export const requestsMachine = machine("requests", {
                   ),
                 );
                 if (keys.length === 0) return {};
-                opts.context.set({ ...ctx, error: null, pendingRespond: null, stoppedBatch: null });
+                opts.context.set({ ...ctx, error: null });
                 return {
                   state: confirmingAcceptAll.create({
                     folderId: e.payload.folderId,
@@ -536,7 +464,7 @@ export const requestsMachine = machine("requests", {
               },
             });
         }
-        for (const at of [loadingRequests, sendingAnswer]) {
+        for (const at of [loadingRequests, sendingAnswers]) {
           m.state(at)
             /** A reload asked for now is remembered, so what is saved meanwhile is not missed. */
             .on(refresh, {
@@ -550,7 +478,7 @@ export const requestsMachine = machine("requests", {
         m.state(confirmingAcceptAll)
           /** Accept on the sheet: the listed people are answered one by one. */
           .on(confirmAcceptAll, {
-            to: [sendingAnswersToAll, showingRequests],
+            to: [sendingAnswers, showingRequests],
             handler: (_e, opts) => {
               const { folderId, role, askedBy } = opts.state.payload;
               const ctx = opts.context.get();
@@ -568,13 +496,15 @@ export const requestsMachine = machine("requests", {
               });
               opts.context.set({ ...ctx, letIn: [...ctx.letIn, ...letIn] });
               return {
-                state: sendingAnswersToAll.create({
+                state: sendingAnswers.create({
                   folderId,
+                  approve: true,
                   role,
                   next,
                   after,
                   sent: 0,
                   askedBy,
+                  isAcceptAll: true,
                 }),
               };
             },
@@ -592,8 +522,6 @@ export const requestsMachine = machine("requests", {
               opts.context.set({
                 ...opts.context.get(),
                 error: null,
-                pendingRespond: null,
-                stoppedBatch: null,
               });
               return { state: loadingRequests };
             },
@@ -605,8 +533,6 @@ export const requestsMachine = machine("requests", {
               opts.context.set({
                 ...opts.context.get(),
                 error: null,
-                pendingRespond: null,
-                stoppedBatch: null,
               });
               return { state: loadingRequests };
             },
@@ -616,25 +542,18 @@ export const requestsMachine = machine("requests", {
           .effect({
             name: "loadingRequests",
             sends: [loaded, loadFailed],
-            fn: ({ signal, emit }) => {
-              return runInvoke(
-                signal,
-                () => port.requests(),
-                (result) => {
-                  const answer = result as {
-                    requests?: JoinRequest[];
-                    declined?: DeclinedAsk[];
-                  } | null;
-                  const requests = answer?.requests;
-                  if (!requests) {
-                    emit(loadFailed.create({ message: "requests returned no data" }));
-                    return;
-                  }
-                  emit(loaded.create({ requests, declined: answer.declined ?? [] }));
-                },
-                (message) => emit(loadFailed.create({ message })),
-              );
-            },
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.requests(),
+                done: (result) =>
+                  result?.requests
+                    ? loaded.create({
+                        requests: result.requests,
+                        declined: result.declined ?? [],
+                      })
+                    : loadFailed.create({ message: "requests returned no data" }),
+                failed: ({ message }) => loadFailed.create({ message }),
+              }),
           })
           /** The requests are shown; asks not listed before are announced, except at the first load. A reload asked for meanwhile starts now. */
           .on(loaded, {
@@ -673,226 +592,76 @@ export const requestsMachine = machine("requests", {
               return { state: couldNotLoadRequests };
             },
           });
-        m.state(sendingAnswer)
-          /** The Admin's answer to a join request is sent; if it cannot be sent, the person sees an error and the request stays in the list. */
+        m.state(sendingAnswers)
+          /** One answer is sent; if it cannot be sent, the machine hears why. */
           .effect({
-            name: "sendingAnswer",
+            name: "sendingAnswers",
             sends: [responded, respondFailed, requestWasCancelled],
-            fn: ({ signal, emit, context }) => {
-              const pending = context.get().pendingRespond;
-              if (!pending) {
-                emit(respondFailed.create({ message: "no pending response" }));
-                return;
-              }
-              const { folderId, requesterKey } = pending;
-              return (async () => {
-                try {
-                  const [error] = await port.respond(
-                    folderId,
-                    requesterKey,
-                    pending.approve,
-                    pending.role,
-                    pending.requesterIdentity,
-                  );
-                  if (signal.aborted) return;
-                  if (!error) emit(responded.create({ folderId, requesterKey }));
-                  else if (codeOf(error) === REQUEST_CANCELLED_CODE)
-                    emit(requestWasCancelled.create({ folderId, requesterKey }));
-                  else emit(respondFailed.create({ message: messageOf(error) }));
-                } catch (e) {
-                  if (signal.aborted) return;
-                  emit(respondFailed.create({ message: messageOf(e) }));
-                }
-              })();
+            fn: (input) => {
+              const { folderId, next, approve, role, askedBy } = input.state.payload;
+              return askBackend(input, {
+                ask: () => port.respond(folderId, next, approve, role, askedBy[next]),
+                done: () => responded.create(),
+                failed: ({ message, code }) =>
+                  code === REQUEST_CANCELLED_CODE
+                    ? requestWasCancelled.create()
+                    : respondFailed.create({ message }),
+              });
             },
           })
-          /** The answer went through and that request disappears from the list. A reload asked for meanwhile starts now. */
+          /** The answer went through and that card leaves. One answer tells who it was for; Accept all goes on with the next person and tells how many are in after the last. */
           .on(responded, {
-            to: [showingRequests, loadingRequests],
-            handler: (e, opts) => {
-              const ctx = opts.context.get();
-              const pending = ctx.pendingRespond;
-              const request = ctx.requests.find(
-                (q) =>
-                  q.folderId === e.payload.folderId && q.requesterKey === e.payload.requesterKey,
-              );
-              opts.context.set({
-                ...ctx,
-                error: null,
-                requests: removeRequestFromList(
-                  ctx.requests,
-                  e.payload.folderId,
-                  e.payload.requesterKey,
-                ),
-                pendingRespond: null,
-                accepted: pending?.approve && request ? request : ctx.accepted,
-                // A status that already lists them can arrive before the answer does.
-                acceptedListed:
-                  pending?.approve && request ? listedIn(ctx.members, request) : ctx.acceptedListed,
-                unlistedLists: pending?.approve && request ? 0 : ctx.unlistedLists,
-                reloadAsked: false,
-              });
-              const following = ctx.reloadAsked ? loadingRequests : showingRequests;
-              if (!pending) return { state: following };
+            to: [sendingAnswers, showingRequests, loadingRequests],
+            handler: (_e, { context, state: { payload: answers } }) => {
+              const asker = askerOf(answers);
+              const request = context.get().requests.find((q) => sameKey(q, asker));
+              const following = answerNext(context, { ...answers, sent: answers.sent + 1 });
+              if (answers.isAcceptAll) return following;
               return {
-                state: following,
+                state: following.state,
                 emit: [
                   answerSent.create({
-                    folderId: e.payload.folderId,
-                    requesterKey: e.payload.requesterKey,
+                    ...asker,
                     requesterName: request?.requesterName ?? copy("requests.they"),
-                    approve: pending.approve,
-                    role: pending.role,
+                    requesterIdentity: request?.requesterIdentity,
+                    approve: answers.approve,
+                    role: answers.role,
                     viaInvite: request?.viaInvite === true,
                   }),
                 ],
               };
             },
           })
-          /** The joiner cancelled: the card leaves and the Admin is told who. A reload asked for meanwhile starts now. */
+          /** The joiner cancelled and that card leaves. One answer tells the Admin who cancelled; Accept all skips them and counts only who got in. */
           .on(requestWasCancelled, {
-            to: [showingRequests, loadingRequests],
-            handler: (e, opts) => {
-              const ctx = opts.context.get();
-              const request = ctx.requests.find(
-                (q) =>
-                  q.folderId === e.payload.folderId && q.requesterKey === e.payload.requesterKey,
-              );
-              opts.context.set({
-                ...ctx,
-                error: null,
-                requests: removeRequestFromList(
-                  ctx.requests,
-                  e.payload.folderId,
-                  e.payload.requesterKey,
-                ),
-                pendingRespond: null,
-                reloadAsked: false,
-              });
+            to: [sendingAnswers, showingRequests, loadingRequests],
+            handler: (_e, { context, state: { payload: answers } }) => {
+              const asker = askerOf(answers);
+              const request = context.get().requests.find((q) => sameKey(q, asker));
+              const following = answerNext(context, answers);
+              if (answers.isAcceptAll) return following;
+              const requesterName = request?.requesterName || copy("requests.they");
               return {
-                state: ctx.reloadAsked ? loadingRequests : showingRequests,
-                emit: [
-                  requestCancelledBeforeAnswer.create({
-                    requesterName: request?.requesterName || copy("requests.they"),
-                  }),
-                ],
+                state: following.state,
+                emit: [requestCancelledBeforeAnswer.create({ requesterName })],
               };
             },
           })
-          /** Sending failed: the person sees an error and the request stays in the list. */
+          /** The answer did not go through: the person sees an error and the card stays, as do those after it. */
           .on(respondFailed, {
             to: [couldNotSendAnswer],
-            handler: (e, opts) => {
-              opts.context.set({
-                ...opts.context.get(),
-                error: e.payload.message,
-              });
-              return { state: couldNotSendAnswer };
-            },
-          });
-        m.state(sendingAnswersToAll)
-          /** One answer of Accept all is sent with the role picked; if it cannot be sent, the batch hears why. */
-          .effect({
-            name: "sendingAnswersToAll",
-            sends: [responded, respondFailed, requestWasCancelled],
-            fn: ({ signal, emit, state }) => {
-              const { folderId, next, role, askedBy } = state.payload;
-              return port.respond(folderId, next, true, role, askedBy[next]).then(
-                ([error]) => {
-                  if (signal.aborted) return;
-                  if (!error) emit(responded.create({ folderId, requesterKey: next }));
-                  else if (codeOf(error) === REQUEST_CANCELLED_CODE)
-                    emit(requestWasCancelled.create({ folderId, requesterKey: next }));
-                  else emit(respondFailed.create({ message: messageOf(error) }));
-                },
-                (rejection: unknown) => {
-                  if (signal.aborted) return;
-                  emit(respondFailed.create({ message: messageOf(rejection) }));
-                },
-              );
-            },
-          })
-          /** One answer of Accept all went through: that person leaves the list and the next is sent; after the last, the list reloads and the Admin hears how many are in. */
-          .on(responded, {
-            to: [sendingAnswersToAll, loadingRequests],
-            handler: (e, opts) => {
-              const ctx = opts.context.get();
-              const p = opts.state.payload;
-              opts.context.set({
-                ...ctx,
-                requests: removeRequestFromList(
-                  ctx.requests,
-                  e.payload.folderId,
-                  e.payload.requesterKey,
-                ),
-              });
-              const sent = p.sent + 1;
-              const [next, ...after] = p.after;
-              if (next !== undefined) {
-                return { state: sendingAnswersToAll.create({ ...p, next, after, sent }) };
-              }
-              return {
-                state: loadingRequests,
-                emit: [allAccepted.create({ count: sent, role: p.role, folderId: p.folderId })],
-              };
-            },
-          })
-          /** A person in Accept all cancelled: they are skipped, the rest go on, and only who got in is counted. */
-          .on(requestWasCancelled, {
-            to: [sendingAnswersToAll, loadingRequests],
-            handler: (e, opts) => {
-              const ctx = opts.context.get();
-              const p = opts.state.payload;
-              opts.context.set({
-                ...ctx,
-                requests: removeRequestFromList(
-                  ctx.requests,
-                  e.payload.folderId,
-                  e.payload.requesterKey,
-                ),
-              });
-              const [next, ...after] = p.after;
-              if (next !== undefined) {
-                return { state: sendingAnswersToAll.create({ ...p, next, after }) };
-              }
-              return {
-                state: loadingRequests,
-                emit:
-                  p.sent > 0
-                    ? [allAccepted.create({ count: p.sent, role: p.role, folderId: p.folderId })]
-                    : [],
-              };
-            },
-          })
-          /** One answer of Accept all failed: the batch stops, the rest stay waiting, and Retry carries on from this person. */
-          .on(respondFailed, {
-            to: [couldNotSendAnswer],
-            handler: (e, opts) => {
-              const p = opts.state.payload;
-              opts.context.set({
-                ...opts.context.get(),
-                error: e.payload.message,
-                stoppedBatch: p,
-                pendingRespond: {
-                  folderId: p.folderId,
-                  requesterKey: p.next,
-                  approve: true,
-                  role: p.role,
-                  requesterIdentity: p.askedBy[p.next],
-                },
-              });
-              return { state: couldNotSendAnswer };
+            handler: (e, { context, state: { payload: answers } }) => {
+              context.set({ ...context.get(), error: e.payload.message });
+              return { state: couldNotSendAnswer.create(answers) };
             },
           });
         m.state(couldNotSendAnswer)
-          /** Retry after a failed answer: the same answer is sent again, and a stopped Accept all carries on with the people still waiting. */
+          /** Retry after a failed answer: the same answer is sent again, and Accept all carries on with the people still waiting. */
           .on(retry, {
-            to: [sendingAnswer, sendingAnswersToAll],
-            handler: (_e, opts) => {
-              const ctx = opts.context.get();
-              opts.context.set({ ...ctx, error: null, stoppedBatch: null });
-              if (ctx.stoppedBatch) return { state: sendingAnswersToAll.create(ctx.stoppedBatch) };
-              return { state: sendingAnswer };
+            to: [sendingAnswers],
+            handler: (_e, { context, state: { payload: answers } }) => {
+              context.set({ ...context.get(), error: null });
+              return { state: sendingAnswers.create(answers) };
             },
           });
       },
@@ -903,23 +672,6 @@ export const requestsMachine = machine("requests", {
 export const requestsActor = requestsMachine.create();
 
 export type RequestsActor = ReturnType<typeof requestsMachine.create>;
-
-/** Feeds the album's member list from sync to the requests actor: once per new status object,
- * the current one included. */
-export function wireRequestsToSync(requests: RequestsActor, sync: SyncActor): () => void {
-  let lastStatus: SyncStatus | null | undefined;
-  function act(status: SyncStatus | null) {
-    if (status === lastStatus) return;
-    lastStatus = status;
-    if (status === null) return;
-    const keys = status.members.map((member) => member.key);
-    requests.send(membersSeen.create({ folderId: status.folder.id, keys }));
-  }
-  // Subscribing also delivers the current snapshot.
-  return sync.on("change", { fn: (snapshot) => act(snapshot.context.status) });
-}
-
-wireRequestsToSync(requestsActor, syncActor);
 
 export const requests = {
   state: () => nameOf(requestsActor.snapshot()),
@@ -935,7 +687,7 @@ export const requests = {
       respond.create({ folderId, requesterKey, approve, role, requesterIdentity }),
     ),
   retry: () => requestsActor.send(retry.create()),
-  forgetAccepted: () => requestsActor.send(forgetAccepted.create()),
+  forgetLetIn: () => requestsActor.send(forgetLetIn.create()),
   /** Decline leaves the card at once; the No is sent by `sendDecline` once the toast closes. */
   holdDecline: (folderId: string, requesterKey: string) =>
     requestsActor.send(holdDecline.create({ folderId, requesterKey })),

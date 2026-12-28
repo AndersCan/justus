@@ -246,7 +246,7 @@ describe("pending asks", () => {
     expect(section?.textContent).toContain("Waiting for Anna to accept");
     expect(section?.querySelectorAll("li")).toHaveLength(1);
     section?.querySelector("button")?.click();
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
   });
 
   test("a waiting ask's line is in the warning colour; a turned-off ask's is muted", async () => {
@@ -286,9 +286,7 @@ describe("pending asks", () => {
     render(pendingAsks(), host);
     await load(["a"], [ask("linkOff")]);
     host.querySelector<HTMLButtonElement>("li button")?.click();
-    await vi.waitFor(() =>
-      expect(joinActor.snapshot().path[0]).toBe("linkStoppedForUnknownReason"),
-    );
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("linkStopped"));
   });
 
   test("a stored ask from an older version reads as the person who invited you", async () => {
@@ -439,7 +437,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
     expect(input.value).toBe(goodLink);
     send.resolve([undefined, {}]);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
     expect(input.value).toBe("");
     join.closeWaiting();
     host.remove();
@@ -482,8 +480,8 @@ describe("joining on Sharing", () => {
     folders.refresh();
     await vi.waitFor(() => expect(foldersActor.snapshot().context.folders.length).toBe(1));
     const input = submit(host, goodLink);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("alreadyInAlbum"));
-    expect(input.value).toBe("");
+    await vi.waitFor(() => expect(input.value).toBe(""));
+    expect(joinActor.snapshot().path[0]).toBe("noInviteOpen");
     join.closeWaiting();
     host.remove();
     await load([]);
@@ -516,7 +514,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
     expect(button().textContent).not.toContain("Joining");
     send.resolve([undefined, {}]);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
     expect(input.readOnly).toBe(false);
     join.closeWaiting();
   });
@@ -650,7 +648,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("decidingToAsk"));
     expect(input.value).toBe(goodLink);
     join.askToJoin({ keepAll: false });
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
     expect(mock.ask).toHaveBeenCalledTimes(2);
     expect(input.value).toBe("");
     join.closeWaiting();

@@ -69,13 +69,6 @@ export function albumNotice(notice: FolderSummary["notice"], albumName: string) 
   </p>`;
 }
 
-/** One quiet line under the title, on the album the person was just let into. No box: it is not a notice that needs an answer. */
-export function joinedNotice(albumName: string) {
-  return html`<p class="text-sm text-muted" role="status">
-    ${joinedText(albumName)}
-  </p>`;
-}
-
 /** The store link for the update banner: only when this phone is the one that must update. */
 export function updateStoreUrl(
   status: Pick<SyncStatus, "updateNeeded" | "peersBehind"> | null,

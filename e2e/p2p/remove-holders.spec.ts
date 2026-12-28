@@ -261,7 +261,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
 
 const IN_OUT = "Inside out";
 
-test("Ada lets Ben in and removes him on the same page, and the page stops saying Ben is in", async ({
+test("Ada lets Ben in and removes him on the same page, and nothing there says Ben is in", async ({
   instancePages,
 }) => {
   test.setTimeout(240_000);
@@ -284,8 +284,8 @@ test("Ada lets Ben in and removes him on the same page, and the page stops sayin
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
     .click();
-  const card = a.getByText(words("album.name_is_in", { name: "Ben" }), { exact: true });
-  await expect(card, "in-out · Ada: Ben is in").toBeVisible({ timeout: 20_000 });
+  const isIn = a.getByText(words("album.name_is_in", { name: "Ben" }), { exact: true });
+  await expect(isIn, "in-out · Ada: Ben is in").toBeVisible({ timeout: 20_000 });
   const members = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
@@ -297,7 +297,5 @@ test("Ada lets Ben in and removes him on the same page, and the page stops sayin
     .click();
   // 60 s: the removal is recorded on Ada's phone.
   await expect(benRow, "in-out · Ada: Ben's row goes").toHaveCount(0, { timeout: 60_000 });
-  await expect(card, "in-out · Ada: the card goes with his row").toHaveCount(0, {
-    timeout: 10_000,
-  });
+  await expect(isIn, "in-out · Ada: the toast is gone too").toHaveCount(0, { timeout: 10_000 });
 });

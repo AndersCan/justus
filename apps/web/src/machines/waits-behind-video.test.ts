@@ -84,7 +84,7 @@ test.each([true, false])(
     await vi.advanceTimersByTimeAsync(0);
     actor.send(ev("RESPOND", { folderId: "f1", requesterKey: "k1", approve, role: "member" }));
     await vi.advanceTimersByTimeAsync(VIDEO_WRITE_MS - 1);
-    expect(actor.snapshot().path[0]).toBe("sendingAnswer");
+    expect(actor.snapshot().path[0]).toBe("sendingAnswers");
     await vi.advanceTimersByTimeAsync(1);
     expect(actor.snapshot().path[0]).not.toBe("couldNotSendAnswer");
     expect(actor.snapshot().context.error).toBeNull();

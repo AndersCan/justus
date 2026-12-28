@@ -1,10 +1,4 @@
-import {
-  acceptAllKeys,
-  requestsMachine,
-  requestsViewModel,
-  wireRequestsToSync,
-} from "./requests-machine";
-import { statusSeen, syncMachine } from "./sync-machine";
+import { acceptAllKeys, requestsMachine, requestsViewModel } from "./requests-machine";
 import { describe, expect, test, vi } from "vite-plus/test";
 import type { JoinRequest } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
@@ -55,15 +49,6 @@ const respond = (
     type: "RESPOND",
     payload: { folderId, requesterKey, approve, role, requesterIdentity },
   }) as never;
-
-interface MemberList {
-  folderId: string;
-  keys: string[];
-}
-
-function membersSeen(list: MemberList) {
-  return { type: "MEMBERS_SEEN", payload: list } as never;
-}
 
 interface SetupOptions {
   requests?: () => Promise<[unknown, unknown]>;
@@ -144,7 +129,7 @@ describe("requests machine factory", () => {
     actor.send(refresh());
     await actor.settled();
     actor.send(respond("f1", "k1", approve));
-    expect(actor.state.name).toBe("sendingAnswer");
+    expect(actor.state.name).toBe("sendingAnswers");
     await actor.settled();
     expect(port.respond).toHaveBeenCalledWith("f1", "k1", approve, "member", identityOf("k1"));
     expect(actor.state.name).toBe("showingRequests");
@@ -179,7 +164,7 @@ describe("requests machine factory", () => {
     actor.send(respond("f1", "k1", true));
     await actor.settled();
     actor.send(respond("f1", "k1", false));
-    expect(actor.state.name).toBe("sendingAnswer");
+    expect(actor.state.name).toBe("sendingAnswers");
     expect(actor.snapshot().context.error).toBeNull();
     await actor.settled();
     expect(actor.state.name).toBe("couldNotSendAnswer");
@@ -206,6 +191,7 @@ describe("requests machine factory", () => {
         folderId: "f1",
         requesterKey: "k1",
         requesterName: "k1",
+        requesterIdentity: "id-k1",
         approve: true,
         role: "reader",
         viaInvite: true,
@@ -214,6 +200,7 @@ describe("requests machine factory", () => {
         folderId: "f1",
         requesterKey: "k2",
         requesterName: "k2",
+        requesterIdentity: "id-k2",
         approve: false,
         role: "member",
         viaInvite: false,
@@ -221,52 +208,31 @@ describe("requests machine factory", () => {
     ]);
   });
 
-  test("an accepted answer is remembered before it is announced, and forgotten on request", async () => {
-    const { actor } = setup();
-    const seen: unknown[] = [];
-    onOutput(actor, (e) => {
-      if (e.type === "ANSWER_SENT") seen.push(actor.snapshot().context.accepted?.requesterKey);
-    });
+  test("who was let in is known before the answer goes, and forgotten when the page changes", async () => {
+    const { actor, port } = setup();
+    const letIn = () => actor.snapshot().context.letIn.map((r) => r.requesterKey);
     actor.send(refresh());
     await actor.settled();
     actor.send(respond("f1", "k1", true, "reader"));
+    expect(letIn()).toEqual(["k1"]);
     await actor.settled();
-    expect(seen).toEqual(["k1"]);
-    expect(requestsViewModel(actor.snapshot()).accepted?.requesterKey).toBe("k1");
     actor.send(respond("f1", "k2", false));
     await actor.settled();
-    expect(actor.snapshot().context.accepted?.requesterKey).toBe("k1");
-    actor.send(membersSeen({ folderId: "f1", keys: ["k1"] }));
-    actor.send({ type: "FORGET_ACCEPTED" } as never);
-    expect(actor.snapshot().context.accepted).toBeNull();
-    expect(actor.snapshot().context.acceptedListed).toBe(false);
+    expect(letIn()).toEqual(["k1"]);
+    actor.send({ type: "FORGET_LET_IN" } as never);
+    expect(letIn()).toEqual([]);
     const before = actor.snapshot();
-    actor.send({ type: "FORGET_ACCEPTED" } as never);
+    actor.send({ type: "FORGET_LET_IN" } as never);
     expect(actor.snapshot().context).toBe(before.context);
-  });
 
-  test("leaving the page forgets who was let in while a reload or a failed answer is on screen", async () => {
-    const { actor, port } = setup();
-    actor.send(refresh());
-    await actor.settled();
-    actor.send(respond("f1", "k1", true, "reader"));
-    await actor.settled();
     port.respond.mockResolvedValueOnce([new Error("invoke timeout"), null] as never);
     actor.send(respond("f1", "k2", true, "reader"));
     await actor.settled();
     expect(actor.state.name).toBe("couldNotSendAnswer");
-    expect(actor.snapshot().context.accepted?.requesterKey).toBe("k1");
-    actor.send({ type: "FORGET_ACCEPTED" } as never);
-    expect(actor.snapshot().context.accepted).toBeNull();
-
-    actor.send(retry());
-    await actor.settled();
-    expect(actor.snapshot().context.accepted?.requesterKey).toBe("k2");
-    port.requests.mockImplementationOnce(() => new Promise(() => {}));
-    actor.send(refresh());
-    expect(actor.state.name).toBe("loadingRequests");
-    actor.send({ type: "FORGET_ACCEPTED" } as never);
-    expect(actor.snapshot().context.accepted).toBeNull();
+    expect(letIn()).toEqual(["k2"]);
+    actor.send({ type: "FORGET_LET_IN" } as never);
+    expect(letIn()).toEqual([]);
+    expect(actor.state.name).toBe("couldNotSendAnswer");
   });
 
   test("a failed answer is kept: the view model names it and nothing is announced", async () => {
@@ -280,9 +246,6 @@ describe("requests machine factory", () => {
     expect(requestsViewModel(actor.snapshot()).failedAnswer).toEqual({
       folderId: "f1",
       requesterKey: "k1",
-      approve: true,
-      role: "member",
-      requesterIdentity: "id-k1",
     });
     expect(sent).toEqual([]);
   });
@@ -298,7 +261,7 @@ describe("requests machine factory", () => {
     await actor.settled();
     expect(actor.state.name).toBe("couldNotSendAnswer");
     actor.send(retry());
-    expect(actor.state.name).toBe("sendingAnswer");
+    expect(actor.state.name).toBe("sendingAnswers");
     expect(actor.snapshot().context.error).toBeNull();
     await actor.settled();
     expect(port.respond).toHaveBeenCalledTimes(2);
@@ -319,124 +282,8 @@ describe("requests machine factory", () => {
     actor.send(refresh());
     await actor.settled();
     expect(requestsViewModel(actor.snapshot()).failedAnswer).toBeNull();
-    expect(actor.snapshot().context.pendingRespond).toBeNull();
-  });
-});
-
-describe("the is-in card and the member list", () => {
-  async function accepted(...keys: string[]) {
-    const { actor } = setup();
-    const left: unknown[] = [];
-    onOutput(actor, (e) => {
-      if (e.type === "ACCEPTED_PERSON_LEFT") left.push(e.payload);
-    });
-    actor.send(refresh());
-    await actor.settled();
-    for (const key of keys) {
-      actor.send(respond("f1", key, true));
-      await actor.settled();
-    }
-    const card = () => actor.snapshot().context.accepted?.requesterKey ?? null;
-    return { actor, card, left };
-  }
-
-  test("the card waits for its person's row, then goes when they are out", async () => {
-    const { actor, card, left } = await accepted("k1");
-    actor.send(membersSeen({ folderId: "f2", keys: [] }));
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
-    expect(card()).toBe("k1");
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0", "K1"] }));
-    expect(card()).toBe("k1");
-    actor.send(membersSeen({ folderId: "f2", keys: [] }));
-    expect(card()).toBe("k1");
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
-    expect(card()).toBeNull();
-    expect(left).toEqual([{ folderId: "f1", requesterKey: "k1" }]);
-  });
-
-  test("a member list seen before the answer returns counts", async () => {
-    const { actor } = setup({
-      requests: async () => [null, { requests: [request("f1", "K1")] }],
-    });
-    actor.send(refresh());
-    await actor.settled();
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0", "k1"] }));
-    actor.send(respond("f1", "K1", true));
-    await actor.settled();
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
-    expect(actor.snapshot().context.accepted).toBeNull();
-  });
-
-  test("a second Accept starts over, and a Decline keeps what is known about the card", async () => {
-    const { actor, card, left } = await accepted("k1");
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0", "k1"] }));
-    actor.send(respond("f1", "k2", true));
-    await actor.settled();
-    async function declineK1() {
-      actor.send(refresh());
-      await actor.settled();
-      actor.send(respond("f1", "k1", false));
-      await actor.settled();
-      actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
-    }
-    await declineK1();
-    expect(card()).toBe("k2");
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0", "k2"] }));
-    await declineK1();
-    expect(card()).toBeNull();
-    expect(left).toEqual([{ folderId: "f1", requesterKey: "k2" }]);
-  });
-
-  test("a later list that still names the person keeps the card", async () => {
-    const { actor, card, left } = await accepted("k1");
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0", "k1"] }));
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0", "k1", "k3"] }));
-    expect(card()).toBe("k1");
-    expect(left).toEqual([]);
-  });
-
-  test("another album's list naming the person does not count as their row", async () => {
-    const { actor, card, left } = await accepted();
-    actor.send(membersSeen({ folderId: "f2", keys: ["k1"] }));
-    actor.send(respond("f1", "k1", true));
-    await actor.settled();
-    actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
-    expect(card()).toBe("k1");
-    expect(left).toEqual([]);
-  });
-});
-
-describe("wireRequestsToSync", () => {
-  const withMember = (key: string) =>
-    ({ folder: { id: "f1" }, members: [{ key }], peers: 0 }) as never;
-  const wired = (status: unknown) => {
-    const sync = syncMachine.create({
-      gateway: { status: async () => [new Error("offline"), null] } as never,
-    });
-    if (status) sync.send(statusSeen.create({ status: status as never }));
-    const { actor } = setup();
-    const stop = wireRequestsToSync(actor, sync);
-    return { sync, actor, stop };
-  };
-
-  test("with no status yet nothing is sent, then each new status is, until unwired", () => {
-    const { sync, actor, stop } = wired(null);
-    expect(actor.snapshot().context.members).toBeNull();
-    sync.send(statusSeen.create({ status: withMember("A") }));
-    expect(actor.snapshot().context.members).toEqual({ folderId: "f1", keys: ["a"] });
-    stop();
-    sync.send(statusSeen.create({ status: withMember("b") }));
-    expect(actor.snapshot().context.members).toEqual({ folderId: "f1", keys: ["a"] });
-  });
-
-  test("the current status is sent once; an unrelated sync change does not send it again", async () => {
-    const { sync, actor } = wired(withMember("a"));
-    const before = actor.snapshot().context;
-    expect(before.members).toEqual({ folderId: "f1", keys: ["a"] });
-    sync.send({ type: "REFRESH" } as never);
-    await sync.settled();
-    expect(sync.snapshot().context.error).toBe("offline");
-    expect(actor.snapshot().context).toBe(before);
+    actor.send(retry());
+    expect(actor.state.name).toBe("showingRequests");
   });
 });
 
@@ -520,7 +367,7 @@ describe("a reload asked for while the phone is busy", () => {
       const { actor, port, loads, answers, outputs, keys } = await shown("k1", "k2");
       actor.send(respond("f1", "k1", true));
       actor.send(refresh());
-      expect(actor.state.name).toBe("sendingAnswer");
+      expect(actor.state.name).toBe("sendingAnswers");
       answers[0]!(answer as unknown as Answer);
       await vi.waitFor(() => expect(port.requests).toHaveBeenCalledTimes(2));
       expect(outputs).toEqual([output]);
@@ -612,7 +459,7 @@ describe("accept all as Viewers", () => {
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2"] }));
     actor.send(confirm());
     await Promise.resolve();
-    expect(actor.state.name).toBe("sendingAnswersToAll");
+    expect(actor.state.name).toBe("sendingAnswers");
     expect(requestsViewModel(actor.snapshot()).responding).toBe(true);
     expect(port.respond).toHaveBeenCalledTimes(1);
     expect(port.respond).toHaveBeenLastCalledWith("f1", "k1", true, "reader", identityOf("k1"));
@@ -627,6 +474,33 @@ describe("accept all as Viewers", () => {
     ]);
     expect(port.requests).toHaveBeenCalledTimes(2);
     expect(actor.state.name).toBe("showingRequests");
+  });
+
+  test("25 people waiting are all let in one after the other, each once, with one total", async () => {
+    const keys = Array.from({ length: 25 }, (_, i) => `k${i + 1}`);
+    const { actor, port, outputs } = await load(keys.map((key) => request("f1", key, true)));
+    const waiting: number[] = [];
+    let inFlight = 0;
+    port.respond.mockImplementation(async () => {
+      inFlight += 1;
+      expect(inFlight).toBe(1);
+      waiting.push(actor.snapshot().context.requests.length);
+      await Promise.resolve();
+      inFlight -= 1;
+      return [null, { ok: true }] as never;
+    });
+    actor.send(acceptAll({ folderId: "f1", requesterKeys: keys }));
+    actor.send(confirm());
+    await actor.settled();
+    expect(port.respond.mock.calls).toEqual(
+      keys.map((key) => ["f1", key, true, "reader", identityOf(key)]),
+    );
+    expect(waiting).toEqual(keys.map((_, i) => 25 - i));
+    expect(outputs).toEqual([
+      { type: "ALL_ACCEPTED", payload: { count: 25, role: "reader", folderId: "f1" } },
+    ]);
+    expect(actor.snapshot().context.letIn.map((r) => r.requesterKey)).toEqual(keys);
+    expect(port.requests).toHaveBeenCalledTimes(2);
   });
 
   test("Accept all opens a sheet naming the people and answers nobody", async () => {
@@ -762,13 +636,12 @@ describe("accept all as Viewers", () => {
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2", "k3"] }));
     actor.send(confirm());
     await actor.settled();
-    expect(actor.snapshot().context.stoppedBatch).not.toBeNull();
+    expect(requestsViewModel(actor.snapshot()).failedAnswer?.requesterKey).toBe("k2");
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k2", "k3"] }));
     expect(actor.state.name).toBe("confirmingAcceptAll");
-    const ctx = actor.snapshot().context;
-    expect(ctx.error).toBeNull();
-    expect(ctx.stoppedBatch).toBeNull();
-    expect(ctx.pendingRespond).toBeNull();
+    const vm = requestsViewModel(actor.snapshot());
+    expect(vm.error).toBeNull();
+    expect(vm.failedAnswer).toBeNull();
   });
 
   test("Retry resends the failed answer, goes on with those still waiting and counts the whole batch", async () => {
@@ -780,7 +653,7 @@ describe("accept all as Viewers", () => {
     actor.send(confirm());
     await actor.settled();
     actor.send(retry());
-    expect(actor.state.name).toBe("sendingAnswersToAll");
+    expect(actor.state.name).toBe("sendingAnswers");
     expect(actor.snapshot().context.error).toBeNull();
     await actor.settled();
     expect((port.respond.mock.calls as unknown as string[][]).map((c) => c[1])).toEqual([
@@ -849,7 +722,8 @@ describe("accept all as Viewers", () => {
     await actor.settled();
     actor.send(refresh());
     await actor.settled();
-    expect(actor.snapshot().context.stoppedBatch).toBeNull();
+    actor.send(retry());
+    expect(actor.state.name).toBe("showingRequests");
     expect(requestsViewModel(actor.snapshot()).failedAnswer).toBeNull();
     expect(port.respond).toHaveBeenCalledTimes(1);
     expect(outputs).toEqual([]);
@@ -866,7 +740,9 @@ describe("accept all as Viewers", () => {
     expect(actor.state.name).toBe("showingRequests");
     expect(port.respond).toHaveBeenCalledTimes(2);
     expect(outputs.map((o) => o.type)).toEqual(["ANSWER_SENT"]);
-    expect(actor.snapshot().context.stoppedBatch).toBeNull();
+    actor.send(retry());
+    expect(actor.state.name).toBe("showingRequests");
+    expect(port.respond).toHaveBeenCalledTimes(2);
   });
 
   test("accept all again after a stop starts a new batch", async () => {
@@ -887,7 +763,7 @@ describe("accept all as Viewers", () => {
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2"] }));
     actor.send(confirm());
     actor.send(refresh());
-    expect(actor.state.name).toBe("sendingAnswersToAll");
+    expect(actor.state.name).toBe("sendingAnswers");
     await actor.settled();
     expect((port.respond.mock.calls as unknown as string[][]).map((c) => c[1])).toEqual([
       "k1",
@@ -957,7 +833,6 @@ describe("requestsViewModel", () => {
       settled: false,
       error: null,
       fatal: false,
-      accepted: null,
       letIn: [],
       declined: [],
       heldDeclines: [],
@@ -970,7 +845,7 @@ describe("requestsViewModel", () => {
     await actor.settled();
     actor.send(respond("f1", "k1", true));
     const vm = requestsViewModel(actor.snapshot());
-    expect(vm.state).toBe("sendingAnswer");
+    expect(vm.state).toBe("sendingAnswers");
     expect(vm.responding).toBe(true);
   });
 });
@@ -1201,8 +1076,8 @@ describe("held decline", () => {
     expect(keptKeys(actor)).toEqual(["f1 k1", "f2 k1"]);
     actor.send(respond("f1", "k2", true));
     await actor.settled();
-    actor.send({ type: "FORGET_ACCEPTED" } as never);
-    expect(actor.snapshot().context.accepted).toBeNull();
+    actor.send({ type: "FORGET_LET_IN" } as never);
+    expect(actor.snapshot().context.letIn).toEqual([]);
     expect(keptKeys(actor)).toEqual(["f1 k1", "f2 k1"]);
   });
 

@@ -9,7 +9,6 @@ import { renderJoinSheet } from "../../views/join-sheet";
 
 const nothing = () => {};
 const actions = {
-  dismissExpired: nothing,
   closeStoppedLink: nothing,
   notNow: nothing,
   askToJoin: nothing,

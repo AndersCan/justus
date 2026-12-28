@@ -46,8 +46,8 @@ vi.mock("../machines/sharing/join-request", async (orig) => ({
   ...(await orig<object>()),
   joinActor: { snapshot: () => ({ path: ["noInvite"], context: {} }), on: () => () => {} },
   joinViewOf: () => ({
-    state: "waitingForAdminToAccept",
-    invite: { code: "c1", album: "Lisbon", ownerName: "Anna" },
+    state: "waitingToJoin",
+    invite: { step: "adminToAccept", code: "c1", album: "Lisbon", ownerName: "Anna" },
     error: "",
   }),
 }));
@@ -484,8 +484,8 @@ describe("joinSheet update screen", () => {
   test("renders as the waiting sheet, not the decline sheet", async () => {
     const mod = await import("../machines/sharing/join-request");
     const spy = vi.spyOn(mod, "joinViewOf").mockReturnValue({
-      state: "waitingForYouToUpdate",
-      invite: { code: "c1", album: "Lisbon", ownerName: "Anna" },
+      state: "waitingToJoin",
+      invite: { step: "youToUpdate", code: "c1", album: "Lisbon", ownerName: "Anna" },
       error: "",
     } as ReturnType<typeof mod.joinViewOf>);
     const host = document.createElement("div");
@@ -505,37 +505,27 @@ describe("joinSheet update screen", () => {
   describe("a stopped link", () => {
     const STATES = [
       [
-        "linkEndedByAdmin",
+        "ended",
         "Anna turned off this link.",
         "Ask Anna for a new link if you still want to join.",
         true,
       ],
       [
-        "linkTurnedOffByAdmin",
+        "turnedOff",
         "Anna turned off this link.",
         "Ask Anna for a new link if you still want to join.",
         true,
       ],
-      ["linkReplacedByAdmin", "Anna turned off this link.", "Ask Anna for the new link.", true],
-      [
-        "albumDeletedByAdmin",
-        "Anna deleted this album.",
-        "There is nothing to join any more.",
-        false,
-      ],
-      [
-        "linkStoppedForUnknownReason",
-        "This invite link no longer works.",
-        "Ask Anna for a new one.",
-        false,
-      ],
+      ["replaced", "Anna turned off this link.", "Ask Anna for the new link.", true],
+      ["albumDeleted", "Anna deleted this album.", "There is nothing to join any more.", false],
+      [undefined, "This invite link no longer works.", "Ask Anna for a new one.", false],
     ] as const;
 
-    async function draws(state: string) {
+    async function draws(why: string | undefined) {
       const mod = await import("../machines/sharing/join-request");
       const spy = vi.spyOn(mod, "joinViewOf").mockReturnValue({
-        state,
-        invite: { code: "c9", album: "Lisbon", ownerName: "Anna" },
+        state: "linkStopped",
+        invite: { why, code: "c9", album: "Lisbon", ownerName: "Anna" },
         error: "",
       } as ReturnType<typeof mod.joinViewOf>);
       const draw = () => {
@@ -567,8 +557,8 @@ describe("joinSheet update screen", () => {
     test("the Close button and the backdrop both close the stopped link", async () => {
       const mod = await import("../machines/sharing/join-request");
       const view = vi.spyOn(mod, "joinViewOf").mockReturnValue({
-        state: "linkTurnedOffByAdmin",
-        invite: { code: "c9", album: "Lisbon", ownerName: "Anna" },
+        state: "linkStopped",
+        invite: { why: "turnedOff", code: "c9", album: "Lisbon", ownerName: "Anna" },
         error: "",
       } as ReturnType<typeof mod.joinViewOf>);
       const close = vi.spyOn(mod.join, "closeStoppedLink").mockImplementation(() => {});
@@ -589,8 +579,8 @@ describe("joinSheet update screen", () => {
       close.mockRestore();
     });
 
-    test.each(STATES)("%s names the reason", async (state, title, body, askedLine) => {
-      const { none, askedElsewhere, asked, askedThenClosed, declinedThenOff } = await draws(state);
+    test.each(STATES)("%s names the reason", async (why, title, body, askedLine) => {
+      const { none, askedElsewhere, asked, askedThenClosed, declinedThenOff } = await draws(why);
       const line = "Your request wasn't answered.";
       for (const text of [asked, none, askedElsewhere, askedThenClosed]) {
         expect(text).not.toContain("didn't accept");

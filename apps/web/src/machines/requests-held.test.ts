@@ -33,7 +33,7 @@ describe("held decline while another answer is being sent", () => {
     actor.send(
       ev("RESPOND", { folderId: "f1", requesterKey: "k2", approve: true, role: "reader" }),
     );
-    expect(actor.state.name).toBe("sendingAnswer");
+    expect(actor.state.name).toBe("sendingAnswers");
     await Promise.resolve();
     expect(port.respond).toHaveBeenCalledTimes(1);
     // the toast closes and the held No went through
@@ -56,7 +56,7 @@ describe("held decline while another answer is being sent", () => {
       }),
     );
     actor.send(ev("CONFIRM_ACCEPT_ALL"));
-    expect(actor.state.name).toBe("sendingAnswersToAll");
+    expect(actor.state.name).toBe("sendingAnswers");
     await Promise.resolve();
     expect(port.respond).toHaveBeenCalledTimes(1);
     actor.send(ev("UNDO_DECLINE", { folderId: "f1", requesterKey: "k1" }));
@@ -91,12 +91,12 @@ describe("held decline in every state", () => {
     actor.send(
       ev("RESPOND", { folderId: "f1", requesterKey: "k3", approve: true, role: "reader" }),
     );
-    expect(actor.state.name).toBe("sendingAnswer");
+    expect(actor.state.name).toBe("sendingAnswers");
     actor.send(hold("k1"));
     expect(keys(actor)).toEqual(["k2", "k3"]);
     actor.send(ev("UNDO_DECLINE", key("k1")));
     expect(keys(actor)).toEqual(["k1", "k2", "k3"]);
-    expect(actor.state.name).toBe("sendingAnswer");
+    expect(actor.state.name).toBe("sendingAnswers");
     await Promise.resolve();
     expect(port.respond).toHaveBeenCalledTimes(1);
   });
@@ -117,10 +117,10 @@ describe("held decline in every state", () => {
     actor.send(hold("k1"));
     expect(keys(actor)).toEqual(["k2", "k3"]);
     actor.send(ev("CONFIRM_ACCEPT_ALL"));
-    expect(actor.state.name).toBe("sendingAnswersToAll");
+    expect(actor.state.name).toBe("sendingAnswers");
     actor.send(ev("UNDO_DECLINE", key("k1")));
     expect(keys(actor)).toEqual(["k1", "k2", "k3"]);
-    expect(actor.state.name).toBe("sendingAnswersToAll");
+    expect(actor.state.name).toBe("sendingAnswers");
   });
 
   test("a held No that fails brings the card back and says so", async () => {

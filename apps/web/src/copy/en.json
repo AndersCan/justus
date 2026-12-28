@@ -4566,7 +4566,7 @@
   "notices.now_in_album": {
     "text": "You're now in “{albumName}”.",
     "status": "approved",
-    "where": "Album › notice",
+    "where": "Album › toast",
     "who": "People who wanted to join, once accepted",
     "screen": ""
   },
@@ -5805,14 +5805,7 @@
   "album.name_is_in": {
     "text": "{name} is in",
     "status": "approved",
-    "where": "Album › Join requests › text",
-    "who": "Admins answering requests",
-    "screen": ""
-  },
-  "album.see_photos": {
-    "text": "See the album",
-    "status": "approved",
-    "where": "Album › Join requests › link",
+    "where": "Album › Join requests › toast",
     "who": "Admins answering requests",
     "screen": ""
   },

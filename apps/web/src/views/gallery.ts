@@ -87,11 +87,9 @@ import {
   addLabel,
 } from "./photo-picker";
 import { ownerShown } from "../utils/invite-link";
-import { joinActor, joinedNow } from "../machines/sharing/join-request";
 import { stillToDropLine } from "./still-to-drop";
 import {
   adminChangedNotice,
-  joinedNotice,
   noHelperNotice,
   photosLeftOutNotice,
   whoJoinedNotice,
@@ -112,6 +110,7 @@ import { refreshButton } from "./pull-to-refresh";
 import { tabs } from "./tabs";
 import { albumKindLine, holdsOriginals } from "./originals";
 import "./joined-read";
+import "./joined-toast";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
@@ -1166,14 +1165,6 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
         ${peopleLink(album, { status })}
       </div>
       ${album.pending || album.notice?.kind === "removed" ? nothing : albumKindLine(album)}
-      ${watch(joinActor, (j) =>
-        joinedNow(j)?.folderId === album.id &&
-        album.notice === undefined &&
-        album.adminChanged === undefined &&
-        !album.whoJoined?.length
-          ? joinedNotice(album.name)
-          : null,
-      )}
       ${adminChangedNotice(album, !page.foldersCanChange)}
       ${noHelperNotice([album], !page.foldersCanChange)}
       ${photosLeftOutNotice(album, !page.foldersCanChange)}

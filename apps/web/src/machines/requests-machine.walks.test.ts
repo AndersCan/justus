@@ -41,7 +41,7 @@ test("Maya asks to join, and Nils accepts her as a Collaborator", async () => {
     type: "RESPOND",
     payload: { folderId: "f1", requesterKey: "k1", approve: true, role: "member" },
   });
-  actor.inject({ type: "RESPONDED", payload: { folderId: "f1", requesterKey: "k1" } });
+  actor.inject({ type: "RESPONDED" });
   await actor.settled();
   const view = requestsViewModel(actor.snapshot());
   expect(view.state).toBe("showingRequests");
@@ -57,13 +57,13 @@ test("Nils accepts Maya while the list reloads, and the list loads again after i
     type: "RESPOND",
     payload: { folderId: "f1", requesterKey: "k1", approve: true, role: "member" },
   });
-  actor.inject({ type: "RESPONDED", payload: { folderId: "f1", requesterKey: "k1" } });
+  actor.inject({ type: "RESPONDED" });
   expect(requestsViewModel(actor.snapshot()).state).toBe("loadingRequests");
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [], declined: [] } });
   await actor.settled();
   const view = requestsViewModel(actor.snapshot());
   expect(view.state).toBe("showingRequests");
-  expect(view.accepted?.requesterName).toBe("Maya");
+  expect(view.letIn.map((each) => each.requesterKey)).toEqual(["k1"]);
 });
 
 test("Maya: asks and is declined", async () => {
@@ -74,7 +74,7 @@ test("Maya: asks and is declined", async () => {
     type: "RESPOND",
     payload: { folderId: "f1", requesterKey: "k1", approve: false, role: "member" },
   });
-  actor.inject({ type: "RESPONDED", payload: { folderId: "f1", requesterKey: "k1" } });
+  actor.inject({ type: "RESPONDED" });
   await actor.settled();
   const view = requestsViewModel(actor.snapshot());
   expect(view.state).toBe("showingRequests");
@@ -90,10 +90,7 @@ test("Three wedding guests ask, and Nils accepts each as a Collaborator", async 
       type: "RESPOND",
       payload: { folderId: "f1", requesterKey: guest.requesterKey, approve: true, role: "member" },
     });
-    actor.inject({
-      type: "RESPONDED",
-      payload: { folderId: "f1", requesterKey: guest.requesterKey },
-    });
+    actor.inject({ type: "RESPONDED" });
   }
   await actor.settled();
   const view = requestsViewModel(actor.snapshot());
@@ -119,12 +116,7 @@ test("Three wedding guests ask, and Nils accepts all of them as Collaborators at
     },
   });
   actor.send({ type: "CONFIRM_ACCEPT_ALL" });
-  for (const guest of guests) {
-    actor.inject({
-      type: "RESPONDED",
-      payload: { folderId: "f1", requesterKey: guest.requesterKey },
-    });
-  }
+  for (const _ of guests) actor.inject({ type: "RESPONDED" });
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [], declined: [] } });
   await actor.settled();
   expect(requestsViewModel(actor.snapshot()).state).toBe("showingRequests");
@@ -149,12 +141,7 @@ test("Nils's family asks to look, and he accepts all three as Viewers", async ()
     },
   });
   actor.send({ type: "CONFIRM_ACCEPT_ALL" });
-  for (const person of family) {
-    actor.inject({
-      type: "RESPONDED",
-      payload: { folderId: "f1", requesterKey: person.requesterKey },
-    });
-  }
+  for (const _ of family) actor.inject({ type: "RESPONDED" });
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [], declined: [] } });
   await actor.settled();
   expect(requestsViewModel(actor.snapshot()).state).toBe("showingRequests");
@@ -212,10 +199,7 @@ test("Maya cancels before Nils accepts, and Nils is told", async () => {
     type: "RESPOND",
     payload: { folderId: "f1", requesterKey: "k1", approve: true, role: "member" },
   });
-  actor.inject({
-    type: "REQUEST_WAS_CANCELLED",
-    payload: { folderId: "f1", requesterKey: "k1" },
-  });
+  actor.inject({ type: "REQUEST_WAS_CANCELLED" });
   await actor.settled();
   const view = requestsViewModel(actor.snapshot());
   expect(view.state).toBe("showingRequests");
