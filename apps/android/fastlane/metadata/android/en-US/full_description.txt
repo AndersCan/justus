@@ -4,7 +4,7 @@ Justus is private photo sharing for family and friends. Your photos and videos g
 
 Sharing is simple
 1. Make an album. Add photos and videos, or take new photos.
-2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and tap Join.
+2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and ask to join.
 3. You say yes, and they see the whole album, older photos too.
 
 You stay in charge
@@ -23,6 +23,6 @@ What you share stays yours
 
 Good to know
 • Photos arrive while both phones have Justus open and online. If a phone is off, they come when it is back.
-• Videos are made smaller for the album. Your original stays as it is.
+• Videos are made smaller for the album. Your original stays as is.
 • When you join an album, choose “Download all” to have it on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.
 • Justus is not a backup. If every phone in the album loses a photo, it is gone. Keep your own copy too.
