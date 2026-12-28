@@ -1,5 +1,6 @@
 import {
   type InspectedPhoto,
+  mayOpenFromOthers,
   type OriginalFacts,
   readTakenAt,
   RENDITION_EXT,
@@ -134,6 +135,10 @@ async function inspectAndAdd(
   const inspected = await deps.inspect(file.path);
   if (!inspected.ok) return { kind: "refused", why: toRefusedWhy(inspected.why) };
   const { facts } = inspected;
+  // One too large for a decoder opens on no phone, this one included. Of format "other" nobody expects it.
+  if (facts.format !== "other" && !mayOpenFromOthers(inspected)) {
+    return { kind: "refused", why: "tooLarge" };
+  }
   const sha256 = await deps.hashFile(file.path);
 
   const listed = await deps.listedAs(sha256);

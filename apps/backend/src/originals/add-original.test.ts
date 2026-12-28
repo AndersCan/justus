@@ -28,6 +28,13 @@ function accept(format: Format): InspectedPhoto {
   return { ok: true, facts, maybeMotion: false, codedPixels: 0 };
 }
 
+/** Its facts are fine: only a decoder would need too much memory. */
+function hugePng(): InspectedPhoto {
+  const size = { width: 10_000, height: 7_000 };
+  const facts = { v: 1, format: "png", bytes: BYTES.length, ...size, hdr: "no" } as const;
+  return { ok: true, facts, maybeMotion: false, codedPixels: 70_000_000 };
+}
+
 /** The list in memory, which logs each change. */
 function fakeClearedList(refs: ClearedRef[] = []): ClearedList {
   const entries = new Map<string, ClearedRef>();
@@ -180,6 +187,7 @@ describe("a photo that is not added", () => {
     ["animated", { ok: false, why: "animated" }, "notAPhoto"],
     ["over the size limit", { ok: false, why: "file-too-large" }, "tooLarge"],
     ["of too many pixels", { ok: false, why: "too-many-pixels" }, "tooLarge"],
+    ["of too many pixels for a decoder", hugePng(), "tooLarge"],
     ["not readable just now", { ok: false, why: "unreadable" }, "writeFailed"],
   ];
   it.each(refusals)("%s: nothing is stored, and the file stays for a retry", async (...row) => {
