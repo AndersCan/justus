@@ -51,15 +51,18 @@ test("no page shows a machine twice", () => {
 /** The pages that may name no state. */
 const STATELESS = new Set(["flows", "internals", "whole-app", "two-designs"]);
 
+/** The ids of the machines a file declares. */
+function machineNames(text: string): string[] {
+  return [...text.matchAll(/\bmachine\(\s*"([A-Za-z]+)"/g)].map(([, id]) => id);
+}
+
 /** The state ids of the machines, by machine id. Only the text names them all at once; running every machine for it takes a minute. */
 function statesByMachine(): Map<string, Set<string>> {
   const statesOf = new Map<string, Set<string>>();
   for (const file of listed) {
     const text = readFileSync(join(root, file), "utf8");
     const states = [...text.matchAll(/\bstate\(\s*"([A-Za-z]+)"/g)].map(([, state]) => state);
-    for (const [, id] of text.matchAll(/\bmachine\(\s*"([A-Za-z]+)"/g)) {
-      statesOf.set(id, new Set(states));
-    }
+    for (const id of machineNames(text)) statesOf.set(id, new Set(states));
   }
   return statesOf;
 }
@@ -156,6 +159,9 @@ test("every machine with more than one state has a recorded walk", async () => {
         }
       }
     }
+    // Running a machine file takes about a second, so only for one whose machine has no walk.
+    const named = machineNames(readFileSync(join(root, file), "utf8"));
+    if (named.length > 0 && named.every((id) => walked.has(id))) continue;
     const loaded = await inspectFile(join(root, file), { fuzz: false });
     for (const machine of loaded.machines) {
       const states = machine.states.filter((state) => !state.id.startsWith("__"));
