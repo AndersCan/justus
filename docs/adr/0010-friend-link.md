@@ -20,14 +20,16 @@ are online.
 3. **Every message carries a proof**: a hash over the secret, the sender and the receiver in that order. It
    shows that the sender has the link, and cannot be passed on or sent back.
 4. **Accept makes both friends.** It is sent again until the other phone answers. A decline sends nothing, and
-   the other person is not told.
+   the other person is not told. It goes only to a phone that has proved who it is.
 5. **Friends meet without an album.** The answer carries a random topic for the two of them, which both phones
-   are on from then on. So an album invite reaches a friend with whom you share no album. Two people who
+   are on from then on. It is hashed before use, so the other phone cannot pick a topic that means something else here. So an album invite reaches a friend with whom you share no album. Two people who
    open each other's links at once each name a topic, and keep both. Removing a friend ends them.
-6. **A link works for everybody who has it, until it is renewed.** Who accepted is shown, with their ID to
+6. **A phone stays on the topics of its last 20 links** to say that they are off. A friend who comes by one gets their topic all the same.
+   If the maker's phone never comes back, an accept waits until the person takes it back.
+7. **A link works for everybody who has it, until it is renewed.** Who accepted is shown, with their ID to
    check, and can be removed. Somebody removed is not taken back through the same link, and hears what everybody hears who
    opens a link that is off.
-7. **Three messages on `justus/answer/v1`**: `friendAccept`, `friendConfirmed` (with the topic) and
+8. **Three messages on `justus/answer/v1`**: `friendAccept`, `friendConfirmed` (with the topic) and
    `friendLinkOff`. Nothing is written to a drive, so the peer protocol stays 8. The link is on the join page,
    so phones that open `justus://join` need no change.
 
