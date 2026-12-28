@@ -46,8 +46,8 @@ vi.mock("../machines/sharing/join-request", async (orig) => ({
   ...(await orig<object>()),
   joinActor: { snapshot: () => ({ path: ["noInvite"], context: {} }), on: () => () => {} },
   joinViewOf: () => ({
-    state: "waitingForAdminToAccept",
-    invite: { code: "c1", album: "Lisbon", ownerName: "Anna" },
+    state: "waitingToJoin",
+    invite: { step: "adminToAccept", code: "c1", album: "Lisbon", ownerName: "Anna" },
     error: "",
   }),
 }));
@@ -484,8 +484,8 @@ describe("joinSheet update screen", () => {
   test("renders as the waiting sheet, not the decline sheet", async () => {
     const mod = await import("../machines/sharing/join-request");
     const spy = vi.spyOn(mod, "joinViewOf").mockReturnValue({
-      state: "waitingForYouToUpdate",
-      invite: { code: "c1", album: "Lisbon", ownerName: "Anna" },
+      state: "waitingToJoin",
+      invite: { step: "youToUpdate", code: "c1", album: "Lisbon", ownerName: "Anna" },
       error: "",
     } as ReturnType<typeof mod.joinViewOf>);
     const host = document.createElement("div");

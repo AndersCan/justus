@@ -246,7 +246,7 @@ describe("pending asks", () => {
     expect(section?.textContent).toContain("Waiting for Anna to accept");
     expect(section?.querySelectorAll("li")).toHaveLength(1);
     section?.querySelector("button")?.click();
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
   });
 
   test("a waiting ask's line is in the warning colour; a turned-off ask's is muted", async () => {
@@ -437,7 +437,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
     expect(input.value).toBe(goodLink);
     send.resolve([undefined, {}]);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
     expect(input.value).toBe("");
     join.closeWaiting();
     host.remove();
@@ -514,7 +514,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
     expect(button().textContent).not.toContain("Joining");
     send.resolve([undefined, {}]);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
     expect(input.readOnly).toBe(false);
     join.closeWaiting();
   });
@@ -648,7 +648,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("decidingToAsk"));
     expect(input.value).toBe(goodLink);
     join.askToJoin({ keepAll: false });
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
     expect(mock.ask).toHaveBeenCalledTimes(2);
     expect(input.value).toBe("");
     join.closeWaiting();

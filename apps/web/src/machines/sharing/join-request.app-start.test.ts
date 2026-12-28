@@ -65,7 +65,7 @@ test("a link that starts the app shows the request that already waits", async ()
   const app = await startWithLink();
   const ask = { code: CODE, owner: OWNER, status: "waiting", albumName: "", ownerName: "" };
   await app.listAnswers([null, { ...NO_ALBUMS, asks: [ask] }]);
-  expect(app.state()).toBe("waitingForAdminToAccept");
+  expect(app.state()).toBe("waitingToJoin");
 });
 
 test("a link that starts the app asks to join an album this phone does not have", async () => {

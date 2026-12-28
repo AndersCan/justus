@@ -56,13 +56,19 @@ function setup(
 }
 
 type Setup = ReturnType<typeof setup>;
-const payload = (s: Setup) => s.actor.snapshot().payload;
-/** Why the stopped-link screen says the link stopped, "noReason" when it has none; the state's name when it is another screen. */
-function stoppedWhy(actor: Pick<Setup["actor"], "snapshot">): string {
+/** The open screen's payload without the step, which `screenOf` tells. */
+function payload(s: Setup): unknown {
+  const shown = s.actor.snapshot().payload;
+  if (typeof shown !== "object" || shown === null || !("step" in shown)) return shown;
+  const { step: _step, ...invite } = shown;
+  return invite;
+}
+/** What is on screen: the reason of a stopped link ("noReason" when it has none), the step a request waits for, else the state's name. */
+function screenOf(actor: Pick<Setup["actor"], "snapshot">): string {
   const { path, payload: shown } = actor.snapshot();
-  return path[0] === "linkStopped"
-    ? ((shown as { why?: string }).why ?? "noReason")
-    : String(path[0]);
+  const { why = "noReason", step = "" } = (shown ?? {}) as { why?: string; step?: string };
+  if (path[0] === "linkStopped") return why;
+  return path[0] === "waitingToJoin" ? step : String(path[0]);
 }
 const error = (s: Setup) => (s.actor.snapshot().context as { error: string }).error;
 
@@ -81,12 +87,12 @@ describe("openLink", () => {
     expect(payload(s)).toEqual(UNNAMED);
   });
 
-  test.each(["noInviteOpen", "decidingToAsk", "waitingForAdminToAccept"] as const)(
+  test.each(["noInviteOpen", "decidingToAsk", "waitingToJoin"] as const)(
     "a garbled link in %s stays put with an error",
     async (name) => {
       const s = setup();
       if (name !== "noInviteOpen") await s.send("openLink", { text: LINK });
-      if (name === "waitingForAdminToAccept") await s.send("askToJoin");
+      if (name === "waitingToJoin") await s.send("askToJoin");
       await s.send("openLink", { text: "justus://join/not-a-link" });
       expect(s.actor.state.name).toBe(name === "noInviteOpen" ? "showingLinkProblem" : name);
       expect(error(s)).toBe(GARBLED_LINK);
@@ -101,22 +107,20 @@ describe("openLink", () => {
     expect(error(s)).toBe(GARBLED_LINK);
   });
 
-  test.each([
-    "noInviteOpen",
-    "decidingToAsk",
-    "waitingForAdminToAccept",
-    "declinedByAdmin",
-  ] as const)("an old link in %s stays put with its own message", async (name) => {
-    const s = setup();
-    if (name === "declinedByAdmin") await s.send("reopenRequest", { ask: ask("declined") });
-    else if (name !== "noInviteOpen") await s.send("openLink", { text: LINK });
-    if (name === "waitingForAdminToAccept") await s.send("askToJoin");
-    await s.send("openLink", { text: `justus://join/${"a".repeat(64)}?n=Lisbon&a=Nils` });
-    expect(s.actor.state.name).toBe(name === "noInviteOpen" ? "showingLinkProblem" : name);
-    expect(error(s)).toBe(
-      "This link no longer works. Ask the person who invited you for a new invite link.",
-    );
-  });
+  test.each(["noInviteOpen", "decidingToAsk", "waitingToJoin", "declinedByAdmin"] as const)(
+    "an old link in %s stays put with its own message",
+    async (name) => {
+      const s = setup();
+      if (name === "declinedByAdmin") await s.send("reopenRequest", { ask: ask("declined") });
+      else if (name !== "noInviteOpen") await s.send("openLink", { text: LINK });
+      if (name === "waitingToJoin") await s.send("askToJoin");
+      await s.send("openLink", { text: `justus://join/${"a".repeat(64)}?n=Lisbon&a=Nils` });
+      expect(s.actor.state.name).toBe(name === "noInviteOpen" ? "showingLinkProblem" : name);
+      expect(error(s)).toBe(
+        "This link no longer works. Ask the person who invited you for a new invite link.",
+      );
+    },
+  );
 
   test("an old link without a hint is told to ask the person who invited you", async () => {
     const s = setup();
@@ -143,7 +147,7 @@ describe("openLink", () => {
       port: { ask: async () => (calls++, [undefined, {}]) },
     });
     await s.send("openLink", { text: LINK });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(calls).toBe(0);
   });
 
@@ -196,7 +200,7 @@ describe("checkingLink", () => {
     const { port, asks } = portWith(async () => [undefined, { turnedOff: true }]);
     const s = setup({ port });
     await s.send("openLink", { text: LINK });
-    expect(stoppedWhy(s.actor)).toBe("turnedOff");
+    expect(screenOf(s.actor)).toBe("turnedOff");
     expect(payload(s)).toEqual({ ...UNNAMED, why: "turnedOff" });
     expect(asks).toEqual([]);
     expect(s.outputs).toEqual([]);
@@ -230,7 +234,7 @@ describe("checkingLink", () => {
 
 describe("reopenRequest", () => {
   test.each([
-    ["waiting", "waitingForAdminToAccept"],
+    ["waiting", "waitingToJoin"],
     ["declined", "declinedByAdmin"],
   ] as const)("a %s row opens %s", async (status, expected) => {
     const s = setup();
@@ -253,7 +257,7 @@ describe("decidingToAsk", () => {
   test("ask sends the invite and waits", async () => {
     const seen: JoinInvite[] = [];
     const s = await waitingSetup({ port: { ask: async (i) => (seen.push(i), [undefined, {}]) } });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(seen).toEqual([UNNAMED]);
     expect(payload(s)).toEqual(UNNAMED);
   });
@@ -270,7 +274,7 @@ describe("decidingToAsk", () => {
     s.actor.send({ type: "askToJoin" } as never);
     release();
     await s.actor.settled();
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
   });
 
   test.each([
@@ -290,7 +294,7 @@ describe("decidingToAsk", () => {
     });
     fail = false;
     await s.send("askToJoin");
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(error(s)).toBe("");
   });
 });
@@ -314,7 +318,7 @@ describe("ask with the keep-everything choice", () => {
   });
 });
 
-describe("waitingForAdminToAccept", () => {
+describe("waiting for the Admin", () => {
   test("closeWaiting goes to noInvite and sends nothing", async () => {
     const s = await waitingSetup();
     await s.send("closeWaiting");
@@ -341,7 +345,7 @@ describe("waitingForAdminToAccept", () => {
     async (answer) => {
       const s = await waitingSetup();
       await s.send("requestAnswered", { code: "c".repeat(64), answer, folderId: "f9" });
-      expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+      expect(screenOf(s.actor)).toBe("adminToAccept");
       expect(s.outputs).toEqual([]);
     },
   );
@@ -349,13 +353,13 @@ describe("waitingForAdminToAccept", () => {
   test("an accepted answer with no folder keeps waiting", async () => {
     const s = await waitingSetup();
     await s.send("requestAnswered", { code: INVITE.code, answer: "accepted" });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
   });
 
   test("an answer for another code is ignored while waiting", async () => {
     const s = await waitingSetup();
     await s.send("requestAnswered", { code: "c".repeat(64), answer: "accepted", folderId: "f9" });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(s.outputs).toEqual([]);
   });
 });
@@ -408,7 +412,7 @@ describe("askToJoin at the end", () => {
     await s.send("openLink", { text: timed });
     s.clock.advance(END);
     await s.send("askToJoin");
-    expect(stoppedWhy(s.actor)).toBe("expired");
+    expect(screenOf(s.actor)).toBe("expired");
     expect(asked).toBe(0);
   });
 
@@ -417,7 +421,7 @@ describe("askToJoin at the end", () => {
     await s.send("openLink", { text: timed });
     s.clock.advance(END - 1);
     await s.send("askToJoin");
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
   });
 
   test("a failed send, retried after the end, shows expired and clears the error", async () => {
@@ -427,7 +431,7 @@ describe("askToJoin at the end", () => {
     expect(error(s)).toBe(SEND_FAILED);
     s.clock.advance(END);
     await s.send("askToJoin");
-    expect(stoppedWhy(s.actor)).toBe("expired");
+    expect(screenOf(s.actor)).toBe("expired");
     expect(error(s)).toBe("");
   });
 });
@@ -448,10 +452,10 @@ describe("a link past its end time", () => {
     const s = setup({ port: { ask: async () => (asked++, [undefined, {}]) } });
     s.clock.advance(END);
     await s.send("openLink", { text: timed });
-    expect(stoppedWhy(s.actor)).toBe("expired");
+    expect(screenOf(s.actor)).toBe("expired");
     expect(payload(s)).toEqual({ ...UNNAMED, expiresAt: END, why: "expired" });
     await s.send("askToJoin");
-    expect(stoppedWhy(s.actor)).toBe("expired");
+    expect(screenOf(s.actor)).toBe("expired");
     expect(asked).toBe(0);
     expect(EXPIRED_LINK).toBe("This invite link has expired.");
   });
@@ -459,7 +463,7 @@ describe("a link past its end time", () => {
   test.each([
     [{ kind: "own", folderId: "f1" }, "alreadyInAlbum"],
     [{ kind: "member", folderId: "f1" }, "alreadyInAlbum"],
-    [{ kind: "waiting" }, "waitingForAdminToAccept"],
+    [{ kind: "waiting" }, "waitingToJoin"],
   ] as const)("a late link for a known %j shows %s", async (known, name) => {
     const s = setup({ known });
     s.clock.advance(END + 1);
@@ -488,7 +492,7 @@ describe("a link past its end time", () => {
     s.clock.advance(END);
     await s.send("openLink", { text: timed });
     await s.send("openLink", { text: "nope" });
-    expect(stoppedWhy(s.actor)).toBe("expired");
+    expect(screenOf(s.actor)).toBe("expired");
     await s.send("closeStoppedLink");
     expect(s.actor.state.name).toBe("noInviteOpen");
   });
@@ -498,7 +502,7 @@ describe("a link past its end time", () => {
     s.clock.advance(END);
     await s.send("openLink", { text: timed });
     await s.send("reopenRequest", { ask: ask("waiting") });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
   });
 });
 
@@ -595,7 +599,7 @@ describe("ask again", () => {
     sent.length = 0;
     await s.send("askAgain");
     expect(sent).toEqual([UNNAMED]);
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(s.outputs).toEqual([]);
   });
 
@@ -604,7 +608,7 @@ describe("ask again", () => {
       asked: () => ({ ...ask("waiting"), whoMustUpdate: "you" }),
     });
     await s.send("askAgain");
-    expect(s.actor.state.name).toBe("waitingForYouToUpdate");
+    expect(screenOf(s.actor)).toBe("youToUpdate");
   });
 
   test("a failed send returns to the declined screen with the error, and Ask again retries", async () => {
@@ -618,7 +622,7 @@ describe("ask again", () => {
     expect(error(s)).toBe(SEND_FAILED);
     fail = false;
     await s.send("askAgain");
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(error(s)).toBe("");
   });
 
@@ -730,7 +734,7 @@ describe("link states", () => {
     const s = setup({ known: { kind: "own", folderId: "f1" } });
     await s.send("openLink", { text: LINK });
     await s.send("reopenRequest", { ask: ask("waiting") });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     const t = setup();
     await t.send("openLink", { text: "nope" });
     await t.send("reopenRequest", { ask: ask("declined") });
@@ -907,7 +911,7 @@ describe("answers with no sheet open", () => {
     const s = setup();
     s.clock.advance(600_000);
     await s.send("openLink", { text: buildInviteLink({ ...INVITE, expiresAt: 600_000 }) });
-    expect(stoppedWhy(s.actor)).toBe("expired");
+    expect(screenOf(s.actor)).toBe("expired");
     await s.send("requestAnswered", accepted);
     expect(s.actor.state.name).toBe("joinedAlbum");
     expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f9" } }]);
@@ -987,7 +991,7 @@ describe("the welcome", () => {
     await s.send("openLink", { text: buildInviteLink({ ...INVITE, expiresAt: 600_000 }) });
     s.clock.advance(600_000);
     await s.send("welcomeEnded");
-    expect(stoppedWhy(s.actor)).toBe("expired");
+    expect(screenOf(s.actor)).toBe("expired");
     expect(s.outputs).toEqual([]);
   });
 
@@ -1005,7 +1009,7 @@ describe("the welcome", () => {
     await s.send("welcomeStarted");
     await s.send("openLink", { text: LINK });
     await s.send("welcomeEnded");
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
   });
 
   test("answers while holding change nothing", async () => {
@@ -1107,7 +1111,7 @@ describe("askWithPastedLink", () => {
     await tick();
     release.send();
     await tick();
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(asks).toEqual([{ ...UNNAMED, keepAll: false }]);
     expect(error(s)).toBe("");
   });
@@ -1138,7 +1142,7 @@ describe("askWithPastedLink", () => {
       release.send();
       await tick();
       expect(asks).toHaveLength(1);
-      expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+      expect(screenOf(s.actor)).toBe("adminToAccept");
     },
   );
 
@@ -1170,7 +1174,7 @@ describe("askWithPastedLink", () => {
     release.send();
     await tick();
     expect({ state: sheet.actor.state.name, asks }).toEqual({
-      state: "waitingForAdminToAccept",
+      state: "waitingToJoin",
       asks: [{ ...UNNAMED, keepAll: false }],
     });
   });
@@ -1284,7 +1288,7 @@ describe("askWithPastedLink", () => {
     });
     await s.send("askToJoin", { keepAll: false });
     expect({ state: s.actor.state.name, calls, error: error(s) }).toEqual({
-      state: "waitingForAdminToAccept",
+      state: "waitingToJoin",
       calls: 2,
       error: "",
     });
@@ -1300,7 +1304,7 @@ describe("askWithPastedLink", () => {
   test("a link already asked through opens the waiting screen", async () => {
     const s = setup({ known: { kind: "waiting" } });
     await s.send("askWithPastedLink", { text: LINK });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
   });
 
   test("a link tapped during the check wins", async () => {
@@ -1313,10 +1317,10 @@ describe("askWithPastedLink", () => {
     await tick();
     expect(s.actor.state.name).toBe("checkingPastedLink");
     await s.send("openLink", { text: buildInviteLink({ ...INVITE, code: "c".repeat(64) }) });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     release.check();
     await tick();
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
   });
 
   test.each(["checkingPastedLink", "sendingRequest"])(
@@ -1435,7 +1439,7 @@ test("Maya: reopens her ask while waiting", async () => {
     await send("closeWaiting");
     await send("reopenRequest", { ask: ROW("waiting") });
   });
-  expect(actor.state.name).toBe("waitingForAdminToAccept");
+  expect(screenOf(actor)).toBe("adminToAccept");
 });
 
 test("Maya: reopens her ask after a decline", async () => {
@@ -1465,7 +1469,7 @@ test("Maya opens Nils's link after it ended", async () => {
   };
   clock.advance(600_000);
   await send("openLink", { text: buildInviteLink({ ...INVITE, expiresAt: 600_000 }) });
-  expect(stoppedWhy(actor)).toBe("expired");
+  expect(screenOf(actor)).toBe("expired");
 });
 
 test("Maya reopens the ended link she already asked through", async () => {
@@ -1480,7 +1484,7 @@ test("Maya reopens the ended link she already asked through", async () => {
   await s.send("closeWaiting");
   s.clock.advance(600_000);
   await s.send("openLink", { text: timed });
-  expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+  expect(screenOf(s.actor)).toBe("adminToAccept");
 });
 
 test("Maya cancels her request", async () => {
@@ -1512,7 +1516,7 @@ test("Maya leaves the question open past the end, then taps Ask", async () => {
   await send("openLink", { text: buildInviteLink({ ...INVITE, expiresAt: 600_000 }) });
   clock.advance(600_000);
   await send("askToJoin");
-  expect(stoppedWhy(actor)).toBe("expired");
+  expect(screenOf(actor)).toBe("expired");
 });
 
 test("Maya: asks in time, the link ends, Nils accepts", async () => {
@@ -1540,7 +1544,7 @@ describe("stopped links", () => {
     s.actor.on("change", { fn: () => void (redraws += 1) });
     await s.send("reopenRequest", { ask: { ...ask("linkOff"), why: "albumDeleted" } });
     expect(redraws).toBeGreaterThan(0);
-    expect(stoppedWhy(s.actor)).toBe("albumDeleted");
+    expect(screenOf(s.actor)).toBe("albumDeleted");
   });
 
   async function screen(why?: string) {
@@ -1551,7 +1555,7 @@ describe("stopped links", () => {
 
   test.each(REASONS)("a linkOff answer with why %s while waiting says so", async (why) => {
     const s = await screen(why);
-    expect(stoppedWhy(s.actor)).toBe(why ?? "noReason");
+    expect(screenOf(s.actor)).toBe(why ?? "noReason");
     expect(payload(s)).toEqual({ ...UNNAMED, why });
   });
 
@@ -1559,14 +1563,14 @@ describe("stopped links", () => {
     const s = await waitingSetup({ asked: found });
     await s.send("closeWaiting");
     await s.send("requestAnswered", { ...linkOff, why });
-    expect(stoppedWhy(s.actor)).toBe(why ?? "noReason");
+    expect(screenOf(s.actor)).toBe(why ?? "noReason");
     expect(payload(s)).toEqual({ ...NAMED, why });
   });
 
   test.each(REASONS)("a row with why %s reopens into the reason", async (why) => {
     const s = setup();
     await s.send("reopenRequest", { ask: { ...ask("linkOff"), why } });
-    expect(stoppedWhy(s.actor)).toBe(why ?? "noReason");
+    expect(screenOf(s.actor)).toBe(why ?? "noReason");
     expect(payload(s)).toEqual({ ...ROW_NAMED, why });
   });
 
@@ -1575,7 +1579,7 @@ describe("stopped links", () => {
     async (why) => {
       const s = setup({ known: { kind: "stopped", why } });
       await s.send("openLink", { text: LINK });
-      expect(stoppedWhy(s.actor)).toBe(why ?? "noReason");
+      expect(screenOf(s.actor)).toBe(why ?? "noReason");
       expect(payload(s)).toEqual({ ...UNNAMED, why });
       expect(s.outputs).toEqual([]);
     },
@@ -1585,13 +1589,13 @@ describe("stopped links", () => {
     const s = setup({ known: { kind: "stopped", why: "replaced" } });
     s.clock.advance(600_000);
     await s.send("openLink", { text: buildInviteLink({ ...INVITE, expiresAt: 600_000 }) });
-    expect(stoppedWhy(s.actor)).toBe("replaced");
+    expect(screenOf(s.actor)).toBe("replaced");
   });
 
   test("a linkOff for another code is ignored while waiting", async () => {
     const s = await waitingSetup();
     await s.send("requestAnswered", { code: "c".repeat(64), answer: "linkOff" });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
   });
 
   test("linkOff with no stored ask stays quiet", async () => {
@@ -1655,14 +1659,14 @@ describe("stopped links", () => {
   test("Cancel request does nothing on a stopped screen", async () => {
     const s = await screen("turnedOff");
     await s.send("cancelRequest");
-    expect(stoppedWhy(s.actor)).toBe("turnedOff");
+    expect(screenOf(s.actor)).toBe("turnedOff");
     expect(s.outputs).toEqual([]);
   });
 
   test.each(REASONS)("a garbled paste keeps the screen for why %s", async (why) => {
     const s = await screen(why);
     await s.send("openLink", { text: "justus://join/not-a-link" });
-    expect(stoppedWhy(s.actor)).toBe(why ?? "noReason");
+    expect(screenOf(s.actor)).toBe(why ?? "noReason");
     expect(payload(s)).toEqual({ ...UNNAMED, why });
   });
 
@@ -1837,7 +1841,7 @@ test("Ben opens a link Ada turned off and is told at Continue", async () => {
       },
     },
   );
-  expect(stoppedWhy(actor)).toBe("turnedOff");
+  expect(screenOf(actor)).toBe("turnedOff");
 });
 
 test("Ben opens a working link and is asked to join after the check", async () => {
@@ -1861,7 +1865,7 @@ test("Maya waits, and Nils turns off his links", async () => {
     await send("askToJoin");
     await send("requestAnswered", { code: INVITE.code, answer: "linkOff", why: "turnedOff" });
   });
-  expect(stoppedWhy(actor)).toBe("turnedOff");
+  expect(screenOf(actor)).toBe("turnedOff");
 });
 
 test("Maya closes the waiting screen, and Nils turns off his links", async () => {
@@ -1871,7 +1875,7 @@ test("Maya closes the waiting screen, and Nils turns off his links", async () =>
     await send("closeWaiting");
     await send("requestAnswered", { code: INVITE.code, answer: "linkOff", why: "turnedOff" });
   });
-  expect(stoppedWhy(actor)).toBe("turnedOff");
+  expect(screenOf(actor)).toBe("turnedOff");
 });
 
 test("Ben's link was ended while he waited", async () => {
@@ -1880,7 +1884,7 @@ test("Ben's link was ended while he waited", async () => {
     await send("askToJoin");
     await send("requestAnswered", { code: INVITE.code, answer: "linkOff", why: "ended" });
   });
-  expect(stoppedWhy(actor)).toBe("ended");
+  expect(screenOf(actor)).toBe("ended");
 });
 
 test("Maya waits, and Nils's phone says an older link was replaced", async () => {
@@ -1889,7 +1893,7 @@ test("Maya waits, and Nils's phone says an older link was replaced", async () =>
     await send("askToJoin");
     await send("requestAnswered", { code: INVITE.code, answer: "linkOff", why: "replaced" });
   });
-  expect(stoppedWhy(actor)).toBe("replaced");
+  expect(screenOf(actor)).toBe("replaced");
 });
 
 test("Maya waits, and Nils deletes the album", async () => {
@@ -1898,7 +1902,7 @@ test("Maya waits, and Nils deletes the album", async () => {
     await send("askToJoin");
     await send("requestAnswered", { code: INVITE.code, answer: "linkOff", why: "albumDeleted" });
   });
-  expect(stoppedWhy(actor)).toBe("albumDeleted");
+  expect(screenOf(actor)).toBe("albumDeleted");
 });
 
 test("Maya waits, and Nils's older Justus gives no reason", async () => {
@@ -1907,7 +1911,7 @@ test("Maya waits, and Nils's older Justus gives no reason", async () => {
     await send("askToJoin");
     await send("requestAnswered", { code: INVITE.code, answer: "linkOff" });
   });
-  expect(stoppedWhy(actor)).toBe("noReason");
+  expect(screenOf(actor)).toBe("noReason");
 });
 
 test("Cy asks, Ada turns off the links, and Cy closes the dead request", async () => {
@@ -1928,7 +1932,7 @@ test("Maya closes a stopped-link screen and taps her row again", async () => {
     await send("closeStoppedLink");
     await send("reopenRequest", { ask: { ...ROW("linkOff"), why: "turnedOff" } });
   });
-  expect(stoppedWhy(actor)).toBe("turnedOff");
+  expect(screenOf(actor)).toBe("turnedOff");
 });
 
 const OTHER_CODE = "c".repeat(64);
@@ -1939,8 +1943,8 @@ test("Maya asks on an older Justus, and is told to update first", async () => {
     await send("askToJoin");
     await send("requestChanged", { code: INVITE.code, step: "youToUpdate" });
   });
-  expect(actor.state.name).toBe("waitingForYouToUpdate");
-  expect(actor.snapshot().payload).toEqual(UNNAMED);
+  expect(screenOf(actor)).toBe("youToUpdate");
+  expect(actor.snapshot().payload).toEqual({ ...UNNAMED, step: "youToUpdate" });
 });
 
 test("Maya updates and her request goes back to waiting for Nils", async () => {
@@ -1950,7 +1954,7 @@ test("Maya updates and her request goes back to waiting for Nils", async () => {
     await send("requestChanged", { code: INVITE.code, step: "youToUpdate" });
     await send("requestChanged", { code: INVITE.code, step: "adminToAccept" });
   });
-  expect(actor.state.name).toBe("waitingForAdminToAccept");
+  expect(screenOf(actor)).toBe("adminToAccept");
 });
 
 test("Maya, told to update, cancels her request", async () => {
@@ -1977,7 +1981,7 @@ test("Nils accepts after both phones match", async () => {
 test("Maya is told Nils accepted while the album is on its way, then it opens", async () => {
   const joiner = await waitingSetup();
   await joiner.send("requestChanged", { code: INVITE.code, step: "gettingAlbum" });
-  expect(joiner.actor.state.name).toBe("gettingAcceptedAlbum");
+  expect(screenOf(joiner.actor)).toBe("gettingAlbum");
   await joiner.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
   expect(joiner.actor.state.name).toBe("joinedAlbum");
 });
@@ -1986,21 +1990,18 @@ test("Maya is told when Nils accepted but her phone cannot open the album, and c
   const joiner = await waitingSetup();
   await joiner.send("requestChanged", { code: INVITE.code, step: "gettingAlbum" });
   await joiner.send("requestChanged", { code: INVITE.code, step: "cannotOpen" });
-  expect(joiner.actor.state.name).toBe("acceptedButCannotOpen");
+  expect(screenOf(joiner.actor)).toBe("cannotOpen");
   await joiner.send("cancelRequest");
   expect(joiner.actor.state.name).toBe("noInviteOpen");
 });
 
-test.each([
-  ["gettingAlbum", "gettingAcceptedAlbum"],
-  ["cannotOpen", "acceptedButCannotOpen"],
-] as const)(
+test.each(["gettingAlbum", "cannotOpen"] as const)(
   "tapping the row of a request that is %s opens its screen",
-  async (accepted, screen) => {
+  async (accepted) => {
     const actor = await drive(async (send) => {
       await send("reopenRequest", { ask: { ...ROW("waiting"), accepted } });
     });
-    expect(actor.state.name).toBe(screen);
+    expect(screenOf(actor)).toBe(accepted);
   },
 );
 
@@ -2010,14 +2011,14 @@ test("a mark for another request leaves Maya's sheet alone", async () => {
     await send("askToJoin");
     await send("requestChanged", { code: OTHER_CODE, step: "youToUpdate" });
   });
-  expect(actor.state.name).toBe("waitingForAdminToAccept");
+  expect(screenOf(actor)).toBe("adminToAccept");
 });
 
 test("reopening a marked row opens the update screen", async () => {
   const actor = await drive(async (send) => {
     await send("reopenRequest", { ask: { ...ROW("waiting"), whoMustUpdate: "you" } });
   });
-  expect(actor.state.name).toBe("waitingForYouToUpdate");
+  expect(screenOf(actor)).toBe("youToUpdate");
 });
 
 describe("the mark that lands around the send", () => {
@@ -2028,7 +2029,7 @@ describe("the mark that lands around the send", () => {
     });
     await s.send("openLink", { text: LINK });
     await s.send("askToJoin");
-    expect(s.actor.state.name).toBe("waitingForYouToUpdate");
+    expect(screenOf(s.actor)).toBe("youToUpdate");
   });
 
   test("a known marked request opens the update screen from a link", async () => {
@@ -2037,7 +2038,7 @@ describe("the mark that lands around the send", () => {
       asked: () => ({ ...ROW("waiting"), whoMustUpdate: "you" }),
     });
     await s.send("openLink", { text: LINK });
-    expect(s.actor.state.name).toBe("waitingForYouToUpdate");
+    expect(screenOf(s.actor)).toBe("youToUpdate");
   });
 
   test("closing the update screen keeps the request", async () => {
@@ -2065,25 +2066,25 @@ describe("the update screen stays put", () => {
   test("another request's answer changes nothing", async () => {
     const s = await onUpdateScreen();
     await s.send("requestAnswered", { code: "other", answer: "declined" });
-    expect(s.actor.state.name).toBe("waitingForYouToUpdate");
+    expect(screenOf(s.actor)).toBe("youToUpdate");
   });
 
   test("an accept with no folder changes nothing", async () => {
     const s = await onUpdateScreen();
     await s.send("requestAnswered", { code: INVITE.code, answer: "accepted" });
-    expect(s.actor.state.name).toBe("waitingForYouToUpdate");
+    expect(screenOf(s.actor)).toBe("youToUpdate");
   });
 
   test("another request's mark changes nothing", async () => {
     const s = await onUpdateScreen();
     await s.send("requestChanged", { code: "other", step: "adminToAccept" });
-    expect(s.actor.state.name).toBe("waitingForYouToUpdate");
+    expect(screenOf(s.actor)).toBe("youToUpdate");
   });
 
   test("an unusable link keeps it", async () => {
     const s = await onUpdateScreen();
     await s.send("openLink", { text: "nope" });
-    expect(s.actor.state.name).toBe("waitingForYouToUpdate");
+    expect(screenOf(s.actor)).toBe("youToUpdate");
   });
 });
 
@@ -2098,7 +2099,7 @@ describe("pasted link: branches the review found untested", () => {
     });
     await s.send("askWithPastedLink", { text: LINK });
     await s.send("askToJoin", { keepAll: false });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(asks).toEqual([{ ...UNNAMED, keepAll: false }]);
   });
 
@@ -2112,7 +2113,7 @@ describe("pasted link: branches the review found untested", () => {
     });
     await s.send("askWithPastedLink", { text: LINK });
     await s.send("askToJoin", { keepAll: false });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(asks).toHaveLength(1);
   });
 
@@ -2123,7 +2124,7 @@ describe("pasted link: branches the review found untested", () => {
     });
     await s.send("askWithPastedLink", { text: LINK });
     await s.send("askToJoin", { keepAll: false });
-    expect(s.actor.state.name).toBe("waitingForYouToUpdate");
+    expect(screenOf(s.actor)).toBe("youToUpdate");
   });
 
   test("a known marked request opens the update screen from the paste box", async () => {
@@ -2132,7 +2133,7 @@ describe("pasted link: branches the review found untested", () => {
       asked: () => ({ ...ask("waiting"), whoMustUpdate: "you" }),
     });
     await s.send("askWithPastedLink", { text: LINK });
-    expect(s.actor.state.name).toBe("waitingForYouToUpdate");
+    expect(screenOf(s.actor)).toBe("youToUpdate");
   });
 
   test("after an album opened, the next pasted link is asked", async () => {
@@ -2146,7 +2147,7 @@ describe("pasted link: branches the review found untested", () => {
     expect(s.actor.state.name).toBe("alreadyInAlbum");
     await s.send("askWithPastedLink", { text: buildInviteLink(other) });
     await s.send("askToJoin", { keepAll: false });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(asks).toEqual([
       { ...other, album: "", ownerName: "", linkAlbum: HINTS.album, keepAll: false },
     ]);
@@ -2212,7 +2213,7 @@ describe("names come only from the Admin's phone", () => {
     await s.send("reopenRequest", {
       ask: { ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: HINTS.album },
     });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(payload(s)).toEqual(UNNAMED);
   });
 
@@ -2221,7 +2222,7 @@ describe("names come only from the Admin's phone", () => {
     await s.send("reopenRequest", {
       ask: { ...ask("waiting"), albumName: "", ownerName: "", linkAlbum: HINTS.album },
     });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(payload(s)).toEqual(UNNAMED);
   });
 
@@ -2234,7 +2235,7 @@ describe("names come only from the Admin's phone", () => {
     const s = setup({ asked: () => linked("waiting") });
     await s.send("askWithPastedLink", { text: LINK });
     await s.send("askToJoin", { keepAll: false });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(payload(s)).toEqual({ ...NAMED, keepAll: false });
   });
 
@@ -2243,23 +2244,22 @@ describe("names come only from the Admin's phone", () => {
     expect(payload(s)).toEqual(UNNAMED);
   });
 
-  test.each(["waitingForAdminToAccept", "waitingForYouToUpdate"] as const)(
-    "names heard for the open request replace the names in %s",
-    async (name) => {
+  test.each(["adminToAccept", "youToUpdate"] as const)(
+    "names heard for the open request replace the names at step %s",
+    async (step) => {
       const s = await waitingSetup();
-      const step = name === "waitingForYouToUpdate" ? "youToUpdate" : "adminToAccept";
       await s.send("requestChanged", { code: INVITE.code, step });
       await s.send("requestChanged", {
         code: INVITE.code,
         step,
         names: { album: "Spain 2026", ownerName: "Ada" },
       });
-      expect(s.actor.state.name).toBe(name);
+      expect(screenOf(s.actor)).toBe(step);
       expect(payload(s)).toEqual(NAMED);
     },
   );
 
-  test("names heard tell a watcher of the screen", async () => {
+  test("names heard, or a step that changes, tell a watcher of the screen", async () => {
     const s = await waitingSetup();
     const seen: unknown[] = [];
     s.actor.on("change", { fn: (snap) => seen.push(snap.payload) });
@@ -2269,7 +2269,9 @@ describe("names come only from the Admin's phone", () => {
       step: "adminToAccept",
       names: { album: "Spain 2026", ownerName: "Ada" },
     });
-    expect(seen).toEqual([NAMED]);
+    expect(seen).toEqual([{ ...NAMED, step: "adminToAccept" }]);
+    await s.send("requestChanged", { code: INVITE.code, step: "gettingAlbum" });
+    expect(seen.slice(1)).toEqual([{ ...NAMED, step: "gettingAlbum" }]);
   });
 
   test("names heard for another request change nothing", async () => {
@@ -2293,7 +2295,7 @@ describe("names come only from the Admin's phone", () => {
       },
       asked: () => stored,
     });
-    expect(s.actor.state.name).toBe("waitingForAdminToAccept");
+    expect(screenOf(s.actor)).toBe("adminToAccept");
     expect(payload(s)).toEqual(NAMED);
   });
 

@@ -227,8 +227,9 @@ export function renderJoinSheet(
         </div>`,
     );
   }
-  if (state === "waitingForAdminToAccept" || state === "waitingForYouToUpdate") {
-    const update = state === "waitingForYouToUpdate";
+  const isAccepted = invite.step === "gettingAlbum" || invite.step === "cannotOpen";
+  if (state === "waitingToJoin" && !isAccepted) {
+    const update = invite.step === "youToUpdate";
     const shown = albumShown(invite.album, { linkAlbum: invite.linkAlbum });
     const unnamed = shown === "";
     const title = update
@@ -302,8 +303,8 @@ export function renderJoinSheet(
       WAITING_LINE_ID,
     );
   }
-  if (state === "gettingAcceptedAlbum" || state === "acceptedButCannotOpen") {
-    const failed = state === "acceptedButCannotOpen";
+  if (state === "waitingToJoin") {
+    const failed = invite.step === "cannotOpen";
     const shown = albumShown(invite.album, { linkAlbum: invite.linkAlbum });
     const failedTitle =
       shown === ""

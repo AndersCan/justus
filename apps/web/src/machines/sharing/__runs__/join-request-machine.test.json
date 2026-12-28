@@ -2,7 +2,7 @@
   "joinRequest": [
     {
       "name": "a mark for another request leaves Maya's sheet alone",
-      "end": "waitingForAdminToAccept",
+      "end": "waitingToJoin",
       "steps": [
         {
           "kind": "event",
@@ -456,7 +456,7 @@
     },
     {
       "name": "Maya asks on an older Justus, and is told to update first",
-      "end": "waitingForYouToUpdate",
+      "end": "waitingToJoin",
       "steps": [
         {
           "kind": "event",
@@ -851,7 +851,7 @@
     },
     {
       "name": "Maya updates and her request goes back to waiting for Nils",
-      "end": "waitingForAdminToAccept",
+      "end": "waitingToJoin",
       "steps": [
         {
           "kind": "event",
@@ -1513,7 +1513,7 @@
     },
     {
       "name": "Maya: reopens her ask while waiting",
-      "end": "waitingForAdminToAccept",
+      "end": "waitingToJoin",
       "steps": [
         {
           "kind": "event",
@@ -1657,7 +1657,7 @@
     },
     {
       "name": "reopening a marked row opens the update screen",
-      "end": "waitingForYouToUpdate",
+      "end": "waitingToJoin",
       "steps": [
         {
           "kind": "event",
@@ -1683,7 +1683,7 @@
     },
     {
       "name": "tapping the row of a request that is cannotOpen opens its screen",
-      "end": "acceptedButCannotOpen",
+      "end": "waitingToJoin",
       "steps": [
         {
           "kind": "event",
@@ -1709,7 +1709,7 @@
     },
     {
       "name": "tapping the row of a request that is gettingAlbum opens its screen",
-      "end": "gettingAcceptedAlbum",
+      "end": "waitingToJoin",
       "steps": [
         {
           "kind": "event",

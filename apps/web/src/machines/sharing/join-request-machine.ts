@@ -131,21 +131,10 @@ const sendingRequestAgain = state("sendingRequestAgain")<JoinScreen>();
 const decidingToAsk = state("decidingToAsk")<JoinScreen>();
 /** The request is being sent; the buttons are disabled. */
 const sendingRequest = state("sendingRequest")<JoinScreen & { keepAll?: KeepAllChoice }>();
-/** "Waiting for <owner> to accept." Shown with no timer until an answer comes. */
-const waitingForAdminToAccept = state("waitingForAdminToAccept")<JoinScreen>();
-/** This phone's Justus is older than the Admin's: "Update Justus to join <album>". The request stays and goes out once both match. */
-const waitingForYouToUpdate = state("waitingForYouToUpdate")<JoinScreen>();
-/** "<owner> accepted." The album is on its way to this phone; it opens by itself once it is here. */
-const gettingAcceptedAlbum = state("gettingAcceptedAlbum")<JoinScreen>();
-/** "Couldn't join <album>." The Admin accepted, but this phone cannot open the album and a retry does not help: they need a new link. */
-const acceptedButCannotOpen = state("acceptedButCannotOpen")<JoinScreen>();
-/** The screens of a request that is still on this phone and not turned down. */
-const pendingStates = [
-  waitingForAdminToAccept,
-  waitingForYouToUpdate,
-  gettingAcceptedAlbum,
-  acceptedButCannotOpen,
-] as const;
+/** An open invite whose request is on this phone, and what it waits for. */
+export type WaitingInvite = JoinScreen & { step: RequestStep };
+/** The request is on this phone and not turned down. The sheet says what comes next, with no timer: the Admin to accept, this phone to update Justus, the album on its way (it opens by itself), or a new link because this phone cannot open the album. */
+const waitingToJoin = state("waitingToJoin")<WaitingInvite>();
 /** "<owner> didn't accept." OK takes the request off this phone; the link can be asked through again. */
 const declinedByAdmin = state("declinedByAdmin")<JoinScreen>();
 /** "<owner> didn't accept this time either." Only Close: the request comes off this phone. */
@@ -163,10 +152,7 @@ const alreadyInAlbum = state("alreadyInAlbum")<{ folderId: string }>();
 
 /** The screen of a request that is still on this phone and not turned down. */
 function pendingScreen(step: RequestStep, invite: JoinScreen) {
-  if (step === "youToUpdate") return waitingForYouToUpdate.create(invite);
-  if (step === "gettingAlbum") return gettingAcceptedAlbum.create(invite);
-  if (step === "cannotOpen") return acceptedButCannotOpen.create(invite);
-  return waitingForAdminToAccept.create(invite);
+  return waitingToJoin.create({ ...invite, step });
 }
 
 /** What the next screen is chosen from. */
@@ -417,10 +403,7 @@ export const joinRequestMachine = machine("joinRequest", {
         decidingToAsk,
         sendingRequest,
         sendingRequestAgain,
-        waitingForAdminToAccept,
-        waitingForYouToUpdate,
-        gettingAcceptedAlbum,
-        acceptedButCannotOpen,
+        waitingToJoin,
         declinedByAdmin,
         declinedTwiceByAdmin,
         linkStopped,
@@ -452,10 +435,7 @@ export const joinRequestMachine = machine("joinRequest", {
           checkingLink,
           checkingPastedLink,
           decidingToAsk,
-          waitingForAdminToAccept,
-          waitingForYouToUpdate,
-          gettingAcceptedAlbum,
-          acceptedButCannotOpen,
+          waitingToJoin,
           declinedByAdmin,
           declinedTwiceByAdmin,
           linkStopped,
@@ -484,10 +464,7 @@ export const joinRequestMachine = machine("joinRequest", {
           checkingLink,
           checkingPastedLink,
           decidingToAsk,
-          waitingForAdminToAccept,
-          waitingForYouToUpdate,
-          gettingAcceptedAlbum,
-          acceptedButCannotOpen,
+          waitingToJoin,
           declinedByAdmin,
           declinedTwiceByAdmin,
           linkStopped,
@@ -826,51 +803,49 @@ export const joinRequestMachine = machine("joinRequest", {
             },
           });
 
-        for (const from of pendingStates) {
-          m.state(from)
-            /** The joiner closes the screen; the request stays pending. */
-            .on(closeWaiting, {
-              to: [noInviteOpen],
-              handler: () => ({ state: noInviteOpen }),
-            })
-            /** The joiner takes the request back; the app removes it from this phone. */
-            .on(cancelRequest, {
-              to: [noInviteOpen],
-              handler: (_e, { actor, context }) => {
-                const invite = actor.snapshot().payload as JoinScreen;
-                forget(context, invite.code);
-                return { state: noInviteOpen, emit: [cancelAsk.create({ code: invite.code })] };
-              },
-            })
-            /** The Admin answered. Only an answer for this request counts. */
-            .on(requestAnswered, {
-              to: [choosingWhichScreenToShow],
-              handler: (e, { actor }) => {
-                const invite = actor.snapshot().payload as JoinScreen;
-                const answer = e.payload;
-                if (answer.code !== invite.code) return {};
-                if (answer.answer === "accepted") {
-                  return answer.folderId === undefined
-                    ? {}
-                    : choose({ kind: "accepted", folderId: answer.folderId });
-                }
-                return answer.answer === "declined"
-                  ? choose({ kind: "declined", invite })
-                  : choose({ kind: "linkOff", invite, why: answer.why });
-              },
-            })
-            /** This request changed: the screen follows its step and shows the names. Another request's change does nothing. */
-            .on(requestChanged, {
-              to: [choosingWhichScreenToShow],
-              handler: (e, { actor }) => {
-                const invite = actor.snapshot().payload as JoinScreen;
-                const { code, step, names } = e.payload;
-                return code === invite.code
-                  ? choose({ kind: "pending", step, invite: { ...invite, ...names } })
-                  : {};
-              },
-            });
-        }
+        m.state(waitingToJoin)
+          /** The joiner closes the screen; the request stays pending. */
+          .on(closeWaiting, {
+            to: [noInviteOpen],
+            handler: () => ({ state: noInviteOpen }),
+          })
+          /** The joiner takes the request back; the app removes it from this phone. */
+          .on(cancelRequest, {
+            to: [noInviteOpen],
+            handler: (_e, { state: current, context }) => {
+              const { code } = current.payload;
+              forget(context, code);
+              return { state: noInviteOpen, emit: [cancelAsk.create({ code })] };
+            },
+          })
+          /** The Admin answered. Only an answer for this request counts. */
+          .on(requestAnswered, {
+            to: [choosingWhichScreenToShow],
+            handler: (e, { state: current }) => {
+              const { step: _waitedFor, ...invite } = current.payload;
+              const answer = e.payload;
+              if (answer.code !== invite.code) return {};
+              if (answer.answer === "accepted") {
+                return answer.folderId === undefined
+                  ? {}
+                  : choose({ kind: "accepted", folderId: answer.folderId });
+              }
+              return answer.answer === "declined"
+                ? choose({ kind: "declined", invite })
+                : choose({ kind: "linkOff", invite, why: answer.why });
+            },
+          })
+          /** This request changed: the screen follows its step and shows the names. Another request's change does nothing. */
+          .on(requestChanged, {
+            to: [choosingWhichScreenToShow],
+            handler: (e, { state: current }) => {
+              const invite = current.payload;
+              const { code, step, names } = e.payload;
+              return code === invite.code
+                ? choose({ kind: "pending", step, invite: { ...invite, ...names } })
+                : {};
+            },
+          });
 
         m.state(linkStopped)
           /** The joiner closes the screen; a dead request leaves Waiting to join. */
@@ -938,10 +913,7 @@ export const joinRequestMachine = machine("joinRequest", {
             joinedAlbum,
             checkingLink,
             checkingPastedLink,
-            waitingForAdminToAccept,
-            waitingForYouToUpdate,
-            gettingAcceptedAlbum,
-            acceptedButCannotOpen,
+            waitingToJoin,
             declinedByAdmin,
             declinedTwiceByAdmin,
             linkStopped,

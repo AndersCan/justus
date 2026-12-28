@@ -92,7 +92,7 @@ test("a saved name, an opened album, a sync status, a waiting request and a refr
       activeId: null,
     },
   } as never);
-  expect(made.join.snapshot().path[0]).toBe("waitingForYouToUpdate");
+  expect(made.join.snapshot().path[0]).toBe("waitingToJoin");
 
   made.folders.send({ type: "SET_ACTIVE", payload: { folderId: "f1" } });
   made.folders.inject({

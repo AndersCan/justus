@@ -22,15 +22,14 @@ import {
   closeStoppedLink,
   closeWaiting,
   joinRequestMachine,
-  type JoinScreen,
   type StoppedInvite,
+  type WaitingInvite,
   dismissDecline,
   type HeldLink,
   notNow,
   openLink,
   reopenRequest,
   type RequestAnswer,
-  type RequestStep,
 } from "./join-request-machine";
 
 export const JOIN_STATES = [
@@ -46,10 +45,7 @@ export const JOIN_STATES = [
   "holdingInviteUntilWelcomeEnds",
   "sendingRequest",
   "sendingRequestAgain",
-  "waitingForAdminToAccept",
-  "waitingForYouToUpdate",
-  "gettingAcceptedAlbum",
-  "acceptedButCannotOpen",
+  "waitingToJoin",
   "declinedByAdmin",
   "declinedTwiceByAdmin",
   "linkStopped",
@@ -60,10 +56,13 @@ export interface AskChoice {
   keepAll: KeepAllChoice;
 }
 
+/** The open invite, with why its link stopped or what its request waits for when the screen is about that. */
+type OpenInvite = StoppedInvite & Partial<WaitingInvite>;
+
 /** What the join screens draw: which screen, whose album, and any error. */
 export type JoinView = {
   state: (typeof JOIN_STATES)[number];
-  invite: StoppedInvite | null;
+  invite: OpenInvite | null;
   error: string;
   /** The raw message behind `error`, when something failed. */
   detail?: string;
@@ -85,7 +84,7 @@ export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
       name === "alreadyInAlbum" ||
       isHeldProblem
         ? null
-        : (snapshot.payload as StoppedInvite),
+        : (snapshot.payload as OpenInvite),
     error: (snapshot.context as { error: string }).error,
     detail: (snapshot.context as { detail: string }).detail || undefined,
   };
@@ -184,14 +183,6 @@ lightboxActor.on("change", {
   },
 });
 
-/** The step each pending screen shows. */
-const STEP_ON_SCREEN: Readonly<Record<string, RequestStep | undefined>> = {
-  waitingForAdminToAccept: "adminToAccept",
-  waitingForYouToUpdate: "youToUpdate",
-  gettingAcceptedAlbum: "gettingAlbum",
-  acceptedButCannotOpen: "cannotOpen",
-};
-
 interface AsksSource {
   snapshot(): {
     context: {
@@ -220,10 +211,8 @@ export function wireAsksToJoin(foldersSource: AsksSource, target: JoinTarget): (
   return foldersSource.on("change", {
     fn: () => {
       const snap = target.snapshot();
-      const name = snap.path[0];
-      const shownStep = STEP_ON_SCREEN[name];
-      if (shownStep === undefined) return;
-      const shown = snap.payload as JoinScreen;
+      if (snap.path[0] !== "waitingToJoin") return;
+      const shown = snap.payload as WaitingInvite;
       const { code } = shown;
       const ask = foldersSource.snapshot().context.asks.find((a) => a.code === code);
       const step = requestStep(ask);
@@ -233,7 +222,7 @@ export function wireAsksToJoin(foldersSource: AsksSource, target: JoinTarget): (
           : { album: ask.albumName, ownerName: ask.ownerName };
       const named =
         names !== undefined && (names.album !== shown.album || names.ownerName !== shown.ownerName);
-      if (step === shownStep && !named) return;
+      if (step === shown.step && !named) return;
       target.send(requestChanged.create({ code, step, ...(names === undefined ? {} : { names }) }));
     },
   });

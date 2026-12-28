@@ -490,14 +490,7 @@ export function clearPasteBoxes(root: ParentNode) {
 }
 
 /** The link was used: its request is on this phone, or its album is open. */
-const LINK_USED_STATES: readonly string[] = [
-  "waitingForAdminToAccept",
-  "waitingForYouToUpdate",
-  "gettingAcceptedAlbum",
-  "acceptedButCannotOpen",
-  "joinedAlbum",
-  "alreadyInAlbum",
-];
+const LINK_USED_STATES: readonly string[] = ["waitingToJoin", "joinedAlbum", "alreadyInAlbum"];
 
 onStateChange(joinActor, JOIN_STATES, (next) => {
   if (LINK_USED_STATES.includes(next)) clearPasteBoxes(document);

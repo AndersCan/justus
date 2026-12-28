@@ -134,7 +134,7 @@ describe("join singleton", () => {
       link: { linkAlbum: "Holiday" },
       keepAll: false,
     });
-    expect(view().state).toBe("waitingForAdminToAccept");
+    expect(view()).toMatchObject({ state: "waitingToJoin", invite: { step: "adminToAccept" } });
   });
 
   test("asking through a link with an end time passes the end time", async () => {
@@ -177,7 +177,7 @@ describe("join singleton", () => {
         { owner: INVITE.owner, link: { linkProtocol: 8, linkAlbum: "Holiday" }, keepAll: false },
       ],
     ]);
-    expect(view().state).toBe("waitingForYouToUpdate");
+    expect(view()).toMatchObject({ state: "waitingToJoin", invite: { step: "youToUpdate" } });
   });
 
   test("an ask turned away by its ended link does not stop another link of the album", async () => {
@@ -307,7 +307,7 @@ describe("join singleton", () => {
     await settle();
     join.askToJoin({ keepAll: false });
     await settle();
-    expect(view().state).toBe("waitingForAdminToAccept");
+    expect(view()).toMatchObject({ state: "waitingToJoin", invite: { step: "adminToAccept" } });
     mocks.refresh.mockClear();
     join.cancelRequest();
     await settle();
@@ -320,7 +320,7 @@ describe("join singleton", () => {
     foldersContext.asks = [{ code: INVITE.code, status: "waiting" }];
     join.openLink(LINK);
     await settle();
-    expect(view().state).toBe("waitingForAdminToAccept");
+    expect(view()).toMatchObject({ state: "waitingToJoin", invite: { step: "adminToAccept" } });
   });
 
   test("an accepted answer opens the album", async () => {
@@ -408,25 +408,21 @@ describe("wireAsksToJoin", () => {
     await wait();
     mark("you");
     await foldersChanged();
-    expect(view().state).toBe("waitingForYouToUpdate");
+    expect(view()).toMatchObject({ state: "waitingToJoin", invite: { step: "youToUpdate" } });
     mark(undefined);
     await foldersChanged();
-    expect(view().state).toBe("waitingForAdminToAccept");
+    expect(view()).toMatchObject({ state: "waitingToJoin", invite: { step: "adminToAccept" } });
   });
 
   test("an accept moves the open screen on, and an album that cannot be opened says so", async () => {
     await wait();
-    const shown: string[] = [];
+    const shown: unknown[] = [];
     for (const accepted of ["gettingAlbum", "cannotOpen", "gettingAlbum"] as const) {
       foldersContext.asks = [{ code: INVITE.code, albumName: "", ownerName: "", accepted }];
       await foldersChanged();
-      shown.push(view().state);
+      shown.push(view().invite?.step);
     }
-    expect(shown).toEqual([
-      "gettingAcceptedAlbum",
-      "acceptedButCannotOpen",
-      "gettingAcceptedAlbum",
-    ]);
+    expect(shown).toEqual(["gettingAlbum", "cannotOpen", "gettingAlbum"]);
   });
 
   test("the same mark again sends nothing", async () => {
@@ -448,7 +444,7 @@ describe("wireAsksToJoin", () => {
     expect(view().invite).toMatchObject({ album: "", ownerName: "" });
     heard("Spain 2026", "Ada");
     await foldersChanged();
-    expect(view().state).toBe("waitingForAdminToAccept");
+    expect(view()).toMatchObject({ state: "waitingToJoin", invite: { step: "adminToAccept" } });
     expect(view().invite).toMatchObject({ album: "Spain 2026", ownerName: "Ada" });
   });
 
@@ -495,7 +491,7 @@ describe("wireAsksToJoin", () => {
       { code: "c".repeat(64), albumName: "", ownerName: "", whoMustUpdate: "you" },
     ];
     await foldersChanged();
-    expect(view().state).toBe("waitingForAdminToAccept");
+    expect(view()).toMatchObject({ state: "waitingToJoin", invite: { step: "adminToAccept" } });
   });
 
   test("a mark that comes after close and reopen still moves the screen", async () => {
@@ -513,7 +509,7 @@ describe("wireAsksToJoin", () => {
     await settle();
     mark("you");
     await foldersChanged();
-    expect(view().state).toBe("waitingForYouToUpdate");
+    expect(view()).toMatchObject({ state: "waitingToJoin", invite: { step: "youToUpdate" } });
   });
 
   test("with no waiting screen open nothing is sent", async () => {
