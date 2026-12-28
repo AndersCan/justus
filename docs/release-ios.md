@@ -185,7 +185,8 @@ The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cov
    tag as for Android (`git tag v0.8.0 && git push origin v0.8.0`), or run
    `release-ios` by hand with the same version. With `APP_STORE_RELEASES` on,
    `release-ios` uploads the build to TestFlight.
-2. Try the build from TestFlight on two phones.
+2. Try the build from TestFlight on two phones. To try `main` before a release, make a
+   [test build](release-android.md#test-builds).
 3. Submit for review. The normal route is Actions > `submit-ios` > Run workflow,
    with the version name and the build number from the upload job.
    It first uploads the committed listing text, screenshots and note to the reviewer (A8). If that fails,

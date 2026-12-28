@@ -4,7 +4,7 @@
  * photo-store keeps the connections and albums. Decision in docs/adr/0009-a-person-has-devices.md.
  */
 import type { KeptJsonFile } from "../kept-json-file";
-import type { DeviceBundle, FriendMessage } from "../membership/records";
+import type { DeviceBundle, FriendMessage, Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import {
@@ -56,12 +56,27 @@ interface HearOptions {
   sender: string;
 }
 
+interface SignListOptions {
+  /** Words of computers that the list goes with. */
+  words?: readonly Signed[];
+  /** Asked again once the list is signed: false throws it away. */
+  isWanted?: () => boolean;
+}
+
 export interface DeviceMessages {
   start(): void;
   known(): KnownDevices;
   whose(identity: string): Whose;
   /** Takes in what this device signed itself, and tells the others. */
   put(bundle: DeviceBundle): void;
+  /**
+   * Phone: signs the person's next list and takes it in. `next` sees the newest list, or answers why there
+   * is none to sign. All lists go through here, one after the other: each takes the next counter.
+   */
+  signList<Refused extends string>(
+    next: () => DeviceListText | Refused,
+    options?: SignListOptions,
+  ): Promise<Refused | "notSaved" | "unwanted" | undefined>;
   hear(message: DevicesMessage, options: HearOptions): void;
   /** Somebody connected, or who shares what with whom may have changed. Never throws. */
   mayTellMore(): void;
@@ -84,6 +99,7 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
   let unsaved: KnownDevices | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isClosed = false;
+  let signing: Promise<unknown> = Promise.resolve();
 
   function known(): KnownDevices {
     return unsaved ?? ports.kept.load();
@@ -177,16 +193,37 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     mayTellMore();
   }
 
-  async function signSettled(text: DeviceListText): Promise<void> {
-    const [error, list] = await writeDeviceList(ports.sign, text);
-    if (error) return ports.log("error", { where: "devices.settle", err: String(error) });
-    if (!isClosed) take({ person: text.person, lists: [list], words: [] });
+  function signList<Refused extends string>(
+    next: () => DeviceListText | Refused,
+    options: SignListOptions = {},
+  ): Promise<Refused | "notSaved" | "unwanted" | undefined> {
+    const { words = [], isWanted = () => true } = options;
+    const run = signing.then(async () => {
+      const text = next();
+      if (typeof text === "string") return text;
+      const [error, list] = await writeDeviceList(ports.sign, text);
+      if (error) {
+        ports.log("error", { where: "devices.sign", err: String(error) });
+        return "notSaved";
+      }
+      if (isClosed || !isWanted()) return "unwanted";
+      take({ person: text.person, lists: [list], words });
+      return undefined;
+    });
+    signing = run.catch(() => undefined);
+    return run;
+  }
+
+  function listToSettle(): DeviceListText | undefined {
+    return settledList(known(), { person: ports.ownIdentity() });
   }
 
   /** This phone was put back from an old copy, and its lists do not agree: a newer one ends that. */
   function settle(): void {
-    const text = settledList(known(), { person: ports.ownIdentity() });
-    if (text) void signSettled(text);
+    if (listToSettle() === undefined) return;
+    void signList(() => listToSettle() ?? "settled").catch((error: unknown) => {
+      ports.log("error", { where: "devices.settle", err: String(error) });
+    });
   }
 
   return {
@@ -197,6 +234,7 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     known,
     whose: (identity) => whoseDevice(known(), { identity }),
     put: take,
+    signList,
     hear(message, options) {
       const { person, lists, words } = message;
       const bundle = { person, lists, words };

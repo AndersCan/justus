@@ -1,0 +1,148 @@
+{
+  "answerFriendLink": [
+    {
+      "name": "Anders makes a new friend link, and the old one stops working for Ben",
+      "end": "friendLinkTurnedOff",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": "friend-link-maple",
+            "name": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkWasTurnedOff",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben accepts Anders's friend link, and Anders adds Ben to Summer house",
+      "end": "becameFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": "friend-link-maple",
+            "name": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "friendHeard",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben accepts while Anders's phone is off, and they're friends once both are on",
+      "end": "becameFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": "friend-link-maple",
+            "name": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "friendHeard",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben declines Anders's friend link, and Anders isn't told",
+      "end": "declinedFriend",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": "friend-link-maple",
+            "name": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "declineFriend",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben takes the accept back before Anders's phone heard it",
+      "end": "acceptTakenBack",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": "friend-link-maple",
+            "name": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "takeBackAccept",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben takes the accept back too late, and they're friends on both phones",
+      "end": "becameFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": "friend-link-maple",
+            "name": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "takeBackAccept",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "friendHeard",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

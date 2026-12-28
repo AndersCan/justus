@@ -125,7 +125,7 @@ function album(id: string, options: AlbumOptions): ServingAlbum {
       areListsRead: true,
       admin,
       standings,
-      whose: (person) => ({ person, isShutOut: false }),
+      whose: (person: string) => ({ person, isShutOut: false }),
     },
   };
 }

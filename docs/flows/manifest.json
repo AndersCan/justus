@@ -51,7 +51,17 @@
   "invite-requests": [
     "apps/web/src/machines/sharing/add-friend-machine.ts",
     "apps/web/src/machines/sharing/friend-offer-machine.ts",
-    "apps/web/src/machines/blocks-machine.ts"
+    "apps/web/src/machines/blocks-machine.ts",
+    "apps/web/src/machines/friend-link/share-friend-link-machine.ts",
+    "apps/web/src/machines/friend-link/answer-friend-link-machine.ts"
+  ],
+  "your-own-computer": [
+    "apps/web/src/machines/own-computer/add-computer-machine.ts",
+    "apps/web/src/machines/own-computer/computer-code-machine.ts",
+    "apps/web/src/machines/own-computer/person-devices-machine.ts",
+    "apps/web/src/machines/own-computer/computer-album-machine.ts",
+    "apps/web/src/machines/own-computer/new-phone-machine.ts",
+    "apps/web/src/machines/own-computer/shut-out-computer-machine.ts"
   ],
   "archive-or-delete": ["apps/backend/src/albums/album-lifecycle-machine.ts"],
   "whole-app": ["apps/web/src/machines/app.ts"]

@@ -100,7 +100,7 @@ test("while copies are emptied the page says that it is at work", async () => {
   let finish = (_answer: [null, EmptyResult]) => {};
   hoisted.emptyCache.mockReturnValue(new Promise((resolve) => (finish = resolve)));
   [...host.querySelectorAll("button")]
-    .find((button) => button.textContent.includes("Empty"))
+    .find((button) => button.getAttribute("aria-label")?.startsWith("Clear copies"))
     ?.click();
   await vi.waitFor(() => expect(hoisted.emptyCache).toHaveBeenCalled());
   expect(host.querySelector("[data-clearing]")?.textContent).toContain("Clearing space…");
@@ -109,17 +109,19 @@ test("while copies are emptied the page says that it is at work", async () => {
   expect(host.querySelector("[data-clearing]")?.textContent).not.toContain("Clearing space…");
 });
 
+function owedLines(host: HTMLElement): string[] {
+  const lines = [...host.querySelectorAll("p")].map((line) => line.textContent.trim());
+  return lines.filter((line) => line.startsWith("Some cleared space"));
+}
+
 test("space that is not back yet is told", async () => {
   const host = await shown({ ...report, isSpaceOwed: true });
-  expect(host.textContent).toContain("comes back the next time");
+  expect(owedLines(host)).toEqual(["Some cleared space isn't free yet."]);
 });
 
 test.each([
   [{ freedBytes: 4_800_000 }, "4.8 MB is free again."],
-  [
-    { freedBytes: 0, isSpaceOwed: true },
-    "Some cleared space comes back the next time Justus opens.",
-  ],
+  [{ freedBytes: 0, isSpaceOwed: true }, "Some cleared space isn't free yet."],
 ] satisfies [EmptyResult, string][])("Empty says %o once, as it is", async (result, text) => {
   const owed = "isSpaceOwed" in result ? { isSpaceOwed: result.isSpaceOwed } : {};
   const host = await shown({ ...report, ...owed });
@@ -135,7 +137,7 @@ test.each([
 test("a store that is locked says to open Justus again, and nothing can be cleared", async () => {
   const host = await shown({ ...report, isSpaceOwed: true, needsRestart: true });
   expect(host.querySelector("[role=alert]")?.textContent).toContain("open it again");
-  expect(host.textContent).not.toContain("comes back the next time");
+  expect(owedLines(host)).toEqual([]);
   expect(host.querySelector("button")?.disabled).toBe(true);
 });
 

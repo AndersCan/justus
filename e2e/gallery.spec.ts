@@ -209,7 +209,9 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
   await expect(page.locator('[data-invite-top="nothingSent"]')).toBeVisible();
   await page.getByRole("button", { name: copyText("invite.change_what") }).click();
   const timePart = page.locator('[data-invite-part="time"]');
-  await expect(timePart.getByRole("radio", { checked: true })).toHaveAttribute("value", "1d");
+  await expect(timePart.getByRole("radio", { checked: true })).toHaveText(
+    copyText("invite_link.1_day"),
+  );
   await timePart.getByRole("button", { name: /^close$/i }).click();
   await expect(page.locator('[data-invite-part="link"]')).toBeVisible();
   await expect(page.locator('[data-invite-part="qr"]')).toHaveCount(0);

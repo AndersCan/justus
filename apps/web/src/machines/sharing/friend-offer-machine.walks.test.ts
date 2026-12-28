@@ -2,7 +2,7 @@ import { VirtualClock } from "@mantaq/core";
 import { onOutput } from "@mantaq/sugar";
 import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
-import { friendOfferMachine } from "./friend-offer-machine";
+import { askAnswered, friendOfferMachine, join, JOIN_WAIT_MS } from "./friend-offer-machine";
 
 const NILS = "4e".repeat(32);
 const FOLDER = "f1".repeat(32);
@@ -31,4 +31,42 @@ test("Nils adds Kari to Lisbon trip as a Viewer, and she joins from her albums l
 
   expect(actor.state.name).toBe("showingFriendOffers");
   expect(outputs).toEqual([{ type: "openAlbum", payload: { folderId: FOLDER } }]);
+});
+
+const summerHouse = {
+  code: "a5".repeat(32),
+  owner: "61".repeat(32),
+  albumName: "Summer house",
+  ownerName: "Anders",
+};
+
+async function joinSummerHouse() {
+  const actor = make.create({ clock: VirtualClock() });
+  const told: unknown[] = [];
+  onOutput(actor, (output) => told.push(output));
+  actor.send(join.create({ offer: summerHouse }));
+  actor.send(askAnswered.create({ code: summerHouse.code, answer: "accepted", folderId: FOLDER }));
+  await actor.settled();
+  return told;
+}
+
+const opened = [{ type: "openAlbum", payload: { folderId: FOLDER } }];
+
+test("Ben accepts Anders's friend link, and Anders adds Ben to Summer house", async () => {
+  expect(await joinSummerHouse()).toMatchObject(opened);
+});
+
+test("Ben's phone is off when Anders adds Ben to Summer house, and his join gives up after the wait", async () => {
+  const clock = VirtualClock();
+  const actor = make.create({ clock });
+  const told: unknown[] = [];
+  onOutput(actor, (output) => told.push(output));
+  actor.send(join.create({ offer: summerHouse }));
+  await actor.settled();
+  clock.advance(JOIN_WAIT_MS);
+  await actor.settled();
+  expect(actor.state.name).toBe("showingFriendOffers");
+  expect(told).toMatchObject([
+    { type: "couldNotJoin", payload: { albumName: "Summer house", ownerName: "Anders" } },
+  ]);
 });

@@ -16,15 +16,9 @@ import type { FriendMessage, Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import type { DeviceMessages } from "./device-messages";
-import {
-  type DeviceListText,
-  type ListedComputer,
-  readMyPerson,
-  writeDeviceList,
-  writeMyPerson,
-} from "./device-texts";
+import { type ListedComputer, readMyPerson, writeMyPerson } from "./device-texts";
 import type { Meetings } from "./meetings";
-import { computersOf, lastWordOf, listWith, listWithout } from "./known-devices";
+import { computersOf, lastWordOf, listWith, listWithout, nextWordCounter } from "./known-devices";
 
 /** How long a code works. */
 export const COMPUTER_CODE_MS = 15 * 60_000;
@@ -66,7 +60,7 @@ export interface ComputerCodePorts {
   random(): string;
   sign: DriveStore["signAsIdentity"];
   verify: DriveStore["verifyIdentity"];
-  devices: Pick<DeviceMessages, "known" | "whose" | "put">;
+  devices: Pick<DeviceMessages, "known" | "whose" | "put" | "signList">;
   /** The topics the person's devices meet on. */
   meetings: KeptJsonFile<Meetings>;
   connections(): Connected[];
@@ -94,6 +88,8 @@ export interface ComputerCodes {
   shutOut(options: IdentityOptions): Promise<ComputerRefusal | undefined>;
   /** Somebody connected, or somebody's computers changed. */
   devicesChanged(): void;
+  /** Somebody proved who they are, or went away. */
+  presenceChanged(identity: string): void;
   hear(message: ComputerCodeMessage, options: ProvenSender): Promise<void>;
   close(): void;
 }
@@ -121,7 +117,8 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
   let adding: AddingComputer | undefined;
   let codeTimer: ReturnType<typeof setTimeout> | undefined;
   let claimTimer: ReturnType<typeof setInterval> | undefined;
-  /** Lists are signed one after the other: each takes the next counter. */
+  let addingTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Words are signed one after the other: each takes the next counter. */
   let signing: Promise<unknown> = Promise.resolve();
 
   function topicOf(secret: string): string {
@@ -186,14 +183,28 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     ports.changed();
   }
 
+  function hasComputers(): boolean {
+    return computersOf(ports.devices.known(), { person: ports.ownIdentity() }).length > 0;
+  }
+
+  /** Whom this device said last that it belongs to, also while that person has not listed it. */
+  function promisedTo(): string | undefined {
+    return lastWordOf(ports.devices.known(), { identity: ports.ownIdentity() })?.person;
+  }
+
   function endCode(): void {
     clearTimeout(codeTimer);
     if (code) endedCodes = [code, ...endedCodes].slice(0, MAX_ENDED_CODES);
     code = undefined;
   }
 
-  function endAdding(state: AddingState): void {
+  function stopClaiming(): void {
     clearInterval(claimTimer);
+    clearTimeout(addingTimer);
+  }
+
+  function endAdding(state: AddingState): void {
+    stopClaiming();
     if (adding) adding = { ...adding, state };
     ports.log("computer.adding", { state });
     changed();
@@ -225,21 +236,47 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     ports.meetings.save({ ...ports.meetings.load(), [identity]: options.meeting });
   }
 
+  interface WordOptions {
+    /** Asked again right before the word counts. */
+    isWanted: () => boolean;
+  }
+
   /** The word of this computer that it is the person's: the one it gave already, or a newer one. */
-  async function wordTo(person: string): Promise<Signed | undefined> {
-    const known = ports.devices.known();
-    const from = ports.ownIdentity();
-    const last = lastWordOf(known, { identity: from });
-    const given = known[person]?.words[from]?.signed;
-    if (last?.person === person && given) return given;
-    const text = { v: 1, person, from, counter: (last?.counter ?? 0) + 1 } as const;
-    const [error, word] = await writeMyPerson(ports.sign, text);
-    if (error) {
-      ports.log("error", { where: "computer.word", err: String(error) });
-      return undefined;
-    }
-    ports.devices.put({ person, lists: [], words: [word] });
-    return word;
+  function wordTo(person: string, options: WordOptions): Promise<Signed | undefined> {
+    const run = signing.then(async () => {
+      const known = ports.devices.known();
+      const from = ports.ownIdentity();
+      if (!options.isWanted()) return undefined;
+      const given = known[person]?.words[from]?.signed;
+      if (promisedTo() === person && given) return given;
+      const counter = nextWordCounter(known, { identity: from });
+      const [error, word] = await writeMyPerson(ports.sign, { v: 1, person, from, counter });
+      if (error) {
+        ports.log("error", { where: "computer.word", err: String(error) });
+        return undefined;
+      }
+      if (!options.isWanted()) return undefined;
+      ports.devices.put({ person, lists: [], words: [word] });
+      return word;
+    });
+    signing = run.catch(() => undefined);
+    return run;
+  }
+
+  interface ClaimedOptions {
+    sender: string;
+  }
+
+  /** Why the person cannot have this computer with the code; undefined when they can. */
+  function whyNotTheirs(asked: OwnCode, options: ClaimedOptions): "used" | "tooOld" | undefined {
+    const { sender } = options;
+    const takenBy = owner()?.identity ?? asked.usedBy;
+    if (takenBy !== undefined && takenBy !== sender) return "used";
+    const isOver = asked !== code || ports.now() >= asked.endsAt;
+    if (!isOver) return undefined;
+    // Who used it before the end can have missed the answer. Once a newer code brought somebody else, it is theirs.
+    if (asked.usedBy !== sender) return "tooOld";
+    return promisedTo() === sender ? undefined : "used";
   }
 
   /** Computer: somebody came with a code. */
@@ -257,50 +294,24 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     const { secret } = asked;
     if (message.proof !== ports.digest(proofText({ secret, from: sender, to: own }))) return;
     const answer = { topic, proof: ports.digest(proofText({ secret, from: own, to: sender })) };
-    const takenBy = asked.usedBy ?? owner()?.identity;
-    if (takenBy !== undefined && takenBy !== sender) {
-      ports.send(conn, { kind: "computerCodeOff", ...answer, why: "used" });
+    // A phone with computers of its own never becomes one: its list would count no more.
+    const why = hasComputers() ? "used" : whyNotTheirs(asked, { sender });
+    if (why !== undefined) {
+      ports.send(conn, { kind: "computerCodeOff", ...answer, why });
       return;
     }
-    // Who used it before the end can have missed the answer.
-    const isOver = asked !== code || ports.now() >= asked.endsAt;
-    if (isOver && asked.usedBy === undefined) {
-      ports.send(conn, { kind: "computerCodeOff", ...answer, why: "tooOld" });
-      return;
-    }
+    const isFirst = asked.usedBy === undefined;
     asked.usedBy = sender;
-    const word = await wordTo(sender);
-    if (word === undefined || !isStarted) return;
     const meeting = ports.meetings.load()[sender] ?? ports.random();
     keepMeeting(sender, { meeting });
+    const word = await wordTo(sender, {
+      // The code can be taken back while an earlier word is signed.
+      isWanted: () => isStarted && !hasComputers() && (!isFirst || asked === code),
+    });
+    if (word === undefined || !isStarted) return;
     ports.log("computer.claimed", { person: short(sender) });
     ports.send(conn, { kind: "computerIsYours", ...answer, word, meeting, name: ports.ownName() });
     changed();
-  }
-
-  interface SignOptions {
-    words?: readonly Signed[];
-  }
-
-  /** Phone: signs the person's next list. `next` sees the newest one. */
-  function signList<Refused extends string>(
-    next: () => DeviceListText | Refused,
-    options: SignOptions = {},
-  ): Promise<Refused | "notSaved" | undefined> {
-    const run = signing.then(async () => {
-      const text = next();
-      if (typeof text === "string") return text;
-      const [error, list] = await writeDeviceList(ports.sign, text);
-      if (error) {
-        ports.log("error", { where: "computer.list", err: String(error) });
-        return "notSaved";
-      }
-      const { words = [] } = options;
-      ports.devices.put({ person: ports.ownIdentity(), lists: [list], words });
-      return undefined;
-    });
-    signing = run.catch(() => undefined);
-    return run;
   }
 
   /** Phone: the computer answered. */
@@ -320,16 +331,19 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     const { word, meeting, name } = message;
     const said = readMyPerson(word, { verify: ports.verify });
     if (said?.person !== person || said.from !== sender) return;
-    const refused = await signList(
-      () => {
-        // Taken back while an earlier list was signed.
-        if (adding !== asked) return "stopped";
-        return listWith(ports.devices.known(), { person, computer: { identity: sender, name } });
-      },
-      { words: [word] },
+    // Before the list: listed without it, the two would never meet again.
+    try {
+      keepMeeting(sender, { meeting });
+    } catch (error: unknown) {
+      ports.log("error", { where: "computer.meeting", err: String(error) });
+      return endAdding("failed");
+    }
+    const computer = { identity: sender, name };
+    const refused = await ports.devices.signList(
+      () => (promisedTo() ? "failed" : listWith(ports.devices.known(), { person, computer })),
+      { words: [word], isWanted: () => adding === asked },
     );
-    if (refused === undefined) keepMeeting(sender, { meeting });
-    if (refused === "stopped" || adding !== asked) return changed();
+    if (refused === "unwanted" || adding !== asked) return changed();
     if (refused) return endAdding(refused === "notSaved" ? "failed" : refused);
     adding = { ...asked, name };
     endAdding("added");
@@ -363,9 +377,10 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     },
     showCode() {
       const own = ports.ownIdentity();
-      // A phone that has computers cannot become one: its list would count no more.
-      const hasComputers = computersOf(ports.devices.known(), { person: own }).length > 0;
-      if (owner() || hasComputers) return "owned";
+      if (owner() || hasComputers()) return "owned";
+      // Either this device is added, or it adds one.
+      stopClaiming();
+      adding = undefined;
       endCode();
       const endsAt = ports.now() + COMPUTER_CODE_MS;
       code = { secret: ports.random(), computer: own, name: ports.ownName(), endsAt };
@@ -381,30 +396,37 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       changed();
     },
     add(asked) {
-      if (owner()) return "owned";
-      clearInterval(claimTimer);
+      // Also when it only gave its word: the person may list it any moment.
+      if (owner() || promisedTo()) return "owned";
+      stopClaiming();
+      endCode();
+      endedCodes = [];
       adding = { ...asked, state: "reaching" };
       claimTimer = setInterval(claimSoon, CLAIM_AGAIN_MS);
+      // The code ran out by now, whenever it was made.
+      addingTimer = setTimeout(() => endAdding("tooOld"), COMPUTER_CODE_MS);
       changed();
       claimSoon();
       return undefined;
     },
     stopAdding() {
-      clearInterval(claimTimer);
+      stopClaiming();
       adding = undefined;
       changed();
     },
     async rename(computer) {
       if (!mine(computer)) return "notFound";
       const person = ports.ownIdentity();
-      const refused = await signList(() => listWith(ports.devices.known(), { person, computer }));
+      const refused = await ports.devices.signList(() =>
+        listWith(ports.devices.known(), { person, computer }),
+      );
       return refused === undefined ? undefined : "notSaved";
     },
     async shutOut(options) {
       const { identity } = options;
       if (!mine(options)) return "notFound";
       const person = ports.ownIdentity();
-      const refused = await signList(() => {
+      const refused = await ports.devices.signList(() => {
         return listWithout(ports.devices.known(), { person, identity });
       });
       return refused === undefined ? undefined : "notSaved";
@@ -415,6 +437,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       changed();
       claimSoon();
     },
+    presenceChanged(identity) {
+      if (isStarted && isMet(identity)) ports.changed();
+    },
     hear(message, options) {
       return message.kind === "computerClaim"
         ? hearClaim(message, options)
@@ -423,7 +448,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     close() {
       isStarted = false;
       clearTimeout(codeTimer);
-      clearInterval(claimTimer);
+      stopClaiming();
     },
   };
 }

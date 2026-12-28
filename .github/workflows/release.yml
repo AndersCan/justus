@@ -2,9 +2,14 @@ name: release
 
 # Releases both stores from one version. Run by hand from main, after the version PR is merged:
 # Actions > release > Run workflow. Nothing reaches public users unless both uploads succeed.
+# With test_build it needs no version PR: main goes to the testers as the next version.
 on:
   workflow_dispatch:
     inputs:
+      test_build:
+        description: "Upload main to Play internal and TestFlight as the next version (its build number goes up each time). Commits and tags nothing. Not with production."
+        type: boolean
+        default: false
       production:
         description: "Google Play goes public in this run, and iOS is submitted to App Review (a person releases it after approval). Off: stop after Play internal and TestFlight."
         type: boolean
@@ -35,13 +40,31 @@ jobs:
             exit 1
           fi
 
+      - name: Refuse a public test build
+        if: ${{ inputs.test_build && inputs.production }}
+        run: |
+          echo "::error::a test build never goes public: untick test_build or production"
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Install pnpm
+        if: ${{ inputs.test_build }}
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.22.0
 
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.18"
+
+      - name: Use the next version (test build)
+        if: ${{ inputs.test_build }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec bumpy version
 
       - name: Preflight
         id: preflight
@@ -64,6 +87,7 @@ jobs:
     with:
       version_name: ${{ needs.preflight.outputs.version }}
       upload: true
+      test_build: ${{ inputs.test_build }}
     secrets: inherit
 
   ios:
@@ -71,6 +95,7 @@ jobs:
     uses: ./.github/workflows/release-ios.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
+      test_build: ${{ inputs.test_build }}
     secrets: inherit
 
   android-production:
@@ -97,7 +122,9 @@ jobs:
   tag:
     # Runs after both uploads, with or without production. A tag pushed with GITHUB_TOKEN
     # does not start workflows, so the tag triggers of release-android and release-ios do not run again.
+    # A test build gets no tag, so the next one can have the same version.
     needs: [preflight, android, ios]
+    if: ${{ !inputs.test_build }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

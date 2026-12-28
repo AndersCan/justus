@@ -52,9 +52,11 @@ platform :android do
     sh(File.expand_path("../../../scripts/check-aab-symbols.sh", __dir__), File.expand_path("../#{AAB}", __dir__), File.expand_path("../#{MAPPING}", __dir__))
   end
 
-  desc "Write the release note (the [user]: lines of the version's changelog) to changelogs/<code>.txt"
+  desc "Write the release note (the [user]: lines of the version's changelog, or a test build's commit) to changelogs/<code>.txt"
   private_lane :write_release_note do |options|
-    note = sh("node", RELEASE_NOTE_SCRIPT, options[:version_name].to_s, log: false).strip
+    commit = ENV["JUSTUS_TEST_COMMIT"].to_s
+    note = "Test build of #{options[:version_name]}, commit #{commit}."
+    note = sh("node", RELEASE_NOTE_SCRIPT, options[:version_name].to_s, log: false).strip if commit.empty?
     FileUtils.mkdir_p(CHANGELOGS_DIR)
     File.write(File.join(CHANGELOGS_DIR, "#{options[:code]}.txt"), "#{note}\n")
     UI.message("Release note for #{options[:code]}: #{note}")

@@ -380,7 +380,7 @@ import {
 } from "./devices/computer-code";
 import { createDeviceMessages } from "./devices/device-messages";
 import { meetingsFromJson, meetingsToJson, NO_MEETINGS } from "./devices/meetings";
-import { devicesFromJson, devicesToJson, NO_DEVICES } from "./devices/known-devices";
+import { devicesFromJson, devicesToJson, lastWordOf, NO_DEVICES } from "./devices/known-devices";
 import { friendLinksFromJson, friendLinksToJson, NO_FRIEND_LINKS } from "./friends/friend-links";
 import {
   type CheckedPhoto,
@@ -2438,6 +2438,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }),
     isKnown(person) {
       if (person === ownDrive.key || person === ownPerson()) return true;
+      // A new computer gave this person its word, and waits for the list that names it.
+      if (lastWordOf(devices.known(), { identity: ownDrive.key })?.person === person) return true;
       if (deps.isFriend?.(person)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
@@ -2871,7 +2873,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       named.forget(e.conn);
       // A greeting is only a claim, so one that has not greeted yet may be this person too.
       const mayBeHere = [...conns.values()].some((c) => (c.identityKey ?? identity) === identity);
-      if (identity && !mayBeHere) serving.forget(identity);
+      if (identity && !mayBeHere) {
+        serving.forget(identity);
+        computers.presenceChanged(identity);
+      }
       onPeerDown(e.peerKey);
     }
   }
@@ -10380,7 +10385,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
     );
     const c = conns.get(connId);
-    if (proven && c && proven === c.identityKey) c.verifiedAs = proven;
+    const isNews = c !== undefined && proven !== undefined && c.verifiedAs !== proven;
+    if (isNews && proven === c.identityKey) {
+      c.verifiedAs = proven;
+      computers.presenceChanged(proven);
+    }
     return proven;
   }
 
@@ -13008,8 +13017,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     helper.start();
     named.start();
     friendLinks.start();
-    devices.start();
-    computers.start();
+    // With a state from a newer Justus nothing is opened, and this device does not know who it is.
+    if (!tooNew) {
+      devices.start();
+      computers.start();
+    }
     resumeOwed();
     resumeDeleted();
     holding.start();

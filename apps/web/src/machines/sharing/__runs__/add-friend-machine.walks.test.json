@@ -1,6 +1,102 @@
 {
   "addFriend": [
     {
+      "name": "Ben accepts Anders's friend link, and Anders adds Ben to Summer house",
+      "end": "showingPeopleWithAddFriend",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openPicker",
+          "payload": {
+            "folderId": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+            "albumName": "Summer house",
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              }
+            ],
+            "memberIdentities": []
+          }
+        },
+        {
+          "kind": "event",
+          "event": "toggleFriend",
+          "payload": {
+            "identity": "6262626262626262626262626262626262626262626262626262626262626262"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "pickRole",
+          "payload": {
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "friendsAnswered",
+          "payload": {
+            "answers": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben",
+                "outcome": "asked"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben's phone is off when Anders adds Ben to Summer house, and the invite waits",
+      "end": "showingWhoWasAsked",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openPicker",
+          "payload": {
+            "folderId": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+            "albumName": "Summer house",
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              }
+            ],
+            "memberIdentities": []
+          }
+        },
+        {
+          "kind": "event",
+          "event": "toggleFriend",
+          "payload": {
+            "identity": "6262626262626262626262626262626262626262626262626262626262626262"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "pickRole",
+          "payload": {
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "friendsAnswered",
+          "payload": {
+            "answers": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben",
+                "outcome": "waiting"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Nils adds Kari to Lisbon trip as a Viewer, and she joins from her albums list",
       "end": "showingPeopleWithAddFriend",
       "steps": [
