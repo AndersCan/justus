@@ -277,6 +277,7 @@ export function createFormats(port: FormatsPort): Formats {
     }),
     madeFiles: keptFiles,
     noes: createFormatNoes({ now }),
+    silent: createFormatNoes({ now }),
     refusals: createFormatRefusals({
       fs,
       dir: storageDir,

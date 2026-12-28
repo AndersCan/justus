@@ -96,6 +96,7 @@ async function album(options: { broken?: string } = {}) {
       madeFiles,
       refusals: createFormatRefusals({ fs, dir: "/data", name: "no.json", version: "1" }),
       noes: createFormatNoes({ now }),
+      silent: createFormatNoes({ now }),
       onState: () => {},
     });
     inboxes.set(name, (from, message) => {

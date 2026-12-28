@@ -1,20 +1,22 @@
-/** What that phone knows of the album may have changed by then. */
+/** What that phone knows of the album may have changed by then, or it answers again. */
 export const NO_HOLDS_MS = 10 * 60_000;
 
 export interface FormatNoesDeps {
   now(): number;
 }
 
-/** Which phone a `no` came from, and on which connection. */
+/** On which connection the phone was asked. */
 export interface NoFrom {
   conn: number;
 }
 
-/** The (maker, photo) pairs that said `no`, each for ten minutes or until that phone connects again. */
+/** Phones not asked for ten minutes, or until they connect again: for one photo after a `no`, for any after no answer. */
 export interface FormatNoes {
   add(pair: string, options: NoFrom): void;
   /** How long it still holds; 0 when the phone can be asked. */
   msLeft(pair: string, options: NoFrom): number;
+  /** Ends it early. False when it did not hold. */
+  remove(pair: string): boolean;
 }
 
 export function createFormatNoes(deps: FormatNoesDeps): FormatNoes {
@@ -29,5 +31,6 @@ export function createFormatNoes(deps: FormatNoesDeps): FormatNoes {
       const known = noes.get(pair);
       return known?.conn === options.conn ? Math.max(0, known.until - now()) : 0;
     },
+    remove: (pair) => noes.delete(pair),
   };
 }

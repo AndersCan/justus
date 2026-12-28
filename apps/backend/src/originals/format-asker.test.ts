@@ -74,6 +74,7 @@ async function world(options: WorldOptions = {}) {
   });
 
   const noes = createFormatNoes({ now: () => clock.now() });
+  const silent = createFormatNoes({ now: () => clock.now() });
 
   function openAsker() {
     const deps: FormatAskerDeps = {
@@ -111,6 +112,7 @@ async function world(options: WorldOptions = {}) {
       madeFiles,
       refusals: createFormatRefusals({ fs, dir: "/data", name: "refusals.json", version }),
       noes,
+      silent,
       onState: (_photo, state) => states.push(state),
     };
     return createFormatAsker(deps);
@@ -344,6 +346,51 @@ it("a phone that took too long is asked again later", async () => {
   await dan.wait(150_000);
   await dan.wait(30_000);
   expect(dan.asked).toEqual(["dan", "ben", "ben"]);
+});
+
+describe("a phone that did not answer in time", () => {
+  /** Opens the photo as if it were the next one, after the phone was silent for the one before. */
+  async function afterSilence(options: WorldOptions = {}) {
+    const dan = await world(options);
+    await dan.open();
+    await dan.wait(150_000);
+    dan.viewer.isWanted = false;
+    await dan.wait(1_000);
+    dan.asked.length = 0;
+    const next = { isWanted: true };
+    await dan.open(next);
+    return { dan, next };
+  }
+
+  it("is not waited for again with the photos after that", async () => {
+    const { dan, next } = await afterSilence();
+    const second = [...dan.asked];
+    next.isWanted = false;
+    await dan.wait(1_000);
+    await dan.open({ isWanted: true });
+    expect([second, dan.asked]).toEqual([["eva"], ["eva", "eva"]]);
+  });
+
+  it("is asked at once when it answers after all, also one ask too late", async () => {
+    const { dan } = await afterSilence({ makers: ["ben"] });
+    const before = [...dan.asked];
+    await dan.says("ben", { why: "later" });
+    expect([before, dan.asked]).toEqual([[], ["ben"]]);
+  });
+
+  it("is asked when it connects again", async () => {
+    const { dan } = await afterSilence({ makers: ["ben"] });
+    await dan.joins("ben");
+    expect(dan.asked).toEqual(["ben"]);
+  });
+
+  it("is asked again after ten minutes", async () => {
+    const { dan } = await afterSilence({ makers: ["ben"] });
+    await dan.wait(598_000);
+    const before = [...dan.asked];
+    await dan.wait(1_000);
+    expect([before, dan.asked]).toEqual([[], ["ben"]]);
+  });
 });
 
 describe("a no", () => {

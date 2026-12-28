@@ -49,7 +49,10 @@ export interface FormatAskerDeps {
   madeFiles: Pick<MadeFiles, "find" | "keep">;
   /** (maker, photo) pairs that said `cannot`, or sent a bad file, kept until the app is updated. */
   refusals: FormatRefusals;
+  /** By maker and photo. */
   noes: FormatNoes;
+  /** By maker: those that let their time run out without an answer. */
+  silent: FormatNoes;
   onState(photo: OriginalRef, state: AskState): void;
 }
 
@@ -85,6 +88,7 @@ export function createFormatAsker(deps: FormatAskerDeps): FormatAsker {
       return ask.join(isWanted);
     },
     received(sender, message) {
+      if (deps.silent.remove(sender)) for (const ask of asks.values()) ask.phoneAnswers(sender);
       const waiting = sent.get(message.ask);
       if (waiting?.phone !== sender) return;
       sent.delete(message.ask);

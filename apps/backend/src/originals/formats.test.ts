@@ -370,6 +370,26 @@ describe("Download all", () => {
   });
 });
 
+it("Download all waits once for phones that do not answer, not for every photo", async () => {
+  const { clock, phone } = await album();
+  phone("ada").formats.received = () => {};
+  phone("ben").formats.received = () => {};
+  const dan = phone("dan");
+  const photos = Array.from({ length: 20 }, (_, index) => ({
+    ...dan.photo,
+    id: `photo-${index}`,
+  }));
+  const ends: unknown[] = [];
+  const pass = { photos, ...wanted, onEnd: (why?: string) => ends.push(why) };
+  void dan.formats.keepJpegs("summer", pass);
+  while (ends.length === 0 && clock.now() < 6_000_000) {
+    await settle();
+    clock.advance(1_000);
+  }
+  // 150 seconds for each of the two, and a few for each photo.
+  expect(clock.now()).toBeLessThan(400_000);
+});
+
 it("an update forgets which photos the app ended on", async () => {
   const note = { ends: [["summer/key/beach", 2]] };
   const file = "/data/convert-crash-0.9.0.json";
