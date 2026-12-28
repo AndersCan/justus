@@ -14,12 +14,15 @@ function daysLeft(photo: DeletedPhotoKept): number {
 }
 
 function picture(photo: DeletedPhotoKept): TemplateResult {
-  const { thumbUrl, isVideo } = photo;
+  const { name, thumbUrl, isVideo } = photo;
   if (thumbUrl === undefined) {
+    const kind = isVideo ? t("deleted_photos.video") : t("deleted_photos.photo");
+    const fileName = name === undefined ? nothing : html`<span class="break-all">${name}</span>`;
     return html`<div
-      class="flex aspect-square w-full items-center justify-center bg-subtle text-xs text-muted"
+      class="flex aspect-square w-full flex-col items-center justify-center gap-1 bg-subtle p-2 text-center text-xs text-muted"
     >
-      ${isVideo ? t("deleted_photos.video") : t("deleted_photos.photo")}
+      <span>${kind}</span>
+      ${fileName}
     </div>`;
   }
   // How long the video is isn't known here: the mark alone says that it is one.
@@ -27,19 +30,19 @@ function picture(photo: DeletedPhotoKept): TemplateResult {
 }
 
 interface ItemOptions {
-  /** Its place in the list, from 1. */
+  /** Its place in the list, from 1: what a photo without a name is called. */
   at: number;
   isSaving: boolean;
   isSaved: boolean;
 }
 
 function photoItem(photo: DeletedPhotoKept, options: ItemOptions): TemplateResult {
-  const { id, album, isVideo } = photo;
   const { at, isSaving, isSaved } = options;
+  const { id, name = String(at), album, isVideo } = photo;
   const isResting = isSaving || isSaved;
   const label = isVideo
-    ? copy("deleted_photos.save_video_label", { at, album })
-    : copy("deleted_photos.save_photo_label", { at, album });
+    ? copy("deleted_photos.save_video_label", { name, album })
+    : copy("deleted_photos.save_photo_label", { name, album });
   // A disabled button would drop the focus of whoever just pressed it.
   const button = html`<button
     class="ui-btn-ghost mt-1 aria-disabled:opacity-50"

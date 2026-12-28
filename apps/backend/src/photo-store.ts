@@ -16071,15 +16071,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const origin = await deps.server.origin();
       const newest = deletedPhotos.list().slice(0, MAX_DELETED_SHOWN);
-      const photos = newest.map(({ id, album, isVideo, file, thumb, endsAt }) => {
+      const photos = newest.map(({ id, name, album, isVideo, file, thumb, endsAt }) => {
         const picture = thumb ?? (isVideo ? undefined : file);
-        if (picture === undefined) return { id, album, isVideo, endsAt };
+        if (picture === undefined) return { id, name, album, isVideo, endsAt };
         const route = `/deleted-photos/${picture}`;
         lazyMedia.serve(route, {
           mime: guessMime(path.extname(picture)),
           open: () => Promise.resolve(path.join(deletedPhotosDir, picture)),
         });
-        return { id, album, isVideo, thumbUrl: `${origin}${route}`, endsAt };
+        return { id, name, album, isVideo, thumbUrl: `${origin}${route}`, endsAt };
       });
       return { photos };
     },

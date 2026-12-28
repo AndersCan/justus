@@ -14,7 +14,7 @@ import { deletedPhotosPart } from "./deleted-photos-part";
 
 const endsAt = Date.now() + 1000;
 const photos = [
-  { id: "raw", album: "Garden", isVideo: false, endsAt },
+  { id: "raw", name: "justus-2026-05-01.dng", album: "Garden", isVideo: false, endsAt },
   { id: "clip", album: "Garden", isVideo: true, endsAt },
 ];
 render(deletedPhotosPart(), document.body);
@@ -26,14 +26,22 @@ function itemOf(id: string): HTMLElement {
   return item;
 }
 
-test("a deleted photo without a small picture is not called a video", () => {
-  expect(itemOf("raw").textContent).not.toContain("Video");
+test("without a small picture, a photo is called a photo and a video a video, with its name", () => {
+  const raw = itemOf("raw").textContent;
+  expect(raw).toContain("Photo");
+  expect(raw).toContain("justus-2026-05-01.dng");
+  expect(raw).not.toContain("Video");
   expect(itemOf("clip").textContent).toContain("Video");
 });
 
 test("each Save says what it saves, and keeps focus once it is saved", async () => {
-  const names = photos.map(({ id }) => itemOf(id).querySelector("button")?.getAttribute("aria-label"));
-  expect(names).toEqual(["Save photo 1 from Garden", "Save video 2 from Garden"]);
+  const names = photos.map(({ id }) =>
+    itemOf(id).querySelector("button")?.getAttribute("aria-label"),
+  );
+  expect(names).toEqual([
+    "Save photo justus-2026-05-01.dng from Garden",
+    "Save video 2 from Garden",
+  ]);
   const save = itemOf("raw").querySelector("button");
   save?.focus();
   save?.click();
