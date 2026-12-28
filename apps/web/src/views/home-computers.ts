@@ -22,7 +22,7 @@ import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
 import { namedProgress, progressWords } from "./own-computers/computer-sheet";
 import { personBadge } from "./person-badge";
 
-/** "Connected" or "Unreachable": the one state word for a home computer. */
+/** "Connected" or "Not connected": the one state word for a home computer. */
 export function computerStatusWords(computer: HomeComputer, clock: PresenceClock): string {
   return presenceOf(computer, clock) === "connected"
     ? copy("home_computers.connected")

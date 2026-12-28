@@ -156,7 +156,6 @@ test("a computer's link is asked about, looked for, and ends as added", async ()
   expect(backend.calls).toEqual([["add", CODE], ["stopAdding"]]);
 });
 
-test("the row and the page say how much is left", async () => {
 test("each step of adding a computer gets focus when the button before it goes", async () => {
   await backendSays({});
   tap("Add a computer");
@@ -185,6 +184,7 @@ test("each step of adding a computer gets focus when the button before it goes",
   await settled();
 });
 
+test("the row and the page say how much is left", async () => {
   await backendSays({ computers: [HOME_MAC] });
   await settled();
   expect(textOf("nav a")).toContain("42 photos left to save to Home Mac · Connected");
@@ -192,9 +192,9 @@ test("each step of adding a computer gets focus when the button before it goes",
   await backendSays({ computers: [{ ...HOME_MAC, isOnline: false, saves: everything }] });
   await settled();
   expect(textOf("[data-own-computer]")).toContain(
-    "Home Mac Unreachable Had everything when last connected",
+    "Home Mac Not connected Had everything when last connected",
   );
-  expect(textOf("nav a")).toContain("Unreachable · Had everything when last connected");
+  expect(textOf("nav a")).toContain("Not connected · Had everything when last connected");
 });
 
 test("a whole link pasted into the box is asked about without another tap", async () => {

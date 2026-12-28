@@ -7245,8 +7245,8 @@
     "screen": ""
   },
   "home_computers.unreachable": {
-    "text": "Unreachable",
-    "status": "approved",
+    "text": "Not connected",
+    "status": "draft",
     "where": "Settings › Your computers › under the row and beside each computer",
     "who": "Admins with a computer that takes requests, when this phone cannot reach it",
     "screen": ""
