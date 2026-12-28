@@ -5,7 +5,7 @@ import { render } from "lit-html";
 const { view, clear } = vi.hoisted(() => ({ view: vi.fn(), clear: vi.fn() }));
 vi.mock("../gateway", () => ({ gateway: { logs: { view, clear, save: vi.fn() }, share: {} } }));
 vi.mock("./toast", () => ({ toast: vi.fn() }));
-const { logsPage, logsController } = await import("./logs");
+const { logsPage, logsController, logsRow } = await import("./logs");
 const { parsePath } = await import("../machines/router-machine");
 
 let host: HTMLElement;
@@ -30,6 +30,15 @@ function button(label: string): HTMLButtonElement {
 
 test("/settings/log is the Logs page", () => {
   expect(parsePath("/settings/log")).toEqual({ route: "logs", params: {} });
+});
+
+test("the Settings row opens /settings/log and Back returns to Settings", () => {
+  render(logsRow(), host);
+  const row = host.querySelector("a");
+  expect(parsePath(row?.getAttribute("href") ?? "")).toEqual({ route: "logs", params: {} });
+  render(logsPage(), host);
+  const back = [...host.querySelectorAll("a")].find((a) => a.textContent?.trim() === "← Settings");
+  expect(parsePath(back?.getAttribute("href") ?? "")).toEqual({ route: "settings", params: {} });
 });
 
 test("a failed load shows plain words and no raw error text", async () => {
