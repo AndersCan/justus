@@ -6804,8 +6804,8 @@
     "screen": ""
   },
   "storage.clear_detail": {
-    "text": "Up to {n} {n?original:originals} ({size}) can go: only those a connected phone has. To see one again, a phone that has it must be connected.",
-    "status": "approved",
+    "text": "Up to {n} {n?original:originals} ({size}) can go: only those a connected phone has. Opening one brings it back, when a phone that has it is connected.",
+    "status": "draft",
     "where": "Settings › Storage › question",
     "who": "People who open Storage from Settings",
     "screen": ""
