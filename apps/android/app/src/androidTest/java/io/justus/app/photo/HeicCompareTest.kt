@@ -54,7 +54,7 @@ class HeicCompareTest {
                 val at = SystemClock.elapsedRealtime() / 1000
                 val result = PhotoConvert(cache).toJpeg(photo.path, File(cache, "out.jpg").path, hdr = false)
                 soFar += result
-                if (result != ConvertResult.MADE) Log.i(TAG, "BOOT $name: ${result.code} at $at s after boot")
+                Log.i(TAG, "BOOT $name: ${result.code} at $at s after boot")
             }
         }
         for ((name, all) in answers) {

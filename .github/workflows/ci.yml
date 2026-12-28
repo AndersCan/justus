@@ -697,9 +697,26 @@ jobs:
           disable-animations: true
           working-directory: apps/android
           script: bash scripts/photo-tests.sh
-      - name: iPhone photos on Android 17
+      - name: iPhone photos on Android 17 without direct graphics memory
         if: ${{ !cancelled() }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          EMULATOR_NOTE: no-direct-memory
+        with:
+          api-level: "37.0"
+          target: google_apis
+          arch: x86_64
+          disk-size: 8G
+          ram-size: 4096M
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -feature -GLDirectMem
+          disable-animations: true
+          working-directory: apps/android
+          script: bash scripts/photo-tests.sh io.justus.app.photo.HeicConvertTest,io.justus.app.photo.PhotoConvertTest
+      - name: iPhone photos on Android 17 with three buttons
+        if: ${{ !cancelled() }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          EMULATOR_NOTE: three-buttons
         with:
           api-level: "37.0"
           target: google_apis
@@ -707,6 +724,21 @@ jobs:
           disk-size: 8G
           ram-size: 4096M
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: apps/android
+          script: bash scripts/photo-tests.sh io.justus.app.photo.HeicConvertTest,io.justus.app.photo.PhotoConvertTest
+      - name: iPhone photos on Android 17, second update
+        if: ${{ !cancelled() }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          EMULATOR_NOTE: update-2
+        with:
+          api-level: "37.2"
+          target: google_apis
+          arch: x86_64
+          disk-size: 8G
+          ram-size: 4096M
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -feature -GLDirectMem
           disable-animations: true
           working-directory: apps/android
           script: bash scripts/photo-tests.sh io.justus.app.photo.HeicConvertTest,io.justus.app.photo.PhotoConvertTest
