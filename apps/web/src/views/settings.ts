@@ -398,7 +398,7 @@ function bindingsBody(options: SettingsBody) {
           !fatal &&
           !foldersVm.fatal
             ? () => {
-                sync.retry();
+                if (sync.state() === "couldNotCheckAlbum") sync.refresh();
                 folders.retry();
               }
             : undefined,

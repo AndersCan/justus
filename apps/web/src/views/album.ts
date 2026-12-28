@@ -1002,7 +1002,7 @@ function albumBody(
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
       problem: html`${errorBanner(pageError, {
         whatFailed: copy("error.couldn_t_open_that_album"),
-        onRetry: state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
+        onRetry: state === "couldNotCheckAlbum" && !fatal ? () => sync.refresh() : undefined,
         onReload: fatal ? () => window.location.reload() : undefined,
       })}`,
       requests: html`${requestsSection(vm, id, reqVm)}${answersLine([status.folder], { friends })}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
