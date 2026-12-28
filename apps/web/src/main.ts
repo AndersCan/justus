@@ -40,6 +40,7 @@ import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
 import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
+import { logsPage } from "./views/logs";
 import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
 import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
@@ -418,6 +419,7 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "sharing" || page.route === "sharingJoin") return sharingView();
   if (page.route === "help") return helpView();
   if (page.route === "comparePhoto") return comparePhotoView();
+  if (page.route === "logs") return logsPage();
   if (page.route === "storage") return storageView();
   if (page.route === "computers") return homeComputersView();
   if (page.route === "welcome") return welcomeView();

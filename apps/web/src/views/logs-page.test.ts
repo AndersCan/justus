@@ -1,0 +1,71 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { render } from "lit-html";
+
+const { view, clear } = vi.hoisted(() => ({ view: vi.fn(), clear: vi.fn() }));
+vi.mock("../gateway", () => ({ gateway: { logs: { view, clear, save: vi.fn() }, share: {} } }));
+vi.mock("./toast", () => ({ toast: vi.fn() }));
+const { logsPage, logsController } = await import("./logs");
+const { parsePath } = await import("../machines/router-machine");
+
+let host: HTMLElement;
+
+beforeEach(() => {
+  view.mockReset();
+  clear.mockReset();
+  view.mockResolvedValue([null, { entries: [] }]);
+  host = document.createElement("div");
+  document.body.append(host);
+});
+afterEach(() => {
+  logsController.stop();
+  host.remove();
+});
+
+function button(label: string): HTMLButtonElement {
+  const found = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+  if (!found) throw new Error(`no ${label} button`);
+  return found;
+}
+
+test("/settings/log is the Logs page", () => {
+  expect(parsePath("/settings/log")).toEqual({ route: "logs", params: {} });
+});
+
+test("a failed load shows plain words and no raw error text", async () => {
+  view.mockResolvedValue([new Error("secret worker detail"), null]);
+  render(logsPage(), host);
+  await vi.waitFor(() => expect(host.textContent).toContain("Couldn't load the logs"));
+  expect(host.textContent).toContain("tries again by itself");
+  expect(host.textContent).not.toContain("secret worker detail");
+});
+
+test("Clear sits outside the Copy and Download group", () => {
+  render(logsPage(), host);
+  const clearButton = button("Clear");
+  expect(clearButton.parentElement).not.toBe(button("Copy").parentElement);
+  expect(clearButton.parentElement).not.toBe(button("Download").parentElement);
+  expect(clearButton.className).toContain("text-danger-fg");
+});
+
+test("the log box fills the page instead of a fixed height", () => {
+  render(logsPage(), host);
+  const box = host.querySelector(".overflow-auto");
+  expect(box?.className).not.toContain("max-h-80");
+  expect(box?.className).toContain("flex-1");
+});
+
+test("polling stops once the tail is stopped on leave", async () => {
+  vi.useFakeTimers();
+  try {
+    logsController.stop();
+    render(logsPage(), host);
+    await vi.advanceTimersByTimeAsync(0);
+    const before = view.mock.calls.length;
+    logsController.stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(view.mock.calls.length).toBe(before);
+  } finally {
+    vi.useRealTimers();
+  }
+});
