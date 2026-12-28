@@ -1080,7 +1080,7 @@ export interface PhotoStore {
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
   join(key: string, nameHint?: string): Promise<EitherResult<SyncStatus>>;
-  /** Adds the person whose phone shows `code`: a Viewer may add photos from now on, somebody this phone knows from another album gets an invite. */
+  /** Adds the person whose phone shows `code`: a Viewer may add photos from now on, somebody this phone knows from another album gets an invite. Somebody removed from this one needs an invite link. */
   enroll(code: string): Promise<EitherResult<SyncStatus>>;
   status(): Promise<SyncStatus>;
   folders(): Promise<{
@@ -15681,7 +15681,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       const isBlocked = holder.kind === "notInAlbum" && deps.isBlocked?.(holder.identity);
       // The album's key goes only to a proven identity: nobody else is listed or invited.
-      if (holder.kind === "unknown" || isBlocked) {
+      // Somebody removed is refused as well: their code may prove who they are until a restart, and not after it.
+      const isRemoved =
+        holder.kind === "notInAlbum" && rt.record.removals?.[holder.identity] !== undefined;
+      const isRefused = isBlocked || isRemoved;
+      if (holder.kind === "unknown" || isRefused) {
         return err(PhotoError.PHONE_CODE_UNKNOWN, "Nobody known has this phone code");
       }
       const [failed] =
