@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the app and its instrumentation APK, runs the video and photo tests on the
+# Installs the app and its instrumentation APK, runs the video, photo and keyboard tests on the
 # connected emulator, and copies their outputs into app/build. Run from
 # apps/android. Exits non-zero unless the run passed.
 set -uo pipefail
@@ -21,7 +21,7 @@ if ./gradlew :app:installDebug :app:installDebugAndroidTest; then
   fullscreen=io.justus.app.video.FullscreenVideoTest
   shared=io.justus.app.video.SharedVideoTest
   for pick in "-e class $fullscreen" "-e class $shared" \
-    "-e package io.justus.app.video,io.justus.app.photo -e notClass $fullscreen,$shared"; do
+    "-e package io.justus.app.video,io.justus.app.photo,io.justus.app.keyboard -e notClass $fullscreen,$shared"; do
     # shellcheck disable=SC2086
     adb shell am instrument -w $pick "$runner" | tee app/build/video-instrument.txt
     cat app/build/video-instrument.txt >> app/build/video-all.txt

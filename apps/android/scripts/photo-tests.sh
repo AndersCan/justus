@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs the app and its instrumentation APK and runs only the photo tests on the connected
-# emulator: each Android version writes the HDR layer of a JPEG in its own way. Run from
+# Installs the app and its instrumentation APK and runs the photo and keyboard tests on the connected
+# emulator: each Android version writes the HDR layer of a JPEG, and shows the keyboard, in its own way. Run from
 # apps/android. Exits non-zero unless the run passed.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.." || exit 1
 ./gradlew :app:installDebug :app:installDebugAndroidTest || exit 1
 out=app/build/video-photos-new-android.txt
 adb logcat -c
-adb shell am instrument -w -e package io.justus.app.photo \
+adb shell am instrument -w -e package io.justus.app.photo,io.justus.app.keyboard \
   no.cankode.justus.test/androidx.test.runner.AndroidJUnitRunner | tee "$out"
 adb logcat -d -s JUSTUS_ANDROID TestRunner AndroidRuntime >> "$out" || true
 # am instrument exits 0 even when tests fail, so read its output.

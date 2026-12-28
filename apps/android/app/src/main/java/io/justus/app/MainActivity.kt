@@ -13,7 +13,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.util.Log
 import android.webkit.WebResourceRequest
@@ -21,6 +20,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import io.justus.app.keyboard.keepAboveKeyboard
 import io.justus.app.network.NetworkHost
 import io.justus.app.photo.ConvertHost
 import io.justus.app.photo.OriginalPhotos
@@ -36,9 +36,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import org.json.JSONObject
 import androidx.webkit.ProxyConfig
@@ -138,25 +135,6 @@ class MainActivity : AppCompatActivity() {
     private var ownScreenOpen = false
     private var promptShownThisLock = false
     private var pendingPrompt: (() -> Unit)? = null
-
-    /**
-     * From Android 15 the keyboard covers the app without making it smaller, so the page ends where the
-     * keyboard starts. The page is not told of the keyboard too, or it would make room for it twice.
-     */
-    private fun keepAboveKeyboard(page: View) {
-        ViewCompat.setOnApplyWindowInsetsListener(page) { view, insets ->
-            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            val room = view.layoutParams as ViewGroup.MarginLayoutParams
-            if (room.bottomMargin != keyboard) {
-                room.bottomMargin = keyboard
-                view.layoutParams = room
-            }
-            val forPage = WindowInsetsCompat.Builder(insets)
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
-                .build()
-            ViewCompat.onApplyWindowInsets(view, forPage)
-        }
-    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
