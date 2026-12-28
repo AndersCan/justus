@@ -5,9 +5,9 @@ import {
   friendWasRemoved,
   linkAccepted,
   openFriendLink,
+  removeNewFriend,
   renewFriendLink,
   shareFriendLinkMachine,
-  takeOffNewFriend,
 } from "./share-friend-link-machine";
 import { watchWalk } from "../walk-end";
 
@@ -54,12 +54,12 @@ test("Anders makes a new friend link, and the old one stops working for Ben", ()
   });
 });
 
-test("Somebody Anders doesn't know accepts a forwarded link, and Anders takes them off", () => {
+test("Somebody Anders doesn't know accepts a forwarded link, and Anders removes them", () => {
   const actor = make.create({});
   const end = watchWalk(actor);
   actor.send(openFriendLink.create({ link }));
   actor.send(linkAccepted.create({ link, identity: "kim", name: "Kim" }));
-  actor.send(takeOffNewFriend.create());
+  actor.send(removeNewFriend.create());
   actor.send(linkAccepted.create({ link, identity: "kim", name: "Kim" }));
   expect(end()).toEqual({
     state: "showingFriends",
@@ -92,5 +92,22 @@ test("Anders removes Ben from his friends, and Ben can't come back through the o
     state: "showingFriends",
     payload: undefined,
     told: ["confirmFriend", "sayLinkTurnedOff"],
+  });
+});
+
+test("Anders removes Ben by mistake, and Ben comes back through a new link", () => {
+  const actor = make.create({});
+  const end = watchWalk(actor);
+  const newLink = "friend-link-cedar";
+  actor.send(openFriendLink.create({ link }));
+  actor.send(linkAccepted.create({ link, ...ben }));
+  actor.send(closeFriendSheet.create());
+  actor.send(friendWasRemoved.create({ identity: ben.identity }));
+  actor.send(openFriendLink.create({ link: newLink }));
+  actor.send(linkAccepted.create({ link: newLink, ...ben }));
+  expect(end()).toEqual({
+    state: "friendAdded",
+    payload: ben,
+    told: ["confirmFriend", "confirmFriend"],
   });
 });

@@ -191,7 +191,7 @@ export const newPhoneMachine = machine("newPhone", {
             },
           });
 
-        for (const from of [choosingHowToStart, enteringNewPhoneCode]) {
+        for (const from of [choosingHowToStart, enteringNewPhoneCode, newPhoneCodeTooOld]) {
           m.state(from)
             /** The old phone said no before the albums came: they do not come any more. */
             .on(oldPhoneSaidNo, {

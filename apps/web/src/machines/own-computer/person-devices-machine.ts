@@ -13,14 +13,14 @@ export const OLD_PHONE_ANSWER_MS = 15 * 60_000;
 
 /** Each device goes by its own key, shown here as a name. A computer that is started over has a new key. */
 type Devices = { phone: string; computers: string[] };
-/** A new phone that took over because the old one stayed silent. A no of the old phone can still be heard. */
-type SilentTakeover = { oldPhone: string; newPhone: string; broughtBy: string };
+/** A new phone that took over, because the old one said yes or stayed silent. After a silence, the old phone's no can still be heard. */
+type Takeover = { oldPhone: string; newPhone: string; broughtBy: string };
 
 /**
  * `shutOut`: computers that were shut out and phones that were refused. They count no more, also when they come again.
- * `takeovers`: the silent takeovers since the last yes, oldest first.
+ * `takeovers`: every change of phone, oldest first. A yes does not clear it: the phone that says yes can itself be refused later.
  */
-type PersonDevicesContext = { shutOut: string[]; takeovers: SilentTakeover[] };
+type PersonDevicesContext = { shutOut: string[]; takeovers: Takeover[] };
 
 const nobodyShutOut: PersonDevicesContext = { shutOut: [], takeovers: [] };
 
@@ -94,12 +94,18 @@ function shutOutToo(memory: Memory, options: ShutOutOptions) {
   memory.set({ ...known, shutOut: [...new Set([...known.shutOut, ...devices])] });
 }
 
-interface TakeBackOptions {
-  now: Devices;
-  isRefused: (takeover: SilentTakeover) => boolean;
+/** Remembers that a new phone took the place of an old one. */
+function addTakeover(memory: Memory, takeover: Takeover) {
+  const known = memory.get();
+  memory.set({ ...known, takeovers: [...known.takeovers, takeover] });
 }
 
-/** Undoes the first silent takeover that is refused, and every one after it: the phone that said no is back. Nothing when none is. */
+interface TakeBackOptions {
+  now: Devices;
+  isRefused: (takeover: Takeover) => boolean;
+}
+
+/** Undoes the first takeover that is refused, and every one after it: the phone that said no is back. Nothing when none is. */
 function takeBack(memory: Memory, options: TakeBackOptions) {
   const { now, isRefused } = options;
   const { takeovers } = memory.get();
@@ -211,7 +217,7 @@ export const personDevicesMachine = machine("personDevices", {
               };
             },
           })
-          /** A computer of this person brings in a new phone: the old one is asked first. A computer that is not theirs is not believed, and a phone that was refused is not asked about again. The phone they have already only hears once more that it counts. */
+          /** A computer of this person brings in a new phone: the old one is asked first. A computer that is not theirs is not believed, and a phone that was refused, or replaced by a newer one, is not asked about again. The phone they have already only hears once more that it counts. */
           .on(newPhoneShown, {
             to: [waitingForOldPhone, givingAlbumToDevices],
             handler: (e, { state: current, context }) => {
@@ -220,18 +226,11 @@ export const personDevicesMachine = machine("personDevices", {
               if (isTheirs && newPhone === current.payload.phone) {
                 return { emit: [followNewPhone.create({ phone: newPhone })] };
               }
-              if (!isTheirs || context.get().shutOut.includes(newPhone)) return {};
+              const { shutOut, takeovers } = context.get();
+              const wasReplaced = takeovers.some((t) => t.newPhone === newPhone);
+              const isSettled = wasReplaced || shutOut.includes(newPhone);
+              if (!isTheirs || isSettled) return {};
               return { state: waitingForOldPhone.create({ ...current.payload, ...e.payload }) };
-            },
-          })
-          /** The old phone's yes comes late: the new phone stays for good. */
-          .on(oldPhoneAgreed, {
-            to: [givingAlbumToDevices],
-            handler: (e, { state: current, context }) => {
-              if (e.payload.newPhone === current.payload.phone) {
-                context.set({ ...context.get(), takeovers: [] });
-              }
-              return {};
             },
           })
           /** The old phone's no comes late, after its time was over here. A no always wins, so all phones end up with the same answer: the old phone is back, and the new one and its computer get nothing. */
@@ -254,9 +253,9 @@ export const personDevicesMachine = machine("personDevices", {
           .on(oldPhoneAgreed, {
             to: [givingAlbumToDevices, waitingForOldPhone],
             handler: (e, { state: current, context }) => {
-              const { phone, computers, newPhone } = current.payload;
+              const { phone, computers, newPhone, broughtBy } = current.payload;
               if (e.payload.newPhone !== newPhone) return {};
-              context.set({ ...context.get(), takeovers: [] });
+              addTakeover(context, { oldPhone: phone, newPhone, broughtBy });
               return {
                 state: givingAlbumToDevices.create({ phone: newPhone, computers }),
                 emit: [
@@ -271,9 +270,7 @@ export const personDevicesMachine = machine("personDevices", {
             to: [givingAlbumToDevices],
             handler: (_e, { state: current, context }) => {
               const { phone, computers, newPhone, broughtBy } = current.payload;
-              const { shutOut, takeovers } = context.get();
-              const takeover = { oldPhone: phone, newPhone, broughtBy };
-              context.set({ shutOut, takeovers: [...takeovers, takeover] });
+              addTakeover(context, { oldPhone: phone, newPhone, broughtBy });
               return {
                 state: givingAlbumToDevices.create({ phone: newPhone, computers }),
                 emit: [

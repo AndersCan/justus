@@ -5,6 +5,7 @@ import {
   computerWasShutOut,
   newPhoneShown,
   OLD_PHONE_ANSWER_MS,
+  oldPhoneAgreed,
   oldPhoneRefused,
   personDevicesMachine,
   personLetIn,
@@ -14,7 +15,15 @@ const phone = "Anders's phone";
 const computer = "Home Mac";
 const newPhone = "new phone";
 
-type Step = "shown" | "signed" | "no" | "shutOut" | "time" | "secondShown" | "secondTime";
+type Step =
+  | "shown"
+  | "signed"
+  | "no"
+  | "shutOut"
+  | "time"
+  | "secondShown"
+  | "secondTime"
+  | "secondYes";
 
 function orders(steps: Step[]): Step[][] {
   if (steps.length <= 1) return [steps];
@@ -37,6 +46,7 @@ function endAfter(order: Step[]) {
     secondShown: () =>
       actor.send(newPhoneShown.create({ newPhone: "second phone", broughtBy: computer })),
     secondTime: () => clock.advance(OLD_PHONE_ANSWER_MS),
+    secondYes: () => actor.send(oldPhoneAgreed.create({ newPhone: "second phone" })),
   };
   actor.send(personLetIn.create({ phone }));
   actor.send(computerShowedSignature.create({ computer: officeMac }));
@@ -53,4 +63,17 @@ test("a no and a shut-out end the same on every phone, in whatever order they ar
 test("a shut-out of the computer that brought the new phone is a no to both, in whatever order", () => {
   const ends = new Set(orders(["signed", "shown", "time", "shutOut"]).map(endAfter));
   expect([...ends]).toEqual([JSON.stringify({ phone, computers: ["Office Mac"] })]);
+});
+
+test("a yes from a phone that was refused counts for nothing, in whatever order", () => {
+  const steps: Step[] = ["signed", "shown", "time", "no", "shutOut", "secondShown", "secondYes"];
+  const ends = new Set(orders(steps).map(endAfter));
+  expect([...ends]).toEqual([JSON.stringify({ phone, computers: ["Office Mac"] })]);
+});
+
+test("a phone that was replaced does not come back when its computer names it again", () => {
+  const end = endAfter(["signed", "shown", "time", "secondShown", "secondTime", "shown", "time"]);
+  expect(end).toEqual(
+    JSON.stringify({ phone: "second phone", computers: ["Office Mac", "Home Mac"] }),
+  );
 });

@@ -39,12 +39,12 @@ Two people, two phones. Nils is the Admin; Kari is a saved friend. Both phones m
 
 Two people, two phones. Anders wants Ben as a friend, and they share no album yet. The words in quotes are drafts.
 
-| Moment                               | Anders sees                                                                                            | Ben sees                                                                                        |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Anders taps "Add a friend"           | His friend link, as a QR code and as text to send `shareFriendLink.showingFriendLink`                  | Nothing                                                                                         |
-| Ben scans the code or opens the link | The same                                                                                               | "Anders wants to be friends", Accept and Decline `answerFriendLink.showingFriendRequest`        |
-| Ben taps Accept                      | "Ben is your friend", Ben's ID to check, and a way to take Ben off again `shareFriendLink.friendAdded` | "You and Anders are friends", once Anders's phone has answered `answerFriendLink.becameFriends` |
-| Anders adds Ben to Summer house      | "Invited Ben. They can add photos and videos.", as today `addFriend.showingPeopleWithAddFriend`        | The album at the top of the albums list, with Join, as today `friendOffer.showingFriendOffers`  |
+| Moment                               | Anders sees                                                                                          | Ben sees                                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Anders taps "Add a friend"           | His friend link, as a QR code and as text to send `shareFriendLink.showingFriendLink`                | Nothing                                                                                         |
+| Ben scans the code or opens the link | The same                                                                                             | "Anders wants to be friends", Accept and Decline `answerFriendLink.showingFriendRequest`        |
+| Ben taps Accept                      | "Ben is your friend", Ben's ID to check, and a way to remove Ben again `shareFriendLink.friendAdded` | "You and Anders are friends", once Anders's phone has answered `answerFriendLink.becameFriends` |
+| Anders adds Ben to Summer house      | "Invited Ben. They can add photos and videos.", as today `addFriend.showingPeopleWithAddFriend`      | The album at the top of the albums list, with Join, as today `friendOffer.showingFriendOffers`  |
 
 A friend sees nothing until they are added to an album. The link holds a secret, not Anders's ID, so nobody can follow him with an old one.
 
@@ -62,7 +62,7 @@ A friend sees nothing until they are added to an album. The link holds a secret,
 - [Ben's phone is off when Anders adds Ben to Summer house, and the invite waits](?machine=addFriend&machine=friendOffer&run=Ben's%20phone%20is%20off%20when%20Anders%20adds%20Ben%20to%20Summer%20house%2C%20and%20the%20invite%20waits)
 - [Ben accepts while Anders's phone is off, and they're friends once both are on](?machine=shareFriendLink&machine=answerFriendLink&run=Ben%20accepts%20while%20Anders's%20phone%20is%20off%2C%20and%20they're%20friends%20once%20both%20are%20on)
 - [Anders makes a new friend link, and the old one stops working for Ben](?machine=shareFriendLink&machine=answerFriendLink&run=Anders%20makes%20a%20new%20friend%20link%2C%20and%20the%20old%20one%20stops%20working%20for%20Ben)
-- [Somebody Anders doesn't know accepts a forwarded link, and Anders takes them off](?machine=shareFriendLink&run=Somebody%20Anders%20doesn't%20know%20accepts%20a%20forwarded%20link%2C%20and%20Anders%20takes%20them%20off)
+- [Somebody Anders doesn't know accepts a forwarded link, and Anders removes them](?machine=shareFriendLink&run=Somebody%20Anders%20doesn't%20know%20accepts%20a%20forwarded%20link%2C%20and%20Anders%20removes%20them)
 
 <Machine src="apps/web/src/machines/friend-link/share-friend-link-machine.ts" />
 
