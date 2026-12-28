@@ -391,6 +391,25 @@ function lastInLine(lineAfter: PhonesView["lineAfter"], options: PhoneOptions): 
   return phone;
 }
 
+interface PlaceOptions {
+  phone: string;
+  old: string;
+}
+
+/** Whether this device follows the phone as the one that took the old one's place, also when others came between them. */
+export function tookPlaceOf(view: PhonesView, options: PlaceOptions): boolean {
+  const seen = new Set<string>();
+  let now = options.old;
+  while (!seen.has(now)) {
+    seen.add(now);
+    const next = view.lineAfter(now).next?.said.phone;
+    if (next === undefined) return false;
+    if (next === options.phone) return true;
+    now = next;
+  }
+  return false;
+}
+
 /** The namings by which the phone stands for the person's first one, the oldest first. */
 export function namingsBefore(view: PhonesView, options: PhoneOptions): NewPhone[] {
   const namings: NewPhone[] = [];

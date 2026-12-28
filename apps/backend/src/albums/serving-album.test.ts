@@ -128,6 +128,19 @@ describe("what this phone knows of an album", () => {
     expect(album.drives.has(BENS_DRIVE)).toBe(true);
   });
 
+  it("takes a new phone in the Admin's place for the person, who did not leave", () => {
+    const phone = "ab".repeat(32);
+    const whose = (identity: string) => ownPerson(identity === phone ? ADMIN : identity);
+    const after = record({ invite: { owner: phone }, takeovers: [{}] });
+    const options = known({ whose, identityOf: (key) => (key === SHARE ? phone : undefined) });
+    expect(servingAlbumOf(after, options).serving.admin).toBe(ADMIN);
+    expect(listsNewsOf(after, options)?.listed.has(ADMIN)).toBe(true);
+    const own = record({ role: "creator", takeovers: [{}] });
+    const { serving } = servingAlbumOf(own, known({ whose, self: ADMIN }));
+    expect(serving.admin).toBe(ADMIN);
+    expect(decideServing(phone, serving).isServed).toBe(true);
+  });
+
   it("has not read the lists while the album is not open", () => {
     const album = servingAlbumOf(record(), known({ lists: undefined }));
     expect(album.serving.areListsRead).toBe(false);
