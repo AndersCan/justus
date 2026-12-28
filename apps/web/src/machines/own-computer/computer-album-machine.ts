@@ -16,7 +16,7 @@ const savingAlbum = state("savingAlbum")<{ photosLeft: number }>();
 const albumSaved = state("albumSaved")();
 /** The person was removed from the album, and the computer deleted it. */
 const albumGoneAfterRemove = state("albumGoneAfterRemove")();
-/** The person shut the computer out, and it deleted the album. Until it connects and hears this, the photos it saved are still on it. */
+/** The person shut the computer out, and it has no copy of the album. Until it connects and hears this, the photos it saved are still on it. */
 const albumGoneAfterShutOut = state("albumGoneAfterShutOut")().final();
 
 /** The person's phone is in the album, and tells its computer. */
@@ -55,6 +55,11 @@ export const computerAlbumMachine = machine("computerAlbum", {
             .on(personIsInAlbum, {
               to: [lookingForAlbum],
               handler: () => ({ state: lookingForAlbum }),
+            })
+            /** The person shut the computer out: it never gets this album, also when they join later. */
+            .on(shutOutHeardForAlbum, {
+              to: [albumGoneAfterShutOut],
+              handler: () => ({ state: albumGoneAfterShutOut }),
             });
         }
 

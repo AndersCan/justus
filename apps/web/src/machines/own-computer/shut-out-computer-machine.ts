@@ -11,7 +11,7 @@ import { Actor, event, machine, state } from "@mantaq/core";
 const showingComputer = state("showingComputer")<{ computer: string }>();
 /** The sheet says what shutting out does, and that photos already on the computer stay there until it connects. */
 const confirmingShutOut = state("confirmingShutOut")<{ computer: string }>();
-/** The computer brought in a new phone, and this phone asks: is it yours? */
+/** The computer brought in a new phone. The sheet asks if it is the person's, and says that a yes takes the albums off this phone. */
 const askingAboutNewPhone = state("askingAboutNewPhone")<{ computer: string; newPhone: string }>();
 /** The computer is shut out, but some phones have not heard it yet and can still give it photos. */
 const tellingOtherPhones = state("tellingOtherPhones")<{ computer: string; phonesLeft: number }>();
@@ -46,7 +46,7 @@ export const phonesLeftToTell = event("phonesLeftToTell")<{
   /** @example 2 */
   phonesLeft: number;
 }>();
-/** This phone did not answer in time, and the others follow the new phone. */
+/** The other phones waited for this one in vain, and follow the new phone. */
 export const newPhoneTookOver = event("newPhoneTookOver")();
 
 /** Tells the computer and every phone in the albums that this computer is the person's no more. */
@@ -142,7 +142,7 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
         }
 
         m.state(askingAboutNewPhone)
-          /** Yes, it is theirs: the new phone takes over at once. */
+          /** Yes, it is theirs: the new phone takes over at once, and the albums go from this one. */
           .on(sayNewPhoneIsMine, {
             to: [movedToNewPhone],
             handler: (_e, { state: current }) => ({

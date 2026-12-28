@@ -7,11 +7,16 @@ import { Actor, event, machine, state } from "@mantaq/core";
  * the person's ID, so an old link cannot be used to follow them.
  */
 
+/** The one link that works now; "" until the person made one. */
+type ShareFriendLinkContext = { workingLink: string };
+
+const noLinkYet: ShareFriendLinkContext = { workingLink: "" };
+
 /** The friends list, with "Add a friend". The link may still be out there and work. */
 const showingFriends = state("showingFriends")();
 /** The friend link shows, as a QR code and as text to send. It works until it is renewed. */
 const showingFriendLink = state("showingFriendLink")<{ link: string }>();
-/** Somebody accepted the link and is a friend now. The sheet shows their name and their ID to check, and a way to take them off again. They see no album yet. */
+/** Somebody accepted the link and is a friend now. The sheet shows their name and their ID to check, and a way to take them off again. Later that is done from the friends list. They see no album yet. */
 const friendAdded = state("friendAdded")<{ identity: string; name: string }>();
 
 /** The person taps "Add a friend". */
@@ -28,6 +33,8 @@ export const renewFriendLink = event("renewFriendLink")<{
 export const closeFriendSheet = event("closeFriendSheet")();
 /** Somebody accepted the link, and their phone reached this one. */
 export const linkAccepted = event("linkAccepted")<{
+  /** @example "friend-link-maple" */
+  link: string;
   /** @example "ben" */
   identity: string;
   /** @example "Ben" */
@@ -38,6 +45,8 @@ export const takeOffNewFriend = event("takeOffNewFriend")();
 
 /** Tells the app to turn the old link off. */
 export const turnOffFriendLink = event("turnOffFriendLink")<{ link: string }>();
+/** Tells the phone that accepted that this link no longer works. */
+export const sayLinkTurnedOff = event("sayLinkTurnedOff")<{ link: string }>();
 /** Tells the app to take this friend off the list. */
 export const dropFriend = event("dropFriend")<{ identity: string }>();
 
@@ -45,35 +54,48 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
   create: () =>
     Actor({
       inputs: [openFriendLink, renewFriendLink, closeFriendSheet, linkAccepted, takeOffNewFriend],
-      outputs: [turnOffFriendLink, dropFriend],
+      outputs: [turnOffFriendLink, sayLinkTurnedOff, dropFriend],
       states: [showingFriends, showingFriendLink, friendAdded],
       initial: showingFriends,
+      context: noLinkYet,
       setup: (m) => {
+        for (const from of [showingFriends, showingFriendLink, friendAdded]) {
+          m.state(from)
+            /** Somebody accepted, also while the sheet was closed or after somebody else did. An accept through an old link makes no friend, and their phone is told. */
+            .on(linkAccepted, {
+              to: [friendAdded, from],
+              handler: (e, { context }) => {
+                const { link, identity, name } = e.payload;
+                return link === context.get().workingLink
+                  ? { state: friendAdded.create({ identity, name }) }
+                  : { emit: [sayLinkTurnedOff.create({ link })] };
+              },
+            });
+        }
+
         m.state(showingFriends)
           /** The link shows. */
           .on(openFriendLink, {
             to: [showingFriendLink],
-            handler: (e) => ({ state: showingFriendLink.create({ link: e.payload.link }) }),
-          })
-          /** A link sent earlier was accepted while the sheet was closed. */
-          .on(linkAccepted, {
-            to: [friendAdded],
-            handler: (e) => ({ state: friendAdded.create(e.payload) }),
+            handler: (e, { context }) => {
+              const { link } = e.payload;
+              context.set({ workingLink: link });
+              return { state: showingFriendLink.create({ link }) };
+            },
           });
 
         m.state(showingFriendLink)
           /** A new link takes the place of the old one, which is turned off. Friends stay friends. */
           .on(renewFriendLink, {
             to: [showingFriendLink],
-            handler: (e, { state: current }) => ({
-              state: showingFriendLink.create({ link: e.payload.link }),
-              emit: [turnOffFriendLink.create({ link: current.payload.link })],
-            }),
-          })
-          /** Somebody accepted. */
-          .on(linkAccepted, {
-            to: [friendAdded],
-            handler: (e) => ({ state: friendAdded.create(e.payload) }),
+            handler: (e, { state: current, context }) => {
+              const { link } = e.payload;
+              context.set({ workingLink: link });
+              return {
+                state: showingFriendLink.create({ link }),
+                emit: [turnOffFriendLink.create({ link: current.payload.link })],
+              };
+            },
           })
           /** Back to the friends list. The link goes on working. */
           .on(closeFriendSheet, {
@@ -82,11 +104,6 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
           });
 
         m.state(friendAdded)
-          /** One more person accepted the same link. */
-          .on(linkAccepted, {
-            to: [friendAdded],
-            handler: (e) => ({ state: friendAdded.create(e.payload) }),
-          })
           /** Not who it was meant for: they are off the list again. */
           .on(takeOffNewFriend, {
             to: [showingFriends],

@@ -20,7 +20,7 @@ test("Ben accepts Anders's friend link, and Anders adds Ben to Summer house", ()
   const end = watchWalk(actor);
   actor.send(followFriendLink.create(fromAnders));
   actor.send(acceptFriend.create());
-  actor.send(friendHeard.create());
+  actor.send(friendHeard.create({ name }));
   expect(end()).toEqual({ state: "becameFriends", payload: { name }, told: ["sendAccept"] });
 });
 
@@ -42,7 +42,7 @@ test("Ben accepts while Anders's phone is off, and they're friends once both are
     payload: fromAnders,
     told: ["sendAccept"],
   });
-  actor.send(friendHeard.create());
+  actor.send(friendHeard.create({ name }));
   expect(actor.state.name).toBe("becameFriends");
 });
 
@@ -64,6 +64,20 @@ test("Ben takes the accept back before Anders's phone heard it", () => {
   expect(end()).toEqual({
     state: "noFriendLinkOpen",
     payload: undefined,
+    told: ["sendAccept", "stopAccept"],
+  });
+});
+
+test("Ben takes the accept back too late, and they're friends on both phones", () => {
+  const actor = make.create({});
+  const end = watchWalk(actor);
+  actor.send(followFriendLink.create(fromAnders));
+  actor.send(acceptFriend.create());
+  actor.send(takeBackAccept.create());
+  actor.send(friendHeard.create({ name }));
+  expect(end()).toEqual({
+    state: "becameFriends",
+    payload: { name },
     told: ["sendAccept", "stopAccept"],
   });
 });

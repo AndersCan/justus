@@ -18,7 +18,7 @@ test("Ben accepts Anders's friend link, and Anders adds Ben to Summer house", ()
   const actor = make.create({});
   const end = watchWalk(actor);
   actor.send(openFriendLink.create({ link }));
-  actor.send(linkAccepted.create(ben));
+  actor.send(linkAccepted.create({ link, ...ben }));
   expect(end()).toEqual({ state: "friendAdded", payload: ben, told: [] });
 });
 
@@ -35,7 +35,7 @@ test("Ben accepts while Anders's phone is off, and they're friends once both are
   const end = watchWalk(actor);
   actor.send(openFriendLink.create({ link }));
   actor.send(closeFriendSheet.create());
-  actor.send(linkAccepted.create(ben));
+  actor.send(linkAccepted.create({ link, ...ben }));
   expect(end()).toEqual({ state: "friendAdded", payload: ben, told: [] });
 });
 
@@ -45,10 +45,11 @@ test("Anders makes a new friend link, and the old one stops working for Ben", ()
   const newLink = "friend-link-cedar";
   actor.send(openFriendLink.create({ link }));
   actor.send(renewFriendLink.create({ link: newLink }));
+  actor.send(linkAccepted.create({ link, ...ben }));
   expect(end()).toEqual({
     state: "showingFriendLink",
     payload: { link: newLink },
-    told: ["turnOffFriendLink"],
+    told: ["turnOffFriendLink", "sayLinkTurnedOff"],
   });
 });
 
@@ -56,7 +57,7 @@ test("Somebody Anders doesn't know accepts a forwarded link, and Anders takes th
   const actor = make.create({});
   const end = watchWalk(actor);
   actor.send(openFriendLink.create({ link }));
-  actor.send(linkAccepted.create({ identity: "kim", name: "Kim" }));
+  actor.send(linkAccepted.create({ link, identity: "kim", name: "Kim" }));
   actor.send(takeOffNewFriend.create());
   expect(end()).toEqual({ state: "showingFriends", payload: undefined, told: ["dropFriend"] });
 });

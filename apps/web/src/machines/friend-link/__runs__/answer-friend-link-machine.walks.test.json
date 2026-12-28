@@ -44,7 +44,9 @@
         {
           "kind": "event",
           "event": "friendHeard",
-          "payload": {}
+          "payload": {
+            "name": "Anders"
+          }
         }
       ]
     },
@@ -68,7 +70,9 @@
         {
           "kind": "event",
           "event": "friendHeard",
-          "payload": {}
+          "payload": {
+            "name": "Anders"
+          }
         }
       ]
     },
@@ -112,6 +116,37 @@
           "kind": "event",
           "event": "takeBackAccept",
           "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben takes the accept back too late, and they're friends on both phones",
+      "end": "becameFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": "friend-link-maple",
+            "name": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "takeBackAccept",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "friendHeard",
+          "payload": {
+            "name": "Anders"
+          }
         }
       ]
     }

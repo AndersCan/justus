@@ -34,7 +34,7 @@ export const codeWasEntered = event("codeWasEntered")<{
   /** @example "Anders" */
   person: string;
 }>();
-/** Somebody at the computer starts it over: it forgets whose it was, and deletes what it saved. */
+/** Somebody at the computer starts it over: it forgets whose it was, deletes what it saved, and is a new computer for everybody. */
 export const startComputerOver = event("startComputerOver")<{
   /** @example "cloud-stone" */
   code: string;
@@ -66,7 +66,7 @@ export const sayCodeTooOld = event("sayCodeTooOld")();
 export const sayCodeUsed = event("sayCodeUsed")();
 /** Deletes everything this computer saved for the person. */
 export const deleteEverythingSaved = event("deleteEverythingSaved")();
-/** Gives the new phone every album, and tells the old phone and everybody in the albums about it. */
+/** Gives the new phone the albums to look at, and tells the old phone and everybody in the albums, who wait for its answer first. */
 export const bringInNewPhone = event("bringInNewPhone")<{ person: string; phone: string }>();
 
 export const computerCodeMachine = machine("computerCode", {

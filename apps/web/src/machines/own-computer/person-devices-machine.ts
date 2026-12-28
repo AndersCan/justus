@@ -13,7 +13,7 @@ import { withTimeout } from "@mantaq/sugar";
 export const OLD_PHONE_ANSWER_MS = 15 * 60_000;
 
 type Devices = { phone: string; computers: string[] };
-/** Devices that were shut out. Their signature counts no more, also when they show it again. */
+/** Computers that were shut out, and new phones the old one refused. They count no more, also when they come again. A computer that is started over is a new one. */
 type PersonDevicesContext = { shutOut: string[] };
 
 const nobodyShutOut: PersonDevicesContext = { shutOut: [] };
@@ -98,6 +98,14 @@ export const personDevicesMachine = machine("personDevices", {
                   emit: [startGiving.create({ device: phone })],
                 };
               },
+            })
+            /** A computer is shut out while the person is not in the album: that still counts when they join. */
+            .on(computerWasShutOut, {
+              to: [from],
+              handler: (e, { context }) => {
+                context.set({ shutOut: [...context.get().shutOut, e.payload.computer] });
+                return {};
+              },
             });
         }
 
@@ -133,13 +141,15 @@ export const personDevicesMachine = machine("personDevices", {
               };
             },
           })
-          /** A computer of this person brings in a new phone: the old one is asked first. A computer that is not theirs is not believed. */
+          /** A computer of this person brings in a new phone: the old one is asked first. A computer that is not theirs is not believed, and a phone that was refused is not asked about again. */
           .on(newPhoneShown, {
             to: [waitingForOldPhone, givingAlbumToDevices],
-            handler: (e, { state: current }) =>
-              current.payload.computers.includes(e.payload.broughtBy)
-                ? { state: waitingForOldPhone.create({ ...current.payload, ...e.payload }) }
-                : {},
+            handler: (e, { state: current, context }) => {
+              const { newPhone, broughtBy } = e.payload;
+              const isTheirs = current.payload.computers.includes(broughtBy);
+              if (!isTheirs || context.get().shutOut.includes(newPhone)) return {};
+              return { state: waitingForOldPhone.create({ ...current.payload, ...e.payload }) };
+            },
           });
 
         for (const answer of [oldPhoneAgreed, oldPhoneStayedSilent]) {
@@ -147,9 +157,8 @@ export const personDevicesMachine = machine("personDevices", {
             /** The old phone agrees or stays silent: the new phone takes its place, and the old one gets nothing more. */
             .on(answer, {
               to: [givingAlbumToDevices],
-              handler: (_e, { state: current, context }) => {
+              handler: (_e, { state: current }) => {
                 const { phone, computers, newPhone } = current.payload;
-                context.set({ shutOut: [...context.get().shutOut, phone] });
                 return {
                   state: givingAlbumToDevices.create({ phone: newPhone, computers }),
                   emit: [
@@ -174,6 +183,24 @@ export const personDevicesMachine = machine("personDevices", {
                   computers: computers.filter((c) => c !== broughtBy),
                 }),
                 emit: [stopGiving.create({ devices: [newPhone, broughtBy] })],
+              };
+            },
+          })
+          /** The old phone shuts a computer out meanwhile. When it is the one that brought the new phone, that is a no to both. Otherwise the wait starts again without it. */
+          .on(computerWasShutOut, {
+            to: [givingAlbumToDevices, waitingForOldPhone],
+            handler: (e, { state: current, context }) => {
+              const { computer } = e.payload;
+              const { phone, newPhone, broughtBy } = current.payload;
+              const computers = current.payload.computers.filter((c) => c !== computer);
+              const devices = computer === broughtBy ? [newPhone, computer] : [computer];
+              context.set({ shutOut: [...context.get().shutOut, ...devices] });
+              return {
+                state:
+                  computer === broughtBy
+                    ? givingAlbumToDevices.create({ phone, computers })
+                    : waitingForOldPhone.create({ phone, computers, newPhone, broughtBy }),
+                emit: [stopGiving.create({ devices })],
               };
             },
           })

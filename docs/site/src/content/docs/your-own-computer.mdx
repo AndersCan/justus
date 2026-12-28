@@ -7,7 +7,7 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 **Drawn, not built.** Anders has a phone and a computer, Home Mac. Maya is the Admin of an album he joins. The words in quotes are drafts.
 
-Home Mac is trusted: it can open the photos. It shows under its person, "Anders · phone, Home Mac", and isn't counted as one more person.
+Home Mac is trusted: it can open the photos. How long its codes work isn't decided: 15 minutes is drawn. It shows under its person, "Anders · phone, Home Mac", and isn't counted as one more person.
 
 ## Add a computer
 
@@ -36,7 +36,7 @@ Maya accepts Anders, as today. Home Mac shows Anders's signature to the phones i
 
 ## A lost phone
 
-Anders asks Home Mac for a code for a new phone `computerCode.showingNewPhoneCode` and scans it with the new phone. The albums are back at once, to look at `newPhone.albumsBackToLookAt`. The old phone is asked "Is this new phone yours?" and has some time to say no `personDevices.waitingForOldPhone`. When it stays silent, the new phone takes its place, also as Admin `newPhone.backAsAdmin`, and the old one loses the albums `shutOutComputer.movedToNewPhone`. So there is never more than one phone that acts as Admin.
+Anders asks Home Mac for a code for a new phone `computerCode.showingNewPhoneCode` and scans it with the new phone. The albums are back at once, to look at `newPhone.albumsBackToLookAt`. The old phone is asked "Is this new phone yours?" and has some time to say no `personDevices.waitingForOldPhone`. How long isn't decided: 15 minutes is drawn. When it stays silent, the new phone takes its place, also as Admin `newPhone.backAsAdmin`, and the old one loses the albums `shutOutComputer.movedToNewPhone`. Each phone in the albums follows either the old phone or the new one, never both, so there are no two Admins to disagree.
 
 - [Anders lost his phone, and a new one is Admin again through Home Mac](?machine=newPhone&machine=computerCode&machine=personDevices&run=Anders%20lost%20his%20phone%2C%20and%20a%20new%20one%20is%20Admin%20again%20through%20Home%20Mac)
 - [Anders has both phones and says the new one is his](?machine=shutOutComputer&run=Anders%20has%20both%20phones%20and%20says%20the%20new%20one%20is%20his)

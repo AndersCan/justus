@@ -91,6 +91,96 @@
       ]
     },
     {
+      "name": "Anders shuts out an old computer while the new phone waits, and only that one is refused",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Old Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneShown",
+          "payload": {
+            "newPhone": "new phone",
+            "broughtBy": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerWasShutOut",
+          "payload": {
+            "computer": "Old Mac"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 900000
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneStayedSilent",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders shuts out Home Mac instead of answering about the new phone, and both are refused",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneShown",
+          "payload": {
+            "newPhone": "new phone",
+            "broughtBy": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerWasShutOut",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 900000
+        }
+      ]
+    },
+    {
       "name": "Home Mac is stolen, and Anders shuts it out from his phone",
       "end": "givingAlbumToDevices",
       "steps": [
@@ -113,6 +203,33 @@
           "event": "computerWasShutOut",
           "payload": {
             "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac was shut out before Anders joins Maya's album, and never gets it",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "computerWasShutOut",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
           }
         },
         {

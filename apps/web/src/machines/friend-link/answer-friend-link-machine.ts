@@ -3,7 +3,8 @@ import { Actor, event, machine, state } from "@mantaq/core";
 /**
  * Design only, no app code runs it yet. The phone of the person who got a
  * friend link: they accept or decline. An accept waits on this phone until the
- * other phone is on. A decline is not told to anybody.
+ * other phone is on. A decline is not told to anybody. One of these runs for each
+ * friend link, so an accept that waits does not block another link.
  */
 
 /** No friend link is open. */
@@ -33,11 +34,14 @@ export const declineFriend = event("declineFriend")();
 /** The person takes the accept back before the other phone heard it. */
 export const takeBackAccept = event("takeBackAccept")();
 /** The other phone has the accept. */
-export const friendHeard = event("friendHeard")();
+export const friendHeard = event("friendHeard")<{
+  /** @example "Anders" */
+  name: string;
+}>();
 /** The other phone says that this link no longer works. */
 export const linkWasTurnedOff = event("linkWasTurnedOff")();
 
-/** Tells the app to bring the accept to the other phone, now or when it is on. */
+/** Tells the app to bring the accept, with who this is, to the other phone, now or when it is on. */
 export const sendAccept = event("sendAccept")<{ link: string }>();
 /** Tells the app to stop bringing the accept. */
 export const stopAccept = event("stopAccept")<{ link: string }>();
@@ -73,6 +77,13 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
             });
         }
 
+        m.state(noFriendLinkOpen)
+          /** The accept was taken back too late: the other phone had it already, so they are friends. */
+          .on(friendHeard, {
+            to: [becameFriends],
+            handler: (e) => ({ state: becameFriends.create({ name: e.payload.name }) }),
+          });
+
         m.state(showingFriendRequest)
           /** Accept: it goes to the other phone, or waits here until that one is on. */
           .on(acceptFriend, {
@@ -94,9 +105,7 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
           /** The other phone has it: they are friends on both phones. */
           .on(friendHeard, {
             to: [becameFriends],
-            handler: (_e, { state: current }) => ({
-              state: becameFriends.create({ name: current.payload.name }),
-            }),
+            handler: (e) => ({ state: becameFriends.create({ name: e.payload.name }) }),
           })
           /** The link was renewed in the meantime. */
           .on(linkWasTurnedOff, {

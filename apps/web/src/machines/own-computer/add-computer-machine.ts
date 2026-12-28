@@ -4,7 +4,8 @@ import { withTimeout } from "@mantaq/sugar";
 /**
  * Design only, no app code runs it yet. The phone adds the person's own
  * computer: scan or paste the code the computer shows, once. From then on the
- * computer saves every album of this person, also ones they join later.
+ * computer saves every album of this person, also ones they join later. One of
+ * these runs for each computer.
  */
 
 /** How long the phone tries to reach the computer; the same wait as joining an album. */
@@ -114,9 +115,9 @@ export const addComputerMachine = machine("addComputer", {
             });
         }
 
-        for (const from of [reachingComputer, computerNotReached]) {
+        for (const from of [reachingComputer, computerNotReached, showingComputers]) {
           m.state(from)
-            /** The computer is this person's and starts saving every album. An answer that comes late counts too. */
+            /** The computer is this person's and starts saving every album. An answer that comes late counts too, also after the sheet was closed. */
             .on(computerAdded, {
               to: [savingAlbums, everyAlbumSaved],
               handler: (e) => {

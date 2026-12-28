@@ -17,6 +17,15 @@
           "payload": {
             "link": "friend-link-cedar"
           }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
         }
       ]
     },
@@ -35,6 +44,7 @@
           "kind": "event",
           "event": "linkAccepted",
           "payload": {
+            "link": "friend-link-maple",
             "identity": "ben",
             "name": "Ben"
           }
@@ -61,6 +71,7 @@
           "kind": "event",
           "event": "linkAccepted",
           "payload": {
+            "link": "friend-link-maple",
             "identity": "ben",
             "name": "Ben"
           }
@@ -100,6 +111,7 @@
           "kind": "event",
           "event": "linkAccepted",
           "payload": {
+            "link": "friend-link-maple",
             "identity": "kim",
             "name": "Kim"
           }

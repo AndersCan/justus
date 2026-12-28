@@ -45,3 +45,11 @@ test("Home Mac is stolen, and Anders shuts it out from his phone", () => {
     told: ["deleteAlbumHere"],
   });
 });
+
+test("Home Mac was shut out before Anders joins Maya's album, and never gets it", () => {
+  const actor = make.create({});
+  const end = watchWalk(actor);
+  actor.send(shutOutHeardForAlbum.create());
+  actor.send(personIsInAlbum.create());
+  expect(end()).toEqual({ state: "albumGoneAfterShutOut", payload: undefined, told: [] });
+});
