@@ -8,6 +8,7 @@ import type {
   BringingBack,
   BringingState,
   ComputerCode,
+  NewPhoneState,
   NewPhoneSummary,
   ShownComputerCode,
 } from "@justus/core";
@@ -19,7 +20,8 @@ import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import type { NewPhoneMessages } from "./new-phone-messages";
 import { type NewPhoneText, readNewPhone, writeNewPhone } from "./new-phone-texts";
-import { type NewPhone, nextNamingCounter, SILENCE_MS } from "./new-phones";
+import type { NewPhone } from "./namings";
+import { nextNamingCounter, type PhoneState } from "./new-phones";
 
 /** How long a code works. */
 export const PHONE_CODE_MS = 15 * 60_000;
@@ -60,7 +62,10 @@ export interface NewPhoneCodePorts {
   sign: DriveStore["signAsIdentity"];
   verify: DriveStore["verifyIdentity"];
   devices: Pick<DeviceMessages, "known" | "put">;
-  newPhones: Pick<NewPhoneMessages, "all" | "put" | "whose" | "phoneNow" | "questions" | "answer">;
+  newPhones: Pick<
+    NewPhoneMessages,
+    "all" | "answer" | "phoneNow" | "put" | "questions" | "stateOf"
+  >;
   meetings(): Meetings;
   /** False when the disk was full. */
   keepMeeting(identity: string, meeting: Meeting): boolean;
@@ -97,6 +102,10 @@ export interface NewPhoneCodes {
   mayGoOn(): void;
   hear(message: NewPhoneCodeMessage, options: ProvenSender): Promise<void>;
   close(): void;
+}
+
+function shownPlace(place: PhoneState): { state: NewPhoneState; endsAt?: number } {
+  return { ...place, state: place.state === "out" ? "refused" : place.state };
 }
 
 /** `phone`: who came with it first; it works for nobody else then. */
@@ -304,16 +313,12 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
 
   function ownNaming(): NewPhoneSummary["cameBack"] {
     const own = ports.ownIdentity();
-    const naming = namingOf(own);
-    if (naming === undefined) return undefined;
-    const { heardAt, followed, said } = naming;
-    const name = ports.meetings()[said.computer]?.name ?? "";
-    if (newPhones.whose(own).isShutOut) {
-      const isReplaced = newPhones.phoneNow(own) !== own;
-      return isReplaced ? undefined : { computer: name, state: "refused" };
-    }
-    if (followed) return { computer: name, state: "followed" };
-    return { computer: name, state: "waiting", endsAt: (heardAt ?? ports.now()) + SILENCE_MS };
+    const place = newPhones.stateOf(own);
+    const computer = namingOf(own)?.said.computer;
+    // Once another phone took its place, that is all there is to say.
+    const isShown = place !== undefined && computer !== undefined && !isMoved();
+    if (!isShown) return undefined;
+    return { computer: ports.meetings()[computer]?.name ?? "", ...shownPlace(place) };
   }
 
   /** On the computer: the last phone it named. */
@@ -323,23 +328,28 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     const [last] = namings.toSorted((one, two) => two.said.counter - one.said.counter);
     if (last === undefined) return undefined;
     const { phone } = last.said;
-    const { heardAt, followed } = last;
-    const isOnline = isConnected(phone);
-    if (newPhones.whose(phone).isShutOut) return { state: "refused", isOnline };
-    if (followed) return { state: "followed", isOnline };
-    return { state: "waiting", isOnline, endsAt: (heardAt ?? ports.now()) + SILENCE_MS };
+    const place = newPhones.stateOf(phone);
+    return place && { ...shownPlace(place), isOnline: isConnected(phone) };
   }
 
   function questions(): NewPhoneSummary["questions"] {
-    return newPhones.questions().map(({ said, heardAt, followed }) => {
+    return newPhones.questions().map(({ said }) => {
       const { phone, computer } = said;
-      const lists = bundleNames(said.old);
+      const names = bundleNames(said.old);
+      const place = newPhones.stateOf(phone);
+      const isWaiting = place?.state === "waiting";
       return {
         phone,
-        computer: lists.get(computer) ?? "",
-        ...(followed ? {} : { endsAt: (heardAt ?? ports.now()) + SILENCE_MS }),
+        computer: names.get(computer) ?? "",
+        isFollowed: !isWaiting,
+        ...(place?.endsAt === undefined ? {} : { endsAt: place.endsAt }),
       };
     });
+  }
+
+  function isMoved(): boolean {
+    const own = ports.ownIdentity();
+    return newPhones.phoneNow(own) !== own;
   }
 
   /** What the person called their computers. */
@@ -358,14 +368,12 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
       serveTopics();
     },
     read() {
-      const own = ports.ownIdentity();
-      const isMoved = newPhones.phoneNow(own) !== own;
       const cameBack = ownNaming();
       const named = lastNamed();
       const { phone: _phone, named: _named, ...shown } = code ?? { phone: undefined };
       return {
         questions: questions(),
-        ...(isMoved ? { isMoved } : {}),
+        ...(isMoved() ? { isMoved: true } : {}),
         ...(cameBack ? { cameBack } : {}),
         ...(named ? { named } : {}),
         ...(bringing ? { bringing } : {}),

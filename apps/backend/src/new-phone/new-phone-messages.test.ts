@@ -10,7 +10,8 @@ import {
   type NewPhoneMessages,
 } from "./new-phone-messages";
 import { writeNewPhone } from "./new-phone-texts";
-import { type NewPhones, NO_DELETE_MS, NO_NEW_PHONES, SILENCE_MS } from "./new-phones";
+import { type NewPhones, NO_NEW_PHONES } from "./namings";
+import { NO_DELETE_MS, SILENCE_MS } from "./new-phones";
 
 interface Device {
   identity: string;
@@ -52,7 +53,7 @@ async function deviceOf(): Promise<Device> {
     provenIdentity: (conn) => Promise.resolve(online[conn]?.identity),
     send(conn, message) {
       sent.push(message);
-      online[conn]?.messages.hear(message);
+      online[conn]?.messages.hear(message, { sender: identity });
       return true;
     },
     kept: {
@@ -128,7 +129,7 @@ it("tells everybody who may hear, once, and each follows after a day by itself",
 
 it("hears a naming that comes before the list with the computer on it", async () => {
   isMacListed = false;
-  maya.messages.hear({ kind: "newPhone", ...(await naming()) });
+  maya.messages.hear({ kind: "newPhone", ...(await naming()) }, { sender: mac.identity });
   expect(maya.saved()).toEqual([]);
   isMacListed = true;
   maya.messages.mayDecide();
@@ -156,13 +157,15 @@ it("asks the old phone when it comes back, and its no reaches everybody", async 
 it("lets the new phone delete once 30 days are over, and at once after a yes", async () => {
   mac.messages.put(await naming());
   await newsSpreads();
+  expect(maya.messages.mayNotDelete(fresh.identity)).toBe(true);
+  expect(maya.messages.mayNotDelete(old.identity)).toBe(false);
   await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
   await vi.advanceTimersByTimeAsync(NO_DELETE_MS);
   expect(maya.messages.mayNotDelete(fresh.identity)).toBe(false);
 });
 
 it("waits with a silence while it is connected to nobody", async () => {
-  maya.messages.hear({ kind: "newPhone", ...(await naming()) });
+  maya.messages.hear({ kind: "newPhone", ...(await naming()) }, { sender: mac.identity });
   online = [maya];
   await vi.advanceTimersByTimeAsync(SILENCE_MS * 2);
   expect(followedBy(maya)).toBe(old.identity);
@@ -176,9 +179,29 @@ it("goes on with a full disk, and does not count what had to be saved", async ()
   const news = await naming();
   expect(mac.messages.put(news, { mustSave: true })).toBe(false);
   expect([mac.messages.all(), mac.changes()]).toEqual([[], 0]);
-  maya.messages.hear({ kind: "newPhone", ...news });
+  maya.messages.hear({ kind: "newPhone", ...news }, { sender: mac.identity });
   expect(maya.messages.whose(fresh.identity).person).toBe(old.identity);
   isDiskFull = false;
   expect(await maya.messages.answer({ phone: fresh.identity, answer: "yes" })).toBeUndefined();
   expect(maya.saved()).toHaveLength(1);
+});
+
+it("keeps what one device said early, however much another one makes up", async () => {
+  isMacListed = false;
+  maya.messages.hear({ kind: "newPhone", ...(await naming()) }, { sender: mac.identity });
+  for (let index = 0; index < 300; index += 1) {
+    const text = JSON.stringify({ index });
+    const signed = { text, signature: "00", publicKey: "00" };
+    const made = { kind: "newPhone" as const, byComputer: signed, byPhone: signed, answers: [] };
+    maya.messages.hear(made, { sender: fresh.identity });
+  }
+  isMacListed = true;
+  maya.messages.mayDecide();
+  expect(maya.saved()).toHaveLength(1);
+});
+
+it("writes nothing any more once it is closed", async () => {
+  maya.messages.close();
+  maya.messages.hear({ kind: "newPhone", ...(await naming()) }, { sender: mac.identity });
+  expect(maya.saved()).toEqual([]);
 });

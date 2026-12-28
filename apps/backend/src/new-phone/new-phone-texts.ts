@@ -67,7 +67,9 @@ const PHONE_ANSWER: SignedKind<PhoneAnswerText> = {
 
 /** The computer names the phone, or the phone agrees: both sign the same text. */
 export function writeNewPhone(sign: Sign, text: NewPhoneText): Promise<OpenResult<Signed>> {
-  return writeSigned(NEW_PHONE, { sign, text });
+  const { old, phone, computer, counter } = text;
+  // In one order, whoever made it: the two texts have to be the same.
+  return writeSigned(NEW_PHONE, { sign, text: { v: 1, old, phone, computer, counter } });
 }
 
 interface SignerOptions extends VerifyOptions {

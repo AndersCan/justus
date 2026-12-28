@@ -10,15 +10,17 @@ export type BringingState = "reaching" | "came" | "tooOld" | "used" | "notNew" |
 /** `person`: whose albums came back, once they did. */
 export type BringingBack = ComputerCode & { state: BringingState; person?: string };
 
-/** "waiting": the old phone can still say no until `endsAt` (ms). "followed": the new phone took its place. "refused": the old phone said no. */
+/** "waiting": the old phone can still say no, and `endsAt` (ms) is when silence is a yes. "followed": the new phone took its place. "refused": the old phone said no. */
 export type NewPhoneState = "waiting" | "followed" | "refused";
 
-/** A new phone that wants to take this phone's place. `endsAt` (ms) is unset once it did: this phone can still say no. */
+/** A new phone that wants to take this phone's place, or did (`isFollowed`): this phone can still say no. */
 export type NewPhoneQuestion = {
   /** Its identity. */
   phone: string;
   /** The name of the computer that named it; "" when it is not known. */
   computer: string;
+  isFollowed: boolean;
+  /** When silence lets it in (ms). Unset when it is in, and while another computer names another phone. */
   endsAt?: number;
 };
 

@@ -410,7 +410,7 @@ import {
   newPhonesFromJson,
   newPhonesToJson,
   NO_NEW_PHONES,
-} from "./new-phone/new-phones";
+} from "./new-phone/namings";
 import {
   type NewPhoneCodes,
   createNewPhoneCodes,
@@ -2526,12 +2526,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const { person } = newPhones.whose(phone);
       if (person === ownDrive.key || person === ownPerson()) return true;
       // A new computer gave this person its word, and waits for the list that names it.
-      if (lastWordOf(devices.known(), { identity: ownDrive.key })?.person === person) return true;
+      if (lastWordOf(devices.trusted(), { identity: ownDrive.key })?.person === phone) return true;
       if (deps.isFriend?.(person)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
-    isClose: (person) => person === ownPerson() || (deps.isFriend?.(person) ?? false),
+    isClose(phone) {
+      const { person } = newPhones.whose(phone);
+      return person === ownPerson() || (deps.isFriend?.(person) ?? false);
+    },
     mayHearAbout: mayHearAboutDevices,
+    phonesOut: () => newPhones.phonesOut(),
     changed() {
       newPhones.mayDecide();
       peoplesDevicesChanged();
@@ -8219,7 +8223,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** What the person calls this computer, or what it calls itself. */
   function ownNameOnList(person: string): string {
-    const listed = computersOf(devices.known(), { person });
+    const listed = computersOf(devices.trusted(), { person: newPhones.phoneNow(person) });
     const own = listed.find(({ identity }) => identity === ownDrive.key);
     return own?.name ?? deps.computerName ?? state.name;
   }
@@ -10621,7 +10625,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       state.asks.length > 0 ||
       isSomebodysComputer() ||
       ownNamings().length > 0 ||
-      computersOf(devices.known(), { person: ownDrive.key }).length > 0,
+      computersOf(devices.trusted(), { person: ownDrive.key }).length > 0,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     random: () => crypto.randomBytes(32).toString("hex"),
     sign: (message) => deps.drives.signAsIdentity(message),
@@ -10679,7 +10683,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const computerAlbums = createComputerAlbums({
     ownIdentity: () => ownDrive.key,
     devices,
-    computers: () => computersOf(devices.known(), { person: ownDrive.key }).map((c) => c.identity),
+    computers: () =>
+      computersOf(devices.trusted(), { person: ownDrive.key }).map((c) => c.identity),
     connections: openConnections,
     provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),
@@ -11139,7 +11144,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function isBlockedIn(runtime: FolderRuntime, options: DriveKeyOptions): boolean {
     const { key } = options;
     const identity = presence.identities.get(key) ?? runtime.record.holders?.[key];
-    return identity !== undefined && isDeviceBlocked(identity);
+    if (identity === undefined) return false;
+    const isTheirsBlocked = deps.isBlocked?.(whoseDevice(identity).person) ?? false;
+    // The photos of a phone that was lost stay when a new one takes its place.
+    const isShutOut = devices.whose(identity).isShutOut;
+    return isShutOut || isTheirsBlocked || (deps.isBlocked?.(identity) ?? false);
   }
 
   function connectedIdentities(): Set<string> {
@@ -11928,7 +11937,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (message.kind === "newPhone") {
       await readyPromise;
-      return newPhones.hear(message);
+      return newPhones.hear(message, { sender });
     }
     if (message.kind !== "offer") return;
     receiveOffer(connId, sender, message);

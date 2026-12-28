@@ -14,6 +14,7 @@ import {
   settledList,
   type Whose,
   whoseDevice,
+  withoutPeople,
   withoutStrangers,
 } from "./known-devices";
 import { type DeviceListText, writeDeviceList } from "./device-texts";
@@ -42,6 +43,8 @@ export interface DeviceMessagePorts {
   isClose(person: string): boolean;
   /** Whether the device at the other end may hear about the person. */
   mayHearAbout(identity: string, options: { person: string }): boolean;
+  /** Phones that were named for a lost one, and refused or replaced: whom they shut out is not shut out. The same set while nothing changed. */
+  phonesOut?(): ReadonlySet<string>;
   /** Somebody's computers changed. */
   changed(person: string): void;
   /** Something was heard about somebody this device does not know yet. */
@@ -68,7 +71,10 @@ interface SignListOptions extends PutOptions {
 
 export interface DeviceMessages {
   start(): void;
+  /** All that was said, also by phones nobody listens to. */
   known(): KnownDevices;
+  /** Without what a refused phone said. */
+  trusted(): KnownDevices;
   whose(identity: string): Whose;
   /** Whose device it says it is, with their word for it, also when this device does not know that person yet. */
   personOf(identity: string): string;
@@ -116,6 +122,22 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     return unsaved ?? ports.kept.load();
   }
 
+  let lastTrusted:
+    | { from: KnownDevices; people: ReadonlySet<string>; devices: KnownDevices }
+    | undefined;
+
+  function trusted(): KnownDevices {
+    const from = known();
+    const people = ports.phonesOut?.() ?? new Set<string>();
+    if (people.size === 0) return from;
+    const isSame = lastTrusted?.from === from && lastTrusted.people === people;
+    // One value for one state: whose device is whose is worked out once for each.
+    if (lastTrusted === undefined || !isSame) {
+      lastTrusted = { from, people, devices: withoutPeople(from, { people }) };
+    }
+    return lastTrusted.devices;
+  }
+
   /** False when the disk was full. */
   function save(devices: KnownDevices, options: PutOptions): boolean {
     try {
@@ -160,7 +182,7 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
   }
 
   function personOf(identity: string): string {
-    const { person, isShutOut } = whoseDevice(known(), { identity });
+    const { person, isShutOut } = whoseDevice(trusted(), { identity });
     if (person !== identity || isShutOut) return person;
     for (const { devices } of early.values()) {
       const claimed = whoseDevice(devices, { identity });
@@ -237,7 +259,8 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
       teller.mayTellMore();
     },
     known,
-    whose: (identity) => whoseDevice(known(), { identity }),
+    trusted,
+    whose: (identity) => whoseDevice(trusted(), { identity }),
     personOf,
     put: take,
     signList,

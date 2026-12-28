@@ -5,11 +5,13 @@ import type { DriveStore, OpenResult } from "../ports/drive-store";
 import { readNewPhone, writeNewPhone, writePhoneAnswer } from "./new-phone-texts";
 import {
   hearNewPhone,
-  NO_DELETE_MS,
-  NO_NEW_PHONES,
   type NewPhones,
   newPhonesFromJson,
   newPhonesToJson,
+  NO_NEW_PHONES,
+} from "./namings";
+import {
+  NO_DELETE_MS,
   nextNamingCounter,
   nextSilenceEnds,
   noDeleteUntil,
@@ -195,10 +197,16 @@ describe("new phones", () => {
 
   it("deletes nothing for 30 days after a silence", async () => {
     hear(await naming(fresh));
-    expect(noDeleteUntil(phones, { identity: fresh.identity, computers })).toBeUndefined();
+    expect(noDeleteUntil(phones, { identity: old.identity, computers })).toBeUndefined();
+    expect(noDeleteUntil(phones, { identity: fresh.identity, computers })).toBe(Infinity);
     pass(SILENCE_MS);
     const until = now + NO_DELETE_MS;
     expect(noDeleteUntil(phones, { identity: fresh.identity, computers })).toBe(until);
+    // A yes of the phone that silence let in is no yes of the person's.
+    const later = await naming(next, { counter: 2 });
+    hear({ ...later, answers: [await answer(fresh, { phone: next, says: "yes" })] });
+    expect(speaker()).toBe(fresh.identity);
+    expect(noDeleteUntil(phones, { identity: next.identity, computers })).toBe(Infinity);
   });
 
   it("gives a refused phone nothing, in whatever order the no is heard", async () => {
@@ -348,7 +356,8 @@ describe("new phones", () => {
     hear(await naming(next, { counter: 2 }));
     expect(askedOf(fresh)).toEqual([next.identity]);
     hear({ ...news, answers: [await answer(old, { phone: fresh, says: "yes" })] });
-    expect(askedOf(old)).toEqual([next.identity]);
+    // Its yes decided it.
+    expect(askedOf(old)).toEqual([]);
   });
 
   it("takes nothing that only one of the two signed, or that names one device twice", async () => {
@@ -364,12 +373,113 @@ describe("new phones", () => {
     expect(readNewPhone(news.byComputer, { verify, signer: "phone" })).toBeUndefined();
   });
 
+  it("keeps the old phone's no, however many others answer", async () => {
+    const others = await Promise.all(Array.from({ length: 40 }, () => device()));
+    const news = await naming(fresh);
+    hear({ ...news, answers: [await answer(old, { phone: fresh, says: "no" })] });
+    const junk = others.map((each) => answer(each, { phone: fresh, says: "yes" }));
+    hear({ ...news, answers: await Promise.all(junk) });
+    pass(SILENCE_MS);
+    expect(speaker()).toBe(old.identity);
+  });
+
+  it("keeps a no for the same phone when the computer names it again", async () => {
+    const news = await naming(fresh);
+    hear({ ...news, answers: [await answer(old, { phone: fresh, says: "no" })] });
+    hear(await naming(fresh, { counter: 2 }));
+    pass(SILENCE_MS * 2);
+    expect(speaker()).toBe(old.identity);
+    expect(askedOf(old)).toEqual([]);
+  });
+
+  it("goes over to the phone the old one says yes to, also after a silence", async () => {
+    hear(await naming(next));
+    pass(SILENCE_MS);
+    const home = await naming(fresh, { by: laptop });
+    hear({ ...home, answers: [await answer(old, { phone: fresh, says: "yes" })] });
+    expect(speaker()).toBe(fresh.identity);
+    expect(whose(next).isShutOut).toBe(true);
+  });
+
+  it("follows the same phone everywhere when the old one says yes to two", async () => {
+    const news = await Promise.all([naming(fresh), naming(next, { by: laptop })]);
+    const says = await Promise.all(
+      [fresh, next].map((phone) => answer(old, { phone, says: "yes" })),
+    );
+    const heard = news.map((each, index) => ({ ...each, answers: says.slice(index, index + 1) }));
+    const followed = [heard, heard.toReversed()].map((order) => {
+      phones = NO_NEW_PHONES;
+      for (const each of order) hear(each);
+      return speaker();
+    });
+    expect(followed[0]).toBe(followed[1]);
+  });
+
+  it("lets two computers at home name the same phone", async () => {
+    hear(await naming(fresh));
+    hear(await naming(fresh, { by: laptop }));
+    pass(SILENCE_MS);
+    expect(speaker()).toBe(fresh.identity);
+    expect(whose(fresh)).toEqual(isOld);
+  });
+
+  it("does not wait for a computer that the new phone shut out since", async () => {
+    // Heard together, by somebody who joined later.
+    hear(await naming(fresh));
+    hear(await naming(next, { by: laptop }));
+    shutOut.add(both(fresh, laptop));
+    settle();
+    pass(SILENCE_MS);
+    expect(speaker()).toBe(fresh.identity);
+  });
+
+  it("is quick with somebody who names a phone again and again", async () => {
+    const counters = Array.from({ length: 40 }, (_, index) => index + 1);
+    const all = counters.map((counter) => naming(counter % 2 ? fresh : next, { counter }));
+    for (const news of await Promise.all(all)) hear(news);
+    const started = performance.now();
+    for (let round = 0; round < 20; round += 1) settle();
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it("does not let one person push out what was named for another", async () => {
+    const people = await Promise.all(Array.from({ length: 70 }, () => device()));
+    hear(await naming(fresh));
+    const chain = await Promise.all(
+      people.map((phone, index) => {
+        const replaces = people[index - 1] ?? ben;
+        listed.add(both(replaces, laptop));
+        return naming(phone, { by: laptop, replaces, counter: index + 1 });
+      }),
+    );
+    // A list of computers is only taken in for somebody who stands for a known person.
+    for (const [index, news] of chain.entries()) {
+      const replaced = people[index - 1];
+      if (replaced && whose(replaced).person !== ben.identity) break;
+      hear(news);
+    }
+    expect(phones).toHaveLength(65);
+    pass(SILENCE_MS);
+    expect(speaker()).toBe(fresh.identity);
+    // Those named for the first phone stay.
+    expect(phones.some(({ said }) => said.old === ben.identity)).toBe(true);
+  });
+
   it("says nothing new when it hears the same again", async () => {
     const news = await naming(fresh);
     hear(news);
     const before = phones;
     hear(news);
     expect(phones).toBe(before);
+  });
+
+  it("keeps what the computer at home named, however often another one names", async () => {
+    hear(await naming(fresh));
+    const counters = Array.from({ length: 28 }, (_, index) => index + 2);
+    const all = counters.map((counter) => naming(next, { by: laptop, counter }));
+    for (const news of await Promise.all(all)) hear(news);
+    pass(SILENCE_MS * 2);
+    expect(speaker()).toBe(old.identity);
   });
 
   it("keeps the newest namings, and always the one it follows", async () => {

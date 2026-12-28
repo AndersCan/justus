@@ -257,6 +257,18 @@ export function computersOf(known: KnownDevices, options: PersonOptions): Listed
   });
 }
 
+interface WithoutOptions {
+  people: ReadonlySet<string>;
+}
+
+/** Without what these people said, and what computers said to them. */
+export function withoutPeople(known: KnownDevices, options: WithoutOptions): KnownDevices {
+  const { people } = options;
+  const entries = Object.entries(known);
+  const kept = entries.filter(([person]) => !people.has(person));
+  return kept.length === entries.length ? known : Object.fromEntries(kept);
+}
+
 /** Every device of the person: news about the person is news about each of them. Also those shut out. */
 export function devicesOf(known: KnownDevices, options: PersonOptions): string[] {
   const { person } = options;
