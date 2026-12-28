@@ -130,6 +130,12 @@ export async function shutOutComputer(computer: NamedComputer): Promise<void> {
   );
 }
 
+/** On somebody's computer: the next time Justus opens it deletes everything saved here. */
+export async function startOver(): Promise<void> {
+  const isDone = await ask(gateway.computers.startOver);
+  if (!isDone) toast(copy("own_computers.couldn_t_start_over"));
+}
+
 /** Does what the machines tell the app to do, and shows how the computers stand. */
 export function startOwnComputers(): void {
   onOutput(addComputerActor, (output) => {

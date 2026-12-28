@@ -5,7 +5,8 @@ import { gateway } from "../../gateway";
 /**
  * The person's own computer, in its window: it shows a code that works once, and then belongs to who
  * used it. Somebody at the computer has to ask for the code: its ID alone lets nobody claim it. The
- * backend makes the code and ends it after 15 minutes (docs/adr/0009-a-person-has-devices.md).
+ * backend makes the code and ends it after 15 minutes. Somebody at the computer can start it over: it
+ * deletes what it saved the next time Justus opens, and is nobody's (docs/adr/0009-a-person-has-devices.md).
  */
 
 export type ComputerCodePort = Pick<typeof gateway.computers, "showCode">;
@@ -26,6 +27,8 @@ const codeNotMade = state("codeNotMade")();
 const belongsToPerson = state("belongsToPerson")<{ owner: Owner }>();
 /** The person shut this computer out. It keeps what it saved and gets nothing more. */
 const shutOutByPerson = state("shutOutByPerson")<{ owner: Owner }>();
+/** Somebody asked to start this computer over. The next time Justus opens it deletes everything saved here. */
+const waitingToReopen = state("waitingToReopen")();
 
 /** Somebody at the computer asks for a code, or for a new one. */
 export const showCode = event("showCode")();
@@ -46,6 +49,7 @@ const codeFailed = event("codeFailed")();
 export const endCode = event("endCode")();
 
 function ofOwner(owner: Owner) {
+  if (owner.willStartOver) return waitingToReopen.create(undefined);
   return owner.isShutOut ? shutOutByPerson.create({ owner }) : belongsToPerson.create({ owner });
 }
 
@@ -76,10 +80,11 @@ export const computerCodeMachine = machine("computerCode", {
         codeNotMade,
         belongsToPerson,
         shutOutByPerson,
+        waitingToReopen,
       ],
       initial: noComputerCode,
       setup: (m) => {
-        const owned = [belongsToPerson, shutOutByPerson];
+        const owned = [belongsToPerson, shutOutByPerson, waitingToReopen];
 
         for (const from of [noComputerCode, showingCode, codeRanOut, codeNotMade]) {
           m.state(from)
@@ -150,7 +155,7 @@ export const computerCodeMachine = machine("computerCode", {
 
         for (const from of owned) {
           m.state(from)
-            /** The person shut the computer out, or it was started over. */
+            /** The person shut the computer out, or somebody at the computer starts it over. */
             .on(ownStandRead, {
               to: [noComputerCode, ...owned],
               handler: (e) => {

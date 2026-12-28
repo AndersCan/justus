@@ -27,6 +27,7 @@ import { createMediaPluginStub } from "./media-plugin";
 import { createBareFiles } from "./adapters/bare-files";
 import { createHyperDriveStore } from "./adapters/hyper-drive-store";
 import { createHyperPeerNetwork } from "./adapters/hyper-peer-network";
+import { createStartOver } from "./start-over/start-over";
 import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
 import { createComputersPlugin } from "./computers-plugin";
@@ -66,6 +67,10 @@ const config = resolveJustusConfig();
 
 const storageDir = config.storage ?? ".justus-storage";
 const cacheDir = config.cache ?? ".justus-cache";
+
+const bareFiles = createBareFiles();
+// Before anything in the folder is open.
+createStartOver({ storageDir, files: bareFiles.fs, paths: bareFiles.path }).finish();
 
 // Debug-log collector: capture the backend's own console output from the very
 // first line of startup into a bounded ring buffer + rotating JSONL, served
@@ -173,7 +178,6 @@ Bare.on("suspend", () => {
 });
 Bare.on("resume", () => void network.resume());
 
-const bareFiles = createBareFiles();
 const friendsStore = createFriendsStore({
   dir: storageDir,
   files: bareFiles.fs,

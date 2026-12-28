@@ -64,6 +64,7 @@ export const KID_MODE_EVENTS = {
   "computers.stopAdding": "refused",
   "computers.rename": "refused",
   "computers.shutOut": "refused",
+  "computers.startOver": "refused",
   "photos.add": "refused",
   "photos.addOriginal": "refused",
   "photos.addVideo": "refused",

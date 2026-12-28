@@ -31,8 +31,11 @@ export type ComputersSummary = {
   computers: readonly OwnComputer[];
   /** On the phone: the computer it adds now, or added last. */
   adding?: AddingComputer;
-  /** On a computer: whose it is, what they call themselves ("" unknown), and whether they shut it out. */
-  owner?: { identity: string; name: string; isShutOut: boolean };
+  /**
+   * On a computer: whose it is, what they call themselves ("" unknown), and whether they shut it out.
+   * `willStartOver`: somebody at the computer asked for that, and the next start does it.
+   */
+  owner?: { identity: string; name: string; isShutOut: boolean; willStartOver?: true };
   /** On a computer that is nobody's: the code it shows. */
   code?: ShownComputerCode;
 };
@@ -41,6 +44,8 @@ export const ComputerError = {
   INVALID_CODE: "justus.computers/invalid-code",
   /** This device belongs to somebody, so it cannot add a computer or show a code. */
   IS_OWNED: "justus.computers/is-owned",
+  /** This device is nobody's, so there is nothing to start over. */
+  NOT_OWNED: "justus.computers/not-owned",
   NOT_FOUND: "justus.computers/not-found",
   WRITE_FAILED: "justus.computers/write-failed",
 } as const;

@@ -16,6 +16,7 @@ import type { KeptJsonFile } from "../kept-json-file";
 import type { FriendMessage, Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
+import type { StartOver } from "../start-over/start-over";
 import type { DeviceMessages } from "./device-messages";
 import { type ListedComputer, readMyPerson, writeMyPerson } from "./device-texts";
 import type { Meeting, Meetings } from "./meetings";
@@ -68,6 +69,7 @@ export interface ComputerCodePorts {
   devices: Pick<DeviceMessages, "known" | "whose" | "put" | "signList">;
   /** Phone: how far a computer is with the person's albums. */
   progressOf?(computer: string): ComputerProgress;
+  startOver: Pick<StartOver, "isAsked" | "ask">;
   /** The topics the person's devices meet on. */
   meetings: KeptJsonFile<Meetings>;
   connections(): Connected[];
@@ -82,7 +84,7 @@ export interface ComputerCodePorts {
 }
 
 /** Why something was not done. */
-export type ComputerRefusal = "owned" | "notFound" | "notSaved";
+export type ComputerRefusal = "owned" | "notOwned" | "notFound" | "notSaved";
 
 export interface ComputerCodes {
   start(): void;
@@ -93,6 +95,8 @@ export interface ComputerCodes {
   stopAdding(): void;
   rename(computer: ListedComputer): Promise<ComputerRefusal | undefined>;
   shutOut(options: IdentityOptions): Promise<ComputerRefusal | undefined>;
+  /** Computer: the next start deletes everything saved here. */
+  startOver(): ComputerRefusal | undefined;
   /** Somebody connected, or somebody's computers changed. */
   devicesChanged(): void;
   /** Somebody proved who they are, or went away. */
@@ -141,7 +145,8 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     const { person, isShutOut } = ports.devices.whose(ports.ownIdentity());
     if (person === ports.ownIdentity()) return undefined;
     const name = ports.meetings.load()[person]?.name ?? "";
-    return { identity: person, name, isShutOut };
+    const willStartOver = ports.startOver.isAsked();
+    return { identity: person, name, isShutOut, ...(willStartOver ? { willStartOver } : {}) };
   }
 
   function isConnected(identity: string): boolean {
@@ -458,6 +463,18 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
         return listWithout(ports.devices.known(), { person, identity });
       });
       return refused === undefined ? undefined : "notSaved";
+    },
+    startOver() {
+      // A phone is never somebody's computer, so this deletes no phone's photos.
+      if (!ports.isComputer || !owner()) return "notOwned";
+      try {
+        ports.startOver.ask();
+      } catch (error: unknown) {
+        ports.log("error", { where: "computer.startOver", err: String(error) });
+        return "notSaved";
+      }
+      changed();
+      return undefined;
     },
     devicesChanged() {
       // The person's phone put this computer on its list: the code did its work.

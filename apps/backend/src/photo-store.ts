@@ -380,6 +380,7 @@ import {
   createComputerCodes,
   isComputerCodeMessage,
 } from "./devices/computer-code";
+import { createStartOver } from "./start-over/start-over";
 import { createComputerAlbums, isComputerAlbumMessage } from "./devices/computer-albums";
 import { createDeviceMessages } from "./devices/device-messages";
 import { givenAlbumsFromJson, givenAlbumsToJson, NO_GIVEN_ALBUMS } from "./devices/given-albums";
@@ -10389,6 +10390,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     sign: (message) => deps.drives.signAsIdentity(message),
     verify: (proof) => deps.drives.verifyIdentity(proof),
     devices,
+    startOver: createStartOver({ storageDir: deps.storageDir, files: fs, paths: path }),
     progressOf: (computer) => computerAlbums.progressOf(computer),
     meetings: createKeptJsonFile({
       dir: deps.storageDir,

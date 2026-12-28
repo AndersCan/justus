@@ -2,8 +2,13 @@ import type { ComputerCode, ComputersSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../../copy/copy";
-import { computerCode, computerCodeActor } from "../../machines/own-computer/own-computers";
+import {
+  computerCode,
+  computerCodeActor,
+  startOver,
+} from "../../machines/own-computer/own-computers";
 import { buildComputerLink } from "../../utils/computer-link";
+import { confirmAction } from "../confirm";
 import { qrPicture } from "../invite-qr";
 import { copyText } from "../share-text";
 import { toast } from "../toast";
@@ -56,6 +61,24 @@ export function ownerLine(owner: ComputerOwner): TemplateResult {
   return name === "" ? t("own_computers.of_a_phone") : t("own_computers.of_person", { name });
 }
 
+/** Asks first: what no phone has any more is gone for good. */
+async function askToStartOver(): Promise<void> {
+  const isSure = await confirmAction({
+    title: copy("own_computers.start_over_question"),
+    detail: copy("own_computers.start_over_detail"),
+    confirmLabel: copy("own_computers.delete_everything"),
+    tone: "danger",
+  });
+  if (isSure) await startOver();
+}
+
+function ownedPart(owner: ComputerOwner): TemplateResult {
+  return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>
+    <button class="ui-btn-ghost text-danger-fg" type="button" data-start-over @click=${askToStartOver}>
+      ${t("own_computers.start_over")}
+    </button>`;
+}
+
 function codePart(body: TemplateResult): TemplateResult {
   return html`<section class="border-t border-line pt-4">
     <h2 class="text-base font-semibold text-fg">${t("own_computers.save_here")}</h2>
@@ -73,7 +96,12 @@ export function computerCodePart(): TemplateResult {
     }
     if (state === "belongsToPerson" || state === "shutOutByPerson") {
       const { owner } = payload as { owner: ComputerOwner };
-      return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>`;
+      return ownedPart(owner);
+    }
+    if (state === "waitingToReopen") {
+      return html`<p class="text-sm text-fg" role="status" data-reopen>
+        ${t("own_computers.quit_and_open")}
+      </p>`;
     }
     if (state === "codeRanOut") {
       const line = t("own_computers.code_ran_out");
