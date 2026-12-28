@@ -103,7 +103,7 @@ test("for a longer time the link is turned off and a new one copied: only the ne
 
   await page.getByRole("button", { name: /^Turn off the link valid until/ }).click();
   await page
-    .getByRole("dialog", { name: copyText("invite.end_this_link_title"), exact: true })
+    .locator("wa-dialog[open]")
     .getByRole("button", { name: copyText("invite.turn_off"), exact: true })
     .click();
   await expect(page.getByText(copyText("invite.link_is_off"), { exact: true })).toBeVisible();
