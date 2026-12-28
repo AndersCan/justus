@@ -1,5 +1,5 @@
 ---
-"@justus/android": minor
+"@justus/android": major
 ---
 
 [user]: You can make an album that keeps every photo exactly as it is. Turn on Originals albums in Settings, under Advanced. It is experimental.
