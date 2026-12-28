@@ -9,6 +9,8 @@
  *     may have seen that port as free),
  *   - the real webview connects and redeems the one-time bootstrap nonce
  *     (replaying it then answers 409, ADR 0003),
+ *   - the backend is told that a computer has no mobile data, so it downloads
+ *     with no album open,
  *   - the storage dir is user-only and holds no `handoff.json` (the session
  *     token never touches disk).
  * Then:
@@ -203,6 +205,10 @@ async function handoff(inst: Instance) {
     fail(`${inst.name}: expected one backend, got ${pids.length}`);
   }
   inst.backend = pids[0];
+  const [args = ""] = lines("ps", { args: ["-ww", "-o", "args=", "-p", String(pids[0])] });
+  if (!args.split(" ").includes("network=unmetered")) {
+    fail(`${inst.name}: backend started without network=unmetered: ${args}`);
+  }
   return info;
 }
 
