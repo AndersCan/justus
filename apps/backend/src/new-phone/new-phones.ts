@@ -289,6 +289,8 @@ interface SettleOptions extends ViewOptions {
   now: number;
   /** Whether this device is connected to anybody: a no could reach it. */
   isConnected: boolean;
+  /** Whether a no of that phone can still be on its way. */
+  mayStillHear?(old: string): boolean;
   /** Whether that is this device's person or a friend: their namings stay when there are too many. */
   isClose(phone: string): boolean;
 }
@@ -309,7 +311,8 @@ export function settledPhones(all: NewPhones, options: SettleOptions): NewPhones
     if (!waiting.includes(naming)) return naming;
     // A clock that was set back must not make the wait longer.
     const heard = Math.min(heardAt ?? now, now);
-    const isOver = isConnected && now - heard >= SILENCE_MS;
+    const isHeard = isConnected && !options.mayStillHear?.(naming.said.old);
+    const isOver = isHeard && now - heard >= SILENCE_MS;
     if (isOver && canSilenceDecide) return { ...naming, heardAt: heard, followedAt: now };
     return heard === heardAt ? naming : { ...naming, heardAt: heard };
   });

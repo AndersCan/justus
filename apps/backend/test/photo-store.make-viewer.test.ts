@@ -6,6 +6,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStoreDeps } from "../src/photo-store.ts";
+import type { Drive } from "../src/ports/drive-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { fakeStoreDeps, joinAsMember, restarted } from "./fakes/fake-store-deps.ts";
 
@@ -52,6 +53,8 @@ function lagBehindUntilUpdated(deps: ReturnType<typeof phoneDeps>) {
   };
 }
 
+type ReadSmallOptions = Parameters<Drive["readSmall"]>[2];
+
 type DeviceRead = "missing" | "hangs" | { delayMs: number };
 
 /** Lets a test make this phone's reads of other phones' `/device.json` fail or slow down, from then on. */
@@ -82,6 +85,32 @@ function deviceReads(deps: ReturnType<typeof phoneDeps>) {
   return control;
 }
 
+/** Lists of the Admin of which the newest version is not all on this phone: it reads them as they were. */
+function lateLists(deps: ReturnType<typeof phoneDeps>) {
+  const seen = new Map<string, string | undefined>();
+  let held = new Map<string, string | undefined>();
+  const store = deps.drives;
+  const open = store.open.bind(store);
+  store.open = async (key: string, opts: { timeoutMs: number }) => {
+    const [error, drive] = await open(key, opts);
+    if (error) return [error, null];
+    const read = drive.readSmall.bind(drive);
+    drive.readSmall = async (path: string, maxBytes: number, reading?: ReadSmallOptions) => {
+      if (held.has(path) && reading?.older === false) throw new Error("not all here yet");
+      if (held.has(path)) return held.get(path);
+      const text = await read(path, maxBytes, reading);
+      seen.set(path, text);
+      return text;
+    };
+    return [null, drive];
+  };
+  return {
+    hold: (...paths: string[]) =>
+      void (held = new Map(paths.map((path) => [path, seen.get(path)]))),
+    arrive: () => held.clear(),
+  };
+}
+
 async function album(options: { lag?: boolean } = {}) {
   const hub = createFakeHub();
   const adminPushes: Push[] = [];
@@ -91,6 +120,7 @@ async function album(options: { lag?: boolean } = {}) {
   const admin = createPhotoStore(adminDeps);
   const nilsDeps = phoneDeps(hub, "Nils", nilsPushes);
   const nilsReads = deviceReads(nilsDeps);
+  const nilsLists = lateLists(nilsDeps);
   const nils = createPhotoStore(nilsDeps);
   await admin.ready();
   await nils.ready();
@@ -111,6 +141,7 @@ async function album(options: { lag?: boolean } = {}) {
     nils,
     nilsDeps,
     nilsReads,
+    nilsLists,
     adminPushes,
     nilsPushes,
     folderId,
@@ -151,6 +182,35 @@ describe("making a Collaborator a Viewer", () => {
     expect(refused[0]).not.toBeNull();
     await s.close();
   });
+
+  async function roleOfNils(s: Awaited<ReturnType<typeof album>>) {
+    return (await s.nils.folders()).folders.find(({ id }) => id === s.nilsFolderId)?.role;
+  }
+
+  it("their phone stays a Viewer's while the older list of members still names it", async () => {
+    const s = await album();
+    s.nilsLists.hold("/members.json");
+    expect((await s.admin.makeViewer(s.folderId, s.key))[0]).toBeNull();
+    await expect.poll(() => roleOfNils(s), { timeout: 5_000 }).toBe("reader");
+    await sleep(1_500);
+    expect(await roleOfNils(s)).toBe("reader");
+    s.nilsLists.arrive();
+    await sleep(1_000);
+    expect(await roleOfNils(s)).toBe("reader");
+    expect(s.nilsPushes.filter(({ cause }) => cause === "role")).toHaveLength(1);
+    await s.close();
+  });
+
+  it("their phone becomes a Viewer's when the newest lists come after it looked", async () => {
+    const s = await album();
+    s.nilsLists.hold("/members.json", "/viewers.json");
+    expect((await s.admin.makeViewer(s.folderId, s.key))[0]).toBeNull();
+    await sleep(1_000);
+    expect(await roleOfNils(s)).toBe("member");
+    s.nilsLists.arrive();
+    await expect.poll(() => roleOfNils(s), { timeout: 15_000 }).toBe("reader");
+    await s.close();
+  }, 30_000);
 
   it("keeps a photo that has not reached the Admin's phone yet", async () => {
     const s = await album({ lag: true });

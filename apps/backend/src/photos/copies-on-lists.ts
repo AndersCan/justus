@@ -24,6 +24,9 @@ interface CopyLists extends PeopleLists {
   earlier?: readonly EarlierDrive[];
 }
 
+/** All of the lists that name drives with photos. */
+export type AlbumLists = Required<CopyLists>;
+
 /** The drives read as a copy: of a Collaborator who became a Viewer, and those a moved album kept so. */
 export function copiesOnLists(lists: CopyLists): DriveCopy[] {
   const { members, viewers, earlier = [] } = lists;
@@ -34,8 +37,14 @@ export function copiesOnLists(lists: CopyLists): DriveCopy[] {
   });
 }
 
-/** Every drive with photos of somebody on the lists. A Viewer who was no Collaborator has none. */
-export function drivesWithPhotos(lists: PeopleLists): string[] {
+/**
+ * Every drive with photos of the album, next to the Admin's: also those it moved away from, as that of a lost
+ * phone. A Viewer who was no Collaborator has none.
+ */
+export function drivesWithPhotos(lists: AlbumLists): string[] {
   const copies = copiesOnLists(lists).map(({ key }) => key);
-  return [...Object.keys(lists.members), ...copies];
+  const live = lists.earlier.flatMap(({ key, keptVersion }) => {
+    return keptVersion === undefined ? [key] : [];
+  });
+  return [...new Set([...Object.keys(lists.members), ...copies, ...live])];
 }

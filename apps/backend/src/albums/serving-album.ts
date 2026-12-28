@@ -6,8 +6,14 @@ import {
   MAX_PEER_JSON_BYTES,
   readRecord,
 } from "../membership/join";
-import { isHexKey, isTextJSON, parseRegistry, parseViewers } from "../membership/records";
-import type { PeopleLists } from "../photos/copies-on-lists";
+import {
+  isHexKey,
+  isTextJSON,
+  parseEarlier,
+  parseRegistry,
+  parseViewers,
+} from "../membership/records";
+import type { AlbumLists } from "../photos/copies-on-lists";
 import type { Drive } from "../ports/drive-store";
 import { type ListsNews, type Standings, tellPerson } from "./album-standings";
 import { firstStandings } from "./first-standings";
@@ -18,6 +24,8 @@ import type { ServingAlbum } from "./serving";
 
 /** How many drives that left an album's lists are saved with it. */
 export const MAX_LEFT_DRIVES = 100;
+
+const DRIVE_PATH_EARLIER = "/earlier.json";
 
 /** The lists on the Admin's drive. A list that could not be read is undefined. */
 export type ServingLists = {
@@ -93,17 +101,24 @@ export async function readServingLists(
   };
 }
 
-/** The people on both lists; undefined unless both are the newest this phone knows of. Never throws. */
-export async function readNewestPeople(
+/** The people on both lists, and the earlier drives; undefined unless all are the newest this phone knows of. Never throws. */
+export async function readNewestLists(
   drive: Drive,
   options: Omit<ReadListsOptions, "before">,
-): Promise<PeopleLists | undefined> {
-  const [members, viewers] = await Promise.all([
+): Promise<AlbumLists | undefined> {
+  const [members, viewers, earlier] = await Promise.all([
     readPeopleList(drive, { ...options, path: DRIVE_PATH_MEMBERS }),
     readPeopleList(drive, { ...options, path: DRIVE_PATH_VIEWERS }),
+    readPeopleList(drive, { ...options, path: DRIVE_PATH_EARLIER }),
   ]);
-  if (!members.isNewest || !viewers.isNewest) return undefined;
+  if (!members.isNewest || !viewers.isNewest || !earlier.isNewest) return undefined;
+  let isReadable = true;
+  const drives = parseEarlier(earlier.text, () => {
+    isReadable = false;
+  });
+  if (!isReadable) return undefined;
   return {
+    earlier: drives,
     members: parseRegistry(members.text).members,
     viewers: parseViewers(viewers.text).viewers,
   };

@@ -1,5 +1,11 @@
 /** The Admin's lost phone, the new one in its place, and whom each of them lets in, on fake devices. */
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import {
+  type AdminDriveText,
+  type AdminWord,
+  writeAdminDrive,
+} from "../../src/new-phone/admin-drive.ts";
 import { identityMessage } from "../../src/membership/records.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import { joinAsMember } from "../fakes/fake-store-deps.ts";
@@ -133,6 +139,46 @@ it("takes whom a new phone let in back to the old one's lists after a no, and no
   await addPhoto(old, "old.jpg");
   const all = ["ada.jpg", "ben.jpg", "eve.jpg", "later.jpg", "old.jpg"];
   await expectPhotos([old, ben, eve], all);
+}, 60_000);
+
+it("does not take whom a new phone let in to a drive of its choice after a no", async () => {
+  const { hub, ada, fresh, ben } = await lostPhone();
+  let eve = await letIn(fresh, { hub, name: "Eve" });
+  await stop(eve);
+  eve = await startAgain({
+    ...eve,
+    deps: { ...eve.deps, isFriend: (identity) => identity === identityOf(ada) },
+  });
+  await expect.poll(() => savedAlbum(eve)?.adminWords?.length, WAIT).toBe(1);
+  await stop(eve);
+  const { fs, storageDir } = eve.deps;
+  const saved: { folders: { shareKey: string; adminWords: Pick<AdminWord, "signed">[] }[] } =
+    JSON.parse(savedText(eve));
+  const [album] = saved.folders;
+  const said: AdminDriveText | undefined = JSON.parse(album?.adminWords[0]?.signed.text ?? "null");
+  if (!album || !said) throw new Error("no word of the new phone");
+  // The new phone says that it took the lists over from Ben's drive.
+  const [error, word] = await writeAdminDrive(
+    (text: Uint8Array) => fresh.deps.drives.signAsIdentity(text),
+    {
+      ...said,
+      from: albumOf(ben).driveKey,
+    },
+  );
+  if (error) throw error;
+  album.adminWords = [word];
+  fs.writeFileSync(join(storageDir, "justus.json"), JSON.stringify(saved));
+  eve = await startAgain(eve);
+
+  const old = await startAgain(ada);
+  await answer(old, { isMine: false });
+  await expect.poll(() => savedAlbum(ben)?.invite?.owner, WAIT).toBe(identityOf(old));
+  // The old phone lets her in, and she hears of the no from it.
+  const { id, shareKey } = albumOf(old);
+  await joinAsMember(old.store, id, eve.store, shareKey);
+  await expect.poll(() => phonesHeardOf(eve)[0]?.answers?.length, WAIT).toBe(1);
+  await settle();
+  expect(albumOf(eve).adminChain ?? []).not.toContain(albumOf(ben).driveKey);
 }, 60_000);
 
 describe("the old phone, found again", () => {

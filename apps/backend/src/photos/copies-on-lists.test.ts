@@ -28,6 +28,17 @@ describe("copiesOnLists", () => {
 
 describe("drivesWithPhotos", () => {
   it("counts the photos of a Collaborator who became a Viewer", () => {
-    expect(drivesWithPhotos({ members: { ada }, viewers: { ben, cleo } })).toEqual(["ada", "ben"]);
+    const lists = { members: { ada }, viewers: { ben, cleo }, earlier: [] };
+    expect(drivesWithPhotos(lists)).toEqual(["ada", "ben"]);
+  });
+
+  it("counts the photos of a lost phone, whose drive is only among the earlier ones", () => {
+    const earlier = [
+      { key: "lost", name: "Dora" },
+      { key: "copy", name: "Eli", keptVersion: 3 },
+      { key: "ada", name: "Ada" },
+    ];
+    const lists = { members: { ada }, viewers: {}, earlier };
+    expect(drivesWithPhotos(lists)).toEqual(["ada", "copy", "lost"]);
   });
 });

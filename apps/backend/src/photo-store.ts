@@ -147,7 +147,7 @@ import {
   parsePeople,
   peopleListed,
   NO_LISTS,
-  readNewestPeople,
+  readNewestLists,
   readServingLists,
   type SavedHolders,
   type ServingAlbumOptions,
@@ -448,7 +448,7 @@ import {
 } from "./new-phone/new-phone-code";
 import { earlierDrivesOf, noteOfPerson } from "./new-phone/person-notes";
 import { whenHeardOf } from "./heard-drive";
-import { copiesOnLists, drivesWithPhotos } from "./photos/copies-on-lists";
+import { type AlbumLists, copiesOnLists, drivesWithPhotos } from "./photos/copies-on-lists";
 import { friendLinksFromJson, friendLinksToJson, NO_FRIEND_LINKS } from "./friends/friend-links";
 import {
   type CheckedPhoto,
@@ -1345,6 +1345,10 @@ type FolderRuntime = {
   keepAllPaused?: KeepAllPause;
   /** On a person's computer: the photos it does not have yet, as `<drive key>:<photo id>`. */
   lacking?: Set<string>;
+  /** The same: drives that neither this computer nor the Admin's phone ever heard of. */
+  silentDrives?: Set<string>;
+  /** The same: drives it waits for somebody to say something of. */
+  hearingDrives?: Set<string>;
   /** The same: how many photos of it a computer keeps. */
   toKeep?: number;
   /** The same for the JPEGs of originals this phone cannot show. */
@@ -1444,6 +1448,8 @@ const FOLLOW_WAIT_MS = 5_000;
 const LISTS_AGAIN_MS = 5_000;
 /** How long until an album kept in full tries the files whose bytes stopped coming. */
 const KEEP_AGAIN_MS = 60_000;
+/** How long a computer waits for the Admin's phone to say something of a drive it knows nothing of. */
+const HEAR_DRIVE_MS = 10_000;
 /** How long until a computer with no page open looks again whether its full disk has room for an album kept in full. */
 const FULL_DISK_AGAIN_MS = 10 * 60_000;
 /** How often a copy to another album gives way to photos and people let in, before it keeps its turn. Two: a photo, and one thing after it. Each time throws away what was written, up to a whole video on the phone's flash; a row of photos waits once for the copy whatever the number is. */
@@ -3100,6 +3106,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     keepLeftDrives(rt, { before });
     keepHolders(rt);
     takeOwnPlace(rt);
+    demoteIfListed(rt);
     upgradeIfListed(rt, { before });
     void dropRefusedPhones(rt).catch(answerErr("refusedPhone"));
     tellWhatListsSay(rt);
@@ -3108,6 +3115,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Somebody connected can be in the album now, and gets this phone's note.
     if (peopleListed(lists) !== listed) giveNotesToConnected();
     helper.albumsMayHaveChanged();
+  }
+
+  /** The watcher can have looked while only the older Viewers list was here. */
+  function demoteIfListed(rt: FolderRuntime): void {
+    const { areNewest, viewers } = rt.servingLists ?? {};
+    if (!areNewest || rt.record.role !== "member" || !viewers?.includes(selfKeyOf(rt))) return;
+    void becomeViewerNow(rt).catch(answerErr("role"));
+  }
+
+  async function becomeViewerNow(rt: FolderRuntime): Promise<void> {
+    await refreshViewers(rt);
+    await becomeViewerIfListed(rt);
+    // Opens this phone's own photos as they were until now.
+    await refreshMembersFor(rt);
+    armFolderWatchers(rt);
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id });
   }
 
   interface UpgradeOptions {
@@ -4422,9 +4445,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const wasViewer = rt.upgradingViewer === true || rt.viewers[selfKeyOf(rt)] !== undefined;
     if (wasViewer) rt.upgradingViewer = true;
     const adminName = wasViewer ? await adminNameOf(rt) : undefined;
-    const registry = await readRegistryIn(rt.folderDrive);
+    const reading = { log, timeoutMs: 2_000, before: undefined };
+    const { members, viewers, areNewest } = await readServingLists(rt.folderDrive, reading);
+    // An older list can still name somebody who is a Viewer by now. `refreshServing` looks again once the rest is here.
+    if (!areNewest) return false;
     const selfKey = selfKeyOf(rt);
-    if (!isEnrolled(registry, selfKey)) {
+    if (!members?.includes(selfKey) || viewers?.includes(selfKey)) {
       rt.upgradingViewer = false;
       return false;
     }
@@ -6543,7 +6569,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const listsRead =
       rt.record.givenAs === undefined
         ? undefined
-        : readNewestPeople(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
+        : readNewestLists(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
     const gallery = await listGallery(sources, {
       removedFrom: adminDrive,
       memberName: (k) => (k === selfKey ? state.name : nameOf(rt, k)),
@@ -6665,8 +6691,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       };
     });
     const lists = await listsRead;
-    const areAllOpen = lists && drivesWithPhotos(lists).every((key) => driveByKey.has(key));
-    if (gallery.complete && gallery.unread.length === 0 && areAllOpen) {
+    // Nothing tells when the bytes of a list came.
+    if (rt.record.givenAs && !lists && adminDrive.stats().peers > 0)
+      keepAgainLater(rt, KEEP_AGAIN_MS);
+    const isAllHeard = lists && isEveryDriveHeard(rt, { lists, adminDrive, driveByKey });
+    if (gallery.complete && gallery.unread.length === 0 && isAllHeard) {
       countLacking(rt, { files: kept });
     }
     void keepAllIn(
@@ -6692,6 +6721,48 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
     });
     return photos;
+  }
+
+  interface HeardDrivesOptions {
+    lists: AlbumLists;
+    adminDrive: Drive;
+    driveByKey: ReadonlyMap<string, Drive>;
+  }
+
+  /** Computer: a drive it heard nothing of lists as empty, and somebody who is off can have photos of it. */
+  function isEveryDriveHeard(rt: FolderRuntime, options: HeardDrivesOptions): boolean {
+    const { lists, adminDrive, driveByKey } = options;
+    if (adminDrive.stats().length === 0) return false;
+    // Nobody waits for the photos of somebody blocked.
+    const wanted = drivesWithPhotos(lists).filter((key) => !isBlockedIn(rt, { key }));
+    const drives = wanted.map((key) => driveByKey.get(key));
+    const unheard = drives.filter((drive) => {
+      return !drive || (drive.stats().length === 0 && !rt.silentDrives?.has(drive.key));
+    });
+    for (const drive of unheard) {
+      if (drive) void hearDrive(rt, drive).catch(answerErr("computer.hear"));
+    }
+    return unheard.length === 0;
+  }
+
+  /**
+   * Computer: every phone writes to its drive before it asks to join, so a drive is empty only for who never
+   * heard of it. The Admin's phone has all of them open: when it is here and says nothing of one, nobody got a
+   * photo from there, as of a person who was let in and never came back. Then the album does not wait for it.
+   */
+  async function hearDrive(rt: FolderRuntime, drive: Drive): Promise<void> {
+    const hearing = (rt.hearingDrives ??= new Set());
+    const isAdminHere = () => memberPresence(presence, adminKeyOf(rt)).connected;
+    // The album is listed again when somebody connects.
+    if (hearing.has(drive.key) || !isAdminHere()) return;
+    hearing.add(drive.key);
+    await whenHeardOf(drive, { timeoutMs: HEAR_DRIVE_MS });
+    hearing.delete(drive.key);
+    if (closed || runtimes.get(rt.record.id) !== rt || !isAdminHere()) return;
+    const { length, peers } = drive.stats();
+    if (length === 0 && peers === 0) return keepAgainLater(rt, KEEP_AGAIN_MS);
+    if (length === 0) (rt.silentDrives ??= new Set()).add(drive.key);
+    keepSoon(rt);
   }
 
   interface CountLackingOptions {
@@ -13687,9 +13758,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return newPhones.stateOf(phone)?.state === "out";
   }
 
+  /** Whose that drive is, by what is on it. */
+  async function holderBefore(rt: FolderRuntime, key: string): Promise<string | undefined> {
+    const known = presence.identities.get(key);
+    if (known !== undefined) return known;
+    const albumKey = driveAlbumKey(rt.record, key);
+    const drive = await openDriveWithTopic(key, { server: false, albumKey });
+    return identityOfDrive(drive).finally(() => deps.drives.release(drive));
+  }
+
   /** On a device that got the album from the refused phone: the word says whose place it took. */
-  function goBackBefore(rt: FolderRuntime, word: AdminWord): Promise<void> {
+  async function goBackBefore(rt: FolderRuntime, word: AdminWord): Promise<void> {
     const { from, old } = word.said;
+    const refused = rt.folderDrive;
+    const holder = await holderBefore(rt, from).catch(() => undefined);
+    const isStillSo = runtimes.get(rt.record.id) === rt && rt.folderDrive === refused;
+    if (closed || !isStillSo || isFollowedAdmin(word.said)) return;
+    if (holder === undefined) return reviewLater(rt);
+    // The refused phone wrote the word: it must not choose whom this device follows.
+    if (holder !== old) return;
     const { adminChain = [], invite, shareKey } = rt.record;
     const at = adminChain.indexOf(from);
     const chain = at === -1 ? [shareKey, from] : adminChain.slice(0, at + 1);
@@ -14888,9 +14975,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     helper.start();
     named.start();
-    friendLinks.start();
     // With a state from a newer Justus nothing is opened, and this device does not know who it is.
     if (!tooNew) {
+      friendLinks.start();
       devices.start();
       newPhones.start();
       computers.start();

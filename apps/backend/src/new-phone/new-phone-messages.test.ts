@@ -5,6 +5,7 @@ import type { NewPhoneNews } from "../membership/records";
 import type { DriveStore } from "../ports/drive-store";
 import {
   createNewPhoneMessages,
+  HEAR_FIRST_MS,
   LOOK_AGAIN_MS,
   type NewPhoneMessage,
   type NewPhoneMessages,
@@ -197,7 +198,7 @@ it("waits with a silence while it is connected to nobody", async () => {
   await vi.advanceTimersByTimeAsync(SILENCE_MS * 2);
   expect(followedBy(maya)).toBe(old.identity);
   online = [maya, mac];
-  await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS);
+  await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS + HEAR_FIRST_MS);
   expect(followedBy(maya)).toBe(fresh.identity);
 });
 
@@ -209,7 +210,41 @@ it("takes a silence that is over for a yes as soon as somebody connects", async 
 
   online = [mac, maya];
   maya.messages.mayTellMore();
+  expect(followedBy(maya)).toBe(old.identity);
+  await vi.advanceTimersByTimeAsync(HEAR_FIRST_MS);
   expect(followedBy(maya)).toBe(fresh.identity);
+});
+
+it("knows at once that it was replaced itself, when the silence is over and somebody connects", async () => {
+  online = [];
+  old.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(followedBy(old)).toBe(old.identity);
+  online = [mac, old];
+  old.messages.mayTellMore();
+  expect(followedBy(old)).toBe(fresh.identity);
+});
+
+it("hears the no of the old phone that connects before a silence that is over counts", async () => {
+  const news = await naming();
+  const text = { v: 1, from: old.identity, phone: fresh.identity, answer: "no" } as const;
+  const [error, no] = await writePhoneAnswer((said) => old.drives.signAsIdentity(said), text);
+  if (error) throw error;
+  online = [];
+  maya.messages.put(news);
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  const before = maya.changes();
+
+  online = [maya, old];
+  maya.messages.mayTellMore();
+  // Its list of computers comes first.
+  maya.messages.mayDecide();
+  await vi.advanceTimersByTimeAsync(HEAR_FIRST_MS / 2);
+  expect([followedBy(maya), maya.changes()]).toEqual([old.identity, before]);
+  maya.messages.hear({ kind: "newPhone", ...news, answers: [no] }, { sender: old.identity });
+  await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS);
+  expect(maya.saved().map(({ followedAt }) => followedAt)).toEqual([undefined]);
+  expect(maya.messages.stateOf(fresh.identity)?.state).toBe("out");
 });
 
 it("goes on with a full disk, and does not count what had to be saved", async () => {

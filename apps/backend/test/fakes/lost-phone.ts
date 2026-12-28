@@ -47,6 +47,7 @@ export type SavedAlbum = {
   driveKey: string;
   invite?: { owner?: string };
   adminWords?: unknown[];
+  adminChain?: string[];
   takeovers?: unknown[];
 };
 
@@ -66,7 +67,7 @@ export function albumOf(device: Device): SavedAlbum {
   return album;
 }
 
-type HeardPhone = { heardAt?: number; followedAt?: number };
+type HeardPhone = { heardAt?: number; followedAt?: number; answers?: unknown[] };
 
 function phonesFile({ deps }: Device): string {
   return join(deps.storageDir, "new-phones.json");
