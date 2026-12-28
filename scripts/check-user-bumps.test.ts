@@ -1,5 +1,11 @@
 import { expect, test } from "vite-plus/test";
-import { bumpNamesIn, report, userBumpGaps } from "./check-user-bumps.ts";
+import {
+  bumpNamesIn,
+  report,
+  reportWeb,
+  userBumpGaps,
+  webVisibilityGap,
+} from "./check-user-bumps.ts";
 
 function web(text: string) {
   return { name: ".bumpy/a.md", text: `---\n"@justus/web": patch\n---\n\n${text}\n` };
@@ -76,4 +82,37 @@ test("no gap passes with exit 0 and prints ok", () => {
   ).toBe(0);
   expect(logs).toEqual(["ok    no [user] bump without a @justus/android bump"]);
   expect(errs).toEqual([]);
+});
+
+test("a web bump with no [user] line and no Not visible line is a web gap", () => {
+  expect(webVisibilityGap([web("Internal refactor.")])).toBe(true);
+});
+
+test("a web bump with a [user] line passes the web check", () => {
+  expect(webVisibilityGap([web("[user]: Hello.")])).toBe(false);
+});
+
+test("a web bump with a Not visible line passes the web check", () => {
+  expect(webVisibilityGap([web("Not visible: only the build script changed.")])).toBe(false);
+});
+
+test("a Not visible line with no reason is not accepted", () => {
+  expect(webVisibilityGap([web("Not visible:")])).toBe(true);
+});
+
+test("a PR with no web bump is not a web gap", () => {
+  expect(webVisibilityGap([android("Plain note.")])).toBe(false);
+  expect(webVisibilityGap([])).toBe(false);
+});
+
+test("a web gap fails with exit 1 and names the fix", () => {
+  const logs: string[] = [];
+  const errs: string[] = [];
+  expect(reportWeb(true, { log: (l) => logs.push(l), err: (l) => errs.push(l) })).toBe(1);
+  expect(logs).toEqual([]);
+  expect(errs).toEqual([
+    `FAIL  a bump names @justus/web, but no bump has a [user]: line or a "Not visible: <why>" line.`,
+    `Add one: a [user]: line for the phone, or "Not visible: <why>" saying why people will not notice.`,
+  ]);
+  expect(reportWeb(false, { log: () => {}, err: () => {} })).toBe(0);
 });
