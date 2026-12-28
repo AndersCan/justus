@@ -5,6 +5,7 @@ import {
   DRIVE_PATH_REMOVED,
   DRIVE_PATH_THUMBS,
   SCAN_TIMEOUT_MS,
+  asItIsHere,
   addPhoto,
   galleryDrives,
   listGallery,
@@ -6632,15 +6633,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       memberDrives: rt.memberDrives,
       removed,
     });
+    /* Nobody gives a removed phone anything any more. It can know of a newer version, as the one with its own
+     * Remove, whose index never comes: a read that waits for it holds up the photos of every album. */
+    const shownNow = (drive: Drive) => (removed ? asItIsHere(drive) : drive);
+    const listsDrive = shownNow(adminDrive);
     /* An empty registry here (not read in time) only means that until the next listing a photo
      * copied to a new drive may show twice, and the people who have a photo may be missing. */
-    const registryRead = readRegistry(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
+    const registryRead = readRegistry(listsDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
     const listsRead =
       rt.record.givenAs === undefined
         ? undefined
         : readNewestLists(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
-    const gallery = await listGallery(sources, {
-      removedFrom: adminDrive,
+    const readable = sources.map(({ key, drive }) => ({ key, drive: shownNow(drive) }));
+    const gallery = await listGallery(readable, {
+      removedFrom: listsDrive,
       memberName: (k) => (k === selfKey ? state.name : nameOf(rt, k)),
       log,
       lastEntries: rt.lastEntries,

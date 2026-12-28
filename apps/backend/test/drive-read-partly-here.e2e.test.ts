@@ -101,6 +101,30 @@ it("a phone that lost its connection halfway still shows what it had, and the re
   expect(await photosOn(drive)).toEqual(["/photos/a.jpg", "/photos/b.jpg", "/photos/c.jpg"]);
 }, 15_000);
 
+it("a read that asks no other phone goes through the version that is here, also for a file that is not there", async () => {
+  const holder = holderStore();
+  const own = await album(holder);
+  const arrived = { index: [1, 2, 3, 5], bytes: 3 };
+  const { drives, drive } = await cutOff(holder, { own, arrived });
+  const other = await cutOff(holder, { own, arrived });
+  // Connected to a phone that never sends the rest.
+  const near: any = other.drives.replicate(true);
+  const far: any = drives.replicate(false);
+  near.pipe(far).pipe(near);
+  await expect.poll(() => drive.stats().peers).toBe(1);
+  const started = Date.now();
+  const options = { timeoutMs: 3_000, wait: false } as const;
+  const read = {
+    members: await drive.readSmall("/members.json", 100, options),
+    removed: await drive.readSmall("/removed.json", 100, options),
+  };
+  expect({ ...read, isAtOnce: Date.now() - started < 1_000 }).toEqual({
+    members: "ada,ben,cy",
+    removed: undefined,
+    isAtOnce: true,
+  });
+}, 15_000);
+
 it("a small file whose newest bytes never came reads as it was before", async () => {
   const holder = holderStore();
   const own = await album(holder);

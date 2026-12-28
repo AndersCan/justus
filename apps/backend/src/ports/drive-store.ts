@@ -93,6 +93,8 @@ export type ListOptions = { wait?: boolean; older?: false } | { wait: false; old
 export interface ReadSmallOptions {
   timeoutMs: number;
   older?: false;
+  /** Asks no other phone: the file as this device has it. One it knows nothing of reads as missing, or throws. */
+  wait?: false;
 }
 
 export interface ClearDeletedOptions {

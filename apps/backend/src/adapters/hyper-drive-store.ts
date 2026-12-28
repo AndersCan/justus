@@ -57,6 +57,7 @@ import {
   type IdentityProof,
   type IdentitySignature,
   type ListOptions,
+  type ReadSmallOptions,
   type OpenResult,
   type RangeRead,
   type WholeHere,
@@ -512,9 +513,12 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   }
 
   /** The file's entry; an error once `timeoutMs` pass, also behind a lookup that waits without a limit. */
-  function entryWithin(from: any, options: { path: string; timeoutMs: number }): Promise<any> {
-    const { path, timeoutMs } = options;
-    return withinOrThrow(from.entry(path, { timeout: timeoutMs }), { ms: timeoutMs });
+  function entryWithin(
+    from: any,
+    options: { path: string; timeoutMs: number; wait?: boolean },
+  ): Promise<any> {
+    const { path, timeoutMs, wait = true } = options;
+    return withinOrThrow(from.entry(path, { timeout: timeoutMs, wait }), { ms: timeoutMs });
   }
 
   /** Keeps what a read opened, to close it when the read ends. */
@@ -642,17 +646,21 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   async function readSmallNow(
     path: string,
     maxBytes: number,
-    opts: { timeoutMs: number } | undefined,
+    opts: ReadSmallOptions | undefined,
   ): Promise<string | undefined> {
     if (!opts) {
       const bytes = await readWithoutLimit(path, { maxBytes });
       return bytes && Buffer.from(bytes).toString("utf8");
     }
-    const { timeoutMs } = opts;
+    const { timeoutMs, wait } = opts;
     const started = Date.now();
     const need = smallFile(raw, { path, maxBytes });
-    const from = await readFileFrom(path, { need, waitMs: timeoutMs });
-    const node = await entryWithin(from, { path, timeoutMs: left({ timeoutMs, started }) });
+    const from =
+      wait === false
+        ? await readFrom({ need, waitMs: 0 })
+        : await readFileFrom(path, { need, waitMs: timeoutMs });
+    const entryMs = left({ timeoutMs, started });
+    const node = await entryWithin(from, { path, timeoutMs: entryMs, wait });
     const size = node?.value?.blob?.byteLength;
     if (typeof size === "number" && size > maxBytes) return undefined;
     // `get` waits without an end when nobody has the block that names the file bytes' store.
