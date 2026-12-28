@@ -35,6 +35,7 @@ export function newPhoneCodePart(): TemplateResult {
     const waiting = namedLine(named);
     let body = askBody({
       show,
+      isQuiet: waiting !== undefined,
       line: waiting ?? t("new_phone.how_to_show"),
       // A new phone has the albums, and it can break as well.
       label: waiting ? t("own_computers.show_new_code") : t("own_computers.show_code"),

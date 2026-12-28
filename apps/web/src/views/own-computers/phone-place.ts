@@ -42,15 +42,6 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
       <button
         class="ui-btn-primary w-full"
         type="button"
-        data-not-mine
-        ?disabled=${isSaving}
-        @click=${newPhoneQuestion.no}
-      >
-        ${t("new_phone.not_mine")}
-      </button>
-      <button
-        class="ui-btn-primary w-full"
-        type="button"
         data-is-mine
         ?disabled=${isSaving}
         @click=${newPhoneQuestion.yes}
@@ -58,9 +49,19 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
         ${t("new_phone.is_mine")}
       </button>
       <button
+        class="ui-btn-ghost w-full text-danger-fg"
+        type="button"
+        data-not-mine
+        ?disabled=${isSaving}
+        @click=${newPhoneQuestion.no}
+      >
+        ${t("new_phone.not_mine")}
+      </button>
+      <button
         class="ui-btn-ghost w-full"
         type="button"
         data-dismiss
+        autofocus
         ?disabled=${isSaving}
         @click=${newPhoneQuestion.later}
       >
@@ -96,7 +97,7 @@ export function phonePlaceNotice(): TemplateResult {
   return html`${watch(phonePlaceActor, ({ path: [state], context: { stand, asked } }) => {
     if (state === "answeringLater" && asked !== undefined) {
       const answer = html`<button
-        class="ui-btn-ghost shrink-0"
+        class="ui-btn-primary shrink-0"
         type="button"
         @click=${newPhoneQuestion.open}
       >

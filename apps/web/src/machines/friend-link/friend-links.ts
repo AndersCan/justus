@@ -69,12 +69,18 @@ export function openLinkFromOutside(text: string): void {
   const computer = parseComputerLink(text);
   const newPhone = parseNewPhoneLink(text);
   if (link !== undefined) answerFriendLink.follow(link);
-  else if (newPhone !== undefined) bringBack.follow(newPhone);
-  else if (computer !== undefined) {
-    // The page the computers are on, unless the person is still being welcomed.
-    if (currentPage()?.route !== "welcome") open(pathFor("computers"), { replace: true });
+  else if (newPhone !== undefined) {
+    openBehindSheet("photoAlbums");
+    bringBack.follow(newPhone);
+  } else if (computer !== undefined) {
+    openBehindSheet("computers");
     addComputer.follow(computer);
   } else join.openLink(text);
+}
+
+/** The page the sheet is about shows behind it, unless the person is still being welcomed. */
+function openBehindSheet(route: "photoAlbums" | "computers"): void {
+  if (currentPage()?.route !== "welcome") open(pathFor(route), { replace: true });
 }
 
 interface NewFriend {

@@ -57,12 +57,20 @@ interface AskOptions {
   label: TemplateResult;
   line: TemplateResult;
   show: () => void;
+  /** Nothing has to be done: the button is only a way. */
+  isQuiet?: boolean;
 }
 
 /** What a code is for, or why none shows, with the button that makes one. */
 export function askBody(options: AskOptions): TemplateResult {
+  const look = options.isQuiet ? "ui-btn-ghost" : "ui-btn-primary";
   return html`<p class="mt-1 text-sm text-muted" role="status">${options.line}</p>
-    <button class="ui-btn-primary mt-3" type="button" data-show-code @click=${options.show}>
+    <button
+      class="${look} mt-3"
+      type="button"
+      data-show-code
+      @click=${options.show}
+    >
       ${options.label}
     </button>`;
 }
