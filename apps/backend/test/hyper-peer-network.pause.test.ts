@@ -39,8 +39,28 @@ const connected = (left: Network, stayed: Network) =>
     { timeout: 20_000, interval: 50 },
   );
 
+interface TwoPhones {
+  left: Network;
+  stayed: Network;
+}
+
+/** Both phones may dial at once. Hyperswarm does not know the second dial yet, so a pause at that moment
+ * gives it no goodbye and it ends by itself after 13 s (#1825). One connection for a second: the dials are over. */
+async function dialsOver(phones: TwoPhones) {
+  const { left, stayed } = phones;
+  let since = performance.now();
+  await vi.waitFor(
+    () => {
+      if (left.connectionCount() !== 1 || stayed.connectionCount() !== 1) since = performance.now();
+      expect(performance.now() - since).toBeGreaterThan(1_000);
+    },
+    { timeout: 20_000, interval: 20 },
+  );
+}
+
 it("a phone that is left says goodbye, and finds its peers again on return", async () => {
   const { left, stayed } = await twoPhones();
+  await dialsOver({ left, stayed });
   await left.pause();
   expect(left.connectionCount()).toBe(0);
   await vi.waitFor(() => expect(stayed.connectionCount()).toBe(0), { timeout: 5_000 });
