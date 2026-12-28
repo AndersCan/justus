@@ -5073,6 +5073,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function makeCollaboratorNow(rt: FolderRuntime, key: string) {
     await refreshViewers(rt);
     const registry = await readRegistryIn(rt.folderDrive);
+    setSeen(rt, { key, isSeen: false });
     const [upErr] = await makeViewerMember(rt.folderDrive, {
       viewers: { version: 1, viewers: rt.viewers },
       registry,
@@ -5275,12 +5276,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await refreshViewers(runtime);
     if (runtime.viewers[key]) {
       const viewers = { version: 1, viewers: runtime.viewers } as const;
+      setSeen(runtime, { key, isSeen: true });
       const [error, next] = await removeViewer(runtime.folderDrive, { viewers, viewerKey: key });
       if (error) log("error", { where: "takePlaceOff", err: error.message });
       else runtime.viewers = next.viewers;
     }
     const { members } = await readRegistryIn(runtime.folderDrive);
     if (!members[key]) return;
+    setSeen(runtime, { key, isSeen: true });
     const [error] = await removeAlbumMember(runtime.folderDrive, { memberKey: key, log });
     if (error) log("error", { where: "takePlaceOff", err: error.message });
   }
@@ -12692,9 +12695,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** An album as the rules for its notes see it. */
   function noteAlbumOf(rt: FolderRuntime): NoteAlbum {
-    const { shareKey, notes = {}, takeovers } = rt.record;
+    const { shareKey, notes = {}, takeovers, adminWords: words } = rt.record;
     const admin = adminIdentityOf(rt.record);
-    const before = adminsBefore(takeovers);
+    const before = adminsBefore(takeovers, { words, isFollowed: isFollowedAdmin });
     return {
       shareKey,
       notes,
@@ -12713,10 +12716,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** The takeovers with a note of the old Admin in them, as a no puts back what they knew. */
   function takeoversWith(rt: FolderRuntime, note: MembershipNote | undefined) {
-    const { takeovers, shareKey } = rt.record;
+    const { takeovers, shareKey, adminWords: words } = rt.record;
     if (!takeovers || note === undefined) return takeovers;
     return withOutBefore(takeovers, {
       note,
+      words,
+      isFollowed: isFollowedAdmin,
       isBy: (admin) =>
         note.state === "out" &&
         isByAdminBefore(note, {
@@ -13337,6 +13342,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       drive.update().catch(() => undefined),
       new Promise((resolve) => setTimeout(resolve, 5_000)),
     ]);
+    setSeen(rt, { key, isSeen: false });
     const [viewerErr] = await makeMemberViewer(rt.folderDrive, {
       viewers: { version: 1, viewers: rt.viewers },
       registry,
@@ -13917,6 +13923,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       void advanceAdmin(rt).catch(answerErr("newPhone.admin"));
     }, ADMIN_AGAIN_MS);
     retryTimers.add(timer);
+  }
+
+  interface SeenOptions {
+    key: string;
+    /** False: this phone decides about their role from now on, whatever the lost phone's lists say. */
+    isSeen: boolean;
+  }
+
+  /** New phone, as Admin: somebody's place in the album is changed here. */
+  function setSeen(rt: FolderRuntime, options: SeenOptions): void {
+    const { key, isSeen } = options;
+    const { takeovers = [] } = rt.record;
+    const last = takeovers.at(-1);
+    if (!last?.seen || last.seen.includes(key) === isSeen) return;
+    const others = last.seen.filter((each) => each !== key);
+    const seen = isSeen ? [...others, key] : others;
+    patchRecord(rt, { takeovers: [...takeovers.slice(0, -1), { ...last, seen }] });
   }
 
   /** New phone, as Admin: lets in whom the lost phone had let in after the copy this one started with. */

@@ -64,7 +64,10 @@ export type KnownBefore<Album extends AlbumRecord> = Partial<Pick<Album, AdminFi
 export type Takeover<Before> = {
   word: AdminWord;
   before: Before;
-  /** On the new phone: the drives of everybody it read on the old phone's lists. Who is not on its own any more was taken off. */
+  /**
+   * On the new phone: the drives of everybody it read on the old phone's lists. Who is not on its own any more was
+   * taken off. Who is on its own and not here has the role this phone gave them.
+   */
   seen?: readonly string[];
 };
 
@@ -147,12 +150,33 @@ export function afterNo<Before>(
   return refused && { refused, left: takeovers.slice(0, at) };
 }
 
-/** The Admin's phones before this one: an "out" of theirs still stands. */
-export function adminsBefore(takeovers: readonly Takeover<unknown>[] = []): string[] {
-  return takeovers.map(({ word }) => word.said.old);
+interface BeforeOptions extends Partial<FollowedOptions> {
+  words?: readonly AdminWord[];
 }
 
-interface OutOptions {
+/**
+ * The Admin's phones before this one: an "out" of theirs still stands. A device that came to the album after a
+ * phone was lost knows the first ones only by the words about them.
+ */
+export function adminsBefore(
+  takeovers: readonly Takeover<unknown>[] = [],
+  options: BeforeOptions = {},
+): string[] {
+  const { words = [], isFollowed = () => false } = options;
+  const admins = takeovers.map(({ word }) => word.said.old);
+  const followed = words.filter(({ said }) => isFollowed(said));
+  const seen = new Set<string>();
+  let first = takeovers[0]?.word.said;
+  while (first !== undefined && !seen.has(first.from)) {
+    const { from, old } = first;
+    seen.add(from);
+    first = followed.find(({ said }) => said.drive === from && said.phone === old)?.said;
+    if (first !== undefined) admins.unshift(first.old);
+  }
+  return admins;
+}
+
+interface OutOptions extends BeforeOptions {
   note: MembershipNote;
   /** Whether that phone signed the note. */
   isBy(admin: string): boolean;
@@ -167,7 +191,7 @@ export function withOutBefore<Before extends { notes?: Notes }>(
   return takeovers.map((takeover, index) => {
     const { before } = takeover;
     const known = before.notes?.[note.identity];
-    const isTheirs = adminsBefore(takeovers.slice(0, index + 1)).some(isBy);
+    const isTheirs = adminsBefore(takeovers.slice(0, index + 1), options).some(isBy);
     const isNews = known === undefined || newerNote(known, note) === note;
     if (!isTheirs || !isNews) return takeover;
     const notes = { ...before.notes, [note.identity]: note };
