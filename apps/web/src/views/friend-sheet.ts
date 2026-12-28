@@ -90,12 +90,24 @@ function addableList(addable: readonly FolderSummary[], friend: FriendTarget) {
 }
 
 function albumsBlock(friend: FriendTarget) {
+  return watch(blocksActor, (snapshot) => {
+    return friendAlbumLists(friend, { isBlockedNow: isBlocked(snapshot, friend.identity) });
+  });
+}
+
+interface FriendAlbumListsOptions {
+  isBlockedNow: boolean;
+}
+
+/** Somebody blocked is offered no album: they could not join it. */
+function friendAlbumLists(friend: FriendTarget, options: FriendAlbumListsOptions) {
   return watch(foldersActor, ({ context }) => {
-    const { shared, addable } = friendAlbums({
+    const { shared, addable: theirs } = friendAlbums({
       identity: friend.identity,
       folders: context.folders,
       archived: context.archived,
     });
+    const addable = options.isBlockedNow ? [] : theirs;
     if (shared.length + addable.length === 0) return nothing;
     return html`<div class="mt-4 max-h-[40vh] overflow-y-auto" data-friend-albums>
       ${sharedList(shared, friend)} ${addableList(addable, friend)}
@@ -175,6 +187,7 @@ async function toggleBlock(target: FriendTarget, blockedNow: boolean) {
     title: copy("friend_sheet.block_confirm_title", { name: target.name }),
     detail,
     confirmLabel: copy("friend_sheet.block"),
+    cancelLabel: copy("invite.cancel"),
     tone: "danger",
   });
   if (ok) blocks.block(target.identity, target.name);

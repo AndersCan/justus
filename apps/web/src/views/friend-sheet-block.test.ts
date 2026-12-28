@@ -30,7 +30,7 @@ vi.mock("../gateway", () => ({
       add: vi.fn(),
       rename: vi.fn(),
       remove: vi.fn(),
-      words: vi.fn(),
+      words: async () => [null, {}],
       link: hoisted.friendLink,
     },
     blocks: { list: hoisted.blocksList, add: hoisted.blocksAdd, remove: hoisted.blocksRemove },
@@ -111,7 +111,35 @@ describe("friend sheet Block and Unblock", () => {
     expect(hoisted.confirmAction).toHaveBeenCalledTimes(1);
     const { detail } = hoisted.confirmAction.mock.calls[0]![0] as { detail: string };
     expect(detail.includes("Your friend link and its QR code stop working too")).toBe(says);
-    expect(detail).toContain("They won't know.");
+    expect(detail).toContain("Justus doesn't tell them.");
+  });
+
+  test("the question says that they go on seeing new photos, and has a Cancel", async () => {
+    hoisted.confirmAction.mockResolvedValue(false);
+    const { host } = await open(CAL);
+    blockButton(host)!.click();
+    await vi.waitFor(() => expect(hoisted.confirmAction).toHaveBeenCalled());
+    const question = hoisted.confirmAction.mock.calls[0]![0] as Record<string, string>;
+    expect(question.detail).toContain("They still see new photos in albums you share.");
+    expect(question.cancelLabel).toBe("Cancel");
+  });
+
+  test.each([
+    ["a friend", [], true],
+    ["a blocked friend", [{ identity: BEN, name: "Ben B" }], false],
+  ])("%s is offered an album to join or not", async (_who, blockedNow, isOffered) => {
+    const album = { id: "a", name: "Winter", role: "creator", members: 1, identities: [] };
+    const both = { ...album, id: "b", members: 2, identities: [{ identity: BEN, key: "k" }] };
+    hoisted.folders.mockResolvedValue([
+      null,
+      { folders: [album, both], archived: [], asks: [], offers: [] },
+    ]);
+    const { host } = await open(BEN, blockedNow);
+    const { foldersActor, folders } = await import("../machines/folders-machine");
+    folders.refresh();
+    await vi.waitFor(() => expect(foldersActor.snapshot().context.folders).toHaveLength(2));
+    await vi.waitFor(() => expect(host.querySelector("[data-friend-shared]")).not.toBeNull());
+    expect(host.querySelector("[data-friend-addable]") !== null).toBe(isOffered);
   });
 
   test("confirming Block writes the person to the blocked list", async () => {
