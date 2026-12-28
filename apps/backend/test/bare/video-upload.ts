@@ -70,7 +70,7 @@ export async function bareVideoUpload(
   const server = createLoopbackServer({ auth: false, port: 0 });
   const { port } = await server.credentials();
   const net = await bareNet(options.root);
-  const { store, storageDir } = await net.peer("adder", undefined, { videoSwitch: "on" });
+  const { store, storageDir } = await net.peer("adder");
   const dir = path.join(storageDir, "cache", "uploads");
   const fs: Files = bareFs;
   fs.mkdirSync(dir, { recursive: true });

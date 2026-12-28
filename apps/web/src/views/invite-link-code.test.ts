@@ -27,7 +27,7 @@ const folder = (id: string, code: string, live = false) =>
   }) as unknown as FolderSummary;
 
 let inviteSheet: typeof InviteSheet;
-let copyInviteLink: typeof import("./invite").copyInviteLink;
+let copyMadeLink: typeof import("./invite").copyMadeLink;
 let inviteLink: typeof import("../machines/sharing/invite-link").inviteLink;
 let actor: typeof import("../machines/sharing/invite-link").inviteLinkActor;
 
@@ -36,7 +36,7 @@ beforeEach(async () => {
   mock.toast.mockReset();
   mock.saveInviteLink.mockReset();
   mock.saveInviteLink.mockResolvedValue([null, { ok: true }]);
-  ({ copyInviteLink } = await import("./invite"));
+  ({ copyMadeLink } = await import("./invite"));
   ({ inviteSheet } = await import("./invite-sheet"));
   ({ inviteLink, inviteLinkActor: actor } = await import("../machines/sharing/invite-link"));
 });
@@ -76,17 +76,21 @@ describe("invite card when the album's code is not the link's", () => {
     await actor.settled();
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    await copyInviteLink(folder("f1", "d"), "Nils");
+    await copyMadeLink(folder("f1", "d"), "Nils");
     expect(writeText).not.toHaveBeenCalled();
-    expect(mock.toast).toHaveBeenCalledWith("Couldn't copy the invite link. Try again.");
+    expect(mock.toast).not.toHaveBeenCalledWith("Invite link copied");
   });
 });
 
-describe("copyInviteLink", () => {
-  test("a failed save toasts that the link could not be copied", async () => {
+describe("copyMadeLink", () => {
+  test("a failed save copies nothing and says the link was not made", async () => {
     mock.saveInviteLink.mockResolvedValue([new Error("no"), null]);
-    await copyInviteLink(folder("f1", "c"), "Nils");
-    expect(mock.toast).toHaveBeenCalledWith("Couldn't copy the invite link. Try again.");
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await copyMadeLink(folder("f1", "c"), "Nils");
+    expect(writeText).not.toHaveBeenCalled();
+    expect(mock.toast.mock.calls).toEqual([["Couldn't make the link. Try again."]]);
+    vi.unstubAllGlobals();
   });
 
   test("a refused clipboard toasts that the link could not be copied", async () => {
@@ -97,7 +101,7 @@ describe("copyInviteLink", () => {
         },
       },
     });
-    await copyInviteLink(folder("f1", "c"), "Nils");
+    await copyMadeLink(folder("f1", "c"), "Nils");
     expect(mock.toast).toHaveBeenCalledWith("Couldn't copy the invite link. Try again.");
     vi.unstubAllGlobals();
   });
@@ -105,7 +109,7 @@ describe("copyInviteLink", () => {
   test("a copied link toasts Invite link copied", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    await copyInviteLink(folder("f1", "c"), "Nils");
+    await copyMadeLink(folder("f1", "c"), "Nils");
     expect(writeText).toHaveBeenCalledOnce();
     expect(mock.toast).toHaveBeenCalledWith("Invite link copied");
     vi.unstubAllGlobals();

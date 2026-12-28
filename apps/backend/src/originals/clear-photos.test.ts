@@ -8,7 +8,7 @@ import { heldPath, markHeld } from "../photos/holders.ts";
 import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
 import { clearPhotos, type CopiesPort, emptyAndGiveBack, finishClears } from "./clear-photos.ts";
 import { type ClearedRef, type ClearingList, createClearedList } from "./cleared-list.ts";
-import { answerHoldAsk, type HoldAnswer, type HoldAsk, parseHoldMessage } from "./hold-messages.ts";
+import { type HoldAnswer, type HoldAsk, parseHoldMessage } from "./hold-messages.ts";
 
 const ALBUM = "a".repeat(64);
 const DRIVE = "d".repeat(64);
@@ -242,14 +242,14 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
     if (message?.kind !== "holdAsk") return;
     const { life, disk } = to;
     const drive = driveOf(to, life);
-    const answer = await answerHoldAsk(message, {
-      isAskerInAlbum: (album) => album === ALBUM,
-      async isHeld(_album, { id }) {
-        const whole = await drive.wholeHere(`/photos/${id}`);
-        return whole === "here" && disk.notes.has(id) && !life.list.has(refOf(id));
-      },
-    });
-    if (answer !== undefined) send(to, conn, answer);
+    const held: HoldAsk["photos"] = [];
+    for (const photo of message.photos) {
+      const { id } = photo;
+      const whole = await drive.wholeHere(`/photos/${id}`);
+      const isHeld = whole === "here" && disk.notes.has(id) && !life.list.has(refOf(id));
+      if (isHeld) held.push(photo);
+    }
+    send(to, conn, { ...message, kind: "holdAnswer", photos: held });
   }
 
   interface ClearOptions {

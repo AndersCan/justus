@@ -96,12 +96,6 @@ import { startTellingNetwork } from "./network/tell-network";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
-/**
- * Dev only: `pnpm dev:copy` (VITE_COPY_EDIT=1) loads the Alt+E copy editor; builds drop this
- * branch.
- */
-const copyEditOn = import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1";
-if (copyEditOn) void loadCopyEditor();
 // The Android/iOS shells serve the app from a path ending in index.html —
 // normalize to Albums so first load never lands on "Not found".
 const appStart = isAppStart(window.location.pathname);
@@ -429,15 +423,4 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "computers") return homeComputersView();
   if (page.route === "welcome") return welcomeView();
   return settingsView();
-}
-
-function loadCopyEditor(): Promise<void> {
-  return import("./copy/edit-mode").then(({ startEditMode }) => {
-    startEditMode({
-      fetch: window.fetch.bind(window),
-      later: (timer) => {
-        setTimeout(timer.run, timer.ms);
-      },
-    });
-  });
 }

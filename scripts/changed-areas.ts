@@ -52,7 +52,7 @@ const RULES: readonly Rule[] = [
   // The APK only copies the web build that these jobs test.
   { paths: /^apps\/web\/(?:src|public)\//, affects: WEB_AREAS },
 
-  { paths: /^e2e\/(?:[^/]+\.spec\.ts$|copy-edit\/)/, affects: ["e2e"] },
+  { paths: /^e2e\/[^/]+\.spec\.ts$/, affects: ["e2e"] },
   { paths: /^e2e\/(?:hub\/|p2p\/.*\.spec\.ts$)/, affects: ["peers"] },
   { paths: /^e2e\/video-viewer\//, affects: ["viewer"] },
   // The desktop and viewer checks make their clips with clips.ts.

@@ -159,16 +159,6 @@ export async function copyMadeLink(folder: FolderSummary, myName: string) {
   }
 }
 
-/** Copies the album's current link and says whether it worked; used by the toast after a removal. */
-export async function copyInviteLink(folder: FolderSummary, myName: string) {
-  const made = await madeLink(folder, myName);
-  toast(
-    made && (await copyText(made.link))
-      ? copy("invite.invite_link_copied")
-      : copy("invite.couldn_t_copy_the_invite_2"),
-  );
-}
-
 /** The joiner's six words and what to do with them if the inviter asks; on the waiting and update screens; null until the stored ask has them. */
 export function checkCodeLine(code: string | undefined, ownerName: string) {
   if (!code) return null;

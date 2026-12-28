@@ -1,9 +1,8 @@
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
 import type { LogEntry, LogLevel } from "./types";
 
-/** Hard caps keep `logs.view` payloads well under the framed header limit. */
+/** The hard cap keeps `logs.view` payloads well under the framed header limit. */
 export const LOGS_VIEW_MAX_ENTRIES = 500;
-export const LOGS_VIEW_MAX_LEVELS = 4;
 
 export const logSpecs = {
   view: {
