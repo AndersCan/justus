@@ -106,6 +106,8 @@ export type AlbumSummarySource = {
     /** Codes that were taken back, the last one at the end. */
     retiredInvites?: readonly string[];
     retiredWhy?: Readonly<Record<string, "turnedOff" | "replaced">>;
+    /** One for each code an earlier Admin handed over, the one in use then too. */
+    handoverChains?: Readonly<Record<string, unknown>>;
     offerOwed?: OwedOffers;
     invited?: string[];
     invitedRoles?: Record<string, "reader" | "member">;
@@ -170,6 +172,9 @@ function lastEndedLink(
   if (last) return { why: last.ended === undefined ? "ranOut" : "turnedOff", endsAt: last.to };
   // Turning off all links gives the album a new code, which has no links yet.
   const retired = record.retiredInvites?.at(-1);
+  // With the code that was handed over still in use, whoever had the album before turned them off.
+  const isByEarlierAdmin = record.handoverChains?.[record.invite?.code ?? ""] !== undefined;
+  if (isByEarlierAdmin) return undefined;
   const isAllOff = retired !== undefined && record.retiredWhy?.[retired] === "turnedOff";
   return isAllOff ? { why: "turnedOff" } : undefined;
 }
