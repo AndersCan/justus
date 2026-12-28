@@ -118,9 +118,20 @@ test("a read error that passes changes nothing", async () => {
   expect(damagedIn(deps)).toEqual([]);
 });
 
-test("a read error that stays: Justus says so and writes nothing, and the next start has everything", async () => {
+test("a read error that stays: the last good copy is used, the unread file stays, and the person hears it once", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const deps = await phoneWithTrip();
+  const unread = read(fileOf(deps));
+  const shown = await startOnce({ ...deps, fs: withReadErrors(Infinity) });
+  expect(shown).toEqual({ albums: ["Trip"], savedDamage: "restored" });
+  expect(damagedIn(deps)).toEqual([unread]);
+  expect(await startOnce(deps)).toEqual({ albums: ["Next", "Trip"], savedDamage: undefined });
+});
+
+test("a read error that stays and no good copy: Justus says so and writes nothing, and the next start has everything", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const deps = await phoneWithTrip();
+  nodeFs.rmSync(copyOf(deps));
   const before = namesIn(deps).filter((name) => name !== "cache");
   const texts = before.map((name) => read(join(deps.storageDir, name)));
   const store = await started(restarted({ ...deps, fs: withReadErrors(Infinity) }));

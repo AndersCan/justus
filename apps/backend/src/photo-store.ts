@@ -1767,6 +1767,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (let reads = 1; reads < STATE_READS && savedState.isUnreadable(); reads += 1) {
       saved = savedState.load();
     }
+    // The next save puts the unread file aside.
+    if (savedState.isUnreadable() && savedState.acceptCopy()) saved = savedState.load();
     if (savedState.isUnreadable()) {
       unopened = { code: PhotoError.SAVED_DATA_UNREADABLE, text: SAVED_DATA_UNREADABLE_TEXT };
       return emptyState();
@@ -17166,7 +17168,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
 const UPDATE_REQUIRED_TEXT = "Update Justus to open your albums.";
 const SAVED_DATA_UNREADABLE_TEXT = "Could not read the saved data.";
-/** A disk error can be over at once. When it is not, the next start of the app tries again. */
+/** A disk error can be over at once. When it is not, the last good copy is used; without one the next start of the app tries again. */
 const STATE_READS = 3;
 
 interface SavedState {

@@ -25,6 +25,8 @@ export type SavedDamage = "restored" | "lost";
 export interface OpenedJsonFile<Value> extends KeptJsonFile<Value> {
   /** The last `load` could not read what is there, although it can be whole. */
   isUnreadable: () => boolean;
+  /** Goes on with the last good copy when the file stays unreadable. False when there is no whole one. */
+  acceptCopy: () => boolean;
   /** How the file was found damaged since the app started, for the person to know. */
   damage: () => SavedDamage | undefined;
 }
@@ -104,6 +106,15 @@ export function createKeptJsonFile<Value>(
     return value;
   }
 
+  function acceptCopy(): boolean {
+    const last = readFrom(copy);
+    if (last.kind !== "whole") return false;
+    isUnreadable = false;
+    damage = "restored";
+    cache = { value: last.value };
+    return true;
+  }
+
   function isCopyOf(text: string): boolean {
     try {
       return String(files.readFileSync(copy, "utf8")) === text;
@@ -175,6 +186,7 @@ export function createKeptJsonFile<Value>(
       cache = { value };
     },
     isUnreadable: () => isUnreadable,
+    acceptCopy,
     damage: () => damage,
   };
 }
