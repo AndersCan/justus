@@ -232,6 +232,21 @@ export function whoseDevice(known: KnownDevices, options: IdentityOptions): Whos
   return index.get(identity) ?? { person: identity, isShutOut: false };
 }
 
+interface RelationOptions extends PersonOptions, IdentityOptions {}
+
+/** What the person's phone and the device itself say of it, also when the device belongs to somebody else since. */
+export function relationTo(
+  known: KnownDevices,
+  options: RelationOptions,
+): "computer" | "shutOut" | "none" {
+  const { person, identity } = options;
+  const devices = known[person];
+  // Without its own word it could be anybody's.
+  if (devices?.words[identity] === undefined) return "none";
+  if (devices.shutOut.includes(identity)) return "shutOut";
+  return isNamed(devices, { identity }) ? "computer" : "none";
+}
+
 /** The person's computers. */
 export function computersOf(known: KnownDevices, options: PersonOptions): ListedComputer[] {
   const { person } = options;

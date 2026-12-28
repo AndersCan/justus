@@ -12,54 +12,53 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 
 ### Naming
 
-1. **A computer names a new phone, and the new phone agrees** (`justus-new-phone/v1:`: the person, the phone it
-   replaces, the new one, the computer and a counter, signed by both). It gets the albums at once, to look at. A phone that signed
-   an earlier takeover, that is a computer, or that was refused is never taken. A place in an
-   album does not count against it.
-2. **The newest naming of one computer replaces its earlier ones** until one is decided, so a new phone that breaks
-   too can be replaced. While two computers name different phones, silence decides for neither.
+1. **A computer names a new phone, and the new phone agrees**, by one text they both sign (`justus-new-phone/v1:`: the
+   phone it replaces, the new one, the computer and a counter). The computer must be on the list of the phone it
+   replaces. The new phone must be new: one that is in an album, has a computer, or is one, says no by itself.
+2. **The new phone stands for the old one.** It keeps its own identity and gets what the person gets, at once, to look
+   at. Album lists and notes go on naming the person's first phone. When the new phone is lost too, the next one stands for it: a chain.
+3. **The newest naming of one computer counts**, so a new phone that breaks at once can be replaced. While
+   two computers name different phones, silence decides for neither.
 
 ### Deciding
 
-3. **Every device that hears of it waits 24 hours.** Only time in which it was connected to another device counts, from the saved time it first
-   heard. Before it decides, it asks those it is connected to for a no. Silence is then a yes. Devices pass on
-   what was decided.
-4. **The old phone can say no**, by refusing the new phone or by shutting out the computer that named it. The shut-out
-   covers every phone that computer named to replace the phone that signs. A no heard within 30 days
-   after the takeover undoes it. After that it stops the new phone, but keeps its photos and the people it let in.
-5. **The old phone can say yes**, with its screen lock. That ends the wait and beats a later shut-out of the
-   computer, but not a no that names the phone, within the same 30 days.
-6. **The replaced phone gets nothing more** once the takeover is decided. It can still say no.
+4. **Every device decides by itself, 24 hours after it first heard**, by its own clock and while it is connected to somebody.
+   Silence is a yes.
+5. **The old phone can say yes or no** (`justus-phone-answer/v1:`). It can also shut out the computer: then nobody that
+   computer named to replace this phone counts. A yes ends the wait. **A no always wins, however late:** it undoes
+   the takeover, and with it everybody named after. A phone the same computer named earlier can say no to a later one, too.
+6. **The replaced phone gets nothing more**, and shows only that its albums are on the new phone, with a no and a
+   way to start over. It keeps what it has until then.
 
-### The first 30 days after a silence
+### After the takeover
 
-7. **Nothing the new phone says makes any device delete** an album or a photo, and it cannot shut out a computer. What
-   it deletes is hidden, and goes after the 30 days.
-8. **A no hides, it does not delete.** Drives that rest only on the refused phone are hidden and not served.
+7. **The person's computers move to the new phone**: each gives it a new word (ADR 0009, rule 3), and the new phone
+   signs a list of its own with them on it. A no sends them back the same way.
+8. **For 30 days after a silence nothing the new phone says makes any device delete** an album or a photo of
+   somebody. Each device enforces that for itself, and the new phone does not offer it. After a yes there is no such wait.
+9. **The new phone gets a drive in each album**, with the role the person has. The Admin's phone adds it by itself. The old phone's
+   drives stay, so its photos stay. The person is shown once.
 
-### Notes
+### An album the lost phone was Admin of
 
-9. **Every device keeps the newest note of each phone in the chain**, not one per person, and works out who is in from
-   the notes that count. So a no can put back what was.
-10. **A Remove signs an "out" for the first phone and for every phone in the chain.** Only the Admin takes it back.
-    An "out" about a refused phone alone does not count for the person.
-
-### The albums
-
-11. **After the wait the new phone gets a drive in each album**, with the role the person has. The Admin's phone adds it by
-    itself. The old phone's drives stay, so its photos stay.
-12. **An Admin's new phone** copies the lists of the old Admin's drive to one of its own, with `/members.json` last, and
-    signs which drive is the Admin's now (`justus-admin-drive/v1:`) and which version of the old one it copied. A phone that read a newer version
-    gives it to the new phone first, and follows only when that is copied: an old copy must not take
-    people out. "Out" notes beat every entry of a copied list.
-13. **The new phone makes a new friend link and new topics with its friends.**
+10. **The new phone makes a drive of its own the Admin's**: with a copy of the lists, the old drive among the earlier ones,
+    and a signed word which drive it is (`justus-admin-drive/v1:`). Others follow it as they follow a handover (ADR 0003), once they decided
+    for the new phone. The album keeps its key, so a no can put everything back.
+11. **Each device keeps what it knew before it followed**: the Admin's drive, the notes and who was in. A no puts that back.
+12. **Nobody is let back in or lost by an old copy.** An "out" of the old Admin stands until the new one signs an "in" by hand.
+    When the new phone reads somebody on the old drive who is missing from its copy, and nobody took them out, it adds them.
+13. **The new phone makes new links**, for the albums and for friends. Those of the lost phone end.
 
 ## Consequences
 
 - A thief with the computer sees what the computer sees. They speak for the person only when the old phone is silent for a
-  day, cannot make anything be deleted for 30 days, and lose it all when the old phone refuses.
-- Whoever holds the unlocked old phone can refuse. App lock is the protection there.
-- A person whose two computers name different phones can look at their albums, but not add, until one naming is taken back.
+  day, cannot make anything be deleted for 30 days, and lose it all when the old phone says no.
+- Whoever holds the unlocked old phone can say no, also months later. App lock is the protection there. When it was
+  lost and is found by a stranger, removing the computer it knew does the same.
+- Photos the lost phone never sent to anybody are gone.
+- When a computer is stolen together with the phone, and names a phone before the computer at home does, or at the same time, devices that hear of both
+  follow neither. The person can look at their albums, but not add.
+- For somebody else's album, photos from the lost phone can only be taken out by the Admin.
 
 ## Rejected
 
@@ -68,3 +67,6 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
   drive break it.
 - **A person picks who vouches for them.** Safer against a stolen computer, but it needs other people to do
   something first, and most would not.
+- **Undo only within 30 days, and count only time a device was connected.** Two devices would then end with
+  different answers for good, and a phone that is open five minutes a day would wait for most of a year.
+- **A new album with a new key**, as after a handover. The lost phone could not come back into it after a no.
