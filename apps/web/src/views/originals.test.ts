@@ -305,7 +305,7 @@ test("a refused original says why, once for each reason", () => {
 });
 
 test("the choice and the question before the first add both say that nothing can be saved out yet", async () => {
-  const notYet = "Neither can be saved or shared out yet.";
+  const notYet = "Neither can be saved or shared outside Justus yet.";
   prefs.switchOriginals(true);
   void startAlbum("Create", { mayHoldOriginals: true });
   const [copies, originals] = document.querySelectorAll("[data-album-kinds] [role=radio]");

@@ -346,7 +346,7 @@ describe("a pick with files Justus cannot take", () => {
     const heic = new File(["x"], "plain.heic");
     const { added, said } = pick([heic, new File(["x"], "a.txt", { type: "text/plain" })]);
     expect(added).toEqual([{ kind: "file", file: heic }]);
-    expect(said).toEqual(["1 file not added. Only photos and videos can be added."]);
+    expect(said).toEqual(["1 file not added. Albums hold only photos and videos."]);
   });
 
   test("a pick with nothing to add says so", () => {

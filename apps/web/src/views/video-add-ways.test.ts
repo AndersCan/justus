@@ -111,7 +111,7 @@ describe("videos in an album", () => {
     expect(paste([text]).defaultPrevented).toBe(true);
     expect(addedPhotos()).toHaveLength(1);
     expect(vi.mocked(toast).mock.calls.map(([message]) => message)).toEqual([
-      "1 file not added. Only photos and videos can be added.",
+      "1 file not added. Albums hold only photos and videos.",
       "Only photos and videos can be added",
     ]);
   });

@@ -110,7 +110,7 @@ describe("friend sheet Block and Unblock", () => {
     await vi.waitFor(() => expect(hoisted.confirmAction).toHaveBeenCalled());
     expect(hoisted.confirmAction).toHaveBeenCalledTimes(1);
     const { detail } = hoisted.confirmAction.mock.calls[0]![0] as { detail: string };
-    expect(detail.includes("Your friend link stops working too")).toBe(says);
+    expect(detail.includes("Your friend link and its QR code stop working too")).toBe(says);
     expect(detail).toContain("They won't know.");
   });
 

@@ -158,7 +158,7 @@ time-based; the app does not try to detect the network type.
   Report and Block come last. While an answer has not reached that computer,
   one line on the album list, the album and its People page says to keep Justus open.
 - **Your computers** in Settings lists the computers picked with that switch, each Connected
-  or Unreachable, by the same 30 second rule as the people of an album. When the Admin lets
+  or Not connected, by the same 30 second rule as the people of an album. When the Admin lets
   someone in or removes someone while the album's computer is unreachable, a dialog with OK
   says so: that computer goes on with the people it knew until it hears.
 - **Invite people** opens one sheet that sends one link, the one that ends last. The top says
