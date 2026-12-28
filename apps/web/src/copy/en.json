@@ -7973,8 +7973,8 @@
     "screen": ""
   },
   "new_phone.old_phone_loses": {
-    "text": "Within a day this phone replaces your old one, which then stops showing your albums.",
-    "status": "draft",
+    "text": "Within a day this phone replaces your old one, unless you say no on the old one.",
+    "status": "approved",
     "where": "New phone sheet › text",
     "who": "Person whose phone was lost",
     "screen": ""
