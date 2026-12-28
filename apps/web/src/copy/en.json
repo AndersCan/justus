@@ -1182,6 +1182,13 @@
     "who": "Everyone, when they open an album's More options",
     "screen": ""
   },
+  "keep_all.off": {
+    "text": "Saves videos before you play them.",
+    "status": "draft",
+    "where": "Album › More options, under Download all",
+    "who": "Everyone, when Download all is off, shown while the setting is off",
+    "screen": ""
+  },
   "keep_all.saved": {
     "text": "{here} of {total} saved. Keep Justus open.",
     "status": "approved",

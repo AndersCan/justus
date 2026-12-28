@@ -309,7 +309,7 @@ export function keepItems(folder: FolderSummary, options: KeepItemsOptions): Men
   const everything: MenuItem = {
     value: KEEP_ALL,
     label: copy("keep_all.title"),
-    hint: keepAll && saved ? savedText(keepAll, saved) : undefined,
+    hint: !keepAll ? copy("keep_all.off") : saved ? savedText(keepAll, saved) : undefined,
     danger: false,
     isChosen: keepAll !== undefined,
     isApart: true,
