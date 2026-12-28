@@ -48,6 +48,7 @@ Use the word on the left, for that thing only. New words need the owner.
 | Admin                                     | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"                     |
 | can add photos and videos / can only look | what a person may do                                           | Collaborator, Viewer, role, access, permission                 |
 | invite link                               | what you send to let someone join                              | invite, share link, code, access code                          |
+| friend link                               | what you send to become friends, without an album              | invite, friend code                                            |
 | join / wants to join                      | what the person does with the link                             | ask to join, request, apply, enroll                            |
 | accept / decline                          | the Admin's answer                                             | approve, let in, put away, reject                              |
 | add                                       | put photos or videos into an album                             | upload, share, send, sync                                      |
