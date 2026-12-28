@@ -2931,7 +2931,7 @@ describe("the Remove sheet", () => {
       ];
       expect(removeDetail({ person: ben, photos: undefined, lastKnown, people })).toBe(
         lines(
-          "1 photo may be only on Ben's phone, and gone for everyone after this.",
+          "1 photo may be only on Ben's phone, and gone for everyone else after this.",
           "Ben's phone keeps what it already has.",
           "What Ben added leaves this album on your phone now.",
         ),

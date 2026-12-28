@@ -314,7 +314,7 @@ function answerSheet(): TemplateResult {
     if (state === "linkFromBlocked") {
       const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.unblock_first")}</p>
         ${close}`;
-      return sheet(copy("friend_link.from_somebody_blocked"), { modal, body });
+      return sheet(copy("friend_link.from_somebody_blocked", { name }), { modal, body });
     }
     const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.ask_for_a_new_one", { name })}</p>
       ${close}`;

@@ -95,7 +95,7 @@ test("turning it on shows waiting at once, then ready, and off ends it", async (
   expect(shown()).toEqual({ label: LABEL, isOn: "true", line: `${waiting} ${WHO_CAN_SEE}` });
   expect(gateway.setHelper).toHaveBeenCalledWith(HOME_MAC.identity);
   await show({ helper: { ...HELPING, state: "ready" } });
-  expect(shown().line).toBe(`Ready in your albums. ${WHO_CAN_SEE}`);
+  expect(shown().line).toBe(`Ready. ${WHO_CAN_SEE}`);
   switchesIn(sheetHost)[0]?.click();
   expect(gateway.setHelper).toHaveBeenLastCalledWith(null);
   expect(shown().isOn).toBe("false");

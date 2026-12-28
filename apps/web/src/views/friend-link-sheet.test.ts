@@ -139,7 +139,7 @@ test("a link that was renewed says so and whom to ask", async () => {
 test("a link of somebody who is blocked says so", async () => {
   backend.accepted = acceptedAs("blocked");
   await readFriendLinks();
-  expect(title()).toBe("This link is from someone you blocked.");
+  expect(title()).toBe("You blocked Anders.");
   tap("Close");
 });
 
