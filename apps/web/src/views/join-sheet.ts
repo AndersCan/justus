@@ -104,7 +104,7 @@ interface KeepCard {
   switches?: TemplateResult;
 }
 
-/** What the cards and switches in the sheet say. */
+/** What the cards and switches in the sheet say. Untouched, it is `JOIN_KEEP_ALL` in `apps/backend/src/photo-store.ts`, the default a friend's invite asks with. */
 function keepChoiceIn(sheetBody: Element | null): KeepAllChoice {
   function isTicked(selector: string): boolean {
     return sheetBody?.querySelector<HTMLInputElement>(selector)?.checked === true;

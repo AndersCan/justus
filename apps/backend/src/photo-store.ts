@@ -689,6 +689,8 @@ function numbersIn(saved: Readonly<Record<string, unknown>>): Record<string, num
 /** How long a person's computer keeps an album they left or deleted. */
 /** The most deleted photos the page lists. */
 const MAX_DELETED_SHOWN = 500;
+/** A friend's invite starts with this, as the join sheet's untouched choice does (`keepChoiceIn` in `apps/web/src/views/join-sheet.ts`). */
+const JOIN_KEEP_ALL: KeepAllSetting = { mobileData: false, skipsBigVideos: true };
 const GIVEN_ALBUM_KEPT_MS = 30 * 24 * 60 * 60_000;
 const END_ALBUMS_EVERY_MS = 6 * 60 * 60_000;
 const PUT_ASIDE_AGAIN_MS = 10 * 60_000;
@@ -15012,10 +15014,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (take.kind === "gone") return err(PhotoError.OFFER_GONE, "This invite was taken back");
       let summary: AskSummary;
       if (take.kind === "file-ask") {
-        const filed = await fileAsk(code, owner, {
-          album: take.offer.albumName,
-          owner: take.offer.ownerName,
-        });
+        // An earlier ask for this code keeps its own choice (undefined defers to it in fileAsk).
+        const earlier = state.asks.some((a) => a.code === code);
+        const filed = await fileAsk(
+          code,
+          owner,
+          { album: take.offer.albumName, owner: take.offer.ownerName },
+          undefined,
+          { keepAll: earlier ? undefined : JOIN_KEEP_ALL },
+        );
         if (filed[0]) return filed;
         summary = filed[1].ask;
       } else {
