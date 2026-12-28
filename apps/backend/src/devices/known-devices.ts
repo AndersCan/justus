@@ -137,8 +137,6 @@ export function hearDevices(known: KnownDevices, options: HearOptions): KnownDev
   });
   const after = { ...merged, words: Object.fromEntries(kept) };
   if (after.lists.length === 0 && kept.length === 0) return known;
-  const isNew = known[person] === undefined;
-  if (isNew && Object.keys(known).length >= MAX_PEOPLE) return known;
   const isSame = sameLists(before, after) && sameWords(before, after);
   return isSame && shutOut.length === before.shutOut.length ? known : { ...known, [person]: after };
 }
@@ -168,6 +166,14 @@ function whoseWithoutCache(known: KnownDevices): Map<string, Whose> {
       return said.computers.some((each) => each.identity === identity);
     });
     if (lists.length > 0 && isOnAll) whose.set(identity, { person, isShutOut: false });
+  }
+  // A computer has no computers. Else a shut-out one could bring in another by a list of its own.
+  const computers = new Set(whose.keys());
+  for (const [person, { shutOut, words }] of Object.entries(known)) {
+    for (const identity of shutOut) if (words[identity]) computers.add(identity);
+  }
+  for (const [identity, { person }] of whose) {
+    if (computers.has(person)) whose.delete(identity);
   }
   for (const [person, { shutOut, words }] of Object.entries(known)) {
     for (const identity of shutOut) {
@@ -231,7 +237,8 @@ function listNow(known: KnownDevices, options: PersonOptions): DeviceListText {
     if (devices.shutOut.includes(identity)) return false;
     return others.every(({ said }) => said.computers.some((each) => each.identity === identity));
   });
-  const shutOut = devices.shutOut.slice(-MAX_ON_LIST);
+  // Sorted, so that two copies of one phone sign the same.
+  const shutOut = devices.shutOut.toSorted().slice(0, MAX_ON_LIST);
   return { v: 1, person, from: person, counter: first?.said.counter ?? 0, computers, shutOut };
 }
 
@@ -257,17 +264,35 @@ export function listWithout(known: KnownDevices, options: ListWithoutOptions): D
     ...list,
     counter: list.counter + 1,
     computers: list.computers.filter((each) => each.identity !== identity),
-    shutOut: [...new Set([...list.shutOut, identity])].slice(-MAX_ON_LIST),
+    shutOut: [...new Set([...list.shutOut, identity])].toSorted(),
   };
 }
 
-/** The list that settles two under one counter; undefined when there is nothing to settle. */
+interface KeepOptions {
+  isKept: (person: string) => boolean;
+}
+
+/** Without the people this device has nothing to do with any more, once there are too many. */
+export function withoutStrangers(known: KnownDevices, options: KeepOptions): KnownDevices {
+  if (Object.keys(known).length <= MAX_PEOPLE) return known;
+  return Object.fromEntries(Object.entries(known).filter(([person]) => options.isKept(person)));
+}
+
+/**
+ * The list that settles two under one counter, or one that lacks a shut-out: a phone put back from an old
+ * copy signs under a counter it used before. Undefined when there is nothing to settle.
+ */
 export function settledList(
   known: KnownDevices,
   options: PersonOptions,
 ): DeviceListText | undefined {
-  if ((known[options.person]?.lists.length ?? 0) < 2) return undefined;
+  const lists = known[options.person]?.lists ?? [];
   const list = listNow(known, options);
+  const isShutOutSaid = lists.every(({ said }) => {
+    return list.shutOut.every((identity) => said.shutOut.includes(identity));
+  });
+  const isSettled = lists.length === 1 && isShutOutSaid;
+  if (lists.length === 0 || isSettled) return undefined;
   return { ...list, counter: list.counter + 1 };
 }
 

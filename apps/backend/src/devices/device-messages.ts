@@ -14,13 +14,16 @@ import {
   settledList,
   type Whose,
   whoseDevice,
+  withoutStrangers,
 } from "./known-devices";
 import { type DeviceListText, writeDeviceList } from "./device-texts";
 
 /** A burst of changes ends in one round of telling. */
 export const TELL_SETTLE_MS = 300;
-/** Bundles about people this device does not know yet: it can learn who they are a moment later. */
+/** People this device does not know yet, but may a moment later: what it heard of them waits. */
 const MAX_EARLY = 50;
+/** Of them, those one device may tell about. */
+const MAX_EARLY_PER_SENDER = 20;
 
 export type DevicesMessage = Extract<FriendMessage, { kind: "devices" }>;
 
@@ -54,6 +57,7 @@ interface HearOptions {
 }
 
 export interface DeviceMessages {
+  start(): void;
   known(): KnownDevices;
   whose(identity: string): Whose;
   /** Takes in what this device signed itself, and tells the others. */
@@ -69,30 +73,70 @@ function versionOf(bundle: DeviceBundle): string {
   return signatures.join();
 }
 
+/** What was heard about a person this device does not know yet. */
+type Early = { sender: string; devices: KnownDevices };
+
 export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages {
   /** By connection and person, what was sent last. */
   const told = new Map<number, Map<string, string>>();
-  const early = new Map<string, DeviceBundle>();
+  const early = new Map<string, Early>();
+  /** What could not be saved, as the disk was full: it counts all the same, and is saved with the next change. */
+  let unsaved: KnownDevices | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isClosed = false;
 
+  function known(): KnownDevices {
+    return unsaved ?? ports.kept.load();
+  }
+
+  function save(devices: KnownDevices): void {
+    try {
+      ports.kept.save(devices);
+      unsaved = undefined;
+    } catch (error: unknown) {
+      unsaved = devices;
+      ports.log("error", { where: "devices.save", err: String(error) });
+    }
+  }
+
   function hearEarly(): void {
-    for (const [person, bundle] of early) {
+    for (const [person, { devices }] of early) {
       if (!ports.isKnown(person)) continue;
       early.delete(person);
-      take(bundle);
+      const bundle = bundleOf(devices, { person });
+      if (bundle) take(bundle);
     }
+  }
+
+  interface KeepEarlyOptions {
+    sender: string;
+  }
+
+  /** Newest news wins here too, whoever brings it: an older bundle takes nothing away. */
+  function keepEarly(bundle: DeviceBundle, options: KeepEarlyOptions): void {
+    const { person } = bundle;
+    const { sender } = options;
+    const before = early.get(person);
+    const { verify } = ports;
+    const devices = hearDevices(before?.devices ?? {}, { bundle, verify, self: "" });
+    if (devices[person] === undefined || devices === before?.devices) return;
+    const theirs = [...early.values()].filter((each) => each.sender === sender);
+    const isFull = early.size >= MAX_EARLY || theirs.length >= MAX_EARLY_PER_SENDER;
+    if (before === undefined && isFull) return;
+    early.set(person, { sender: before?.sender ?? sender, devices });
   }
 
   async function tell(peer: Connected): Promise<void> {
     const { conn, identity } = peer;
-    const known = ports.kept.load();
-    const people = Object.keys(known).filter((person) => ports.mayHearAbout(identity, { person }));
+    const people = Object.keys(known()).filter((person) =>
+      ports.mayHearAbout(identity, { person }),
+    );
     if (people.length === 0 || (await ports.provenIdentity(conn)) !== identity) return;
     for (const person of people) {
       if (isClosed) return;
-      const bundle = bundleOf(ports.kept.load(), { person });
-      if (bundle === undefined) continue;
+      const bundle = bundleOf(known(), { person });
+      // The proof can take seconds: they can be removed by now.
+      if (bundle === undefined || !ports.mayHearAbout(identity, { person })) continue;
       const before = told.get(conn) ?? new Map<string, string>();
       const version = versionOf(bundle);
       if (before.get(person) === version) continue;
@@ -121,11 +165,12 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
   }
 
   function take(bundle: DeviceBundle): void {
-    const before = ports.kept.load();
+    if (isClosed) return;
+    const before = known();
     const { verify } = ports;
     const after = hearDevices(before, { bundle, verify, self: ports.ownIdentity() });
     if (after === before) return;
-    ports.kept.save(after);
+    save(withoutStrangers(after, { isKept: ports.isKnown }));
     ports.log("devices.changed", { person: short(bundle.person) });
     ports.changed(bundle.person);
     settle();
@@ -138,24 +183,26 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     if (!isClosed) take({ person: text.person, lists: [list], words: [] });
   }
 
-  /** This phone signed two lists under one counter, as it was put back from an old copy: a newer one ends that. */
+  /** This phone was put back from an old copy, and its lists do not agree: a newer one ends that. */
   function settle(): void {
-    const text = settledList(ports.kept.load(), { person: ports.ownIdentity() });
+    const text = settledList(known(), { person: ports.ownIdentity() });
     if (text) void signSettled(text);
   }
 
   return {
-    known: () => ports.kept.load(),
-    whose: (identity) => whoseDevice(ports.kept.load(), { identity }),
+    start() {
+      settle();
+      mayTellMore();
+    },
+    known,
+    whose: (identity) => whoseDevice(known(), { identity }),
     put: take,
     hear(message, options) {
       const { person, lists, words } = message;
       const bundle = { person, lists, words };
       if (ports.isKnown(person)) return take(bundle);
       ports.log("devices.early", { person: short(person), sender: short(options.sender) });
-      early.delete(person);
-      if (early.size >= MAX_EARLY) early.delete([...early.keys()][0] ?? "");
-      early.set(person, bundle);
+      keepEarly(bundle, options);
     },
     mayTellMore,
     close() {

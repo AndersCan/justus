@@ -23,9 +23,11 @@ import {
   lastWordOf,
   listWith,
   listWithout,
+  MAX_PEOPLE,
   NO_DEVICES,
   settledList,
   whoseDevice,
+  withoutStrangers,
 } from "./known-devices";
 
 interface Device {
@@ -191,6 +193,35 @@ describe("a computer that was shut out", () => {
     expect(whoseMac(known).isShutOut).toBe(true);
   });
 
+  it("brings no other computer in by a list of its own", async () => {
+    const lists = [await listOf([linux], { by: mac })];
+    const words = [await wordOf(linux, { to: mac })];
+    const early = tell({ about: mac, lists, words });
+    const whoseLinux = (known: KnownDevices) => whoseDevice(known, { identity: linux.identity });
+    expect(whoseLinux(early).person).toBe(mac.identity);
+    const listed = tell({ known: early, lists: [await listOf([mac])], words: [await wordOf(mac)] });
+    expect(whoseLinux(listed).person).toBe(linux.identity);
+    const shut = tell({
+      known: listed,
+      lists: [await listOf([], { counter: 2, shutOut: [mac.identity] })],
+    });
+    expect(whoseLinux(shut).person).toBe(linux.identity);
+  });
+
+  it("is said again by a phone that was put back from an old copy and shut it out there", async () => {
+    const words = [await wordOf(mac)];
+    const fromCopy = tell({
+      lists: [await listOf([], { counter: 4, shutOut: [mac.identity] })],
+      words,
+    });
+    const known = tell({ known: fromCopy, lists: [await listOf([mac, linux], { counter: 7 })] });
+    expect(settledList(known, { person: anders.identity })).toMatchObject({
+      counter: 8,
+      computers: [{ identity: linux.identity }],
+      shutOut: [mac.identity],
+    });
+  });
+
   it("is only whose own word it is: nobody can shut out somebody else's phone", async () => {
     const known = tell({ lists: [await listOf([], { shutOut: [ben.identity] })] });
     expect(whoseDevice(known, { identity: ben.identity })).toEqual({
@@ -285,4 +316,15 @@ it("reads back what it saved, with a shut-out that no list says any more", async
   expect(devicesFromJson({ version: 1, people: [{}] }, { verify, self: ben.identity })).toBe(
     undefined,
   );
+});
+
+it("forgets people it has nothing to do with only once there are too many", async () => {
+  const known = tell({ lists: [await listOf([mac])], words: [await wordOf(mac)] });
+  const isKept = (person: string) => person === anders.identity;
+  expect(withoutStrangers(known, { isKept })).toBe(known);
+  const devices = known[anders.identity];
+  if (devices === undefined) throw new Error("no devices");
+  const crowd = Array.from({ length: MAX_PEOPLE }, (_each, at) => [`person ${at}`, devices]);
+  const crowded: KnownDevices = { ...Object.fromEntries(crowd), ...known };
+  expect(withoutStrangers(crowded, { isKept })).toEqual(known);
 });
