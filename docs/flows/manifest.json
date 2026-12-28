@@ -56,11 +56,10 @@
     "apps/web/src/machines/friend-link/answer-friend-link-machine.ts"
   ],
   "your-own-computer": [
-    "apps/web/src/machines/own-computer/add-computer-machine.ts",
+    "apps/web/src/machines/own-computer/bring-code-machine.ts",
     "apps/web/src/machines/own-computer/computer-code-machine.ts",
     "apps/web/src/machines/own-computer/own-computers-machine.ts",
     "apps/web/src/machines/deleted-photos/deleted-photos-machine.ts",
-    "apps/web/src/machines/own-computer/new-phone-machine.ts",
     "apps/web/src/machines/own-computer/new-phone-code-machine.ts",
     "apps/web/src/machines/own-computer/phone-place-machine.ts"
   ],

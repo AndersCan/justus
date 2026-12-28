@@ -479,7 +479,7 @@ test("albums that are refused after the sheet was closed say so", async () => {
     refuse = () => resolve([{ code: NewPhoneError.NOT_NEW, message: "" }, null]);
   });
   tap(copy("new_phone.get_albums"));
-  tap(copy("own_computers.keep_looking"));
+  await vi.waitFor(() => tap(copy("own_computers.keep_looking")));
   expect(textOf("dialog h3")).toBe("");
   refuse();
   await vi.waitFor(() => expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_new")));

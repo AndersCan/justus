@@ -15,7 +15,7 @@ import { isKidModeOn } from "../../machines/kid-mode-machine";
 import { confirmAction } from "../confirm";
 import { modalDialog } from "../modal-dialog";
 import { sheet } from "../titled-sheet";
-import { computerNameIn } from "./code-sheet-parts";
+import { computerNameIn } from "./code-sheet";
 
 const modal = modalDialog();
 

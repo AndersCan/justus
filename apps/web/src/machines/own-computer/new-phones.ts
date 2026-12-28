@@ -1,8 +1,7 @@
-import type { ComputerCode, NewPhoneSummary } from "@justus/core";
+import type { NewPhoneSummary } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
-import { isAnswer } from "../../utils/is-answer";
 import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseNewPhoneLink } from "../../utils/computer-link";
@@ -12,6 +11,9 @@ import { toast } from "../../views/toast";
 import { folders, foldersActor } from "../folders-machine";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import { sync } from "../sync-machine";
+import { askLast } from "./ask-last";
+import { attemptRead, forgetCode, showAlbums } from "./bring-code-machine";
+import { codeSheet } from "./code-sheet";
 import {
   endNewPhoneCode,
   hideNewPhoneCode,
@@ -19,20 +21,6 @@ import {
   newPhoneStandRead,
   showNewPhoneCode,
 } from "./new-phone-code-machine";
-import {
-  agreeToNewPhone,
-  bringingRead,
-  closeNewPhone,
-  forgetBringing,
-  newPhoneCodeRead,
-  newPhoneMachine,
-  noNewPhoneCodeRead,
-  notBroughtAfterClose,
-  openNewPhone,
-  showAlbums,
-  stopBringing,
-  whyNotBrought,
-} from "./new-phone-machine";
 import { hasOwnComputers } from "./own-computers";
 import {
   answerLater,
@@ -43,18 +31,6 @@ import {
   saidNotMine,
 } from "./phone-place-machine";
 
-/** The sheet hears a refusal only while it is open, so the machine is told of it here too. A late answer is none: the albums can still come. */
-async function bring(code: ComputerCode): Promise<Answer> {
-  const answer = await gateway.newPhone.bring(code);
-  const [error] = answer;
-  if (error && isAnswer(error)) {
-    newPhoneActor.send(notBroughtAfterClose.create({ code, why: whyNotBrought(error) }));
-  }
-  return answer;
-}
-
-/** On a new phone: bringing the albums of the lost one back. */
-export const newPhoneActor = newPhoneMachine.create({ port: { bring } });
 /** On a computer: the code for a new phone. */
 export const newPhoneCodeActor = newPhoneCodeMachine.create({ port: gateway.newPhone });
 /** On every phone: whether it is its person's phone. */
@@ -71,24 +47,19 @@ function isInUse(): boolean {
   return shown.length + archived.length > 0 || hasOwnComputers();
 }
 
-function codeRead(code: ComputerCode): void {
-  newPhoneActor.send(newPhoneCodeRead.create({ code, isInUse: isInUse() }));
-}
-
-export const bringBack = {
-  open: () => newPhoneActor.send(openNewPhone.create()),
-  /** The link a computer shows for a new phone was opened. */
-  follow: codeRead,
-  /** Takes what the person pasted. */
-  paste(text: string) {
-    const code = parseNewPhoneLink(text);
-    if (code === undefined) newPhoneActor.send(noNewPhoneCodeRead.create());
-    else codeRead(code);
+/** On a new phone: bringing the albums of the lost one back. It has nothing to guard yet, so it asks for no unlock. */
+export const bringBack = codeSheet({
+  port: {
+    async bring(code) {
+      const [error, summary] = await gateway.newPhone.bring(code);
+      return error ? [error, undefined] : [undefined, { attempt: summary.bringing }];
+    },
+    askPhone: () => Promise.resolve("noScreenLock"),
   },
-  agree: () => newPhoneActor.send(agreeToNewPhone.create()),
-  close: () => newPhoneActor.send(closeNewPhone.create()),
-  stop: () => newPhoneActor.send(stopBringing.create()),
-};
+  parse: parseNewPhoneLink,
+  isInUse,
+});
+export const newPhoneActor = bringBack.actor;
 
 export const newPhoneCode = {
   show: () => newPhoneCodeActor.send(showNewPhoneCode.create()),
@@ -102,14 +73,6 @@ export const newPhoneQuestion = {
   no: () => phonePlaceActor.send(answerNewPhone.create({ isMine: false })),
 };
 
-type Answer = Awaited<ReturnType<typeof gateway.newPhone.read>>;
-
-/** Only the answer to the last question counts: an older one can say what was put away since. */
-let lastAsked = 0;
-
-/** How long after a read that got no answer the next one follows: the backend can still be starting. */
-const READ_AGAIN_MS = 3_000;
-
 /** Whether this is a new phone that can only look at its albums yet. */
 function isWaitingToBeTheirs(): boolean {
   return phonePlaceActor.snapshot().context.stand.cameBack?.state === "waiting";
@@ -118,7 +81,7 @@ function isWaitingToBeTheirs(): boolean {
 function tellMachines(summary: NewPhoneSummary): void {
   const { bringing, code, named, willStartOver } = summary;
   if (willStartOver) forgetPageChoices(localStorage);
-  newPhoneActor.send(bringingRead.create({ bringing }));
+  newPhoneActor.send(attemptRead.create({ attempt: bringing }));
   newPhoneCodeActor.send(newPhoneStandRead.create({ code, named }));
   const wasWaiting = isWaitingToBeTheirs();
   phonePlaceActor.send(phonePlaceRead.create({ stand: summary }));
@@ -129,18 +92,10 @@ function tellMachines(summary: NewPhoneSummary): void {
   }
 }
 
-/** Asks the backend something, and shows how the phones stand after it. */
-async function ask(question: () => Promise<Answer>): Promise<void> {
-  lastAsked += 1;
-  const asked = lastAsked;
-  const answer = await question().catch((error: unknown) => {
-    console.error("new phone: could not ask", error);
-  });
-  if (asked !== lastAsked) return;
-  const summary = answer?.[1];
-  if (summary) tellMachines(summary);
-  else setTimeout(readNewPhone, READ_AGAIN_MS);
-}
+const ask = askLast<NewPhoneSummary>({
+  read: () => gateway.newPhone.read(),
+  tell: tellMachines,
+});
 
 /** Reads how the phones stand: at the start, and when the backend says that something about them changed. */
 export async function readNewPhone(): Promise<void> {
@@ -166,7 +121,7 @@ interface StartOptions {
 /** Does what the machines tell the app to do, and shows how the phones stand. */
 export function startNewPhones(options: StartOptions): void {
   onOutput(newPhoneActor, (output) => {
-    if (forgetBringing.is(output)) void ask(gateway.newPhone.stopBringing);
+    if (forgetCode.is(output)) void ask(gateway.newPhone.stopBringing);
     if (showAlbums.is(output)) options.showAlbums(output.payload.person);
   });
   onOutput(newPhoneCodeActor, (output) => {

@@ -3,10 +3,9 @@ import { appLockMachine } from "./app-lock-machine";
 import { blocksMachine } from "./blocks-machine";
 import { answerFriendLinkMachine } from "./friend-link/answer-friend-link-machine";
 import { shareFriendLinkMachine } from "./friend-link/share-friend-link-machine";
-import { addComputerMachine } from "./own-computer/add-computer-machine";
+import { bringCodeMachine } from "./own-computer/bring-code-machine";
 import { computerCodeMachine } from "./own-computer/computer-code-machine";
 import { newPhoneCodeMachine } from "./own-computer/new-phone-code-machine";
-import { newPhoneMachine } from "./own-computer/new-phone-machine";
 import { ownComputersMachine } from "./own-computer/own-computers-machine";
 import { phonePlaceMachine } from "./own-computer/phone-place-machine";
 import { deletedPhotosMachine } from "./deleted-photos/deleted-photos-machine";
@@ -104,9 +103,8 @@ export const justusMachine = machine("justus", {
       shareFriendLink: shareFriendLinkMachine.create({}),
       answerFriendLink: answerFriendLinkMachine.create({}),
       ownComputers: ownComputersMachine.create({}),
-      addComputer: addComputerMachine.create({ clock }),
+      bringCode: bringCodeMachine.create({ clock }),
       computerCode: computerCodeMachine.create({}),
-      newPhone: newPhoneMachine.create({ clock }),
       newPhoneCode: newPhoneCodeMachine.create({}),
       phonePlace: phonePlaceMachine.create({}),
       deletedPhotos: deletedPhotosMachine.create({}),

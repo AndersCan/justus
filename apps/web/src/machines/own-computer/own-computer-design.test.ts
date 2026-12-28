@@ -1,10 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { expectAllStatesReached, expectNoDesignErrors, type InspectTarget } from "@mantaq/inspect";
 import { expect, test } from "vite-plus/test";
-import { addComputerMachine } from "./add-computer-machine";
+import { bringCodeMachine } from "./bring-code-machine";
 import { computerCodeMachine } from "./computer-code-machine";
 import { newPhoneCodeMachine } from "./new-phone-code-machine";
-import { newPhoneMachine } from "./new-phone-machine";
 import { ownComputersMachine } from "./own-computers-machine";
 import { phonePlaceMachine } from "./phone-place-machine";
 
@@ -23,12 +22,12 @@ type Design = [
 
 const designs: Design[] = [
   [
-    "add-computer-machine.ts",
-    addComputerMachine,
+    "bring-code-machine.ts",
+    bringCodeMachine,
     {
-      computerCodeRead: [{ code }],
-      addingRead: (["reaching", "added", "tooOld"] as const).map((state) => ({
-        adding: { ...code, state },
+      codeRead: [{ code }],
+      attemptRead: (["reaching", "came", "tooOld"] as const).map((state) => ({
+        attempt: { ...code, state },
       })),
     },
   ],
@@ -51,19 +50,6 @@ const designs: Design[] = [
     {
       computersRead: [{ summary: { isComputer: false, computers: [homeMac] } }],
       openComputer: [{ identity: code.computer }],
-    },
-  ],
-  [
-    "new-phone-machine.ts",
-    newPhoneMachine,
-    {
-      newPhoneCodeRead: [{ code }],
-      bringingRead: [
-        {},
-        ...(["reaching", "came", "tooOld"] as const).map((state) => ({
-          bringing: { ...code, state },
-        })),
-      ],
     },
   ],
   [

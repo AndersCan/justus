@@ -1,0 +1,197 @@
+import type { ComputerCode } from "@justus/core";
+import { watch } from "@mantaq/lit";
+import { html, nothing, type TemplateResult } from "lit-html";
+import { copy, t } from "../../copy/copy";
+import type { RefusedWhy } from "../../machines/own-computer/bring-code-machine";
+import type { CodeSheet } from "../../machines/own-computer/code-sheet";
+import { modalDialog } from "../modal-dialog";
+import { closeButton, sheet } from "../titled-sheet";
+import { toast } from "../toast";
+
+/** What the computer calls itself, which can be empty in a link. */
+export function computerNameIn(code: Pick<ComputerCode, "name">): string {
+  return code.name === "" ? copy("own_computers.the_computer") : code.name;
+}
+
+/** What one of the two sheets says and does. `name`: what the computer calls itself. */
+interface CodeSheetOptions {
+  codes: CodeSheet;
+  title: () => string;
+  how: () => TemplateResult;
+  notALink: () => TemplateResult;
+  isLink: (text: string) => boolean;
+  question: (name: string) => string;
+  /** What the person agrees to. */
+  effect: () => TemplateResult;
+  agree: (name: string) => TemplateResult;
+  worked: (name: string) => string;
+  /** What to do once it worked. */
+  next: () => TemplateResult;
+  couldNot: (name: string) => string;
+  /** What it says when the code was used before. */
+  used: () => TemplateResult;
+}
+
+interface LinkBodyOptions extends CodeSheetOptions {
+  isWrong: boolean;
+}
+
+/** How to scan the code a computer shows, and a box for the link under it. */
+function linkBody(options: LinkBodyOptions): TemplateResult {
+  const { how, notALink, isWrong, isLink, codes } = options;
+  const { paste, close } = codes;
+
+  async function pasteLink(): Promise<void> {
+    const text = await navigator.clipboard.readText().catch(() => undefined);
+    if (text === undefined) toast(copy("albums.couldn_t_read_the_clipboard"));
+    else paste(text);
+  }
+
+  /** A whole link in the box needs no other tap. */
+  function linkTyped(event: Event): void {
+    const input = event.currentTarget;
+    if (input instanceof HTMLInputElement && isLink(input.value)) paste(input.value);
+  }
+
+  /** What was typed or pasted into the box itself, once the person is done with it. */
+  function linkEntered(event: Event): void {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement) || input.value.trim() === "") return;
+    paste(input.value);
+  }
+
+  const line = isWrong
+    ? html`<p class="mt-1 text-xs text-danger-fg" role="alert">${notALink()}</p>`
+    : nothing;
+  return html`<p class="mt-3 text-sm text-fg">${how()}</p>
+    <label class="mt-4 block text-sm font-medium text-fg" for="computer-link">
+      ${t("own_computers.or_paste")}
+    </label>
+    <div class="mt-1 flex gap-2">
+      <input
+        id="computer-link"
+        class="ui-input min-w-0 flex-1"
+        spellcheck="false"
+        autocapitalize="none"
+        autocomplete="off"
+        autocorrect="off"
+        @input=${linkTyped}
+        @change=${linkEntered}
+      />
+      <button class="ui-btn-primary" type="button" data-paste-computer @click=${pasteLink}>
+        ${t("albums.paste")}
+      </button>
+    </div>
+    ${line} ${closeButton({ close })}`;
+}
+
+interface ButtonsOptions {
+  /** Closes the sheet. */
+  quiet: TemplateResult;
+  main: TemplateResult;
+  isWaiting?: boolean;
+}
+
+/** Closes the sheet, or agrees to what the code does. */
+function agreeButtons(codes: CodeSheet, options: ButtonsOptions): TemplateResult {
+  const { quiet, main, isWaiting = false } = options;
+  return html`<div class="mt-4 flex justify-end gap-2">
+    <button class="ui-btn-ghost" type="button" data-dismiss @click=${codes.close}>${quiet}</button>
+    <button
+      class="ui-btn-primary"
+      type="button"
+      ?disabled=${isWaiting}
+      @click=${codes.agree}
+    >
+      ${main}
+    </button>
+  </div>`;
+}
+
+/** The phone looks for the computer, and goes on once the sheet is closed. */
+function lookingBody(line: TemplateResult, codes: CodeSheet): TemplateResult {
+  return html`<p class="mt-3 text-sm text-fg">${line}</p>
+    <div class="mt-4 flex justify-end gap-2">
+      <button class="ui-btn-ghost" type="button" @click=${codes.stop}>
+        ${t("own_computers.stop")}
+      </button>
+      <button class="ui-btn-primary" type="button" data-dismiss @click=${codes.close}>
+        ${t("own_computers.keep_looking")}
+      </button>
+    </div>`;
+}
+
+function whyNot(why: RefusedWhy, options: CodeSheetOptions): TemplateResult {
+  switch (why) {
+    case "tooOld":
+      return t("own_computers.code_too_old");
+    case "used":
+      return options.used();
+    case "full":
+      return t("own_computers.too_many");
+    case "shutOut":
+      return t("own_computers.was_removed");
+    case "owned":
+      return t("own_computers.is_owned");
+    case "notNew":
+      return t("new_phone.not_new");
+    case "failed":
+      return t("own_computers.failed");
+  }
+}
+
+function refusedBody(why: RefusedWhy, options: CodeSheetOptions): TemplateResult {
+  const { codes } = options;
+  const buttons =
+    why === "failed"
+      ? agreeButtons(codes, { quiet: t("invite.close"), main: t("friend_link.try_again") })
+      : closeButton({ close: codes.close, isMain: true });
+  return html`<p class="mt-3 text-sm text-fg" role="alert">${whyNot(why, options)}</p>
+    ${buttons}`;
+}
+
+/** Draws the sheet that brings a computer its code back. It also opens by itself when the computer answered. */
+export function drawCodeSheet(options: CodeSheetOptions): () => TemplateResult {
+  const { codes } = options;
+  const modal = modalDialog();
+  return () =>
+    html`${watch(codes.actor, ({ path: [state], payload, context }) => {
+      if (state === "enteringCode" || state === "linkIsWrong") {
+        const body = linkBody({ ...options, isWrong: state === "linkIsWrong" });
+        return sheet(options.title(), { modal, body });
+      }
+      if (state === "noCodeSheet" || context.asked === undefined) return nothing;
+      const name = computerNameIn(context.asked);
+      switch (state) {
+        case "confirmingComputer":
+        case "unlockingPhone": {
+          const body = html`<p class="mt-3 text-sm text-fg">${options.effect()}</p>
+          ${agreeButtons(codes, {
+            quiet: t("invite.cancel"),
+            main: options.agree(name),
+            isWaiting: state === "unlockingPhone",
+          })}`;
+          return sheet(options.question(name), { modal, body });
+        }
+        case "reachingComputer": {
+          const body = lookingBody(t("own_computers.keep_both_open"), codes);
+          return sheet(copy("own_computers.looking_for", { name }), { modal, body });
+        }
+        case "computerNotReached": {
+          const body = lookingBody(t("own_computers.check_the_computer"), codes);
+          return sheet(copy("own_computers.not_found_yet", { name }), { modal, body });
+        }
+        case "codeWorked": {
+          const body = html`<p class="mt-3 text-sm text-fg">${options.next()}</p>
+          ${closeButton({ close: codes.close, isMain: true })}`;
+          return sheet(options.worked(name), { modal, body });
+        }
+        case "codeRefused": {
+          const { why } = payload as { why: RefusedWhy };
+          return sheet(options.couldNot(name), { modal, body: refusedBody(why, options) });
+        }
+        default:
+          return nothing;
+      }
+    })}`;
+}

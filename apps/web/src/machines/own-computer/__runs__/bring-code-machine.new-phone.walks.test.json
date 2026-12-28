@@ -1,17 +1,17 @@
 {
-  "newPhone": [
+  "bringCode": [
     {
       "name": "A late no about the first code for the new phone doesn't stop the second one",
-      "end": "reachingOwnComputer",
+      "end": "reachingComputer",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -22,14 +22,19 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -39,7 +44,7 @@
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
@@ -50,30 +55,35 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingRead",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
+              "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "reaching"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "attemptRead",
+          "payload": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
               "state": "tooOld"
-            }
-          }
-        },
-        {
-          "kind": "event",
-          "event": "bringingBegan",
-          "payload": {
-            "bringing": {
-              "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
-              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
-              "name": "Home Mac",
-              "state": "reaching"
             }
           }
         }
@@ -81,11 +91,11 @@
     },
     {
       "name": "A phone with albums opens the link for a new phone, and hears at once that it can't",
-      "end": "noNewPhoneSheet",
+      "end": "noCodeSheet",
       "steps": [
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -97,23 +107,23 @@
         },
         {
           "kind": "event",
-          "event": "closeNewPhone",
+          "event": "closeCodeSheet",
           "payload": {}
         }
       ]
     },
     {
       "name": "Anders closes the sheet while his new phone looks for Home Mac, and his albums still come",
-      "end": "albumsAreBack",
+      "end": "codeWorked",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -124,14 +134,19 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -141,24 +156,24 @@
         },
         {
           "kind": "event",
-          "event": "closeNewPhone",
+          "event": "closeCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "closeNewPhone",
+          "event": "closeCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingRead",
+          "event": "attemptRead",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -170,16 +185,16 @@
     },
     {
       "name": "Anders lost his phone, and a new one shows his albums through Home Mac",
-      "end": "noNewPhoneSheet",
+      "end": "noCodeSheet",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -190,14 +205,19 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -207,9 +227,9 @@
         },
         {
           "kind": "event",
-          "event": "bringingRead",
+          "event": "attemptRead",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -219,28 +239,102 @@
         },
         {
           "kind": "event",
-          "event": "closeNewPhone",
+          "event": "closeCodeSheet",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders opens the link again while his albums are back, and still goes on to them",
+      "end": "noCodeSheet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openCodeSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
+          "payload": {
+            "attempt": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "reaching"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "attemptRead",
+          "payload": {
+            "attempt": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "came",
+              "person": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            },
+            "isInUse": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeCodeSheet",
           "payload": {}
         }
       ]
     },
     {
       "name": "Anders pastes an invite link where the link for a new phone goes, and then the right one",
-      "end": "confirmingNewPhone",
+      "end": "confirmingComputer",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "noNewPhoneCodeRead",
+          "event": "wrongLinkRead",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -253,16 +347,16 @@
     },
     {
       "name": "Anders stops looking for Home Mac on his new phone",
-      "end": "noNewPhoneSheet",
+      "end": "noCodeSheet",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -273,14 +367,19 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -290,18 +389,18 @@
         },
         {
           "kind": "event",
-          "event": "stopBringing",
+          "event": "stopLooking",
           "payload": {}
         }
       ]
     },
     {
       "name": "Home Mac answers the new phone while another code is asked about, and the answer shows after it",
-      "end": "albumsAreBack",
+      "end": "codeWorked",
       "steps": [
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
@@ -312,9 +411,9 @@
         },
         {
           "kind": "event",
-          "event": "bringingRead",
+          "event": "attemptRead",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -324,23 +423,23 @@
         },
         {
           "kind": "event",
-          "event": "closeNewPhone",
+          "event": "closeCodeSheet",
           "payload": {}
         }
       ]
     },
     {
       "name": "Home Mac doesn't answer the new phone within 30 seconds, and its late answer still counts",
-      "end": "albumsAreBack",
+      "end": "codeWorked",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -351,14 +450,19 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -372,14 +476,14 @@
         },
         {
           "kind": "event",
-          "event": "waitedForComputer",
+          "event": "waitedTooLong",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingRead",
+          "event": "attemptRead",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -391,16 +495,16 @@
     },
     {
       "name": "Somebody else used the code for the new phone first",
-      "end": "albumsNotBack",
+      "end": "codeRefused",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -411,14 +515,19 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -428,9 +537,9 @@
         },
         {
           "kind": "event",
-          "event": "bringingRead",
+          "event": "attemptRead",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -442,11 +551,11 @@
     },
     {
       "name": "Somebody sends Anders a link for a new phone, and he doesn't use it",
-      "end": "noNewPhoneSheet",
+      "end": "noCodeSheet",
       "steps": [
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -457,23 +566,23 @@
         },
         {
           "kind": "event",
-          "event": "closeNewPhone",
+          "event": "closeCodeSheet",
           "payload": {}
         }
       ]
     },
     {
       "name": "The code for the new phone isn't taken after the 30 seconds, and the sheet that is still open says so",
-      "end": "albumsNotBack",
+      "end": "codeRefused",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -484,14 +593,19 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -505,12 +619,12 @@
         },
         {
           "kind": "event",
-          "event": "waitedForComputer",
+          "event": "waitedTooLong",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "notBroughtAfterClose",
+          "event": "refusalRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -524,16 +638,16 @@
     },
     {
       "name": "The code for the new phone ran out, and Anders uses a new one",
-      "end": "albumsAreBack",
+      "end": "codeWorked",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -544,14 +658,19 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -561,9 +680,9 @@
         },
         {
           "kind": "event",
-          "event": "bringingRead",
+          "event": "attemptRead",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -573,7 +692,7 @@
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
@@ -584,14 +703,19 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -601,9 +725,9 @@
         },
         {
           "kind": "event",
-          "event": "bringingRead",
+          "event": "attemptRead",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -615,16 +739,16 @@
     },
     {
       "name": "The new phone can't save what Anders asks, and he tries again",
-      "end": "albumsAreBack",
+      "end": "codeWorked",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -635,26 +759,36 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingRefused",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeNotTaken",
           "payload": {
             "why": "failed"
           }
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingBegan",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeTaken",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -664,9 +798,9 @@
         },
         {
           "kind": "event",
-          "event": "bringingRead",
+          "event": "attemptRead",
           "payload": {
-            "bringing": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -678,16 +812,16 @@
     },
     {
       "name": "The phone Anders scans the code with isn't new",
-      "end": "noNewPhoneSheet",
+      "end": "noCodeSheet",
       "steps": [
         {
           "kind": "event",
-          "event": "openNewPhone",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "newPhoneCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -698,19 +832,24 @@
         },
         {
           "kind": "event",
-          "event": "agreeToNewPhone",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "bringingRefused",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeNotTaken",
           "payload": {
             "why": "notNew"
           }
         },
         {
           "kind": "event",
-          "event": "closeNewPhone",
+          "event": "closeCodeSheet",
           "payload": {}
         }
       ]

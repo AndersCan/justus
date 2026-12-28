@@ -1,17 +1,17 @@
 {
-  "addComputer": [
+  "bringCode": [
     {
       "name": "A late no about the first code doesn't stop the second one",
       "end": "reachingComputer",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -22,7 +22,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -32,9 +32,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -44,7 +44,7 @@
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
@@ -55,7 +55,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -65,9 +65,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -77,9 +77,9 @@
         },
         {
           "kind": "event",
-          "event": "addingRead",
+          "event": "attemptRead",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -91,16 +91,16 @@
     },
     {
       "name": "Anders adds Home Mac with its code, and it starts saving all his albums",
-      "end": "noAddComputerSheet",
+      "end": "noCodeSheet",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -111,7 +111,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -121,9 +121,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -133,9 +133,9 @@
         },
         {
           "kind": "event",
-          "event": "addingRead",
+          "event": "attemptRead",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -145,7 +145,7 @@
         },
         {
           "kind": "event",
-          "event": "closeAddComputer",
+          "event": "closeCodeSheet",
           "payload": {}
         }
       ]
@@ -156,12 +156,12 @@
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -172,7 +172,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -184,11 +184,11 @@
     },
     {
       "name": "Anders closes the sheet before he unlocks his phone, and Home Mac isn't added",
-      "end": "noAddComputerSheet",
+      "end": "noCodeSheet",
       "steps": [
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -199,28 +199,28 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "closeAddComputer",
+          "event": "closeCodeSheet",
           "payload": {}
         }
       ]
     },
     {
       "name": "Anders closes the sheet while his phone looks for Home Mac, and its yes still shows",
-      "end": "computerIsAdded",
+      "end": "codeWorked",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -231,7 +231,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -241,9 +241,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -253,24 +253,24 @@
         },
         {
           "kind": "event",
-          "event": "closeAddComputer",
+          "event": "closeCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "closeAddComputer",
+          "event": "closeCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "addingRead",
+          "event": "attemptRead",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -286,7 +286,7 @@
       "steps": [
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -297,7 +297,7 @@
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
@@ -310,32 +310,32 @@
     },
     {
       "name": "Anders pastes an invite link where the link of a computer goes",
-      "end": "linkIsNoComputer",
+      "end": "linkIsWrong",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "noComputerCodeRead",
+          "event": "wrongLinkRead",
           "payload": {}
         }
       ]
     },
     {
       "name": "Anders stops looking for Home Mac, in the sheet or in the list",
-      "end": "noAddComputerSheet",
+      "end": "noCodeSheet",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -346,7 +346,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -356,9 +356,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -368,12 +368,12 @@
         },
         {
           "kind": "event",
-          "event": "stopAddingComputer",
+          "event": "stopLooking",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "stopAddingComputer",
+          "event": "stopLooking",
           "payload": {}
         }
       ]
@@ -384,7 +384,7 @@
       "steps": [
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -395,7 +395,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -409,9 +409,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -423,18 +423,18 @@
     },
     {
       "name": "Home Mac answers while Anders's app is closed or another code is on screen",
-      "end": "computerNotAdded",
+      "end": "codeRefused",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "addingRead",
+          "event": "attemptRead",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -444,23 +444,23 @@
         },
         {
           "kind": "event",
-          "event": "closeAddComputer",
+          "event": "closeCodeSheet",
           "payload": {}
         }
       ]
     },
     {
       "name": "Home Mac doesn't answer within 30 seconds, and its late answer still counts",
-      "end": "computerIsAdded",
+      "end": "codeWorked",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -471,7 +471,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -481,9 +481,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -502,9 +502,9 @@
         },
         {
           "kind": "event",
-          "event": "addingRead",
+          "event": "attemptRead",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -516,16 +516,16 @@
     },
     {
       "name": "Somebody else used the code on Home Mac first",
-      "end": "computerNotAdded",
+      "end": "codeRefused",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -536,7 +536,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -546,9 +546,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -558,9 +558,9 @@
         },
         {
           "kind": "event",
-          "event": "addingRead",
+          "event": "attemptRead",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -572,11 +572,11 @@
     },
     {
       "name": "Somebody sends Anders the link of their computer, and he doesn't add it",
-      "end": "noAddComputerSheet",
+      "end": "noCodeSheet",
       "steps": [
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -587,23 +587,23 @@
         },
         {
           "kind": "event",
-          "event": "closeAddComputer",
+          "event": "closeCodeSheet",
           "payload": {}
         }
       ]
     },
     {
       "name": "The backend doesn't answer, and the sheet offers to try again",
-      "end": "computerNotAdded",
+      "end": "codeRefused",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -614,7 +614,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -624,7 +624,7 @@
         },
         {
           "kind": "event",
-          "event": "addingRefused",
+          "event": "codeNotTaken",
           "payload": {
             "why": "failed"
           }
@@ -633,16 +633,16 @@
     },
     {
       "name": "The code isn't taken after the 30 seconds, and the sheet that is still open says so",
-      "end": "computerNotAdded",
+      "end": "codeRefused",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -653,7 +653,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -663,9 +663,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -684,7 +684,7 @@
         },
         {
           "kind": "event",
-          "event": "refusedAfterClose",
+          "event": "refusalRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -698,16 +698,16 @@
     },
     {
       "name": "The code isn't taken: justus.computers/is-owned",
-      "end": "computerNotAdded",
+      "end": "codeRefused",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -718,7 +718,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -728,7 +728,7 @@
         },
         {
           "kind": "event",
-          "event": "addingRefused",
+          "event": "codeNotTaken",
           "payload": {
             "why": "owned"
           }
@@ -737,16 +737,16 @@
     },
     {
       "name": "The code isn't taken: justus.computers/write-failed",
-      "end": "computerNotAdded",
+      "end": "codeRefused",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -757,7 +757,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -767,7 +767,7 @@
         },
         {
           "kind": "event",
-          "event": "addingRefused",
+          "event": "codeNotTaken",
           "payload": {
             "why": "failed"
           }
@@ -776,16 +776,16 @@
     },
     {
       "name": "The code on Home Mac ran out, and Anders uses a new one",
-      "end": "computerIsAdded",
+      "end": "codeWorked",
       "steps": [
         {
           "kind": "event",
-          "event": "openAddComputer",
+          "event": "openCodeSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -796,7 +796,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -806,9 +806,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -818,9 +818,9 @@
         },
         {
           "kind": "event",
-          "event": "addingRead",
+          "event": "attemptRead",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -830,7 +830,7 @@
         },
         {
           "kind": "event",
-          "event": "computerCodeRead",
+          "event": "codeRead",
           "payload": {
             "code": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
@@ -841,7 +841,7 @@
         },
         {
           "kind": "event",
-          "event": "agreeToComputer",
+          "event": "agreeToCode",
           "payload": {}
         },
         {
@@ -851,9 +851,9 @@
         },
         {
           "kind": "event",
-          "event": "addingBegan",
+          "event": "codeTaken",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
@@ -863,9 +863,9 @@
         },
         {
           "kind": "event",
-          "event": "addingRead",
+          "event": "attemptRead",
           "payload": {
-            "adding": {
+            "attempt": {
               "secret": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
