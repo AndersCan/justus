@@ -1,7 +1,12 @@
+/** Far fewer than the arguments one call can take. */
+const PIECE_BYTES = 4096;
+
 /** Bytes as text, one character per byte. Not TextDecoder: Bare has none. */
 export function latinText(bytes: Uint8Array): string {
   let text = "";
-  for (const byte of bytes) text += String.fromCharCode(byte);
+  for (let at = 0; at < bytes.length; at += PIECE_BYTES) {
+    text += String.fromCharCode(...bytes.subarray(at, at + PIECE_BYTES));
+  }
   return text;
 }
 

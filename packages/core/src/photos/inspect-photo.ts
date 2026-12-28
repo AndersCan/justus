@@ -41,6 +41,11 @@ const MAX_PARTS = 2000;
 const WINDOW_BYTES = 1024;
 const MAX_PROGRESSIVE_PIXELS = 50_000_000;
 const KIND_BYTES = 512;
+/**
+ * A PNG or WebP is decoded at full size however small it is drawn: 256 MB at four bytes a pixel. Phones and long
+ * screenshots stay under 50 million. A JPEG or HEIC of a phone can have 200 million, and is left alone.
+ */
+const MAX_WHOLE_PIXELS = 64_000_000;
 
 /**
  * What a photo file is, from its first bytes and headers, before any decoder sees it. Never
@@ -89,7 +94,22 @@ export async function inspectPhoto(
 
 /** Whether a file somebody else added may be given to a decoder. */
 export function mayOpenFromOthers(photo: InspectedPhoto): boolean {
-  return photo.ok && photo.facts.format !== "other";
+  if (!photo.ok || !isDrawable(photo.facts)) return false;
+  return !isDecodedWhole(photo.facts) || photo.codedPixels <= MAX_WHOLE_PIXELS;
+}
+
+/**
+ * Whether a decoder may get an original of this kind and size. Any other is kept and passed on, never opened. The
+ * facts do not say how deep the colours are: only `mayOpenFromOthers` knows that.
+ */
+export function isDrawable(facts: OriginalFacts): boolean {
+  const { format, width = 0, height = 0 } = facts;
+  if (format === "other") return false;
+  return !isDecodedWhole(facts) || width * height <= MAX_WHOLE_PIXELS;
+}
+
+function isDecodedWhole({ format }: OriginalFacts): boolean {
+  return format === "png" || format === "webp";
 }
 
 function findExcess(header: PhotoHeader): InspectRefusal | undefined {

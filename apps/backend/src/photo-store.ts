@@ -78,6 +78,7 @@ import type { PictureStore } from "./profile-pictures/picture-store";
 import type { ProfilePictures } from "@justus/core";
 import { createPictureCalls } from "./profile-pictures/picture-calls";
 import { createPictureSharing } from "./profile-pictures/sharing";
+import { checkedPictures } from "./profile-pictures/checked-pictures";
 import { relationOf } from "./profile-pictures/relation";
 import { guessMime } from "./mime";
 import { type EitherResult, PhotoError } from "./photo-error.ts";
@@ -348,7 +349,7 @@ import { parseFormatMessage } from "./originals/format-messages";
 import { createFormats } from "./originals/formats";
 import { createRealClock } from "./originals/real-clock";
 import { createSaidYes } from "./originals/said-yes";
-import { GRID_PICTURE_BYTES, isGridPicture } from "./originals/grid-picture";
+import { checkPictureFile, PICTURE_LIMITS } from "./photos/others-picture.ts";
 import { ownNotes, withdrawOwnNote, writeOwnNote } from "./originals/album-notes";
 import { parseHoldMessage } from "./originals/hold-messages";
 import { createHolding, type HoldingAlbum } from "./originals/holding";
@@ -1534,6 +1535,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   };
   const lazyMedia = createLazyMedia(deps.server, fs);
   const videoMedia = createVideoMedia(deps.server);
+  /** Cached copies of pictures that failed the check, by path: not copied and checked again in this session. */
+  const refusedPictures = new Set<string>();
   function stopServing(route: string) {
     lazyMedia.drop(route);
     videoMedia.drop(route);
@@ -1559,6 +1562,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         onChanged: () => deps.onChanged({ cause: "pictures" }),
       })
     : undefined;
+  const receivePicture = checkedPictures((event) => pictureSharing?.received(event));
   let picturesReady = false;
   /** The albums during one recheck, which asks about everybody. */
   let albumsForPictures: ServingAlbum[] | undefined;
@@ -3194,7 +3198,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (e.type === "proven") {
       pictureSharing?.proven({ conn: e.conn, identity: e.identity });
     } else if (e.type === "picture") {
-      pictureSharing?.received({ conn: e.conn, picture: e.picture });
+      receivePicture({ conn: e.conn, picture: e.picture });
     } else if (e.type === "connected") {
       conns.set(e.conn, {
         noiseKey: e.peerKey,
@@ -7038,7 +7042,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await fetchThumbs({
         todo,
         driveOf: (k) => driveByKey.get(k),
-        ...(rt.record.kind === "originals" ? { maxBytes: GRID_PICTURE_BYTES } : {}),
+        maxBytes: PICTURE_LIMITS.grid.bytes,
         landed: (photoId) =>
           runtimes.get(id) === rt && !freezesAlbum(rt.record)
             ? notePreviewed(rt, photoId)
@@ -7070,20 +7074,28 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // name must be filesystem-safe — never interpolate them raw (issue #71).
       const route = `/photos/${rt.record.id}/${spoolName}`;
       const spoolPath = path.join(spoolDirFor(rt.record.id), spoolName);
+      const fullLimit = p.hasThumb ? PICTURE_LIMITS.full : PICTURE_LIMITS.camera;
+      const limit = display ? fullLimit : PICTURE_LIMITS.grid;
       lazyMedia.serve(route, {
         mime,
         open: async (asked) => {
+          if (refusedPictures.has(spoolPath)) throw new Error("the picture is refused");
+          const isOthers = driveKey !== selfKeyOf(rt);
           await spoolToFile(drive, {
             drivePath,
             spoolPath,
-            ...(p.original ? { maxBytes: GRID_PICTURE_BYTES } : {}),
+            ...(isOthers ? { maxBytes: limit.bytes } : {}),
             isWanted: () => !closed && lazyMedia.has(route) && asked.isWanted(),
           });
-          const isOthers = p.original !== undefined && driveKey !== selfKeyOf(rt);
-          if (isOthers && !(await isGridPicture(fs, { path: spoolPath }))) {
+          // Also one that was here already: an earlier version kept it without a look.
+          const checked = isOthers
+            ? await checkPictureFile(fs, { path: spoolPath, limit })
+            : "good";
+          if (checked === "refused") {
+            refusedPictures.add(spoolPath);
             fs.rmSync(spoolPath, { force: true });
-            throw new Error("the grid picture is refused");
           }
+          if (checked !== "good") throw new Error(`the picture is ${checked}`);
           log("photo.spooled", {
             folder: short(rt.record.id),
             photo: short(p.id),
@@ -7147,9 +7159,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             isWanted,
             async openOriginal() {
               // One that no phone here opens is not fetched, so it stays cleared.
-              const isShowable =
-                original.facts.format !== "other" && !originals.opener.isRefused(original);
-              if (isShowable && !holding.takeOffList(ref)) {
+              if (originals.opener.isShowable(original) && !holding.takeOffList(ref)) {
                 throw new Error("the original is being cleared");
               }
               return originals.open(original, {

@@ -6,6 +6,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps } from "./fakes/fake-store-deps.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -43,8 +44,8 @@ describe("a removed phone", () => {
     const cleoId = (await cleo.store.folders()).folders[0].id;
     await anna.store.setActive(folderId);
     await cleo.store.setActive(cleoId);
-    await anna.store.addBytes("sunset.jpg", new Uint8Array([1, 2, 3, 4, 5]));
-    await anna.store.addBytes("dog.jpg", new Uint8Array([6, 7, 8, 9, 10]));
+    await anna.store.addBytes("sunset.jpg", smallPhoto(1, 2, 3, 4, 5));
+    await anna.store.addBytes("dog.jpg", smallPhoto(6, 7, 8, 9, 10));
     await until(async () => (await cleo.store.list()).length === 2);
     const before = await cleo.store.list();
     const sunset = before.find((p) => p.name === "sunset.jpg")!;
@@ -55,7 +56,7 @@ describe("a removed phone", () => {
         (await anna.store.list()).find((p) => p.name === "sunset.jpg")!.holders!.others.length ===
         1,
     );
-    await cleo.store.addBytes("cleo.jpg", new Uint8Array([11, 12, 13]));
+    await cleo.store.addBytes("cleo.jpg", smallPhoto(11, 12, 13));
     expect((await anna.store.removeMember(folderId, requesterKey))[0]).toBeNull();
     await until(async () => (await cleo.store.folders()).folders[0]?.notice?.kind === "removed");
     await until(async () => (await cleo.store.list()).length === 2);

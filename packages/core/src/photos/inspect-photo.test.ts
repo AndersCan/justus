@@ -229,6 +229,27 @@ describe("inspectPhoto: JPEG", () => {
     expect(results).toMatchObject([{ ok: true }, { ok: false, why: "broken" }]);
   });
 
+  it.each([
+    ["attributes", { start: "<a ", part: "b='' ", end: "/>" }],
+    ["end tags", { start: "<a>", part: "</a>", end: "" }],
+    ["comments", { start: "", part: "<!---->", end: "" }],
+  ])("reads XMP with 100,000 %s, and refuses more", async (_name, { start, part, end }) => {
+    function photoWith(count: number): Uint8Array {
+      const text = start + part.repeat(count) + end;
+      const pieces = text.match(/[^]{1,60000}/g) ?? [];
+      return jpeg({ ...PHOTO, extra: pieces.map(xmp) });
+    }
+    const results = [await inspect(photoWith(100_000)), await inspect(photoWith(100_001))];
+    expect(results).toMatchObject([{ ok: true }, { ok: false, why: "broken" }]);
+  });
+
+  it("takes a whole picture in one attribute, as older Google cameras write", async () => {
+    const picture = "QUJD".repeat(15_000);
+    const open = `<a GImage:Data="${picture}`;
+    const extra = [xmp(open), ...Array.from({ length: 48 }, () => xmp(picture)), xmp('"/>')];
+    expect(await inspect(jpeg({ ...PHOTO, extra }))).toMatchObject({ ok: true });
+  });
+
   it("reads the size a decoder draws, not one behind a marker without a length", async () => {
     const real = jpeg({ width: 320, height: 200 }).slice(2);
     const file = jpeg({ ...PHOTO, extra: [hiddenBehindBareMarker(real)] });
@@ -436,6 +457,34 @@ describe("inspectPhoto: files", () => {
     const result = await inspect(file);
     expect(result).toEqual(accepted(file, { format: "other", hdr: "unknown" }));
     expect(mayOpenFromOthers(result)).toBe(false);
+  });
+
+  it.each([
+    { kind: "PNG", side: 8_000, isOpened: true, make: png },
+    { kind: "PNG", side: 8_001, isOpened: false, make: png },
+    {
+      kind: "WebP",
+      side: 8_001,
+      isOpened: false,
+      make: (size: typeof PHOTO) => webp(lossyWebp(size)),
+    },
+    {
+      kind: "PNG with 16 bits for each colour",
+      side: 5_600,
+      isOpened: true,
+      make: (size: typeof PHOTO) => png({ ...size, depth: 16 }),
+    },
+    {
+      kind: "PNG with 16 bits for each colour",
+      side: 5_700,
+      isOpened: false,
+      make: (size: typeof PHOTO) => png({ ...size, depth: 16 }),
+    },
+    { kind: "JPEG", side: 14_000, isOpened: true, make: jpeg },
+  ])("keeps a $kind of $side x $side; opened by others: $isOpened", async (row) => {
+    const photo = await inspect(row.make({ width: row.side, height: row.side }));
+    expect(photo.ok).toBe(true);
+    expect(mayOpenFromOthers(photo)).toBe(row.isOpened);
   });
 
   it("lets others open a good photo, not a refused one", async () => {

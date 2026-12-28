@@ -10,6 +10,7 @@ import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
 import { nodeRouteServer, type NodeRouteServer } from "./node-video-client.ts";
 import { albumIn, sharedAlbum, type Peer, type SyncStatus } from "./p2p-scenarios.ts";
 import { eventually, realNet, type Net } from "./real-peers.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 /** Longer than one storage block, so the drive is taken from its first piece on. */
 const MP4 = readFileSync(
@@ -41,7 +42,7 @@ function videoOn(peer: Peer, wanted: WantedVideo): VideoRequest {
   const path = join(folder, "video.mp4");
   const poster = join(folder, "poster.jpg");
   writeFileSync(path, MP4);
-  writeFileSync(poster, Buffer.from("ffd8ffe0", "hex"));
+  writeFileSync(poster, smallPhoto());
   const picked = { name, sha256: source.repeat(32), size: 9_000_000 };
   return { path, poster, folderId, quality: "default", source: picked };
 }
@@ -242,7 +243,7 @@ it("a video copied from another album plays from the new one, also on a phone th
   expect(await playable(admin)).toMatchObject([{ name: "First.mov", isWhole: true }]);
   const [seen] = (await joiner.store.list({ all: true })).filter((photo) => photo.video);
   const poster = await servers.get(joiner.name)?.get(new URL(seen?.thumbUrl ?? "").pathname);
-  expect(Buffer.from(poster?.body ?? []).toString("hex")).toBe("ffd8ffe0");
+  expect(Buffer.from(poster?.body ?? []).equals(smallPhoto())).toBe(true);
 }, 60_000);
 
 it.each([

@@ -16,6 +16,7 @@ import {
   setFakeNodeConnected,
 } from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -145,7 +146,7 @@ async function album(options: { viewer?: boolean; oldApp?: boolean } = {}) {
   )!.id;
   await nils.store.setActive(nilsFolderId);
   await anna.store.setActive(folderId);
-  await anna.store.addBytes("sunset.jpg", new Uint8Array([1, 2, 3, 4, 5]));
+  await anna.store.addBytes("sunset.jpg", smallPhoto(1, 2, 3, 4, 5));
   const annaPhotoNamed = async (name: string) =>
     (await anna.store.list()).find((p) => p.name === name)!;
   const annaPhoto = async () => (await anna.store.list()).find((p) => p.name === "sunset.jpg")!;

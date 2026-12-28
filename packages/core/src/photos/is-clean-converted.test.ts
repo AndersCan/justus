@@ -63,6 +63,11 @@ function withInLayer(extra: Uint8Array): Uint8Array {
   return jpegWithInner({ ...PHOTO, inner });
 }
 
+/** Clean, and a tenth of the attributes that are read at most. */
+const MANY_ATTRIBUTES = xmp(
+  ['<x:a xmlns:x="adobe:ns:meta/" ', "x:b='' ".repeat(9_000), "/>"].join(""),
+);
+
 describe("isCleanConverted", () => {
   it("accepts an HDR photo with nothing but drawing and HDR data", async () => {
     expect(await check(HDR_JPEG, { hdr: "yes" })).toBe(true);
@@ -104,6 +109,13 @@ describe("isCleanConverted", () => {
     [
       "XMP words nobody declared",
       xmp('<x:a xmlns:x="adobe:ns:meta/" exif:GPSLatitude="59,54.0N"/>'),
+    ],
+    [
+      "a place behind more attributes than are read",
+      joined(
+        ...Array.from({ length: 12 }, () => MANY_ATTRIBUTES),
+        xmp('<x:a xmlns:x="adobe:ns:meta/" exif:GPSLatitude="59,54.0N"/>'),
+      ),
     ],
     ["an XML instruction", xmp('<?place 59.9N?><x:a xmlns:x="adobe:ns:meta/"/>')],
   ])("refuses %s in the photo and in its layer", async (_name, extra) => {
