@@ -35,7 +35,7 @@ test("the factory returns every machine the app has, the router as its actor", (
   expect(made.actor.snapshot().context).toHaveProperty("page");
 });
 
-test("fuzzing finds exactly the sixteen wires between the app's machines", async () => {
+test("fuzzing finds exactly the fifteen wires between the app's machines", async () => {
   const loaded = await inspectFile(join(here, "app.ts"));
   const machine = loaded.machines.find((m) => m.id === "justus");
   expect(machine).toBeDefined();
@@ -58,10 +58,9 @@ test("fuzzing finds exactly the sixteen wires between the app's machines", async
     "photoAdd → gallery",
     "sync → folders",
     "sync → presenceClock",
-    "sync → reach",
     "sync → requests",
   ]);
-  expect(machine?.regions).toHaveLength(42);
+  expect(machine?.regions).toHaveLength(41);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
@@ -182,7 +181,6 @@ test("the whole-app walk names who sent each of its messages, in order", async (
     ["folders", "requestChanged", "join"],
     ["folders", "STATUS_SEEN", "sync"],
     ["sync", "NAME_SEEN", "folders"],
-    ["sync", "UNREACHABLE", "reach"],
     ["sync", "MEMBERS_CHANGED", "presenceClock"],
     ["sync", "MEMBERS_SEEN", "requests"],
     ["gallery", "MEMBERS_CHANGED", "presenceClock"],
@@ -204,7 +202,6 @@ test("every timed part runs on the clock the app is given", () => {
     .filter(([, part]) => part.clock !== undefined)
     .map(([name, part]) => [name, part.clock === clock]);
   expect(Object.fromEntries(timed)).toEqual({
-    reach: true,
     presenceClock: true,
     addComputer: true,
     newPhone: true,

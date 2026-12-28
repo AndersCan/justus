@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import { albumHeader } from "./gallery";
 import { CONNECTING_FOR_MS, REACH_HINT_AFTER_MS } from "../utils/reach-hint";
-import { reachActor } from "../machines/reach-hint-machine";
+import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 
 vi.mock("../gateway", () => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
@@ -18,18 +18,22 @@ const status = {
   ],
 };
 
-afterEach(() => reachActor.send({ type: "REACHED", payload: {} } as never));
+function cannotReach(name: string) {
+  presenceClockActor.send(membersChanged.create({ someoneNotConnected: true, unreachable: name }));
+}
+
+afterEach(() => presenceClockActor.send(membersChanged.create({ someoneNotConnected: false })));
 
 describe("album header presence while connecting", () => {
-  test("albumHeader reads the reach actor: Connecting to Ada…", () => {
-    reachActor.send({ type: "UNREACHABLE", payload: { name: "Ada" } } as never);
+  test("albumHeader reads the presence clock: Connecting to Ada…", () => {
+    cannotReach("Ada");
     const host = document.createElement("div");
     const page = { status, folders: [album], requests: [], photos: [] };
     render(albumHeader(page as never, album as never), host);
     expect(host.textContent?.replace(/\s+/g, " ")).toContain("Connecting to Ada…");
   });
 
-  test("before any reach event the first frame still says Connecting, never Nobody", () => {
+  test("before any news the first frame still says Connecting, never Nobody", () => {
     const host = document.createElement("div");
     const page = { status, folders: [album], requests: [], photos: [] };
     render(albumHeader(page as never, album as never), host);
@@ -40,7 +44,7 @@ describe("album header presence while connecting", () => {
 
   test("after the first wait the header says Nobody connected", () => {
     vi.useFakeTimers();
-    reachActor.send({ type: "UNREACHABLE", payload: { name: "Ada" } } as never);
+    cannotReach("Ada");
     vi.advanceTimersByTime(CONNECTING_FOR_MS + 1);
     const host = document.createElement("div");
     const page = { status, folders: [album], requests: [], photos: [] };
@@ -78,7 +82,7 @@ describe("album header presence while connecting", () => {
 
   test("once the WiFi hint shows, the header says Nobody connected", () => {
     vi.useFakeTimers();
-    reachActor.send({ type: "UNREACHABLE", payload: { name: "Maya" } } as never);
+    cannotReach("Maya");
     vi.advanceTimersByTime(REACH_HINT_AFTER_MS + 1);
     const text = textFor("Maya");
     vi.useRealTimers();

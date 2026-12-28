@@ -13,7 +13,7 @@ export type PresenceKind = "connected" | "off" | "neverConnected";
 
 /**
  * The one rule for "is this friend's phone on". Readers that keep the raw `connected` on purpose:
- * `reach-hint.ts` (WiFi hint, its own timers), `still-to-drop.ts` and `photo-wait.ts` (they count photos and do not word presence),
+ * `reach-hint.ts` (it counts from when nobody could be reached, not from when one phone was last seen), `still-to-drop.ts` and `photo-wait.ts` (they count photos and do not word presence),
  * and `video-words.ts` (a video waits for the phone, so it says at once that the phone is gone).
  */
 export function presenceOf(

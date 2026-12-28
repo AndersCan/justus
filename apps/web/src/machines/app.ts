@@ -23,7 +23,6 @@ import { peopleMachine } from "./people-machine";
 import { picturesMachine } from "./pictures-machine";
 import { prefsMachine } from "./prefs-machine";
 import { presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
-import { reachMachine, wireReachToSync } from "./reach-hint-machine";
 import { reportMachine } from "./report-machine";
 import { refreshEverything } from "./refresh-everything";
 import { refreshMachine } from "./refresh-machine";
@@ -54,13 +53,11 @@ export const justusMachine = machine("justus", {
     const sync = syncMachine.create();
     const onboarding = onboardingMachine.create();
     const requests = requestsMachine.create();
-    const reach = reachMachine.create({ clock });
     const join = joinRequestMachine.create({ clock });
     const gallery = galleryMachine.create();
     const presenceClock = presenceClockMachine.create({ clock });
     wireOnboardingToFolders(onboarding, folders);
     wireFoldersToSync(folders, sync);
-    wireReachToSync(reach, sync);
     wirePresenceClock(presenceClock, { sync, gallery, folders });
     wireRequestsToSync(requests, sync);
     wireAsksToJoin(folders, join);
@@ -90,7 +87,6 @@ export const justusMachine = machine("justus", {
       prefs: prefsMachine.create(),
       presenceClock,
       downloadSpeed: downloadSpeedMachine.create({ clock }),
-      reach,
       seen: seenMachine.create({}),
       sharedPhotos: sharedPhotosMachine.create({}),
       listRefresh: refreshMachine.create({

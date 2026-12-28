@@ -26,7 +26,6 @@ import {
   photoKey,
   type GalleryActor,
 } from "../machines/gallery-machine";
-import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
 import {
   ALBUM_TOOLS,
   albumToolsClass,
@@ -47,7 +46,7 @@ import { requestsActor } from "../machines/requests-machine";
 import { prefs, prefsActor } from "../machines/prefs-machine";
 import { formatFullDate } from "../utils/time";
 import { videoLength } from "../utils/video-words";
-import { unreachableMember } from "../utils/reach-hint";
+import { connectionGivenUp, unreachableMember } from "../utils/reach-hint";
 import { currentPage, isPeoplePage, open } from "../machines/router-machine";
 import { countItems, itemsText } from "../utils/items-text";
 import { photoWait, type PhotoWait } from "../utils/photo-wait";
@@ -1145,15 +1144,13 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       : oldest !== undefined
         ? oldestRequestLine(album.id, { oldest, waiting })
         : status && !isOwing
-          ? html`${watch(presenceClockActor, (pc) =>
-              watch(reachActor, (r) =>
-                presenceLine(status, {
-                  connectingTo: connectionGivenUp(r)
-                    ? undefined
-                    : (unreachableMember(status) ?? undefined),
-                  clock: pc.context,
-                }),
-              ),
+          ? html`${watch(presenceClockActor, ({ context: clock }) =>
+              presenceLine(status, {
+                connectingTo: connectionGivenUp(clock)
+                  ? undefined
+                  : (unreachableMember(status) ?? undefined),
+                clock,
+              }),
             )}`
           : null;
   return html`
