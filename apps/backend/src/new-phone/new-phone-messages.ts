@@ -95,6 +95,8 @@ export interface NewPhoneMessages {
   listedBy: PhonesView["listedBy"];
   /** That person's phones, the first one first, without those that were refused. */
   phonesOf(person: string): string[];
+  /** The new phones that can speak for the device's person: those followed. One that still waits speaks for itself and its own computers. */
+  phonesFor(identity: string): readonly string[];
   /** Whether the person's new phone took over without this computer: it gets nothing, and nobody removed it. */
   isLeftOut(computer: string): boolean;
   /** What a new phone has to hear before it can be named for that one. */
@@ -133,6 +135,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   let early: Early[] = [];
   /** Whose each device is, until something changes. */
   const answered = new Map<string, Whose>();
+  const phonesAnswered = new Map<string, readonly string[]>();
   let refused: ReadonlySet<string> | undefined;
   let lastView: PhonesView | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -176,6 +179,19 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     return [...new Set([person, ...theirs])];
   }
 
+  function phonesFor(identity: string): readonly string[] {
+    if (all().length === 0) return [];
+    const known = phonesAnswered.get(identity);
+    if (known) return known;
+    const own = ports.baseOf(identity).person;
+    const phones = phonesOf(whose(identity).person).filter((phone) => {
+      const state = stateOf(view(), { phone })?.state;
+      return state === "followed" || (state === "waiting" && phone === own);
+    });
+    phonesAnswered.set(identity, phones);
+    return phones;
+  }
+
   function isLeftOut(computer: string): boolean {
     const base = ports.baseOf(computer);
     return base.person !== computer && !base.isShutOut && whose(computer).isShutOut;
@@ -193,6 +209,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
 
   function forgetAnswers(): void {
     answered.clear();
+    phonesAnswered.clear();
     refused = undefined;
     lastView = undefined;
   }
@@ -321,6 +338,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     relationTo: (options) => view().relationTo(options),
     listedBy: (phone) => view().listedBy(phone),
     phonesOf,
+    phonesFor,
     isLeftOut,
     newsBefore: (phone) => namingsBefore(view(), { phone }).map(newsOf),
     refused() {

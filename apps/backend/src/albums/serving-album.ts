@@ -160,6 +160,7 @@ export interface ServingAlbumOptions {
   self?: string;
   /** Whose device this is. */
   whose: AlbumServing["whose"];
+  phonesOf?: AlbumServing["phonesOf"];
 }
 
 type NamedDrives = { named: readonly (string | undefined)[]; drives: ReadonlySet<string> };
@@ -401,6 +402,7 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
         admin: record.invite?.owner,
         standings: standingsIn(record),
         whose: options.whose,
+        phonesOf: options.phonesOf,
         ...(options.self === undefined ? {} : { self: options.self }),
       };
       return serving;
@@ -433,6 +435,7 @@ function standingsByNote(text: string | undefined): Standings {
 interface JoiningAlbumOptions {
   saved: readonly ServingAlbum[];
   whose: AlbumServing["whose"];
+  phonesOf?: AlbumServing["phonesOf"];
 }
 
 /** An album being joined: only the Admin who accepted is known to be in it, and the helper who brought the yes. */
@@ -458,6 +461,7 @@ export function joiningAlbumOf(ask: AcceptedAsk, options: JoiningAlbumOptions): 
       admin: owner,
       standings: standingsByNote(helperNote),
       whose: options.whose,
+      phonesOf: options.phonesOf,
     },
   };
 }

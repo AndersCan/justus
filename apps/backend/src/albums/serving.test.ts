@@ -314,6 +314,17 @@ describe("when an answer may have changed", () => {
     expect(closed).toEqual([BEN, OTHER]);
   });
 
+  it("asks again for a person's computer after a word about another phone of theirs", () => {
+    const whose = () => ({ person: BEN, isShutOut: false });
+    const { known, serving, closed, isServed } = setUp([album({ whose })]);
+    for (const device of ["phone", OTHER]) known.people.set(device, BEN);
+    expect(isServed(OTHER, { drive: SHARE })).toBe(false);
+    known.albums = [album({ ...holder, whose })];
+    serving.mayHaveChanged("phone");
+    vi.runAllTimers();
+    expect(closed).toEqual([OTHER]);
+  });
+
   it("cuts off nobody who was not removed, or who was given nothing of that album", () => {
     const other = album(holder, { id: "other", drives: [OTHER] });
     const { known, serving, closed, isServed } = setUp([album(holder), other]);

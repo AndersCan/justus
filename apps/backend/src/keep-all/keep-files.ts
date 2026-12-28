@@ -36,6 +36,8 @@ export interface FileToKeep {
 export interface FilesToKeepOptions {
   /** Whether a phone, by its drive key in the album, is connected now. */
   connected: (driveKey: string) => boolean;
+  /** Whether it is the drive of a lost phone, and a computer of its person is connected: nobody says what that has. */
+  isWithComputer?: (driveKey: string) => boolean;
   /** Leaves out videos over `BIG_VIDEO_BYTES`. */
   skipsBigVideos?: boolean;
   isUnwanted?: IsUnwanted;
@@ -50,21 +52,33 @@ export type IsUnwanted = (file: Pick<FileToKeep, "id" | "driveKey">) => boolean;
  * - `holders.here` -> left out.
  * - `skipsBigVideos` and a video over `BIG_VIDEO_BYTES` -> left out.
  * - `isUnwanted` -> left out.
- * - neither the adder (`driveKey`) nor anyone in `holders.others` is connected -> left out. The adder of an
- *   original counts only when in `holders.others`.
- * - order: photos before videos; within each, newest `addedAt` first, then `id` ascending.
+ * - neither the adder (`driveKey`) nor anyone in `holders.others` is connected, and not `isWithComputer` -> left
+ *   out. The adder of an original counts only when in `holders.others`.
+ * - order: those of `isWithComputer` last, as nobody may have them; photos before videos; within each, newest `addedAt` first, then `id` ascending.
  */
 export function filesToKeep(
   photos: readonly KeepablePhoto[],
   options: FilesToKeepOptions,
 ): FileToKeep[] {
-  return photos
-    .filter((photo) => canFetchNow(photo, options))
-    .sort(comparePhotos)
-    .map(({ id, path, driveKey, size }) => ({ id, path, driveKey, size }));
+  const wanted = photos.filter((photo) => isWanted(photo, options)).sort(comparePhotos);
+  const known: KeepablePhoto[] = [];
+  const others: KeepablePhoto[] = [];
+  for (const photo of wanted) {
+    if (isWithSomebody(photo, options)) {
+      known.push(photo);
+    } else if (options.isWithComputer?.(photo.driveKey) === true) {
+      others.push(photo);
+    }
+  }
+  return [...known, ...others].map(({ id, path, driveKey, size }) => ({
+    id,
+    path,
+    driveKey,
+    size,
+  }));
 }
 
-function canFetchNow(photo: KeepablePhoto, options: FilesToKeepOptions): boolean {
+function isWanted(photo: KeepablePhoto, options: FilesToKeepOptions): boolean {
   const { holders } = photo;
   const isBigVideo = photo.isVideo && photo.size > BIG_VIDEO_BYTES;
   if (isBigVideo && options.skipsBigVideos === true) {
@@ -73,10 +87,13 @@ function canFetchNow(photo: KeepablePhoto, options: FilesToKeepOptions): boolean
   if (holders === undefined || holders.kind !== "inAlbum" || holders.here) {
     return false;
   }
-  if (options.isUnwanted?.(photo) === true) {
-    return false;
-  }
-  const sources = holders.others.map((member) => member.key);
+  return options.isUnwanted?.(photo) !== true;
+}
+
+function isWithSomebody(photo: KeepablePhoto, options: FilesToKeepOptions): boolean {
+  const { holders } = photo;
+  const others = holders?.kind === "inAlbum" ? holders.others : [];
+  const sources = others.map((member) => member.key);
   if (photo.isOriginal !== true) {
     sources.push(photo.driveKey);
   }

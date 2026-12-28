@@ -189,6 +189,8 @@ it("stays a Viewer until the Admin says more, gives a new computer the album, an
   const tower = await net.peer("Tower", undefined, { isUnmetered: true });
   await addComputer(fresh, { computer: tower });
   await expect.poll(() => photosOn(tower), WAIT).toEqual(["a.jpg", "new.jpg", "old.jpg"]);
+  // The lost phone's photo too, which only the first computer has.
+  await expect.poll(async () => (await tower.store.savedAlbums()).albums[0]?.left, WAIT).toBe(0);
 
   expect((await ada.store.removeMember(folderId, await keyOf(ada, { person })))[0]).toBeNull();
   expect(await peopleOn(ada)).toEqual([ada.store.identity()]);

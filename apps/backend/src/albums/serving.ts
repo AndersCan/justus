@@ -265,8 +265,11 @@ export function createServing(ports: ServingPorts): Serving {
   function settle(): void {
     timer = undefined;
     const isEverybody = changed.has(EVERYBODY);
+    // A new phone and the person's computers get what a word about any of their phones gives them.
+    const people = new Set<string>();
+    for (const each of changed) if (each !== EVERYBODY) people.add(ports.personOf(each));
     const identities = [...given.keys()].filter((each) => {
-      return isEverybody || changed.has(each) || changed.has(ports.personOf(each));
+      return isEverybody || changed.has(each) || people.has(ports.personOf(each));
     });
     changed.clear();
     reopenThose(identities, { mustReopen: hasNewAnswer });

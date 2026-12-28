@@ -426,6 +426,7 @@ import {
   createNewPhoneCodes,
   isNewPhoneCodeMessage,
 } from "./new-phone/new-phone-code";
+import { earlierDrivesOf, noteOfPerson } from "./new-phone/person-notes";
 import { friendLinksFromJson, friendLinksToJson, NO_FRIEND_LINKS } from "./friends/friend-links";
 import {
   type CheckedPhoto,
@@ -2654,7 +2655,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Whether the person is one of the album's people, or was: who went out takes their computers with them. */
   function isPersonOf(album: ServingAlbum, options: AboutPersonOptions): boolean {
-    return !album.isPutAway && isAbout(album.serving, options);
+    const phones = newPhones.phonesOf(options.person);
+    return !album.isPutAway && isAbout(album.serving, { ...options, phones });
   }
 
   /** A computer that was shut out is a stranger too. */
@@ -2741,6 +2743,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ownKeyring: rt && ownKeyringKeys.get(rt.record.id),
       identityOf: (key) => presence.identities.get(key),
       whose: whoseDevice,
+      phonesOf: newPhones.phonesFor,
       ...(rt && isStaying(rt) && !isNotedOut(rt) ? { self: ownPerson() } : {}),
     };
   }
@@ -2951,7 +2954,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ),
     );
     const saved = [...held, ...gone];
-    const joining = { saved, whose: whoseDevice };
+    const joining = { saved, whose: whoseDevice, phonesOf: newPhones.phonesFor };
     const asked = state.asks.flatMap((ask) => {
       if (ask.status !== "accepted" || ask.shareKey === undefined) return [];
       const { code, owner, shareKey, keyring, adminDrive, helperNote } = ask;
@@ -4420,9 +4423,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * an earlier Remove can arrive after the accept that followed it. The lists here name the drive again then.
    */
   async function wronglyRemoved(runtime: FolderRuntime): Promise<JoinVia | undefined> {
-    const { invite, notes, notice, selfNs, shareKey } = runtime.record;
-    const isIn = notes?.[personIn(runtime.record)]?.state === "in";
-    const isWrong = isIn && notice?.kind === "removed";
+    const { invite, notice, selfNs, shareKey } = runtime.record;
+    const isWrong = ownNote(runtime.record)?.state === "in" && notice?.kind === "removed";
     if (!isWrong || !invite?.owner) return undefined;
     const removed = await readRemovedPeople(runtime.folderDrive, { log, timeoutMs: 5_000 });
     if (removed.includes(selfKeyOf(runtime))) return undefined;
@@ -4456,12 +4458,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * be from before that Remove. An accept that is newer brings an "in" note with it.
    */
   function isNotedOut(runtime: FolderRuntime): boolean {
-    return runtime.record.notes?.[personIn(runtime.record)]?.state === "out";
+    return ownNote(runtime.record)?.state === "out";
   }
 
-  /** Who this device is in the album: itself, or the person whose computer or new phone it is. */
+  /** Who this device is in the album: itself, or the person whose computer or new phone it is, by each of their phones. */
+  function ownPhonesIn(record: FolderRecord): string[] {
+    const saved = record.ofPerson ?? record.asPerson;
+    if (saved === undefined) return [ownDrive.key];
+    // Saved before this device knew all the phones that were lost before.
+    return [...new Set([whoseDevice(saved).person, ...newPhones.phonesFor(ownDrive.key)])];
+  }
+
+  /** The Admin's note that counts for this device. */
+  function ownNote(record: FolderRecord): MembershipNote | undefined {
+    return noteOfPerson(record.notes ?? {}, { phones: ownPhonesIn(record) });
+  }
+
+  /** By which phone this device shows that it is in the album. */
   function personIn(record: FolderRecord): string {
-    return record.ofPerson ?? record.asPerson ?? ownDrive.key;
+    return ownNote(record)?.identity ?? ownPhonesIn(record)[0] ?? ownDrive.key;
   }
 
   /** Every drive the album's lists name, as they are here now. */
@@ -4570,6 +4585,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ...withAskOf(runtime, via),
       notice: undefined,
       keptUntil: undefined,
+      // It was let in by itself, and does not only look on for its person any more.
+      ...(record.ofPerson && { ofPerson: undefined, asPerson: record.ofPerson }),
     });
     void refreshServing(runtime);
     return true;
@@ -4631,7 +4648,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return rt.memberDrives.get(key);
       },
       identityOfDrive,
-      forgetFormer: (identity, options) => forgetFormer(rt, { identity, key: options.key }),
+      async forgetFormer(identity, options) {
+        const { key } = options;
+        await forgetFormer(rt, { identity, key });
+        if (identity !== undefined) await listEarlierDrives(rt, { identity, key });
+      },
       changed: (change) => deps.onChanged({ ...change, folderId: rt.record.id }),
       deliverAnswers: (identity) => {
         void deliverAnswers(identity).catch(answerErr("deliver"));
@@ -6556,6 +6577,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       rt,
       filesToKeep(kept, {
         connected: (k) => memberPresence(presence, k).connected,
+        isWithComputer: (key) => isWithOwnComputer(rt, { key }),
         skipsBigVideos: rt.record.keepAll?.skipsBigVideos === true,
         isUnwanted: (file) => isUnwantedOriginal(rt, file),
       }),
@@ -8441,6 +8463,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Computer: whether it is a drive of its person's lost phone, or of the new one. */
   function isOfOwnPhones(rt: FolderRuntime, key: string): boolean {
     return hasNewPhone(ownPerson()) && personOfDrive(rt, { key }) === ownPerson();
+  }
+
+  function isOwnComputer(identity: string): boolean {
+    const { person, isShutOut } = whoseDevice(identity);
+    const isComputer = devices.whose(identity).person !== identity && identity !== ownDrive.key;
+    return isComputer && !isShutOut && person === ownPerson();
+  }
+
+  /**
+   * Whether it is the drive of a phone of this person, who lost one, and a computer of theirs is on. A computer says to nobody
+   * in the album what it has, and it can be the only one with those photos.
+   */
+  function isWithOwnComputer(rt: FolderRuntime, options: DriveKeyOptions): boolean {
+    // Not only once this device follows the new phone: a computer added since waits a day for that.
+    return isOfOwnPhones(rt, options.key) && [...connectedIdentities()].some(isOwnComputer);
   }
 
   /** Admin: the other drives the lists have of the same person, when they lost a phone. */
@@ -10937,14 +10974,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function albumsToGive(): GivenAlbum[] {
     return [...runtimes.values()].flatMap((rt) => {
       const { record } = rt;
-      const { id, name, role, shareKey, albumKeys = [], invite, notes, lifecycle } = record;
+      const { id, name, role, shareKey, albumKeys = [], invite, lifecycle } = record;
       const admin = role === "creator" ? ownDrive.key : invite?.owner;
       const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
       const isUnsettled = record.pending || record.moved || isGoing;
       if (admin === undefined || rt.locked) return [];
       // A computer passes nothing on, and an album this phone only asked for is not its person's yet.
-      if (isUnsettled || record.ofPerson) return [];
-      const note = notes?.[personIn(record)];
+      if (isUnsettled || isKeptForPerson(record)) return [];
+      const note = ownNote(record);
       const adminDrive = adminKeyOf(rt);
       return [
         {
@@ -11024,6 +11061,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return keepSoon(rt);
     }
     if (album.note) await hearNote(rt, { sender: ownPerson(), text: album.note });
+    await goOnForPerson(rt);
+  }
+
+  /** The person can be in an album again that this device put away. */
+  async function goOnForPerson(rt: FolderRuntime): Promise<void> {
+    const { record } = rt;
     const isPutAway = record.notice?.kind === "removed" || record.endsAt !== undefined;
     if (!isPutAway || isNotedOut(rt)) return;
     // The Admin deleted it, and the phone has not heard so.
@@ -11123,10 +11166,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const rt of runtimes.values()) {
       if (isOut) giveOwnPlaceBack(rt);
       else takeOwnPlace(rt);
+      void followOwnNote(rt).catch(answerErr("notes"));
       void dropRefusedPhones(rt).catch(answerErr("refusedPhone"));
     }
     albumPlaces.mayTellMore();
     albumPlaces.mayGive();
+  }
+
+  /** A note about another phone of the person can be here before this device knew that it is theirs. */
+  async function followOwnNote(rt: FolderRuntime): Promise<void> {
+    const { ofPerson, asPerson, notice, endsAt } = rt.record;
+    if (ofPerson === undefined && asPerson === undefined) return;
+    if (isNotedOut(rt)) return hearRemoved(rt);
+    if (notice?.kind === "removed" && endsAt === undefined) await comeBack(rt);
+  }
+
+  /** The newest word is that this device's person is in the album. */
+  async function comeBack(rt: FolderRuntime): Promise<void> {
+    if (rt.record.ofPerson && rt.record.endsAt === undefined) await goOnForPerson(rt);
+    // Also a new phone that only looked on: it can be let in with a drive of its own.
+    if (!isKeptForPerson(rt.record)) await resumeReturn(rt);
   }
 
   interface MayTakePlaceOptions {
@@ -11140,9 +11199,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { person, isShutOut } = whoseDevice(phone);
     const isTheirs = !isShutOut && newPhones.phoneNow(person) === phone;
     if (!isTheirs || isDeviceBlocked(phone) || person === ownPerson()) return false;
-    const { notes, removals } = rt.record;
-    if (notes?.[person]?.state === "out" || removals?.[person] !== undefined) return false;
-    return standingsIn(rt.record)[person]?.name === "inAlbum";
+    const album = servingAlbum(rt);
+    if (!album) return false;
+    return mayBeInAlbum(phone, { album: album.serving, isSomebodyUnknown: false });
   }
 
   /** Admin: puts the drive of a new phone on the list its person is on. False while it cannot, or may not. */
@@ -11179,22 +11238,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // One drive for each phone.
     if (listed.some((each) => holderOfDrive(rt, { key: each.key }) === phone)) return true;
     const isTheirs = (each: { key: string }) => personOfDrive(rt, { key: each.key }) === person;
-    const isMember = Object.values(members).some(isTheirs);
-    const before = listed.find(isTheirs);
+    const before = Object.values(members).find(isTheirs) ?? listed.find(isTheirs);
     if (before === undefined) return false;
-    const viewers = { version: 1, viewers: rt.viewers } as const;
     // As they were let in, so that nobody is told of somebody new.
-    const seat = {
-      registry,
-      requesterKey: key,
-      requests: [],
-      joinedAs: before.name,
-      addedAt: before.addedAt,
-      color: before.color ?? pickColor(takenColors(registry, rt.viewers, []), undefined),
-    };
-    const [error] = isMember
-      ? await acceptJoinRequest(rt.folderDrive, seat)
-      : await seatViewer(rt.folderDrive, { ...seat, viewers });
+    const [error] = await listLike(rt, { key, like: before.key });
     if (error) {
       log("error", { where: "newPhone.seat", folder: short(rt.record.id), err: error.message });
       return error.kind === "already-enrolled";
@@ -11205,6 +11252,63 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     log("newPhone.seated", { folder: short(rt.record.id), phone: short(phone) });
     deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
     return true;
+  }
+
+  /**
+   * Admin: a new phone was let in again after a Remove, and with it the drives of the phones it stands for: they
+   * have the person's earlier photos. Runs inside `oneChangePerAlbum`.
+   */
+  async function listEarlierDrives(rt: FolderRuntime, options: AcceptedPerson): Promise<void> {
+    const { identity: phone, key: newKey } = options;
+    if (newPhones.stateOf(phone)?.state !== "followed" || whoseDevice(phone).isShutOut) return;
+    const removed = await readPeople(rt.folderDrive, { log });
+    let isListed = false;
+    for (const { key, identity } of earlierDrivesOf(removed, { phone, personOf: personOnLists })) {
+      if (newPhones.refused().has(identity)) continue;
+      const [error] = await listLike(rt, { key, like: newKey });
+      // Listed before this phone was stopped: the rest is still to do.
+      if (error && error.kind !== "already-enrolled") {
+        log("error", {
+          where: "newPhone.earlier",
+          folder: short(rt.record.id),
+          err: error.message,
+        });
+        continue;
+      }
+      await dropRemovedPerson(rt.folderDrive, { key, identity, log });
+      await forgetFormer(rt, { key, identity });
+      await writeNote(rt, (album) =>
+        claimOwed(album, { identity, state: "in", now: Date.now(), verify: verifyNote }),
+      );
+      isListed = true;
+    }
+    if (isListed) await refreshMembersFor(rt);
+  }
+
+  interface ListLikeOptions {
+    key: string;
+    /** A drive on the lists: the other one gets its name and colour, on the same list. */
+    like: string;
+  }
+
+  /** Admin: puts a drive on the list that another one of the same person is on. */
+  async function listLike(rt: FolderRuntime, options: ListLikeOptions) {
+    const { key, like } = options;
+    await refreshViewers(rt);
+    const registry = await readRegistryIn(rt.folderDrive);
+    const before = registry.members[like] ?? rt.viewers[like];
+    const seat = {
+      registry,
+      requesterKey: key,
+      requests: [],
+      joinedAs: before?.name,
+      addedAt: before?.addedAt,
+      color: before?.color ?? pickColor(takenColors(registry, rt.viewers, []), undefined),
+    };
+    const viewers = { version: 1, viewers: rt.viewers } as const;
+    return registry.members[like]
+      ? acceptJoinRequest(rt.folderDrive, seat)
+      : seatViewer(rt.folderDrive, { ...seat, viewers });
   }
 
   /** Admin: a new phone that was refused is off the lists. The person's other drives stay. */
@@ -11417,6 +11521,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isNews && proven === c.identityKey) {
       c.verifiedAs = proven;
       computers.presenceChanged(proven);
+      if (isOwnComputer(proven)) for (const rt of runtimes.values()) keepSoon(rt);
     }
     return proven;
   }
@@ -12753,9 +12858,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     options: Parameters<typeof notesFor>[1],
   ): MembershipNote[] {
     const { identity, person } = device;
-    const theirs = notesFor(person, options);
-    if (identity === person) return theirs;
-    return [...new Set([...theirs, ...notesFor(identity, options)])];
+    const devicesOf = new Set([person, identity, ...newPhones.phonesFor(identity)]);
+    return [...new Set([...devicesOf].flatMap((each) => notesFor(each, options)))];
   }
 
   /** Hands `identity`, on every connection proven to be them, the notes they should have. */
@@ -12764,6 +12868,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Their computer hears what they hear.
     const { person, isShutOut } = whoseDevice(identity);
     if (isShutOut) return;
+    const phones = newPhones.phonesFor(identity);
     // Who gets this phone's own "in" takes it for in the album, and a helper forgets the yes: a restart would lose what is not saved.
     // Asked for each album: a save can fail while this phone tells somebody the notes of the one before.
     const isShown = (note: MembershipNote) => {
@@ -12780,15 +12885,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const sharesAlbum = mayShareAlbum(rt, identity);
       const self = personIn(rt.record);
       const given =
-        person === self
-          ? // The person's own other devices have to know who is out too.
-            Object.values(notes).filter(({ state: says }) => says === "out")
+        person === whoseDevice(self).person
+          ? // The person's own other devices have to know who is out too, and by which phone the person is in.
+            Object.values(notes).filter(({ state: says, identity: about }) => {
+              return says === "out" || (about !== person && about === self);
+            })
           : notesOfBoth({ identity, person }, { album: noteAlbumOf(rt), self, sharesAlbum });
       const isAdmin = role === "creator";
       const former = formerKeyNotesFor(person, {
         notes: formerKeyNotes,
         removed: isAdmin ? Object.keys(removals) : undefined,
-        isGivenAll: isAdmin && notes[person]?.state === "in",
+        isGivenAll: isAdmin && [person, ...phones].some((each) => notes[each]?.state === "in"),
       });
       await sendNotes(identity, [...given, ...former].filter(isShown));
     }
@@ -12796,7 +12903,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!toMeet) continue;
       const album = { shareKey, notes: toMeet.notes, admin: admin?.toLowerCase() };
       const { standings } = toMeet;
-      const known = { areListsRead: true, admin: album.admin, standings, whose: whoseDevice };
+      const known = {
+        areListsRead: true,
+        admin: album.admin,
+        standings,
+        whose: whoseDevice,
+        phonesOf: newPhones.phonesFor,
+      };
       const sharesAlbum = mayBeInAlbum(identity, { album: known, isSomebodyUnknown: true });
       const given = notesOfBoth({ identity, person }, { album, self: ownDrive.key, sharesAlbum });
       await sendNotes(identity, given);
@@ -12879,9 +12992,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { sender, text } = options;
     const [parseError, wire] = parseNote(text);
     if (parseError || closed) return;
-    const self = personIn(rt.record);
-    // A computer shows the "in" of its person.
-    const shownBy = wire.identity === sender ? sender : personShownBy(sender);
+    const ownPhones = ownPhonesIn(rt.record);
+    const isOwn = ownPhones.includes(wire.identity);
+    const self = isOwn ? wire.identity : personIn(rt.record);
+    // A computer shows the "in" of its person, and a new phone that of the one it stands for.
+    const shower = personShownBy(sender);
+    const isTheirs = wire.identity === sender || personShownBy(wire.identity) === shower;
+    const shownBy = isTheirs ? wire.identity : shower;
     const [error, received] = receiveNote(wire, {
       album: noteAlbumOf(rt),
       sender: shownBy,
@@ -12899,11 +13016,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       keepNotes(rt, { notes, identity });
       log("note.kept", { folder: short(rt.record.id), who: short(identity), state: wire.state });
     }
-    if (amRemoved) return hearRemoved(rt);
+    if (amRemoved && isNotedOut(rt)) return hearRemoved(rt);
     if (!isKept) return;
-    if (identity === self) {
+    if (isOwn) {
       giveNotesToConnected();
-      if (rt.record.role !== "creator") void resumeReturn(rt).catch(answerErr("return"));
+      if (rt.record.role !== "creator") void comeBack(rt).catch(answerErr("return"));
     } else await giveNotes(identity);
   }
 
@@ -15630,11 +15747,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!isHexKey(memberKey) || memberKey.toLowerCase() === adminKeyOf(rt).toLowerCase())
         return err(PhotoError.INVALID_KEY, "Member key must be a 64-char hex key");
       const key = memberKey.toLowerCase();
-      for (const each of [key, ...otherDrivesOf(rt, { key })]) {
-        const made = await makeViewerNow(rt, { key: each });
-        if (made[0]) return made;
-      }
-      return ok({ ok: true });
+      return oneChangePerAlbum(folderId, async () => {
+        for (const each of [key, ...otherDrivesOf(rt, { key })]) {
+          const made = await makeViewerNow(rt, { key: each });
+          if (made[0]) return made;
+        }
+        return ok({ ok: true });
+      });
     },
 
     removeMember(folderId, memberKey) {
