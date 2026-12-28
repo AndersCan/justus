@@ -479,14 +479,20 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     danger: false,
   };
   const ownItems = canCopy ? [...(isStoreApp() ? [shareItem] : []), copyItem] : [];
-  const [first, ...rest]: MenuItem[] = [...ownItems, ...others];
+  const actions: MenuItem[] = [...ownItems, ...others];
   const isOut = Boolean(status.folder.pending) || status.folder.notice?.kind === "removed";
   // Somebody's computer saves everything, always.
   const canChooseKeep = !isOut && status.folder.keptForPerson === undefined;
   const keep = !canChooseKeep ? [] : keepItems(status.folder, { saved, isPhone: inNativeShell() });
   const sorting = sort === undefined ? [] : sortItems(sort);
   const isFirst = sorting.length + keep.length === 0;
-  const items = [...sorting, ...keep, { ...first, isApart: !isFirst }, ...rest];
+  const entries = [
+    ...sorting,
+    ...keep,
+    ...actions.map((entry, at) => (at === 0 ? { ...entry, isApart: !isFirst } : entry)),
+  ];
+  // An album without photos on somebody's computer: nothing to choose.
+  if (entries.length === 0) return nothing;
   return html`<wa-dropdown
     placement="bottom-end"
     @wa-select=${(e: CustomEvent<{ item: { value: string } }>) =>
@@ -510,7 +516,7 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
         <circle cx="12" cy="19" r="2" />
       </svg>
     </button>
-    ${steadyEntries(items, (item) => menuEntry(item, { busy }))}
+    ${steadyEntries(entries, (entry) => menuEntry(entry, { busy }))}
   </wa-dropdown>`;
 }
 

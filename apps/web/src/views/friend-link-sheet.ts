@@ -313,7 +313,12 @@ export function addFriendRows(): TemplateResult {
       : html`<ul class="mt-2 divide-y divide-line border-t border-line">${rows}</ul>`;
   });
   return html`${waiting}
-    <button class="ui-btn-ghost mt-3" type="button" data-add-friend @click=${openAddFriendSheet}>
+    <button
+      class="ui-btn-primary mt-3"
+      type="button"
+      data-add-friend
+      @click=${openAddFriendSheet}
+    >
       ${t("friend_link.add_a_friend")}
     </button>`;
 }

@@ -25,15 +25,15 @@ const status = {
 } as unknown as SyncStatus;
 
 /** Loads the album's photos through the mocked gateway, then renders its menu. */
-async function menuWith(photos: unknown[]) {
+async function menuWith(photos: unknown[], shown = status) {
   vi.mocked(gateway.list).mockResolvedValue([null, { photos }] as never);
   await gallery.load();
   await vi.waitFor(() =>
     expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("showingPhotos"),
   );
-  syncActor.send(statusSeen.create({ status }));
+  syncActor.send(statusSeen.create({ status: shown }));
   const host = document.createElement("div");
-  render(albumMenu(status, { sort: "added" }), host);
+  render(albumMenu(shown, { sort: "added" }), host);
   return host;
 }
 
@@ -81,5 +81,25 @@ describe("album menu offers sharing photos out", () => {
     );
     expect(sharePhotosActor.snapshot().path[0]).toBe("pickingPhotos");
     expect(sharePhotosActor.snapshot().context.folderId).toBe("f1");
+  });
+});
+
+describe("album menu on somebody's own computer", () => {
+  const kept = {
+    ...status,
+    folder: { ...status.folder, role: "reader", keptForPerson: {} },
+  } as unknown as SyncStatus;
+
+  test("only sorts, with no line under it", async () => {
+    const host = await menuWith([othersPhoto], kept);
+    expect(
+      [...host.querySelectorAll("wa-dropdown-item")].map((entry) => entry.getAttribute("value")),
+    ).toEqual(["sortAdded", "sortTaken"]);
+    expect(host.querySelector("[role=separator]")).toBeNull();
+  });
+
+  test("is not there while the album has no photos", async () => {
+    const host = await menuWith([], kept);
+    expect(host.querySelector("wa-dropdown")).toBeNull();
   });
 });
