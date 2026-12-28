@@ -5392,21 +5392,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
-  /**
-   * Admin: signs the "out" notes that the leave of somebody unnamed owes. With another drive on the lists that
-   * nobody has named, one of them can be about its person: they stay owed, so that a name still comes in time.
-   */
-  async function signUnnamedOut(runtime: FolderRuntime): Promise<string | undefined> {
-    await refreshViewers(runtime);
-    await refreshServing(runtime);
-    const holders = holdersOf(runtime.record, servingOptionsOf(runtime));
-    function isUnnamed(key: string): boolean {
-      return (holders[key] ?? presence.identities.get(key)) === undefined;
-    }
-    const others = [...(await listedKeys(runtime))].filter((key) => key !== selfKeyOf(runtime));
-    return others.some(isUnnamed) ? undefined : signOutsOwed(runtime);
-  }
-
   interface MarkLeftOptions {
     key: string;
     drive: Drive;
@@ -5481,7 +5466,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     // Every phone still has their "in" note, which would go on giving them the album.
     const unsigned =
-      identity === undefined ? await signUnnamedOut(rt) : await writeOutNote(rt, { key, identity });
+      identity === undefined ? await signOutsOwed(rt) : await writeOutNote(rt, { key, identity });
     if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
     else if (identity !== undefined) dropOutOwed(rt, { identity });
     if (leaver !== undefined && !isToldAlready) {
@@ -13131,14 +13116,45 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return undefined;
   }
 
-  /** Admin: signs the "out" of each identity whose drive turned out to be somebody else's. Runs inside `oneChangePerAlbum`. Resolves to why one failed; it stays owed. */
+  /** Admin: they get nothing because a drive that went could have been theirs, and nobody asked to remove or block them. */
+  function isOnlySuspected(runtime: FolderRuntime, options: OutOnListOptions): boolean {
+    const { identity } = options;
+    if (runtime.record.removals?.[identity] || isTheirsBlocked(identity)) return false;
+    return standingsIn(runtime.record)[identity]?.name === "removing";
+  }
+
+  /** Whether the lists, read anew, name a drive that stays and that nobody is known to hold. So do lists that cannot be read. */
+  async function hasUnnamedDrive(runtime: FolderRuntime): Promise<boolean> {
+    await refreshViewers(runtime);
+    await refreshServing(runtime);
+    if (!runtime.servingLists?.areNewest) return true;
+    const listed = await listedKeys(runtime);
+    const holders = holdersOf(runtime.record, servingOptionsOf(runtime));
+    const { moveOwed = [], movingUnknown = {} } = runtime.record;
+    const waiting = Object.values(movingUnknown).map(({ key }) => key);
+    return [...listed, ...waiting].some((key) => {
+      if (key === selfKeyOf(runtime) || moveOwed.includes(key)) return false;
+      return (holders[key] ?? presence.identities.get(key)) === undefined;
+    });
+  }
+
+  /**
+   * Admin: signs each "out" still owed. Runs inside `oneChangePerAlbum`. Somebody only suspected stays owed while an
+   * unnamed drive is listed, as it can be theirs. Resolves to why one failed; it stays owed.
+   */
   async function signOutsOwed(rt: FolderRuntime): Promise<string | undefined> {
+    let isDriveUnnamed: boolean | undefined;
     for (const identity of rt.record.outOwed ?? []) {
+      if (isOnlySuspected(rt, { identity })) isDriveUnnamed ??= await hasUnnamedDrive(rt);
       if (closed || !signsNotes(rt)) return undefined;
       const holders = holdersOf(rt.record, servingOptionsOf(rt));
       const going = rt.record.moveOwed ?? [];
+      const isSuspected = isOnlySuspected(rt, { identity });
       // Let in with a drive of their own meanwhile: they stay.
-      if (!hasPlace(rt.record, { identity, holders, going })) {
+      if (hasPlace(rt.record, { identity, holders, going })) {
+        if (isSuspected) tell(rt, { identity, news: { type: "removeTakenBack" } });
+      } else {
+        if (isSuspected && isDriveUnnamed) continue;
         dropWaysBackIn(rt, { identity });
         const [error] = await writeNote(rt, (album) =>
           claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),

@@ -59,6 +59,7 @@ export interface Reach {
 /** The parts of a saved album these tests change. */
 export interface SavedAlbum {
   id?: string;
+  shareKey?: string;
   lifecycle?: string;
   answers?: Record<string, string>;
   holders?: Record<string, string>;
