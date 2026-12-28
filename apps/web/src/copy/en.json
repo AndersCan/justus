@@ -7819,7 +7819,7 @@
     "screen": ""
   },
   "own_computers.start_over_detail": {
-    "text": "This deletes everything Justus saved here. Photos and videos that are only on this computer are gone for good.",
+    "text": "The next time Justus opens, it deletes everything it saved here. Photos and videos that are only on this computer are gone for good.",
     "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody › Start over, under the question",
     "who": "Who sits at a computer that saves somebody's albums",
@@ -7841,8 +7841,8 @@
   },
   "own_computers.keep_everything": {
     "text": "Keep everything",
-    "status": "draft",
-    "where": "Settings › Your computers, on a computer that belongs to somebody, after Delete everything, button",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that will start over, button",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
@@ -7854,8 +7854,8 @@
     "screen": ""
   },
   "own_computers.couldn_t_keep": {
-    "text": "It still starts over. Try again.",
-    "status": "draft",
+    "text": "Couldn't keep everything. Try again.",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, a short message when Keep everything could not be done",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
