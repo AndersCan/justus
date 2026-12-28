@@ -26,6 +26,10 @@ vi.mock("../../gateway", () => {
     await backend.albumsOpen;
     return [null, answer];
   }
+  function saved(answer: unknown): Promise<[unknown, unknown]> {
+    const error = { code: "justus.friends/write-failed", message: "disk full" };
+    return Promise.resolve(backend.isDiskFull ? [error, null] : [null, answer]);
+  }
   return {
     gateway: {
       friends: {
@@ -34,10 +38,8 @@ vi.mock("../../gateway", () => {
         acceptedLinks: () => onceOpen({ accepted: backend.accepted }),
         newcomers: () => onceOpen({ friends: backend.came }),
         newcomerSeen: () => Promise.resolve([null, {}]),
-        forgetAccept() {
-          const error = { code: "justus.friends/write-failed", message: "disk full" };
-          return Promise.resolve(backend.isDiskFull ? [error, null] : [null, {}]);
-        },
+        acceptLink: () => saved({ accepted: backend.accepted }),
+        forgetAccept: () => saved({}),
         remove(identity: string) {
           backend.friends = backend.friends.filter((each) => each.identity !== identity);
           return Promise.resolve([null, {}]);
@@ -145,5 +147,28 @@ test("an answer that was seen stays closed when the disk is full", async () => {
   answerFriendLink.close();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(answerFriendLinkActor.state.name).toBe("noFriendLinkOpen");
+  expect(backend.toasts).toEqual([]);
+});
+
+/** The disk is full, so Accept says that it was not saved, and the person closes the sheet. */
+async function giveUpAccept(): Promise<void> {
+  backend.isDiskFull = true;
+  answerFriendLink.follow(LINK);
+  answerFriendLink.accept();
+  await answerFriendLinkActor.settled();
+  expect(answerFriendLinkActor.state.name).toBe("acceptNotSaved");
+  answerFriendLink.close();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+test("an accept that was given up but goes on waiting is said, and shows again", async () => {
+  backend.accepted = [{ ...LINK, state: "waiting" }];
+  await giveUpAccept();
+  expect(backend.toasts).toEqual(["Couldn't stop waiting for Anders. Try again."]);
+  expect(answerFriendLinkActor.snapshot().context.accepted).toEqual(backend.accepted);
+});
+
+test("an accept that was given up and never saved says nothing more", async () => {
+  await giveUpAccept();
   expect(backend.toasts).toEqual([]);
 });

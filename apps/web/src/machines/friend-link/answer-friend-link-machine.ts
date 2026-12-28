@@ -234,14 +234,14 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
               const { openedMeanwhile } = context.get();
               const accepted = without(context.get().accepted, link);
               context.set({ accepted });
-              const { secret } = link;
+              const { secret, name } = link;
               const next =
                 openedMeanwhile === undefined
                   ? nextAnswer(accepted)
                   : requestOf(openedMeanwhile, { accepted });
               return {
                 state: next,
-                emit: why === "failed" ? [forgetAccept.create({ secret })] : [],
+                emit: why === "failed" ? [forgetAccept.create({ secret, waitedFor: name })] : [],
               };
             },
           });

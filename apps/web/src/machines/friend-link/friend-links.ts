@@ -128,8 +128,11 @@ async function endAccept(accept: EndedAccept): Promise<void> {
   const { secret, waitedFor } = accept;
   const [error] = await gateway.friends.forgetAccept(secret);
   if (!error || waitedFor === undefined) return;
+  const [, now] = await gateway.friends.acceptedLinks();
+  // An accept that was given up may never have been saved: then nobody is waited for.
+  const isOver = now?.accepted.every((each) => each.secret !== secret) === true;
   const name = waitedFor || copy("friend_link.who_sent_it");
-  toast(copy("friend_link.couldn_t_stop_waiting", { name }));
+  if (!isOver) toast(copy("friend_link.couldn_t_stop_waiting", { name }));
   await readFriendLinks();
 }
 
