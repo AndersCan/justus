@@ -260,6 +260,7 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
   interface ClearOptions {
     progress?: ClearProgress[];
     fileOf?: CopiesPort["fileOf"];
+    failsAsk?: boolean;
   }
 
   function clear(phone: Phone, ids: readonly string[], options: ClearOptions = {}) {
@@ -273,6 +274,7 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
       newAskId: () => String(nextNumber()),
       phones: () => peersOf(phone).map(({ peer, conn }) => ({ conn, identity: peer.name })),
       send(conn, ask) {
+        if (options.failsAsk) throw new Error("the connection broke");
         send(phone, conn, ask);
         return true;
       },
@@ -568,6 +570,54 @@ describe("clearing originals", () => {
     expect(await result).toMatchObject({ cleared: 0, kept: [{ why: "inUse", count: 1 }] });
     expect(ada.disk.notes.has("beach")).toBe(false);
     expect(ada.life.list.has(refOf("beach"))).toBe(true);
+  });
+
+  test("a yes that comes after the wait, while another photo is deleted, clears nothing", async () => {
+    const { ada, ben, eva, clear, settle, messages, deliver } = album("ada", "ben", "eva");
+    give(ada, "beach", "cabin");
+    give(ben, "beach");
+    give(eva, "cabin");
+    const result = clear(ada, ["beach", "cabin"]);
+    await settle({ deliver: false });
+    for (const ask of messages.splice(0)) void deliver(ask);
+    await settle({ deliver: false });
+    const answers = messages.splice(0);
+    const bensYes = answers.filter(({ text }) => text.includes("beach"));
+    const evasYes = answers.filter(({ text }) => text.includes("cabin"));
+    expect([bensYes.length, evasYes.length]).toEqual([1, 1]);
+    await deliver(bensYes[0]);
+    ada.life.clock.advance(HOLD_ANSWER_MS);
+    await tick();
+    expect(ada.disk.bytes.get("beach")).toBe("whole");
+    await deliver(evasYes[0]);
+    await settle();
+    expect(await result).toMatchObject({
+      cleared: 1,
+      kept: [{ why: "nobodyConfirmed", count: 1 }],
+    });
+    expect([...ada.disk.bytes]).toEqual([["cabin", "whole"]]);
+    expect([...ada.disk.notes]).toEqual(["cabin"]);
+  });
+
+  test("when the other phones cannot be asked, every photo stays with its note, and off the list", async () => {
+    const { ada, ben, clear, settle } = album("ada", "ben");
+    give(ada, "beach", "cabin");
+    give(ben, "beach", "cabin");
+    const ends: unknown[] = [];
+    clear(ada, ["beach", "cabin"], { failsAsk: true }).then(
+      (result) => ends.push(result),
+      () => ends.push("rejected"),
+    );
+    await settle();
+    ada.life.clock.advance(HOLD_ANSWER_MS);
+    await settle();
+    expect(ends).toEqual([
+      { cleared: 0, freedBytes: 0, kept: [{ why: "nobodyConfirmed", count: 2 }] },
+    ]);
+    expect([...ada.disk.bytes.values()]).toEqual(["whole", "whole"]);
+    expect([...ada.disk.notes]).toEqual(["beach", "cabin"]);
+    expect(ada.life.list.has(refOf("beach"))).toBe(false);
+    expect(ada.life.list.has(refOf("cabin"))).toBe(false);
   });
 
   /** Ada asks, and `forge` changes Ben's yes or the world before it arrives. */
