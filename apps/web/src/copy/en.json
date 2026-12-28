@@ -3073,8 +3073,8 @@
     "screen": ""
   },
   "gallery.you_re_no_longer_in": {
-    "text": "You're no longer in {name}. You can still see what you have.",
-    "status": "approved",
+    "text": "You're no longer in this album. Only what this phone has in full is left.",
+    "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""

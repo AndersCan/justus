@@ -15,6 +15,13 @@ export function photosInScope(photos: Photo[], scope: PhotoScope): Photo[] {
   return photos;
 }
 
+/** Of an album this phone was removed from, its own photos and those it has in full. A list from before the Remove holds more. */
+export function photosStillHere(photos: Photo[], folders: readonly FolderSummary[]): Photo[] {
+  const outOf = new Set(folders.filter((f) => f.notice?.kind === "removed").map((f) => f.id));
+  if (outOf.size === 0) return photos;
+  return photos.filter((p) => !outOf.has(p.folderId ?? "") || p.mine || p.holders?.here);
+}
+
 export type PhotoGroup = { label: string; photos: Photo[] };
 
 /** The two timelines: when photos were taken (the real one, from EXIF) or

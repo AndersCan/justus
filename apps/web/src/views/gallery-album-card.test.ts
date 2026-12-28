@@ -11,6 +11,25 @@ vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 const album = { id: "a", name: "Hytta", role: "reader", members: 2 };
 const removed = { id: "b", name: "Lisbon trip", role: "reader", notice: { kind: "removed" } };
 
+test("before the photo list arrives a card says nothing of how many photos there are", async () => {
+  let arrive: (answer: unknown) => void = () => {};
+  hoisted.gateway.list.mockReturnValueOnce(new Promise((done) => (arrive = done)));
+  hoisted.gateway.folders.mockResolvedValue([
+    null,
+    { folders: [album], archived: [], activeFolderId: "a" },
+  ]);
+  const host = document.createElement("div");
+  render(albumGridView(), host);
+  folders.refresh();
+  gallery.load();
+  const card = await vi.waitUntil(() => host.querySelector('[data-album-card="a"]'));
+  const said = () => ({ label: card.getAttribute("aria-label"), text: card.textContent?.trim() });
+  expect(said()).toEqual({ label: "Hytta", text: "Hytta" });
+  arrive([null, { photos: [] }]);
+  await vi.waitFor(() => expect(said().label).toBe("Hytta, 0 photos"));
+  expect(said().text).toContain("＋");
+});
+
 test("an empty album you were removed from has no plus sign on its card", async () => {
   hoisted.gateway.list.mockResolvedValue([null, { photos: [] }]);
   hoisted.gateway.folders.mockResolvedValue([
