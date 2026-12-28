@@ -11,6 +11,7 @@ const BEN = { identity: "62".repeat(32), name: "Ben" };
 const backend = vi.hoisted(() => ({
   accepted: [] as unknown[],
   came: [] as unknown[],
+  full: undefined as string | undefined,
   calls: [] as unknown[][],
 }));
 
@@ -23,12 +24,12 @@ vi.mock("../gateway", () => ({
   gateway: {
     friends: {
       list: () => Promise.resolve([null, { friends: [BEN] }]),
-      link: () => Promise.resolve([null, { link: LINK }]),
+      link: () => Promise.resolve([null, { link: LINK, full: backend.full }]),
       words: (identity: string) =>
         Promise.resolve([null, { words: { theirs: `words of ${identity}`, yours: "" } }]),
       acceptLink: () => Promise.resolve([null, { accepted: backend.accepted }]),
       acceptedLinks: () => Promise.resolve([null, { accepted: backend.accepted }]),
-      newcomers: () => Promise.resolve([null, { friends: backend.came }]),
+      newcomers: () => Promise.resolve([null, { friends: backend.came, full: backend.full }]),
       newcomerSeen: (identity: string) => done("newcomerSeen", identity),
       forgetAccept: (secret: string) => done("forgetAccept", secret),
       remove: (identity: string) => done("remove", identity),
@@ -130,4 +131,35 @@ test("a link that was renewed says so and whom to ask", async () => {
   expect(title()).toBe("This friend link no longer works.");
   expect(document.querySelector("dialog")?.textContent).toContain("Ask Anders for a new one.");
   tap("Close");
+});
+
+test("a link of somebody who is blocked says so", async () => {
+  backend.accepted = acceptedAs("blocked");
+  await readFriendLinks();
+  expect(title()).toBe("This link is from someone you blocked.");
+  tap("Close");
+});
+
+test("a full link and a full friends list say so where the link was, and where somebody came", async () => {
+  backend.full = "link";
+  backend.came = [BEN];
+  backend.accepted = [];
+  await readFriendLinks();
+  await settled();
+  const isFull = "This link is full. Make a new one.";
+  expect(document.querySelector("dialog")?.textContent).toContain(isFull);
+  tap("Close");
+  tap("Add a friend");
+  await settled();
+  expect(document.querySelector("dialog")?.textContent).toContain(isFull);
+  expect(document.querySelector("dialog svg")).toBeNull();
+  expect(document.querySelector("[data-new-friend-link]")).not.toBeNull();
+  tap("Close");
+  backend.full = "friends";
+  tap("Add a friend");
+  await settled();
+  expect(document.querySelector("dialog")?.textContent).toContain("Your friends list is full.");
+  expect(document.querySelector("[data-new-friend-link]")).toBeNull();
+  tap("Close");
+  backend.full = undefined;
 });

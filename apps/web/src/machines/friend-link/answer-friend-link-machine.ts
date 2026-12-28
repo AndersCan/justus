@@ -17,7 +17,7 @@ import { runInvoke } from "../actor-utils";
 export type AnswerFriendLinkPort = Pick<typeof gateway.friends, "acceptLink" | "words">;
 
 /** Why an accept could not be kept. */
-export type RefusedWhy = "ownLink" | "tooManyWaiting" | "failed";
+export type RefusedWhy = "ownLink" | "tooManyWaiting" | "listFull" | "failed";
 
 /** The links this person accepted, oldest first: those that wait, and those that were answered and not shown yet. */
 type AnswerFriendLinkContext = {
@@ -44,6 +44,9 @@ const waitingToTellFriend = state("waitingToTellFriend")<{ link: FriendLink }>()
 const becameFriends = state("becameFriends")<{ link: FriendLink; identity?: string }>();
 /** The link was renewed before the accept arrived. A new link is needed. */
 const friendLinkTurnedOff = state("friendLinkTurnedOff")<{ link: FriendLink }>();
+
+/** The person blocked who made the link. Nothing was sent. */
+const linkFromBlocked = state("linkFromBlocked")<{ link: FriendLink }>();
 
 /** The person opens a friend link or scans the QR code. */
 export const followFriendLink = event("followFriendLink")<{ link: FriendLink }>();
@@ -82,6 +85,7 @@ function without(accepted: readonly AcceptedFriendLink[], options: ForgetOptions
 /** What the sheet says about a link that was answered. */
 function answerTo(accepted: AcceptedFriendLink) {
   const link = linkOf(accepted);
+  if (accepted.state === "blocked") return linkFromBlocked.create({ link });
   if (accepted.state !== "friends") return friendLinkTurnedOff.create({ link });
   const { identity } = accepted;
   return becameFriends.create(identity === undefined ? { link } : { link, identity });
@@ -103,6 +107,7 @@ function requestOf(link: FriendLink, options: AnswerFriendLinkContext) {
 
 function whyRefused(code: string | undefined): RefusedWhy {
   if (code === FriendError.OWN_LINK) return "ownLink";
+  if (code === FriendError.LIST_FULL) return "listFull";
   return code === FriendError.TOO_MANY_WAITING ? "tooManyWaiting" : "failed";
 }
 
@@ -121,11 +126,12 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
         waitingToTellFriend,
         becameFriends,
         friendLinkTurnedOff,
+        linkFromBlocked,
       ],
       initial: noFriendLinkOpen,
       context: nothingAccepted,
       setup: (m) => {
-        const answers = [becameFriends, friendLinkTurnedOff];
+        const answers = [becameFriends, friendLinkTurnedOff, linkFromBlocked];
 
         for (const from of [
           noFriendLinkOpen,

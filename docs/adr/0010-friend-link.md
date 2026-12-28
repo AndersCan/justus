@@ -28,7 +28,9 @@ are online.
    If the maker's phone never comes back, an accept waits until the person takes it back.
 7. **A link works for everybody who has it, until it is renewed.** Who accepted is shown, with their ID to
    check, and can be removed. Somebody removed is not taken back through the same link, and hears what everybody hears who
-   opens a link that is off.
+   opens a link that is off. That goes for every phone known to be theirs, and for somebody blocked.
+   One link lets in 100 people, and none are added past 500 friends: whoever comes after hears that the
+   link is off, and the maker reads why at the link.
 8. **Three messages on `justus/answer/v1`**: `friendAccept`, `friendConfirmed` (with the topic) and
    `friendLinkOff`. Nothing is written to a drive, so the peer protocol stays 8. The link is on the join page,
    so phones that open `justus://join` need no change.
@@ -39,6 +41,8 @@ are online.
   your number to.
 - Somebody removed who installs Justus anew has a new identity, and gets in through the same link. Renewing the
   link is the answer to that.
+- People who open the same link are on its topic together while they wait. Each learns the other's identity and
+  IP address, and that they have the link.
 - A friend can tell when your phone is on, through the topic of the two of you. Nobody else can.
 - Friends from before this have no topic of their own. They meet through their albums, as today, until one of them opens
   the other's link.

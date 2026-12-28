@@ -454,6 +454,61 @@
       ]
     },
     {
+      "name": "Ben opens the link of somebody Ben blocked, and hears why nothing happens",
+      "end": "noFriendLinkOpen",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptSaved",
+          "payload": {
+            "accepted": [
+              {
+                "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+                "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptsRead",
+          "payload": {
+            "accepted": [
+              {
+                "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+                "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "state": "blocked"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendRequest",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Ben sees Anders's real ID once they're friends, and none before",
       "end": "noFriendLinkOpen",
       "steps": [
@@ -577,6 +632,35 @@
           "event": "takeBackAccept",
           "payload": {
             "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben's friends list is full, and the accept is not taken",
+      "end": "acceptNotSaved",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptRefused",
+          "payload": {
+            "why": "listFull"
           }
         }
       ]

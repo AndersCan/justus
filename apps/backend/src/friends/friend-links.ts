@@ -9,10 +9,10 @@ import { isHexKey, isTextJSON, parseAll } from "../membership/records";
 export const MAX_LINKS_OFF = 20;
 /** How many accepts can wait at once. */
 export const MAX_ACCEPTS = 50;
-/** How many friends this phone meets on a topic of their own. */
-export const MAX_MEETINGS = 500;
-/** How many people who came by the link wait to be seen by the person. */
-export const MAX_NEWCOMERS = 50;
+/** How many people one link lets in. Past it a new link is a tap away, so one that got around ends by itself. */
+export const MAX_FRIENDS_PER_LINK = 100;
+/** With this many friends no link adds another: this phone meets each on a topic of their own. */
+export const MAX_FRIENDS = 500;
 /** Two people who open each other's links at once each name a topic: both phones stay on both. */
 export const MAX_TOPICS_PER_FRIEND = 2;
 
@@ -83,23 +83,26 @@ export function mayComeBy(link: OwnLink, options: ComeByOptions): boolean {
   return !link.removed.some((each) => each === identity || personOf(each) === person);
 }
 
+/** Whether the link let in as many people as it may. Those removed since count too, or they could come again and again. */
+export function isLinkFull(link: OwnLink): boolean {
+  return link.cameBy.length + link.removed.length >= MAX_FRIENDS_PER_LINK;
+}
+
 /** Somebody became a friend through this phone's link. */
 export function friendCame(links: FriendLinks, options: FriendMadeOptions): FriendLinks {
   const { identity } = options;
   const others = links.newcomers.filter((each) => each !== identity);
-  const newcomers = [...others, identity].slice(-MAX_NEWCOMERS);
+  const newcomers = [...others, identity];
   const met = { ...meetFriend(links, options), newcomers };
   const { link } = met;
   if (link === undefined || link.cameBy.includes(identity)) return met;
   return { ...met, link: { ...link, cameBy: [...link.cameBy, identity] } };
 }
 
-/** The two phones meet on `topic` from now on. Past the limit nothing is added: the friend stays a friend. */
+/** The two phones meet on `topic` from now on. */
 export function meetFriend(links: FriendLinks, options: FriendMadeOptions): FriendLinks {
   const { identity, topic } = options;
   const before = links.meetings[identity];
-  const isFull = Object.keys(links.meetings).length >= MAX_MEETINGS;
-  if (before === undefined && isFull) return links;
   const others = (before ?? []).filter((each) => each !== topic);
   const topics = [topic, ...others].slice(0, MAX_TOPICS_PER_FRIEND);
   return { ...links, meetings: { ...links.meetings, [identity]: topics } };

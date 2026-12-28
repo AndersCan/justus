@@ -21,6 +21,7 @@ function fakeLinks() {
   let newcomers: readonly string[] = [A];
   const links: FriendLinkMessages = {
     start() {},
+    full: () => undefined,
     link: () => own,
     renew: () => ({ ...own, secret: A }),
     accepted: () => accepted,

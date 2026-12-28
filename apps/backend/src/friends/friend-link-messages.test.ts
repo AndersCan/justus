@@ -11,6 +11,8 @@ import {
   type FriendLinks,
   friendLinksFromJson,
   friendLinksToJson,
+  MAX_FRIENDS,
+  MAX_FRIENDS_PER_LINK,
   NO_FRIEND_LINKS,
 } from "./friend-links";
 
@@ -102,6 +104,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
       return Promise.resolve(true);
     },
     isFriend: (each) => friends.has(each),
+    friendCount: () => friends.size,
     isBlocked: (each) => blocked.has(each),
     isShutOut: (each) => shutOut.has(each),
     personOf: (each) => persons.get(each) ?? each,
@@ -271,6 +274,46 @@ it("tells a blocked person only that the link is off", async () => {
   expect(anders.friends.size).toBe(0);
 });
 
+it("lets in so many by one link, shows each of them, and then takes a new link", async () => {
+  const strangers = Array.from({ length: MAX_FRIENDS_PER_LINK }, (_each, at) => key(0x5000 + at));
+  for (const identity of strangers) {
+    const stranger = phoneOf("Ben", { identity });
+    acceptLinkOf(anders, { by: stranger });
+    await timePasses(0);
+    turnOff(stranger);
+  }
+  expect(anders.links.newcomers()).toEqual(strangers);
+  // Taking them out again opens the link for nobody.
+  const [first = ""] = strangers;
+  anders.friends.delete(first);
+  anders.links.friendGone({ identity: first });
+  expect(anders.links.full()).toBe("link");
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  expect([stateAt(ben), anders.friends.has(ben.identity)]).toEqual(["linkOff", false]);
+
+  anders.links.renew();
+  expect(anders.links.full()).toBeUndefined();
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  expect([stateAt(ben), anders.friends.has(ben.identity)]).toEqual(["friends", true]);
+  expect(meetsOf(ben)).toContain(anders);
+});
+
+it("adds nobody to a full friends list, and still gives a friend who is on it their topic", async () => {
+  for (let at = 1; at < MAX_FRIENDS; at += 1) anders.friends.set(key(0x5000 + at), "Friend");
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  expect([stateAt(ben), anders.links.full()]).toEqual(["friends", "friends"]);
+  const kim = phoneOf("Kim", { identity: key(0xc) });
+  acceptLinkOf(anders, { by: kim });
+  const old = phoneOf("Old friend", { identity: key(0x5001) });
+  acceptLinkOf(anders, { by: old });
+  await timePasses();
+  expect([stateAt(kim), anders.friends.has(kim.identity)]).toEqual(["linkOff", false]);
+  expect([stateAt(old), meetsOf(old).includes(anders)]).toEqual(["friends", true]);
+});
+
 it("does not take somebody else with the link for who made it", async () => {
   const { secret, owner, name } = linkOf(anders);
   turnOff(anders);
@@ -372,7 +415,8 @@ it("drops an accept when its maker was blocked while it waited", async () => {
   ben.blocked.add(anders.identity);
   await timePasses();
   expect(ben.friends.size).toBe(0);
-  expect(ben.links.accepted()).toEqual([]);
+  expect(ben.links.accepted()).toMatchObject([{ name: "Anders", state: "blocked" }]);
+  expect(ben.saved().accepted).toEqual([]);
 });
 
 it("drops an accept that waits when its maker is removed from the friends", async () => {
@@ -448,6 +492,8 @@ it("sends no accept to somebody who was blocked while they were off", async () =
   anders = phoneOf("Anders", { identity: key(0xa), saved });
   await timePasses();
   expect(anders.heard).toEqual([]);
+  expect(ben.links.accepted()).toMatchObject([{ name: "Anders", state: "blocked" }]);
+  ben.links.forget({ secret: link.secret });
   expect(ben.links.accepted()).toEqual([]);
 });
 

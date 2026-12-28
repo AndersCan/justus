@@ -7440,6 +7440,34 @@
     "who": "People opening a friend link",
     "screen": ""
   },
+  "friend_link.link_full": {
+    "text": "This link is full. Make a new one.",
+    "status": "draft",
+    "where": "Settings › Friends › Add a friend, and the sheet when somebody accepted › text",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.list_full": {
+    "text": "Your friends list is full. Remove someone first.",
+    "status": "draft",
+    "where": "Settings › Friends › Add a friend, the sheet when somebody accepted, and an opened friend link › text",
+    "who": "People adding a friend; People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.from_somebody_blocked": {
+    "text": "This link is from someone you blocked.",
+    "status": "draft",
+    "where": "Opened friend link › title",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.unblock_first": {
+    "text": "Unblock them in Settings, then open the link again.",
+    "status": "draft",
+    "where": "Opened friend link › text",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
   "friend_link.couldn_t_accept": {
     "text": "Couldn't accept. Try again.",
     "status": "approved",
