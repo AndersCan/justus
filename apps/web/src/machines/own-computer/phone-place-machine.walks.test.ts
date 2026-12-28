@@ -179,3 +179,26 @@ test("Anders opens his old phone after he moved to the new one", () => {
   const { end } = asked({ stand: moved });
   expect(end()).toEqual({ state: "movedToNewPhone", payload: undefined, told: [] });
 });
+
+test("Anders taps Not mine twice while two new phones ask, and only the first is answered", async () => {
+  const other: NewPhoneQuestion = { ...question, phone: "1b".repeat(32) };
+  const answered: unknown[] = [];
+  const { actor, end } = asked({
+    stand: { questions: [question, other] },
+    port: {
+      answer(options) {
+        answered.push(options);
+        return Promise.resolve([null, { questions: [other] }]);
+      },
+    },
+  });
+  actor.send(answerNewPhone.create({ isMine: false }));
+  await actor.settled();
+  actor.send(answerNewPhone.create({ isMine: false }));
+  await actor.settled();
+  expect(answered).toEqual([{ phone: question.phone, isMine: false }]);
+  expect(end().state).toBe("answeringLater");
+  actor.send(openQuestion.create());
+  expect(end().state).toBe("askingAboutNewPhone");
+  expect(actor.snapshot().context.asked).toEqual(other);
+});
