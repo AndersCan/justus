@@ -4,7 +4,7 @@ Justus is private photo sharing for family and friends. Your photos and videos g
 
 Sharing is simple
 1. Make an album. Add photos and videos, or take new photos.
-2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and tap Join.
+2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and ask to join.
 3. You say yes, and they see the whole album, older photos too.
 
 You stay in charge
