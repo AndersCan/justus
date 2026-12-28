@@ -9376,8 +9376,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       savedState.damage(),
       deps.friendsDamage?.(),
       deps.blocksDamage?.(),
-      devicesFile.damage(),
-      newPhonesFile.damage(),
+      devicesFile.damageToTell(),
+      newPhonesFile.damageToTell(),
     ];
     const isLost = found.includes("lost");
     const savedDamage = isLost ? "lost" : found.find((damage) => damage !== undefined);

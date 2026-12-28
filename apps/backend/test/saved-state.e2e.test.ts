@@ -6,6 +6,7 @@ import nodeFs from "node:fs";
 import path, { join } from "node:path";
 import { expect, test, vi } from "vite-plus/test";
 import { createBlocksStore } from "../src/blocks-store.ts";
+import { createFriendsStore } from "../src/friends-store.ts";
 import { PhotoError } from "../src/photo-error.ts";
 import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
 import type { Files } from "../src/ports/files.ts";
@@ -120,18 +121,33 @@ test.each(["devices.json", "new-phones.json"])(
   },
 );
 
+test.each(["devices.json", "new-phones.json", "friends.json"])(
+  "%s that cannot be read is told before anything is saved again",
+  async (name) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const deps = await phoneWithTrip();
+    const { storageDir: dir } = deps;
+    nodeFs.writeFileSync(join(dir, name), "{}");
+    const files = withReadErrors(Infinity, { name });
+    const friends = createFriendsStore({ dir, files, paths: path });
+    const shown = await startOnce({ ...deps, fs: files, friendsDamage: () => friends.damage() });
+    expect(shown).toEqual({ albums: ["Trip"], savedDamage: "lost" });
+    expect(nodeFs.readFileSync(join(dir, name), "utf8")).toBe("{}");
+  },
+);
+
 test("the first start is empty, and nothing is said", async () => {
   const deps = fakeStoreDeps({ fs: realFiles, storageDir: makeTmpDir("justus-saved-") });
   expect(await startOnce(deps)).toEqual({ albums: [], savedDamage: undefined });
 });
 
-/** The disk gives an error for `justus.json` the first `times` times. */
-function withReadErrors(times: number): Files {
+/** The disk gives an error for the file the first `times` times. */
+function withReadErrors(times: number, { name = "justus.json" } = {}): Files {
   let left = times;
   return {
     ...realFiles,
     readFileSync: ((file: string, ...rest: ["utf8"]) => {
-      if (String(file).endsWith("justus.json") && left > 0) {
+      if (String(file).endsWith(name) && left > 0) {
         left -= 1;
         throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
       }
