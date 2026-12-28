@@ -13,6 +13,8 @@ export interface ComputersMovePorts {
   devices: Pick<DeviceMessages, "known" | "signList" | "whose">;
   /** New phone: the phone whose place it took, once it did. */
   replaced(): string | undefined;
+  /** Whose list of computers counts for that phone. */
+  listedBy(phone: string): string;
   /** The phone that speaks for the person now. */
   phoneNow(person: string): string;
   /** Computer: gives that phone its word. */
@@ -36,9 +38,10 @@ export function createComputersMove(ports: ComputersMovePorts): ComputersMove {
     const { lists = [], shutOut = [] } = known[ports.ownIdentity()] ?? {};
     const listed = lists.flatMap(({ said }) => said.computers.map(({ identity }) => identity));
     const settled = new Set([...listed, ...shutOut]);
-    const theirs = (known[old]?.lists ?? []).flatMap(({ said }) => said.computers);
+    const person = ports.listedBy(old);
+    const theirs = (known[person]?.lists ?? []).flatMap(({ said }) => said.computers);
     return theirs.filter(({ identity }) => {
-      return !settled.has(identity) && relationTo(known, { person: old, identity }) === "computer";
+      return !settled.has(identity) && relationTo(known, { person, identity }) === "computer";
     });
   }
 

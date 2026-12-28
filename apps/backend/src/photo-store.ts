@@ -2531,12 +2531,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (deps.isFriend?.(person)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
-    isClose(phone) {
-      const { person } = newPhones.whose(phone);
-      return person === ownPerson() || (deps.isFriend?.(person) ?? false);
-    },
+    isClose: isClosePerson,
     mayHearAbout: mayHearAboutDevices,
-    phonesOut: () => newPhones.phonesOut(),
+    refusedPhones: () => newPhones.refused(),
     changed() {
       newPhones.mayDecide();
       peoplesDevicesChanged();
@@ -2544,6 +2541,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     heardEarly: hearWaitingNotes,
     log,
   });
+  /** This device's person, or a friend. */
+  function isClosePerson(phone: string): boolean {
+    const { person } = newPhones.whose(phone);
+    return person === ownPerson() || (deps.isFriend?.(person) ?? false);
+  }
+
   /** Which new phone stands for which lost one. */
   const newPhones = createNewPhoneMessages({
     ownIdentity: () => ownDrive.key,
@@ -2562,8 +2565,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         newPhonesFromJson(parsed, { verify: (proof) => deps.drives.verifyIdentity(proof) }),
       toJson: newPhonesToJson,
     }),
-    computers: { relationTo: (options) => relationTo(devices.known(), options) },
+    computers: {
+      relationTo: (options) => relationTo(devices.known(), options),
+      hasList: (phone) => (devices.known()[phone]?.lists.length ?? 0) > 0,
+    },
     baseOf: devices.whose,
+    isClose: (phone) => isClosePerson(phone),
     mayHearAbout: mayHearAboutDevices,
     changed: peoplesDevicesChanged,
     now: () => Date.now(),
@@ -10620,7 +10627,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     owner() {
       const { person, isShutOut } = devices.whose(ownDrive.key);
       if (person === ownDrive.key || isShutOut) return undefined;
-      return { phone: person, name: meetings.load()[person]?.name ?? "" };
+      return { person, name: meetings.load()[person]?.name ?? "" };
     },
     isUsed: () =>
       runtimes.size > 0 ||
@@ -10707,19 +10714,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     newPhone: {
       isHere: isStandIn,
       isGiver(identity) {
-        const known = devices.known();
         const isTheirs = ownNamings().some(({ said }) => {
-          return relationTo(known, { person: said.old, identity }) === "computer";
+          return newPhones.relationTo({ person: said.old, identity }) === "computer";
         });
         return isTheirs && isStandIn();
       },
       isTheirs(identity) {
-        const { isShutOut } = newPhones.whose(identity);
-        const isNamedHere = newPhones.all().some(({ said }) => {
-          const owner = devices.whose(ownDrive.key).person;
-          return said.phone === identity && (said.old === owner || said.phone === owner);
-        });
-        return isNamedHere && !isShutOut && isSomebodysComputer();
+        const { person, isShutOut } = newPhones.whose(identity);
+        const isNamed = newPhones.stateOf(identity) !== undefined && person === ownPerson();
+        return isNamed && !isShutOut && isSomebodysComputer();
       },
       mayNotDelete: (identity) => newPhones.mayNotDelete(identity),
       personName: () => ownerName(),
@@ -10734,9 +10737,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     devices,
     replaced() {
       if (newPhones.stateOf(ownDrive.key)?.state !== "followed") return undefined;
-      return ownNamings().find(({ said }) => newPhones.phoneNow(said.old) === ownDrive.key)?.said
-        .old;
+      return ownNamings()[0]?.said.old;
     },
+    listedBy: (phone) => newPhones.listedBy(phone),
     phoneNow: (person) => newPhones.phoneNow(person),
     giveWord: (person) => computers.followPhone(person),
     log,

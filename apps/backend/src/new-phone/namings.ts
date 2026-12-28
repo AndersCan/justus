@@ -17,11 +17,8 @@ import {
   readPhoneAnswer,
 } from "./new-phone-texts";
 
-/** Of how many namings by one computer for one old phone this device keeps, newest first. */
-const MAX_NAMINGS = 16;
-/** Of one person: a phone can be named for a new phone, and so on. */
-const MAX_OF_PERSON = 64;
-const MAX_ALL_NAMINGS = 1000;
+/** Of how many namings by one computer for one old phone this device keeps. */
+export const MAX_NAMINGS = 16;
 
 type Answer = { signed: Signed; said: PhoneAnswerText };
 
@@ -121,55 +118,31 @@ export function isAgreed(naming: NewPhone): boolean {
   return answers.some((each) => each.said.from === said.old && each.said.answer === "yes");
 }
 
-/** The one that counts first: a yes, then a silence, then the newest. */
-export function strongestFirst(one: NewPhone, two: NewPhone): number {
-  const byYes = Number(isAgreed(two)) - Number(isAgreed(one));
-  if (byYes !== 0) return byYes;
-  const bySilence = Number(two.followedAt !== undefined) - Number(one.followedAt !== undefined);
-  return bySilence || newestFirst(one, two);
+interface PhoneOptions {
+  phone: string;
 }
 
-type Placed = {
-  naming: NewPhone;
-  /** The person's first phone. */
-  first: string;
-  /** How many of their phones were replaced before. */
-  depth: number;
-};
-
-interface PlacedOptions {
-  /** By a new phone, the one it replaces. */
-  oldOf: ReadonlyMap<string, string>;
+export function saidNo(naming: NewPhone, options: PhoneOptions): boolean {
+  const { phone } = options;
+  return naming.answers.some(({ said }) => said.from === phone && said.answer === "no");
 }
 
-function placedIn(naming: NewPhone, options: PlacedOptions): Placed {
-  const seen = new Set<string>();
-  let first = naming.said.old;
-  while (!seen.has(first)) {
-    seen.add(first);
-    first = options.oldOf.get(first) ?? first;
-  }
-  return { naming, first, depth: seen.size };
-}
-
-/** Nobody can fill the file, nor push out what a computer at home or somebody else said. */
+/** With those that decide something, the first ones this device heard, and the newest: a stolen computer cannot push out what it named before. */
 function withoutTooMany(all: NewPhones): NewPhones {
   const lines = groupsOf(all, { keyOf: ({ said }) => `${said.old} ${said.computer}` });
-  if (all.length <= MAX_OF_PERSON && lines.every(({ length }) => length <= MAX_NAMINGS)) return all;
-  const strongest = lines.flatMap((line) => {
-    const sorted = line.toSorted(strongestFirst);
-    return sorted.slice(0, MAX_NAMINGS);
+  const full = lines.filter(({ length }) => length > MAX_NAMINGS);
+  if (full.length === 0) return all;
+  const dropped = full.flatMap((line) => {
+    const deciding = line.filter((each) => isAgreed(each) || each.followedAt !== undefined);
+    const [agreed] = deciding.filter(isAgreed).toSorted(newestFirst);
+    const followed = deciding.filter(({ followedAt }) => followedAt !== undefined);
+    const newest = line.toSorted(newestFirst).slice(0, MAX_NAMINGS / 2);
+    const first = agreed ? [agreed] : [];
+    const kept = [...first, ...followed.slice(0, 2), ...newest, ...line];
+    const names = new Set([...new Set(kept)].slice(0, MAX_NAMINGS));
+    return line.filter((each) => !names.has(each));
   });
-  const oldOf = new Map(strongest.map(({ said }) => [said.phone, said.old]));
-  const placed = strongest.map((naming) => placedIn(naming, { oldOf }));
-  const kept = new Set<NewPhone>();
-  for (const theirs of groupsOf(placed, { keyOf: ({ first }) => first })) {
-    // Those named for the first phone stay before those named for a new one.
-    const nearest = theirs.toSorted((one, two) => one.depth - two.depth);
-    for (const { naming } of nearest.slice(0, MAX_OF_PERSON)) kept.add(naming);
-  }
-  const after = all.filter((each) => kept.has(each));
-  return after.length > MAX_ALL_NAMINGS ? after.slice(0, MAX_ALL_NAMINGS) : after;
+  return all.filter((each) => !dropped.includes(each));
 }
 
 /** Takes in a naming both devices signed, and what phones said to it. */

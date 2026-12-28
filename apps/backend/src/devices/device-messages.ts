@@ -43,8 +43,8 @@ export interface DeviceMessagePorts {
   isClose(person: string): boolean;
   /** Whether the device at the other end may hear about the person. */
   mayHearAbout(identity: string, options: { person: string }): boolean;
-  /** Phones that were named for a lost one, and refused or replaced: whom they shut out is not shut out. The same set while nothing changed. */
-  phonesOut?(): ReadonlySet<string>;
+  /** Phones that were named for a lost one, and refused: whom they shut out is not shut out. The same set while nothing changed. */
+  refusedPhones?(): ReadonlySet<string>;
   /** Somebody's computers changed. */
   changed(person: string): void;
   /** Something was heard about somebody this device does not know yet. */
@@ -128,7 +128,7 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
 
   function trusted(): KnownDevices {
     const from = known();
-    const people = ports.phonesOut?.() ?? new Set<string>();
+    const people = ports.refusedPhones?.() ?? new Set<string>();
     if (people.size === 0) return from;
     const isSame = lastTrusted?.from === from && lastTrusted.people === people;
     // One value for one state: whose device is whose is worked out once for each.

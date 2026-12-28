@@ -1,16 +1,17 @@
 /**
  * Which phone stands for which: a new phone that a person's computer named takes the place of the old one,
- * unless the old one says no. Pure: every change gives a new value, and news that says nothing new gives back
- * the same. Each device decides by itself. Decision in docs/adr/0011-a-lost-phone.md.
+ * unless the old one says no. Pure: worked out from what this device heard (namings.ts), and each device
+ * decides by itself. Decision in docs/adr/0011-a-lost-phone.md.
  */
 import type { Whose } from "../devices/known-devices";
 import {
   groupsOf,
   isAgreed,
+  MAX_NAMINGS,
   type NewPhone,
-  newestFirst,
   type NewPhones,
-  strongestFirst,
+  newestFirst,
+  saidNo,
 } from "./namings";
 
 const HOUR_MS = 60 * 60_000;
@@ -18,288 +19,418 @@ const HOUR_MS = 60 * 60_000;
 export const SILENCE_MS = 24 * HOUR_MS;
 /** How long after a silence nothing the new phone says makes a device delete anything. */
 export const NO_DELETE_MS = 30 * 24 * HOUR_MS;
+/** Of one person: a phone can be named for a new phone, and so on. */
+const MAX_OF_PERSON = 64;
+const MAX_ALL_NAMINGS = 1000;
+
 interface RelationOptions {
   person: string;
   identity: string;
 }
 
+type Relation = "computer" | "shutOut" | "none";
+
 /** What this device knows of computers. The rules are in known-devices.ts. */
 export interface PhoneComputers {
   /** Whether the device is a computer on the newest list of that phone, or one it shut out. */
-  relationTo(options: RelationOptions): "computer" | "shutOut" | "none";
+  relationTo(options: RelationOptions): Relation;
+  /** Whether that phone ever signed a list. */
+  hasList(phone: string): boolean;
 }
 
-interface SettleOptions {
-  computers: PhoneComputers;
-  now: number;
-  /** Whether this device is connected to anybody: a no could reach it. */
-  isConnected: boolean;
-}
-
-interface ComputerOptions {
+interface ViewOptions {
   computers: PhoneComputers;
 }
 
-interface IdentityOptions extends ComputerOptions {
-  identity: string;
-}
-
-interface StandOptions extends IdentityOptions {
-  /** Whose device it is by the lists of computers alone. */
-  base: Whose;
-}
-
-interface LinkOptions extends ComputerOptions {
-  all: NewPhones;
-}
-
-type Refusal = {
-  isRefused: boolean;
-  /** The phones whose no counts. */
-  mayRefuse: string[];
-};
-
-/**
- * Of what one computer named for one phone, which were refused, and who may refuse each: the old phone, and
- * those the computer named before that nobody refused. By the text of the naming.
- */
-function refusalsIn(line: NewPhones, options: ComputerOptions): [string, Refusal][] {
-  const { computers } = options;
-  const sorted = line.toSorted((one, two) => one.said.counter - two.said.counter);
-  const passed: NewPhone[] = [];
-  return sorted.map((naming) => {
-    const { said, answers, byComputer } = naming;
-    const earlier = passed.filter((each) => each.said.counter < said.counter);
-    const mayRefuse = [said.old, ...earlier.map((each) => each.said.phone)];
-    const isRefused = mayRefuse.some((phone) => {
-      const saidNo = answers.some((each) => each.said.from === phone && each.said.answer === "no");
-      const relation = computers.relationTo({ person: phone, identity: said.computer });
-      return saidNo || relation === "shutOut";
-    });
-    if (!isRefused) passed.push(naming);
-    return [byComputer.text, { isRefused, mayRefuse }];
-  });
-}
-
-/** Whether the computer may name a phone for the old one, and the new one is no computer of theirs. */
-function isTheirs(naming: NewPhone, options: LinkOptions): boolean {
-  const { old, phone, computer } = naming.said;
-  const { computers } = options;
-  if (computers.relationTo({ person: old, identity: phone }) !== "none") return false;
-  return computers.relationTo({ person: old, identity: computer }) !== "none";
+interface PhoneOptions {
+  phone: string;
 }
 
 type Line = {
   /** The one this device follows now. */
-  next: NewPhone | undefined;
+  next?: NewPhone;
   /** Those silence may let in after it. */
-  waiting: NewPhone[];
-  /** By the text of the naming. */
-  refusals: ReadonlyMap<string, Refusal>;
+  waiting: readonly NewPhone[];
+  /** While two phones are named silence decides for neither, nor for a computer that names one after the other. */
+  canSilenceDecide: boolean;
 };
 
-interface PhoneOptions extends LinkOptions {
-  old: string;
+/** What this device knows of new phones and computers at one moment. Everything is worked out once. */
+export interface PhonesView {
+  all: NewPhones;
+  /** What may take the place of the phone. */
+  lineAfter(old: string): Line;
+  /** The naming the phone came by. */
+  namingOf(phone: string): NewPhone | undefined;
+  /** What the phone, or the one it replaced while it has signed nothing, says of a computer. */
+  relationTo(options: RelationOptions): Relation;
+  /** That phone, or the one it replaced while it has signed nothing: whose list of computers counts for it. */
+  listedBy(phone: string): string;
+  /** Whether nobody listens to the phone: the old one said no, or yes to another one. Also those named for it. */
+  isRefused(phone: string): boolean;
 }
 
-/** What may take the place of the phone. */
-function lineAfter(options: PhoneOptions): Line {
-  const { all, old, computers } = options;
-  const theirs = all.filter((each) => each.said.old === old && isTheirs(each, options));
-  const lines = groupsOf(theirs, { keyOf: ({ said }) => said.computer });
-  const refusals = new Map(lines.flatMap((line) => refusalsIn(line, { computers })));
-  const standing = theirs.filter(({ byComputer: { text } }) => !refusals.get(text)?.isRefused);
-  const [strongest] = standing.toSorted(strongestFirst);
-  // Who has the old phone decided it, whatever silence said to others.
-  if (strongest && isAgreed(strongest)) return { next: strongest, waiting: [], refusals };
-  const next = strongest?.followedAt === undefined ? undefined : strongest;
-  const waiting = standing.filter(({ said, followedAt }) => {
-    if (followedAt !== undefined) return false;
-    const isNewest = standing.every((each) => {
-      return each.said.computer !== said.computer || each.said.counter <= said.counter;
-    });
-    // Another computer names nobody any more once one is followed.
-    const isLater = said.computer === next?.said.computer && said.counter > next.said.counter;
-    return isNewest && (next === undefined || isLater);
-  });
-  const open = waiting.filter(({ said }) => {
-    // Who joins later hears of a computer that was stolen since together with the phone that shut it out.
-    return !waiting.some((each) => {
-      return (
-        computers.relationTo({ person: each.said.phone, identity: said.computer }) === "shutOut"
-      );
-    });
-  });
-  return { next, waiting: open, refusals };
+/** A value for each phone, worked out once. A circle ends at `whileBusy`. */
+function oncePerPhone<Answer>(
+  answerFor: (phone: string) => Answer,
+  options: { whileBusy: Answer },
+) {
+  const answers = new Map<string, Answer>();
+  return (phone: string): Answer => {
+    const known = answers.get(phone);
+    if (known !== undefined) return known;
+    answers.set(phone, options.whileBusy);
+    const answer = answerFor(phone);
+    answers.set(phone, answer);
+    return answer;
+  };
 }
 
-/** Whether silence can decide: two computers may name the same phone, but not two phones. */
-function isOnePhone(waiting: NewPhones): boolean {
-  return new Set(waiting.map(({ said }) => said.phone)).size === 1;
-}
+const NOTHING_AFTER: Line = { waiting: [], canSilenceDecide: false };
 
-interface DecideOptions extends SettleOptions {
-  line: Line;
-}
+export function viewOf(all: NewPhones, options: ViewOptions): PhonesView {
+  const { computers } = options;
+  const byOld = new Map(groupsOf(all, { keyOf: ({ said }) => said.old }).map(oldOfGroup));
+  const byPhone = new Map(groupsOf(all, { keyOf: ({ said }) => said.phone }).map(phoneOfGroup));
 
-function decided(naming: NewPhone, options: DecideOptions): NewPhone {
-  const { line, now, isConnected } = options;
-  // A clock that was set back must not make the wait longer.
-  const heardAt = Math.min(naming.heardAt ?? now, now);
-  const isOver = now - heardAt >= SILENCE_MS;
-  const isSilent = isOver && isConnected && isOnePhone(line.waiting);
-  if (isSilent) {
-    return { ...naming, heardAt, followedAt: now };
+  function oldOfGroup(group: NewPhone[]): [string, NewPhone[]] {
+    return [group[0]?.said.old ?? "", group];
   }
-  return heardAt === naming.heardAt ? naming : { ...naming, heardAt };
+
+  function phoneOfGroup(group: NewPhone[]): [string, NewPhone[]] {
+    return [group[0]?.said.phone ?? "", group];
+  }
+
+  /** A phone agrees to be the new one of one person, once. One that did so twice is nobody's. */
+  function isForTwo(phone: string): boolean {
+    const namings = byPhone.get(phone) ?? [];
+    return namings.some(({ said }) => said.old !== namings[0]?.said.old);
+  }
+
+  /** A new phone that broke before it signed anything can be replaced too. */
+  function listedBy(phone: string): string {
+    const seen = new Set<string>();
+    let person = phone;
+    while (!computers.hasList(person) && !seen.has(person)) {
+      seen.add(person);
+      person = byPhone.get(person)?.[0]?.said.old ?? person;
+    }
+    return person;
+  }
+
+  function relationTo(asked: RelationOptions): Relation {
+    const { person, identity } = asked;
+    return computers.relationTo({ person: listedBy(person), identity });
+  }
+
+  /** Whether the computer may name a phone for the old one, and the new one is no computer of theirs. */
+  function isTheirs(naming: NewPhone): boolean {
+    const { old, phone, computer } = naming.said;
+    if (relationTo({ person: old, identity: phone }) !== "none") return false;
+    return relationTo({ person: old, identity: computer }) !== "none";
+  }
+
+  /** The old phone said no, or shut out the computer that named the new one. */
+  function isNamingRefused(naming: NewPhone): boolean {
+    const { old, phone, computer } = naming.said;
+    const isOut = relationTo({ person: old, identity: computer }) === "shutOut";
+    return isOut || saidNo(naming, { phone: old }) || isForTwo(phone);
+  }
+
+  /** The phone says no to a naming by the computer it was named by too. */
+  function isAgainst(naming: NewPhone, asked: PhoneOptions): boolean {
+    const { phone } = asked;
+    const { computer } = naming.said;
+    if (phone === naming.said.phone) return false;
+    if (saidNo(naming, { phone })) return true;
+    return computers.relationTo({ person: phone, identity: computer }) === "shutOut";
+  }
+
+  /** The one that silence let in last, unless the one before it says no. */
+  function followedIn(standing: NewPhones): NewPhone | undefined {
+    const followed = standing.filter(({ followedAt }) => followedAt !== undefined);
+    let current: NewPhone | undefined;
+    for (const each of followed.toSorted(firstFollowedFirst)) {
+      const isStopped = current && isAgainst(each, { phone: current.said.phone });
+      if (!isStopped) current = each;
+    }
+    return current;
+  }
+
+  /** Of what one computer named, what counts: the newest, and an earlier phone that says no to it. */
+  function waitingIn(line: NewPhones, after: Pick<Line, "next">): NewPhone[] {
+    const { next } = after;
+    const counter = Math.max(...line.map(({ said }) => said.counter));
+    const newest = line.filter(({ said }) => said.counter === counter);
+    if (next === undefined) {
+      const against = line.filter((each) => {
+        return newest.some((naming) => isAgainst(naming, { phone: each.said.phone }));
+      });
+      return [...new Set([...newest, ...against])];
+    }
+    // Another computer names nobody any more once one is followed.
+    if (line[0]?.said.computer !== next.said.computer) return [];
+    return newest.filter((naming) => {
+      const isLater = naming.followedAt === undefined && naming.said.counter > next.said.counter;
+      return isLater && !isAgainst(naming, { phone: next.said.phone });
+    });
+  }
+
+  function worked(old: string): Line {
+    const theirs = (byOld.get(old) ?? []).filter(isTheirs);
+    const standing = theirs.filter((each) => !isNamingRefused(each));
+    // Who has the old phone decided it, whatever silence said to others.
+    const [agreed] = standing.filter(isAgreed).toSorted(newestFirst);
+    if (agreed) return { next: agreed, waiting: [], canSilenceDecide: false };
+    const next = followedIn(standing);
+    const lines = groupsOf(standing, { keyOf: ({ said }) => said.computer });
+    const named = lines.flatMap((line) => waitingIn(line, { next }));
+    const waiting = named.filter(({ said }) => {
+      // Who joins later hears of a computer that was stolen since together with the phone that shut it out.
+      return !named.some((each) => {
+        const { phone, computer } = each.said;
+        const isOther = computer !== said.computer;
+        const about = { person: phone, identity: said.computer };
+        return isOther && computers.relationTo(about) === "shutOut";
+      });
+    });
+    const phones = new Set(waiting.map(({ said }) => said.phone));
+    // What a computer that names so many said before is not all here.
+    const isFlooded = waiting.some(({ said }) => {
+      return theirs.filter((each) => each.said.computer === said.computer).length >= MAX_NAMINGS;
+    });
+    return { next, waiting, canSilenceDecide: phones.size === 1 && !isFlooded };
+  }
+
+  const lineAfter = oncePerPhone(worked, { whileBusy: NOTHING_AFTER });
+
+  function namingOf(phone: string): NewPhone | undefined {
+    const namings = (byPhone.get(phone) ?? []).filter(isTheirs).toSorted(newestFirst);
+    const standing = namings.find((naming) => {
+      const { next, waiting } = lineAfter(naming.said.old);
+      return naming === next || waiting.includes(naming);
+    });
+    return standing ?? namings[0];
+  }
+
+  const isRefused: PhonesView["isRefused"] = oncePerPhone(
+    (phone): boolean => {
+      const naming = namingOf(phone);
+      if (naming === undefined) return false;
+      const { next } = lineAfter(naming.said.old);
+      const isAnother = next !== undefined && isAgreed(next) && next.said.phone !== phone;
+      return isNamingRefused(naming) || isAnother || isRefused(naming.said.old);
+    },
+    { whileBusy: false },
+  );
+
+  return { all, lineAfter, namingOf, relationTo, listedBy, isRefused };
+}
+
+function firstFollowedFirst(one: NewPhone, two: NewPhone): number {
+  return (one.followedAt ?? 0) - (two.followedAt ?? 0) || newestFirst(two, one);
+}
+
+interface SettleOptions extends ViewOptions {
+  now: number;
+  /** Whether this device is connected to anybody: a no could reach it. */
+  isConnected: boolean;
+  /** Whether that is this device's person or a friend: their namings stay when there are too many. */
+  isClose(phone: string): boolean;
 }
 
 /** Follows whom it is time to follow, and nobody any more who was refused since. */
 export function settledPhones(all: NewPhones, options: SettleOptions): NewPhones {
-  const { computers } = options;
-  const lines = new Map<string, Line>();
-  for (const { said } of all) {
-    if (!lines.has(said.old)) lines.set(said.old, lineAfter({ all, computers, old: said.old }));
-  }
-  const after = all.map((each) => {
-    const line = lines.get(each.said.old);
-    if (line?.refusals.get(each.byComputer.text)?.isRefused) {
-      if (each.followedAt === undefined && each.heardAt === undefined) return each;
-      const { followedAt: _followed, heardAt: _heard, ...others } = each;
-      return others;
+  const { now, isConnected } = options;
+  const view = viewOf(all, options);
+  const after = all.map((naming) => {
+    const { followedAt, heardAt, ...others } = naming;
+    const { waiting, canSilenceDecide } = view.lineAfter(naming.said.old);
+    if (view.isRefused(naming.said.phone)) {
+      const isUntouched = followedAt === undefined && heardAt === undefined;
+      return isUntouched ? naming : others;
     }
-    return line?.waiting.includes(each) ? decided(each, { ...options, line }) : each;
+    if (!waiting.includes(naming)) return naming;
+    // A clock that was set back must not make the wait longer.
+    const heard = Math.min(heardAt ?? now, now);
+    const isOver = isConnected && now - heard >= SILENCE_MS;
+    if (isOver && canSilenceDecide) return { ...naming, heardAt: heard, followedAt: now };
+    return heard === heardAt ? naming : { ...naming, heardAt: heard };
   });
-  return after.every((each, index) => each === all[index]) ? all : after;
+  const isSame = after.every((each, index) => each === all[index]);
+  return withoutTooMany(isSame ? view : viewOf(after, options), options);
+}
+
+type Placed = {
+  naming: NewPhone;
+  /** The person's first phone. */
+  first: string;
+  /** How many of their phones were replaced before. */
+  depth: number;
+};
+
+interface PlacedOptions {
+  naming: NewPhone;
+}
+
+function placedIn(view: PhonesView, options: PlacedOptions): Placed {
+  const { naming } = options;
+  const seen = new Set<string>();
+  let first = naming.said.old;
+  while (!seen.has(first)) {
+    seen.add(first);
+    first = view.namingOf(first)?.said.old ?? first;
+  }
+  return { naming, first, depth: seen.size };
+}
+
+/** Nobody can fill the file, nor push out what a computer at home or somebody else said. */
+function withoutTooMany(view: PhonesView, options: Pick<SettleOptions, "isClose">): NewPhones {
+  const { all } = view;
+  if (all.length <= MAX_OF_PERSON) return all;
+  const placed = all.map((naming) => placedIn(view, { naming }));
+  const people = groupsOf(placed, { keyOf: ({ first }) => first }).map((theirs) => {
+    // Those named for the first phone stay before those named for a new one, and those nobody listens to go first.
+    const nearest = theirs.toSorted((one, two) => {
+      const isRefused = [one, two].map(({ naming }) => Number(view.isRefused(naming.said.old)));
+      return (isRefused[0] ?? 0) - (isRefused[1] ?? 0) || one.depth - two.depth;
+    });
+    return nearest.slice(0, MAX_OF_PERSON);
+  });
+  const ranked = people.flatMap((theirs) => {
+    const isClose = theirs.some(({ first }) => options.isClose(first));
+    return theirs.map(({ naming }, index) => ({ naming, rank: isClose ? -1 : index }));
+  });
+  // The first naming of everybody before the second of anybody.
+  const sorted = ranked.toSorted((one, two) => one.rank - two.rank);
+  const kept = new Set(sorted.slice(0, MAX_ALL_NAMINGS).map(({ naming }) => naming));
+  return kept.size === all.length ? all : all.filter((each) => kept.has(each));
 }
 
 /** When the next silence is over; undefined when this device waits for none. */
-export function nextSilenceEnds(all: NewPhones, options: ComputerOptions): number | undefined {
-  const { computers } = options;
-  const olds = [...new Set(all.map(({ said }) => said.old))];
+export function nextSilenceEnds(view: PhonesView): number | undefined {
+  const olds = [...new Set(view.all.map(({ said }) => said.old))];
   const ends = olds.flatMap((old) => {
-    const { waiting } = lineAfter({ all, computers, old });
-    if (!isOnePhone(waiting)) return [];
+    const { waiting, canSilenceDecide } = view.lineAfter(old);
+    if (!canSilenceDecide) return [];
     return waiting.flatMap(({ heardAt }) => (heardAt === undefined ? [] : [heardAt + SILENCE_MS]));
   });
   return ends.length === 0 ? undefined : Math.min(...ends);
 }
 
 /** The phone that speaks for the person now, whichever of their phones is named. */
-export function phoneNow(all: NewPhones, options: IdentityOptions): string {
-  const { identity, computers } = options;
+export function phoneNow(view: PhonesView, options: PhoneOptions): string {
   const seen = new Set<string>();
-  let phone = identity;
+  let { phone } = options;
   while (!seen.has(phone)) {
     seen.add(phone);
-    phone = lineAfter({ all, computers, old: phone }).next?.said.phone ?? phone;
+    phone = view.lineAfter(phone).next?.said.phone ?? phone;
   }
   return phone;
 }
 
-type Place = { naming: NewPhone; isOut: boolean };
-
-/** The naming the phone came by. `isOut`: it was refused, or another one was named after it. */
-function placeOf(options: IdentityOptions & LinkOptions): Place | undefined {
-  const { all, identity } = options;
-  const places = all
-    .filter((each) => each.said.phone === identity && isTheirs(each, options))
-    .toSorted(newestFirst)
-    .map((naming) => {
-      const { next, waiting } = lineAfter({ ...options, old: naming.said.old });
-      return { naming, isOut: naming !== next && !waiting.includes(naming) };
-    });
-  return places.find(({ isOut }) => !isOut) ?? places[0];
+/** The namings by which the phone stands for the person's first one, the oldest first. */
+export function namingsBefore(view: PhonesView, options: PhoneOptions): NewPhone[] {
+  const namings: NewPhone[] = [];
+  let naming = view.namingOf(options.phone);
+  while (naming !== undefined && !namings.includes(naming)) {
+    namings.unshift(naming);
+    naming = view.namingOf(naming.said.old);
+  }
+  return namings;
 }
 
 /** "waiting": the old phone can still say no. "out": it did, or another phone came in. */
 export type PhoneState = { state: "waiting" | "followed" | "out"; endsAt?: number };
 
-/** How far this device is with a phone that was named. `endsAt` is unset while two phones are named, as silence decides for neither then. */
-export function stateOf(all: NewPhones, options: IdentityOptions): PhoneState | undefined {
-  const { computers } = options;
-  const place = placeOf({ ...options, all });
-  if (place === undefined) return undefined;
-  if (place.isOut) return { state: "out" };
-  const { next, waiting } = lineAfter({ all, computers, old: place.naming.said.old });
-  if (place.naming === next) return { state: "followed" };
-  const { heardAt } = place.naming;
-  const isEnding = heardAt !== undefined && isOnePhone(waiting);
+/** How far this device is with a phone that was named. `endsAt` is unset while silence cannot decide. */
+export function stateOf(view: PhonesView, options: PhoneOptions): PhoneState | undefined {
+  const naming = view.namingOf(options.phone);
+  if (naming === undefined) return undefined;
+  const { next, waiting, canSilenceDecide } = view.lineAfter(naming.said.old);
+  if (naming === next) return { state: "followed" };
+  if (!waiting.includes(naming)) return { state: "out" };
+  const { heardAt } = naming;
+  const isEnding = heardAt !== undefined && canSilenceDecide;
   return { state: "waiting", ...(isEnding ? { endsAt: heardAt + SILENCE_MS } : {}) };
 }
 
+interface StandOptions {
+  identity: string;
+  /** Whose device it is by the lists of computers alone. */
+  base: Whose;
+}
+
 /** Whose device it is, with the new phones: one stands for the phone it replaces, up to the person's first. The replaced one is shut out. */
-export function standsFor(all: NewPhones, options: StandOptions): Whose {
-  const { identity, base, computers } = options;
-  let { isShutOut } = base;
-  const isReplaced = phoneNow(all, { identity, computers }) !== identity;
+export function standsFor(view: PhonesView, options: StandOptions): Whose {
+  const { identity, base } = options;
+  let { person, isShutOut } = base;
   // A computer has no phone after it: it goes on as the person's.
-  if (base.person === identity && isReplaced) isShutOut = true;
-  let { person } = base;
+  if (person === identity) isShutOut ||= phoneNow(view, { phone: identity }) !== identity;
   const seen = new Set<string>();
   while (!seen.has(person)) {
     seen.add(person);
-    const place = placeOf({ all, computers, identity: person });
-    if (place === undefined) break;
-    isShutOut ||= place.isOut;
-    person = place.naming.said.old;
+    const naming = view.namingOf(person);
+    if (naming === undefined) break;
+    isShutOut ||= stateOf(view, { phone: person })?.state === "out";
+    person = naming.said.old;
   }
   return { person, isShutOut };
 }
 
-/** New phones that were refused, or replaced by another one: nobody listens to them. */
-export function phonesOut(all: NewPhones, options: ComputerOptions): Set<string> {
-  const { computers } = options;
-  const phones = new Set(all.map(({ said }) => said.phone));
-  const out = [...phones].filter((identity) => {
-    const base = { person: identity, isShutOut: false };
-    return standsFor(all, { identity, base, computers }).isShutOut;
-  });
-  return new Set(out);
+/** The new phones whose lists of computers count for nothing. */
+export function refusedPhones(view: PhonesView): Set<string> {
+  const phones = view.all.map(({ said }) => said.phone);
+  return new Set(phones.filter((phone) => view.isRefused(phone)));
 }
 
 /** New phones this phone may say no to, and has not answered yet. Each phone once. */
-export function questionsFor(all: NewPhones, options: IdentityOptions): NewPhone[] {
-  const { identity, computers } = options;
-  const phones = new Map<string, NewPhone>();
-  for (const naming of all) {
-    const { next, waiting, refusals } = lineAfter({ all, computers, old: naming.said.old });
+export function questionsFor(view: PhonesView, options: PhoneOptions): NewPhone[] {
+  const { phone } = options;
+  const questions = new Map<string, NewPhone>();
+  for (const naming of view.all) {
+    const { said, answers } = naming;
+    const { next, waiting } = view.lineAfter(said.old);
     const isOpen = naming === next || waiting.includes(naming);
-    const isAsked = refusals.get(naming.byComputer.text)?.mayRefuse.includes(identity) ?? false;
-    const isAnswered = naming.answers.some(({ said }) => said.from === identity);
+    // A phone the same computer named before can say no as well.
+    const isEarlier = view.all.some((each) => {
+      const isSameLine = each.said.old === said.old && each.said.computer === said.computer;
+      return isSameLine && each.said.phone === phone && each.said.counter < said.counter;
+    });
+    const isAsked = said.old === phone || isEarlier;
+    const isAnswered = answers.some((each) => each.said.from === phone);
     const isQuestion = isOpen && isAsked && !isAnswered;
-    if (isQuestion) phones.set(naming.said.phone, naming);
+    if (isQuestion) questions.set(said.phone, naming);
   }
-  return [...phones.values()];
+  return [...questions.values()];
 }
 
 /**
  * Until when nothing that phone says may make this device delete anything; undefined when it may. For good
  * while this device does not follow it.
  */
-export function noDeleteUntil(all: NewPhones, options: IdentityOptions): number | undefined {
-  const { computers } = options;
+export function noDeleteUntil(view: PhonesView, options: PhoneOptions): number | undefined {
   const ends: number[] = [];
   const seen = new Set<string>();
-  let { identity } = options;
-  while (!seen.has(identity)) {
-    seen.add(identity);
-    const place = placeOf({ all, computers, identity });
-    if (place === undefined) break;
-    const { naming } = place;
-    const { next } = lineAfter({ all, computers, old: naming.said.old });
-    if (next?.said.phone !== identity) return Infinity;
+  let { phone } = options;
+  while (!seen.has(phone)) {
+    seen.add(phone);
+    const naming = view.namingOf(phone);
+    if (naming === undefined) break;
+    const { next } = view.lineAfter(naming.said.old);
+    if (next?.said.phone !== phone) return Infinity;
     if (!isAgreed(next)) ends.push((next.followedAt ?? Infinity) + NO_DELETE_MS);
-    identity = naming.said.old;
+    phone = naming.said.old;
   }
   return ends.length === 0 ? undefined : Math.max(...ends);
 }
 
+interface NamedOptions {
+  computer: string;
+}
+
 /** The counter for the next phone this computer names. */
-export function nextNamingCounter(
-  all: NewPhones,
-  options: Pick<IdentityOptions, "identity">,
-): number {
-  const named = all.filter(({ said }) => said.computer === options.identity);
+export function nextNamingCounter(all: NewPhones, options: NamedOptions): number {
+  const named = all.filter(({ said }) => said.computer === options.computer);
   return Math.max(0, ...named.map(({ said }) => said.counter)) + 1;
 }

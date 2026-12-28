@@ -26,6 +26,7 @@ function fakeCodes(options: FakeOptions = {}) {
   }
   const codes: ComputerCodes = {
     start() {},
+    followPhone: async () => {},
     read: () => SUMMARY,
     showCode: () => answer("showCode"),
     hideCode: () => void asked.push("hideCode"),

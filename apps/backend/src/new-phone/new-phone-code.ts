@@ -13,7 +13,7 @@ import type {
   ShownComputerCode,
 } from "@justus/core";
 import type { DeviceMessages } from "../devices/device-messages";
-import { bundleOf, relationTo } from "../devices/known-devices";
+import { bundleOf } from "../devices/known-devices";
 import type { Meeting, Meetings } from "../devices/meetings";
 import type { FriendMessage, Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
@@ -53,8 +53,8 @@ export interface NewPhoneCodePorts {
   ownIdentity(): string;
   /** What this computer calls itself. */
   ownName(): string;
-  /** Computer: the phone it belongs to, and what its person calls themselves; undefined on a phone, and when it was shut out. */
-  owner(): { phone: string; name: string } | undefined;
+  /** Computer: the phone it gave its word, and what its person calls themselves; undefined on a phone, and when it was shut out. */
+  owner(): { person: string; name: string } | undefined;
   /** Whether this device was used before: in an album, or with a computer. Then it is nobody's new phone. */
   isUsed(): boolean;
   digest(text: string): string;
@@ -64,7 +64,15 @@ export interface NewPhoneCodePorts {
   devices: Pick<DeviceMessages, "known" | "put">;
   newPhones: Pick<
     NewPhoneMessages,
-    "all" | "answer" | "phoneNow" | "put" | "questions" | "stateOf"
+    | "all"
+    | "answer"
+    | "listedBy"
+    | "newsBefore"
+    | "phoneNow"
+    | "put"
+    | "questions"
+    | "relationTo"
+    | "stateOf"
   >;
   meetings(): Meetings;
   /** False when the disk was full. */
@@ -217,10 +225,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     if (asked.named) return asked.named;
     const computer = ports.ownIdentity();
     // By the clock: one that was never agreed to is not remembered, and its counter must not come again.
-    const counter = Math.max(
-      nextNamingCounter(newPhones.all(), { identity: computer }),
-      ports.now(),
-    );
+    const counter = Math.max(nextNamingCounter(newPhones.all(), { computer }), ports.now());
     const text = { v: 1, ...options, computer, counter } as const;
     const [error, named] = await writeNewPhone(ports.sign, text);
     if (error) {
@@ -254,14 +259,17 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
       return;
     }
     asked.phone = sender;
-    const { phone: old, name } = owner;
-    const devices = bundleOf(ports.devices.known(), { person: old });
+    const { person, name } = owner;
+    // This computer can still be the old phone's while a new one took its place already.
+    const old = newPhones.phoneNow(person);
+    const devices = bundleOf(ports.devices.known(), { person: newPhones.listedBy(old) });
+    const before = newPhones.newsBefore(old);
     const named = await namingFor(asked, { phone: sender, old });
     const meeting = ports.meetings()[sender]?.secret ?? ports.random();
     if (named === undefined || devices === undefined || !isStarted) return;
     // The phone asks again until there is space.
     if (!ports.keepMeeting(sender, { secret: meeting })) return;
-    ports.send(conn, { kind: "newPhoneNamed", ...answer, named, devices, meeting, name });
+    ports.send(conn, { kind: "newPhoneNamed", ...answer, named, devices, before, meeting, name });
   }
 
   interface NamedByOptions {
@@ -272,7 +280,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
   function isForThisPhone(options: NamedByOptions): boolean {
     const { said, sender } = options;
     const isMeant = said.phone === ports.ownIdentity() && said.computer === sender;
-    const relation = relationTo(ports.devices.known(), { person: said.old, identity: sender });
+    const relation = newPhones.relationTo({ person: said.old, identity: sender });
     return isMeant && relation === "computer";
   }
 
@@ -289,10 +297,11 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     if (message.topic !== topicOf(secret) || message.proof !== proof) return;
     if (message.kind === "newPhoneCodeOff") return endBringing(message.why);
     if (ports.isUsed()) return endBringing("notNew");
-    const { named, devices, meeting, name } = message;
+    const { named, devices, before, meeting, name } = message;
     const said = readNewPhone(named, { verify: ports.verify, signer: "computer" });
-    if (said === undefined || devices.person !== said.old) return;
+    if (said === undefined) return;
     ports.devices.put(devices);
+    for (const news of before) newPhones.put(news);
     if (!isForThisPhone({ said, sender })) return endBringing("failed");
     const [error, byPhone] = await writeNewPhone(ports.sign, said);
     if (bringing !== asked) return;
@@ -354,7 +363,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
 
   /** What the person called their computers. */
   function bundleNames(person: string): Map<string, string> {
-    const lists = ports.devices.known()[person]?.lists ?? [];
+    const lists = ports.devices.known()[newPhones.listedBy(person)]?.lists ?? [];
     return new Map(
       lists.flatMap(({ said }) =>
         said.computers.map((each) => [each.identity, each.name] as const),

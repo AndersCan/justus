@@ -582,6 +582,8 @@ export const MAX_SHUT_OUT = 100;
 const MAX_DEVICE_WORDS = MAX_SHUT_OUT + 32;
 /** Answers about one new phone: of the phone it replaces, and of those the computer named before it. */
 export const MAX_PHONE_ANSWERS = 16;
+/** How many phones a person can lose one after the other. */
+const MAX_PHONES_BEFORE = 16;
 /** A word says little; without a limit of its own, a bundle could be made very large. */
 const MAX_WORD_CHARS = 512;
 
@@ -766,6 +768,8 @@ export type FriendMessage =
       proof: string;
       named: Signed;
       devices: DeviceBundle;
+      /** The namings before it, when this is not the first phone that was lost. The oldest first. */
+      before: NewPhoneNews[];
       meeting: string;
       name: string;
     }
@@ -1129,11 +1133,14 @@ function readNewPhoneCodeMessage(kind: NewPhoneCodeKind, entry: Entry): FriendMe
   const named = parseSigned(entry.named);
   const devices = readDeviceBundle(entry.devices);
   if (named === undefined || devices === undefined || !isHexOf(meeting, 64)) return undefined;
+  const { before } = entry;
+  if (!Array.isArray(before) || before.length > MAX_PHONES_BEFORE) return undefined;
   return {
     kind,
     ...base,
     named,
     devices,
+    before: before.flatMap((each: unknown) => readNewPhoneNews(each) ?? []),
     meeting: meeting.toLowerCase(),
     name: peerName(name, ""),
   };

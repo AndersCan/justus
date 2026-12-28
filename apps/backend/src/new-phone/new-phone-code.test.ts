@@ -102,13 +102,17 @@ async function deviceOf(name: string): Promise<Device> {
     isKnown: () => true,
     isClose: () => true,
     mayHearAbout: () => true,
-    phonesOut: () => newPhones.phonesOut(),
+    refusedPhones: () => newPhones.refused(),
     changed: () => newPhones.mayDecide(),
   });
   const newPhones = createNewPhoneMessages({
     ...shared,
     kept: { load: () => phones, save: keep((phonesNow: NewPhones) => (phones = phonesNow)) },
-    computers: { relationTo: (options) => relationTo(devices.known(), options) },
+    computers: {
+      relationTo: (options) => relationTo(devices.known(), options),
+      hasList: (phone) => (devices.known()[phone]?.lists.length ?? 0) > 0,
+    },
+    isClose: () => true,
     baseOf: devices.whose,
     mayHearAbout: () => true,
     changed: () => codes.mayGoOn(),
@@ -120,7 +124,7 @@ async function deviceOf(name: string): Promise<Device> {
     ownName: () => name,
     owner() {
       const { person, isShutOut } = devices.whose(identity);
-      return person === identity || isShutOut ? undefined : { phone: person, name: "Anders" };
+      return person === identity || isShutOut ? undefined : { person, name: "Anders" };
     },
     isUsed: () => used.has(identity),
     digest: sha256,
@@ -280,6 +284,23 @@ describe("a new phone with the code of a computer", () => {
     expect(fresh.codes.read().cameBack).toMatchObject({ state: "followed" });
     expect(await old.codes.answer({ phone: other.identity, isMine: true })).toBe("notFound");
   });
+});
+
+it("brings back a second new phone when the first one broke too", async () => {
+  await broughtBack();
+  await timePasses(SILENCE_MS + 60_000);
+  online.delete(fresh);
+  mac.codes.showCode();
+  other.codes.bring(codeOf(mac));
+  await timePasses();
+  expect(other.codes.read().bringing?.state).toBe("came");
+  expect(other.newPhones.whose(other.identity)).toEqual({
+    person: old.identity,
+    isShutOut: false,
+  });
+  await timePasses(SILENCE_MS + 60_000);
+  const speakers = [mac, other].map(({ newPhones }) => newPhones.phoneNow(old.identity));
+  expect(speakers).toEqual([other.identity, other.identity]);
 });
 
 describe("a code for a new phone", () => {

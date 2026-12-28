@@ -17,10 +17,13 @@ import {
   noDeleteUntil,
   type PhoneComputers,
   phoneNow,
+  type PhonesView,
   questionsFor,
+  refusedPhones,
   settledPhones,
   SILENCE_MS,
   standsFor,
+  viewOf,
 } from "./new-phones";
 
 interface Device {
@@ -72,6 +75,9 @@ const computers: PhoneComputers = {
     const pair = `${options.person} ${options.identity}`;
     if (shutOut.has(pair)) return "shutOut";
     return listed.has(pair) ? "computer" : "none";
+  },
+  hasList(phone) {
+    return [...listed, ...shutOut].some((pair) => pair.startsWith(phone));
   },
 };
 
@@ -126,7 +132,7 @@ function hear(news: NewPhoneNews): void {
 }
 
 function settle(): void {
-  phones = settledPhones(phones, { computers, now, isConnected });
+  phones = settledPhones(phones, { computers, now, isConnected, isClose: () => false });
 }
 
 function pass(ms: number): void {
@@ -134,18 +140,22 @@ function pass(ms: number): void {
   settle();
 }
 
+function view(): PhonesView {
+  return viewOf(phones, { computers });
+}
+
 function speaker(): string {
-  return phoneNow(phones, { identity: old.identity, computers });
+  return phoneNow(view(), { phone: old.identity });
 }
 
 function whose(who: Device) {
   const { identity } = who;
   const base = { person: identity, isShutOut: false };
-  return standsFor(phones, { identity, base, computers });
+  return standsFor(view(), { identity, base });
 }
 
 function askedOf(who: Device): string[] {
-  const open = questionsFor(phones, { identity: who.identity, computers });
+  const open = questionsFor(view(), { phone: who.identity });
   return open.map(({ said }) => said.phone);
 }
 
@@ -160,7 +170,7 @@ describe("new phones", () => {
     expect(whose(fresh)).toEqual(isOld);
     expect(whose(old)).toEqual(isOld);
     expect(speaker()).toBe(old.identity);
-    expect(nextSilenceEnds(phones, { computers })).toBe(now + SILENCE_MS);
+    expect(nextSilenceEnds(view())).toBe(now + SILENCE_MS);
     pass(SILENCE_MS - 1);
     expect(speaker()).toBe(old.identity);
     pass(1);
@@ -168,7 +178,7 @@ describe("new phones", () => {
     expect(whose(fresh)).toEqual(isOld);
     // The replaced phone gets nothing more, and is still known as the person's.
     expect(whose(old)).toEqual({ ...isOld, isShutOut: true });
-    expect(nextSilenceEnds(phones, { computers })).toBeUndefined();
+    expect(nextSilenceEnds(view())).toBeUndefined();
   });
 
   it("does not take silence for a yes while it is connected to nobody", async () => {
@@ -192,21 +202,21 @@ describe("new phones", () => {
     const news = await naming(fresh);
     hear({ ...news, answers: [await answer(old, { phone: fresh, says: "yes" })] });
     expect(speaker()).toBe(fresh.identity);
-    expect(noDeleteUntil(phones, { identity: fresh.identity, computers })).toBeUndefined();
+    expect(noDeleteUntil(view(), { phone: fresh.identity })).toBeUndefined();
   });
 
   it("deletes nothing for 30 days after a silence", async () => {
     hear(await naming(fresh));
-    expect(noDeleteUntil(phones, { identity: old.identity, computers })).toBeUndefined();
-    expect(noDeleteUntil(phones, { identity: fresh.identity, computers })).toBe(Infinity);
+    expect(noDeleteUntil(view(), { phone: old.identity })).toBeUndefined();
+    expect(noDeleteUntil(view(), { phone: fresh.identity })).toBe(Infinity);
     pass(SILENCE_MS);
     const until = now + NO_DELETE_MS;
-    expect(noDeleteUntil(phones, { identity: fresh.identity, computers })).toBe(until);
+    expect(noDeleteUntil(view(), { phone: fresh.identity })).toBe(until);
     // A yes of the phone that silence let in is no yes of the person's.
     const later = await naming(next, { counter: 2 });
     hear({ ...later, answers: [await answer(fresh, { phone: next, says: "yes" })] });
     expect(speaker()).toBe(fresh.identity);
-    expect(noDeleteUntil(phones, { identity: next.identity, computers })).toBe(Infinity);
+    expect(noDeleteUntil(view(), { phone: next.identity })).toBe(Infinity);
   });
 
   it("gives a refused phone nothing, in whatever order the no is heard", async () => {
@@ -284,14 +294,80 @@ describe("new phones", () => {
     expect(speaker()).toBe(next.identity);
   });
 
-  it("goes back to the phone named before when that one says no to a later one", async () => {
-    // Only heard now, so the first one was never followed here.
+  it("goes back to the phone it followed when that one says no to a later one", async () => {
     hear(await naming(fresh));
+    pass(SILENCE_MS);
     const later = await naming(next, { counter: 2 });
     hear(later);
-    hear({ ...later, answers: [await answer(fresh, { phone: next, says: "no" })] });
     pass(SILENCE_MS);
+    expect(speaker()).toBe(next.identity);
+    hear({ ...later, answers: [await answer(fresh, { phone: next, says: "no" })] });
     expect(speaker()).toBe(fresh.identity);
+    expect(whose(next).isShutOut).toBe(true);
+  });
+
+  it("follows neither by silence when the first one says no before anybody followed it", async () => {
+    hear(await naming(fresh));
+    const later = await naming(next, { counter: 2 });
+    hear({ ...later, answers: [await answer(fresh, { phone: next, says: "no" })] });
+    pass(SILENCE_MS * 2);
+    expect(speaker()).toBe(old.identity);
+    expect([whose(fresh), whose(next)]).toEqual([isOld, isOld]);
+  });
+
+  it("does not listen to a phone that says it was named before the one that took over", async () => {
+    hear(await naming(fresh, { counter: 5 }));
+    pass(SILENCE_MS);
+    // The computer was stolen since, and signs an older counter.
+    hear(await naming(next));
+    const news = await naming(fresh, { counter: 5 });
+    hear({ ...news, answers: [await answer(next, { phone: fresh, says: "no" })] });
+    pass(SILENCE_MS * 2);
+    expect(speaker()).toBe(fresh.identity);
+  });
+
+  it("replaces a new phone that broke before it signed anything", async () => {
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    hear(await naming(next, { replaces: fresh, counter: 2 }));
+    pass(SILENCE_MS);
+    expect(speaker()).toBe(next.identity);
+    expect(whose(next)).toEqual(isOld);
+  });
+
+  it("listens to nobody who is named for two people", async () => {
+    const news = await naming(next);
+    hear(news);
+    pass(SILENCE_MS);
+    listed.add(both(ben, laptop));
+    const bens = await naming(next, { by: laptop, replaces: ben, counter: 100 });
+    hear({ ...bens, answers: [await answer(ben, { phone: next, says: "yes" })] });
+    expect(speaker()).toBe(old.identity);
+    expect(whose(next).isShutOut).toBe(true);
+    expect(noDeleteUntil(view(), { phone: next.identity })).toBe(Infinity);
+    expect(refusedPhones(view())).toEqual(new Set([next.identity]));
+  });
+
+  it("goes on listening to the computers list of a phone that was replaced, not of one that was refused", async () => {
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    listed.add(both(fresh, laptop));
+    const second = await naming(next, { by: laptop, replaces: fresh, counter: 2 });
+    hear(second);
+    pass(SILENCE_MS);
+    expect(refusedPhones(view())).toEqual(new Set());
+    hear({ ...second, answers: [await answer(fresh, { phone: next, says: "no" })] });
+    expect(refusedPhones(view())).toEqual(new Set([next.identity]));
+  });
+
+  it("lets silence decide nothing for a computer that names one phone after the other", async () => {
+    const junk = await Promise.all(Array.from({ length: 20 }, () => device()));
+    const counters = junk.map((phone, index) => naming(phone, { counter: index + 10 }));
+    for (const news of [await naming(fresh), ...(await Promise.all(counters))]) hear(news);
+    pass(SILENCE_MS * 2);
+    expect(speaker()).toBe(old.identity);
+    // What it named before it was stolen is still here.
+    expect(phones.some(({ said }) => said.phone === fresh.identity)).toBe(true);
   });
 
   it("follows nobody by silence while two computers name different phones", async () => {
@@ -402,6 +478,18 @@ describe("new phones", () => {
   });
 
   it("follows the same phone everywhere when the old one says yes to two", async () => {
+    // By silence first: that must not matter either.
+    const first = await naming(fresh);
+    const second = await naming(next, { counter: 2 });
+    const yes = await Promise.all(
+      [fresh, next].map((phone) => answer(old, { phone, says: "yes" })),
+    );
+    hear(first);
+    pass(SILENCE_MS);
+    hear({ ...first, answers: yes.slice(0, 1) });
+    hear({ ...second, answers: yes.slice(1) });
+    expect(speaker()).toBe(next.identity);
+
     const news = await Promise.all([naming(fresh), naming(next, { by: laptop })]);
     const says = await Promise.all(
       [fresh, next].map((phone) => answer(old, { phone, says: "yes" })),
@@ -442,27 +530,20 @@ describe("new phones", () => {
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
-  it("does not let one person push out what was named for another", async () => {
-    const people = await Promise.all(Array.from({ length: 70 }, () => device()));
-    hear(await naming(fresh));
-    const chain = await Promise.all(
-      people.map((phone, index) => {
-        const replaces = people[index - 1] ?? ben;
-        listed.add(both(replaces, laptop));
-        return naming(phone, { by: laptop, replaces, counter: index + 1 });
-      }),
-    );
-    // A list of computers is only taken in for somebody who stands for a known person.
-    for (const [index, news] of chain.entries()) {
-      const replaced = people[index - 1];
-      if (replaced && whose(replaced).person !== ben.identity) break;
-      hear(news);
-    }
-    expect(phones).toHaveLength(65);
+  it("does not let phones below a refused one push out the next replacement", async () => {
+    const news = await naming(ben);
+    hear({ ...news, answers: [await answer(old, { phone: ben, says: "no" })] });
+    const people = await Promise.all(Array.from({ length: 80 }, () => device()));
+    const byFive = people.map((phone, index) => {
+      const by = people[(index + 1) % 5] ?? ben;
+      listed.add(both(ben, by));
+      return naming(phone, { by, replaces: ben, counter: index + 1 });
+    });
+    for (const each of await Promise.all(byFive.slice(5))) hear(each);
+    expect(phones.length).toBe(64);
+    hear(await naming(fresh, { by: laptop }));
     pass(SILENCE_MS);
     expect(speaker()).toBe(fresh.identity);
-    // Those named for the first phone stay.
-    expect(phones.some(({ said }) => said.old === ben.identity)).toBe(true);
   });
 
   it("says nothing new when it hears the same again", async () => {
@@ -488,7 +569,7 @@ describe("new phones", () => {
     for (let counter = 2; counter < 30; counter += 1) hear(await naming(next, { counter }));
     expect(phones.length).toBeLessThanOrEqual(17);
     expect(speaker()).toBe(fresh.identity);
-    expect(nextNamingCounter(phones, { identity: mac.identity })).toBe(30);
+    expect(nextNamingCounter(phones, { computer: mac.identity })).toBe(30);
   });
 
   it("reads its file back as it was", async () => {
