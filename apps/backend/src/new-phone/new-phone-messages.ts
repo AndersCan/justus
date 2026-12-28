@@ -10,11 +10,8 @@ import type { FriendMessage, NewPhoneNews } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import { writePhoneAnswer } from "./new-phone-texts";
+import { hearNewPhone, isAgreed, type NewPhone, type NewPhones, newsOf } from "./namings";
 import {
-  hearNewPhone,
-  type NewPhone,
-  type NewPhones,
-  newsOf,
   nextSilenceEnds,
   noDeleteUntil,
   type PhoneComputers,
@@ -27,7 +24,8 @@ import {
 /** How often a device that waits for nothing else looks whether it is connected, to take a silence for a yes. */
 export const LOOK_AGAIN_MS = 60_000;
 /** The oldest goes first. */
-const MAX_EARLY = 50;
+const MAX_EARLY = 200;
+const MAX_EARLY_PER_SENDER = 20;
 /** Longest a timer runs: a phone that slept looks at the clock again soon after it wakes. */
 const MAX_TIMER_MS = 15 * 60_000;
 
@@ -66,6 +64,13 @@ interface AnswerOptions {
   answer: "yes" | "no";
 }
 
+interface HearOptions {
+  /** The device at the other end. */
+  sender: string;
+}
+
+type Early = HearOptions & { news: NewPhoneNews };
+
 export interface NewPhoneMessages {
   start(): void;
   all(): NewPhones;
@@ -81,7 +86,7 @@ export interface NewPhoneMessages {
   answer(options: AnswerOptions): Promise<"notSaved" | "unknown" | undefined>;
   /** Takes in what this device signed itself. False when it is not on the disk. */
   put(news: NewPhoneNews, options?: PutOptions): boolean;
-  hear(message: NewPhoneMessage): void;
+  hear(message: NewPhoneMessage, options: HearOptions): void;
   /** What this device knows of computers, or who is connected, changed. Never throws. */
   mayDecide(): void;
   mayTellMore(): void;
@@ -98,11 +103,12 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   /** What a full disk did not take: it counts all the same, and is saved with the next change. */
   let unsaved: NewPhones | undefined;
   /** Namings by computers this device does not know as that person's, but may a moment later. */
-  let early: NewPhoneNews[] = [];
+  let early: Early[] = [];
   /** Whose each device is, until something changes. */
   const answered = new Map<string, Whose>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isStarted = false;
+  let isClosed = false;
 
   const teller = createNewsTeller<NewPhoneMessage>({
     ownIdentity: () => ports.ownIdentity(),
@@ -168,9 +174,10 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   }
 
   function changed(phones: NewPhones): void {
-    for (const { said, followed } of phones) {
-      const { phone, old } = said;
-      const why = followed?.why ?? "none";
+    for (const naming of phones) {
+      const { phone, old } = naming.said;
+      const isSilent = naming.followedAt !== undefined;
+      const why = isAgreed(naming) ? "yes" : isSilent ? "silence" : "none";
       ports.log("newPhone.state", { phone: short(phone), old: short(old), followed: why });
     }
     ports.changed();
@@ -186,10 +193,18 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
 
   /** The lists of computers can come after the naming that needs them. */
   function hearEarly(): void {
-    const known = early.filter(isByTheirComputer);
+    const known = early.filter(({ news }) => isByTheirComputer(news));
     if (known.length === 0) return;
-    early = early.filter((news) => !known.includes(news));
-    for (const news of known) put(news);
+    early = early.filter((each) => !known.includes(each));
+    for (const { news } of known) put(news);
+  }
+
+  /** One sender cannot push out what the others said. */
+  function keepEarly(news: NewPhoneNews, options: HearOptions): void {
+    const { sender } = options;
+    const theirs = early.filter((each) => each.sender === sender);
+    const [oldest] = theirs.length >= MAX_EARLY_PER_SENDER ? theirs : [];
+    early = [...early.filter((each) => each !== oldest), { sender, news }].slice(-MAX_EARLY);
   }
 
   function decide(): void {
@@ -207,6 +222,8 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
 
   /** False when it is not on the disk. */
   function put(news: NewPhoneNews, options: PutOptions = {}): boolean {
+    // A message can still be on its way while the files are closed.
+    if (isClosed) return false;
     const before = all();
     const heard = hearNewPhone(before, { news, verify: ports.verify });
     if (heard === before) return unsaved === undefined;
@@ -236,30 +253,27 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
       const { phone, answer } = options;
       const naming = all().find(({ said }) => said.phone === phone);
       if (naming === undefined) return "unknown";
+      const { byComputer, byPhone } = naming;
       const text = { v: 1, from: ports.ownIdentity(), phone, answer } as const;
       const [error, signed] = await writePhoneAnswer(ports.sign, text);
       if (error) {
         ports.log("error", { where: "newPhone.answer", err: String(error) });
         return "notSaved";
       }
-      // A phone can be named more than once: the answer is about the phone.
-      const about = all().filter(({ said }) => said.phone === phone);
-      const areSaved = about.map((each) => {
-        const { byComputer, byPhone, answers } = newsOf(each);
-        return put({ byComputer, byPhone, answers: [...answers, signed] });
-      });
-      return areSaved.includes(false) ? "notSaved" : undefined;
+      const isSaved = put({ byComputer, byPhone, answers: [signed] });
+      return isSaved ? undefined : "notSaved";
     },
     put,
-    hear(message) {
+    hear(message, options) {
       const { byComputer, byPhone, answers } = message;
       const news = { byComputer, byPhone, answers };
       if (isByTheirComputer(news)) put(news);
-      else early = [...early, news].slice(-MAX_EARLY);
+      else keepEarly(news, options);
     },
     mayDecide: decide,
     mayTellMore: () => teller.mayTellMore(),
     close() {
+      isClosed = true;
       isStarted = false;
       clearTimeout(timer);
       teller.close();

@@ -18,24 +18,27 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 2. **The new phone stands for the old one.** It keeps its own identity and gets what the person gets, at once, to look
    at. Album lists and notes go on naming the person's first phone. When the new phone is lost too, the next one stands for it: a chain.
 3. **The newest naming of one computer counts**, so a new phone that breaks at once can be replaced. While
-   two computers name different phones, silence decides for neither.
+   two computers name different phones, silence decides for neither, unless one of these phones shut out the other computer.
 
 ### Deciding
 
 4. **Every device decides by itself, 24 hours after it first heard**, by its own clock and while it is connected to somebody.
    Silence is a yes.
 5. **The old phone can say yes or no** (`justus-phone-answer/v1:`). It can also shut out the computer: then nobody that
-   computer named to replace this phone counts. A yes ends the wait. **A no always wins, however late:** it undoes
-   the takeover, and with it everybody named after. A phone the same computer named earlier can say no to a later one, too.
+   computer named to replace this phone counts. A yes ends the wait, and
+   wins over a silence that let in another phone. **A no always wins, however late:** it undoes the takeover, with everybody named to
+   replace that new phone, and holds when a computer names the same phone again. A phone the same computer named earlier can say no to a later one, too.
+   Its yes counts for nothing.
 6. **The replaced phone gets nothing more**, and shows only that its albums are on the new phone, with a no and a
    way to start over. It keeps what it has until then.
 
 ### After the takeover
 
 7. **The person's computers move to the new phone**: each gives it a new word (ADR 0009, rule 3), and the new phone
-   signs a list of its own with them on it. A no sends them back the same way.
+   signs a list of its own with them on it. Nobody listens to the list of a phone
+   that was refused, so a no sends them back, also those it shut out.
 8. **For 30 days after a silence nothing the new phone says makes any device delete** an album or a photo of
-   somebody. Each device enforces that for itself, and the new phone does not offer it. After a yes there is no such wait.
+   somebody. Nor does it before the silence is over. Each device enforces that for itself, and the new phone does not offer it. After a yes there is no such wait.
 9. **The new phone gets a drive in each album**, with the role the person has. The Admin's phone adds it by itself. The old phone's
    drives stay, so its photos stay. The person is shown once.
 
