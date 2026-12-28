@@ -174,7 +174,7 @@ describe("after somebody was removed", () => {
     }
     show([]);
     const { inviteLink } = await import("../machines/sharing/invite-link");
-    inviteLink.createLink("f1", "c");
+    inviteLink.createLink("f1", { code: "c" });
     await vi.waitFor(() => expect(host.querySelector('svg[role="img"]')).not.toBeNull());
     const [, endsAt] = mock.saveInviteLink.mock.calls[0] as [string, number];
     show([{ madeAt: NOW, endsAt }]);

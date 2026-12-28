@@ -83,9 +83,8 @@ export async function madeLink(folder: FolderSummary, myName: string): Promise<M
     return link === null ? null : { link, expiresAt: live };
   }
   // The machine keeps the link it made last, also when that one is from before a Remove.
-  if (isFromBeforeRemove(folder, before.expiresAt))
-    inviteLink.makeNewLink(folder.id, folder.invite?.code ?? "");
-  else if (!isSaving) inviteLink.createLink(folder.id, folder.invite?.code ?? "");
+  const isExtra = isFromBeforeRemove(folder, before.expiresAt);
+  inviteLink.createLink(folder.id, { code: folder.invite?.code ?? "", isExtra });
   await inviteLinkActor.settled();
   const view = inviteLinkViewOf(inviteLinkActor.snapshot());
   if (

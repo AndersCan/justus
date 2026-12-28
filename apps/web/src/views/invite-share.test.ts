@@ -183,7 +183,7 @@ describe("Send and Copy while a link is being made and a shorter one works", () 
     let finish = (_outcome: unknown[]) => {};
     save.mockImplementationOnce(() => new Promise((r) => (finish = r as typeof finish)));
     inviteLink.chooseLinkTime("f1", "7d");
-    inviteLink.makeNewLink("f1", "c");
+    inviteLink.createLink("f1", { code: "c", isExtra: true });
     return (outcome: unknown[]) => finish(outcome);
   }
 

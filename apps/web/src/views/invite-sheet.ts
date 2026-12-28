@@ -340,7 +340,7 @@ function sheetState(folder: FolderSummary, view: InviteLinkView): SheetState {
     view,
     now,
     top: inviteTop(folder, { view, now }),
-    isBlocked: view.state === "turningOff" || folder.invite?.code === view.offCode,
+    isBlocked: view.isTurningOffAll === true || folder.invite?.code === view.offCode,
     hasComputer: folder.helper?.state === "ready",
   };
 }

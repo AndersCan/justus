@@ -57,7 +57,7 @@ export function activeLinksPart(
 ): TemplateResult | typeof nothing {
   const { links, isAlone, view, now } = options;
   if (links.length === 0) return nothing;
-  const busy = view.state === "turningOff";
+  const busy = view.isTurningOffAll === true;
   const rows = repeat(
     links,
     ({ endsAt }) => endsAt,
@@ -98,7 +98,7 @@ function activeLinksPartRow(folder: FolderSummary, options: ActiveLinksPartRowOp
   const { link, view, now, busy } = options;
   const { endsAt, madeAt } = link;
   const end = linkEndText(endsAt, now);
-  const isEnding = view.state === "endingLink" && view.endingEndsAt === endsAt;
+  const isEnding = view.endingEndsAt === endsAt;
   const endDisabled = busy || isEnding;
   function turnOffThisOne() {
     void turnOffOne(folder, { endsAt });
