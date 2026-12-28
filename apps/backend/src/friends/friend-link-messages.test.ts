@@ -169,6 +169,13 @@ it("makes both friends when the link is accepted, with each other's name", async
   expect([anders.links.newcomers(), ben.links.newcomers()]).toEqual([[ben.identity], []]);
 });
 
+it("tells who made the link once they are friends, and not before", async () => {
+  acceptLinkOf(anders, { by: ben });
+  expect(ben.links.accepted()[0]?.identity).toBeUndefined();
+  await timePasses();
+  expect(ben.links.accepted()[0]).toMatchObject({ state: "friends", identity: anders.identity });
+});
+
 it("puts both on one topic of their own, which is not the link's", async () => {
   acceptLinkOf(anders, { by: ben });
   await timePasses();

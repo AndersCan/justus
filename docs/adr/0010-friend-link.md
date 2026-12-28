@@ -12,7 +12,7 @@ are online.
 
 1. **A friend link holds three things**: a random secret of 32 bytes, the name of who made it, and a
    fingerprint, which is a hash of the secret and the maker's identity. The identity itself is not in
-   it. A phone has one friend link at a time. Renewing it makes a new secret, and the old link ends.
+   it, so the ID of who made it shows once the two are friends, and not before. A phone has one friend link at a time. Renewing it makes a new secret, and the old link ends.
 2. **Both phones meet on a topic made from the secret** (`justus-friend/v1`). The topic does not give the
    secret away. Each proves its identity on the connection, as always. The phone that opened the link then finds
    who made it by the fingerprint, and sends its accept to nobody else, so somebody else with the link cannot

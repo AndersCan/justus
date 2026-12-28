@@ -21,11 +21,13 @@ const fromKari: FriendLink = { secret: "5f".repeat(32), owner: "0b".repeat(32), 
 /** The backend keeps the accept; the other phone answers later. */
 const port: AnswerFriendLinkPort = {
   acceptLink: (opened) => Promise.resolve([null, { accepted: [waiting(opened)] }]),
-  words: (owner) => Promise.resolve([null, { words: { theirs: idOf(owner), yours: "" } }]),
+  words: (identity) => Promise.resolve([null, { words: { theirs: idOf(identity), yours: "" } }]),
 };
 
-function idOf(owner: string): string {
-  const start = owner.slice(0, 2);
+const anders = "a1".repeat(32);
+
+function idOf(identity: string): string {
+  const start = identity.slice(0, 2);
   return `the ID of ${start}`;
 }
 
@@ -142,10 +144,7 @@ test("Ben opens Kari's link while the accept of Anders's is being saved, and it 
   actor.send(followFriendLink.create({ link: fromKari }));
   await actor.settled();
   expect(end()).toEqual({ state: "showingFriendRequest", payload: { link: fromKari }, told: [] });
-  expect(actor.snapshot().context).toEqual({
-    accepted: [waiting(link)],
-    ownerId: { owner: fromKari.owner, words: idOf(fromKari.owner) },
-  });
+  expect(actor.snapshot().context).toEqual({ accepted: [waiting(link)] });
 });
 
 test("Ben gives up on an accept that couldn't be saved, and Kari's link shows", async () => {
@@ -167,16 +166,17 @@ test("Ben gives up on an accept that couldn't be saved, and Kari's link shows", 
   });
 });
 
-test("Ben sees Anders's ID before accepting, and Kari's when Kari's link opens instead", async () => {
-  const actor = make.create({ port });
-  const end = watchWalk(actor);
-  actor.send(followFriendLink.create({ link }));
+test("Ben sees Anders's real ID once they're friends, and none before", async () => {
+  const { actor, end } = await accepted();
+  expect(actor.snapshot().context.words).toBeUndefined();
+  actor.send(
+    acceptsRead.create({ accepted: [{ ...link, state: "friends", identity: anders }, waiting(fromKari)] }),
+  );
   await actor.settled();
-  expect(actor.snapshot().context.ownerId?.words).toBe(idOf(link.owner));
-  actor.send(acceptsRead.create({ accepted: [] }));
-  expect(actor.snapshot().context.ownerId?.words).toBe(idOf(link.owner));
-  actor.send(followFriendLink.create({ link: fromKari }));
-  await actor.settled();
-  expect(actor.snapshot().context.ownerId?.words).toBe(idOf(fromKari.owner));
-  expect(end()).toEqual({ state: "showingFriendRequest", payload: { link: fromKari }, told: [] });
+  expect(end().payload).toEqual({ link, identity: anders });
+  expect(actor.snapshot().context.words).toBe(idOf(anders));
+  actor.send(acceptsRead.create({ accepted: [{ ...link, state: "friends", identity: anders }] }));
+  expect(actor.snapshot().context.words).toBe(idOf(anders));
+  actor.send(closeFriendRequest.create());
+  expect(actor.snapshot().context.words).toBeUndefined();
 });

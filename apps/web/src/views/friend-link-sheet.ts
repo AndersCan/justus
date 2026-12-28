@@ -262,10 +262,7 @@ function answerSheet(): TemplateResult {
     const close = closeButton({ close: answerFriendLink.close, isMain: true });
     const modal = answerModal;
     if (state === "showingFriendRequest" || state === "savingAccept") {
-      const { ownerId } = context;
-      const words = ownerId?.owner === link.owner ? ownerId.words : undefined;
-      const body = html`${idToCheck(link.name, { words })}
-      ${requestButtons({ isSaving: state === "savingAccept" })}`;
+      const body = requestButtons({ isSaving: state === "savingAccept" });
       return sheet(copy("friend_link.wants_to_be_friends", { name: shownNameFirst(link.name) }), {
         modal,
         body,
@@ -282,7 +279,8 @@ function answerSheet(): TemplateResult {
       return sheet(copy("friend_link.waiting_for", { name }), { modal, body: waitingBody(link) });
     }
     if (state === "becameFriends") {
-      return sheet(copy("friend_link.you_are_friends", { name }), { modal, body: close });
+      const body = html`${idToCheck(link.name, { words: context.words })} ${close}`;
+      return sheet(copy("friend_link.you_are_friends", { name }), { modal, body });
     }
     const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.ask_for_a_new_one", { name })}</p>
       ${close}`;

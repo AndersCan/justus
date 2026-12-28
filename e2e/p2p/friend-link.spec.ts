@@ -37,6 +37,7 @@ test("A friend link makes two people friends without an album", async ({ instanc
     name: words("friend_link.you_are_friends", { name: "Ada" }),
   });
   await expect(friends, "Ada's answer reaches Ben").toBeVisible({ timeout: 60_000 });
+  const idOnBen = await friends.locator("[data-friend-words]").textContent();
   await added.getByRole("button", { name: words("invite.close"), exact: true }).click();
   await friends.getByRole("button", { name: words("invite.close"), exact: true }).click();
 
@@ -45,6 +46,10 @@ test("A friend link makes two people friends without an album", async ({ instanc
     idOnAda ?? "",
   );
   await expect(b.locator("[data-friend-open]").filter({ hasText: "Ada" })).toBeVisible();
+
+  await expect(a.locator("[data-own-words]"), "Ben was shown Ada's own ID").toHaveText(
+    idOnBen ?? "",
+  );
 
   const winter = `Winter ${run}`;
   await createAlbum(a, { name: winter, file: `winter-${run}.png`, colour: 41 });

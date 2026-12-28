@@ -24,11 +24,9 @@ type AnswerFriendLinkContext = {
   accepted: readonly AcceptedFriendLink[];
   /** A link opened while the accept of another was being saved. It shows once that is done. */
   openedMeanwhile?: FriendLink;
-  /** The ID of the person whose link this is, once it is read. */
-  ownerId?: OwnerId;
+  /** The ID of the new friend on screen, once it is read. */
+  words?: string;
 };
-
-type OwnerId = { owner: string; words: string };
 
 const nothingAccepted: AnswerFriendLinkContext = { accepted: [] };
 
@@ -42,8 +40,8 @@ const savingAccept = state("savingAccept")<{ link: FriendLink }>();
 const acceptNotSaved = state("acceptNotSaved")<{ link: FriendLink; why: RefusedWhy }>();
 /** Accepted, but the other phone has not answered yet. It is told the next time both have Justus open. */
 const waitingToTellFriend = state("waitingToTellFriend")<{ link: FriendLink }>();
-/** Both phones have each other as a friend. */
-const becameFriends = state("becameFriends")<{ link: FriendLink }>();
+/** Both phones have each other as a friend. The sheet shows the friend's ID to check: the link only holds a fingerprint, so nothing proves an ID before. */
+const becameFriends = state("becameFriends")<{ link: FriendLink; identity?: string }>();
 /** The link was renewed before the accept arrived. A new link is needed. */
 const friendLinkTurnedOff = state("friendLinkTurnedOff")<{ link: FriendLink }>();
 
@@ -60,8 +58,8 @@ export const acceptsRead = event("acceptsRead")<{ accepted: readonly AcceptedFri
 
 /** The accept is saved and on its way. */
 const acceptSaved = event("acceptSaved")<{ accepted: readonly AcceptedFriendLink[] }>();
-/** The ID of the person who sent the link was read. */
-const ownerIdRead = event("ownerIdRead")<OwnerId>();
+/** The ID of the new friend was read. */
+const wordsRead = event("wordsRead")<{ secret: string; words: string }>();
 /** The accept was not taken. */
 const acceptRefused = event("acceptRefused")<{ why: RefusedWhy }>();
 
@@ -84,8 +82,9 @@ function without(accepted: readonly AcceptedFriendLink[], options: ForgetOptions
 /** What the sheet says about a link that was answered. */
 function answerTo(accepted: AcceptedFriendLink) {
   const link = linkOf(accepted);
-  const isFriend = accepted.state === "friends";
-  return isFriend ? becameFriends.create({ link }) : friendLinkTurnedOff.create({ link });
+  if (accepted.state !== "friends") return friendLinkTurnedOff.create({ link });
+  const { identity } = accepted;
+  return becameFriends.create(identity === undefined ? { link } : { link, identity });
 }
 
 /** The first answer that was not shown yet, or no sheet. */
@@ -112,7 +111,7 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
     const { port = gateway.friends } = options;
     return Actor({
       inputs: [followFriendLink, acceptFriend, closeFriendRequest, takeBackAccept, acceptsRead],
-      internal: [acceptSaved, acceptRefused, ownerIdRead],
+      internal: [acceptSaved, acceptRefused, wordsRead],
       outputs: [forgetAccept],
       states: [
         noFriendLinkOpen,
@@ -148,30 +147,6 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
         }
 
         m.state(showingFriendRequest)
-          /** Their ID is read, so it can be checked before Accept. Without it the sheet shows only the name. */
-          .effect({
-            name: "readingOwnerId",
-            sends: [ownerIdRead],
-            fn: ({ signal, emit, state: current }) => {
-              const { owner } = current.payload.link;
-              return runInvoke(
-                signal,
-                () => port.words(owner),
-                (result) => {
-                  const words = (result as { words?: FriendWords } | null)?.words?.theirs;
-                  if (words !== undefined) emit(ownerIdRead.create({ owner, words }));
-                },
-                (message) => console.error("friends: could not read words", message),
-              );
-            },
-          })
-          /** The ID shows. */
-          .on(ownerIdRead, {
-            handler: (e, { context }) => {
-              context.set({ ...context.get(), ownerId: e.payload });
-              return {};
-            },
-          })
           /** This link was accepted before, and that was not read yet: the sheet says how it stands. Another link's answer waits. */
           .on(acceptsRead, {
             to: [showingFriendRequest, waitingToTellFriend, ...answers],
@@ -183,6 +158,36 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
               if (mine === undefined) return { state: showingFriendRequest.create({ link }) };
               const isWaiting = mine.state === "waiting";
               return { state: isWaiting ? waitingToTellFriend.create({ link }) : answerTo(mine) };
+            },
+          });
+
+        m.state(becameFriends)
+          /** Their ID is read, so it can be checked. Without it the sheet shows only the name. */
+          .effect({
+            name: "readingWords",
+            sends: [wordsRead],
+            fn: ({ signal, emit, state: current }) => {
+              const { identity, link } = current.payload;
+              if (identity === undefined) return;
+              return runInvoke(
+                signal,
+                () => port.words(identity),
+                (result) => {
+                  const words = (result as { words?: FriendWords } | null)?.words?.theirs;
+                  if (words !== undefined) {
+                    emit(wordsRead.create({ secret: link.secret, words }));
+                  }
+                },
+                (message) => console.error("friends: could not read words", message),
+              );
+            },
+          })
+          /** The ID shows, when this is still the friend on screen. */
+          .on(wordsRead, {
+            handler: (e, { state: current, context }) => {
+              const { secret, words } = e.payload;
+              if (secret === current.payload.link.secret) context.set({ ...context.get(), words });
+              return {};
             },
           });
 

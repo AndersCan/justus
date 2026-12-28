@@ -3,6 +3,7 @@
  * that they know its secret, and from then on they meet on a topic of their own. Rules in
  * friend-links.ts; photo-store keeps the connections and topics. Decision in docs/adr/0010-friend-link.md.
  */
+import type { AcceptedFriendLink } from "@justus/core";
 import type { KeptJsonFile } from "../kept-json-file";
 import type { FriendMessage } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
@@ -97,7 +98,7 @@ export interface FriendLinkMessages {
   link(): FriendLinkShown | undefined;
   /** Ends the link and makes another. None while the links rest. */
   renew(): FriendLinkShown | undefined;
-  accepted(): readonly AcceptedLink[];
+  accepted(): readonly AcceptedFriendLink[];
   /** Who became a friend through this phone's link and was not shown to the person yet, oldest first. */
   newcomers(): readonly string[];
   newcomerSeen(options: { identity: string }): void;
@@ -177,6 +178,14 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   function isMadeBy(link: MadeLink, options: IdentityOptions): boolean {
     const { secret, owner } = link;
     return ports.digest(fingerprintText({ secret, identity: options.identity })) === owner;
+  }
+
+  /** Who made the link is only known once they proved it: they are a friend by then. */
+  function shownAccept(link: AcceptedLink): AcceptedFriendLink {
+    if (link.state !== "friends") return link;
+    const met = Object.keys(ports.kept.load().meetings);
+    const identity = met.find((each) => isMadeBy(link, { identity: each }));
+    return identity === undefined ? link : { ...link, identity };
   }
 
   /** The connections of who made the link. More than one when an old one is still open, or somebody only says so. */
@@ -400,7 +409,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     },
     link: shown,
     renew,
-    accepted: () => ports.kept.load().accepted,
+    accepted: () => ports.kept.load().accepted.map(shownAccept),
     newcomers: () => ports.kept.load().newcomers.filter((identity) => ports.isFriend(identity)),
     newcomerSeen(options) {
       ports.kept.save(newcomerSeen(ports.kept.load(), options));

@@ -5,8 +5,11 @@ export const FRIEND_NAME_MAX = 40;
 /** What a friend link holds: a secret, a fingerprint of who made it, and their name. None of it is an identity. */
 export type FriendLink = { secret: string; owner: string; name: string };
 
-/** A link this person accepted. "waiting" until the other phone answers. */
-export type AcceptedFriendLink = FriendLink & { state: "waiting" | "friends" | "linkOff" };
+/** A link this person accepted. "waiting" until the other phone answers. `identity`: who made it, once they are friends. */
+export type AcceptedFriendLink = FriendLink & {
+  state: "waiting" | "friends" | "linkOff";
+  identity?: string;
+};
 
 export const FriendError = {
   INVALID_KEY: "justus.friends/invalid-key",
