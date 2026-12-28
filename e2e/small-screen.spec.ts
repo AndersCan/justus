@@ -106,6 +106,7 @@ test.describe("on a phone", () => {
     }) => {
       await page.setViewportSize({ width, height: 640 });
       await actAsPhoneApp(page, { "friends.list": () => ({ friends: FRIENDS }) });
+      await startAlbum(page, { name: NAME });
       for (const { css, letters } of TWICE_AS_LARGE) {
         await page.goto("/settings");
         await page.addStyleTag({ content: css });
@@ -116,7 +117,8 @@ test.describe("on a phone", () => {
         }
         await page.goto("/albums");
         const tabs = page.locator("a.ui-tab, a.ui-tab-selected");
-        await expect(tabs).toHaveCount(3);
+        // The tabs come with the album list.
+        await expect(tabs).toHaveCount(3, { timeout: 20_000 });
         const before = await lettersHeight(tabs.first());
         await page.addStyleTag({ content: css });
         const grown = (await lettersHeight(tabs.first())) / before;
