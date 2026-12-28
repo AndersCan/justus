@@ -188,7 +188,8 @@
           "kind": "event",
           "event": "ACTION_FAILED",
           "payload": {
-            "message": "locked"
+            "message": "locked",
+            "code": ""
           }
         }
       ]

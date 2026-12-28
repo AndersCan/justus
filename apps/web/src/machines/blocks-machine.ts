@@ -1,7 +1,7 @@
-import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
+import { Actor, event, machine, type Snapshot, state } from "@mantaq/core";
 import type { Blocked } from "@justus/core";
 import { gateway } from "../gateway";
-import { runInvoke } from "./actor-utils";
+import { askBackend } from "./actor-utils";
 
 /**
  * Block a person on this phone: their photos are hidden here and they cannot join.
@@ -21,10 +21,8 @@ type BlocksContext = {
 const loadingBlocks = state("loadingBlocks")();
 /** The blocked list is known; a person can be blocked or unblocked. */
 const blocksIdle = state("blocksIdle")();
-/** A person is being written to the blocked list; the buttons wait. */
-const savingBlock = state("savingBlock")<{ identity: string; name: string }>();
-/** A person is being taken off the blocked list; the buttons wait. */
-const removingBlock = state("removingBlock")<{ identity: string; name: string }>();
+/** A person is being put on the blocked list, or taken off it; the buttons wait. */
+const savingBlock = state("savingBlock")<{ identity: string; name: string; isBlocked: boolean }>();
 
 /** The person confirmed blocking someone. */
 const block = event("BLOCK")<{ identity: string; name: string }>();
@@ -35,15 +33,13 @@ const refresh = event("REFRESH_BLOCKS")();
 /** The blocked list was read from this device. */
 const loaded = event("BLOCKS_LOADED")<{ blocked: Blocked[] }>();
 /** The blocked list could not be read. */
-const loadFailed = event("BLOCKS_LOAD_FAILED")<{ message: string }>();
-/** The person was written to the blocked list. */
+const loadFailed = event("BLOCKS_LOAD_FAILED")();
+/** The person was put on the blocked list. */
 const blocked = event("BLOCKED")<{ blocked: Blocked }>();
-/** The person could not be written to the blocked list. */
-const blockFailed = event("BLOCK_FAILED")<{ message: string }>();
 /** The person was taken off the blocked list. */
 const unblocked = event("UNBLOCKED")();
-/** The person could not be taken off the blocked list. */
-const unblockFailed = event("UNBLOCK_FAILED")<{ message: string }>();
+/** The blocked list could not be changed. */
+const saveFailed = event("BLOCK_SAVE_FAILED")();
 
 /** A person could not be blocked, so the app can say so. */
 const personNotBlocked = event("PERSON_NOT_BLOCKED")<{ name: string }>();
@@ -70,9 +66,9 @@ export const blocksMachine = machine("blocks", {
     const { port = gateway.blocks } = options;
     return Actor({
       inputs: [block, unblock, refresh],
-      internal: [loaded, loadFailed, blocked, blockFailed, unblocked, unblockFailed],
+      internal: [loaded, loadFailed, blocked, unblocked, saveFailed],
       outputs: [personNotBlocked, personNotUnblocked],
-      states: [loadingBlocks, blocksIdle, savingBlock, removingBlock],
+      states: [loadingBlocks, blocksIdle, savingBlock],
       initial: loadingBlocks,
       context: initialContext,
       setup: (m) => {
@@ -81,21 +77,15 @@ export const blocksMachine = machine("blocks", {
           .effect({
             name: "loadingBlocks",
             sends: [loaded, loadFailed],
-            fn: ({ signal, emit }) =>
-              runInvoke(
-                signal,
-                () => port.list(),
-                (result) =>
-                  emit(
-                    loaded.create({
-                      blocked: (result as { blocked: Blocked[] } | null)?.blocked ?? [],
-                    }),
-                  ),
-                (message) => {
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.list(),
+                done: (result) => loaded.create({ blocked: result?.blocked ?? [] }),
+                failed: ({ message }) => {
                   console.error("blocks: could not load", message);
-                  emit(loadFailed.create({ message }));
+                  return loadFailed.create();
                 },
-              ),
+              }),
           })
           /** The blocked list is known. */
           .on(loaded, {
@@ -130,43 +120,43 @@ export const blocksMachine = machine("blocks", {
               if (entriesOf(opts.context.get(), { identity }).length > 0) {
                 return { state: blocksIdle };
               }
-              return { state: savingBlock.create({ identity, name }) };
+              return { state: savingBlock.create({ identity, name, isBlocked: true }) };
             },
           })
           /** Unblocking starts only for someone on the blocked list. */
           .on(unblock, {
-            to: [removingBlock, blocksIdle],
+            to: [savingBlock, blocksIdle],
             handler: (e, opts) => {
               const { identity } = e.payload;
               const context = opts.context.get();
               const [entry] = entriesOf(context, { identity });
               if (entry === undefined) return { state: blocksIdle };
               const name = context.blocked[entry] ?? "";
-              return { state: removingBlock.create({ identity, name }) };
+              return { state: savingBlock.create({ identity, name, isBlocked: false }) };
             },
           });
         m.state(savingBlock)
-          /** The person is written to this phone's blocked list; if that fails, the list stays as it was. */
+          /** This phone's blocked list is changed; if that fails, the list stays as it was. */
           .effect({
             name: "savingBlock",
-            sends: [blocked, blockFailed],
-            fn: ({ signal, emit, state: current }) => {
-              const { identity, name } = current.payload;
-              return runInvoke(
-                signal,
-                () => port.add(identity, name),
-                (result) =>
-                  emit(
+            sends: [blocked, unblocked, saveFailed],
+            fn: (input) => {
+              const { identity, name, isBlocked: isBlocking } = input.state.payload;
+              if (isBlocking) {
+                return askBackend(input, {
+                  ask: () => port.add(identity, name),
+                  done: (result) =>
                     blocked.create({
-                      blocked: (result as { blocked: Blocked } | null)?.blocked ?? {
-                        identity,
-                        name,
-                        at: Date.now(),
-                      },
+                      blocked: result?.blocked ?? { identity, name, at: Date.now() },
                     }),
-                  ),
-                (message) => emit(blockFailed.create({ message })),
-              );
+                  failed: () => saveFailed.create(),
+                });
+              }
+              return askBackend(input, {
+                ask: () => port.remove(identity),
+                done: () => unblocked.create(),
+                failed: () => saveFailed.create(),
+              });
             },
           })
           /** The person is on the list and is hidden here from now on. */
@@ -182,27 +172,6 @@ export const blocksMachine = machine("blocks", {
               return { state: blocksIdle };
             },
           })
-          /** Blocking failed: the list is unchanged and the app is told the name. */
-          .on(blockFailed, {
-            to: [blocksIdle],
-            handler: (_e, opts) => ({
-              state: blocksIdle,
-              emit: [personNotBlocked.create({ name: opts.state.payload.name })],
-            }),
-          });
-        m.state(removingBlock)
-          /** The person is taken off this phone's blocked list. */
-          .effect({
-            name: "removingBlock",
-            sends: [unblocked, unblockFailed],
-            fn: ({ signal, emit, state: current }) =>
-              runInvoke(
-                signal,
-                () => port.remove(current.payload.identity),
-                () => emit(unblocked.create()),
-                (message) => emit(unblockFailed.create({ message })),
-              ),
-          })
           /** The person is off the list; their photos come back on the next list. */
           .on(unblocked, {
             to: [blocksIdle],
@@ -214,20 +183,19 @@ export const blocksMachine = machine("blocks", {
               return { state: blocksIdle };
             },
           })
-          /** Unblocking failed: the person stays blocked and the app is told the name. */
-          .on(unblockFailed, {
+          /** Saving failed: the list is unchanged and the app is told the name. */
+          .on(saveFailed, {
             to: [blocksIdle],
-            handler: (_e, opts) => ({
-              state: blocksIdle,
-              emit: [personNotUnblocked.create({ name: opts.state.payload.name })],
-            }),
+            handler: (_e, { state: current }) => {
+              const { name, isBlocked: isBlocking } = current.payload;
+              const notSaved = isBlocking ? personNotBlocked : personNotUnblocked;
+              return { state: blocksIdle, emit: [notSaved.create({ name })] };
+            },
           });
       },
     });
   },
 });
-
-export type BlocksState = "loadingBlocks" | "blocksIdle" | "savingBlock" | "removingBlock";
 
 /** Whether this person is on the blocked list, by this or another phone of theirs. */
 export function isBlocked(snapshot: Snapshot<BlocksContext>, identity: string): boolean {
