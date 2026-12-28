@@ -1,6 +1,60 @@
 {
   "friendOffer": [
     {
+      "name": "Ben accepts Anders's friend link, and Anders adds Ben to Summer house",
+      "end": "showingFriendOffers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "join",
+          "payload": {
+            "offer": {
+              "code": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+              "owner": "6161616161616161616161616161616161616161616161616161616161616161",
+              "albumName": "Summer house",
+              "ownerName": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "askAnswered",
+          "payload": {
+            "code": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+            "answer": "accepted",
+            "folderId": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben's phone is off when Anders adds Ben to Summer house, and the invite waits",
+      "end": "showingFriendOffers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "join",
+          "payload": {
+            "offer": {
+              "code": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+              "owner": "6161616161616161616161616161616161616161616161616161616161616161",
+              "albumName": "Summer house",
+              "ownerName": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "askAnswered",
+          "payload": {
+            "code": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+            "answer": "accepted",
+            "folderId": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
+          }
+        }
+      ]
+    },
+    {
       "name": "Nils adds Kari to Lisbon trip as a Viewer, and she joins from her albums list",
       "end": "showingFriendOffers",
       "steps": [

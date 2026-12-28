@@ -1,0 +1,115 @@
+{
+  "shareFriendLink": [
+    {
+      "name": "Anders makes a new friend link, and the old one stops working for Ben",
+      "end": "showingFriendLink",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "renewFriendLink",
+          "payload": {
+            "link": "friend-link-cedar"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben accepts Anders's friend link, and Anders adds Ben to Summer house",
+      "end": "friendAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben accepts while Anders's phone is off, and they're friends once both are on",
+      "end": "friendAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben declines Anders's friend link, and Anders isn't told",
+      "end": "showingFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Somebody Anders doesn't know accepts a forwarded link, and Anders takes them off",
+      "end": "showingFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "identity": "kim",
+            "name": "Kim"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "takeOffNewFriend",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

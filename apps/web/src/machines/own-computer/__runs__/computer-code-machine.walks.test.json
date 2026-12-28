@@ -1,0 +1,201 @@
+{
+  "computerCode": [
+    {
+      "name": "A phone comes with a code for a new phone that no longer shows",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "showCodeForNewPhone",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 900000
+        },
+        {
+          "kind": "event",
+          "event": "codeTimeIsOver",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneCame",
+          "payload": {
+            "code": "moss-bell",
+            "phone": "new phone"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders adds Home Mac with its code, and it starts saving all his albums",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders lost his phone, and a new one is Admin again through Home Mac",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "showCodeForNewPhone",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneCame",
+          "payload": {
+            "code": "moss-bell",
+            "phone": "new phone"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders's phone missed the answer, and the same code tells it again",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac is stolen, and Anders shuts it out from his phone",
+      "end": "shutOutByPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shutOutHeard",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Somebody else used the code on Home Mac first, and Anders starts it over",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Kim"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "startComputerOver",
+          "payload": {
+            "code": "cloud-stone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "cloud-stone",
+            "person": "Anders"
+          }
+        }
+      ]
+    },
+    {
+      "name": "The code on Home Mac ran out, and Anders uses a new one",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "advance",
+          "ms": 900000
+        },
+        {
+          "kind": "event",
+          "event": "codeTimeIsOver",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "river-lamp",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "cloud-stone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeWasEntered",
+          "payload": {
+            "code": "cloud-stone",
+            "person": "Anders"
+          }
+        }
+      ]
+    }
+  ]
+}

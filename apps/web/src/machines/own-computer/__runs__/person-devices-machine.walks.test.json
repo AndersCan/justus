@@ -1,0 +1,153 @@
+{
+  "personDevices": [
+    {
+      "name": "A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneShown",
+          "payload": {
+            "newPhone": "new phone",
+            "broughtBy": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneRefused",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders joins Maya's album, and Home Mac saves it without Maya doing anything",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders lost his phone, and a new one is Admin again through Home Mac",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneShown",
+          "payload": {
+            "newPhone": "new phone",
+            "broughtBy": "Home Mac"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 900000
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneStayedSilent",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Home Mac is stolen, and Anders shuts it out from his phone",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerWasShutOut",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Maya removes Anders, and both his phone and Home Mac lose the album",
+      "end": "personOutOfAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

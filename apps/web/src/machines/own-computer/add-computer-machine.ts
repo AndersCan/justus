@@ -1,0 +1,168 @@
+import { Actor, event, machine, state } from "@mantaq/core";
+import { withTimeout } from "@mantaq/sugar";
+
+/**
+ * Design only, no app code runs it yet. The phone adds the person's own
+ * computer: scan or paste the code the computer shows, once. From then on the
+ * computer saves every album of this person, also ones they join later.
+ */
+
+/** How long the phone tries to reach the computer; the same wait as joining an album. */
+export const REACH_COMPUTER_MS = 30_000;
+
+/** Settings › Your computers, with "Add a computer". */
+const showingComputers = state("showingComputers")();
+/** The sheet scans the code on the computer, or takes it as text. */
+const enteringComputerCode = state("enteringComputerCode")();
+/** The phone brings the code to the computer and waits for its answer. */
+const reachingComputer = state("reachingComputer")<{ code: string }>();
+/** The computer is this person's, and photos are on their way: "42 photos left to save to Home Mac". */
+const savingAlbums = state("savingAlbums")<{ computer: string; photosLeft: number }>();
+/** The computer has every photo of every album. A new photo starts the count again. */
+const everyAlbumSaved = state("everyAlbumSaved")<{ computer: string }>();
+/** The code ran out. The computer can show a new one. */
+const codeTooOld = state("codeTooOld")();
+/** Somebody else used this code first, so the computer is theirs until it is started over. */
+const codeUsedBySomebodyElse = state("codeUsedBySomebodyElse")();
+/** The computer did not answer: it is off, or not connected. */
+const computerNotReached = state("computerNotReached")();
+
+/** The person taps "Add a computer". */
+export const openAddComputer = event("openAddComputer")();
+/** The person scanned or pasted the code. */
+export const enterComputerCode = event("enterComputerCode")<{
+  /** @example "river-lamp" */
+  code: string;
+}>();
+/** The person closes the sheet. */
+export const closeAddComputer = event("closeAddComputer")();
+/** The computer took the code and belongs to this person now. */
+export const computerAdded = event("computerAdded")<{
+  /** @example "Home Mac" */
+  computer: string;
+  /** @example 42 */
+  photosLeft: number;
+}>();
+/** The computer says that the code ran out. */
+export const codeWasTooOld = event("codeWasTooOld")();
+/** The computer says that somebody else used the code. */
+export const codeWasUsed = event("codeWasUsed")();
+/** The computer says how many photos it still has to save, over all albums. */
+export const photosLeftChanged = event("photosLeftChanged")<{
+  /** @example 42 */
+  photosLeft: number;
+}>();
+/** The computer did not answer in time. */
+const waitedTooLong = event("waitedTooLong")();
+
+/** Tells the app to bring the code to the computer. */
+export const claimComputer = event("claimComputer")<{ code: string }>();
+
+export const addComputerMachine = machine("addComputer", {
+  create: ({ clock }) =>
+    Actor({
+      clock,
+      inputs: [
+        openAddComputer,
+        enterComputerCode,
+        closeAddComputer,
+        computerAdded,
+        codeWasTooOld,
+        codeWasUsed,
+        photosLeftChanged,
+      ],
+      internal: [waitedTooLong],
+      outputs: [claimComputer],
+      states: [
+        showingComputers,
+        enteringComputerCode,
+        reachingComputer,
+        savingAlbums,
+        everyAlbumSaved,
+        codeTooOld,
+        codeUsedBySomebodyElse,
+        computerNotReached,
+      ],
+      initial: showingComputers,
+      setup: (m) => {
+        m.state(showingComputers)
+          /** The sheet opens, ready to scan. */
+          .on(openAddComputer, {
+            to: [enteringComputerCode],
+            handler: () => ({ state: enteringComputerCode }),
+          });
+
+        for (const from of [
+          enteringComputerCode,
+          codeTooOld,
+          codeUsedBySomebodyElse,
+          computerNotReached,
+        ]) {
+          m.state(from)
+            /** The code goes to the computer. */
+            .on(enterComputerCode, {
+              to: [reachingComputer],
+              handler: (e) => ({
+                state: reachingComputer.create({ code: e.payload.code }),
+                emit: [claimComputer.create({ code: e.payload.code })],
+              }),
+            })
+            /** Back to the list of computers. */
+            .on(closeAddComputer, {
+              to: [showingComputers],
+              handler: () => ({ state: showingComputers }),
+            });
+        }
+
+        for (const from of [reachingComputer, computerNotReached]) {
+          m.state(from)
+            /** The computer is this person's and starts saving every album. An answer that comes late counts too. */
+            .on(computerAdded, {
+              to: [savingAlbums, everyAlbumSaved],
+              handler: (e) => {
+                const { computer, photosLeft } = e.payload;
+                return photosLeft > 0
+                  ? { state: savingAlbums.create({ computer, photosLeft }) }
+                  : { state: everyAlbumSaved.create({ computer }) };
+              },
+            });
+        }
+
+        m.state(reachingComputer)
+          /** The code ran out. */
+          .on(codeWasTooOld, { to: [codeTooOld], handler: () => ({ state: codeTooOld }) })
+          /** Somebody else was first. */
+          .on(codeWasUsed, {
+            to: [codeUsedBySomebodyElse],
+            handler: () => ({ state: codeUsedBySomebodyElse }),
+          })
+          /** No answer: the sheet says so and the code can be tried again. */
+          .on(waitedTooLong, {
+            to: [computerNotReached],
+            handler: () => ({ state: computerNotReached }),
+          })
+          /** Gives the computer 30 seconds to answer. */
+          .effect({
+            name: "waitForComputer",
+            sends: [waitedTooLong],
+            fn: (input) =>
+              withTimeout(REACH_COMPUTER_MS, { input, event: () => waitedTooLong.create() }),
+          });
+
+        for (const from of [savingAlbums, everyAlbumSaved]) {
+          m.state(from)
+            /** The count changes: at none left, every album is saved; a new photo starts it again. */
+            .on(photosLeftChanged, {
+              to: [savingAlbums, everyAlbumSaved],
+              handler: (e, { state: current }) => {
+                const { computer } = current.payload;
+                const { photosLeft } = e.payload;
+                return photosLeft > 0
+                  ? { state: savingAlbums.create({ computer, photosLeft }) }
+                  : { state: everyAlbumSaved.create({ computer }) };
+              },
+            });
+        }
+      },
+    }),
+});

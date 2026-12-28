@@ -1,0 +1,78 @@
+{
+  "shutOutComputer": [
+    {
+      "name": "A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his",
+      "end": "tellingOtherPhones",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "newPhoneAsked",
+          "payload": {
+            "newPhone": "new phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "sayNewPhoneIsNotMine",
+          "payload": {
+            "phonesLeft": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders finds the lost phone after the new one took over, and it loses the albums",
+      "end": "movedToNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "newPhoneTookOver",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders has both phones and says the new one is his",
+      "end": "movedToNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "newPhoneAsked",
+          "payload": {
+            "newPhone": "new phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "sayNewPhoneIsMine",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Home Mac is stolen, and Anders shuts it out from his phone",
+      "end": "everyPhoneRefuses",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askToShutOut",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "confirmShutOut",
+          "payload": {
+            "phonesLeft": 3
+          }
+        },
+        {
+          "kind": "event",
+          "event": "phonesLeftToTell",
+          "payload": {
+            "phonesLeft": 0
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "addComputer": [
+    {
+      "name": "Anders adds Home Mac with its code, and it starts saving all his albums",
+      "end": "savingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "computer": "Home Mac",
+            "photosLeft": 55
+          }
+        },
+        {
+          "kind": "event",
+          "event": "photosLeftChanged",
+          "payload": {
+            "photosLeft": 42
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac doesn't answer within 30 seconds, and its late answer still counts",
+      "end": "savingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 30000
+        },
+        {
+          "kind": "event",
+          "event": "waitedTooLong",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "computer": "Home Mac",
+            "photosLeft": 55
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac has saved everything, and a new photo starts the count again",
+      "end": "savingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "computer": "Home Mac",
+            "photosLeft": 1
+          }
+        },
+        {
+          "kind": "event",
+          "event": "photosLeftChanged",
+          "payload": {
+            "photosLeft": 0
+          }
+        },
+        {
+          "kind": "event",
+          "event": "photosLeftChanged",
+          "payload": {
+            "photosLeft": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Somebody else used the code on Home Mac first, and Anders starts it over",
+      "end": "savingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeWasUsed",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "cloud-stone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "computer": "Home Mac",
+            "photosLeft": 55
+          }
+        }
+      ]
+    },
+    {
+      "name": "The code on Home Mac ran out, and Anders uses a new one",
+      "end": "savingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeWasTooOld",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "cloud-stone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "computer": "Home Mac",
+            "photosLeft": 55
+          }
+        }
+      ]
+    }
+  ]
+}

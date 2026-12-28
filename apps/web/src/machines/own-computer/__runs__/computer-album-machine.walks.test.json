@@ -1,0 +1,75 @@
+{
+  "computerAlbum": [
+    {
+      "name": "Anders joins Maya's album, and Home Mac saves it without Maya doing anything",
+      "end": "albumSaved",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personIsInAlbum",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "albumPhotosLeft",
+          "payload": {
+            "photosLeft": 42
+          }
+        },
+        {
+          "kind": "event",
+          "event": "albumPhotosLeft",
+          "payload": {
+            "photosLeft": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac is stolen, and Anders shuts it out from his phone",
+      "end": "albumGoneAfterShutOut",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personIsInAlbum",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "albumPhotosLeft",
+          "payload": {
+            "photosLeft": 0
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shutOutHeardForAlbum",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya removes Anders, and both his phone and Home Mac lose the album",
+      "end": "albumGoneAfterRemove",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personIsInAlbum",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "albumPhotosLeft",
+          "payload": {
+            "photosLeft": 0
+          }
+        },
+        {
+          "kind": "event",
+          "event": "removeHeard",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

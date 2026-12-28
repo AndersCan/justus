@@ -1,0 +1,103 @@
+{
+  "newPhone": [
+    {
+      "name": "A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his",
+      "end": "refusedByOldPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "bringAlbumsBack",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterNewPhoneCode",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "albumsCameBack",
+          "payload": {
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneSaidNo",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders lost his phone, and a new one is Admin again through Home Mac",
+      "end": "backAsAdmin",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "bringAlbumsBack",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterNewPhoneCode",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "albumsCameBack",
+          "payload": {
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "otherPhonesFollow",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The code for a new phone no longer works, and then Home Mac doesn't answer",
+      "end": "ownComputerNotReached",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "bringAlbumsBack",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterNewPhoneCode",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneCodeWasTooOld",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterNewPhoneCode",
+          "payload": {
+            "code": "fern-coin"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 30000
+        },
+        {
+          "kind": "event",
+          "event": "waitedTooLongForComputer",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

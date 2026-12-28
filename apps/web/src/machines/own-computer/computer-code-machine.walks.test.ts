@@ -1,0 +1,113 @@
+import { VirtualClock } from "@mantaq/core";
+import { recordRuns } from "@mantaq/inspect/record";
+import { expect, test } from "vite-plus/test";
+import {
+  codeWasEntered,
+  COMPUTER_CODE_MS,
+  computerCodeMachine,
+  newPhoneCame,
+  showCodeForNewPhone,
+  showNewCode,
+  shutOutHeard,
+  startComputerOver,
+} from "./computer-code-machine";
+import { watchWalk } from "../walk-end";
+
+const make = recordRuns(computerCodeMachine);
+const person = "Anders";
+const code = "river-lamp";
+const nextCode = "cloud-stone";
+const phoneCode = "moss-bell";
+
+test("Anders adds Home Mac with its code, and it starts saving all his albums", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  const end = watchWalk(actor);
+  actor.send(codeWasEntered.create({ code, person }));
+  expect(end()).toEqual({
+    state: "belongsToPerson",
+    payload: { person },
+    told: ["saveEveryAlbum"],
+  });
+});
+
+test("The code on Home Mac ran out, and Anders uses a new one", () => {
+  const clock = VirtualClock();
+  const actor = make.create({ clock });
+  const end = watchWalk(actor);
+  clock.advance(COMPUTER_CODE_MS);
+  expect(actor.state.name).toBe("codeRanOut");
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(showNewCode.create({ code: nextCode }));
+  actor.send(codeWasEntered.create({ code: nextCode, person }));
+  expect(end()).toEqual({
+    state: "belongsToPerson",
+    payload: { person },
+    told: ["sayCodeTooOld", "saveEveryAlbum"],
+  });
+});
+
+test("Somebody else used the code on Home Mac first, and Anders starts it over", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  const end = watchWalk(actor);
+  actor.send(codeWasEntered.create({ code, person: "Kim" }));
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(startComputerOver.create({ code: nextCode }));
+  actor.send(codeWasEntered.create({ code: nextCode, person }));
+  expect(end()).toEqual({
+    state: "belongsToPerson",
+    payload: { person },
+    told: ["saveEveryAlbum", "sayCodeUsed", "deleteEverythingSaved", "saveEveryAlbum"],
+  });
+});
+
+test("Anders's phone missed the answer, and the same code tells it again", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  const end = watchWalk(actor);
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(codeWasEntered.create({ code, person }));
+  expect(end()).toEqual({
+    state: "belongsToPerson",
+    payload: { person },
+    told: ["saveEveryAlbum", "saveEveryAlbum"],
+  });
+});
+
+test("Anders lost his phone, and a new one is Admin again through Home Mac", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  const end = watchWalk(actor);
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(showCodeForNewPhone.create({ code: phoneCode }));
+  actor.send(newPhoneCame.create({ code: phoneCode, phone: "new phone" }));
+  expect(end()).toEqual({
+    state: "belongsToPerson",
+    payload: { person },
+    told: ["saveEveryAlbum", "bringInNewPhone"],
+  });
+});
+
+test("Home Mac is stolen, and Anders shuts it out from his phone", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  const end = watchWalk(actor);
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(shutOutHeard.create());
+  expect(end()).toEqual({
+    state: "shutOutByPerson",
+    payload: undefined,
+    told: ["saveEveryAlbum", "deleteEverythingSaved"],
+  });
+});
+
+test("A phone comes with a code for a new phone that no longer shows", () => {
+  const clock = VirtualClock();
+  const actor = make.create({ clock });
+  const end = watchWalk(actor);
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(showCodeForNewPhone.create({ code: phoneCode }));
+  clock.advance(COMPUTER_CODE_MS);
+  actor.send(newPhoneCame.create({ code: phoneCode, phone: "new phone" }));
+  expect(end()).toEqual({
+    state: "belongsToPerson",
+    payload: { person },
+    told: ["saveEveryAlbum", "sayCodeTooOld"],
+  });
+});
