@@ -86,12 +86,21 @@ export function reportWeb(gap: boolean, options: WebReportOptions): number {
   return 1;
 }
 
+export interface CheckBumpsOptions {
+  log: (line: string) => void;
+  err: (line: string) => void;
+}
+
+/** Runs both checks over the PR's bumps and returns the exit code: 0 when neither has a gap. */
+export function checkBumps(bumps: BumpFile[], options: CheckBumpsOptions): number {
+  const userCode = report(userBumpGaps(bumps), options.log, options.err);
+  const webCode = reportWeb(webVisibilityGap(bumps), options);
+  return userCode || webCode;
+}
+
 function main(): void {
   const base = process.argv[2] ?? "origin/main";
-  const bumps = changedBumps(base);
-  const userCode = report(userBumpGaps(bumps), console.log, console.error);
-  const webCode = reportWeb(webVisibilityGap(bumps), { log: console.log, err: console.error });
-  process.exitCode = userCode || webCode;
+  process.exitCode = checkBumps(changedBumps(base), { log: console.log, err: console.error });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
