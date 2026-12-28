@@ -11,6 +11,11 @@
  * Android, iOS and desktop all load this file as it is.
  */
 window.videoCheck = (() => {
+  // A video on this device starts by itself without sound. Asked for less motion, it waits for the press that this check makes.
+  const matchMedia = window.matchMedia.bind(window);
+  window.matchMedia = (query) =>
+    matchMedia(query === "(prefers-reduced-motion: reduce)" ? "all" : query);
+
   /** How far into the video the jump goes. Not a round part, or a clip made of repeats lands on a picture it already had. */
   const JUMP_TO = 0.73;
   /** Of the 32 x 18 points compared, how many must change before it counts as another picture. */

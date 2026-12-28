@@ -314,16 +314,14 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
 
   // Escape closes only the menu.
   await more.click();
-  const menuItem = page.getByRole("menuitem", { name: copyText("album.delete_2") });
+  const menuItem = page.getByRole("menuitem", { name: copyText("copy_photos.one_photo") });
   await expect(menuItem).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menuItem).toBeHidden();
   await expect(close).toBeVisible();
 
   // Delete asks first; Keep leaves the photo alone.
-  await more.click();
-  await expect(menuItem).toHaveCSS("color", "rgb(185, 28, 28)");
-  await menuItem.click();
+  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /^Delete “.+”\?$/ });
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   const keep = page.getByRole("button", { name: copyText("confirm.keep") });
@@ -445,9 +443,13 @@ test.describe("photo alone", () => {
     await expect(viewer).toHaveAttribute("data-controls", "shown");
 
     await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
-    await expect(page.getByRole("menuitem", { name: copyText("album.delete_2") })).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: copyText("copy_photos.one_photo") }),
+    ).toBeVisible();
     await page.mouse.click(160, 250);
-    await expect(page.getByRole("menuitem", { name: copyText("album.delete_2") })).toBeHidden();
+    await expect(
+      page.getByRole("menuitem", { name: copyText("copy_photos.one_photo") }),
+    ).toBeHidden();
     await expect(viewer).toHaveAttribute("data-controls", "shown");
 
     await page.keyboard.press("Escape");
@@ -555,8 +557,7 @@ test.describe("dark", () => {
     await page.goto("/");
     await expect(page.locator("figure").first()).toBeAttached({ timeout: 20_000 });
     await page.locator("figure").first().click();
-    await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
-    await page.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
+    await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
     const dialog = page.locator("dialog[open]");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     const bg = await dialog

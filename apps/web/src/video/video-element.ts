@@ -152,6 +152,7 @@ function listenToVideo(link: VideoLink): void {
     progress: () => dataSeen(link),
     loadedmetadata: () => opened(link),
     ended: () => link.actor.send(videoPlayerEvents.ended.create()),
+    volumechange: () => soundSeen(link),
     error: () => void errorSeen(link),
   };
   for (const [name, listener] of Object.entries(listeners)) {
@@ -283,6 +284,10 @@ function playRefused(link: VideoLink, refusal: PlayRefusal): void {
   if (error instanceof DOMException && error.name === "NotAllowedError") {
     link.actor.send(videoPlayerEvents.pausePressed.create());
   }
+}
+
+function soundSeen(link: VideoLink): void {
+  link.actor.send(videoPlayerEvents.soundChanged.create({ isOff: link.video.muted }));
 }
 
 /** The device's own controls started the video. */

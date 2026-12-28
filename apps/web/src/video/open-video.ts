@@ -19,11 +19,15 @@ export interface OpenVideo {
   joinElement: (element: Element | undefined) => void;
   /** Play was pressed. Call it inside the click handler. */
   play: () => void;
+  /** The person asked for the sound of a muted video. Call it inside the click handler. */
+  turnSoundOn: () => void;
 }
 
 /** What the open video needs from the browser. */
 export interface VideoBrowser {
   canPlayType: (format: string) => string;
+  /** Whether the person asked for less motion, so nothing moves before a press. */
+  isMotionReduced: () => boolean;
   fetchPart: FetchPart;
 }
 
@@ -87,6 +91,21 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
     canDecode: browser.canPlayType(SHARED_FORMAT) !== "",
   });
   let joined: JoinedVideo | undefined;
+  let isMutedByStart = false;
+  // A video that is still on its way costs data, so it waits for a press.
+  let canStartItself = isHeld && !browser.isMotionReduced();
+  function startMuted(video: HTMLVideoElement): void {
+    canStartItself = false;
+    isMutedByStart = true;
+    video.muted = true;
+    // The view is still drawing the element, and playing draws the view again.
+    queueMicrotask(() => {
+      if (joined === undefined) return;
+      // Loading the video makes the browser drop its own word on the mute.
+      actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
+      joined.attached.play();
+    });
+  }
   function letGo(): void {
     joined?.stopFocus();
     joined?.attached.detach();
@@ -102,15 +121,36 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
         video: element,
         stopFocus: keepFocusInViewer({ video: element, actor }),
       };
+      if (canStartItself) startMuted(element);
     }
   }
   function play(): void {
     if (joined !== undefined) {
+      // A press asks for the sound too. Silence the person chose stays.
+      if (isMutedByStart) joined.video.muted = false;
+      isMutedByStart = false;
       joined.attached.play();
       focusAfterPress({ video: joined.video, actor });
     }
   }
-  return { key: photoKey(photo), actor, isHeld, dropTimer: undefined, joinElement, letGo, play };
+  function turnSoundOn(): void {
+    if (joined !== undefined) {
+      isMutedByStart = false;
+      joined.video.muted = false;
+      // The button leaves with the silence.
+      joined.video.focus();
+    }
+  }
+  return {
+    key: photoKey(photo),
+    actor,
+    isHeld,
+    dropTimer: undefined,
+    joinElement,
+    letGo,
+    play,
+    turnSoundOn,
+  };
 }
 
 /** A connected holder is told each time, so a wait after a failed fetch tries again. A lost one is told once the drop has lasted. */
