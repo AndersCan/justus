@@ -22,6 +22,8 @@ interface WorldOptions {
   makers?: string[];
   /** Which of the makers may only look at the album. */
   viewers?: string[];
+  /** Whose photo it is, when that phone is a maker too. */
+  adder?: string;
   /** Whose connection takes no message. */
   unreachable?: string[];
 }
@@ -34,7 +36,13 @@ interface Answer {
 
 /** Dan's phone, which cannot show Ada's photo. Ben and Eva have it. */
 async function world(options: WorldOptions = {}) {
-  const { own = "cannot", makers = ["ben", "eva"], viewers = [], unreachable = [] } = options;
+  const {
+    own = "cannot",
+    makers = ["ben", "eva"],
+    viewers = [],
+    unreachable = [],
+    adder,
+  } = options;
   const fs = createFakeFiles();
   const clock = VirtualClock();
   const phones = createPhones();
@@ -89,6 +97,7 @@ async function world(options: WorldOptions = {}) {
           conn,
           identity,
           mayAdd: !viewers.includes(identity),
+          isAdder: identity === adder,
         })),
       onPhonesChanged(listener) {
         listeners.add(listener);
@@ -189,6 +198,13 @@ describe("who is asked", () => {
         drives: [dan.driveOf("eva").key],
       },
     );
+  });
+
+  it("is the phone of whoever added the photo before all others", async () => {
+    const dan = await world({ adder: "eva" });
+    await dan.open();
+    await dan.says("eva", { why: "later" });
+    expect(dan.asked).toEqual(["dan", "eva", "ben"]);
   });
 
   it("is never a Viewer's phone, also not one that connects later", async () => {

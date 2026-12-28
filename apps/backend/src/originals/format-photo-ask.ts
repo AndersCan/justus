@@ -83,9 +83,16 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
     return willing;
   }
 
-  /** The same on every phone, so that two that ask at once mostly ask the same one. */
+  /**
+   * The same on every phone, so that two that ask at once mostly ask the same one. First the phone of whoever added
+   * the photo: nobody can check here that a JPEG shows the same picture, and theirs shows what they chose to add.
+   */
   function inSharedOrder(phones: readonly string[]): string[] {
-    const hashed = phones.map((phone) => ({ phone, hash: deps.hash(photo.id + phone) }));
+    const adder = deps.makers(photo).find(({ isAdder }) => isAdder)?.identity;
+    const hashed = phones.map((phone) => ({
+      phone,
+      hash: phone === adder ? "" : deps.hash(photo.id + phone),
+    }));
     return hashed
       .toSorted((one, other) => (one.hash < other.hash ? -1 : 1))
       .map(({ phone }) => phone);

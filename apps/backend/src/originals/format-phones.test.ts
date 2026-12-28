@@ -80,7 +80,8 @@ async function album(options: { broken?: string } = {}) {
     const asker = createFormatAsker({
       clock,
       convertHere: (wanted) => maker.makeHere(wanted),
-      makers: () => makers.map((identity, conn) => ({ identity, conn, mayAdd: true })),
+      makers: () =>
+        makers.map((identity, conn) => ({ identity, conn, mayAdd: true, isAdder: false })),
       onPhonesChanged: () => () => {},
       send(conn, message) {
         post(name, { to: makers[conn] ?? "", message });

@@ -187,6 +187,24 @@ describe("a phone that cannot show a photo", () => {
     });
   });
 
+  it("asks the phone of whoever added the photo first", async () => {
+    const { phone } = await album();
+    const asked: string[] = [];
+    for (const name of ["ada", "ben"] as const) {
+      phone(name).formats.received = () => void asked.push(name);
+    }
+    const dan = phone("dan");
+    function openOriginal(): Promise<StreamedMedia> {
+      return Promise.reject(new Error("the page cannot draw it"));
+    }
+    for (let index = 0; index < 8; index++) {
+      const photo = { ...dan.photo, id: `photo-${index}` };
+      void dan.formats.open(photo, { ...wanted, openOriginal }).catch(() => undefined);
+      await settle();
+    }
+    expect(asked).toEqual(Array.from({ length: 8 }, () => "ada"));
+  });
+
   it("converts its own copy itself first", async () => {
     const { phone } = await album();
     const ben = phone("ben");

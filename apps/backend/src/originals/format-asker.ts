@@ -21,6 +21,8 @@ export interface MakerPhone {
   identity: string;
   /** Whether its owner may add photos to the album. A Viewer's phone makes nothing for others, so it is never asked. */
   mayAdd: boolean;
+  /** The photo is its owner's. */
+  isAdder: boolean;
 }
 
 /**
@@ -41,7 +43,7 @@ export interface FormatAskerDeps {
   send(conn: number, ask: FormatAsk): boolean;
   discoveryKeysOf(photo: OriginalRef): { album: string; drive: string };
   newAskId(): string;
-  /** Orders the makers: lowest hash(photo + identity) first. */
+  /** Orders the makers after the one whose photo it is: lowest hash(photo + identity) first. */
   hash(text: string): string;
   /** Fetches the file from the maker's drive and checks it. */
   takeMade: TakeMade;

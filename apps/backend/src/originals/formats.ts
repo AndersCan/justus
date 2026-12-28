@@ -226,9 +226,10 @@ export function createFormats(port: FormatsPort): Formats {
     const holders = adders.filter(
       ({ identity, holds }) => album?.standingOf(identity) === "in" && holds(photo.id),
     );
-    return holders.flatMap(({ identity }) =>
-      phones.of(identity).map((conn) => ({ conn, identity, mayAdd: true })),
-    );
+    return holders.flatMap(({ identity, drive }) => {
+      const isAdder = drive.key === photo.drive.key;
+      return phones.of(identity).map((conn) => ({ conn, identity, mayAdd: true, isAdder }));
+    });
   }
 
   function setState(photo: OriginalRef, state?: OriginalState): void {

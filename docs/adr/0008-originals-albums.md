@@ -37,7 +37,7 @@ large, not every phone can open every format, and there is no server to hold the
    not tell within 10 seconds, as its notes or a drive could not be read: the sheet says so, and leaving from that
    sheet leaves.
 7. **A phone that cannot show a format asks for a JPEG.** Its own phone first, then one connected phone
-   at a time. Only somebody who may add photos converts for others; a Viewer's phone converts only for itself. The JPEG is stored in that
+   at a time, that of whoever added the photo before the others. Only somebody who may add photos converts for others; a Viewer's phone converts only for itself. The JPEG is stored in that
    phone's own drive under `/made`, holds no place or camera data, keeps HDR when the original has it,
    and is checked on both sides. A phone that shows a photo as a JPEG keeps it like any photo, but never
    counts as having the original. Only JPEGs made for other phones have a limit, 200 MB.
@@ -59,6 +59,10 @@ large, not every phone can open every format, and there is no server to hold the
 - Clearing needs another phone that is on. Somebody alone in an album can never clear.
 - A yes is another phone's word. That phone can be lost the next day, or be a changed app that lies.
 - A photo can wait for a phone that can open it, and the only one that can may be off for good.
+- Nothing checks that a JPEG from another phone shows the same picture as the original. The phone that asks cannot
+  open the original, so it checks the sides, HDR and that no place or camera data is left. The phone of whoever
+  added the photo is asked first. When that one is off or cannot, a changed app of anybody else who may add photos
+  can send another picture, and it stays on the phone that asked as if it were the photo. This risk is accepted.
 - A converted photo is a JPEG with one more round of loss, and it takes space on two phones: on
   the one that made it until the cache drops it.
 - A photo cleared on the phone that comes back with another drive is gone from the album until a phone
