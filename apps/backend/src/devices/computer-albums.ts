@@ -389,7 +389,10 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     mayTellMore,
     albumGone(album) {
       if (ports.computers().length === 0 && !ports.newPhone?.isHere()) return;
-      save(withGone(known(), album));
+      const { given, gone } = known();
+      // New phone: a computer gave it the album, and knows it by the id the lost phone had for it.
+      const { id } = [...given, ...gone].find((each) => each.shareKey === album.shareKey) ?? album;
+      save(withGone(withoutGiven(known(), { id }), { id, shareKey: album.shareKey }));
       mayTellMore();
     },
     friendGone(friend) {

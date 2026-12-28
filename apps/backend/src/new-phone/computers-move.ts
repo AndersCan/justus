@@ -5,7 +5,7 @@
  */
 import type { DeviceMessages } from "../devices/device-messages";
 import type { ListedComputer } from "../devices/device-texts";
-import { listWithAll, relationTo } from "../devices/known-devices";
+import { listWithAll } from "../devices/known-devices";
 import type { P2pLog } from "../p2p-log";
 
 export interface ComputersMovePorts {
@@ -25,6 +25,8 @@ export interface ComputersMovePorts {
 export interface ComputersMove {
   /** Who stands for whom, or somebody's computers changed. Never throws. */
   mayMove(): void;
+  /** New phone: the lost one's computers, until it signed a list with them. Their places on its list are taken. */
+  toCome(): readonly ListedComputer[];
 }
 
 export function createComputersMove(ports: ComputersMovePorts): ComputersMove {
@@ -32,21 +34,32 @@ export function createComputersMove(ports: ComputersMovePorts): ComputersMove {
   let isMoving = false;
   let isAsked = false;
 
+  /** What that phone listed. Also one that was off, and gave it no word yet. */
+  function listedOn(phone: string): ListedComputer[] {
+    const { lists = [], shutOut = [] } = devices.known()[phone] ?? {};
+    // Two lists under one counter say most computers twice.
+    const byIdentity = new Map<string, ListedComputer>();
+    for (const computer of lists.flatMap(({ said }) => said.computers)) {
+      if (!shutOut.includes(computer.identity)) byIdentity.set(computer.identity, computer);
+    }
+    return [...byIdentity.values()];
+  }
+
+  function toCome(): ListedComputer[] {
+    const own = ports.ownIdentity();
+    const lister = ports.listedBy(own);
+    return lister === own ? [] : listedOn(lister);
+  }
+
   /**
    * New phone: the computers of the lost one, the one that named it first. None once it has that one: what
    * the lost phone's list says later is said by whoever has it.
    */
   function computersToTake(options: { old: string; computer: string }): ListedComputer[] {
-    const known = devices.known();
-    const { lists = [], shutOut = [] } = known[ports.ownIdentity()] ?? {};
+    const { lists = [], shutOut = [] } = devices.known()[ports.ownIdentity()] ?? {};
     const listed = lists.flatMap(({ said }) => said.computers.map(({ identity }) => identity));
     if ([...listed, ...shutOut].includes(options.computer)) return [];
-    const person = ports.listedBy(options.old);
-    const theirs = (known[person]?.lists ?? []).flatMap(({ said }) => said.computers);
-    const kept = theirs.filter(({ identity }) => {
-      return relationTo(known, { person, identity }) === "computer";
-    });
-    return kept.toSorted((one, two) => {
+    return listedOn(ports.listedBy(options.old)).toSorted((one, two) => {
       return Number(two.identity === options.computer) - Number(one.identity === options.computer);
     });
   }
@@ -100,5 +113,5 @@ export function createComputersMove(ports: ComputersMovePorts): ComputersMove {
       });
   }
 
-  return { mayMove };
+  return { mayMove, toCome };
 }

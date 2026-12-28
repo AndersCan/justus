@@ -1493,7 +1493,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             identity,
             isBlocked: isDeviceBlocked(identity),
             // A friend's computer is a friend too.
-            isFriend: deps.isFriend?.(whoseDevice(identity).person) ?? false,
+            isFriend: isFriendPerson(whoseDevice(identity).person),
             albums: albumsForPictures ?? albumsWithPictures(),
           });
         },
@@ -2529,7 +2529,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (person === ownDrive.key || person === ownPerson()) return true;
       // A new computer gave this person its word, and waits for the list that names it.
       if (lastWordOf(devices.trusted(), { identity: ownDrive.key })?.person === phone) return true;
-      if (deps.isFriend?.(person)) return true;
+      if (isFriendPerson(person)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
     isClose: isClosePerson,
@@ -2542,10 +2542,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     heardEarly: hearWaitingNotes,
     log,
   });
+  /** Whether any phone of the person is a friend here: they can have become one with a new phone. */
+  function isFriendPerson(person: string): boolean {
+    return newPhones.phonesOf(person).some((phone) => deps.isFriend?.(phone) ?? false);
+  }
+
   /** This device's person, or a friend. */
   function isClosePerson(phone: string): boolean {
     const { person } = newPhones.whose(phone);
-    return person === ownPerson() || (deps.isFriend?.(person) ?? false);
+    return person === ownPerson() || isFriendPerson(person);
   }
 
   /** Which new phone stands for which lost one. */
@@ -2570,11 +2575,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       relationTo: (options) => relationTo(devices.known(), options),
       hasList: (phone) => (devices.known()[phone]?.lists.length ?? 0) > 0,
       isOnList: (options) => isOnList(devices.known(), options),
+      isShutOutBy: ({ person, identity }) =>
+        devices.known()[person]?.shutOut.includes(identity) ?? false,
     },
     baseOf: devices.whose,
     isClose: (phone) => isClosePerson(phone),
     isPerson(phone) {
-      if (phone === ownPerson()) return true;
+      if (phone === ownPerson() || deps.isFriend?.(phone)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person: phone }));
     },
     mayHearAbout: mayHearAboutDevices,
@@ -2598,6 +2605,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** On a computer that belongs to somebody, and on nothing else: whose phone it is, also after it was shut out. */
   function isSomebodysComputer(): boolean {
     return devices.whose(ownDrive.key).person !== ownDrive.key;
+  }
+
+  /** Whether the album is on this computer for its person. One given to a new phone is the person's own there. */
+  function isKeptForPerson(record: FolderRecord): boolean {
+    // Not by whose computer it is: the person's phone, put back from an old copy, can lack it for a while.
+    return record.ofPerson !== undefined && ownNamings().length === 0;
   }
 
   /** Whose device it is: a computer's person, and for a new phone the person whose old phone it replaces. */
@@ -2640,7 +2653,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // A computer that was shut out hears so, and nothing more. So does a phone that was replaced or refused.
     if (theirs === person) return !deps.isBlocked?.(person);
     if (isShutOut || isDeviceBlocked(identity)) return false;
-    if (person === ownPerson() && deps.isFriend?.(theirs)) return true;
+    if (person === ownPerson() && isFriendPerson(theirs)) return true;
     return servingAlbums().some((album) => {
       if (album.isPutAway) return false;
       const isOwn = person === ownPerson();
@@ -5971,7 +5984,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const note = await readDeleteNote(rt.folderDrive, { log, timeoutMs });
     if (!note) return;
     // A computer lets an album go only when its person's phone says so. Until then it keeps what it has.
-    if (rt.record.ofPerson && isSomebodysComputer()) return hearRemoved(rt);
+    if (isKeptForPerson(rt.record)) return hearRemoved(rt);
     const actor = lifecycleOf(rt, note);
     const name = actor.state.name;
     if (name !== "shownInYourAlbums" && name !== "archived") return;
@@ -6017,7 +6030,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * person's "I left". The note is written before the photos are deleted, so whoever sees them gone sees it too.
    */
   function endsGivenAlbum(record: FolderRecord, options: EndsGivenAlbumOptions): boolean {
-    if (!record.ofPerson || !isSomebodysComputer()) return false;
+    if (!isKeptForPerson(record)) return false;
     const { paths, driveKey } = options;
     if (driveKey === record.personDrive && paths.has(DRIVE_PATH_LEFT)) return true;
     return paths.has(DRIVE_PATH_DELETED);
@@ -6050,7 +6063,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** This phone was removed: the album stays on it, read-only, with the photos it has. */
   async function markRemoved(rt: FolderRuntime) {
-    const versions = rt.record.ofPerson ? await versionsToKeep(rt) : undefined;
+    const versions = isKeptForPerson(rt.record) ? await versionsToKeep(rt) : undefined;
     if (rt.record.notice?.kind === "removed") return;
     const persisted = state.folders.find((f) => f.id === rt.record.id);
     const keptUntil: Record<string, number> = {};
@@ -8178,8 +8191,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const helping = helperSummaryOf(rt);
     if (helping !== undefined) summary.helper = helping;
-    const { ofPerson, endsAt } = rt.record;
-    if (ofPerson) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
+    const { endsAt } = rt.record;
+    const isKept = isKeptForPerson(rt.record) || endsAt !== undefined;
+    if (isKept) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
     // The person's phone let it go. When it leaves this computer says it all; nobody removed anybody.
     if (endsAt !== undefined) delete summary.notice;
     const { keepAll, kind } = rt.record;
@@ -9586,7 +9600,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // A delete the Admin made while this phone was away, or work a restart
       // must finish: the album is removed before anything else opens.
       const deleteNote =
-        isCreator || (record.ofPerson && isSomebodysComputer())
+        isCreator || isKeptForPerson(record)
           ? undefined
           : await readDeleteNote(fd, { log, timeoutMs: 2_000 });
       if (deleteNote || rt.record.lifecycle === "deleting" || rt.record.lifecycle === "leaving") {
@@ -10632,7 +10646,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     ownName: () => deps.computerName ?? "Computer",
     owner() {
       const { person, isShutOut } = devices.whose(ownDrive.key);
-      if (person === ownDrive.key || isShutOut) return undefined;
+      const isTheirs = person !== ownDrive.key && !isShutOut;
+      if (!isTheirs || newPhones.isLeftOut(ownDrive.key)) return undefined;
       return { person, name: meetings.load()[person]?.name ?? "" };
     },
     isUsed: () =>
@@ -10684,6 +10699,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
     progressOf: (computer) => computerAlbums.progressOf(computer),
     isMetByNaming,
+    isLeftOut: () => newPhones.isLeftOut(ownDrive.key),
+    toCome: () => computersMove.toCome(),
     meetings,
     connections: openConnections,
     provenIdentity: verifiedIdentity,
@@ -15402,7 +15419,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           "The Admin cannot leave; delete the album instead",
         );
       }
-      if (rt.record.ofPerson) {
+      if (isKeptForPerson(rt.record)) {
         return err(
           PhotoError.INVALID_ROLE,
           "The person's phone leaves the album, not their computer",

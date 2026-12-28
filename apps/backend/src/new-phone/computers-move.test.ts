@@ -34,6 +34,7 @@ let person: string;
 let isShutOut: boolean;
 let replaced: { old: string; computer: string } | undefined;
 let speaker: string;
+let lister: string;
 let signed: string[][];
 let words: string[];
 let move: ComputersMove;
@@ -45,6 +46,7 @@ beforeEach(() => {
   isShutOut = false;
   replaced = { old: OLD, computer: LAPTOP };
   speaker = NEW;
+  lister = OLD;
   signed = [];
   words = [];
   move = createComputersMove({
@@ -63,7 +65,7 @@ beforeEach(() => {
       },
     },
     replaced: () => replaced,
-    listedBy: (phone) => phone,
+    listedBy: (phone) => (phone === NEW ? lister : phone),
     phoneNow: () => speaker,
     giveWord(phone) {
       words.push(phone);
@@ -118,4 +120,27 @@ it("gives the new phone the computer's word once that one lists it", async () =>
   isShutOut = true;
   await moved();
   expect(words).toEqual([NEW]);
+});
+
+it("takes a computer that was off, and gave the lost phone no word yet", async () => {
+  const listed = devicesOf(OLD, { computers: [MAC, LAPTOP] })[OLD];
+  const heard = devicesOf(OLD, { computers: [LAPTOP] })[OLD];
+  if (listed && heard) known = { [OLD]: { ...listed, words: heard.words } };
+  await moved();
+  expect(signed).toEqual([[LAPTOP, MAC]]);
+});
+
+it("takes each computer once when the lost phone signed two lists", async () => {
+  const one = devicesOf(OLD, { computers: [MAC, LAPTOP] })[OLD];
+  const two = devicesOf(OLD, { computers: [LAPTOP, MAC] })[OLD];
+  if (one && two) known = { [OLD]: { ...one, lists: [...one.lists, ...two.lists] } };
+  await moved();
+  expect(signed).toEqual([[LAPTOP, MAC]]);
+});
+
+it("says which computers come later, until the new phone has a list with them", () => {
+  known = devicesOf(OLD, { computers: [MAC], shutOut: [LAPTOP] });
+  expect(move.toCome().map(({ identity }) => identity)).toEqual([MAC]);
+  lister = NEW;
+  expect(move.toCome()).toEqual([]);
 });

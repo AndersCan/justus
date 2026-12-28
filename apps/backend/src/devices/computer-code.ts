@@ -22,6 +22,7 @@ import { type ListedComputer, readMyPerson, writeMyPerson } from "./device-texts
 import type { Meeting, Meetings } from "./meetings";
 import {
   computersOf,
+  isOnList,
   lastWordOf,
   listWith,
   listWithout,
@@ -81,6 +82,10 @@ export interface ComputerCodePorts {
   deletedPhotos?(): number;
   /** Whether the two meet as a new phone and the computer that named it. */
   isMetByNaming?(identity: string): boolean;
+  /** Computer: its person's new phone took over without it. It is nobody's then, and can be added again. */
+  isLeftOut?(): boolean;
+  /** New phone: computers of the lost one that come over to it later. */
+  toCome?(): readonly ListedComputer[];
   /** The topics the person's devices meet on. */
   meetings: KeptJsonFile<Meetings>;
   connections(): Connected[];
@@ -164,7 +169,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
 
   function owner(): ComputersSummary["owner"] {
     const { person, isShutOut } = ports.devices.whose(ports.ownIdentity());
-    if (person === ports.ownIdentity()) return undefined;
+    if (person === ports.ownIdentity() || ports.isLeftOut?.()) return undefined;
     const name = ports.meetings.load()[person]?.name ?? "";
     const willStartOver = ports.startOver.isAsked();
     return { identity: person, name, isShutOut, ...(willStartOver ? { willStartOver } : {}) };
@@ -391,7 +396,10 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     if (!keepMeeting(sender, { secret: meeting })) return endAdding("failed");
     const computer = { identity: sender, name };
     const refused = await ports.devices.signList(
-      () => (promisedTo() ? "failed" : listWith(ports.devices.known(), { person, computer })),
+      () => {
+        if (promisedTo()) return "failed";
+        return listWith(ports.devices.known(), { person, computer, toCome: ports.toCome?.() });
+      },
       { words: [word], isWanted: () => adding === asked, mustSave: true },
     );
     if (refused === "unwanted" || adding !== asked) return changed();
@@ -481,13 +489,14 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     },
     async shutOut(options) {
       const { identity } = options;
-      const person = ports.ownIdentity();
-      // Also one that gave its word to somebody else since: it can still name a new phone for this person.
-      const isTheirs = relationTo(ports.devices.known(), { person, identity }) !== "none";
+      const about = { person: ports.ownIdentity(), identity };
+      const known = ports.devices.known();
+      // Also one that gave its word to somebody else since, or none yet: it can still name a new phone for this person.
+      const isTheirs = relationTo(known, about) !== "none" || isOnList(known, about);
       if (!isTheirs) return "notFound";
       // On a full disk it counts until the app ends, and the answer says that it is not saved.
       const refused = await ports.devices.signList(() => {
-        return listWithout(ports.devices.known(), { person, identity });
+        return listWithout(ports.devices.known(), about);
       });
       return refused === undefined ? undefined : "notSaved";
     },

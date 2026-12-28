@@ -38,6 +38,8 @@ export interface PhoneComputers {
   hasList(phone: string): boolean;
   /** Whether the device is on that phone's newest list, also before it gave the phone its word. */
   isOnList(options: RelationOptions): boolean;
+  /** Whether that phone ever shut the device out, also before the device gave it a word. */
+  isShutOutBy(options: RelationOptions): boolean;
 }
 
 interface ViewOptions {
@@ -64,9 +66,9 @@ export interface PhonesView {
   lineAfter(old: string): Line;
   /** The naming the phone came by. */
   namingOf(phone: string): NewPhone | undefined;
-  /** What the phone, or the one it replaced while it has signed nothing, says of a computer. */
+  /** What the phone, or the one it replaced while its own list does not count yet, says of a computer. */
   relationTo(options: RelationOptions): Relation;
-  /** That phone, or the one it replaced while it has signed nothing: whose list of computers counts for it. */
+  /** That phone, or the one it replaced while its own list does not count yet: whose list of computers counts for it. */
   listedBy(phone: string): string;
   /** Whether nobody listens to the phone: the old one said no, or yes to another one. Also those named for it. */
   isRefused(phone: string): boolean;
@@ -111,11 +113,25 @@ export function viewOf(all: NewPhones, options: ViewOptions): PhonesView {
     return namings.some(({ said }) => said.old !== namings[0]?.said.old);
   }
 
-  /** A new phone that broke before it signed anything can be replaced too. */
+  /**
+   * Whether the phone's own list counts: a new phone's does once it says something of the computer that named
+   * it. Before, it says only what the phone added while it waited.
+   */
+  function hasListThatCounts(phone: string): boolean {
+    if (!computers.hasList(phone)) return false;
+    const namings = byPhone.get(phone) ?? [];
+    const isSaid = namings.some(({ said }) => {
+      const about = { person: phone, identity: said.computer };
+      return computers.isOnList(about) || computers.isShutOutBy(about);
+    });
+    return namings.length === 0 || isSaid;
+  }
+
+  /** A new phone that broke before it took the computers over can be replaced too. */
   function listedBy(phone: string): string {
     const seen = new Set<string>();
     let person = phone;
-    while (!computers.hasList(person) && !seen.has(person)) {
+    while (!hasListThatCounts(person) && !seen.has(person)) {
       seen.add(person);
       person = byPhone.get(person)?.[0]?.said.old ?? person;
     }
@@ -152,7 +168,8 @@ export function viewOf(all: NewPhones, options: ViewOptions): PhonesView {
     const { computer } = naming.said;
     if (phone === naming.said.phone) return false;
     if (saidNo(naming, { phone })) return true;
-    return computers.relationTo({ person: phone, identity: computer }) === "shutOut";
+    // Its word is not needed: it signed the naming.
+    return computers.isShutOutBy({ person: phone, identity: computer });
   }
 
   /**
@@ -238,11 +255,27 @@ export function viewOf(all: NewPhones, options: ViewOptions): PhonesView {
     { whileBusy: false },
   );
 
-  /** Whoever has the replaced phone could else go on adding computers. */
+  /** The phone, or the one it was named for when it, or one before it, is out: another one came in for that. */
+  function standingBefore(phone: string): string {
+    const seen = new Set<string>();
+    let standing = phone;
+    let naming = namingOf(phone);
+    while (naming !== undefined && !seen.has(naming.said.phone)) {
+      const { phone: named, old } = naming.said;
+      seen.add(named);
+      if (stateOf({ lineAfter, namingOf }, { phone: named })?.state === "out") standing = old;
+      naming = namingOf(old);
+    }
+    return standing;
+  }
+
+  /** Whoever has a phone that was replaced, or did not come in, could else go on adding computers. */
   function isKept(asked: RelationOptions): boolean {
     const { person, identity } = asked;
-    const lister = listedBy(lastInLine(lineAfter, { phone: person }));
-    return lister === person || computers.isOnList({ person: lister, identity });
+    const standing = standingBefore(person);
+    const lister = listedBy(lastInLine(lineAfter, { phone: standing }));
+    const isTheirList = standing === person && lister === listedBy(person);
+    return isTheirList || computers.isOnList({ person: lister, identity });
   }
 
   return { all, lineAfter, namingOf, relationTo, listedBy, isRefused, isKept };
@@ -373,7 +406,10 @@ export function namingsBefore(view: PhonesView, options: PhoneOptions): NewPhone
 export type PhoneState = { state: "waiting" | "followed" | "out"; endsAt?: number };
 
 /** How far this device is with a phone that was named. `endsAt` is unset while silence cannot decide. */
-export function stateOf(view: PhonesView, options: PhoneOptions): PhoneState | undefined {
+export function stateOf(
+  view: Pick<PhonesView, "lineAfter" | "namingOf">,
+  options: PhoneOptions,
+): PhoneState | undefined {
   const naming = view.namingOf(options.phone);
   if (naming === undefined) return undefined;
   const { next, waiting, canSilenceDecide } = view.lineAfter(naming.said.old);
