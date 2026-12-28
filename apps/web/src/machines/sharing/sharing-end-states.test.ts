@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vite-plus/test";
 import { render } from "lit-html";
 import { inspectFile } from "@mantaq/inspect";
+import type { LinkOffWhy } from "@justus/core";
 import type { JoinView } from "./join-request";
 import { albumNoticeText, joinedText, whoLeftText } from "../../views/notices";
 import { renderJoinSheet } from "../../views/join-sheet";
@@ -33,7 +34,6 @@ const membershipStates = ends(
 
 const nothing = () => {};
 const actions = {
-  dismissExpired: nothing,
   closeStoppedLink: nothing,
   notNow: nothing,
   askToJoin: nothing,
@@ -63,10 +63,16 @@ const OFF_SHEET: Record<string, () => string[]> = {
 /** Endings that show no words today. The list only shrinks; it is empty now. */
 const SILENT_TODAY: Record<string, string> = {};
 
-function joinLines(state: string): string[] {
+/** Every reason a link can have stopped; without one the Admin's phone gave none. */
+const WHYS = ["expired", "turnedOff", "ended", "replaced", "albumDeleted", undefined] as const;
+
+function joinLines(state: string, why?: LinkOffWhy): string[] {
   const div = document.createElement("div");
   render(
-    renderJoinSheet({ state: state as JoinView["state"], invite: SAMPLE, error: "" }, actions),
+    renderJoinSheet(
+      { state: state as JoinView["state"], invite: { ...SAMPLE, why }, error: "" },
+      actions,
+    ),
     div,
   );
   return [...div.querySelectorAll("dialog h3, dialog p")].map((el) =>
@@ -105,6 +111,11 @@ function row(name: string, lines: () => string[]): Row {
 
 const rows = [
   ...joinStates.map((s) => row(`joinRequest.${s}`, OFF_SHEET[s] ?? (() => joinLines(s)))),
+  ...WHYS.map((why) =>
+    row(`joinRequest.linkStopped ${why ?? "without a reason"}`, () =>
+      joinLines("linkStopped", why),
+    ),
+  ),
   // The Admin reads who left on the album (views/notices.ts whoLeftText).
   ...membershipStates.map((s) => row(`membership.${s}`, () => [whoLeftText("Ben")])),
   row("albumNotice.removed", () => [albumNoticeText({ kind: "removed" }, "Holiday") ?? ""]),

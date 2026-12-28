@@ -63,9 +63,9 @@ Albums joined by key before invite links existed show "Waiting for an answer" un
 
 | What went wrong                                           | State                                                                                                          |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| The link is garbled, or too old                           | `joinRequest.showingLinkProblem`, `joinRequest.linkExpired`                                                    |
+| The link is garbled, or too old                           | `joinRequest.showingLinkProblem`, `joinRequest.linkStopped`                                                    |
 | The request could not be sent                             | Under the paste box `joinRequest.showingLinkProblem`; after a tapped link, back on `joinRequest.decidingToAsk` |
-| The link ended while "Join" was open                      | `joinRequest.linkExpired`, nothing sent                                                                        |
+| The link ended while "Join" was open                      | `joinRequest.linkStopped`, nothing sent                                                                        |
 | The Admin's answer could not be sent; no message is shown | `requests.couldNotSendAnswer`                                                                                  |
 | The Admin could not add the person                        | `sync.couldNotAddMember`                                                                                       |
 

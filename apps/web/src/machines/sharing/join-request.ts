@@ -23,8 +23,8 @@ import {
   closeWaiting,
   joinRequestMachine,
   type JoinScreen,
+  type StoppedInvite,
   dismissDecline,
-  dismissExpired,
   type HeldLink,
   notNow,
   openLink,
@@ -52,12 +52,7 @@ export const JOIN_STATES = [
   "acceptedButCannotOpen",
   "declinedByAdmin",
   "declinedTwiceByAdmin",
-  "linkExpired",
-  "linkTurnedOffByAdmin",
-  "linkEndedByAdmin",
-  "linkReplacedByAdmin",
-  "albumDeletedByAdmin",
-  "linkStoppedForUnknownReason",
+  "linkStopped",
 ] as const;
 
 /** What the person chose in the join sheet to download of the album. */
@@ -68,7 +63,7 @@ export interface AskChoice {
 /** What the join screens draw: which screen, whose album, and any error. */
 export type JoinView = {
   state: (typeof JOIN_STATES)[number];
-  invite: JoinScreen | null;
+  invite: StoppedInvite | null;
   error: string;
   /** The raw message behind `error`, when something failed. */
   detail?: string;
@@ -90,7 +85,7 @@ export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
       name === "alreadyInAlbum" ||
       isHeldProblem
         ? null
-        : (snapshot.payload as JoinScreen),
+        : (snapshot.payload as StoppedInvite),
     error: (snapshot.context as { error: string }).error,
     detail: (snapshot.context as { detail: string }).detail || undefined,
   };
@@ -276,7 +271,6 @@ export const join = {
   closeWaiting: () => joinActor.send(closeWaiting.create()),
   dismissDecline: () => joinActor.send(dismissDecline.create()),
   askAgain: () => joinActor.send(askAgain.create()),
-  dismissExpired: () => joinActor.send(dismissExpired.create()),
   closeStoppedLink: () => joinActor.send(closeStoppedLink.create()),
   /** The Admin's answer reached this phone. */
   requestAnswered: (answer: RequestAnswer) => joinActor.send(requestAnswered.create(answer)),

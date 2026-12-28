@@ -13,7 +13,6 @@ const invite = {
 };
 const nothing = () => {};
 const actions = {
-  dismissExpired: nothing,
   closeStoppedLink: nothing,
   notNow: nothing,
   askToJoin: nothing,

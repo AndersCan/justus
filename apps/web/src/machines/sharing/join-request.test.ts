@@ -188,7 +188,10 @@ describe("join singleton", () => {
       buildInviteLink({ ...INVITE, album: "", ownerName: "", expiresAt });
     join.openLink(link(ended));
     await settle();
-    expect(view().state, "the same link").toBe("linkEndedByAdmin");
+    expect(view(), "the same link").toMatchObject({
+      state: "linkStopped",
+      invite: { why: "ended" },
+    });
     mocks.cancelAsk.mockResolvedValue([null, {}]);
     join.closeStoppedLink();
     await settle();
@@ -271,7 +274,7 @@ describe("join singleton", () => {
       why: "turnedOff",
     });
     await settle();
-    expect(view().state).toBe("linkTurnedOffByAdmin");
+    expect(view()).toMatchObject({ state: "linkStopped", invite: { why: "turnedOff" } });
     join.closeStoppedLink();
     await settle();
     expect(mocks.cancelAsk).toHaveBeenCalledWith(INVITE.code);

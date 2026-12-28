@@ -71,48 +71,42 @@ export const expiredBody = (owner: string) =>
   copy("join_request.ask_for_a_new_one", { owner: ownerShown(owner, "mid") });
 export const SEND_FAILED = copy("join_request.couldn_t_send_your_request");
 
-interface OwnerNames {
-  /** The name as a sentence starts. */
-  start: string;
-  /** The name inside a sentence. */
-  mid: string;
+/** What happened to a link that stopped working, then what to do. */
+export interface StoppedWords {
+  title: string;
+  body: string;
 }
 
-function turnedOffLine(owner: OwnerNames): string {
-  const turnedOff = copy("join_request.owner_turned_off_this_link", { owner: owner.start });
-  const askForNew = copy("join_request.ask_owner_for_a_new_link", { owner: owner.mid });
-  return `${turnedOff} ${askForNew}`;
-}
-
-function replacedLine(owner: OwnerNames): string {
-  const turnedOff = copy("join_request.owner_turned_off_this_link", { owner: owner.start });
-  const askForTheNew = copy("join_request.ask_owner_for_the_new_link", { owner: owner.mid });
-  return `${turnedOff} ${askForTheNew}`;
-}
-
-function albumDeletedLine(owner: OwnerNames): string {
-  const deleted = copy("join_request.owner_deleted_this_album", { owner: owner.start });
-  const nothingToJoin = copy("join_request.nothing_to_join_any_more");
-  return `${deleted} ${nothingToJoin}`;
-}
-
-const STOPPED_LINES = new Map<LinkOffWhy | undefined, (owner: OwnerNames) => string>([
-  ["turnedOff", turnedOffLine],
-  ["ended", turnedOffLine],
-  ["replaced", replacedLine],
-  ["albumDeleted", albumDeletedLine],
-]);
-
-/** The one line under the paste box for a link that stopped working: what happened, then what to do. */
-export function stoppedLine(why: LinkOffWhy | undefined, ownerName: string): string {
-  const line = STOPPED_LINES.get(why);
-  if (line) {
-    return line({ start: ownerShown(ownerName, "start"), mid: ownerShown(ownerName, "mid") });
+/** The words for a link that stopped working; the sheet and the paste box say the same. */
+export function stoppedWords(why: LinkOffWhy | undefined, ownerName: string): StoppedWords {
+  const owner = ownerShown(ownerName, "mid");
+  const Owner = ownerShown(ownerName, "start");
+  const turnedOff = copy("join_request.owner_turned_off_this_link", { owner: Owner });
+  switch (why) {
+    case "turnedOff":
+    case "ended":
+      return { title: turnedOff, body: copy("join_request.ask_owner_for_a_new_link", { owner }) };
+    case "replaced":
+      return { title: turnedOff, body: copy("join_request.ask_owner_for_the_new_link", { owner }) };
+    case "albumDeleted":
+      return {
+        title: copy("join_request.owner_deleted_this_album", { owner: Owner }),
+        body: copy("join_request.nothing_to_join_any_more"),
+      };
+    case "expired":
+      return { title: EXPIRED_LINK, body: expiredBody(ownerName) };
+    default:
+      return {
+        title: copy("join_request.this_invite_link_no_longer"),
+        body: expiredBody(ownerName),
+      };
   }
-  const stopped =
-    why === "expired" ? EXPIRED_LINK : copy("join_request.this_invite_link_no_longer");
-  const askForNew = expiredBody(ownerName);
-  return `${stopped} ${askForNew}`;
+}
+
+/** The one line under the paste box for a link that stopped working. */
+export function stoppedLine(why: LinkOffWhy | undefined, ownerName: string): string {
+  const { title, body } = stoppedWords(why, ownerName);
+  return `${title} ${body}`;
 }
 
 /** No invite is open. */
@@ -156,25 +150,10 @@ const pendingStates = [
 const declinedByAdmin = state("declinedByAdmin")<JoinScreen>();
 /** "<owner> didn't accept this time either." Only Close: the request comes off this phone. */
 const declinedTwiceByAdmin = state("declinedTwiceByAdmin")<JoinScreen>();
-/** The link's end time has passed; nothing is sent. */
-const linkExpired = state("linkExpired")<JoinScreen>();
-/** "<owner> turned off this link." The request was not answered; "Ask <owner> for a new link if you still want to join." */
-const linkTurnedOffByAdmin = state("linkTurnedOffByAdmin")<JoinScreen>();
-/** The Admin ended it; reads "<owner> turned off this link." The request was not answered; "Ask <owner> for a new link if you still want to join." */
-const linkEndedByAdmin = state("linkEndedByAdmin")<JoinScreen>();
-/** The Admin replaced it; reads "<owner> turned off this link." The request was not answered; "Ask <owner> for the new link." */
-const linkReplacedByAdmin = state("linkReplacedByAdmin")<JoinScreen>();
-/** "<owner> deleted this album." "There is nothing to join any more." */
-const albumDeletedByAdmin = state("albumDeletedByAdmin")<JoinScreen>();
-/** "This link no longer works. Ask <owner> for a new invite link." The Admin's phone gave no reason (an older Justus, or a link turned off before reasons were kept). */
-const linkStoppedForUnknownReason = state("linkStoppedForUnknownReason")<JoinScreen>();
-const stoppedStates = [
-  linkTurnedOffByAdmin,
-  linkEndedByAdmin,
-  linkReplacedByAdmin,
-  albumDeletedByAdmin,
-  linkStoppedForUnknownReason,
-] as const;
+/** An invite whose link stopped working. No `why`: the Admin's phone gave no reason (an older Justus, or a link turned off before reasons were kept). */
+export type StoppedInvite = JoinScreen & { why?: LinkOffWhy };
+/** The link does not work any more: its time ran out, or the Admin turned it off, ended or replaced it, or deleted the album. The sheet says which and what to do; nothing is sent. */
+const linkStopped = state("linkStopped")<StoppedInvite>();
 /** The Admin accepted this phone just now; the app opens the album and says so. Not final: this screen machine takes the next link. */
 const joinedAlbum = state("joinedAlbum")<{ folderId: string }>();
 /** How long the quiet "You're now in" line stays under the album title. */
@@ -238,8 +217,6 @@ export const closeWaiting = event("closeWaiting")();
 export const dismissDecline = event("dismissDecline")();
 /** The joiner taps "Try again" on the declined screen. */
 export const askAgain = event("askAgain")();
-/** The joiner taps OK on the expired screen. */
-export const dismissExpired = event("dismissExpired")();
 /** The joiner taps "Cancel request" on the waiting screen. */
 export const cancelRequest = event("cancelRequest")();
 /** The joiner closes a stopped-link screen; a dead request leaves Waiting to join. */
@@ -280,20 +257,7 @@ function choose(choice: ScreenChoice) {
 
 /** The screen that says why a link stopped working. */
 function stoppedScreen(why: LinkOffWhy | undefined, invite: JoinScreen) {
-  switch (why) {
-    case "expired":
-      return linkExpired.create(invite);
-    case "turnedOff":
-      return linkTurnedOffByAdmin.create(invite);
-    case "ended":
-      return linkEndedByAdmin.create(invite);
-    case "replaced":
-      return linkReplacedByAdmin.create(invite);
-    case "albumDeleted":
-      return albumDeletedByAdmin.create(invite);
-    default:
-      return linkStoppedForUnknownReason.create(invite);
-  }
+  return linkStopped.create({ ...invite, why });
 }
 
 /** The declined screen for a stored ask: twice once this phone asked again after a No through the same link. */
@@ -389,7 +353,7 @@ export const joinRequestMachine = machine("joinRequest", {
         return { state: pendingScreen(requestStep(asked(invite.code, context)), invite) };
       }
       if (found.kind === "stopped") return { state: stoppedScreen(found.why, invite) };
-      if (hasEnded(invite, clock.now())) return { state: linkExpired.create(invite) };
+      if (hasEnded(invite, clock.now())) return { state: stoppedScreen("expired", invite) };
       return { state: checkingLink.create(invite) };
     }
 
@@ -433,7 +397,6 @@ export const joinRequestMachine = machine("joinRequest", {
         cancelRequest,
         dismissDecline,
         askAgain,
-        dismissExpired,
         closeStoppedLink,
         requestAnswered,
         requestChanged,
@@ -460,8 +423,7 @@ export const joinRequestMachine = machine("joinRequest", {
         acceptedButCannotOpen,
         declinedByAdmin,
         declinedTwiceByAdmin,
-        linkExpired,
-        ...stoppedStates,
+        linkStopped,
       ],
       initial: noInviteOpen,
       clock,
@@ -496,8 +458,7 @@ export const joinRequestMachine = machine("joinRequest", {
           acceptedButCannotOpen,
           declinedByAdmin,
           declinedTwiceByAdmin,
-          linkExpired,
-          ...stoppedStates,
+          linkStopped,
         ]) {
           m.state(from)
             /** A usable link opens its screen; an unusable one shows its error and the current screen stays. */
@@ -529,8 +490,7 @@ export const joinRequestMachine = machine("joinRequest", {
           acceptedButCannotOpen,
           declinedByAdmin,
           declinedTwiceByAdmin,
-          linkExpired,
-          ...stoppedStates,
+          linkStopped,
         ]) {
           m.state(from)
             /** A tapped request row shows its current answer. */
@@ -685,8 +645,7 @@ export const joinRequestMachine = machine("joinRequest", {
           decidingToAsk,
           sendingRequest,
           sendingRequestAgain,
-          linkExpired,
-          ...stoppedStates,
+          linkStopped,
         ]) {
           m.state(from)
             /** An accept for an earlier request still opens the album over another sheet. A decline leaves the open sheet alone; the request row shows it. The open declined sheet takes no answer. */
@@ -732,10 +691,10 @@ export const joinRequestMachine = machine("joinRequest", {
           })
           /** Off: the link is refused before any question. Anything else: today's question. */
           .on(linkChecked, {
-            to: [linkTurnedOffByAdmin, decidingToAsk],
+            to: [linkStopped, decidingToAsk],
             handler: (e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
-              if (e.payload.turnedOff) return { state: linkTurnedOffByAdmin.create(invite) };
+              if (e.payload.turnedOff) return { state: stoppedScreen("turnedOff", invite) };
               // An unreadable link opened during the check set an error the check screen never shows.
               setError(context, "");
               return { state: decidingToAsk.create(invite) };
@@ -767,12 +726,12 @@ export const joinRequestMachine = machine("joinRequest", {
         m.state(decidingToAsk)
           /** "Join": the request goes out and the buttons lock. */
           .on(askToJoin, {
-            to: [sendingRequest, linkExpired],
+            to: [sendingRequest, linkStopped],
             handler: (e, { actor, context }) => {
               setError(context, "");
               const invite = actor.snapshot().payload as JoinScreen;
               // The link may have ended while the question was open.
-              if (hasEnded(invite, clock.now())) return { state: linkExpired.create(invite) };
+              if (hasEnded(invite, clock.now())) return { state: stoppedScreen("expired", invite) };
               return { state: sendingRequest.create({ ...invite, keepAll: e.payload.keepAll }) };
             },
           })
@@ -913,22 +872,18 @@ export const joinRequestMachine = machine("joinRequest", {
             });
         }
 
-        /** The joiner closes a stopped-link or expired screen; a dead request leaves Waiting to join. */
-        for (const [from, close] of [
-          ...stoppedStates.map((st) => [st, closeStoppedLink] as const),
-          [linkExpired, dismissExpired] as const,
-        ]) {
-          m.state(from).on(close, {
+        m.state(linkStopped)
+          /** The joiner closes the screen; a dead request leaves Waiting to join. */
+          .on(closeStoppedLink, {
             to: [noInviteOpen],
-            handler: (_e, { actor, context }) => {
-              const { code } = actor.snapshot().payload as JoinScreen;
+            handler: (_e, { state: current, context }) => {
+              const { code } = current.payload;
               const row = asked(code, context);
               if (row === undefined || row.status === "declined") return { state: noInviteOpen };
               forget(context, code);
               return { state: noInviteOpen, emit: [cancelAsk.create({ code })] };
             },
           });
-        }
 
         m.state(declinedByAdmin)
           /** "Try again": the same request goes out again. */
@@ -989,20 +944,20 @@ export const joinRequestMachine = machine("joinRequest", {
             acceptedButCannotOpen,
             declinedByAdmin,
             declinedTwiceByAdmin,
-            linkExpired,
-            ...stoppedStates,
+            linkStopped,
           ],
           handler: (_e, { actor, context }) => {
             const choice = actor.snapshot().payload as ScreenChoice;
+            // LIMITATION(#810): mantaq#721 sends no change when only the payload differs; setting the context does.
+            if (choice.kind !== "accepted") {
+              setError(context, choice.kind === "linkProblem" ? choice.error : "");
+            }
             switch (choice.kind) {
               case "link":
-                setError(context, "");
                 return screenFor(choice.invite, context);
               case "pastedLink":
-                setError(context, "");
                 return pastedScreenFor(choice.invite, context);
               case "linkProblem":
-                setError(context, choice.error);
                 return { state: showingLinkProblem };
               case "request": {
                 const invite = rowInvite(choice.ask);
@@ -1014,8 +969,6 @@ export const joinRequestMachine = machine("joinRequest", {
                   : { state: pendingScreen(requestStep(choice.ask), invite) };
               }
               case "pending":
-                // LIMITATION(#810): mantaq#721 sends no change when only the payload differs; setting the context does.
-                setError(context, "");
                 return { state: pendingScreen(choice.step, choice.invite) };
               case "accepted":
                 return {

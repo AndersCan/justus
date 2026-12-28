@@ -218,7 +218,7 @@
     },
     {
       "name": "Ben opens a link Ada turned off and is told at Continue",
-      "end": "linkTurnedOffByAdmin",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "event",
@@ -268,7 +268,7 @@
     },
     {
       "name": "Ben's link was ended while he waited",
-      "end": "linkEndedByAdmin",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "event",
@@ -657,7 +657,7 @@
     },
     {
       "name": "Maya closes a stopped-link screen and taps her row again",
-      "end": "linkTurnedOffByAdmin",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "event",
@@ -736,7 +736,7 @@
     },
     {
       "name": "Maya closes the waiting screen, and Nils turns off his links",
-      "end": "linkTurnedOffByAdmin",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "event",
@@ -795,7 +795,7 @@
     },
     {
       "name": "Maya leaves the question open past the end, then taps Ask",
-      "end": "linkExpired",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "event",
@@ -829,7 +829,7 @@
     },
     {
       "name": "Maya opens Nils's link after it ended",
-      "end": "linkExpired",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "advance",
@@ -917,7 +917,7 @@
     },
     {
       "name": "Maya waits, and Nils deletes the album",
-      "end": "albumDeletedByAdmin",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "event",
@@ -971,7 +971,7 @@
     },
     {
       "name": "Maya waits, and Nils turns off his links",
-      "end": "linkTurnedOffByAdmin",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "event",
@@ -1025,7 +1025,7 @@
     },
     {
       "name": "Maya waits, and Nils's older Justus gives no reason",
-      "end": "linkStoppedForUnknownReason",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "event",
@@ -1078,7 +1078,7 @@
     },
     {
       "name": "Maya waits, and Nils's phone says an older link was replaced",
-      "end": "linkReplacedByAdmin",
+      "end": "linkStopped",
       "steps": [
         {
           "kind": "event",

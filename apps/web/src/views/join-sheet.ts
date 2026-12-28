@@ -1,8 +1,8 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import type { AskChoice, JoinView } from "../machines/sharing/join-request";
-import { EXPIRED_LINK, expiredBody } from "../machines/sharing/join-request-machine";
-import type { KeepAllChoice } from "@justus/core";
+import { stoppedWords } from "../machines/sharing/join-request-machine";
+import type { KeepAllChoice, LinkOffWhy } from "@justus/core";
 import { copy, t } from "../copy/copy";
 import { errorDetails } from "./error-details";
 import { albumShown, linkNamedOtherAlbum, ownerShown } from "../utils/invite-link";
@@ -10,7 +10,6 @@ import { modalDialog } from "./modal-dialog";
 import { inNativeShell } from "./photo-picker";
 
 export type JoinSheetActions = {
-  dismissExpired(): void;
   closeStoppedLink(): void;
   notNow(): void;
   askToJoin(choice: AskChoice): void;
@@ -29,42 +28,8 @@ export type JoinSheetLines = {
   storeUrl?: string;
 };
 
-/** What a stopped-link sheet says, or null for a state that is not one. `askedLine`: add "Your request wasn't answered." when this phone has an ask for the code that is not closed. */
-function stoppedSheet(
-  state: string,
-  owner: string,
-  Owner: string,
-): { title: string; body: string; askedLine: boolean } | null {
-  switch (state) {
-    case "linkTurnedOffByAdmin":
-    case "linkEndedByAdmin":
-      return {
-        title: copy("join_request.owner_turned_off_this_link", { owner: Owner }),
-        body: copy("join_request.ask_owner_for_a_new_link", { owner }),
-        askedLine: true,
-      };
-    case "linkReplacedByAdmin":
-      return {
-        title: copy("join_request.owner_turned_off_this_link", { owner: Owner }),
-        body: copy("join_request.ask_owner_for_the_new_link", { owner }),
-        askedLine: true,
-      };
-    case "albumDeletedByAdmin":
-      return {
-        title: copy("join_request.owner_deleted_this_album", { owner: Owner }),
-        body: copy("join_request.nothing_to_join_any_more"),
-        askedLine: false,
-      };
-    case "linkStoppedForUnknownReason":
-      return {
-        title: copy("join_request.this_invite_link_no_longer"),
-        body: expiredBody(owner),
-        askedLine: false,
-      };
-    default:
-      return null;
-  }
-}
+/** Reasons that can end an ask before its answer: the sheet says "Your request wasn't answered." when the caller knows this phone asked. */
+const ENDS_THE_ASK: readonly (LinkOffWhy | undefined)[] = ["turnedOff", "ended", "replaced"];
 
 const joinModal = modalDialog();
 
@@ -183,30 +148,13 @@ export function renderJoinSheet(
   const name = invite.ownerName;
   const owner = ownerShown(name, "mid");
   const Owner = ownerShown(name, "start");
-  if (state === "linkExpired") {
+  if (state === "linkStopped") {
+    const { title, body } = stoppedWords(invite.why, name);
     return sheet(
-      EXPIRED_LINK,
-      html`<h3 class="break-words text-base font-semibold text-fg">${EXPIRED_LINK}</h3>
-        <p class="mt-3 text-sm text-fg">${expiredBody(name)}</p>
-        <div class="mt-4 flex justify-end">
-          <button
-            class="ui-btn-primary"
-            data-dismiss
-            autofocus
-            @click=${() => actions.dismissExpired()}
-          >
-            ${t("invite.ok")}
-          </button>
-        </div>`,
-    );
-  }
-  const stopped = stoppedSheet(state, owner, Owner);
-  if (stopped) {
-    return sheet(
-      stopped.title,
-      html`<h3 class="break-words text-base font-semibold text-fg">${stopped.title}</h3>
-        ${stopped.askedLine ? lines.asked : null}
-        <p class="mt-3 text-sm text-fg">${stopped.body}</p>
+      title,
+      html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
+        ${ENDS_THE_ASK.includes(invite.why) ? lines.asked : null}
+        <p class="mt-3 text-sm text-fg">${body}</p>
         <div class="mt-4 flex justify-end">
           <button
             class="ui-btn-primary"
@@ -214,7 +162,7 @@ export function renderJoinSheet(
             autofocus
             @click=${() => actions.closeStoppedLink()}
           >
-            ${t("invite.close")}
+            ${invite.why === "expired" ? t("invite.ok") : t("invite.close")}
           </button>
         </div>`,
     );
