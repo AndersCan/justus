@@ -8,6 +8,7 @@ import {
   type OfferPerson,
 } from "@justus/core";
 import type { IdentityProof, IdentitySignature } from "../ports/drive-store";
+import type { NewPhoneText } from "../new-phone/new-phone-texts";
 import { parseColor } from "./colors";
 
 export type RegistryFile = {
@@ -765,18 +766,22 @@ export type FriendMessage =
   | ({ kind: "adminDrive" } & Signed)
   /** A new phone brings the code a computer shows for it. `topic` names the code, `proof` shows they have it. Rules in new-phone/new-phone-code.ts. */
   | { kind: "newPhoneClaim"; topic: string; proof: string }
-  /** The computer names the phone, shows whose computer it is, and says where the two meet from now on and what its person is called. */
+  /** The computer says how it would name the phone, shows whose computer it is, and says where the two meet from now on and what its person is called. It signed nothing yet. */
   | {
-      kind: "newPhoneNamed";
+      kind: "newPhoneOffer";
       topic: string;
       proof: string;
-      named: Signed;
+      text: NewPhoneText;
       devices: DeviceBundle;
       /** The namings before it, when this is not the first phone that was lost. The oldest first. */
       before: NewPhoneNews[];
       meeting: string;
       name: string;
     }
+  /** The phone agrees: it signed the text of the offer. */
+  | { kind: "newPhoneAgreed"; topic: string; proof: string; byPhone: Signed }
+  /** The computer signed the same text, and saved both. */
+  | { kind: "newPhoneNamed"; topic: string; proof: string; named: Signed }
   /** The code ran out, or it cannot be used. */
   | { kind: "newPhoneCodeOff"; topic: string; proof: string; why: "tooOld" | "used" }
   /** A phone brings the code a computer shows. `topic` names the code, `proof` shows they have it. Rules in devices/computer-code.ts. */
@@ -988,6 +993,23 @@ export function readDeviceBundle(value: unknown): DeviceBundle | undefined {
   return { person: person.toLowerCase(), lists, words };
 }
 
+function keyOf(value: unknown): string | undefined {
+  return typeof value === "string" && isHexKey(value) ? value.toLowerCase() : undefined;
+}
+
+/** How a computer names a new phone; undefined unless that is about three devices. */
+export function readNewPhoneText(raw: Entry): NewPhoneText | undefined {
+  const { counter } = raw;
+  const old = keyOf(raw.old);
+  const phone = keyOf(raw.phone);
+  const computer = keyOf(raw.computer);
+  const isNamed = old !== undefined && phone !== undefined && computer !== undefined;
+  if (!isNamed || typeof counter !== "number") return undefined;
+  if (!Number.isSafeInteger(counter) || counter < 1) return undefined;
+  const isThreeDevices = new Set([old, phone, computer]).size === 3;
+  return isThreeDevices ? { v: 1, old, phone, computer, counter } : undefined;
+}
+
 /** Undefined when it has another shape. Checks no signature. */
 export function readNewPhoneNews(value: unknown): NewPhoneNews | undefined {
   if (!isTextJSON(value)) return undefined;
@@ -1120,10 +1142,18 @@ function readComputerCodeMessage(kind: ComputerCodeKind, entry: Entry): FriendMe
   return { kind, ...base, word, meeting: meeting.toLowerCase(), name: shown };
 }
 
-type NewPhoneCodeKind = "newPhoneClaim" | "newPhoneNamed" | "newPhoneCodeOff";
+const NEW_PHONE_CODE_KINDS = [
+  "newPhoneClaim",
+  "newPhoneOffer",
+  "newPhoneAgreed",
+  "newPhoneNamed",
+  "newPhoneCodeOff",
+] as const;
 
-function isNewPhoneCodeKind(kind: unknown): kind is NewPhoneCodeKind {
-  return kind === "newPhoneClaim" || kind === "newPhoneNamed" || kind === "newPhoneCodeOff";
+type NewPhoneCodeKind = (typeof NEW_PHONE_CODE_KINDS)[number];
+
+export function isNewPhoneCodeKind(kind: unknown): kind is NewPhoneCodeKind {
+  return NEW_PHONE_CODE_KINDS.some((each) => each === kind);
 }
 
 function readNewPhoneCodeMessage(kind: NewPhoneCodeKind, entry: Entry): FriendMessage | undefined {
@@ -1134,15 +1164,25 @@ function readNewPhoneCodeMessage(kind: NewPhoneCodeKind, entry: Entry): FriendMe
   if (kind === "newPhoneCodeOff") {
     return why === "tooOld" || why === "used" ? { kind, ...base, why } : undefined;
   }
-  const named = parseSigned(entry.named);
+  if (kind === "newPhoneAgreed") {
+    const byPhone = parseSigned(entry.byPhone);
+    return byPhone && { kind, ...base, byPhone };
+  }
+  if (kind === "newPhoneNamed") {
+    const named = parseSigned(entry.named);
+    return named && { kind, ...base, named };
+  }
+  const { text: offered, before } = entry;
+  const isKnown = isTextJSON(offered) && offered.v === 1;
+  const text = isKnown ? readNewPhoneText(offered) : undefined;
   const devices = readDeviceBundle(entry.devices);
-  if (named === undefined || devices === undefined || !isHexOf(meeting, 64)) return undefined;
-  const { before } = entry;
+  const isWhole = text !== undefined && devices !== undefined && isHexOf(meeting, 64);
+  if (!isWhole) return undefined;
   if (!Array.isArray(before) || before.length > MAX_PHONES_BEFORE) return undefined;
   return {
     kind,
     ...base,
-    named,
+    text,
     devices,
     before: before.flatMap((each: unknown) => readNewPhoneNews(each) ?? []),
     meeting: meeting.toLowerCase(),

@@ -105,6 +105,8 @@ export interface ComputerAlbums {
   start(): void;
   /** Somebody connected, or an album or somebody's devices changed. Never throws. */
   mayTellMore(): void;
+  /** Computer: a new phone hears on that connection that it was named. What it was told before, it did not take. */
+  tellAgain(conn: number): void;
   /** Phone: the person left or deleted the album. */
   albumGone(album: AlbumOptions): void;
   /** Phone: the person took a friend off their list. */
@@ -387,6 +389,10 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       mayTellMore();
     },
     mayTellMore,
+    tellAgain(conn) {
+      told.delete(conn);
+      mayTellMore();
+    },
     albumGone(album) {
       if (ports.computers().length === 0 && !ports.newPhone?.isHere()) return;
       const { given, gone } = known();
