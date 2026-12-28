@@ -35,6 +35,4 @@ the album key, and removing someone must stop them reading later photos.
 
 Each album has one more drive, so handover and moving an album must keep the
 keyring reachable. Member phones read their key from any peer holding the
-keyring, not only from the Admin. The pure album-key machine
-(`apps/backend/src/albums/album-key-machine.ts`) tracks key ids and sealed
-entries; it writes nothing, so the drive code stays behind its own tests.
+keyring, not only from the Admin.
