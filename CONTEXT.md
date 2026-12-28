@@ -65,8 +65,24 @@ A device's request to join an album through an invite code. It waits until the A
 _Avoid_: join request (the older request made with a share key)
 
 **Helper**:
-The one device the Admin picks to stand in while their own phone is off. It is a Collaborator in the album, keeps the asks it meets for the Admin and hands the Admin's letters on. It answers nothing itself.
+The one device the Admin picks to stand in while their own phone is off. It is a Collaborator in the album or the Admin's own computer, keeps the asks it meets for the Admin and hands the Admin's letters on. It answers nothing itself.
 _Avoid_: server, relay, second Admin
+
+**Own computer**:
+A computer on the device list its person's phone signed. It gets every album the person is in without being on an album's lists, writes to none, and is shown under the person, not counted. See `docs/adr/0009-a-person-has-devices.md`.
+_Avoid_: member, server, backup, instance
+
+**Device list**:
+The one text in which a phone says which computers are its person's, and which it shut out. Signed by the phone; the computer agrees with a word of its own.
+_Avoid_: certificate, registry
+
+**Takeover**:
+A new phone takes the place of a lost one: one of the person's own computers names it, and the old phone has 24 hours to refuse. A refusal within 30 days undoes it. Proposed in `docs/adr/0011-a-lost-phone.md`.
+_Avoid_: restore, recovery, handover (the ended way to pass an album on)
+
+**Friend link**:
+A link with a secret, not an identity, that makes two people friends without an album. One per phone; renewing it ends the old one. See `docs/adr/0010-friend-link.md`.
+_Avoid_: invite link (that one is for an album), contact card
 
 **Card**:
 The key an ask is sealed with, signed by the Admin for one helper. The helper shows it to an asker, whose link names the Admin who must have signed it; from any other phone it counts for nothing.
@@ -125,7 +141,7 @@ One person's way into and out of an album on the Admin's phone, as an actor (`ap
 _Avoid_: membership (that machine is a person already in the album), enrollment
 
 **Encryption**:
-Photos are encrypted in transit (Hyperswarm's Noise connections). At rest Justus adds no protection beyond the OS: the corestore, which holds the seed every drive key is derived from, lives in the app's storage dir (Android `filesDir/bare`, iOS `Documents/bare`) and the photo spool in its cache dir; both are plain files, protected only by the OS (Android and iOS encrypt app storage; desktops only with FileVault/LUKS). Album keys live in the app's saved state in that same storage dir, under the same OS-only protection. The storage dir is kept out of OS backups and device transfer, so keys never leave the phone and a new phone starts fresh. Each album's drives are encrypted with the album's own random 32-byte key, so a phone holding only the share key (for example from a recorded invite answer) replicates ciphertext and cannot see photos. The key reaches each person the Admin lets in sealed to that phone's own key with X-Wing (ML-KEM-768 with X25519), in a keyring drive the Admin keeps for the album. The accepted answer carries only the keyring's key. A member offline at Accept time reads its sealed key from any phone holding the keyring. Removing someone changes no key and no drive ([ADR 0006](docs/adr/0006-remove-by-list.md)): their identity key goes on `/removed-people.json`, their keyring entry is deleted, and every phone that has heard gives them none of the album's drives. A phone gives an album's drives only to a peer that proved its identity on the connection and belongs to the album; a note signed by the Admin says who is in or out. A phone that has not heard of the Remove still gives the removed person photos. Albums made before this change move once to encrypted drives when the Admin's phone updates. Albums that still live on a phone's identity drive (from before the album drives existed) stay unencrypted until they move off it. Profile pictures travel on their own channel (`justus/picture/v2`): each phone makes an X-Wing key at every app start, keeps it in memory only, and seals its picture to the key the other phone sent, bound to that connection. Not post-quantum: the connections themselves (so names, join requests and answers) and drive signatures.
+Photos are encrypted in transit (Hyperswarm's Noise connections). At rest Justus adds no protection beyond the OS: the corestore, which holds the seed every drive key is derived from, lives in the app's storage dir (Android `filesDir/bare`, iOS `Documents/bare`) and the photo spool in its cache dir; both are plain files, protected only by the OS (Android and iOS encrypt app storage; desktops only with FileVault/LUKS). Album keys live in the app's saved state in that same storage dir, under the same OS-only protection. The storage dir is kept out of OS backups and device transfer, so a new phone starts fresh. Album keys leave the phone only for the person's own computers ([ADR 0009](docs/adr/0009-a-person-has-devices.md)). Each album's drives are encrypted with the album's own random 32-byte key, so a phone holding only the share key (for example from a recorded invite answer) replicates ciphertext and cannot see photos. The key reaches each person the Admin lets in sealed to that phone's own key with X-Wing (ML-KEM-768 with X25519), in a keyring drive the Admin keeps for the album. The accepted answer carries only the keyring's key. A member offline at Accept time reads its sealed key from any phone holding the keyring. Removing someone changes no key and no drive ([ADR 0006](docs/adr/0006-remove-by-list.md)): their identity key goes on `/removed-people.json`, their keyring entry is deleted, and every phone that has heard gives them none of the album's drives. A phone gives an album's drives only to a peer that proved its identity on the connection and belongs to the album; a note signed by the Admin says who is in or out. A phone that has not heard of the Remove still gives the removed person photos. Albums made before this change move once to encrypted drives when the Admin's phone updates. Albums that still live on a phone's identity drive (from before the album drives existed) stay unencrypted until they move off it. Profile pictures travel on their own channel (`justus/picture/v2`): each phone makes an X-Wing key at every app start, keeps it in memory only, and seals its picture to the key the other phone sent, bound to that connection. Not post-quantum: the connections themselves (so names, join requests and answers) and drive signatures.
 _Avoid_: e2e encrypted (misleading), end-to-end encrypted, quantum-safe
 
 ## User-facing words
