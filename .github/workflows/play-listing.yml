@@ -1,15 +1,11 @@
 name: play-listing
 
 # Publishes the Play store listing (title, descriptions, icon, feature graphic,
-# phone and tablet screenshots) with `fastlane listing` when it changes on main.
+# phone and tablet screenshots) with `fastlane listing`. Run by hand from main, once the version it
+# describes is public on Play: the listing goes live at once, and people read it before they install.
 # Phone screenshots are rendered locally with `pnpm store:render` and committed first.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "apps/android/fastlane/metadata/android/*/*.txt"
-      - "apps/android/fastlane/metadata/android/*/images/**"
 
 concurrency:
   group: play-listing

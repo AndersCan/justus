@@ -150,8 +150,8 @@ every release build waits for a click.
    `short_description.txt` max 80, `full_description.txt` max 4000, each
    release note max 500). CI fails a PR that goes over these (`pnpm
 check:play-listing`). Edit it
-   there; when the change reaches `main`, the `play-listing` workflow publishes it with
-   `fastlane listing` (needs A6 and A7; run the workflow by hand to republish). The committed
+   there; once the version it describes is public on Play, run the `play-listing` workflow from `main`. It publishes the text with
+   `fastlane listing` (needs A6 and A7). The committed
    phone and tablet screenshots go up with it. Every
    screenshot needs `approved: true` in `apps/android/fastlane/store-screenshots.json`:
    phone images by name, the tablet and Chromebook sets by path. The 512×512 icon
