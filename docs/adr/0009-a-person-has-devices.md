@@ -45,6 +45,9 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    30 days after.** On an "out" or a shut-out it gets nothing more and shows nothing, and keeps what it has, as a removed
    phone does today. An album missing from what the phone gives is kept: a phone that is just starting must not
    empty the only copy.
+   What the person added to an album and then deleted, or the Admin took out, stays on the computer as plain
+   files for 30 days too, for who did not mean it: the album shows it no longer and nobody gets it. What
+   somebody else deleted goes at once, as on a phone.
 8. **The computer has a role of its own, `ownComputer`**: no drive in the album, no ask, on no list, and shown
    under its person, not counted. It tells its person's phone what it holds, so that phone can say how many
    photos are left to save.

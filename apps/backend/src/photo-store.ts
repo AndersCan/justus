@@ -45,6 +45,7 @@ import {
   readTakenAt,
   TAKEN_AT_RE,
   type DeletedPhotoKept,
+  type SavedPhotos,
   type VideoSwitch,
 } from "@justus/core";
 import {
@@ -1069,7 +1070,7 @@ export interface PhotoStore {
   /** On somebody's computer: the newest photos they deleted that it still keeps. */
   deletedPhotos(): Promise<{ photos: DeletedPhotoKept[] }>;
   /** Copies them to the Downloads folder. */
-  saveDeleted(ids: readonly string[]): Promise<EitherResult<{ saved: number }>>;
+  saveDeleted(ids?: readonly string[]): Promise<EitherResult<SavedPhotos>>;
   /** Admin only: take a member out of the album (their copies stay on their
    * own devices, but the album stops syncing with them). */
   makeMember(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
@@ -14482,7 +14483,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const { downloadsDir } = deps;
       if (downloadsDir === undefined) return err(ErrorCode.PLUGIN_ERROR, "no Downloads folder");
-      return ok({ saved: await deletedPhotos.saveTo(ids, { dir: downloadsDir }) });
+      return ok(await deletedPhotos.saveTo({ ids, dir: downloadsDir }));
     },
 
     async pictures() {

@@ -43,8 +43,8 @@ function fakeCodes(options: FakeOptions = {}) {
     computers: () => Promise.resolve(codes),
     deletedPhotos: () => Promise.resolve({ photos: [DELETED] }),
     saveDeleted: (ids) => {
-      asked.push({ saveDeleted: ids });
-      return Promise.resolve([null, { saved: ids.length }]);
+      asked.push({ saveDeleted: ids ?? "all" });
+      return Promise.resolve([null, { saved: ids?.length ?? 1, failed: 0 }]);
     },
   });
   function invoke(event: string, args: Record<string, unknown> = {}) {
@@ -87,9 +87,14 @@ describe("justus.computers plugin", () => {
   test("the deleted photos are listed, and saved by their ids", async () => {
     const { asked, invoke } = fakeCodes();
     expect(await invoke("deletedPhotos")).toEqual([null, { photos: [DELETED] }]);
-    expect(await invoke("saveDeleted", { ids: ["beach", 7] })).toEqual([null, { saved: 1 }]);
-    expect(await invoke("saveDeleted", { ids: "beach" })).toEqual([null, { saved: 0 }]);
-    expect(asked).toEqual([{ saveDeleted: ["beach"] }, { saveDeleted: [] }]);
+    expect(await invoke("saveDeleted", { ids: ["beach", 7] })).toMatchObject([null, { saved: 1 }]);
+    expect(await invoke("saveDeleted", { ids: "beach" })).toMatchObject([null, { saved: 0 }]);
+    expect(await invoke("saveDeleted")).toMatchObject([null, { saved: 1 }]);
+    expect(asked).toEqual([
+      { saveDeleted: ["beach"] },
+      { saveDeleted: [] },
+      { saveDeleted: "all" },
+    ]);
   });
 
   test("a code is read in either case, and a long name is cut", async () => {

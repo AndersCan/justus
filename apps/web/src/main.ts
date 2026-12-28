@@ -70,6 +70,7 @@ import { inviteLinkFromAddress } from "./utils/invite-link";
 import { openLinkFromOutside, startFriendLinks } from "./machines/friend-link/friend-links";
 import { friendLinkSheets } from "./views/friend-link-sheet";
 import { startOwnComputers } from "./machines/own-computer/own-computers";
+import { startDeletedPhotos } from "./machines/deleted-photos/deleted-photos";
 import { computerLinkFromAddress } from "./utils/computer-link";
 import { addComputerSheet } from "./views/own-computers/add-computer-sheet";
 import { computerSheet } from "./views/own-computers/computer-sheet";
@@ -151,6 +152,7 @@ folders.refresh();
 requests.refresh();
 startFriendLinks();
 startOwnComputers();
+startDeletedPhotos();
 void pictures.load();
 
 // Small shared animations for confirm sheets, toasts and new log lines (respects reduced

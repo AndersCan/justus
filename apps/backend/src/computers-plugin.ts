@@ -72,6 +72,7 @@ export function createComputersPlugin(deps: ComputersPluginOptions) {
       },
       deletedPhotos: async () => ok(await deps.deletedPhotos()),
       saveDeleted: ({ ids }) => {
+        if (ids === undefined) return deps.saveDeleted();
         const wanted = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
         return deps.saveDeleted(wanted);
       },

@@ -166,21 +166,18 @@ test("the photos asked for are copied to the folder, and stay here", async () =>
   const photos = deletedPhotos();
   await photos.keep(deleted({ before: driveWith([BEACH, CLIP, DUCK]) }));
   const beach = list.find(({ isVideo }) => !isVideo);
-  expect(await photos.saveTo([beach?.id ?? "", "nothing"], { dir: DOWNLOADS })).toBe(1);
+  const ids = [beach?.id ?? "", "gone"];
+  expect(await photos.saveTo({ ids, dir: DOWNLOADS })).toEqual({ saved: 1, failed: 1 });
   expect(files.readdirSync(DOWNLOADS)).toEqual([beach?.name]);
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 2, failed: 0 });
+  expect(files.readdirSync(DOWNLOADS)).toHaveLength(2);
   expect(list).toHaveLength(2);
 });
 
-test("a photo that could not be copied isn't counted", async () => {
+test("a photo that could not be copied is told, and leaves no part of itself", async () => {
   await deletedPhotos().keep(deleted({ before: driveWith([BEACH, DUCK]) }));
-  const full = () => Promise.reject(new Error("disk full"));
-  const photos = deletedPhotos({ writeFile: full });
-  expect(
-    await photos.saveTo(
-      list.map(({ id }) => id),
-      { dir: DOWNLOADS },
-    ),
-  ).toBe(0);
+  const photos = deletedPhotos({ writeFile: () => Promise.reject(new Error("disk full")) });
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 0, failed: 1 });
   expect(files.readdirSync(DOWNLOADS)).toEqual([]);
 });
 

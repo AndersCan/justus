@@ -339,7 +339,7 @@ export const gateway = {
     shutOut: (identity: string) => invoke(computerEvents.shutOut(identity)),
     startOver: (isWanted: boolean) => invoke(computerEvents.startOver(isWanted)),
     deletedPhotos: () => invoke(computerEvents.deletedPhotos()),
-    saveDeleted: (ids: string[]) => invoke(computerEvents.saveDeleted(ids)),
+    saveDeleted: (ids?: string[]) => invoke(computerEvents.saveDeleted(ids)),
   },
   blocks: {
     list: () => invoke(blockEvents.list()),

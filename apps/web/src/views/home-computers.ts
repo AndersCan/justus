@@ -17,6 +17,7 @@ import {
   ownComputersActor,
 } from "../machines/own-computer/own-computers";
 import { computerCodePart } from "./own-computers/computer-code-part";
+import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
 import { namedProgress, progressWords } from "./own-computers/computer-sheet";
 import { personBadge } from "./person-badge";
 
@@ -214,7 +215,7 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
 
 /** What the page shows on somebody's computer: whose it is. */
 function pageBody(summary: ComputersSummary | undefined, options: PageOptions) {
-  if (summary?.owner !== undefined) return computerCodePart();
+  if (summary?.owner !== undefined) return html`${computerCodePart()} ${deletedPhotosPart()}`;
   return computerList(summary, options);
 }
 

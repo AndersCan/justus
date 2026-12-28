@@ -53,6 +53,9 @@ export type DeletedPhotoKept = {
   endsAt: number;
 };
 
+/** How many files were copied to the Downloads folder, and how many could not be. */
+export type SavedPhotos = { saved: number; failed: number };
+
 export const ComputerError = {
   INVALID_CODE: "justus.computers/invalid-code",
   /** This device belongs to somebody, so it cannot add a computer or show a code. */

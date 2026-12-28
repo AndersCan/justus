@@ -207,7 +207,7 @@ it("keeps what its person deleted for 30 days, and nobody else's photos", async 
   await mac.stop();
   const restarted = await net.peer("Mac", mac.storageDir, { isUnmetered: true });
   const ids = photos.map(({ id }) => id);
-  expect(await restarted.store.saveDeleted(ids)).toEqual([null, { saved: 1 }]);
+  expect(await restarted.store.saveDeleted(ids)).toEqual([null, { saved: 1, failed: 0 }]);
   const downloads = join(mac.storageDir, "downloads");
   const [saved] = readdirSync(downloads);
   expect(readFileSync(join(downloads, saved ?? ""))).toHaveLength(200_000);

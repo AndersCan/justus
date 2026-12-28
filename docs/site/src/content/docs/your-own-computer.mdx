@@ -39,6 +39,14 @@ Maya accepts Anders, as today. Anders's phone gives Home Mac the album, and Home
 - [Anders joins Maya's album, and Home Mac saves it without Maya doing anything](?machine=personDevices&run=Anders%20joins%20Maya's%20album%2C%20and%20Home%20Mac%20saves%20it%20without%20Maya%20doing%20anything)
 - [Maya removes Anders, and neither his phone nor Home Mac gets anything more](?machine=personDevices&run=Maya%20removes%20Anders%2C%20and%20neither%20his%20phone%20nor%20Home%20Mac%20gets%20anything%20more)
 
+## A photo Anders deleted
+
+A photo or video that Anders added and then deleted goes from every phone, and from the album on Home Mac. Home Mac itself keeps it for 30 days more, also when Maya took it out. It shows them under "Deleted photos" with the days each has left, and copies one or all of them to the Downloads folder `deletedPhotos.savingDeletedPhotos`. What somebody else deletes goes from Home Mac at once.
+
+- [Anders deleted a photo by mistake, and saves it from Home Mac](?machine=deletedPhotos&run=Anders%20deleted%20a%20photo%20by%20mistake%2C%20and%20saves%20it%20from%20Home%20Mac)
+- [Anders saves all his deleted photos, and the disk of Home Mac is full halfway](?machine=deletedPhotos&run=Anders%20saves%20all%20his%20deleted%20photos%2C%20and%20the%20disk%20of%20Home%20Mac%20is%20full%20halfway)
+- [A deleted photo goes from Home Mac after 30 days, also while others are saved](?machine=deletedPhotos&run=A%20deleted%20photo%20goes%20from%20Home%20Mac%20after%2030%20days%2C%20also%20while%20others%20are%20saved)
+
 ## Remove a computer
 
 Home Mac is stolen. Anders taps it in the list, then "Remove Home Mac", and is asked first: "It gets nothing new from your albums. What it has saved stays on it." Each phone in his albums refuses it as soon as it has heard. No album gets a new key, as after a Remove. When Home Mac hears it, it says "Anders removed this computer." `computerCode.shutOutByPerson`.
@@ -75,6 +83,8 @@ A thief can also use a stolen Home Mac to bring in a phone of their own. Anders'
 <Machine src="apps/web/src/machines/own-computer/person-devices-machine.ts" />
 
 <Machine src="apps/web/src/machines/own-computer/own-computers-machine.ts" />
+
+<Machine src="apps/web/src/machines/deleted-photos/deleted-photos-machine.ts" />
 
 <Machine src="apps/web/src/machines/own-computer/new-phone-machine.ts" />
 

@@ -1,5 +1,5 @@
 import { invokeEvent, type EventSpec } from "@ekrooh/bare/core";
-import type { ComputerCode, ComputersSummary, DeletedPhotoKept } from "./types";
+import type { ComputerCode, ComputersSummary, DeletedPhotoKept, SavedPhotos } from "./types";
 
 /** The calls wait until the albums are open. */
 const COMPUTERS_TIMEOUT_MS = 30_000;
@@ -64,8 +64,8 @@ export const computerSpecs = {
   saveDeleted: {
     pluginId: "justus.computers",
     name: "computers.saveDeleted",
-    args: {} as { ids: string[] },
-    result: {} as { saved: number },
+    args: {} as { ids?: string[] },
+    result: {} as SavedPhotos,
   },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
@@ -106,8 +106,8 @@ export const computerEvents = {
   deletedPhotos() {
     return invokeEvent(computerSpecs.deletedPhotos, {}, null, COMPUTERS_TIMEOUT_MS);
   },
-  /** Copies them to the Downloads folder. */
-  saveDeleted(ids: string[]) {
-    return invokeEvent(computerSpecs.saveDeleted, { ids }, null, SAVE_TIMEOUT_MS);
+  /** Copies these to the Downloads folder, or all of them. */
+  saveDeleted(ids?: string[]) {
+    return invokeEvent(computerSpecs.saveDeleted, ids ? { ids } : {}, null, SAVE_TIMEOUT_MS);
   },
 };

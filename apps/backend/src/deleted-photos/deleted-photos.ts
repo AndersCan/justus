@@ -3,6 +3,7 @@
  * as plain files for 30 days, for who did not mean it. The album shows it no longer, and nobody gets
  * it. Decision in docs/adr/0009-a-person-has-devices.md.
  */
+import type { SavedPhotos } from "@justus/core";
 import type { KeptJsonFile } from "../kept-json-file";
 import { errText, type P2pLog } from "../p2p-log";
 import { sharedOutName } from "../photos/copy-out";
@@ -46,6 +47,8 @@ export interface DeletedFromAlbum {
 
 interface SaveToOptions {
   dir: string;
+  /** Left out: all of them. */
+  ids?: readonly string[] | undefined;
 }
 
 export interface DeletedPhotos {
@@ -53,8 +56,8 @@ export interface DeletedPhotos {
   keep(deleted: DeletedFromAlbum): Promise<boolean>;
   /** Newest first. */
   list(): KeptPhotos;
-  /** Copies the photos to a folder of the person. How many are there now. */
-  saveTo(ids: readonly string[], options: SaveToOptions): Promise<number>;
+  /** Copies the photos to a folder of the person. */
+  saveTo(options: SaveToOptions): Promise<SavedPhotos>;
   /** Deletes the photos whose time is over. */
   endOld(): void;
 }
@@ -184,10 +187,12 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
       }
     },
     list: () => kept.load(),
-    async saveTo(ids, options) {
+    async saveTo(options) {
+      const { ids } = options;
+      const photos = kept.load().filter(({ id }) => ids?.includes(id) ?? true);
       let saved = 0;
       files.mkdirSync(options.dir, { recursive: true });
-      for (const photo of kept.load().filter(({ id }) => ids.includes(id))) {
+      for (const photo of photos) {
         const target = paths.join(options.dir, photo.name);
         const part = `${target}.part`;
         try {
@@ -200,7 +205,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
           log("error", { where: "computer.saveDeleted", err: errText(thrown) });
         }
       }
-      return saved;
+      return { saved, failed: (ids ?? photos).length - saved };
     },
     endOld() {
       const photos = kept.load();
