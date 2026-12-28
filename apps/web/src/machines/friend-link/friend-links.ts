@@ -1,0 +1,99 @@
+import type { FriendLink } from "@justus/core";
+import { onOutput } from "@mantaq/sugar";
+import { copy } from "../../copy/copy";
+import { kidModeActor } from "../../kid-mode/kid-mode";
+import { kidModeTurnedOff } from "../kid-mode-machine";
+import { gateway } from "../../gateway";
+import { parseFriendLink } from "../../utils/friend-link";
+import { toast } from "../../views/toast";
+import { friends } from "../friends-machine";
+import { join } from "../sharing/join-request";
+import {
+  acceptFriend,
+  acceptsRead,
+  answerFriendLinkMachine,
+  closeFriendRequest,
+  followFriendLink,
+  forgetAccept,
+  takeBackAccept,
+} from "./answer-friend-link-machine";
+import {
+  closeFriendSheet,
+  dropFriend,
+  newcomerSeen,
+  newcomersRead,
+  openFriendLink,
+  removeNewFriend,
+  renewFriendLink,
+  shareFriendLinkMachine,
+} from "./share-friend-link-machine";
+
+export const shareFriendLinkActor = shareFriendLinkMachine.create({});
+export const answerFriendLinkActor = answerFriendLinkMachine.create({});
+
+export const shareFriendLink = {
+  open: () => shareFriendLinkActor.send(openFriendLink.create()),
+  renew: () => shareFriendLinkActor.send(renewFriendLink.create()),
+  close: () => shareFriendLinkActor.send(closeFriendSheet.create()),
+  removeNewFriend: (identity: string) =>
+    shareFriendLinkActor.send(removeNewFriend.create({ identity })),
+};
+
+export const answerFriendLink = {
+  follow: (link: FriendLink) => answerFriendLinkActor.send(followFriendLink.create({ link })),
+  accept: () => answerFriendLinkActor.send(acceptFriend.create()),
+  close: () => answerFriendLinkActor.send(closeFriendRequest.create()),
+  takeBack: (secret: string) => answerFriendLinkActor.send(takeBackAccept.create({ secret })),
+};
+
+/** Reads who came by this phone's link, how the accepted links stand, and the friends. At the start, and when the backend says that one of them changed. */
+export async function readFriendLinks(): Promise<void> {
+  const [accepts, came, saved] = await Promise.all([
+    gateway.friends.acceptedLinks(),
+    gateway.friends.newcomers(),
+    gateway.friends.list(),
+  ]);
+  // The list first: the sheets name people who are on it by now.
+  if (saved[1]) friends.listRead(saved[1].friends);
+  if (accepts[1]) answerFriendLinkActor.send(acceptsRead.create(accepts[1]));
+  if (came[1]) shareFriendLinkActor.send(newcomersRead.create(came[1]));
+}
+
+/** Opens a link from outside the app: a friend link, or an invite to an album. */
+export function openLinkFromOutside(text: string): void {
+  const link = parseFriendLink(text);
+  if (link === undefined) join.openLink(text);
+  else answerFriendLink.follow(link);
+}
+
+interface NewFriend {
+  identity: string;
+  name: string;
+}
+
+async function removeFriendAgain(friend: NewFriend): Promise<void> {
+  const { identity, name } = friend;
+  const [error] = await gateway.friends.remove(identity);
+  toast(
+    error
+      ? copy("friend_sheet.couldn_t_remove_try_again", { name })
+      : copy("friend_sheet.removed_from_friends", { name }),
+  );
+  await readFriendLinks();
+}
+
+/** Does what the two machines tell the app to do, and shows what came in while the app was closed. */
+export function startFriendLinks(): void {
+  onOutput(shareFriendLinkActor, (output) => {
+    if (newcomerSeen.is(output)) void gateway.friends.newcomerSeen(output.payload.identity);
+    if (dropFriend.is(output)) void removeFriendAgain(output.payload);
+  });
+  onOutput(answerFriendLinkActor, (output) => {
+    if (forgetAccept.is(output)) void gateway.friends.forgetAccept(output.payload.secret);
+  });
+  // The backend tells nothing about friends while Kid mode is on.
+  onOutput(kidModeActor, (output) => {
+    if (kidModeTurnedOff.is(output)) void readFriendLinks();
+  });
+  void readFriendLinks();
+}

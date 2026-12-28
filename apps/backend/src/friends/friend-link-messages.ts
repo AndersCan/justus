@@ -374,7 +374,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       save(settleAccept(ports.kept.load(), { secret, state: "linkOff" }));
       return;
     }
-    if (!(await ports.addFriend({ identity: sender, name }))) return;
+    // The friends list needs a name, also when the link had none.
+    if (!(await ports.addFriend({ identity: sender, name: name || "New friend" }))) return;
     if (!isMet(sender)) return;
     const now = ports.kept.load();
     // Taken back while the friend was saved: they are friends by now, and the answer is here.

@@ -1,6 +1,8 @@
 import { machine } from "@mantaq/core";
 import { appLockMachine } from "./app-lock-machine";
 import { blocksMachine } from "./blocks-machine";
+import { answerFriendLinkMachine } from "./friend-link/answer-friend-link-machine";
+import { shareFriendLinkMachine } from "./friend-link/share-friend-link-machine";
 import { flagsMachine } from "./flags-machine";
 import { foldersMachine, wireFoldersToSync } from "./folders-machine";
 import { friendsMachine } from "./friends-machine";
@@ -94,6 +96,8 @@ export const justusMachine = machine("justus", {
       sync,
       addFriend: addFriendMachine.create(),
       albumFromAlbum: albumFromAlbumMachine.create({}),
+      shareFriendLink: shareFriendLinkMachine.create({}),
+      answerFriendLink: answerFriendLinkMachine.create({}),
       friendOffer: friendOfferMachine.create({ clock }),
       inviteLink: inviteLinkMachine.create({ clock }),
       join,

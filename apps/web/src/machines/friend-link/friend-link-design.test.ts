@@ -5,14 +5,26 @@ import { answerFriendLinkMachine } from "./answer-friend-link-machine";
 import { shareFriendLinkMachine } from "./share-friend-link-machine";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
+const link = { secret: "5e".repeat(32), owner: "0a".repeat(32), name: "Anders" };
 
-const designs: [file: string, machine: InspectTarget["machine"]][] = [
-  ["answer-friend-link-machine.ts", answerFriendLinkMachine],
-  ["share-friend-link-machine.ts", shareFriendLinkMachine],
+const designs: InspectTarget[] = [
+  {
+    machine: answerFriendLinkMachine,
+    source: { file: `${root}answer-friend-link-machine.ts`, root },
+    payloads: {
+      followFriendLink: [{ link }],
+      acceptsRead: (["waiting", "friends", "linkOff"] as const).map((state) => ({
+        accepted: [{ ...link, state }],
+      })),
+    },
+  },
+  {
+    machine: shareFriendLinkMachine,
+    source: { file: `${root}share-friend-link-machine.ts`, root },
+  },
 ];
 
-test.each(designs)("%s has no design errors, and every state can be reached", (file, machine) => {
-  const target: InspectTarget = { machine, source: { file: `${root}${file}`, root } };
+test.each(designs)("has no design errors, and every state can be reached", (target) => {
   expect(() => expectNoDesignErrors(target)).not.toThrow();
   expect(() => expectAllStatesReached(target)).not.toThrow();
 });

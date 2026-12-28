@@ -35,25 +35,26 @@ Two people, two phones. Nils is the Admin; Kari is a saved friend. Both phones m
 
 <Machine src="apps/web/src/machines/blocks-machine.ts" />
 
-## Drawn, not built: become friends without an album
+## Become friends without an album
 
-Two people, two phones. Anders wants Ben as a friend, and they share no album yet. The words in quotes are drafts.
+Two people, two phones. Anders wants Ben as a friend, and they share no album yet.
 
-| Moment                               | Anders sees                                                                                          | Ben sees                                                                                        |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Anders taps "Add a friend"           | His friend link, as a QR code and as text to send `shareFriendLink.showingFriendLink`                | Nothing                                                                                         |
-| Ben scans the code or opens the link | The same                                                                                             | "Anders wants to be friends", Accept and Decline `answerFriendLink.showingFriendRequest`        |
-| Ben taps Accept                      | "Ben is your friend", Ben's ID to check, and a way to remove Ben again `shareFriendLink.friendAdded` | "You and Anders are friends", once Anders's phone has answered `answerFriendLink.becameFriends` |
-| Anders adds Ben to Summer house      | "Invited Ben. They can add photos and videos.", as today `addFriend.showingPeopleWithAddFriend`      | The album at the top of the albums list, with Join, as today `friendOffer.showingFriendOffers`  |
+| Moment                                 | Anders sees                                                                                               | Ben sees                                                                                                       |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Anders taps "Add a friend" in Settings | His friend link, as a QR code and to send `shareFriendLink.showingFriendLink`                             | Nothing                                                                                                        |
+| Ben scans the code or opens the link   | The same                                                                                                  | "Anders wants to be friends", Anders's ID to check, Accept and Decline `answerFriendLink.showingFriendRequest` |
+| Ben taps Accept                        | "Ben is your friend", Ben's ID to check, and "Remove Ben", which asks first `shareFriendLink.friendAdded` | "You and Anders are friends", once Anders's phone has answered `answerFriendLink.becameFriends`                |
+| Anders adds Ben to Summer house        | "Invited Ben. They can add photos and videos." `addFriend.showingPeopleWithAddFriend`                     | The album at the top of the albums list, with Join `friendOffer.showingFriendOffers`                           |
 
 A friend sees nothing until they are added to an album. The link holds a secret, not Anders's ID, so nobody can follow him with an old one.
 
-| What went wrong                         | What the person sees                                                                                                                                                                                                | State                                                                                 |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Ben taps Decline                        | Ben: the sheet closes. Anders isn't told.                                                                                                                                                                           | `answerFriendLink.declinedFriend`                                                     |
-| Anders's phone is off when Ben accepts  | Ben: "Waiting for Anders. You both need Justus open." and a "Take back" button. Take back ends the wait and sends nothing. If Ben waits instead, it becomes "You and Anders are friends" once Anders's phone is on. | `answerFriendLink.waitingToTellFriend`, Take back: `answerFriendLink.acceptTakenBack` |
-| Anders made a new link in the meantime  | Ben: "This friend link no longer works. Ask Anders for a new one."                                                                                                                                                  | `answerFriendLink.friendLinkTurnedOff`                                                |
-| Ben's phone is off when Anders adds Ben | Anders: Ben's invite waits, as today. It goes out the next time both phones have Justus open.                                                                                                                       | `addFriend.showingWhoWasAsked`                                                        |
+| What went wrong                              | What the person sees                                                                                                                                                                                 | State                                  |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Ben taps Decline                             | Ben: the sheet closes. Anders isn't told.                                                                                                                                                            | `answerFriendLink.noFriendLinkOpen`    |
+| Anders's phone is off when Ben accepts       | Ben: "Waiting for Anders", "You both need Justus open." and "Stop waiting", also in Settings. Once both phones are on it becomes "You and Anders are friends", and Anders sees "Ben is your friend". | `answerFriendLink.waitingToTellFriend` |
+| Anders made a new link in the meantime       | Ben: "This friend link no longer works. Ask Anders for a new one."                                                                                                                                   | `answerFriendLink.friendLinkTurnedOff` |
+| Ben opens the friend link of Ben's own phone | Ben: "This is your own friend link."                                                                                                                                                                 | `answerFriendLink.acceptNotSaved`      |
+| Ben's phone is off when Anders adds Ben      | Anders: Ben's invite waits. It goes out the next time both phones have Justus open.                                                                                                                  | `addFriend.showingWhoWasAsked`         |
 
 **Walks.** Each link opens every phone at the end of the walk.
 

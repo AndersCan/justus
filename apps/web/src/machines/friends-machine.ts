@@ -81,6 +81,8 @@ const friendGone = event("FRIEND_GONE")();
 const wordsRead = event("WORDS_READ")<{ identity: string; words: FriendWords }>();
 /** Settings read this phone's own ID. */
 const ownIdRead = event("OWN_ID_READ")<{ id: string }>();
+/** The friends were read again: somebody became a friend through a link. */
+const listRead = event("LIST_READ")<{ friends: readonly Friend[] }>();
 /** The friend could not be saved. */
 const saveFailed = event("SAVE_FAILED")<{ message: string }>();
 /** A new friend was saved under this name, so the app can say so. */
@@ -106,6 +108,10 @@ type FriendsContext = {
   ownId: string | undefined;
 };
 
+function namesOf(friends: readonly Friend[]): Record<string, string> {
+  return Object.fromEntries(friends.map(({ identity, name }) => [identity, name]));
+}
+
 const initialContext: FriendsContext = { friends: {}, error: null, ownId: undefined };
 
 /** The friends port is injected so tests and the flow inspector can drive the machine. */
@@ -113,7 +119,7 @@ export const friendsMachine = machine("friends", {
   create: (options: { port?: FriendsPort; removeMember?: RemoveMemberPort }) => {
     const { port = gateway.friends, removeMember = gateway.removeMember } = options;
     return Actor({
-      inputs: [open, add, rename, type, save, close, remove, ownIdRead],
+      inputs: [open, add, rename, type, save, close, remove, ownIdRead, listRead],
       internal: [
         loaded,
         loadFailed,
@@ -145,6 +151,13 @@ export const friendsMachine = machine("friends", {
               opts.context.set({ ...opts.context.get(), ownId: e.payload.id });
               return {};
             },
+          })
+          /** The list is the new one in any state; an open sheet stays. */
+          .on(listRead, {
+            handler: (e, { context }) => {
+              context.set({ ...context.get(), friends: namesOf(e.payload.friends) });
+              return {};
+            },
           });
         m.state(loadingFriends)
           /** The saved friends are read from this device; if that fails, the app carries on with no friends. */
@@ -171,8 +184,7 @@ export const friendsMachine = machine("friends", {
           .on(loaded, {
             to: [friendSheetClosed],
             handler: (e, opts) => {
-              const friends: Record<string, string> = {};
-              for (const f of e.payload.friends) friends[f.identity] = f.name;
+              const friends = namesOf(e.payload.friends);
               opts.context.set({ ...opts.context.get(), friends, error: null });
               return { state: friendSheetClosed };
             },
@@ -513,6 +525,7 @@ export const friends = {
   type: (text: string) => friendsActor.send(type.create({ text })),
   save: () => friendsActor.send(save.create()),
   close: () => friendsActor.send(close.create()),
+  listRead: (people: readonly Friend[]) => friendsActor.send(listRead.create({ friends: people })),
   ownIdRead: (id: string) => friendsActor.send(ownIdRead.create({ id })),
   remove: (identity: string, albums?: FriendAlbum[]) =>
     friendsActor.send(remove.create({ identity, albums })),

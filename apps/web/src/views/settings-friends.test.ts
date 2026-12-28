@@ -84,7 +84,7 @@ describe("Settings › Friends", () => {
   test("with no friends it says how to save one", async () => {
     const { host } = await mount([]);
     expect(host.textContent).toContain("No friends yet.");
-    expect(host.querySelectorAll("button")).toHaveLength(0);
+    expect([...host.querySelectorAll("button")].map(nameOn)).toEqual(["Add a friend"]);
   });
 
   test("a confirmed Remove removes that friend and the row goes", async () => {
@@ -173,7 +173,9 @@ describe("Settings › Friends in albums you run", () => {
         "Removing Ben from Summer",
       ),
     );
-    expect([...host.querySelectorAll("button")].every((b) => b.disabled)).toBe(true);
+    expect(
+      [...host.querySelectorAll<HTMLButtonElement>("li button")].every((b) => b.disabled),
+    ).toBe(true);
     finish([null, {}]);
     await vi.waitFor(() => expect(host.querySelector("[role=status]")).toBeNull());
   });
@@ -190,11 +192,15 @@ describe("Settings › Friends while removing", () => {
     port.remove.mockImplementation(() => new Promise((r) => (finish = r)) as never);
     removeButtons(host)[0].click();
     await vi.waitFor(() =>
-      expect([...host.querySelectorAll("button")].every((b) => b.disabled)).toBe(true),
+      expect(
+        [...host.querySelectorAll<HTMLButtonElement>("li button")].every((b) => b.disabled),
+      ).toBe(true),
     );
     finish([null, { removed: true }]);
     await vi.waitFor(() => expect(host.textContent).not.toContain("Ben"));
-    expect([...host.querySelectorAll("button")].every((b) => !b.disabled)).toBe(true);
+    expect(
+      [...host.querySelectorAll<HTMLButtonElement>("li button")].every((b) => !b.disabled),
+    ).toBe(true);
   });
 });
 

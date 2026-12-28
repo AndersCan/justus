@@ -5418,7 +5418,7 @@
     "screen": "settings"
   },
   "settings_friends.empty": {
-    "text": "No friends yet. Tap someone in an album's People to save them as a friend.",
+    "text": "No friends yet.",
     "status": "approved",
     "where": "Settings › Friends › text",
     "who": "People with saved friends",
@@ -7242,6 +7242,209 @@
     "status": "approved",
     "where": "After letting someone in › alert › text",
     "who": "Admins whose computer this phone cannot reach then",
+    "screen": ""
+  },
+  "friend_link.add_a_friend": {
+    "text": "Add a friend",
+    "status": "approved",
+    "where": "Settings › Friends › button and sheet title",
+    "who": "People adding a friend",
+    "screen": "settings"
+  },
+  "friend_link.they_scan_this": {
+    "text": "They scan this with their phone's camera, then tap Accept.",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › text",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.qr_code": {
+    "text": "QR code for your friend link",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › screen reader label",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.anyone_with_the_link": {
+    "text": "Anyone with this link can become your friend, until you make a new link.",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › text",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.send": {
+    "text": "Send friend link",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › button",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.share_title": {
+    "text": "Friend link",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › share menu title",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.message": {
+    "text": "Add me as a friend on Justus: {link}",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › message",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.copied": {
+    "text": "Friend link copied",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › toast",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.couldn_t_copy": {
+    "text": "Couldn't copy the friend link. Try again.",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › toast",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.couldn_t_make": {
+    "text": "Couldn't load your friend link. Try again.",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › error",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.try_again": {
+    "text": "Try again",
+    "status": "approved",
+    "where": "Friend link sheets › button",
+    "who": "People adding a friend; People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.new_link": {
+    "text": "Make a new link",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › button and dialog button",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.new_link_title": {
+    "text": "Make a new link?",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › New link › dialog",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.new_link_detail": {
+    "text": "The link you sent before stops working. Your friends stay.",
+    "status": "approved",
+    "where": "Settings › Friends › Add a friend › New link › dialog",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.is_your_friend": {
+    "text": "{name} is your friend",
+    "status": "approved",
+    "where": "Sheet when somebody accepted your friend link › title",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.remove": {
+    "text": "Remove {name}",
+    "status": "approved",
+    "where": "Sheet when somebody accepted your friend link › button",
+    "who": "People adding a friend",
+    "screen": ""
+  },
+  "friend_link.somebody": {
+    "text": "Someone",
+    "status": "approved",
+    "where": "Friend link sheets › in place of a missing name",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.who_sent_it": {
+    "text": "the person who sent the link",
+    "status": "approved",
+    "where": "Friend link sheets › inside a sentence, in place of a missing name",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.wants_to_be_friends": {
+    "text": "{name} wants to be friends",
+    "status": "approved",
+    "where": "Opened friend link › title",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.waiting_for": {
+    "text": "Waiting for {name}",
+    "status": "approved",
+    "where": "Opened friend link › title; Settings › Friends › row",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.keep_waiting": {
+    "text": "Keep waiting",
+    "status": "approved",
+    "where": "Opened friend link › button",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.stop_waiting": {
+    "text": "Stop waiting",
+    "status": "approved",
+    "where": "Opened friend link › button; Settings › Friends › row button",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.stop_waiting_for": {
+    "text": "Stop waiting for {name}",
+    "status": "approved",
+    "where": "Opened friend link › screen reader label",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.you_are_friends": {
+    "text": "You and {name} are friends",
+    "status": "approved",
+    "where": "Opened friend link › title",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.no_longer_works": {
+    "text": "This friend link no longer works.",
+    "status": "approved",
+    "where": "Opened friend link › title",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.ask_for_a_new_one": {
+    "text": "Ask {name} for a new one.",
+    "status": "approved",
+    "where": "Opened friend link › text",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.own_link": {
+    "text": "This is your own friend link.",
+    "status": "approved",
+    "where": "Opened friend link › text",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.too_many": {
+    "text": "Couldn't accept: you're already waiting for too many people. Stop waiting for one in Settings.",
+    "status": "approved",
+    "where": "Opened friend link › text",
+    "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.couldn_t_accept": {
+    "text": "Couldn't accept. Try again.",
+    "status": "approved",
+    "where": "Opened friend link › error",
+    "who": "People opening a friend link",
     "screen": ""
   }
 }
