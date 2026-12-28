@@ -1,0 +1,78 @@
+import { invokeEvent, type EventSpec } from "@ekrooh/bare/core";
+import type { ComputerCode, ComputersSummary } from "./types";
+
+/** The calls wait until the albums are open. */
+const COMPUTERS_TIMEOUT_MS = 30_000;
+
+export const computerSpecs = {
+  read: {
+    pluginId: "justus.computers",
+    name: "computers.read",
+    args: {} as Record<string, never>,
+    result: {} as ComputersSummary,
+  },
+  showCode: {
+    pluginId: "justus.computers",
+    name: "computers.showCode",
+    args: {} as Record<string, never>,
+    result: {} as ComputersSummary,
+  },
+  hideCode: {
+    pluginId: "justus.computers",
+    name: "computers.hideCode",
+    args: {} as Record<string, never>,
+    result: {} as ComputersSummary,
+  },
+  add: {
+    pluginId: "justus.computers",
+    name: "computers.add",
+    args: {} as ComputerCode,
+    result: {} as ComputersSummary,
+  },
+  stopAdding: {
+    pluginId: "justus.computers",
+    name: "computers.stopAdding",
+    args: {} as Record<string, never>,
+    result: {} as ComputersSummary,
+  },
+  rename: {
+    pluginId: "justus.computers",
+    name: "computers.rename",
+    args: {} as { identity: string; name: string },
+    result: {} as ComputersSummary,
+  },
+  shutOut: {
+    pluginId: "justus.computers",
+    name: "computers.shutOut",
+    args: {} as { identity: string },
+    result: {} as ComputersSummary,
+  },
+} as const satisfies Record<string, EventSpec<any, any>>;
+
+export const computerEvents = {
+  read() {
+    return invokeEvent(computerSpecs.read, {}, null, COMPUTERS_TIMEOUT_MS);
+  },
+  /** On a computer that is nobody's: a new code, which ends the one before. */
+  showCode() {
+    return invokeEvent(computerSpecs.showCode, {}, null, COMPUTERS_TIMEOUT_MS);
+  },
+  hideCode() {
+    return invokeEvent(computerSpecs.hideCode, {}, null, COMPUTERS_TIMEOUT_MS);
+  },
+  /** On the phone: brings the code to the computer that shows it. */
+  add(code: ComputerCode) {
+    return invokeEvent(computerSpecs.add, code, null, COMPUTERS_TIMEOUT_MS);
+  },
+  /** Stops looking for the computer, or puts away how it ended. */
+  stopAdding() {
+    return invokeEvent(computerSpecs.stopAdding, {}, null, COMPUTERS_TIMEOUT_MS);
+  },
+  rename(identity: string, name: string) {
+    return invokeEvent(computerSpecs.rename, { identity, name }, null, COMPUTERS_TIMEOUT_MS);
+  },
+  /** The computer gets nothing more. It cannot come back until it is started over. */
+  shutOut(identity: string) {
+    return invokeEvent(computerSpecs.shutOut, { identity }, null, COMPUTERS_TIMEOUT_MS);
+  },
+};

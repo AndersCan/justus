@@ -4,7 +4,7 @@
  * photo-store keeps the connections and albums. Decision in docs/adr/0009-a-person-has-devices.md.
  */
 import type { KeptJsonFile } from "../kept-json-file";
-import type { DeviceBundle, FriendMessage } from "../membership/records";
+import type { DeviceBundle, FriendMessage, Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import {
@@ -58,12 +58,32 @@ interface HearOptions {
   sender: string;
 }
 
+interface PutOptions {
+  /** Without it, what a full disk did not take counts until the app ends. With it, it does not count. */
+  mustSave?: boolean;
+}
+
+interface SignListOptions extends PutOptions {
+  /** Words of computers that the list goes with. */
+  words?: readonly Signed[];
+  /** Asked again once the list is signed: false throws it away. */
+  isWanted?: () => boolean;
+}
+
 export interface DeviceMessages {
   start(): void;
   known(): KnownDevices;
   whose(identity: string): Whose;
-  /** Takes in what this device signed itself, and tells the others. */
-  put(bundle: DeviceBundle): void;
+  /** Takes in what this device signed itself, and tells the others. False when it is not on the disk. */
+  put(bundle: DeviceBundle, options?: PutOptions): boolean;
+  /**
+   * Phone: signs the person's next list and takes it in. `next` sees the newest list, or answers why there
+   * is none to sign. All lists go through here, one after the other: each takes the next counter.
+   */
+  signList<Refused extends string>(
+    next: () => DeviceListText | Refused,
+    options?: SignListOptions,
+  ): Promise<Refused | "notSaved" | "unwanted" | undefined>;
   hear(message: DevicesMessage, options: HearOptions): void;
   /** Somebody connected, or who shares what with whom may have changed. Never throws. */
   mayTellMore(): void;
@@ -86,18 +106,22 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
   let unsaved: KnownDevices | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isClosed = false;
+  let signing: Promise<unknown> = Promise.resolve();
 
   function known(): KnownDevices {
     return unsaved ?? ports.kept.load();
   }
 
-  function save(devices: KnownDevices): void {
+  /** False when the disk was full. */
+  function save(devices: KnownDevices, options: PutOptions): boolean {
     try {
       ports.kept.save(devices);
       unsaved = undefined;
+      return true;
     } catch (error: unknown) {
-      unsaved = devices;
+      if (!options.mustSave) unsaved = devices;
       ports.log("error", { where: "devices.save", err: String(error) });
+      return false;
     }
   }
 
@@ -168,29 +192,54 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     if (!isClosed) timer ??= setTimeout(tellAll, TELL_SETTLE_MS);
   }
 
-  function take(bundle: DeviceBundle): void {
-    if (isClosed) return;
+  /** False when it is not on the disk. */
+  function take(bundle: DeviceBundle, options: PutOptions = {}): boolean {
+    if (isClosed) return false;
     const before = known();
     const { verify } = ports;
     const after = hearDevices(before, { bundle, verify, self: ports.ownIdentity() });
-    if (after === before) return;
-    save(withoutStrangers(after, { isKept: ports.isKnown, isClose: ports.isClose }));
+    if (after === before) return unsaved === undefined;
+    const kept = withoutStrangers(after, { isKept: ports.isKnown, isClose: ports.isClose });
+    const isSaved = save(kept, options);
+    if (!isSaved && options.mustSave) return false;
     ports.log("devices.changed", { person: short(bundle.person) });
     ports.changed(bundle.person);
     settle();
     mayTellMore();
+    return isSaved;
   }
 
-  async function signSettled(text: DeviceListText): Promise<void> {
-    const [error, list] = await writeDeviceList(ports.sign, text);
-    if (error) return ports.log("error", { where: "devices.settle", err: String(error) });
-    if (!isClosed) take({ person: text.person, lists: [list], words: [] });
+  function signList<Refused extends string>(
+    next: () => DeviceListText | Refused,
+    options: SignListOptions = {},
+  ): Promise<Refused | "notSaved" | "unwanted" | undefined> {
+    const { words = [], isWanted = () => true, mustSave } = options;
+    const run = signing.then(async () => {
+      const text = next();
+      if (typeof text === "string") return text;
+      const [error, list] = await writeDeviceList(ports.sign, text);
+      if (error) {
+        ports.log("error", { where: "devices.sign", err: String(error) });
+        return "notSaved";
+      }
+      if (isClosed || !isWanted()) return "unwanted";
+      const isSaved = take({ person: text.person, lists: [list], words }, { mustSave });
+      return isSaved ? undefined : "notSaved";
+    });
+    signing = run.catch(() => undefined);
+    return run;
+  }
+
+  function listToSettle(): DeviceListText | undefined {
+    return settledList(known(), { person: ports.ownIdentity() });
   }
 
   /** This phone was put back from an old copy, and its lists do not agree: a newer one ends that. */
   function settle(): void {
-    const text = settledList(known(), { person: ports.ownIdentity() });
-    if (text) void signSettled(text);
+    if (listToSettle() === undefined) return;
+    void signList(() => listToSettle() ?? "settled").catch((error: unknown) => {
+      ports.log("error", { where: "devices.settle", err: String(error) });
+    });
   }
 
   return {
@@ -201,10 +250,14 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     known,
     whose: (identity) => whoseDevice(known(), { identity }),
     put: take,
+    signList,
     hear(message, options) {
       const { person, lists, words } = message;
       const bundle = { person, lists, words };
-      if (ports.isKnown(person)) return take(bundle);
+      if (ports.isKnown(person)) {
+        take(bundle);
+        return;
+      }
       ports.log("devices.early", { person: short(person), sender: short(options.sender) });
       keepEarly(bundle, options);
     },

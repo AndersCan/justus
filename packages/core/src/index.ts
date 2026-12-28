@@ -21,6 +21,8 @@ export * from "./share/events";
 export * from "./share/inbox";
 export * from "./friends/types";
 export * from "./friends/events";
+export * from "./computers/types";
+export * from "./computers/events";
 export * from "./blocks/types";
 export * from "./blocks/events";
 export * from "./seen/types";

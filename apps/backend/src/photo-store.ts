@@ -373,8 +373,14 @@ import {
   type FriendLinkMessages,
   isFriendLinkMessage,
 } from "./friends/friend-link-messages";
+import {
+  type ComputerCodes,
+  createComputerCodes,
+  isComputerCodeMessage,
+} from "./devices/computer-code";
 import { createDeviceMessages } from "./devices/device-messages";
-import { devicesFromJson, devicesToJson, NO_DEVICES } from "./devices/known-devices";
+import { meetingsFromJson, meetingsToJson, NO_MEETINGS } from "./devices/meetings";
+import { devicesFromJson, devicesToJson, lastWordOf, NO_DEVICES } from "./devices/known-devices";
 import { friendLinksFromJson, friendLinksToJson, NO_FRIEND_LINKS } from "./friends/friend-links";
 import {
   type CheckedPhoto,
@@ -862,6 +868,8 @@ export type PhotoStoreDeps = {
   server: LoopbackServer;
   /** This device's display name (persisted; defaults generated). */
   deviceName: string;
+  /** What this device calls itself as somebody's computer. */
+  computerName?: string;
   /** Push a backend → web `photos.changed` dispatch. */
   onChanged: (change: PhotoChanged) => void;
   /** Push a backend → web `photos.clearing` dispatch. */
@@ -1010,6 +1018,8 @@ export interface PhotoStore {
   friendsChanged(): void;
   /** This phone's friend link and the ones it accepted, once the albums are open. */
   friendLinks(): Promise<FriendLinkMessages>;
+  /** This person's own computers. */
+  computers(): Promise<ComputerCodes>;
   /** Admin only: take a member out of the album (their copies stay on their
    * own devices, but the album stops syncing with them). */
   makeMember(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
@@ -2429,6 +2439,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }),
     isKnown(person) {
       if (person === ownDrive.key || person === ownPerson()) return true;
+      // A new computer gave this person its word, and waits for the list that names it.
+      if (lastWordOf(devices.known(), { identity: ownDrive.key })?.person === person) return true;
       if (deps.isFriend?.(person)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
@@ -2437,6 +2449,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     changed() {
       cutOffRemoved();
       servingMayHaveChanged();
+      computers.devicesChanged();
     },
     log,
   });
@@ -2862,7 +2875,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       named.forget(e.conn);
       // A greeting is only a claim, so one that has not greeted yet may be this person too.
       const mayBeHere = [...conns.values()].some((c) => (c.identityKey ?? identity) === identity);
-      if (identity && !mayBeHere) serving.forget(identity);
+      if (identity && !mayBeHere) {
+        serving.forget(identity);
+        computers.presenceChanged(identity);
+      }
       onPeerDown(e.peerKey);
     }
   }
@@ -8839,6 +8855,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     named.meet(identity);
     friendLinks.meet(identity);
     devices.mayTellMore();
+    computers.devicesChanged();
     void deliverAnswers(identity).catch(answerErr("deliver"));
     for (const ask of state.asks) {
       if (ask.status === "waiting" && ask.owner === identity) void sendAsk(ask);
@@ -10133,6 +10150,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     log,
   });
 
+  interface MeetingTopicOptions {
+    hasPeer: () => boolean;
+  }
+
+  /** Joins a topic that is no drive's, and looks for somebody there until `hasPeer`. */
+  function serveMeetingTopic(topic: string, options: MeetingTopicOptions): void {
+    joinTopic(Buffer.from(topic, "hex"), { server: true });
+    whenClean(() => network.findPeers(topic, options.hasPeer, { drive: topic }));
+  }
+
+  function leaveMeetingTopic(topic: string): void {
+    // Held like the join before it, or that one would come after this.
+    whenClean(() => leaveTopic(topic));
+  }
+
   const friendLinks = createFriendLinkMessages({
     ownIdentity: () => ownDrive.key,
     ownName: () => state.name,
@@ -10157,13 +10189,36 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
     isFriend: (identity) => deps.isFriend?.(identity) ?? false,
     isBlocked: (identity) => deps.isBlocked?.(identity) ?? false,
-    serveTopic(topic, options) {
-      joinTopic(Buffer.from(topic, "hex"), { server: true });
-      whenClean(() => network.findPeers(topic, options.hasPeer, { drive: topic }));
-    },
-    // Held like the join before it, or that one would come after this.
-    leaveTopic: (topic) => whenClean(() => leaveTopic(topic)),
+    serveTopic: serveMeetingTopic,
+    leaveTopic: leaveMeetingTopic,
     changed: () => deps.onChanged({ cause: "friend" }),
+    log,
+  });
+
+  const computers = createComputerCodes({
+    ownIdentity: () => ownDrive.key,
+    ownName: () => deps.computerName ?? "Computer",
+    digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    random: () => crypto.randomBytes(32).toString("hex"),
+    sign: (message) => deps.drives.signAsIdentity(message),
+    verify: (proof) => deps.drives.verifyIdentity(proof),
+    devices,
+    meetings: createKeptJsonFile({
+      dir: deps.storageDir,
+      name: "device-meetings.json",
+      files: fs,
+      paths: path,
+      empty: NO_MEETINGS,
+      fromJson: meetingsFromJson,
+      toJson: meetingsToJson,
+    }),
+    connections: openConnections,
+    provenIdentity: verifiedIdentity,
+    send: (conn, message) => network.sendAnswer(conn, message),
+    serveTopic: serveMeetingTopic,
+    leaveTopic: leaveMeetingTopic,
+    changed: () => deps.onChanged({ cause: "computers" }),
+    now: () => Date.now(),
     log,
   });
 
@@ -10333,7 +10388,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
     );
     const c = conns.get(connId);
-    if (proven && c && proven === c.identityKey) c.verifiedAs = proven;
+    const isNews = c !== undefined && proven !== undefined && c.verifiedAs !== proven;
+    if (isNews && proven === c.identityKey) {
+      c.verifiedAs = proven;
+      computers.presenceChanged(proven);
+    }
     return proven;
   }
 
@@ -11202,6 +11261,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isFriendLinkMessage(message)) {
       await readyPromise;
       return friendLinks.hear(message, { conn: connId, sender });
+    }
+    if (isComputerCodeMessage(message)) {
+      await readyPromise;
+      return computers.hear(message, { conn: connId, sender });
     }
     if (message.kind === "devices") {
       await readyPromise;
@@ -12958,7 +13021,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     named.start();
     friendLinks.start();
     // With a state from a newer Justus nothing is opened, and this device does not know who it is.
-    if (!tooNew) devices.start();
+    if (!tooNew) {
+      devices.start();
+      computers.start();
+    }
     resumeOwed();
     resumeDeleted();
     holding.start();
@@ -13875,6 +13941,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return friendLinks;
     },
 
+    async computers() {
+      await readyPromise;
+      return computers;
+    },
+
     async pictures() {
       await readyPromise;
       return pictureCalls ? pictureCalls.pictures() : { people: [] };
@@ -14751,6 +14822,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       named.close();
       friendLinks.close();
       devices.close();
+      computers.close();
       for (const wake of clearUnreadWakers) wake();
       // Tear down every folder: drop update watchers, unmount loopback routes,
       // and remove the per-folder spool dir so a shutdown leaves no mounts or
@@ -14834,6 +14906,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     endInviteLink: refuse,
     offerAlbum: refuse,
     friendLinks: fail,
+    computers: fail,
     takeBackOffer: refuse,
     declineOffer: refuse,
     clearDeclinedFriend: refuse,

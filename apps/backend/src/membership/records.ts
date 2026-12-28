@@ -752,7 +752,20 @@ export type FriendMessage =
   /** The friend link does not work any more, or not for them. */
   | { kind: "friendLinkOff"; topic: string; proof: string }
   /** Which computers are a person's. Anybody may pass it on: the texts are signed. Rules in devices/known-devices.ts. */
-  | ({ kind: "devices" } & DeviceBundle);
+  | ({ kind: "devices" } & DeviceBundle)
+  /** A phone brings the code a computer shows. `topic` names the code, `proof` shows they have it. Rules in devices/computer-code.ts. */
+  | { kind: "computerClaim"; topic: string; proof: string }
+  /** The computer says that it belongs to this phone's person, and where the two meet from now on. */
+  | {
+      kind: "computerIsYours";
+      topic: string;
+      proof: string;
+      word: Signed;
+      meeting: string;
+      name: string;
+    }
+  /** The code ran out, or somebody else used it first. */
+  | { kind: "computerCodeOff"; topic: string; proof: string; why: "tooOld" | "used" };
 
 /** One person's newest list of computers, and the words of those computers. More than one list when two say different things under one counter. Texts in devices/device-texts.ts. */
 export type DeviceBundle = { person: string; lists: readonly Signed[]; words: readonly Signed[] };
@@ -930,6 +943,26 @@ function readFriendLinkMessage(kind: FriendLinkKind, entry: Entry): FriendMessag
   return isHexOf(meeting, 64) ? { kind, ...base, meeting: meeting.toLowerCase() } : undefined;
 }
 
+type ComputerCodeKind = "computerClaim" | "computerIsYours" | "computerCodeOff";
+
+function isComputerCodeKind(kind: unknown): kind is ComputerCodeKind {
+  return kind === "computerClaim" || kind === "computerIsYours" || kind === "computerCodeOff";
+}
+
+function readComputerCodeMessage(kind: ComputerCodeKind, entry: Entry): FriendMessage | undefined {
+  const { topic, proof, why, name, meeting } = entry;
+  if (!isHexOf(topic, 64) || !isHexOf(proof, 64)) return undefined;
+  const base = { topic: topic.toLowerCase(), proof: proof.toLowerCase() };
+  if (kind === "computerClaim") return { kind, ...base };
+  if (kind === "computerCodeOff") {
+    return why === "tooOld" || why === "used" ? { kind, ...base, why } : undefined;
+  }
+  const word = parseSigned(entry.word);
+  if (word === undefined || !isHexOf(meeting, 64)) return undefined;
+  const shown = peerName(name, "Computer");
+  return { kind, ...base, word, meeting: meeting.toLowerCase(), name: shown };
+}
+
 /** A friend message off the wire, or undefined when it is malformed. */
 export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (!isTextJSON(value)) return undefined;
@@ -970,6 +1003,7 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
     return signed && { kind, ...signed };
   }
   if (isFriendLinkKind(kind)) return readFriendLinkMessage(kind, value);
+  if (isComputerCodeKind(kind)) return readComputerCodeMessage(kind, value);
   if (kind === "devices") {
     const bundle = readDeviceBundle(value);
     return bundle && { kind, ...bundle };

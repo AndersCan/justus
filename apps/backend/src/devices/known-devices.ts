@@ -267,6 +267,13 @@ export function lastWordOf(
   return word === "two" ? undefined : word?.said;
 }
 
+/** The counter for the next word of the computer: above all it said, also when two words had one counter. */
+export function nextWordCounter(known: KnownDevices, options: IdentityOptions): number {
+  const { identity } = options;
+  const said = Object.values(known).flatMap(({ words }) => words[identity]?.said.counter ?? []);
+  return Math.max(0, ...said) + 1;
+}
+
 function listNow(known: KnownDevices, options: PersonOptions): DeviceListText {
   const { person } = options;
   const devices = known[person] ?? NOTHING_KNOWN;
