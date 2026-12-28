@@ -5,6 +5,8 @@ import { MAKER_TIME_MS } from "./ask-for-format-machine.ts";
 export interface PhoneTurn {
   phone: string;
   isOver(): boolean;
+  /** It was over because of the time, not of `end`. */
+  isTimeUp(): boolean;
   /** Ends it early: the phone went away, or another one is asked. */
   end(): void;
   /** Resolves when the time is up, or at `end`. */
@@ -18,6 +20,7 @@ export interface PhoneTurnOptions {
 export function startPhoneTurn(phone: string, options: PhoneTurnOptions): PhoneTurn {
   const { clock } = options;
   let isOver = false;
+  let isTimeUp = false;
   let markEnded = (): void => {};
   const ended = new Promise<void>((resolve) => {
     markEnded = resolve;
@@ -27,6 +30,11 @@ export function startPhoneTurn(phone: string, options: PhoneTurnOptions): PhoneT
     clock.clearTimeout(timer);
     markEnded();
   }
-  const timer = clock.setTimeout(MAKER_TIME_MS, { cb: end });
-  return { phone, isOver: () => isOver, end, ended };
+  const timer = clock.setTimeout(MAKER_TIME_MS, {
+    cb: () => {
+      isTimeUp = !isOver;
+      end();
+    },
+  });
+  return { phone, isOver: () => isOver, isTimeUp: () => isTimeUp, end, ended };
 }

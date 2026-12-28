@@ -12,6 +12,7 @@ import {
   type NewPhonePort,
   noNewPhoneCodeRead,
   openNewPhone,
+  notBroughtAfterClose,
   REACH_OWN_COMPUTER_MS,
   stopBringing,
 } from "./new-phone-machine";
@@ -167,4 +168,12 @@ test("Home Mac answers the new phone while another code is asked about, and the 
   expect(end()).toEqual({ state: "confirmingNewPhone", payload: undefined, told: [] });
   actor.send(closeNewPhone.create());
   expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
+});
+
+test("The code for the new phone isn't taken after the 30 seconds, and the sheet that is still open says so", async () => {
+  const { actor, clock, end } = await agreed();
+  clock.advance(REACH_OWN_COMPUTER_MS);
+  expect(actor.state.name).toBe("ownComputerNotReached");
+  actor.send(notBroughtAfterClose.create({ code, why: "failed" }));
+  expect(end()).toEqual({ state: "albumsNotBack", payload: { why: "failed" }, told: [] });
 });

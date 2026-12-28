@@ -205,6 +205,11 @@ export const cases: FilesCase[] = [
       fs.closeSync(writer);
       t.eq(fs.statSync(p).size, 10, "a write lands after the one before");
 
+      const synced = fs.openSync(p, "r+");
+      fs.fsyncSync(synced);
+      fs.closeSync(synced);
+      t.eq(fs.statSync(p).size, 10, "waiting for the disk keeps the bytes");
+
       const reader = fs.openSync(p, "r");
       fs.unlinkSync(p);
       const piece = new Uint8Array(4);
@@ -214,6 +219,18 @@ export const cases: FilesCase[] = [
       t.eq(fs.readSync(reader, piece, 0, 4, 10), 0, "nothing past the end");
       fs.closeSync(reader);
       t.ok(errorOf(() => fs.openSync(p, "r")) !== undefined, "opening a missing file throws");
+    },
+  },
+  {
+    name: "F11 fsyncSync takes a file that was just written, and leaves it as it is",
+    async run({ fs, path, dir }, t) {
+      const p = path.join(dir, "synced");
+      fs.writeFileSync(p, "hello");
+      const handle = fs.openSync(p, "r");
+      fs.fsyncSync(handle);
+      fs.closeSync(handle);
+      t.eq(text(fs.readFileSync(p)), "hello", "content");
+      t.eq(errorOf(() => fs.fsyncSync(handle)) !== undefined, true, "a closed one is refused");
     },
   },
 ];

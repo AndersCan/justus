@@ -464,7 +464,7 @@ export function standsFor(view: PhonesView, options: StandOptions): Whose {
     if (isPhone) isShutOut ||= stateOf(view, { phone: person })?.state === "out";
     person = naming.said.old;
   }
-  return { person, isShutOut };
+  return { ...base, person, isShutOut };
 }
 
 /** The new phones whose lists of computers count for nothing. */

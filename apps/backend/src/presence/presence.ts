@@ -59,18 +59,9 @@ export function createPresence(options: { lastSeen: [string, number][] }): Prese
   };
 }
 
-export function parseLastSeen(text: string): [string, number][] {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (!isTextJSON(parsed)) return [];
-    return Object.entries(parsed).filter((e): e is [string, number] => typeof e[1] === "number");
-  } catch {
-    return [];
-  }
-}
-
-export function serializeLastSeen(presence: Presence): string {
-  return JSON.stringify(Object.fromEntries(presence.lastSeen));
+export function lastSeenFromJson(parsed: unknown): [string, number][] | undefined {
+  if (!isTextJSON(parsed)) return undefined;
+  return Object.entries(parsed).filter((e): e is [string, number] => typeof e[1] === "number");
 }
 
 function memberForPeerKey(presence: Presence, peerKey: string): string | undefined {

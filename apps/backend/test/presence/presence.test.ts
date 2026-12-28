@@ -6,10 +6,9 @@ import {
   createPresence,
   learnDevices,
   memberPresence,
-  parseLastSeen,
+  lastSeenFromJson,
   peerConnected,
   peerDisconnected,
-  serializeLastSeen,
   type DeviceSource,
   type Presence,
 } from "../../src/presence/presence.ts";
@@ -185,7 +184,7 @@ describe("presence data", () => {
     expect(peerDisconnected(p, { peerKey: hex("2"), now: 7000, log })).toBe("unknown-peer-down");
     await learnPeer(p, hex("2"));
     expect(memberPresence(p, hex("1"))).toEqual({ connected: false, lastSeenAt: 7000 });
-    const after = createPresence({ lastSeen: parseLastSeen(serializeLastSeen(p)) });
+    const after = createPresence({ lastSeen: [...p.lastSeen] });
     expect(memberPresence(after, hex("1")).lastSeenAt).toBe(7000);
   });
 
@@ -237,11 +236,10 @@ describe("presence data", () => {
     });
   });
 
-  it("last-seen times survive a round trip through the stored text, and junk reads as none", () => {
-    expect(parseLastSeen('{"a":1,"b":"x"}')).toEqual([["a", 1]]);
-    expect(parseLastSeen("garbage")).toEqual([]);
-    expect(parseLastSeen("null")).toEqual([]);
-    expect(serializeLastSeen(createPresence({ lastSeen: [["a", 1]] }))).toBe('{"a":1}');
+  it("last-seen times survive a round trip through the stored JSON, and another shape is damaged", () => {
+    expect(lastSeenFromJson(Object.fromEntries([["a", 1]]))).toEqual([["a", 1]]);
+    expect(lastSeenFromJson({ a: 1, b: "x" })).toEqual([["a", 1]]);
+    expect(lastSeenFromJson(null)).toBeUndefined();
   });
 
   it("a /device.json that never answers is given up after the timeout", async () => {

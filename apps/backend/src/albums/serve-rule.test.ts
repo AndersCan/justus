@@ -268,6 +268,39 @@ describe("a person's computer", () => {
   });
 });
 
+describe("a computer that is nobody's now, and was Ben's", () => {
+  const MAC = "ee".repeat(32);
+  function whose(identity: string): Whose {
+    return identity === MAC ? { ...ownPerson(MAC), formerly: [BEN] } : ownPerson(identity);
+  }
+  function decide(ben: StandingName, overrides: Partial<AlbumServing> = {}) {
+    const standings = { [BEN]: standing(ben), [MAC]: standing("inAlbum") };
+    return decideServing(MAC, album({ standings, whose, ...overrides }));
+  }
+
+  it.each<StandingName>(["removing", "removed", "left"])("is out with him: %s", (ben) => {
+    expect(decide(ben)).toEqual({ isServed: false, reason: ben });
+  });
+
+  it.each<StandingName>(["unknown", "asked", "inAlbum"])("keeps its own place: %s", (ben) => {
+    expect(decide(ben)).toEqual({ isServed: true, reason: "inAlbum" });
+  });
+
+  it("keeps it when Ben is in again with a new phone, and as the Admin", () => {
+    const PHONE = "ff".repeat(32);
+    const standings = {
+      [BEN]: standing("removed", { counter: 2 }),
+      [PHONE]: standing("inAlbum", { counter: 3 }),
+      [MAC]: standing("inAlbum"),
+    };
+    function phonesOf(identity: string) {
+      return identity === BEN ? [BEN, PHONE] : [];
+    }
+    const asked = [decide("removed", { standings, phonesOf }), decide("removed", { admin: MAC })];
+    expect(asked.map(({ reason }) => reason)).toEqual(["inAlbum", "admin"]);
+  });
+});
+
 it.each<[StandingName | undefined, boolean]>([
   [undefined, false],
   ["unknown", false],

@@ -50,7 +50,8 @@ function convertWell(job: ConvertJob, fs: FakeFiles): ReturnType<HostConvert> {
 async function album(options: AlbumOptions = {}) {
   const { convert = convertWell, files = {} } = options;
   const clock = VirtualClock();
-  const room = { isLeft: true };
+  /** `bytes`: the most that fits on Dan's phone. */
+  const room = { isLeft: true, bytes: Infinity };
   const phones = createPhones();
   const stores = new Map(NAMES.map((name) => [name, phones.add()]));
   const keys = new Map<Name, string>();
@@ -124,12 +125,13 @@ async function album(options: AlbumOptions = {}) {
       albums: () => [summer],
       isSaved: () => true,
       isDownloadAll: () => false,
-      hasRoom: () => room.isLeft,
+      hasRoom: (bytes) => room.isLeft && (name !== "dan" || bytes <= room.bytes),
       ownDriveOf: () => ownDrive,
       driveIn: ({ driveKey }) => [...drives.values()].find(({ key }) => key === driveKey),
       send(conn, message) {
         const to = all.get(NAMES[conn] ?? name);
         to?.formats.received({ conn: NAMES.indexOf(name), identity: name }, message);
+        return to !== undefined;
       },
       onState: (_photo, state) => states.push(state),
     });
@@ -184,6 +186,24 @@ describe("a phone that cannot show a photo", () => {
       isJpeg: true,
       states: ["waitingForFormat", undefined],
     });
+  });
+
+  it("asks the phone of whoever added the photo first", async () => {
+    const { phone } = await album();
+    const asked: string[] = [];
+    for (const name of ["ada", "ben"] as const) {
+      phone(name).formats.received = () => void asked.push(name);
+    }
+    const dan = phone("dan");
+    function openOriginal(): Promise<StreamedMedia> {
+      return Promise.reject(new Error("the page cannot draw it"));
+    }
+    for (let index = 0; index < 8; index++) {
+      const photo = { ...dan.photo, id: `photo-${index}` };
+      void dan.formats.open(photo, { ...wanted, openOriginal }).catch(() => undefined);
+      await settle();
+    }
+    expect(asked).toEqual(Array.from({ length: 8 }, () => "ada"));
   });
 
   it("converts its own copy itself first", async () => {
@@ -367,6 +387,47 @@ describe("Download all", () => {
     expect(ends).toEqual(["noSpace", undefined]);
     expect([before, withoutRoom, dan.formats.cacheBytes()]).toEqual([0, 0, CONVERTED.length]);
   });
+});
+
+it("Download all stops before a JPEG that is larger than its photo and does not fit; opening it still works", async () => {
+  const { clock, phone, room } = await album();
+  const dan = phone("dan");
+  room.bytes = CONVERTED.length - 1;
+  const small = { ...dan.photo, facts: { ...dan.photo.facts, bytes: 10 } };
+  const ends: unknown[] = [];
+  void dan.formats.keepJpegs("summer", {
+    photos: [small],
+    ...wanted,
+    onEnd: (why) => ends.push(why),
+  });
+  for (let second = 0; second < 5; second++) {
+    await settle();
+    clock.advance(1_000);
+  }
+  await settle();
+  const kept = dan.formats.cacheBytes();
+  const opened = await dan.open();
+  expect([ends, kept, opened?.size]).toEqual([["noSpace"], 0, CONVERTED.length]);
+});
+
+it("Download all waits once for phones that do not answer, not for every photo", async () => {
+  const { clock, phone } = await album();
+  phone("ada").formats.received = () => {};
+  phone("ben").formats.received = () => {};
+  const dan = phone("dan");
+  const photos = Array.from({ length: 20 }, (_, index) => ({
+    ...dan.photo,
+    id: `photo-${index}`,
+  }));
+  const ends: unknown[] = [];
+  const pass = { photos, ...wanted, onEnd: (why?: string) => ends.push(why) };
+  void dan.formats.keepJpegs("summer", pass);
+  while (ends.length === 0 && clock.now() < 6_000_000) {
+    await settle();
+    clock.advance(1_000);
+  }
+  // 150 seconds for each of the two, and a few for each photo.
+  expect(clock.now()).toBeLessThan(400_000);
 });
 
 it("an update forgets which photos the app ended on", async () => {

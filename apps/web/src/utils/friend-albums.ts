@@ -43,6 +43,24 @@ export function friendAlbums(options: FriendAlbumsOptions) {
   };
 }
 
+interface OutOfReachOptions extends FriendAlbumsOptions {
+  /** The friends this phone finds without an album; undefined until read. */
+  met: readonly string[] | undefined;
+}
+
+/**
+ * Whether nothing brings the two phones together: no friend link and no album. An album with someone not read
+ * yet could be shared with the friend, so then nobody is said to be out of reach.
+ */
+export function isOutOfReach(options: OutOfReachOptions): boolean {
+  const { met, folders, archived } = options;
+  const isMet = met === undefined || met.includes(options.identity.toLowerCase());
+  const isAllRead = [...folders, ...archived].every((album) => {
+    return (album.identities ?? []).length >= album.members - 1;
+  });
+  return !isMet && isAllRead && friendAlbums(options).shared.length === 0;
+}
+
 /** The albums this phone runs where the friend is a member, archived ones too. Identities compare in lower case, as the friends list does. */
 export function albumsWithFriend(options: AlbumsWithFriendOptions): FriendAlbum[] {
   const wanted = options.identity.toLowerCase();

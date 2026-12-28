@@ -83,6 +83,8 @@ const wordsRead = event("WORDS_READ")<{ identity: string; words: FriendWords }>(
 const ownIdRead = event("OWN_ID_READ")<{ id: string }>();
 /** The friends were read again: somebody became a friend through a link. */
 const listRead = event("LIST_READ")<{ friends: readonly Friend[] }>();
+/** Which friends this phone finds without an album was read. */
+const metRead = event("MET_READ")<{ identities: readonly string[] }>();
 /** The friend could not be saved. */
 const saveFailed = event("SAVE_FAILED")<{ message: string }>();
 /** A new friend was saved under this name, so the app can say so. */
@@ -106,6 +108,8 @@ type FriendsContext = {
   error: string | null;
   /** This phone's own ID, for Settings; undefined until read. */
   ownId: string | undefined;
+  /** The friends this phone finds without an album; undefined until read. */
+  met?: readonly string[];
 };
 
 function namesOf(friends: readonly Friend[]): Record<string, string> {
@@ -119,7 +123,7 @@ export const friendsMachine = machine("friends", {
   create: (options: { port?: FriendsPort; removeMember?: RemoveMemberPort }) => {
     const { port = gateway.friends, removeMember = gateway.removeMember } = options;
     return Actor({
-      inputs: [open, add, rename, type, save, close, remove, ownIdRead, listRead],
+      inputs: [open, add, rename, type, save, close, remove, ownIdRead, listRead, metRead],
       internal: [
         loaded,
         loadFailed,
@@ -149,6 +153,13 @@ export const friendsMachine = machine("friends", {
           .on(ownIdRead, {
             handler: (e, opts) => {
               opts.context.set({ ...opts.context.get(), ownId: e.payload.id });
+              return {};
+            },
+          })
+          /** Kept in any state too: Settings says whom an album invite cannot reach. */
+          .on(metRead, {
+            handler: (e, { context }) => {
+              context.set({ ...context.get(), met: e.payload.identities });
               return {};
             },
           })
@@ -526,6 +537,11 @@ export const friends = {
   save: () => friendsActor.send(save.create()),
   close: () => friendsActor.send(close.create()),
   listRead: (people: readonly Friend[]) => friendsActor.send(listRead.create({ friends: people })),
+  /** Without an answer Settings says of nobody that they are out of reach. */
+  readMet: async () => {
+    const [, result] = await gateway.friends.met();
+    if (result) friendsActor.send(metRead.create(result));
+  },
   ownIdRead: (id: string) => friendsActor.send(ownIdRead.create({ id })),
   remove: (identity: string, albums?: FriendAlbum[]) =>
     friendsActor.send(remove.create({ identity, albums })),

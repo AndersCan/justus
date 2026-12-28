@@ -22,6 +22,10 @@ interface WorldOptions {
   makers?: string[];
   /** Which of the makers may only look at the album. */
   viewers?: string[];
+  /** Whose photo it is, when that phone is a maker too. */
+  adder?: string;
+  /** Whose connection takes no message. */
+  unreachable?: string[];
 }
 
 interface Answer {
@@ -32,7 +36,13 @@ interface Answer {
 
 /** Dan's phone, which cannot show Ada's photo. Ben and Eva have it. */
 async function world(options: WorldOptions = {}) {
-  const { own = "cannot", makers = ["ben", "eva"], viewers = [] } = options;
+  const {
+    own = "cannot",
+    makers = ["ben", "eva"],
+    viewers = [],
+    unreachable = [],
+    adder,
+  } = options;
   const fs = createFakeFiles();
   const clock = VirtualClock();
   const phones = createPhones();
@@ -72,6 +82,7 @@ async function world(options: WorldOptions = {}) {
   });
 
   const noes = createFormatNoes({ now: () => clock.now() });
+  const silent = createFormatNoes({ now: () => clock.now() });
 
   function openAsker() {
     const deps: FormatAskerDeps = {
@@ -86,6 +97,7 @@ async function world(options: WorldOptions = {}) {
           conn,
           identity,
           mayAdd: !viewers.includes(identity),
+          isAdder: identity === adder,
         })),
       onPhonesChanged(listener) {
         listeners.add(listener);
@@ -94,8 +106,10 @@ async function world(options: WorldOptions = {}) {
       send(conn, { ask }) {
         const name = [...conns].find(([, known]) => known === conn)?.[0];
         if (name === undefined) throw new Error("not connected");
+        if (unreachable.includes(name)) return false;
         asked.push(name);
         askIds.set(name, ask);
+        return true;
       },
       discoveryKeysOf: () => ({ album: "a".repeat(64), drive: "b".repeat(64) }),
       newAskId: () => String(asked.length),
@@ -107,6 +121,7 @@ async function world(options: WorldOptions = {}) {
       madeFiles,
       refusals: createFormatRefusals({ fs, dir: "/data", name: "refusals.json", version }),
       noes,
+      silent,
       onState: (_photo, state) => states.push(state),
     };
     return createFormatAsker(deps);
@@ -185,6 +200,13 @@ describe("who is asked", () => {
     );
   });
 
+  it("is the phone of whoever added the photo before all others", async () => {
+    const dan = await world({ adder: "eva" });
+    await dan.open();
+    await dan.says("eva", { why: "later" });
+    expect(dan.asked).toEqual(["dan", "eva", "ben"]);
+  });
+
   it("is never a Viewer's phone, also not one that connects later", async () => {
     const dan = await world({ makers: ["ben"], viewers: ["ben", "eva"] });
     await dan.open();
@@ -202,6 +224,12 @@ describe("who is asked", () => {
       ["/made/beach/1.jpg", "/made/beach/1.jpg"],
     ]);
   });
+});
+
+it("a phone that the ask could not be sent to is not waited for", async () => {
+  const dan = await world({ unreachable: ["ben"] });
+  await dan.open();
+  expect(dan.asked).toEqual(["dan", "eva"]);
 });
 
 describe("150 seconds for each phone", () => {
@@ -334,6 +362,51 @@ it("a phone that took too long is asked again later", async () => {
   await dan.wait(150_000);
   await dan.wait(30_000);
   expect(dan.asked).toEqual(["dan", "ben", "ben"]);
+});
+
+describe("a phone that did not answer in time", () => {
+  /** Opens the photo as if it were the next one, after the phone was silent for the one before. */
+  async function afterSilence(options: WorldOptions = {}) {
+    const dan = await world(options);
+    await dan.open();
+    await dan.wait(150_000);
+    dan.viewer.isWanted = false;
+    await dan.wait(1_000);
+    dan.asked.length = 0;
+    const next = { isWanted: true };
+    await dan.open(next);
+    return { dan, next };
+  }
+
+  it("is not waited for again with the photos after that", async () => {
+    const { dan, next } = await afterSilence();
+    const second = [...dan.asked];
+    next.isWanted = false;
+    await dan.wait(1_000);
+    await dan.open({ isWanted: true });
+    expect([second, dan.asked]).toEqual([["eva"], ["eva", "eva"]]);
+  });
+
+  it("is asked at once when it answers after all, also one ask too late", async () => {
+    const { dan } = await afterSilence({ makers: ["ben"] });
+    const before = [...dan.asked];
+    await dan.says("ben", { why: "later" });
+    expect([before, dan.asked]).toEqual([[], ["ben"]]);
+  });
+
+  it("is asked when it connects again", async () => {
+    const { dan } = await afterSilence({ makers: ["ben"] });
+    await dan.joins("ben");
+    expect(dan.asked).toEqual(["ben"]);
+  });
+
+  it("is asked again after ten minutes", async () => {
+    const { dan } = await afterSilence({ makers: ["ben"] });
+    await dan.wait(598_000);
+    const before = [...dan.asked];
+    await dan.wait(1_000);
+    expect([before, dan.asked]).toEqual([[], ["ben"]]);
+  });
 });
 
 describe("a no", () => {

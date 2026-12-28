@@ -34,7 +34,10 @@ function writes(disk: Disk, name: string): boolean {
 function savingTo(deps: FakeStoreDeps, disk: Disk): FakeStoreDeps {
   const fs: FakeStoreDeps["fs"] = Object.create(deps.fs);
   fs.renameSync = (from: string, to: string) => {
-    if (!writes(disk, "state")) throw new Error("the app was killed");
+    // Only `justus.json` is counted: its good copy and other files say nothing about the Remove.
+    const isState = to.endsWith("justus.json");
+    const isKilled = isState ? !writes(disk, "state") : disk.done.length >= disk.allowed;
+    if (isKilled) throw new Error("the app was killed");
     deps.fs.renameSync(from, to);
   };
   return { ...deps, fs };

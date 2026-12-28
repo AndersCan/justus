@@ -134,7 +134,7 @@ async function deliver(message: HoldAsk | HoldAnswer, to: Phone, from: Phone): P
   }
   const answer = await answerHoldAsk(message, {
     isAskerInAlbum: () => true,
-    async isHeld(_album, id) {
+    async isHeld(_album, { id }) {
       const isNoted = await life.notes.has(noteOf(id));
       const whole = await life.photos.wholeHere(pathOf(id), { bytes: PHOTO_BYTES });
       return whole === "here" && isNoted && !life.port.cleared.has(refOf(id));
@@ -152,9 +152,13 @@ function clearOn(phone: Phone, options: { other: Phone; ids: readonly string[] }
   return clearPhotos(ids.map(refOf), {
     ...life.port,
     album: ALBUM,
+    discoveryKeyOf: life.store.discoveryKeyOf,
     newAskId: () => String(++asks),
     phones: () => (other.life ? [{ conn: 1, identity: "other" }] : []),
-    send: (_conn, ask) => void deliver(ask, other, phone),
+    send(_conn, ask) {
+      void deliver(ask, other, phone);
+      return true;
+    },
     onAnswer(listener) {
       life.listeners.add(listener);
       return () => life.listeners.delete(listener);

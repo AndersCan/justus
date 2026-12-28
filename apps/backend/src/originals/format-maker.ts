@@ -64,7 +64,7 @@ interface Job {
 /**
  * Converts originals this phone holds. One at a time, at most 52 megapixels, 60 an hour for one person; anything not
  * allowed gets the same `no`. Over a limit, or when looking up the photo failed, the answer is `later`. A photo that
- * twice was being converted when the app ended is `cannot`. The cache holds 200 MB, the longest
+ * twice was being converted when the app ended is `cannot`; after three such photos others get `later`. The cache holds 200 MB, the longest
  * unused goes first, never one sent in the last 10 s.
  */
 export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
@@ -110,6 +110,7 @@ export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
       running.wantedAt = Math.max(running.wantedAt, now());
       return running.outcome;
     }
+    if (note.isForOwnPageOnly()) return "later";
     return limits.start(sender) ? startJob(photo, { isOwn: false }).outcome : "later";
   }
 
@@ -119,6 +120,7 @@ export function createFormatMaker(deps: FormatMakerDeps): FormatMaker {
     if (!limits.open(sender)) return { kind: "formatNo", ask, why: "later" };
     try {
       if (!(await deps.mayAsk(sender, message))) return { kind: "formatNo", ask, why: "no" };
+      if (!limits.lookUp(sender)) return { kind: "formatNo", ask, why: "later" };
       const photo = await deps.photoFor(message);
       const made = photo === undefined ? "no" : await makeFor(sender, photo);
       if (typeof made === "string") return { kind: "formatNo", ask, why: made };

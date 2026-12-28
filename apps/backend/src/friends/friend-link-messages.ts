@@ -3,6 +3,7 @@
  * that they know its secret, and from then on they meet on a topic of their own. Rules in
  * friend-links.ts; photo-store keeps the connections and topics. Decision in docs/adr/0010-friend-link.md.
  */
+import type { AcceptedFriendLink, FriendsFull } from "@justus/core";
 import type { KeptJsonFile } from "../kept-json-file";
 import type { FriendMessage } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
@@ -13,10 +14,14 @@ import {
   friendCame,
   friendGone,
   type FriendLinks,
+  isLinkFull,
+  MAX_FRIENDS,
   mayComeBy,
   meetFriend,
   newcomerSeen,
+  nextOffEnd,
   renewLink,
+  replaceLink,
   secretsServed,
   settleAccept,
 } from "./friend-links";
@@ -61,6 +66,7 @@ export interface FriendLinkPorts {
   ownName(): string;
   /** 64 hex of a SHA-256 over the text. */
   digest(text: string): string;
+  now(): number;
   /** 32 random bytes as 64 hex. */
   random(): string;
   /** Every open connection of a peer this version talks with, and who they say they are. */
@@ -72,7 +78,13 @@ export interface FriendLinkPorts {
   /** Saves a friend. False when it could not be saved. */
   addFriend(friend: NewFriend): Promise<boolean>;
   isFriend(identity: string): boolean;
+  friendCount(): number;
+  /** The person of the device is blocked. */
   isBlocked(identity: string): boolean;
+  /** Its person shut the device out: a lost phone, or a computer off their list. */
+  isShutOut(identity: string): boolean;
+  /** Whose device it is. The device itself when nobody is known. */
+  personOf(identity: string): string;
   /** Another phone took this one's place, or the old phone refused it. Its links wait, as that can be undone. */
   isResting(): boolean;
   /** Joins the topic and looks for somebody there until `hasPeer`. */
@@ -91,16 +103,20 @@ export interface FriendLinkShown {
 }
 
 export interface FriendLinkMessages {
+  /** Why nobody new gets in by this phone's link. */
+  full(): FriendsFull | undefined;
   /** The friend list is read and the connections are open. */
   start(): void;
   /** This phone's link; made at the first call. None while the links rest. */
   link(): FriendLinkShown | undefined;
   /** Ends the link and makes another. None while the links rest. */
   renew(): FriendLinkShown | undefined;
-  accepted(): readonly AcceptedLink[];
+  accepted(): readonly AcceptedFriendLink[];
   /** Who became a friend through this phone's link and was not shown to the person yet, oldest first. */
   newcomers(): readonly string[];
   newcomerSeen(options: { identity: string }): void;
+  /** The friends this phone has a topic with, so it finds them without an album. */
+  met(): readonly string[];
   /** False when too many accepts wait already. */
   accept(link: Omit<AcceptedLink, "state">): boolean;
   forget(options: { secret: string }): void;
@@ -154,7 +170,11 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   const served = new Set<string>();
   /** Accepts on their way, by connection and link: a proof can take longer than the wait until the next try. */
   const sending = new Set<string>();
+  /** Accepted links of people who are blocked here, by secret, until the person was told. Not saved: nothing waits for them. */
+  const fromBlocked = new Map<string, AcceptedLink>();
   let timer: ReturnType<typeof setInterval> | undefined;
+  /** Fires when the next link turned off has been off long enough to leave its topic. */
+  let offTimer: ReturnType<typeof setTimeout> | undefined;
   let isStarted = false;
 
   function topicOf(secret: string): string {
@@ -179,6 +199,14 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     return ports.digest(fingerprintText({ secret, identity: options.identity })) === owner;
   }
 
+  /** Who made the link is only known once they proved it: they are a friend by then. */
+  function shownAccept(link: AcceptedLink): AcceptedFriendLink {
+    if (link.state !== "friends") return link;
+    const met = Object.keys(ports.kept.load().meetings);
+    const identity = met.find((each) => isMadeBy(link, { identity: each }));
+    return identity === undefined ? link : { ...link, identity };
+  }
+
   /** The connections of who made the link. More than one when an old one is still open, or somebody only says so. */
   function ownersOf(link: MadeLink): Connected[] {
     return ports.connections().filter((each) => isMadeBy(link, each));
@@ -188,7 +216,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   function topicsNow(): Map<string, () => boolean> {
     const { accepted, meetings } = ports.kept.load();
     const topics = new Map<string, () => boolean>();
-    const secrets = ports.isResting() ? [] : secretsServed(ports.kept.load());
+    const secrets = ports.isResting() ? [] : secretsServed(ports.kept.load(), { now: ports.now() });
     for (const secret of secrets) {
       const waiting = accepted.find((each) => each.secret === secret && each.state === "waiting");
       // Whoever comes for this phone's own link finds it: there is nobody to look for.
@@ -218,6 +246,37 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       served.add(topic);
       ports.serveTopic(topic, { hasPeer });
     }
+    const left = nextOffEnd(ports.kept.load(), { now: ports.now() });
+    clearTimeout(offTimer);
+    offTimer = left === undefined ? undefined : setTimeout(serveTopics, left);
+  }
+
+  /** Who came by the link and was blocked still has it, and could tell by its topic when this phone is on. */
+  function endLinkOfBlocked(): void {
+    const { link } = ports.kept.load();
+    if (!isStarted || link === undefined || ports.isResting()) return;
+    if (![...link.cameBy, ...link.removed].some((each) => ports.isBlocked(each))) return;
+    saveOrLog(replaceLink(ports.kept.load(), { secret: ports.random() }));
+  }
+
+  /** For changes nobody waits for: the next start or change tries again. */
+  function saveOrLog(next: FriendLinks): void {
+    try {
+      save(next);
+    } catch (error: unknown) {
+      ports.log("error", { where: "friendLink.save", err: String(error) });
+    }
+  }
+
+  interface FromBlockedOptions {
+    link: AcceptedLink;
+  }
+
+  /** The person accepted a link of somebody they blocked: nothing goes out, and they hear why. */
+  function endFromBlocked(links: FriendLinks, options: FromBlockedOptions): void {
+    const { link } = options;
+    fromBlocked.set(link.secret, link);
+    save(forgetAccept(links, link));
   }
 
   function save(next: FriendLinks): void {
@@ -240,7 +299,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     });
     if (!isWaiting || !isStarted || ports.isResting()) return;
     if (ports.isBlocked(identity)) {
-      save(forgetAccept(ports.kept.load(), { secret }));
+      endFromBlocked(ports.kept.load(), { link });
       return;
     }
     const proof = proofOf({ secret, from: ports.ownIdentity(), to: identity });
@@ -302,9 +361,15 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     return { secret, owner, name: ports.ownName() };
   }
 
+  function full(): FriendsFull | undefined {
+    if (ports.friendCount() >= MAX_FRIENDS) return "friends";
+    const { link } = ports.kept.load();
+    return link !== undefined && isLinkFull(link) ? "link" : undefined;
+  }
+
   function renew(): FriendLinkShown | undefined {
     if (ports.isResting()) return undefined;
-    save(renewLink(ports.kept.load(), { secret: ports.random() }));
+    save(renewLink(ports.kept.load(), { secret: ports.random(), now: ports.now() }));
     return shown();
   }
 
@@ -315,9 +380,11 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   ): Promise<void> {
     const { conn, sender } = from;
     const { link, off } = ports.kept.load();
-    const secret = [...(link ? [link.secret] : []), ...off].find((each) => {
-      return topicOf(each) === message.topic;
-    });
+    const secret = [...(link ? [link] : []), ...off]
+      .map((each) => each.secret)
+      .find((each) => {
+        return topicOf(each) === message.topic;
+      });
     const own = ports.ownIdentity();
     if (secret === undefined || message.proof !== proofOf({ secret, from: sender, to: own })) {
       ports.log("friendLink.ignored", { sender: short(sender), reason: "proof" });
@@ -353,7 +420,10 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       save(friendGone(ports.kept.load(), { identity: sender }));
       return false;
     }
-    return link?.secret === options.secret && mayComeBy(link, { identity: sender });
+    if (ports.isShutOut(sender) || link?.secret !== options.secret) return false;
+    // They hear that the link is off and ask for a new one, and the person reads why at their link.
+    if (full() !== undefined) return false;
+    return mayComeBy(link, { identity: sender, personOf: ports.personOf });
   }
 
   /** The phone that made a link answers this phone's accept. */
@@ -373,10 +443,11 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       return;
     }
     if (ports.isBlocked(sender)) {
-      save(forgetAccept(ports.kept.load(), { secret }));
+      endFromBlocked(ports.kept.load(), { link });
       return;
     }
-    if (message.kind === "friendLinkOff") {
+    const isStranger = ports.isShutOut(sender) && !ports.isFriend(sender);
+    if (message.kind === "friendLinkOff" || isStranger) {
       save(settleAccept(ports.kept.load(), { secret, state: "linkOff" }));
       return;
     }
@@ -393,26 +464,39 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   return {
     start() {
       isStarted = true;
+      const links = ports.kept.load();
+      // A link read without a time counts from now, and only a saved time runs on.
+      if (links.off.length > 0) saveOrLog(links);
+      endLinkOfBlocked();
       serveTopics();
       sendAcceptsOften();
       sendAccepts();
       proveFriends();
     },
+    full,
     link: shown,
     renew,
-    accepted: () => ports.kept.load().accepted,
+    accepted() {
+      const blocked = [...fromBlocked.values()].map(({ secret, owner, name }) => {
+        return { secret, owner, name, state: "blocked" } as const;
+      });
+      return [...ports.kept.load().accepted.map(shownAccept), ...blocked];
+    },
     newcomers: () => ports.kept.load().newcomers.filter((identity) => ports.isFriend(identity)),
+    met: () => Object.keys(ports.kept.load().meetings),
     newcomerSeen(options) {
       ports.kept.save(newcomerSeen(ports.kept.load(), options));
     },
     accept(link) {
       const next = acceptLink(ports.kept.load(), link);
       if (next === undefined) return false;
+      fromBlocked.delete(link.secret);
       save(next);
       sendAccepts();
       return true;
     },
     forget(options) {
+      fromBlocked.delete(options.secret);
       save(forgetAccept(ports.kept.load(), options));
     },
     isOwn: (link) => isMadeBy(link, { identity: ports.ownIdentity() }),
@@ -425,6 +509,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       save(friendGone({ ...links, accepted }, options));
     },
     peopleChanged() {
+      endLinkOfBlocked();
       serveTopics();
       proveFriends();
     },
@@ -444,6 +529,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     close() {
       clearInterval(timer);
       timer = undefined;
+      clearTimeout(offTimer);
+      offTimer = undefined;
       isStarted = false;
     },
   };

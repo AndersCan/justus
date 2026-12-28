@@ -21,6 +21,8 @@ function fakeLinks() {
   let newcomers: readonly string[] = [A];
   const links: FriendLinkMessages = {
     start() {},
+    full: () => undefined,
+    met: () => [A],
     link: () => own,
     renew: () => ({ ...own, secret: A }),
     accepted: () => accepted,
@@ -55,6 +57,7 @@ describe("justus.friends plugin", () => {
   test("list and add round-trip through the store", async () => {
     const stored: { identity: string; name: string }[] = [];
     const store: FriendsStore = {
+      damage: () => undefined,
       list: () => [null, stored],
       add: async (identity, name) => {
         stored.push({ identity, name });

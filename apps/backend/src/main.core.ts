@@ -233,6 +233,7 @@ const store: PhotoStore = createPhotoStore({
     const [error, friends] = friendsStore.list();
     return error ? [] : friends;
   },
+  friendsDamage: friendsStore.damage,
   async addFriend({ identity, name }) {
     const [error] = await friendsStore.add(identity, name);
     return !error;
@@ -426,12 +427,16 @@ if (config.handoffFd !== undefined) {
   void watchParentDeath(() => shutdown(0));
   void openCommandSocket({
     // Next to the lock that keeps a second Justus out of this folder.
-    path: path.join(storageDir, "command.sock"),
+    paths: [
+      path.join(storageDir, "command.sock"),
+      ...(config.otherSocket === undefined ? [] : [config.otherSocket]),
+    ],
     files: bareFiles.fs,
     log: createP2pLog(p2pSink),
     run: createCommands({
       version: appVersion,
       hasWindow: config.hasWindow !== false,
+      folder: storageDir,
       computers: store.computers,
       savedAlbums: store.savedAlbums,
       freeBytes: () => freeBytesIn(fs, storageDir),

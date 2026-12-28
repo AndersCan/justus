@@ -8,6 +8,25 @@ const FRIEND_HEADING = "{name} wants to be friends";
 const COMPUTER_HEADING = "Add {name} to save your albums";
 const NEW_PHONE_HEADING = "Get your albums back from {name}";
 
+/** The longest name the app reads from a link. */
+const MAX_NAME = 80;
+/** Characters nobody sees, some of which turn the text around them. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u;
+/** Hidden too, but they hold an emoji or a Persian word together. */
+const JOINERS = "\u200c\u200d";
+
+/**
+ * A name as the page shows it: anybody can write a link, so it is cut and holds nothing hidden.
+ * @param {string} name
+ * @returns {string}
+ */
+function shownName(name) {
+  const visible = Array.from(name.replace(/\s+/gu, " ")).filter((character) => {
+    return JOINERS.includes(character) || !HIDDEN.test(character);
+  });
+  return visible.slice(0, MAX_NAME).join("").trim();
+}
+
 const HEX64 = /^[0-9a-f]{64}$/i;
 
 /**
@@ -161,19 +180,20 @@ export function readInvitePage(hash) {
  */
 function headingOf(page) {
   if (page.state === "showingFriendPage") {
-    const name = page.name === "" ? "Someone" : page.name;
+    const name = shownName(page.name) || "Someone";
     return FRIEND_HEADING.replace("{name}", () => name);
   }
   if (page.state === "showingComputerPage") {
-    const name = page.name === "" ? "your computer" : page.name;
+    const name = shownName(page.name) || "your computer";
     return COMPUTER_HEADING.replace("{name}", () => name);
   }
   if (page.state === "showingNewPhonePage") {
-    const name = page.name === "" ? "your computer" : page.name;
+    const name = shownName(page.name) || "your computer";
     return NEW_PHONE_HEADING.replace("{name}", () => name);
   }
-  const owner = page.owner === "" ? "Someone" : page.owner;
-  return `${owner} invited you to “${page.album}”`;
+  const owner = shownName(page.owner) || "Someone";
+  const album = shownName(page.album) || "this album";
+  return `${owner} invited you to “${album}”`;
 }
 
 /**
@@ -193,7 +213,7 @@ export function showInvitePage(doc, page) {
   const line = doc.getElementById("accept-line");
   // The other two need no request: the app asks, and that is all.
   if (line && page.state === "showingInvitePage") {
-    const name = page.owner === "" ? "The person who invited you" : page.owner;
+    const name = shownName(page.owner) || "The person who invited you";
     line.textContent = ACCEPT_LINE.replace("{owner}", () => name);
     line.hidden = false;
   }

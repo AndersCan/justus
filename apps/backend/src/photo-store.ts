@@ -378,8 +378,7 @@ import {
 } from "./video/add-video";
 import type { CancelSwitch } from "./video/cancel-switch";
 import { refuse, toCoreError, type VideoRefusal } from "./video/video-refusal";
-import { writeJsonFile } from "./json-file";
-import { createKeptJsonFile } from "./kept-json-file";
+import { createKeptJsonFile, type SavedDamage } from "./kept-json-file";
 import {
   createFriendLinkMessages,
   type FriendLinkMessages,
@@ -391,6 +390,7 @@ import {
   isComputerCodeMessage,
 } from "./devices/computer-code";
 import { createDeletedPhotos } from "./deleted-photos/deleted-photos";
+import { countOn } from "./deleted-photos/end-date";
 import {
   keptPhotosFromJson,
   keptPhotosToJson,
@@ -523,10 +523,9 @@ import {
   createPresence,
   learnDevices,
   memberPresence,
-  parseLastSeen,
+  lastSeenFromJson,
   peerConnected,
   peerDisconnected,
-  serializeLastSeen,
   type DeviceSource,
 } from "./presence/presence";
 import { maySwitch } from "./membership/may-switch";
@@ -907,6 +906,8 @@ type FolderRecord = {
   retiredDrive?: string;
   /** On a person's computer: when the album goes from it, as the person left or deleted it (ms epoch). */
   endsAt?: number;
+  /** With `endsAt`: when this computer looked last at how long is left (ms epoch). */
+  countedAt?: number;
   /** Absent: shown. `archived`: hidden on this phone, still synced. The other
    * two mark work that a restart must finish. */
   lifecycle?: "archived" | "leaving" | "deleting";
@@ -1003,6 +1004,8 @@ export type PhotoStoreDeps = {
   isFriend?: (identity: string) => boolean;
   /** The saved friends, with the names this person gave them. */
   friends?: () => readonly NamedPerson[];
+  /** How the saved friends were found damaged since the app started. */
+  friendsDamage?: () => SavedDamage | undefined;
   /** Saves somebody who became a friend through a friend link. False when that failed. */
   addFriend?: (friend: { identity: string; name: string }) => Promise<boolean>;
   /** True when this phone has blocked `identity`: their photos are hidden and not fetched, and their join requests are declined. */
@@ -1534,7 +1537,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     videoMedia.drop(route);
   }
   const network = deps.network;
-  const stateFile = path.join(deps.storageDir, STATE_FILE);
   /** Profile picture sharing. Off without `pictureStore`; on once the network starts. */
   const pictureSharing = deps.pictureStore
     ? createPictureSharing({
@@ -1602,10 +1604,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return new Map([...keys].map(([identity, found]) => [identity, [...found]]));
   }
 
-  /** The saved state was written by a newer Justus: touch nothing. */
-  let tooNew = false;
+  /** Why the saved state was not opened, when a newer Justus wrote it or it could not be read: touch nothing. */
+  let unopened: Unopened | undefined;
   /** The saved state still has the version 1 shape (see `migrateFromV1`). */
   let migrating = false;
+  /** `justus.json`, with its last good copy. */
+  const savedState = createKeptJsonFile<SavedState>({
+    dir: deps.storageDir,
+    name: STATE_FILE,
+    files: fs,
+    paths: path,
+    empty: { version: STATE_VERSION, state: emptyState() },
+    fromJson: stateFromJson,
+    toJson: stateToJson,
+  });
   let state: PersistedState = loadState();
   /** The device's identity drive: `/device.json` and the join-request outbox.
    * It holds no photos: every album has a drive of its own, so a photo only
@@ -1753,40 +1765,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const contentIndex = new Map<string, IndexedPhoto[]>();
 
   function loadState(): PersistedState {
-    try {
-      const raw = fs.readFileSync(stateFile, "utf8");
-      const parsed = JSON.parse(raw);
-      if (isTextJSON(parsed)) {
-        const version = stateVersionOf(parsed);
-        if (version > STATE_VERSION) tooNew = true;
-        // A file without `version` predates the key move; it is saved as
-        // version 2 only once every album of ours has moved.
-        if (version < STATE_VERSION) migrating = true;
-        const name = typeof parsed.name === "string" ? parsed.name : deps.deviceName;
-        const activeFolderId =
-          typeof parsed.activeFolderId === "string" ? parsed.activeFolderId : null;
-        const rawFolders = Array.isArray(parsed.folders) ? (parsed.folders as unknown[]) : [];
-        const folders: FolderRecord[] = [];
-        for (const f of rawFolders) {
-          const folder = loadFolder(f);
-          if (folder) folders.push(folder);
-        }
-        return {
-          name,
-          folders,
-          activeFolderId,
-          asks: loadAsks(parsed.asks),
-          offers: loadOffers(parsed.offers),
-          declinedOffers: loadDeclinedOffers(parsed.declinedOffers),
-          gone: loadGone(parsed.gone),
-          ...(parsed.identityClearPending === true ? { identityClearPending: true as const } : {}),
-          ...(parsed.identityClearOwed === true ? { identityClearOwed: true as const } : {}),
-          ...(parsed.identityChecked === true ? { identityChecked: true as const } : {}),
-        };
-      }
-    } catch {
-      // Fresh state.
+    let saved = savedState.load();
+    for (let reads = 1; reads < STATE_READS && savedState.isUnreadable(); reads += 1) {
+      saved = savedState.load();
     }
+    if (savedState.isUnreadable()) {
+      unopened = { code: PhotoError.SAVED_DATA_UNREADABLE, text: SAVED_DATA_UNREADABLE_TEXT };
+      return emptyState();
+    }
+    if (saved.version > STATE_VERSION) {
+      unopened = { code: PhotoError.UPDATE_REQUIRED, text: UPDATE_REQUIRED_TEXT };
+    }
+    // A file without `version` predates the key move; it is saved as
+    // version 2 only once every album of ours has moved.
+    if (saved.version < STATE_VERSION) migrating = true;
+    return saved.state;
+  }
+
+  function emptyState(): PersistedState {
     return {
       name: deps.deviceName,
       folders: [],
@@ -1796,6 +1792,42 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       declinedOffers: [],
       gone: [],
     };
+  }
+
+  function stateFromJson(parsed: unknown): SavedState | undefined {
+    if (!isTextJSON(parsed)) return undefined;
+    const version = stateVersionOf(parsed);
+    // Refused by its version alone: its shape can be one this version does not know.
+    if (version > STATE_VERSION) return { version, state: emptyState() };
+    if (!Array.isArray(parsed.folders)) return undefined;
+    const name = typeof parsed.name === "string" ? parsed.name : deps.deviceName;
+    const activeFolderId = typeof parsed.activeFolderId === "string" ? parsed.activeFolderId : null;
+    const rawFolders: unknown[] = parsed.folders;
+    const folders: FolderRecord[] = [];
+    for (const f of rawFolders) {
+      const folder = loadFolder(f);
+      if (folder) folders.push(folder);
+    }
+    const state = {
+      name,
+      folders,
+      activeFolderId,
+      asks: loadAsks(parsed.asks),
+      offers: loadOffers(parsed.offers),
+      declinedOffers: loadDeclinedOffers(parsed.declinedOffers),
+      gone: loadGone(parsed.gone),
+      ...(parsed.identityClearPending === true ? { identityClearPending: true as const } : {}),
+      ...(parsed.identityClearOwed === true ? { identityClearOwed: true as const } : {}),
+      ...(parsed.identityChecked === true ? { identityChecked: true as const } : {}),
+    };
+    return { version, state };
+  }
+
+  function stateToJson({ version, state: saved }: SavedState) {
+    const folders = saved.folders.map(withDamagedAlbumKeys);
+    return version < STATE_VERSION
+      ? { ...saved, folders }
+      : { version: STATE_VERSION, ...saved, folders };
   }
 
   function loadFolder(f: unknown): FolderRecord | undefined {
@@ -2098,6 +2130,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (typeof f.retiredDrive === "string") out.retiredDrive = f.retiredDrive;
     if (isTextJSON(f.wholeVersions)) out.wholeVersions = numbersIn(f.wholeVersions);
     if (typeof f.endsAt === "number") out.endsAt = f.endsAt;
+    if (typeof f.countedAt === "number") out.countedAt = f.countedAt;
     if (f.lifecycle === "archived" || f.lifecycle === "leaving" || f.lifecycle === "deleting") {
       out.lifecycle = f.lifecycle;
     }
@@ -2372,16 +2405,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Saves the state; false when it could not be written, and the file is then as it was. */
   function saveState(): boolean {
     servingMayHaveChanged();
-    if (tooNew) return false;
+    if (unopened) return false;
     helper.albumsMayHaveChanged();
     named.albumsMayHaveChanged();
     if (setupDone) computerAlbums.mayTellMore();
     try {
-      const folders = state.folders.map(withDamagedAlbumKeys);
-      const file = migrating
-        ? { ...state, folders }
-        : { version: STATE_VERSION, ...state, folders };
-      writeJsonFile(fs, path.dirname(stateFile), stateFile, file);
+      savedState.save({ version: migrating ? 1 : STATE_VERSION, state });
       isSaveOwed = false;
       for (const resume of waitingForSave) resume();
       waitingForSave.clear();
@@ -2425,20 +2454,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   // --- Presence: which members this device can reach right now. -----------
-  const PRESENCE_FILE = path.join(deps.storageDir, "presence.json");
-  const presence = createPresence({ lastSeen: readLastSeenFile() });
-
-  function readLastSeenFile(): [string, number][] {
-    try {
-      return parseLastSeen(fs.readFileSync(PRESENCE_FILE, "utf8"));
-    } catch {
-      return [];
-    }
-  }
+  const lastSeenFile = createKeptJsonFile<[string, number][]>({
+    dir: deps.storageDir,
+    name: "presence.json",
+    files: fs,
+    paths: path,
+    empty: [],
+    fromJson: lastSeenFromJson,
+    toJson: (lastSeen) => Object.fromEntries(lastSeen),
+  });
+  const presence = createPresence({ lastSeen: lastSeenFile.load() });
 
   function saveLastSeen() {
     try {
-      fs.writeFileSync(PRESENCE_FILE, serializeLastSeen(presence));
+      lastSeenFile.save([...presence.lastSeen]);
     } catch (e) {
       console.error(`[justus] failed to persist presence: ${errMsg(e)}`);
     }
@@ -2725,10 +2754,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** A computer that was shut out is a stranger too. */
   function isDeviceBlocked(identity: string): boolean {
-    const { person, isShutOut } = whoseDevice(identity);
-    return (
-      isShutOut || (deps.isBlocked?.(identity) ?? false) || (deps.isBlocked?.(person) ?? false)
-    );
+    return whoseDevice(identity).isShutOut || isTheirsBlocked(identity);
+  }
+
+  /** Whether the person of the device is blocked, or whose computer it was: they can take it off their list. */
+  function isTheirsBlocked(identity: string): boolean {
+    const { person, formerly = [] } = whoseDevice(identity);
+    return [identity, person, ...formerly].some((each) => deps.isBlocked?.(each) ?? false);
   }
 
   function mayHearAboutDevices(identity: string, options: AboutPersonOptions): boolean {
@@ -2763,6 +2795,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     phoneNow: (identity) => newPhones.phoneNow(identity),
     isHolder: (identity, { drive }) => holderAnywhere(drive) === identity,
     personOf: (identity) => whoseDevice(identity).person,
+    formerlyOf: (identity) => whoseDevice(identity).formerly ?? [],
     servingChanged: (identity) => network.servingChanged(identity),
     log,
   });
@@ -2938,7 +2971,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (driveKey === rt?.selfDrive.key) return rt.selfDrive;
       return rt && driveOfPerson(rt, driveKey);
     },
-    send: (conn, message) => void network.sendAnswer(conn, message),
+    send: (conn, message) => network.sendAnswer(conn, message),
     onState({ folderId, id }, originalState) {
       const original = { id, ...(originalState ? { state: originalState } : {}) };
       if (!closed) deps.onChanged({ cause: "original", folderId, original });
@@ -7945,8 +7978,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     albums: () => [...runtimes.values()].flatMap((rt) => holdingAlbumOf(rt) ?? []),
     listedIn: originalsIn,
     isGood: originals.isGood,
+    discoveryKeyOf,
     newAskId: () => deps.crypto.randomBytes(16).toString("hex"),
-    send: (conn, message) => void network.sendAnswer(conn, message),
+    send: (conn, message) => network.sendAnswer(conn, message),
     giveSpaceBack: () => deps.drives.giveSpaceBack(),
     onProgress(progress) {
       if (!closed) deps.onClearing?.(progress);
@@ -9197,6 +9231,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         members: [],
         updateNeeded,
         peersBehind: [...peersBehind],
+        ...damageShown(),
       };
     }
     const selfKey = selfKeyOf(rt);
@@ -9244,7 +9279,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       members: memberList,
       updateNeeded,
       peersBehind: [...peersBehind],
+      ...damageShown(),
     };
+  }
+
+  /** What the person should know about the files with their albums and friends. */
+  function damageShown(): Pick<SyncStatus, "savedDamage"> {
+    const found = [savedState.damage(), deps.friendsDamage?.()];
+    const savedDamage = found.includes("lost") ? "lost" : (found[0] ?? found[1]);
+    return savedDamage === undefined ? {} : { savedDamage };
   }
 
   /**
@@ -9783,7 +9826,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   async function setup(): Promise<void> {
     await deps.drives.ready();
-    if (tooNew) return;
+    if (unopened) return;
     ownDrive = await deps.drives.openOwn();
     await ensureOwnDriveIdentity();
     await settleIdentityAndStart();
@@ -10870,6 +10913,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     ownIdentity: () => ownDrive.key,
     ownName: () => state.name,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    now: () => Date.now(),
     random: () => crypto.randomBytes(32).toString("hex"),
     connections: openConnections,
     provenIdentity: verifiedIdentity,
@@ -10881,7 +10925,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       files: fs,
       paths: path,
       empty: NO_FRIEND_LINKS,
-      fromJson: friendLinksFromJson,
+      fromJson: (parsed) => friendLinksFromJson(parsed, { now: Date.now() }),
       toJson: friendLinksToJson,
     }),
     async addFriend(friend) {
@@ -10892,7 +10936,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return true;
     },
     isFriend: (identity) => deps.isFriend?.(identity) ?? false,
-    isBlocked: (identity) => deps.isBlocked?.(identity) ?? false,
+    friendCount: () => deps.friends?.().length ?? 0,
+    isBlocked: isTheirsBlocked,
+    isShutOut: (identity) => whoseDevice(identity).isShutOut,
+    personOf: (identity) => whoseDevice(identity).person,
     serveTopic: serveMeetingTopic,
     leaveTopic: leaveMeetingTopic,
     changed: () => deps.onChanged({ cause: "friend" }),
@@ -11032,6 +11079,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     newPhones,
     meetings: () => meetings.load(),
     keepMeeting: (identity, meeting) => computers.keepMeeting(identity, meeting),
+    tellAgain: (conn) => computerAlbums.tellAgain(conn),
     connections: openConnections,
     provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),
@@ -11280,7 +11328,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isTheirs = ofPerson !== undefined && givenAs === album.id;
       if (!isTheirs || endsAt !== undefined) return true;
       await hearRemoved(runtime);
-      patchRecord(runtime, { endsAt: Date.now() + GIVEN_ALBUM_KEPT_MS });
+      const now = Date.now();
+      patchRecord(runtime, { endsAt: now + GIVEN_ALBUM_KEPT_MS, countedAt: now });
       log("computer.albumEnds", { folder: short(id) });
       deps.onChanged({ cause: "enroll", folderId: id });
       return true;
@@ -11540,9 +11589,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     endTimer = setTimeout(endGivenAlbums, END_ALBUMS_EVERY_MS);
     deletedPhotos.endOld();
     for (const rt of runtimes.values()) {
-      const { endsAt, ofPerson } = rt.record;
-      const isOver = ofPerson !== undefined && endsAt !== undefined && endsAt <= Date.now();
-      if (isOver) void changeLifecycle(rt, "leave").catch(answerErr("computer.end"));
+      const { endsAt, countedAt, ofPerson } = rt.record;
+      if (ofPerson === undefined || endsAt === undefined) continue;
+      const now = Date.now();
+      const counted = countOn({ endsAt, countedAt }, { now });
+      patchRecord(rt, counted);
+      if (counted.endsAt <= now) void changeLifecycle(rt, "leave").catch(answerErr("computer.end"));
     }
   }
 
@@ -11572,7 +11624,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isLetIn({ folderId, identity }) {
       return runtimes.get(folderId)?.record.answers?.[identity] === "accepted";
     },
-    isBlocked: (identity) => deps.isBlocked?.(identity) ?? false,
+    isBlocked: isTheirsBlocked,
     hasPlace: hasPlaceWith,
     deliver(identity) {
       acceptExpected(identity);
@@ -11817,10 +11869,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { key } = options;
     const identity = presence.identities.get(key) ?? runtime.record.holders?.[key];
     if (identity === undefined) return false;
-    const isTheirsBlocked = deps.isBlocked?.(whoseDevice(identity).person) ?? false;
     // The photos of a phone that was lost stay when a new one takes its place, and those of a refused one go.
     const isShutOut = devices.whose(identity).isShutOut || newPhones.refused().has(identity);
-    return isShutOut || isTheirsBlocked || (deps.isBlocked?.(identity) ?? false);
+    return isShutOut || isTheirsBlocked(identity);
   }
 
   /** Whether it is the drive of a new phone that was refused. */
@@ -11948,7 +11999,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           keySeal: { keyring: key, sealedTo: sealed.has(rt.record.id) ? [identity] : [] },
         };
       });
-      const blocked = deps.isBlocked?.(identity) ?? false;
+      const blocked = isTheirsBlocked(identity);
       const shown = blocked ? albums.map((album) => withoutYesFor(album, { identity })) : albums;
       return handedOverFirst(shown, asked, [
         ...answersOwed(shown, identity, asked),
@@ -14032,7 +14083,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const copiedDrives = new Map<string, string>();
   /** The drives moves are filling, so a failed or killed one gives its space back. */
   const moveTargets = unfinishedMoves(fs, {
-    dir: path.dirname(stateFile),
+    dir: deps.storageDir,
     join: (dir, name) => path.join(dir, name),
   });
   /** Accept or Decline tapped and waiting for its turn, as folderId:requesterKey. */
@@ -14079,7 +14130,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** At start: deletes what moves cut short by a kill left behind. */
   async function clearUnfinishedMoves(): Promise<void> {
-    if (tooNew) return;
+    if (unopened) return;
     const albums = moveTargets.albums();
     await Promise.all(
       albums.map((albumId) => oneChangePerAlbum(albumId, () => clearUnfinishedMove(albumId))),
@@ -14642,7 +14693,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Sends the waiting friend invites to `identity` on every connection proven to be them. */
   async function deliverOwedOffers(identity: string, attempt = 0): Promise<void> {
-    const isBlocked = deps.isBlocked?.(identity) ?? false;
+    const isBlocked = isTheirsBlocked(identity);
     if (closed || !setupDone) return;
     if (isBlocked) return;
     let waiting = false;
@@ -14735,8 +14786,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         for (const rt of Array.from(runtimes.values())) {
           const moving = rt.record.moving?.[identity];
           // Blocked since they were invited: their ask is declined like any other of theirs. Someone already in the album still follows its move.
-          const isWanted =
-            rt.record.invited?.includes(identity) && !(deps.isBlocked?.(identity) ?? false);
+          const isWanted = rt.record.invited?.includes(identity) && !isTheirsBlocked(identity);
           const isExpected = isWanted || moving !== undefined;
           if (rt.record.role !== "creator" || !isExpected) continue;
           await openPeerOutbox(identity).catch(() => undefined);
@@ -14940,7 +14990,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...state.asks.map((a) => a.owner),
       ]),
     };
-    if (!mayShowOfferFrom(sender, known)) {
+    if (whoseDevice(sender).isShutOut || !mayShowOfferFrom(sender, known)) {
       log("offer.refused", { sender: short(sender), code: short(offer.code) });
       network.sendAnswer(connId, { kind: "offerRefused", code: offer.code });
       return;
@@ -14961,7 +15011,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...withOthers(offer.others),
       });
       saveState();
-      deps.onChanged({ cause: "offer" });
+      // A blocked person is not told: the invite is kept, and shows if they are let back in.
+      if (!isTheirsBlocked(sender)) deps.onChanged({ cause: "offer" });
     }
     network.sendAnswer(connId, { kind: "offerSeen", code: offer.code });
   }
@@ -14988,8 +15039,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     helper.start();
     named.start();
-    // With a state from a newer Justus nothing is opened, and this device does not know who it is.
-    if (!tooNew) {
+    // With a state that was not opened nothing else is, and this device does not know who it is.
+    if (!unopened) {
       friendLinks.start();
       devices.start();
       newPhones.start();
@@ -15689,7 +15740,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (holder.kind === "collaborator") {
         return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
       }
-      const isBlocked = holder.kind === "notInAlbum" && deps.isBlocked?.(holder.identity);
+      const isBlocked = holder.kind === "notInAlbum" && isTheirsBlocked(holder.identity);
       // The album's key goes only to a proven identity: nobody else is listed or invited.
       if (holder.kind === "unknown" || isBlocked) {
         return err(PhotoError.PHONE_CODE_UNKNOWN, "Nobody known has this phone code");
@@ -15724,6 +15775,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const off = phonesOffStillToDrop(g);
         return off.length > 0 ? [{ ...notice, stillToDrop: off }] : [];
       });
+      const offers = state.offers.filter(({ owner }) => !isTheirsBlocked(owner));
       return {
         folders,
         archived,
@@ -15732,9 +15784,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         userName: state.name,
         asks: state.asks
           .filter((a) => !followsMove(a))
-          .filter((a) => !state.offers.some((o) => o.code === a.code && o.owner === a.owner))
+          .filter((a) => !offers.some((o) => o.code === a.code && o.owner === a.owner))
           .map(askSummary),
-        offers: state.offers,
+        offers,
       };
     },
 
@@ -15865,7 +15917,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const found = await readRequestsFromPeers(rt);
         // A blocked person's ask is declined once and never listed.
         for (const f of found) {
-          if (!(deps.isBlocked?.(f.identity) ?? false)) continue;
+          if (!isTheirsBlocked(f.identity)) continue;
           const key = `${f.identity}:${f.request.requestedAt}`;
           if (blockDeclined.has(key)) continue;
           blockDeclined.add(key);
@@ -15875,7 +15927,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             found,
           });
         }
-        const visible = found.filter((f) => !(deps.isBlocked?.(f.identity) ?? false));
+        const visible = found.filter((f) => !isTheirsBlocked(f.identity));
         for (const f of visible) {
           const key = `${f.identity}:${f.request.requestedAt}`;
           if (
@@ -15923,6 +15975,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     blocksChanged() {
       for (const rt of runtimes.values())
         deps.onChanged({ cause: "blocks", folderId: rt.record.id });
+      // The invites of a blocked person go off the screen, and come back with them.
+      if (state.offers.length > 0) deps.onChanged({ cause: "offer" });
       recheckPictures();
       friendLinks.peopleChanged();
       tellOfDevices();
@@ -16925,17 +16979,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
   };
 
-  return tooNew ? updateRequiredStore(store) : store;
+  return unopened ? unopenedStore(store, unopened) : store;
 }
 
 const UPDATE_REQUIRED_TEXT = "Update Justus to open your albums.";
+const SAVED_DATA_UNREADABLE_TEXT = "Could not read the saved data.";
+/** A disk error can be over at once. When it is not, the next start of the app tries again. */
+const STATE_READS = 3;
 
-/** What a newer Justus left behind cannot be read here: every call says so and
- * nothing is read or written. */
-function updateRequiredStore(inner: PhotoStore): PhotoStore {
-  const refuse = (): Promise<EitherResult<never>> =>
-    Promise.resolve(err(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT));
-  const fail = (): Promise<never> => Promise.reject(new Error(UPDATE_REQUIRED_TEXT));
+interface SavedState {
+  version: number;
+  state: PersistedState;
+}
+
+interface Unopened {
+  code: string;
+  text: string;
+}
+
+/** What is saved cannot be read here: every call says why and nothing is read
+ * or written. */
+function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
+  const refuse = (): Promise<EitherResult<never>> => Promise.resolve(err(reason.code, reason.text));
+  const fail = (): Promise<never> => Promise.reject(new Error(reason.text));
   return {
     ready: () => inner.ready(),
     // Removing a staged original is still wanted: it may carry location data.
@@ -16949,8 +17015,8 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     storage: refuse,
     clearSpace: refuse,
     emptyCache: refuse,
-    findVideoRefusal: async () => new CoreError(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT),
-    runVideoJob: () => Promise.resolve(err(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT)),
+    findVideoRefusal: async () => new CoreError(reason.code, reason.text),
+    runVideoJob: () => Promise.resolve(err(reason.code, reason.text)),
     cancelAddVideo: () => Promise.resolve(false),
     remove: refuse,
     copyTo: refuse,

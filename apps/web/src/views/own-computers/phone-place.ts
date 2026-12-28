@@ -209,6 +209,11 @@ export function unlessStopped<Drawn>(draw: () => Drawn) {
   });
 }
 
+/** Draws what opens above the pages. Such a phone shows none of it: it would cover the page that says so. */
+export function hiddenWhenStopped(draw: () => unknown) {
+  return watch(phonePlaceActor, (place) => (isStopped(place) ? nothing : draw()));
+}
+
 /** Whether this phone shows nothing but that. */
 export function isStopped(
   place: Pick<ReturnType<typeof phonePlaceActor.snapshot>, "path">,

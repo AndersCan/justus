@@ -21,6 +21,8 @@ export interface MakerPhone {
   identity: string;
   /** Whether its owner may add photos to the album. A Viewer's phone makes nothing for others, so it is never asked. */
   mayAdd: boolean;
+  /** The photo is its owner's. */
+  isAdder: boolean;
 }
 
 /**
@@ -37,10 +39,11 @@ export interface FormatAskerDeps {
   makers(photo: OriginalRef): MakerPhone[];
   /** Calls `listener` when a phone connects or disconnects. Returns a stop function. */
   onPhonesChanged(listener: () => void): () => void;
-  send(conn: number, ask: FormatAsk): void;
+  /** False when it did not go out. */
+  send(conn: number, ask: FormatAsk): boolean;
   discoveryKeysOf(photo: OriginalRef): { album: string; drive: string };
   newAskId(): string;
-  /** Orders the makers: lowest hash(photo + identity) first. */
+  /** Orders the makers after the one whose photo it is: lowest hash(photo + identity) first. */
   hash(text: string): string;
   /** Fetches the file from the maker's drive and checks it. */
   takeMade: TakeMade;
@@ -48,13 +51,18 @@ export interface FormatAskerDeps {
   madeFiles: Pick<MadeFiles, "find" | "keep">;
   /** (maker, photo) pairs that said `cannot`, or sent a bad file, kept until the app is updated. */
   refusals: FormatRefusals;
+  /** By maker and photo. */
   noes: FormatNoes;
+  /** By maker: those that let their time run out without an answer. */
+  silent: FormatNoes;
   onState(photo: OriginalRef, state: AskState): void;
 }
 
 export interface WantOptions {
   format: WantedFormat;
   isWanted(): boolean;
+  /** Whether a JPEG of this size may be fetched for it. Any size when left out. */
+  mayTake?: ((bytes: number) => boolean) | undefined;
 }
 
 export interface FormatAsker {
@@ -73,7 +81,7 @@ export function createFormatAsker(deps: FormatAskerDeps): FormatAsker {
 
   return {
     async want(photo, options: WantOptions) {
-      const { format, isWanted } = options;
+      const { format, isWanted, mayTake } = options;
       const kept = await deps.madeFiles.find(photo);
       if (kept !== undefined || !isWanted()) return kept;
       const key = photoKeyOf(photo);
@@ -81,9 +89,10 @@ export function createFormatAsker(deps: FormatAskerDeps): FormatAsker {
         asks.get(key) ??
         startPhotoAsk(photo, { deps, format, sent, onEnd: () => asks.delete(key) });
       asks.set(key, ask);
-      return ask.join(isWanted);
+      return ask.join({ isWanted, mayTake });
     },
     received(sender, message) {
+      if (deps.silent.remove(sender)) for (const ask of asks.values()) ask.phoneAnswers(sender);
       const waiting = sent.get(message.ask);
       if (waiting?.phone !== sender) return;
       sent.delete(message.ask);

@@ -194,16 +194,18 @@ export const phonePlaceMachine = machine("phonePlace", {
               if (!signal.aborted) emit(done);
             },
           })
-          /** The answer counts from here. */
+          /** The answer counts from here. Another new phone's question is put off, as after "Not now". */
           .on(answerSaved, {
             to: places,
             handler: (e, { context, state: current }) => {
               const { asked } = context.get();
-              const next = showing(e.payload.stand, { isLater: false });
+              const { stand } = e.payload;
+              // The next question waits to be opened: a second tap would else answer it too.
+              const next = showing(stand, { asked: stand.questions[0], isLater: true });
               context.set(next.context);
               const isNo = !current.payload.isMine && asked !== undefined;
               const said =
-                isNo && mayRemoveComputer(e.payload.stand)
+                isNo && mayRemoveComputer(stand)
                   ? [saidNotMine.create({ computer: asked.computer })]
                   : [];
               return { state: next.state, emit: said };

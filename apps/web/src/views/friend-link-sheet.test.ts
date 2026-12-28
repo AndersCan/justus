@@ -4,12 +4,14 @@ import { html, render } from "lit-html";
 import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 const LINK = { secret: "5e".repeat(32), owner: "0a".repeat(32), name: "Anders" };
+const ANDERS = "a1".repeat(32);
 const BEN = { identity: "62".repeat(32), name: "Ben" };
 
 /** The backend of one phone, as far as friend links go. */
 const backend = vi.hoisted(() => ({
   accepted: [] as unknown[],
   came: [] as unknown[],
+  full: undefined as string | undefined,
   calls: [] as unknown[][],
 }));
 
@@ -22,11 +24,12 @@ vi.mock("../gateway", () => ({
   gateway: {
     friends: {
       list: () => Promise.resolve([null, { friends: [BEN] }]),
-      link: () => Promise.resolve([null, { link: LINK }]),
-      words: () => Promise.resolve([null, { words: { theirs: "a b c d e f", yours: "" } }]),
+      link: () => Promise.resolve([null, { link: LINK, full: backend.full }]),
+      words: (identity: string) =>
+        Promise.resolve([null, { words: { theirs: `words of ${identity}`, yours: "" } }]),
       acceptLink: () => Promise.resolve([null, { accepted: backend.accepted }]),
       acceptedLinks: () => Promise.resolve([null, { accepted: backend.accepted }]),
-      newcomers: () => Promise.resolve([null, { friends: backend.came }]),
+      newcomers: () => Promise.resolve([null, { friends: backend.came, full: backend.full }]),
       newcomerSeen: (identity: string) => done("newcomerSeen", identity),
       forgetAccept: (secret: string) => done("forgetAccept", secret),
       remove: (identity: string) => done("remove", identity),
@@ -86,7 +89,9 @@ test("somebody who came is shown with their ID, and can be removed", async () =>
   await readFriendLinks();
   await settled();
   expect(title()).toBe("Ben is your friend");
-  expect(document.querySelector("[data-friend-words]")?.textContent).toBe("a b c d e f");
+  expect(document.querySelector("[data-friend-words]")?.textContent).toBe(
+    `words of ${BEN.identity}`,
+  );
   backend.came = [];
   tap("Remove Ben");
   expect(document.querySelector("wa-dialog h3")?.textContent).toBe("Remove Ben from friends?");
@@ -103,7 +108,7 @@ test("an opened link is accepted, waits in the friends list, and ends as friends
   openLinkFromOutside(buildFriendLink(LINK));
   expect(title()).toBe("Anders wants to be friends");
   await settled();
-  expect(document.querySelector("[data-friend-words]")?.textContent).toBe("a b c d e f");
+  expect(document.querySelector("[data-friend-words]"), "nothing proves an ID yet").toBeNull();
   tap("Accept");
   await settled();
   expect(title()).toBe("Waiting for Anders");
@@ -111,9 +116,11 @@ test("an opened link is accepted, waits in the friends list, and ends as friends
   expect(document.querySelector("[data-friend-waiting]")?.textContent).toContain(
     "Waiting for Anders",
   );
-  backend.accepted = acceptedAs("friends");
+  backend.accepted = [{ ...LINK, state: "friends", identity: ANDERS }];
   await readFriendLinks();
+  await settled();
   expect(title()).toBe("You and Anders are friends");
+  expect(document.querySelector("[data-friend-words]")?.textContent).toBe(`words of ${ANDERS}`);
   tap("Close");
   expect(backend.calls).toEqual([["forgetAccept", LINK.secret]]);
 });
@@ -124,4 +131,35 @@ test("a link that was renewed says so and whom to ask", async () => {
   expect(title()).toBe("This friend link no longer works.");
   expect(document.querySelector("dialog")?.textContent).toContain("Ask Anders for a new one.");
   tap("Close");
+});
+
+test("a link of somebody who is blocked says so", async () => {
+  backend.accepted = acceptedAs("blocked");
+  await readFriendLinks();
+  expect(title()).toBe("This link is from someone you blocked.");
+  tap("Close");
+});
+
+test("a full link and a full friends list say so where the link was, and where somebody came", async () => {
+  backend.full = "link";
+  backend.came = [BEN];
+  backend.accepted = [];
+  await readFriendLinks();
+  await settled();
+  const isFull = "This link is full. Make a new one.";
+  expect(document.querySelector("dialog")?.textContent).toContain(isFull);
+  tap("Close");
+  tap("Add a friend");
+  await settled();
+  expect(document.querySelector("dialog")?.textContent).toContain(isFull);
+  expect(document.querySelector("dialog svg")).toBeNull();
+  expect(document.querySelector("[data-new-friend-link]")).not.toBeNull();
+  tap("Close");
+  backend.full = "friends";
+  tap("Add a friend");
+  await settled();
+  expect(document.querySelector("dialog")?.textContent).toContain("Your friends list is full.");
+  expect(document.querySelector("[data-new-friend-link]")).toBeNull();
+  tap("Close");
+  backend.full = undefined;
 });

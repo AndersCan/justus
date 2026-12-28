@@ -1,8 +1,8 @@
 /**
  * How a new phone gets the albums of a lost one: a computer of its person shows a code that works once, the
- * phone brings it, the computer names the phone and the phone agrees. The two meet as in
- * devices/computer-code.ts; photo-store keeps the connections and topics. Decision in
- * docs/adr/0011-a-lost-phone.md.
+ * phone brings it, the computer says how it would name the phone, the phone signs that, and the computer signs
+ * last. The two meet as in devices/computer-code.ts; photo-store keeps the connections and topics. Decision
+ * in docs/adr/0011-a-lost-phone.md.
  */
 import type {
   BringingBack,
@@ -15,7 +15,7 @@ import type {
 import type { DeviceMessages } from "../devices/device-messages";
 import { bundleOf } from "../devices/known-devices";
 import type { Meeting, Meetings } from "../devices/meetings";
-import type { FriendMessage, Signed } from "../membership/records";
+import { type FriendMessage, isNewPhoneCodeKind, type Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import type { StartOver } from "../start-over/start-over";
@@ -31,12 +31,23 @@ export const BRING_AGAIN_MS = 5_000;
 
 export type NewPhoneCodeMessage = Extract<
   FriendMessage,
-  { kind: "newPhoneClaim" | "newPhoneNamed" | "newPhoneCodeOff" }
+  {
+    kind:
+      | "newPhoneClaim"
+      | "newPhoneOffer"
+      | "newPhoneAgreed"
+      | "newPhoneNamed"
+      | "newPhoneCodeOff";
+  }
+>;
+
+type MessageOf<Kind extends NewPhoneCodeMessage["kind"]> = Extract<
+  NewPhoneCodeMessage,
+  { kind: Kind }
 >;
 
 export function isNewPhoneCodeMessage(message: FriendMessage): message is NewPhoneCodeMessage {
-  const { kind } = message;
-  return kind === "newPhoneClaim" || kind === "newPhoneNamed" || kind === "newPhoneCodeOff";
+  return isNewPhoneCodeKind(message.kind);
 }
 
 interface Connected {
@@ -81,6 +92,8 @@ export interface NewPhoneCodePorts {
   meetings(): Meetings;
   /** False when the disk was full. */
   keepMeeting(identity: string, meeting: Meeting): boolean;
+  /** Computer: the phone at the other end hears now that it was named, and took nothing before. */
+  tellAgain(conn: number): void;
   connections(): Connected[];
   provenIdentity(conn: number): Promise<string | undefined>;
   send(conn: number, message: NewPhoneCodeMessage): boolean;
@@ -126,8 +139,20 @@ function shownPlace(place: PhoneState): { state: NewPhoneState; endsAt?: number 
   return { ...place, state: place.state === "out" ? "refused" : place.state };
 }
 
-/** `phone`: who came with it first; it works for nobody else then. */
-type OwnCode = ShownComputerCode & { phone?: string; named?: Signed };
+/** `phone`: who came with it first; it works for nobody else then. `named`: signed by both, and saved. */
+type OwnCode = ShownComputerCode & { phone?: string; offer?: NewPhoneText; named?: Signed };
+
+/** New phone: what it signed for the code it brings. */
+interface Agreed {
+  byPhone: Signed;
+  /** What the person calls themselves. */
+  person: string;
+}
+
+function isSameNaming(one: NewPhoneText, two: NewPhoneText): boolean {
+  const isSameLine = one.old === two.old && one.computer === two.computer;
+  return isSameLine && one.phone === two.phone && one.counter === two.counter;
+}
 
 interface ProofOptions {
   secret: string;
@@ -148,6 +173,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
   /** The code before: whoever comes too late hears so. */
   let endedCode: OwnCode | undefined;
   let bringing: BringingBack | undefined;
+  let agreed: Agreed | undefined;
   let codeTimer: ReturnType<typeof setTimeout> | undefined;
   let bringTimer: ReturnType<typeof setInterval> | undefined;
   let bringEnds: ReturnType<typeof setTimeout> | undefined;
@@ -225,33 +251,82 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     });
   }
 
-  interface NamedOptions {
+  interface OfferOptions {
     phone: string;
-    old: string;
+    person: string;
   }
 
-  /** The naming for this code: the one it made already, so that a phone that asks again gets the same. */
-  async function namingFor(asked: OwnCode, options: NamedOptions): Promise<Signed | undefined> {
-    if (asked.named) return asked.named;
+  /** Computer: the text both would sign. */
+  function offerFor(options: OfferOptions): NewPhoneText {
+    const { phone, person } = options;
     const computer = ports.ownIdentity();
-    // By the clock: one that was never agreed to is not remembered, and its counter must not come again.
-    const counter = Math.max(
-      nextNamingCounter(newPhones.all(), { computer, old: options.old }),
-      ports.now(),
-    );
-    const text = { v: 1, ...options, computer, counter } as const;
-    const [error, named] = await writeNewPhone(ports.sign, text);
+    const known = namingOf(phone)?.said;
+    // The phone agreed before and never heard that it was named: a second naming would make it wait again.
+    const isIn = newPhones.stateOf(phone)?.state !== "out";
+    if (known?.computer === computer && isIn) return known;
+    // This computer can still be the old phone's while a new one took its place already.
+    const old = newPhones.phoneNow(person);
+    // By the clock: this computer can have named more than it still knows, and no counter may come again.
+    const counter = Math.max(nextNamingCounter(newPhones.all(), { computer, old }), ports.now());
+    return { v: 1, old, phone, computer, counter };
+  }
+
+  /** What the messages about one code start with. */
+  interface Answer {
+    topic: string;
+    proof: string;
+  }
+
+  interface SendOfferOptions extends OfferOptions {
+    conn: number;
+    name: string;
+    answer: Answer;
+  }
+
+  /** Computer: a phone that asks again gets the same text. Nothing is signed before the phone agreed. */
+  function sendOffer(asked: OwnCode, options: SendOfferOptions): void {
+    const { phone, person, conn, name, answer } = options;
+    asked.offer ??= offerFor({ phone, person });
+    const { offer: text } = asked;
+    const devices = bundleOf(ports.devices.known(), { person: newPhones.listedBy(text.old) });
+    if (devices === undefined || !isStarted) return;
+    const before = newPhones.newsBefore(text.old);
+    const meeting = ports.meetings()[phone]?.secret ?? ports.random();
+    // The phone asks again until there is space.
+    if (!ports.keepMeeting(phone, { secret: meeting, isNewPhone: true })) return;
+    ports.send(conn, { kind: "newPhoneOffer", ...answer, text, devices, before, meeting, name });
+  }
+
+  /** Computer: the phone agreed, so this computer signs too. Undefined when it did not, or the disk was full. */
+  async function nameFor(
+    asked: OwnCode,
+    message: MessageOf<"newPhoneAgreed">,
+  ): Promise<Signed | undefined> {
+    const { byPhone } = message;
+    const { offer } = asked;
+    const said = readNewPhone(byPhone, { verify: ports.verify, signer: "phone" });
+    const isAsOffered = offer !== undefined && said !== undefined && isSameNaming(said, offer);
+    if (!isAsOffered) return undefined;
+    const [error, named] = await writeNewPhone(ports.sign, offer);
     if (error) {
       ports.log("error", { where: "newPhone.name", err: String(error) });
       return undefined;
     }
+    // The person can have hidden the code meanwhile.
+    if (!isStarted || asked !== code) return undefined;
+    // Before the phone gets it: else it could keep it, and use it on a day nobody looks.
+    const news = { byComputer: named, byPhone, answers: [] };
+    if (!newPhones.put(news, { mustSave: true })) return undefined;
     asked.named = named;
+    ports.log("newPhone.named", { phone: short(offer.phone) });
+    endCode();
+    changed();
     return named;
   }
 
-  /** Computer: a phone came with a code. */
-  async function hearClaim(
-    message: Extract<NewPhoneCodeMessage, { kind: "newPhoneClaim" }>,
+  /** Computer: a phone came with a code, or agrees. */
+  async function hearPhone(
+    message: MessageOf<"newPhoneClaim" | "newPhoneAgreed">,
     from: ProvenSender,
   ): Promise<void> {
     const { conn, sender } = from;
@@ -264,68 +339,91 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     const answer = { topic, proof: ports.digest(proofText({ secret, from: own, to: sender })) };
     const owner = ports.owner();
     const isTaken = asked.phone !== undefined && asked.phone !== sender;
-    // Who used it before the end can have missed the answer.
-    const isOver = asked.phone === undefined && (asked !== code || ports.now() >= asked.endsAt);
+    // Who was named before the end can have missed it. An offer ends with the code.
+    const isOver = asked.named === undefined && (asked !== code || ports.now() >= asked.endsAt);
     if (owner === undefined || isTaken || isOver) {
       const why = isOver && !isTaken ? "tooOld" : "used";
       ports.send(conn, { kind: "newPhoneCodeOff", ...answer, why });
       return;
     }
     asked.phone = sender;
-    const { person, name } = owner;
-    // This computer can still be the old phone's while a new one took its place already.
-    const old = newPhones.phoneNow(person);
-    const devices = bundleOf(ports.devices.known(), { person: newPhones.listedBy(old) });
-    const before = newPhones.newsBefore(old);
-    const named = await namingFor(asked, { phone: sender, old });
-    const meeting = ports.meetings()[sender]?.secret ?? ports.random();
-    if (named === undefined || devices === undefined || !isStarted) return;
-    // The phone asks again until there is space.
-    if (!ports.keepMeeting(sender, { secret: meeting, isNewPhone: true })) return;
-    ports.send(conn, { kind: "newPhoneNamed", ...answer, named, devices, before, meeting, name });
+    let { named } = asked;
+    if (named === undefined && message.kind === "newPhoneClaim") {
+      sendOffer(asked, { ...owner, phone: sender, conn, answer });
+      return;
+    }
+    if (message.kind === "newPhoneAgreed") named ??= await nameFor(asked, message);
+    if (named === undefined) return;
+    ports.send(conn, { kind: "newPhoneNamed", ...answer, named });
+    ports.tellAgain(conn);
   }
 
-  interface NamedByOptions {
+  interface OfferedByOptions {
     said: NewPhoneText;
     sender: string;
   }
 
-  function isForThisPhone(options: NamedByOptions): boolean {
+  function isForThisPhone(options: OfferedByOptions): boolean {
     const { said, sender } = options;
     const isMeant = said.phone === ports.ownIdentity() && said.computer === sender;
     const relation = newPhones.relationTo({ person: said.old, identity: sender });
     return isMeant && relation === "computer";
   }
 
-  /** New phone: the computer named it, or says why not. */
-  async function hearNamed(
-    message: Exclude<NewPhoneCodeMessage, { kind: "newPhoneClaim" }>,
+  interface OfferedOptions {
+    asked: BringingBack;
+    conn: number;
+  }
+
+  /** New phone: the computer says how it would name it. */
+  async function hearOffer(
+    message: MessageOf<"newPhoneOffer">,
+    options: OfferedOptions,
+  ): Promise<void> {
+    const { asked, conn } = options;
+    const { computer, secret } = asked;
+    if (ports.isUsed()) return endBringing("notNew");
+    const { topic, text, devices, before, meeting, name } = message;
+    ports.devices.put(devices);
+    for (const news of before) newPhones.put(news);
+    if (!isForThisPhone({ said: text, sender: computer })) return endBringing("failed");
+    // Before it agrees: without it the two would never meet again.
+    const isKept = ports.keepMeeting(computer, { secret: meeting, name: asked.name });
+    if (!isKept) return endBringing("failed");
+    const [error, byPhone] = await writeNewPhone(ports.sign, text);
+    if (bringing !== asked) return;
+    if (error) return endBringing("failed");
+    agreed = { byPhone, person: name };
+    const proof = ports.digest(proofText({ secret, from: ports.ownIdentity(), to: computer }));
+    ports.send(conn, { kind: "newPhoneAgreed", topic, proof, byPhone });
+  }
+
+  /** New phone: the computer signed what this phone agreed to. */
+  function hearNamed(message: MessageOf<"newPhoneNamed">, asked: BringingBack): void {
+    const { named } = message;
+    if (agreed === undefined || named.text !== agreed.byPhone.text) return;
+    if (!readNewPhone(named, { verify: ports.verify, signer: "computer" })) return;
+    const { byPhone, person } = agreed;
+    const news = { byComputer: named, byPhone, answers: [] };
+    if (!newPhones.put(news, { mustSave: true })) return endBringing("failed");
+    bringing = { ...asked, person };
+    endBringing("came");
+  }
+
+  /** New phone: the computer answers, or says why not. */
+  async function hearComputer(
+    message: MessageOf<"newPhoneOffer" | "newPhoneNamed" | "newPhoneCodeOff">,
     from: ProvenSender,
   ): Promise<void> {
-    const { sender } = from;
+    const { conn, sender } = from;
     const asked = bringing;
     if (asked?.state !== "reaching" || sender !== asked.computer) return;
     const { secret } = asked;
     const proof = ports.digest(proofText({ secret, from: sender, to: ports.ownIdentity() }));
     if (message.topic !== topicOf(secret) || message.proof !== proof) return;
     if (message.kind === "newPhoneCodeOff") return endBringing(message.why);
-    if (ports.isUsed()) return endBringing("notNew");
-    const { named, devices, before, meeting, name } = message;
-    const said = readNewPhone(named, { verify: ports.verify, signer: "computer" });
-    if (said === undefined) return;
-    ports.devices.put(devices);
-    for (const news of before) newPhones.put(news);
-    if (!isForThisPhone({ said, sender })) return endBringing("failed");
-    const [error, byPhone] = await writeNewPhone(ports.sign, said);
-    if (bringing !== asked) return;
-    if (error) return endBringing("failed");
-    // Before the naming: without it the two would never meet again.
-    const areKept =
-      ports.keepMeeting(sender, { secret: meeting, name: asked.name }) &&
-      newPhones.put({ byComputer: named, byPhone, answers: [] }, { mustSave: true });
-    if (!areKept) return endBringing("failed");
-    bringing = { ...asked, person: name };
-    endBringing("came");
+    if (message.kind === "newPhoneNamed") return hearNamed(message, asked);
+    await hearOffer(message, { asked, conn });
   }
 
   function namingOf(phone: string): NewPhone | undefined {
@@ -423,7 +521,12 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     read() {
       const cameBack = ownNaming();
       const named = lastNamed();
-      const { phone: _phone, named: _named, ...shown } = code ?? { phone: undefined };
+      const {
+        phone: _phone,
+        offer: _offer,
+        named: _named,
+        ...shown
+      } = code ?? { phone: undefined };
       return {
         questions: questions(),
         ...(isMoved() ? { isMoved: true } : {}),
@@ -454,6 +557,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     bring(asked) {
       if (ports.isUsed()) return "used";
       stopBringing();
+      agreed = undefined;
       bringing = { ...asked, state: "reaching" };
       bringTimer = setInterval(claimSoon, BRING_AGAIN_MS);
       // The code ran out by now, whenever it was made.
@@ -495,22 +599,15 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     },
     mayGoOn() {
       keepWhatCounts();
-      // The phone agreed: the code did its work.
-      const isAgreed = newPhones.all().some(({ byComputer }) => {
-        return code?.named !== undefined && byComputer.text === code.named.text;
-      });
-      if (isAgreed) {
-        ports.log("newPhone.named", { phone: short(code?.phone ?? "") });
-        endCode();
-      }
       changed();
       claimSoon();
     },
     hear(message, from) {
       const run = hearing.then(() => {
-        return message.kind === "newPhoneClaim"
-          ? hearClaim(message, from)
-          : hearNamed(message, from);
+        const { kind } = message;
+        return kind === "newPhoneClaim" || kind === "newPhoneAgreed"
+          ? hearPhone(message, from)
+          : hearComputer(message, from);
       });
       hearing = run.catch(() => undefined);
       return run;

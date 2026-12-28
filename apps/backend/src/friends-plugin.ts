@@ -1,5 +1,5 @@
 import { type CoreError, definePlugin, type Either, err } from "@ekrooh/bare/core";
-import { FRIEND_NAME_MAX, FriendError, friendSpecs } from "@justus/core";
+import { FRIEND_NAME_MAX, FriendError, type FriendsFull, friendSpecs } from "@justus/core";
 import type { FriendLinkMessages, FriendLinkShown } from "./friends/friend-link-messages";
 import type { FriendsStore } from "./friends-store";
 import { cutName } from "./cut-name";
@@ -16,12 +16,24 @@ export interface FriendsPluginOptions {
   links: () => Promise<FriendLinkMessages>;
 }
 
+type IfFull = { full?: FriendsFull };
+
+function ifFull(links: FriendLinkMessages): IfFull {
+  const full = links.full();
+  return full === undefined ? {} : { full };
+}
+
+interface LinkAnswerOptions {
+  links: FriendLinkMessages;
+}
+
 function linkAnswer(
   link: FriendLinkShown | undefined,
-): Either<CoreError, { link: FriendLinkShown }> {
+  options: LinkAnswerOptions,
+): Either<CoreError, { link: FriendLinkShown } & IfFull> {
   return link === undefined
     ? err(FriendError.NOT_THEIR_PHONE, "this phone is not its person's any more")
-    : [null, { link }];
+    : [null, { link, ...ifFull(options.links) }];
 }
 
 /** The `justus.friends` plugin: the names this device gave to people. */
@@ -71,8 +83,14 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         const own = deps.ownIdentity();
         return [null, own === undefined ? {} : { words: checkCode(own, deps.crypto) }];
       },
-      link: async () => linkAnswer((await deps.links()).link()),
-      renewLink: async () => linkAnswer((await deps.links()).renew()),
+      link: async () => {
+        const links = await deps.links();
+        return linkAnswer(links.link(), { links });
+      },
+      renewLink: async () => {
+        const links = await deps.links();
+        return linkAnswer(links.renew(), { links });
+      },
       acceptLink: async (args) => {
         const { secret, owner } = args;
         if (!isHexKey(secret) || !isHexKey(owner)) {
@@ -82,6 +100,9 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         const link = { secret: secret.toLowerCase(), owner: owner.toLowerCase(), name };
         const links = await deps.links();
         if (links.isOwn(link)) return err(FriendError.OWN_LINK, "this phone's own friend link");
+        if (links.full() === "friends") {
+          return err(FriendError.LIST_FULL, "the friends list is full");
+        }
         if (!links.accept(link)) {
           return err(FriendError.TOO_MANY_WAITING, "too many friend links wait for an answer");
         }
@@ -91,13 +112,16 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
       newcomers: async () => {
         const [error, saved] = deps.store.list();
         if (error) return [error, null];
-        const came = (await deps.links()).newcomers();
-        return [null, { friends: saved.filter(({ identity }) => came.includes(identity)) }];
+        const links = await deps.links();
+        const came = links.newcomers();
+        const friends = saved.filter(({ identity }) => came.includes(identity));
+        return [null, { friends, ...ifFull(links) }];
       },
       newcomerSeen: async (args) => {
         (await deps.links()).newcomerSeen({ identity: args.identity.toLowerCase() });
         return [null, {}];
       },
+      met: async () => [null, { identities: (await deps.links()).met() }],
       forgetAccept: async (args) => {
         const links = await deps.links();
         links.forget({ secret: args.secret.toLowerCase() });

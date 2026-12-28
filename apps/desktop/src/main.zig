@@ -51,7 +51,7 @@ const gtk = struct {
 
 pub fn main(init: std.process.Init) u8 {
     return run(init) catch |err| {
-        std.log.err("{t}", .{err});
+        if (err != error.Refused) std.log.err("{t}", .{err});
         return 1;
     };
 }

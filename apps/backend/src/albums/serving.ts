@@ -45,6 +45,8 @@ export type ServingPorts = {
   isHolder(identity: string, options: HolderOptions): boolean;
   /** Whose device this is: news about a person is news about each of their computers. */
   personOf(identity: string): string;
+  /** Whose computer this was, when it is nobody's now: news about them is news about it too. */
+  formerlyOf?(identity: string): readonly string[];
   /** Closes the connections with this identity, so they open again under the new answers. */
   servingChanged(identity: string): void;
   log: P2pLog;
@@ -287,7 +289,8 @@ export function createServing(ports: ServingPorts): Serving {
     const people = new Set<string>();
     for (const each of changed) if (each !== EVERYBODY) people.add(ports.personOf(each));
     const identities = [...given.keys()].filter((each) => {
-      return isEverybody || changed.has(each) || people.has(ports.personOf(each));
+      const theirs = [ports.personOf(each), ...(ports.formerlyOf?.(each) ?? [])];
+      return isEverybody || changed.has(each) || theirs.some((person) => people.has(person));
     });
     changed.clear();
     reopenThose(identities, { mustReopen: hasNewAnswer });
