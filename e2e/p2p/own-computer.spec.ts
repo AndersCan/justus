@@ -2,6 +2,7 @@
 import type { Page } from "@playwright/test";
 import type { HubInstance } from "../hub/registry-reader.ts";
 import { expect, test } from "../hub/fixtures.ts";
+import { addComputer, button, COMPUTERS } from "./computer-steps.ts";
 import {
   createAlbum,
   setName,
@@ -11,44 +12,6 @@ import {
   stopPhone,
   words,
 } from "./steps.ts";
-
-const COMPUTERS = "/settings/computers";
-
-function button(page: Page, options: { id: string }) {
-  return page.getByRole("button", { name: words(options.id), exact: true });
-}
-
-/** The link under the code the computer shows. */
-async function computerLink(mac: Page): Promise<string> {
-  await mac.goto(COMPUTERS);
-  await button(mac, { id: "own_computers.show_code" }).click();
-  await expect(mac.getByRole("img", { name: words("own_computers.qr_code") })).toBeVisible();
-  await button(mac, { id: "invite.copy_link" }).click();
-  return mac.evaluate(() => navigator.clipboard.readText());
-}
-
-interface AddComputerOptions {
-  mac: Page;
-}
-
-async function addComputer(ada: Page, options: AddComputerOptions): Promise<void> {
-  const { mac } = options;
-  const link = await computerLink(mac);
-  // The join page hands the app the same fields in this form.
-  await ada.goto(`/join?${link.slice(link.indexOf("#") + 1)}`);
-  const sheet = ada.locator("dialog[open]");
-  await sheet.getByRole("button", { name: /^Add / }).click();
-  await expect(sheet.locator("h3")).toHaveText(/^Added /, { timeout: 60_000 });
-  await sheet.getByRole("button", { name: words("invite.close"), exact: true }).click();
-  await expect(mac.locator("[data-computer-owner]")).toHaveText(
-    words("own_computers.of_person", { name: "Ada" }),
-    { timeout: 60_000 },
-  );
-  await expect(ada.locator("[data-own-computer]")).toContainText(
-    words("own_computers.has_everything_here"),
-    { timeout: 60_000 },
-  );
-}
 
 interface DeletePhotoOptions {
   file: string;

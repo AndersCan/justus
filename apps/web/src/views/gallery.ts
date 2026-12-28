@@ -114,6 +114,7 @@ import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
 import { unlessSomebodys } from "./own-computers/unless-somebodys";
+import { comingBackOr } from "./own-computers/phone-place";
 import { batchEnded, photoAdd, photoAddActor } from "../machines/photo-add-machine";
 
 import { copy, t } from "../copy/copy";
@@ -858,6 +859,28 @@ function openAlbumAction(folders: FolderSummary[]) {
 }
 
 /** What stands where the photos would; nothing under a load error, which does not know there are none. */
+/** A new phone whose albums are on their way from the person's computer. */
+function albumsComing(): TemplateResult {
+  return emptyState(copy("new_phone.coming_back"), {
+    body: copy("own_computers.keep_both_open"),
+    actions: nothing,
+  });
+}
+
+function startAlbumState(): TemplateResult {
+  return emptyState(copy("gallery.no_photos_yet"), {
+    body: nothing,
+    actions: unlessSomebodys(
+      () => html`<wa-button variant="brand" @click=${() => void newAlbum()}
+          >${t("gallery.start_an_album")}</wa-button
+        >
+        <a class="ui-btn-ghost inline-flex items-center" href="/join"
+          >${t("albums.join_with_an_invite_link")}</a
+        >`,
+    ),
+  });
+}
+
 export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: FolderSummary | null) {
   if (album?.notice?.kind === "removed") {
     return emptyState(copy("gallery.removed_empty_title"), {
@@ -881,17 +904,7 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
     if (page.isKidMode) {
       return emptyState(copy("gallery.no_photos_yet"), { body: nothing, actions: nothing });
     }
-    return emptyState(copy("gallery.no_photos_yet"), {
-      body: nothing,
-      actions: unlessSomebodys(
-        () => html`<wa-button variant="brand" @click=${() => void newAlbum()}
-            >${t("gallery.start_an_album")}</wa-button
-          >
-          <a class="ui-btn-ghost inline-flex items-center" href="/join"
-            >${t("albums.join_with_an_invite_link")}</a
-          >`,
-      ),
-    });
+    return html`${comingBackOr({ coming: albumsComing, otherwise: startAlbumState })}`;
   }
   const canAdd = !page.isKidMode && addTargets(page.folders).length > 0;
   if (scope.kind === "mine" && !page.isKidMode) {

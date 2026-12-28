@@ -389,3 +389,20 @@ test("a named phone is said to wait for a yes", async () => {
   await settled();
   expect(textOf("[data-named-phone]")).toBe(copy("new_phone.waits_for_yes"));
 });
+
+test("a page without albums says they are coming back while the new phone waits", async () => {
+  const app = await load({
+    summary: { cameBack: { computer: "Home Mac", state: "waiting" }, questions: [] },
+  });
+  const view = app.place.comingBackOr({
+    coming: () => html`<p data-page>coming</p>`,
+    otherwise: () => html`<p data-page>nothing yet</p>`,
+  });
+  mount(html`${view}`);
+  await settled();
+  expect(textOf("[data-page]")).toBe("coming");
+  backend.summary = { cameBack: { computer: "Home Mac", state: "followed" }, questions: [] };
+  await app.started.readNewPhone();
+  await settled();
+  expect(textOf("[data-page]")).toBe("nothing yet");
+});

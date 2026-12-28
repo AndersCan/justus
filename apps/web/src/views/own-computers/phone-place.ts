@@ -150,6 +150,20 @@ function startOverPart(willStartOver: boolean): TemplateResult {
     </button>`;
 }
 
+interface ComingBackOptions {
+  /** Until the first album of the lost phone is here. */
+  coming: () => TemplateResult;
+  otherwise: () => TemplateResult;
+}
+
+/** For a page without albums: on a new phone that just got them, they are still on their way. */
+export function comingBackOr(options: ComingBackOptions) {
+  return watch(phonePlaceActor, ({ context }) => {
+    const isComing = context.stand.cameBack?.state === "waiting";
+    return isComing ? options.coming() : options.otherwise();
+  });
+}
+
 interface StoppedOptions {
   willStartOver?: boolean;
   title: TemplateResult;
