@@ -1,0 +1,442 @@
+/**
+ * Friend links between phones: the phone that accepts a link finds the one that made it, both prove
+ * that they know its secret, and from then on they meet on a topic of their own. Rules in
+ * friend-links.ts; photo-store keeps the connections and topics. Decision in docs/adr/0010-friend-link.md.
+ */
+import type { KeptJsonFile } from "../kept-json-file";
+import type { FriendMessage } from "../membership/records";
+import { type P2pLog, short } from "../p2p-log";
+import {
+  type AcceptedLink,
+  acceptLink,
+  forgetAccept,
+  friendCame,
+  friendGone,
+  type FriendLinks,
+  mayComeBy,
+  meetFriend,
+  newcomerSeen,
+  renewLink,
+  secretsServed,
+  settleAccept,
+} from "./friend-links";
+
+/** How often an accept is sent again on a connection that gave no answer. */
+export const ACCEPT_AGAIN_MS = 10_000;
+
+export type FriendLinkMessage = Extract<
+  FriendMessage,
+  { kind: "friendAccept" | "friendConfirmed" | "friendLinkOff" }
+>;
+
+interface Identified {
+  conn: number;
+  identity: string;
+}
+
+interface Connected extends Identified {
+  /** They proved that they are who they say. */
+  isProven: boolean;
+}
+
+interface ProvenSender {
+  conn: number;
+  sender: string;
+}
+
+type MadeLink = Pick<AcceptedLink, "secret" | "owner">;
+
+interface NewFriend {
+  identity: string;
+  name: string;
+}
+
+export function isFriendLinkMessage(message: FriendMessage): message is FriendLinkMessage {
+  const { kind } = message;
+  return kind === "friendAccept" || kind === "friendConfirmed" || kind === "friendLinkOff";
+}
+
+export interface FriendLinkPorts {
+  ownIdentity(): string;
+  ownName(): string;
+  /** 64 hex of a SHA-256 over the text. */
+  digest(text: string): string;
+  /** 32 random bytes as 64 hex. */
+  random(): string;
+  /** Every open connection of a peer this version talks with, and who they say they are. */
+  connections(): Connected[];
+  /** Who the other end of the connection proved to be. */
+  provenIdentity(conn: number): Promise<string | undefined>;
+  send(conn: number, message: FriendLinkMessage): boolean;
+  kept: KeptJsonFile<FriendLinks>;
+  /** Saves a friend. False when it could not be saved. */
+  addFriend(friend: NewFriend): Promise<boolean>;
+  isFriend(identity: string): boolean;
+  isBlocked(identity: string): boolean;
+  /** Joins the topic and looks for somebody there until `hasPeer`. */
+  serveTopic(topic: string, options: { hasPeer: () => boolean }): void;
+  leaveTopic(topic: string): void;
+  /** The link, an accept or a friend changed. */
+  changed(): void;
+  log: P2pLog;
+}
+
+/** The link as the page shows it. `owner` is the fingerprint that goes into the link. */
+export interface FriendLinkShown {
+  secret: string;
+  owner: string;
+  name: string;
+}
+
+export interface FriendLinkMessages {
+  /** The friend list is read and the connections are open. */
+  start(): void;
+  /** This phone's link; made at the first call. */
+  link(): FriendLinkShown;
+  /** Ends the link and makes another. */
+  renew(): FriendLinkShown;
+  accepted(): readonly AcceptedLink[];
+  /** Who became a friend through this phone's link and was not shown to the person yet, oldest first. */
+  newcomers(): readonly string[];
+  newcomerSeen(options: { identity: string }): void;
+  /** False when too many accepts wait already. */
+  accept(link: Omit<AcceptedLink, "state">): boolean;
+  forget(options: { secret: string }): void;
+  /** Whether this phone is the one that made the link with this fingerprint. */
+  isOwn(link: MadeLink): boolean;
+  friendGone(options: { identity: string }): void;
+  /** Somebody became a friend, was blocked or was let back in: the topics follow. */
+  peopleChanged(): void;
+  /** The connection of `identity` just said who it is. */
+  meet(identity: string): void;
+  hear(message: FriendLinkMessage, options: ProvenSender): Promise<void>;
+  close(): void;
+}
+
+interface IdentityOptions {
+  identity: string;
+}
+
+interface SecretOptions {
+  secret: string;
+}
+
+interface FingerprintOptions {
+  secret: string;
+  identity: string;
+}
+
+interface ProofOptions {
+  secret: string;
+  from: string;
+  to: string;
+}
+
+/** Tells who made a link to whoever meets them, and nobody else: it cannot be turned back into an identity. */
+function fingerprintText(options: FingerprintOptions): string {
+  return `justus-friend-owner/v1:${options.secret}:${options.identity}`;
+}
+
+/** Only somebody with the link can make it, and it is good for these two people in this direction only. */
+function proofText(options: ProofOptions): string {
+  return `justus-friend-proof/v1:${options.secret}:${options.from}:${options.to}`;
+}
+
+/** Where two friends meet. Hashed: the other phone names `meeting`, and must not pick a topic this phone uses for something else. */
+function meetingText(meeting: string): string {
+  return `justus-friend-meeting/v1:${meeting}`;
+}
+
+export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMessages {
+  /** The topics joined now. */
+  const served = new Set<string>();
+  /** Accepts on their way, by connection and link: a proof can take longer than the wait until the next try. */
+  const sending = new Set<string>();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let isStarted = false;
+
+  function topicOf(secret: string): string {
+    return ports.digest(`justus-friend/v1:${secret}`);
+  }
+
+  function proofOf(options: ProofOptions): string {
+    return ports.digest(proofText(options));
+  }
+
+  function isConnected(identity: string): boolean {
+    return ports.connections().some((each) => each.isProven && each.identity === identity);
+  }
+
+  /** Not blocked, and still a friend: a removal may not have been saved here. */
+  function isMet(identity: string): boolean {
+    return ports.isFriend(identity) && !ports.isBlocked(identity);
+  }
+
+  function isMadeBy(link: MadeLink, options: IdentityOptions): boolean {
+    const { secret, owner } = link;
+    return ports.digest(fingerprintText({ secret, identity: options.identity })) === owner;
+  }
+
+  /** The connections of who made the link. More than one when an old one is still open, or somebody only says so. */
+  function ownersOf(link: MadeLink): Connected[] {
+    return ports.connections().filter((each) => isMadeBy(link, each));
+  }
+
+  /** The topics to be on: of links, and of friends. */
+  function topicsNow(): Map<string, () => boolean> {
+    const { accepted, meetings } = ports.kept.load();
+    const topics = new Map<string, () => boolean>();
+    for (const secret of secretsServed(ports.kept.load())) {
+      const waiting = accepted.find((each) => each.secret === secret && each.state === "waiting");
+      // Whoever comes for this phone's own link finds it: there is nobody to look for.
+      topics.set(topicOf(secret), () => {
+        return waiting === undefined || ownersOf(waiting).some(({ isProven }) => isProven);
+      });
+    }
+    for (const [identity, each] of Object.entries(meetings)) {
+      if (!isMet(identity)) continue;
+      for (const meeting of each) {
+        topics.set(ports.digest(meetingText(meeting)), () => isConnected(identity));
+      }
+    }
+    return topics;
+  }
+
+  function serveTopics(): void {
+    if (!isStarted) return;
+    const topics = topicsNow();
+    for (const topic of served) {
+      if (topics.has(topic)) continue;
+      served.delete(topic);
+      ports.leaveTopic(topic);
+    }
+    for (const [topic, hasPeer] of topics) {
+      if (served.has(topic)) continue;
+      served.add(topic);
+      ports.serveTopic(topic, { hasPeer });
+    }
+  }
+
+  function save(next: FriendLinks): void {
+    ports.kept.save(next);
+    serveTopics();
+    sendAcceptsOften();
+    ports.changed();
+  }
+
+  interface AcceptOptions {
+    receiver: Identified;
+  }
+
+  async function sendAccept(link: AcceptedLink, options: AcceptOptions): Promise<void> {
+    const { conn, identity } = options.receiver;
+    if ((await ports.provenIdentity(conn)) !== identity) return;
+    const { secret } = link;
+    const isWaiting = ports.kept.load().accepted.some((each) => {
+      return each.secret === secret && each.state === "waiting";
+    });
+    if (!isWaiting || !isStarted) return;
+    if (ports.isBlocked(identity)) {
+      save(forgetAccept(ports.kept.load(), { secret }));
+      return;
+    }
+    const proof = proofOf({ secret, from: ports.ownIdentity(), to: identity });
+    const topic = topicOf(secret);
+    const accept = { kind: "friendAccept", topic, proof, name: ports.ownName() } as const;
+    ports.log("friendLink.accept", {
+      owner: short(identity),
+      isSent: ports.send(conn, accept),
+    });
+  }
+
+  /** Sends every accept that waits to the phone that made its link, on each of its connections. */
+  function sendAccepts(): void {
+    for (const link of ports.kept.load().accepted) {
+      if (link.state !== "waiting") continue;
+      for (const receiver of ownersOf(link)) {
+        const id = `${receiver.conn}:${link.secret}`;
+        if (sending.has(id)) continue;
+        sending.add(id);
+        void sendAccept(link, { receiver })
+          .catch((error: unknown) => {
+            ports.log("error", { where: "friendLink.accept", err: String(error) });
+          })
+          .finally(() => sending.delete(id));
+      }
+    }
+  }
+
+  /** A friend who is met only on the topic of the two has nobody else who asks them for proof. */
+  function proveFriends(): void {
+    if (!isStarted) return;
+    const { meetings } = ports.kept.load();
+    for (const { conn, identity, isProven } of ports.connections()) {
+      const isAwaited = meetings[identity] !== undefined && isMet(identity);
+      if (isProven || !isAwaited) continue;
+      void ports.provenIdentity(conn).catch((error: unknown) => {
+        ports.log("error", { where: "friendLink.prove", err: String(error) });
+      });
+    }
+  }
+
+  function sendAcceptsOften(): void {
+    const isWaiting = ports.kept.load().accepted.some(({ state }) => state === "waiting");
+    if (isWaiting && isStarted) {
+      timer ??= setInterval(sendAccepts, ACCEPT_AGAIN_MS);
+      return;
+    }
+    clearInterval(timer);
+    timer = undefined;
+  }
+
+  function shown(): FriendLinkShown {
+    const { link } = ports.kept.load();
+    if (link === undefined) return renew();
+    const { secret } = link;
+    const owner = ports.digest(fingerprintText({ secret, identity: ports.ownIdentity() }));
+    return { secret, owner, name: ports.ownName() };
+  }
+
+  function renew(): FriendLinkShown {
+    save(renewLink(ports.kept.load(), { secret: ports.random() }));
+    return shown();
+  }
+
+  /** Somebody accepted a link of this phone. */
+  async function hearAccept(
+    message: Extract<FriendLinkMessage, { kind: "friendAccept" }>,
+    from: ProvenSender,
+  ): Promise<void> {
+    const { conn, sender } = from;
+    const { link, off } = ports.kept.load();
+    const secret = [...(link ? [link.secret] : []), ...off].find((each) => {
+      return topicOf(each) === message.topic;
+    });
+    const own = ports.ownIdentity();
+    if (secret === undefined || message.proof !== proofOf({ secret, from: sender, to: own })) {
+      ports.log("friendLink.ignored", { sender: short(sender), reason: "proof" });
+      return;
+    }
+    const answer = { topic: message.topic, proof: proofOf({ secret, from: own, to: sender }) };
+    if (!mayBeFriend(sender, { secret })) {
+      ports.send(conn, { kind: "friendLinkOff", ...answer });
+      return;
+    }
+    if (!(await ports.addFriend({ identity: sender, name: message.name }))) return;
+    // The person removed or blocked them while the friend was saved: the next accept hears so.
+    if (!isMet(sender)) return;
+    const now = ports.kept.load();
+    const known = now.meetings[sender]?.[0];
+    const meeting = known ?? ports.random();
+    if (known === undefined) {
+      const isOpen = now.link?.secret === secret;
+      save((isOpen ? friendCame : meetFriend)(now, { identity: sender, topic: meeting }));
+      ports.log("friendLink.friend", { friend: short(sender) });
+    }
+    ports.send(conn, { kind: "friendConfirmed", ...answer, meeting });
+  }
+
+  /** Friends may come by a link that is off too: their phone missed the answer, or they were friends before links. */
+  function mayBeFriend(sender: string, options: SecretOptions): boolean {
+    if (ports.isBlocked(sender)) return false;
+    if (ports.isFriend(sender)) return true;
+    const { link, meetings } = ports.kept.load();
+    const wasFriend = meetings[sender] !== undefined || link?.cameBy.includes(sender) === true;
+    if (wasFriend) {
+      // They were removed, but that was not saved here.
+      save(friendGone(ports.kept.load(), { identity: sender }));
+      return false;
+    }
+    return link?.secret === options.secret && mayComeBy(link, { identity: sender });
+  }
+
+  /** The phone that made a link answers this phone's accept. */
+  async function hearAnswer(
+    message: Exclude<FriendLinkMessage, { kind: "friendAccept" }>,
+    from: ProvenSender,
+  ): Promise<void> {
+    const { sender } = from;
+    const link = ports.kept.load().accepted.find(({ secret, state }) => {
+      return state === "waiting" && topicOf(secret) === message.topic;
+    });
+    if (link === undefined) return;
+    const { secret, name } = link;
+    const proof = proofOf({ secret, from: sender, to: ports.ownIdentity() });
+    if (!isMadeBy(link, { identity: sender }) || message.proof !== proof) {
+      ports.log("friendLink.ignored", { sender: short(sender), reason: "owner" });
+      return;
+    }
+    if (ports.isBlocked(sender)) {
+      save(forgetAccept(ports.kept.load(), { secret }));
+      return;
+    }
+    if (message.kind === "friendLinkOff") {
+      save(settleAccept(ports.kept.load(), { secret, state: "linkOff" }));
+      return;
+    }
+    if (!(await ports.addFriend({ identity: sender, name }))) return;
+    if (!isMet(sender)) return;
+    const now = ports.kept.load();
+    // Taken back while the friend was saved: they are friends by now, and the answer is here.
+    const met = meetFriend(now, { identity: sender, topic: message.meeting });
+    save(settleAccept(met, { secret, state: "friends" }));
+    ports.log("friendLink.friend", { friend: short(sender) });
+  }
+
+  return {
+    start() {
+      isStarted = true;
+      serveTopics();
+      sendAcceptsOften();
+      sendAccepts();
+      proveFriends();
+    },
+    link: shown,
+    renew,
+    accepted: () => ports.kept.load().accepted,
+    newcomers: () => ports.kept.load().newcomers.filter((identity) => ports.isFriend(identity)),
+    newcomerSeen(options) {
+      ports.kept.save(newcomerSeen(ports.kept.load(), options));
+    },
+    accept(link) {
+      const next = acceptLink(ports.kept.load(), link);
+      if (next === undefined) return false;
+      save(next);
+      sendAccepts();
+      return true;
+    },
+    forget(options) {
+      save(forgetAccept(ports.kept.load(), options));
+    },
+    isOwn: (link) => isMadeBy(link, { identity: ports.ownIdentity() }),
+    friendGone(options) {
+      // Removed while this phone started, and added again before that was done.
+      if (ports.isFriend(options.identity)) return;
+      const links = ports.kept.load();
+      // An accept of their link that still waits would bring them back.
+      const accepted = links.accepted.filter((link) => !isMadeBy(link, options));
+      save(friendGone({ ...links, accepted }, options));
+    },
+    peopleChanged() {
+      serveTopics();
+      proveFriends();
+    },
+    meet(identity) {
+      proveFriends();
+      const isAwaited = ports.kept.load().accepted.some((link) => {
+        return link.state === "waiting" && isMadeBy(link, { identity });
+      });
+      if (isAwaited) sendAccepts();
+    },
+    hear(message, options) {
+      return message.kind === "friendAccept"
+        ? hearAccept(message, options)
+        : hearAnswer(message, options);
+    },
+    close() {
+      clearInterval(timer);
+      timer = undefined;
+      isStarted = false;
+    },
+  };
+}

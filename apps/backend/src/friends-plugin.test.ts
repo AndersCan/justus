@@ -3,11 +3,43 @@ import { CoreError } from "@ekrooh/bare/core";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createHash } from "node:crypto";
 import type { FriendWords } from "@justus/core";
-import type { FriendsStore } from "./friends-store";
+import type { AcceptedLink } from "./friends/friend-links";
+import type { FriendLinkMessages } from "./friends/friend-link-messages";
+import { posix } from "node:path";
+import { createFriendsStore, type FriendsStore } from "./friends-store";
+import { createFakeFiles } from "../test/fakes/fake-files.ts";
 
 const crypto = { createHash } as unknown as Parameters<typeof createFriendsPlugin>[0]["crypto"];
 const A = "a".repeat(64);
 const B = "b".repeat(64);
+
+/** The friend links of a phone that nobody talks to. It made the link with the fingerprint A. */
+function fakeLinks() {
+  const accepted: AcceptedLink[] = [];
+  const gone: string[] = [];
+  const own = { secret: B, owner: A, name: "Ada" };
+  let newcomers: readonly string[] = [A];
+  const links: FriendLinkMessages = {
+    start() {},
+    link: () => own,
+    renew: () => ({ ...own, secret: A }),
+    accepted: () => accepted,
+    newcomers: () => newcomers,
+    newcomerSeen: () => void (newcomers = []),
+    accept: (link) => accepted.push({ ...link, state: "waiting" }) <= 2,
+    forget(options) {
+      const at = accepted.findIndex(({ secret }) => secret === options.secret);
+      if (at !== -1) accepted.splice(at, 1);
+    },
+    isOwn: (link) => link.owner === A,
+    friendGone: (options) => void gone.push(options.identity),
+    peopleChanged() {},
+    meet() {},
+    hear: () => Promise.resolve(),
+    close() {},
+  };
+  return { links: () => Promise.resolve(links), gone };
+}
 
 function invoke(
   plugin: ReturnType<typeof createFriendsPlugin>,
@@ -40,7 +72,8 @@ describe("justus.friends plugin", () => {
         return [null, { removed: at >= 0 }];
       },
     };
-    const plugin = createFriendsPlugin({ store, ownIdentity: () => B, crypto });
+    const { links, gone } = fakeLinks();
+    const plugin = createFriendsPlugin({ store, ownIdentity: () => B, crypto, links });
     expect(await invoke(plugin, "friends.add", { identity: A, name: "Sam" })).toEqual([
       null,
       { friend: { identity: A, name: "Sam" } },
@@ -63,12 +96,60 @@ describe("justus.friends plugin", () => {
       { removed: true },
     ]);
     expect(await invoke(plugin, "friends.list", {})).toEqual([null, { friends: [] }]);
+    expect(gone).toEqual([A]);
+  });
+
+  describe("friend links", () => {
+    const { links } = fakeLinks();
+    const plugin = createFriendsPlugin({
+      store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
+      ownIdentity: () => B,
+      crypto,
+      links,
+    });
+    const link = { secret: "C".repeat(64), owner: B, name: " Ben".padEnd(64, "n") };
+
+    test("a link is accepted with its keys in lower case and its name cut", async () => {
+      const [, result] = await invoke(plugin, "friends.acceptLink", link);
+      const name = "Ben".padEnd(40, "n");
+      const accepted = [{ secret: "c".repeat(64), owner: B, name, state: "waiting" }];
+      expect(result).toEqual({ accepted });
+      expect(await invoke(plugin, "friends.forgetAccept", { secret: link.secret })).toEqual([
+        null,
+        { accepted: [] },
+      ]);
+    });
+
+    test("this phone's own link, a damaged one and one too many are refused", async () => {
+      async function codeOf(args: Record<string, unknown>) {
+        return (await invoke(plugin, "friends.acceptLink", args))[0]?.code;
+      }
+      expect(await codeOf({ ...link, owner: A })).toBe("justus.friends/own-link");
+      expect(await codeOf({ ...link, secret: "not a key" })).toBe("justus.friends/invalid-link");
+      expect(await codeOf(link)).toBeUndefined();
+      expect(await codeOf(link)).toBeUndefined();
+      expect(await codeOf(link)).toBe("justus.friends/too-many-waiting");
+    });
+
+    test("a friend who came by the link is told of by name until they were shown", async () => {
+      await invoke(plugin, "friends.add", { identity: A, name: "Sam" });
+      const [, came] = await invoke(plugin, "friends.newcomers", {});
+      await invoke(plugin, "friends.newcomerSeen", { identity: A });
+      const [, after] = await invoke(plugin, "friends.newcomers", {});
+      expect([came, after]).toEqual([{ friends: [{ identity: A, name: "Sam" }] }, { friends: [] }]);
+    });
+
+    test("a new link takes the place of the one before", async () => {
+      const [, before] = await invoke(plugin, "friends.link", {});
+      const [, after] = await invoke(plugin, "friends.renewLink", {});
+      expect(after).not.toEqual(before);
+    });
   });
 
   describe("friends.words", () => {
     const store = {} as FriendsStore;
     const as = (own: string | undefined) =>
-      createFriendsPlugin({ store, ownIdentity: () => own, crypto });
+      createFriendsPlugin({ store, ownIdentity: () => own, crypto, links: fakeLinks().links });
 
     test("each phone gets as its own words what the other reads for it", async () => {
       const [, ab] = await invoke(as(A), "friends.words", { identity: B });

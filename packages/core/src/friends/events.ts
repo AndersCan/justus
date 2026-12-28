@@ -1,9 +1,12 @@
 import { invokeEvent, type EventSpec } from "@ekrooh/bare/core";
-import type { Friend, FriendWords } from "./types";
+import type { AcceptedFriendLink, Friend, FriendLink, FriendWords } from "./types";
 
 /** Local, never replicated: the names this device gave to people, keyed by
  * their identity key. Both calls are fast file reads or writes. */
 const FRIENDS_TIMEOUT_MS = 5_000;
+
+/** Friend links wait until the albums are open. */
+const LINK_TIMEOUT_MS = 30_000;
 
 export const friendSpecs = {
   list: {
@@ -42,6 +45,48 @@ export const friendSpecs = {
     args: {} as Record<string, never>,
     result: {} as { words?: string },
   },
+  link: {
+    pluginId: "justus.friends",
+    name: "friends.link",
+    args: {} as Record<string, never>,
+    result: {} as { link: FriendLink },
+  },
+  renewLink: {
+    pluginId: "justus.friends",
+    name: "friends.renewLink",
+    args: {} as Record<string, never>,
+    result: {} as { link: FriendLink },
+  },
+  acceptLink: {
+    pluginId: "justus.friends",
+    name: "friends.acceptLink",
+    args: {} as FriendLink,
+    result: {} as { accepted: readonly AcceptedFriendLink[] },
+  },
+  acceptedLinks: {
+    pluginId: "justus.friends",
+    name: "friends.acceptedLinks",
+    args: {} as Record<string, never>,
+    result: {} as { accepted: readonly AcceptedFriendLink[] },
+  },
+  newcomers: {
+    pluginId: "justus.friends",
+    name: "friends.newcomers",
+    args: {} as Record<string, never>,
+    result: {} as { friends: readonly Friend[] },
+  },
+  newcomerSeen: {
+    pluginId: "justus.friends",
+    name: "friends.newcomerSeen",
+    args: {} as { identity: string },
+    result: {} as Record<string, never>,
+  },
+  forgetAccept: {
+    pluginId: "justus.friends",
+    name: "friends.forgetAccept",
+    args: {} as { secret: string },
+    result: {} as { accepted: readonly AcceptedFriendLink[] },
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const friendEvents = {
@@ -63,5 +108,30 @@ export const friendEvents = {
   /** This phone's own six words; none until its identity has been read. */
   ownWords() {
     return invokeEvent(friendSpecs.ownWords, {}, null, FRIENDS_TIMEOUT_MS);
+  },
+  /** This phone's friend link; made at the first call. */
+  link() {
+    return invokeEvent(friendSpecs.link, {}, null, LINK_TIMEOUT_MS);
+  },
+  /** Ends this phone's friend link and makes another. */
+  renewLink() {
+    return invokeEvent(friendSpecs.renewLink, {}, null, LINK_TIMEOUT_MS);
+  },
+  acceptLink(link: FriendLink) {
+    return invokeEvent(friendSpecs.acceptLink, link, null, LINK_TIMEOUT_MS);
+  },
+  acceptedLinks() {
+    return invokeEvent(friendSpecs.acceptedLinks, {}, null, LINK_TIMEOUT_MS);
+  },
+  /** Friends who came by this phone's link and were not shown to the person yet. */
+  newcomers() {
+    return invokeEvent(friendSpecs.newcomers, {}, null, LINK_TIMEOUT_MS);
+  },
+  newcomerSeen(identity: string) {
+    return invokeEvent(friendSpecs.newcomerSeen, { identity }, null, LINK_TIMEOUT_MS);
+  },
+  /** Takes back an accept, or puts away one that ended. */
+  forgetAccept(secret: string) {
+    return invokeEvent(friendSpecs.forgetAccept, { secret }, null, LINK_TIMEOUT_MS);
   },
 };

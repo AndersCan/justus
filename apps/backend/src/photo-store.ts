@@ -369,6 +369,12 @@ import { refuse, toCoreError, type VideoRefusal } from "./video/video-refusal";
 import { writeJsonFile } from "./json-file";
 import { createKeptJsonFile } from "./kept-json-file";
 import {
+  createFriendLinkMessages,
+  type FriendLinkMessages,
+  isFriendLinkMessage,
+} from "./friends/friend-link-messages";
+import { friendLinksFromJson, friendLinksToJson, NO_FRIEND_LINKS } from "./friends/friend-links";
+import {
   type CheckedPhoto,
   createHeldCheck,
   type HeldCheck,
@@ -877,6 +883,8 @@ export type PhotoStoreDeps = {
   drives: DriveStore;
   /** True when `identity` is a saved friend. Only friends (and people already in an album together) can send this phone an invite. */
   isFriend?: (identity: string) => boolean;
+  /** Saves somebody who became a friend through a friend link. False when that failed. */
+  addFriend?: (friend: { identity: string; name: string }) => Promise<boolean>;
   /** True when this phone has blocked `identity`: their photos are hidden and not fetched, and their join requests are declined. */
   isBlocked?: (identity: string) => boolean;
   /** Profile pictures on disk. Unset: sharing is off. */
@@ -998,6 +1006,8 @@ export interface PhotoStore {
   readStaged(filePath: string): Promise<EitherResult<{ picture: string }>>;
   /** A friend was added or removed on this phone: profile pictures may be shared or dropped. */
   friendsChanged(): void;
+  /** This phone's friend link and the ones it accepted, once the albums are open. */
+  friendLinks(): Promise<FriendLinkMessages>;
   /** Admin only: take a member out of the album (their copies stay on their
    * own devices, but the album stops syncing with them). */
   makeMember(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
@@ -8744,6 +8754,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Everything this phone has waiting for `identity`. Runs once start-up has ended: before, the albums are still loading. */
   function sendWaitingTo(identity: string) {
     named.meet(identity);
+    friendLinks.meet(identity);
     void deliverAnswers(identity).catch(answerErr("deliver"));
     for (const ask of state.asks) {
       if (ask.status === "waiting" && ask.owner === identity) void sendAsk(ask);
@@ -9978,9 +9989,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Every connection of a peer this version talks with, and who they say they are. */
-  function openConnections(): { conn: number; identity: string }[] {
-    return Array.from(conns).flatMap(([conn, { identityKey, refused }]) =>
-      identityKey === undefined || refused ? [] : [{ conn, identity: identityKey }],
+  function openConnections(): { conn: number; identity: string; isProven: boolean }[] {
+    return Array.from(conns).flatMap(([conn, { identityKey, verifiedAs, refused }]) =>
+      identityKey === undefined || refused
+        ? []
+        : [{ conn, identity: identityKey, isProven: verifiedAs === identityKey }],
     );
   }
 
@@ -10033,6 +10046,40 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       announceRequestInbox();
     },
     now: () => Date.now(),
+    log,
+  });
+
+  const friendLinks = createFriendLinkMessages({
+    ownIdentity: () => ownDrive.key,
+    ownName: () => state.name,
+    digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    random: () => crypto.randomBytes(32).toString("hex"),
+    connections: openConnections,
+    provenIdentity: verifiedIdentity,
+    send: (conn, message) => network.sendAnswer(conn, message),
+    kept: createKeptJsonFile({
+      dir: deps.storageDir,
+      name: "friend-links.json",
+      files: fs,
+      paths: path,
+      empty: NO_FRIEND_LINKS,
+      fromJson: friendLinksFromJson,
+      toJson: friendLinksToJson,
+    }),
+    async addFriend(friend) {
+      const isSaved = (await deps.addFriend?.(friend)) ?? false;
+      if (isSaved) recheckPictures();
+      return isSaved;
+    },
+    isFriend: (identity) => deps.isFriend?.(identity) ?? false,
+    isBlocked: (identity) => deps.isBlocked?.(identity) ?? false,
+    serveTopic(topic, options) {
+      joinTopic(Buffer.from(topic, "hex"), { server: true });
+      whenClean(() => network.findPeers(topic, options.hasPeer, { drive: topic }));
+    },
+    // Held like the join before it, or that one would come after this.
+    leaveTopic: (topic) => whenClean(() => leaveTopic(topic)),
+    changed: () => deps.onChanged({ cause: "friend" }),
     log,
   });
 
@@ -11067,6 +11114,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // One that arrives while this phone starts waits: its albums are not here yet.
       await readyPromise;
       return helper.hear(message, { conn: connId, sender });
+    }
+    if (isFriendLinkMessage(message)) {
+      await readyPromise;
+      return friendLinks.hear(message, { conn: connId, sender });
     }
     if (message.kind !== "offer") return;
     receiveOffer(connId, sender, message);
@@ -12816,6 +12867,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     helper.start();
     named.start();
+    friendLinks.start();
     resumeOwed();
     resumeDeleted();
     holding.start();
@@ -13717,10 +13769,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const rt of runtimes.values())
         deps.onChanged({ cause: "blocks", folderId: rt.record.id });
       recheckPictures();
+      friendLinks.peopleChanged();
     },
 
     friendsChanged() {
       recheckPictures();
+      friendLinks.peopleChanged();
+    },
+
+    async friendLinks() {
+      await readyPromise;
+      return friendLinks;
     },
 
     async pictures() {
@@ -14594,6 +14653,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       retryTimers.clear();
       helper.close();
       named.close();
+      friendLinks.close();
       for (const wake of clearUnreadWakers) wake();
       // Tear down every folder: drop update watchers, unmount loopback routes,
       // and remove the per-folder spool dir so a shutdown leaves no mounts or
@@ -14676,6 +14736,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     saveInviteLink: refuse,
     endInviteLink: refuse,
     offerAlbum: refuse,
+    friendLinks: fail,
     takeBackOffer: refuse,
     declineOffer: refuse,
     clearDeclinedFriend: refuse,
