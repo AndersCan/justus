@@ -265,6 +265,14 @@ export function computersOf(known: KnownDevices, options: PersonOptions): Listed
   });
 }
 
+/**
+ * The computers on the person's newest list, whatever they said since. The person has to see each of them to
+ * shut it out: others can still take one that says it is somebody else's for theirs.
+ */
+export function listedComputers(known: KnownDevices, options: PersonOptions): ListedComputer[] {
+  return [...listNow(known, options).computers];
+}
+
 interface WithoutOptions {
   people: ReadonlySet<string>;
 }
