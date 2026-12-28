@@ -16822,7 +16822,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Someone let in twice has two places in the album, and so has a computer of theirs that joined by itself, and their new phone: all go.
         const alsoTheirs = others.filter((_, index) => {
           const identity = identities[index];
-          return identity !== undefined && whoseDevice(identity).person === who;
+          if (who === undefined || identity === undefined) return false;
+          // Also a computer they took off their list before: it is nobody's now.
+          const { person, formerly = [] } = whoseDevice(identity);
+          return [person, ...formerly].includes(who);
         });
         const places = [key, ...alsoTheirs];
         for (const [index, each] of places.entries()) {
