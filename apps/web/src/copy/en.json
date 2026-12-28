@@ -7098,7 +7098,7 @@
     "screen": ""
   },
   "computer.none_now": {
-    "text": "No computer takes join requests while your phone is off. Choose one in an album, under People.",
+    "text": "No computer takes join requests while your phone is off. Choose one in Settings, or in an album under People.",
     "status": "draft",
     "where": "Photos › notice above the photos; Album › notice",
     "who": "Admins on a new phone in place of a lost one, or whose computer for requests was lost, until they choose one or dismiss it",
