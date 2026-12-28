@@ -109,14 +109,18 @@ platform :ios do
     build_number
   end
 
-  desc "Build and upload to TestFlight. Options: version_name"
+  desc "Build and upload to TestFlight. Options: version_name. With JUSTUS_TEST_COMMIT set, What to Test names that commit"
   lane :beta do |options|
     build_number = build(version_name: options[:version_name])
+    commit = ENV["JUSTUS_TEST_COMMIT"].to_s
+    # With a note, the upload waits until the build appears; without one it does not.
+    note = commit.empty? ? {} : { changelog: "Test build of #{marketing_version(options[:version_name])}, commit #{commit}." }
     upload_to_testflight(
       api_key: api_key,
       ipa: IPA,
       # Processing takes minutes; the build shows up in TestFlight on its own.
-      skip_waiting_for_build_processing: true
+      skip_waiting_for_build_processing: true,
+      **note
     )
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build_number=#{build_number}") } if ENV["GITHUB_OUTPUT"]
   end
