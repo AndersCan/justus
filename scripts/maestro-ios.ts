@@ -43,7 +43,7 @@ const driverId = "dev.mobile.maestro-driver-iosUITests.xctrunner";
  * looks them up by name after the walk and copies them to where the store images read them.
  */
 const capturesDir = path.join(root, "store-listing/captures/ios");
-const captureNames = ["settings", "help"];
+const captureNames = ["opened", "typed", "closed", "again"];
 const faceMatchNote = "com.apple.BiometricKit_Sim.pearl.match";
 const startedAt = Date.now();
 
@@ -138,7 +138,14 @@ async function main() {
   const list: { devices: Record<string, SimctlDevice[]> } = JSON.parse(
     capture("xcrun", { args: ["simctl", "list", "devices", "available", "-j"] }).stdout,
   );
-  const picked = chooseSimulator(list, { ipad, largest: captures });
+  const wantedRuntime = process.env.SIM_RUNTIME ?? "";
+  for (const [runtime, devices] of Object.entries(list.devices)) {
+    console.log(runtime, devices.map((one) => one.name).join(", "));
+    list.devices[runtime] = runtime.includes(wantedRuntime)
+      ? devices.filter((one) => /^iPhone \d+( Pro)?$/.test(one.name))
+      : [];
+  }
+  const picked = chooseSimulator(list, { ipad, largest: false });
   if (!picked) fail(`no ${device} Simulator: install an iOS runtime`);
   // iPhone SE models have Touch ID, not Face ID.
   const { udid, name } = invite ? createInviteSimulator(picked) : picked;

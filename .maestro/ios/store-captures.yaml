@@ -39,52 +39,28 @@ appId: no.cankode.justus
     timeout: 20000
 - hideKeyboard
 - tapOn:
-    text: "Settings"
+    text: "Photos"
     waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
-    visible: "Require unlock to open Justus"
-    timeout: 15000
-# The switch opens the Face ID prompt, which the script answers with a matching face. On a cold
-# runner the prompt can time out before it shows, leaving the switch off: then tap it again.
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: "Require unlock to open Justus"
-          retryTapIfNoChange: false
-          waitToSettleTimeoutMs: 500
-      - extendedWaitUntil:
-          visible: "App lock is on"
-          timeout: 30000
-# The toast covers the page for a few seconds.
-- extendedWaitUntil:
-    notVisible: "App lock is on"
+    visible: "New album"
     timeout: 20000
-- scrollUntilVisible:
-    element:
-      text: "Unlock Justus the way you unlock your phone.*"
-    direction: DOWN
-    timeout: 10000
-- takeScreenshot: store-capture-settings
-# The Help row reads as one label with its subtitle.
-- scrollUntilVisible:
-    element:
-      text: "Help How peer to peer works.*"
-    direction: DOWN
-    timeout: 10000
 - tapOn:
-    text: "Help How peer to peer works.*"
+    text: "New album"
     retryTapIfNoChange: false
-    waitToSettleTimeoutMs: 1000
-- extendedWaitUntil:
-    visible: "What is Justus?"
-    timeout: 30000
-# One tap only: a repeated tap closes the answer again.
+    waitToSettleTimeoutMs: 2000
+- takeScreenshot: store-capture-opened
+- inputText: "Garden"
+- takeScreenshot: store-capture-typed
+# Put the keyboard away, then wait for the sheet to settle back to the bottom.
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: store-capture-closed
 - tapOn:
-    text: "What is Justus?"
+    text: "Cancel"
+    waitToSettleTimeoutMs: 2000
+- tapOn:
+    text: "New album"
     retryTapIfNoChange: false
-    waitToSettleTimeoutMs: 1000
-- extendedWaitUntil:
-    visible: "What is peer to peer\\?.*"
-    timeout: 10000
-- takeScreenshot: store-capture-help
+    waitToSettleTimeoutMs: 2000
+- takeScreenshot: store-capture-again

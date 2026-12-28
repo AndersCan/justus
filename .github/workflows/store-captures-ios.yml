@@ -15,8 +15,16 @@ permissions:
 
 jobs:
   captures:
-    runs-on: xcode-27
+    runs-on: ${{ matrix.on.runner }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        fix: [after]
+        on:
+          - { runner: xcode-27, runtime: iOS-27, xcode: "" }
+          - { runner: macos-26, runtime: iOS-26, xcode: "" }
+          - { runner: macos-15, runtime: iOS-18, xcode: /Applications/Xcode_26.3.app/Contents/Developer }
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -46,15 +54,20 @@ jobs:
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - name: Take the captures
-        run: node scripts/maestro-ios.ts --captures
+        env:
+          SIM_RUNTIME: ${{ matrix.on.runtime }}
+          XCODE: ${{ matrix.on.xcode }}
+        run: |
+          if [ -n "$XCODE" ]; then export DEVELOPER_DIR="$XCODE"; fi
+          node scripts/maestro-ios.ts --captures
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: store-captures-ios
+          name: ${{ matrix.fix }}-${{ matrix.on.runtime }}
           path: store-listing/captures/ios/*.png
           retention-days: 14
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: ${{ failure() }}
+        if: ${{ always() }}
         with:
-          name: store-captures-ios-debug
+          name: ${{ matrix.fix }}-${{ matrix.on.runtime }}-debug
           path: .maestro/out
           retention-days: 14
