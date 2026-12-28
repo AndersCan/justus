@@ -13,7 +13,7 @@ import { copy } from "../copy/copy";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { requests, requestsActor } from "../machines/requests-machine";
 import { sharingView, waitingForYou } from "./sharing";
-import { albumVanished, goneAlbumNotices, joinPanel, pendingAsks } from "./albums";
+import { albumVanished, deletedNotices, joinPanel, pendingAsks } from "./albums";
 import { archivedSection, archivedSummary, roleAndCount } from "./album-rows";
 import { notAllowedYetText } from "./own-computers/not-allowed-yet";
 
@@ -128,11 +128,11 @@ const rows = (host: HTMLElement) => [
   ...host.querySelectorAll<HTMLLIElement>("section[aria-labelledby='waiting-for-you'] > ul > li"),
 ];
 
-/** What Albums says about albums you no longer see in its grid: left, deleted and archived ones. */
+/** What Albums says about albums you no longer see in its grid: deleted and archived ones. */
 function albumsNews() {
   return watch(foldersActor, (snapshot) => {
     const view = foldersViewModel(snapshot);
-    return html`${goneAlbumNotices(view)} ${archivedSection(view.archived, view.settled)}`;
+    return html`${deletedNotices(view)} ${archivedSection(view.archived, view.settled)}`;
   });
 }
 
@@ -937,34 +937,27 @@ describe("leaving an album", () => {
     return host;
   };
 
-  test("Your albums says he left, with Dismiss, and no toast", async () => {
+  test("Your albums says he left in a toast", async () => {
     const host = await leave(false);
-    await vi.waitFor(() =>
-      expect(host.querySelector("[role=status]")?.textContent?.trim()).toBe("You left “Summer”."),
-    );
-    expect(document.body.textContent).not.toContain("You left");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("You left “Summer”."));
     expect(document.body.textContent).not.toContain("from this phone");
-    (host.querySelector("[aria-label='Dismiss notice about Summer']") as HTMLElement).click();
-    await vi.waitFor(() => expect(host.querySelector("[role=status]")).toBeNull());
+    expect(host.querySelector("[role=status]")).toBeNull();
   });
 
   test("a leave that would lose photos stays on the album without a toast, and says how many", async () => {
-    const host = document.createElement("div");
-    render(albumsNews(), host);
     mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
     folders.refresh();
     await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
     mock.leaveAlbum.mockResolvedValue([null, { ok: false, lastCopies: 2 }]);
-    const change = { folderId: "a", name: "Summer", lastCopies: 0 };
+    const change = { folderId: "a", name: "Lofoten", lastCopies: 0 };
     expect(await folders.leave(change)).toEqual({ lastCopies: 2 });
-    expect(host.querySelector("[role=status]")).toBeNull();
+    expect(document.body.textContent).not.toContain("Lofoten");
     mock.leaveAlbum.mockResolvedValue([null, { ok: true }]);
     expect(await folders.leave({ ...change, lastCopies: 2 })).toBeUndefined();
-    await vi.waitFor(() => expect(host.textContent).toContain("You left “Summer”."));
-    folders.dismissYouLeft();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("You left “Lofoten”."));
   });
 
-  test("a removed person gets the deleted toast and no line", async () => {
+  test("a removed person gets the deleted toast", async () => {
     const host = await leave(true);
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain("Deleted “Summer” from this phone"),
@@ -996,12 +989,13 @@ test("a new phone that can't leave or delete an album yet says why", async () =>
 
 describe("a reload after an album change", () => {
   test.each([
-    ["archive", "Archived “Reload”"],
-    ["restore", "Restored “Reload”"],
-    ["delete", "Deleted “Reload”"],
-  ] as const)("%s toasts once, and the next reload says nothing", async (kind, words) => {
+    ["Archived “Reload”", () => folders.archive("a", "Reload")],
+    ["Restored “Reload”", () => folders.restore("a", "Reload")],
+    ["Deleted “Reload”", () => folders.delete("a", "Reload")],
+    ["You left “Reload”.", () => void folders.leave({ folderId: "a", name: "Reload" })],
+  ])("%s shows once, and the next reload says nothing", async (words, change) => {
     mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
-    for (const call of [mock.archiveAlbum, mock.restoreAlbum, mock.deleteAlbum]) {
+    for (const call of [mock.archiveAlbum, mock.restoreAlbum, mock.deleteAlbum, mock.leaveAlbum]) {
       call.mockResolvedValue([null, { ok: true }]);
     }
     folders.refresh();
@@ -1010,7 +1004,7 @@ describe("a reload after an album change", () => {
       return document.body.textContent?.split(words).length;
     }
     expect(timesSaid()).toBe(1);
-    folders[kind]("a", "Reload");
+    change();
     await foldersActor.settled();
     expect(timesSaid()).toBe(2);
     folders.refresh();

@@ -99,7 +99,7 @@ import {
   whoLeftNotice,
 } from "./notices";
 import { adminName, knownAdminName, waitingForAdmin } from "./invite";
-import { goneAlbumNotices, pendingAsks } from "./albums";
+import { deletedNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
 import { answersLine } from "./answers-line";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
@@ -1570,7 +1570,7 @@ export function albumGridView() {
       watch(foldersActor, (f) => {
         const lists = foldersViewModel(f);
         const { archived, canChange } = lists;
-        const notices = goneAlbumNotices(lists);
+        const notices = deletedNotices(lists);
         return albumGridBody(page, { seenNow: s.context, archived, canChange, notices });
       }),
     ),

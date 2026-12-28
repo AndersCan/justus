@@ -32,7 +32,7 @@ import { onStateChange } from "../machines/actor-utils";
 import { answerFriendLink } from "../machines/friend-link/friend-links";
 import { parseFriendLink } from "../utils/friend-link";
 import { albumShown, ownerShown, parseInviteLink } from "../utils/invite-link";
-import { deletedNoticeText, noticeRow, youLeftText } from "./notices";
+import { deletedNoticeText, noticeRow } from "./notices";
 import { toast } from "./toast";
 import { gateway } from "../gateway";
 
@@ -119,7 +119,11 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   if (kind === "restore") toast(copy("albums.is_back_in_your_albums", { name }));
   if (change.kind === "leave") {
     open("/albums", { replace: true });
-    if (change.removed) toast(copy("albums.deleted_from_this_phone", { name }));
+    toast(
+      change.removed
+        ? copy("albums.deleted_from_this_phone", { name })
+        : copy("notices.you_left", { albumName: name }),
+    );
   }
   if (kind === "delete") {
     open("/albums", { replace: true });
@@ -185,35 +189,17 @@ followPagePeople(currentPage(), undefined);
 
 type FoldersViewModel = ReturnType<typeof foldersViewModel>;
 
-/** The line saying the person left an album, until dismissed; none otherwise. */
-function youLeftNotice(view: FoldersViewModel) {
-  const left = view.youLeft;
-  if (!left) return null;
-  return noticeRow(
-    "left:" + left.folderId,
-    youLeftText(left.name),
-    left.name,
-    !view.canChange,
-    () => folders.dismissYouLeft(),
-  );
-}
-
 /** One notice per deleted album, newest first, until dismissed: the Admin deleted it, or you did and phones still have it. */
-function deletedNotices(view: FoldersViewModel) {
+export function deletedNotices(view: FoldersViewModel) {
   const newestFirst: DeletedAlbum[] = [...view.deleted].reverse();
-  return repeat(
+  return html`${repeat(
     newestFirst,
     (d) => d.id,
     (d) =>
       noticeRow("notice:" + d.id, deletedNoticeText(d), d.name, !view.canChange, () =>
         folders.dismissNotice(d.id, d.name),
       ),
-  );
-}
-
-/** What happened to albums that are gone from this phone: you left one, or someone deleted one. */
-export function goneAlbumNotices(view: FoldersViewModel) {
-  return html`${youLeftNotice(view)} ${deletedNotices(view)}`;
+  )}`;
 }
 
 function pendingAskLabel(ask: AskSummary): string {

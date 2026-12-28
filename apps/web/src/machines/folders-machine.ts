@@ -51,7 +51,6 @@ export function foldersViewModel(s: Snapshot<FoldersContext>) {
     folders: s.context.folders,
     archived: s.context.archived,
     deleted: s.context.deleted,
-    youLeft: s.context.youLeft,
     pendingChange: s.context.pendingChange,
     asks: s.context.asks,
     offers: s.context.offers,
@@ -115,8 +114,6 @@ const loaded = event("ALBUMS_LOADED")<{
 const changeAlbum = event("CHANGE_ALBUM")<AlbumChange>();
 /** More photos of others may be only on this phone than the Leave sheet said, or that could not be checked; the album stays, and the person is asked again. */
 const lastCopiesFound = event("LAST_COPIES_FOUND")<LastCopiesShown>();
-/** The person dismisses the line saying they left an album. */
-const dismissYouLeft = event("DISMISS_YOU_LEFT")();
 /** The change was not saved, or the lists could not be loaded after it. */
 const albumChangeFailed = event("ALBUM_CHANGE_FAILED")<Why>();
 /** The album list could not be loaded. */
@@ -193,8 +190,6 @@ type FoldersContext = {
   changeCode: string;
   /** The name was saved while the album list was loading, so the load was dropped and must run again. */
   reloadAfterName: boolean;
-  /** The album this person left last, until dismissed or the next leave replaces it. */
-  youLeft: AlbumTarget | undefined;
   /** How many photos of others may be only on this phone, or that it could not be checked, when that stopped the last leave. */
   lastCopies?: LastCopiesShown | undefined;
   /** The change being made, kept after it ends so the screen can toast it. */
@@ -298,7 +293,7 @@ export const foldersMachine = machine("folders", {
   create: (options: { gateway?: FoldersPort }) => {
     const port = options.gateway ?? gateway;
     return Actor({
-      inputs: [refresh, createFolder, setActive, setName, nameSeen, changeAlbum, dismissYouLeft],
+      inputs: [refresh, createFolder, setActive, setName, nameSeen, changeAlbum],
       internal: [
         loaded,
         loadFailed,
@@ -334,7 +329,6 @@ export const foldersMachine = machine("folders", {
         offers: [],
         archived: [],
         deleted: [],
-        youLeft: undefined,
         activeId: null,
         ...cleanSlate,
       } as FoldersContext,
@@ -344,13 +338,6 @@ export const foldersMachine = machine("folders", {
           .on(nameSeen, {
             handler: (e, opts) => {
               opts.context.set({ ...opts.context.get(), userName: e.payload.name });
-              return {};
-            },
-          })
-          /** Dismissing the line about a left album works in any state and changes no state. */
-          .on(dismissYouLeft, {
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), youLeft: undefined });
               return {};
             },
           });
@@ -620,14 +607,8 @@ export const foldersMachine = machine("folders", {
           .on(loaded, {
             to: [showingAlbums],
             handler: (e, opts) => {
-              const before = opts.context.get();
-              const left = opts.state.payload;
               opts.context.set({
-                ...before,
-                youLeft:
-                  left.kind === "leave" && !left.removed
-                    ? { folderId: left.folderId, name: left.name }
-                    : before.youLeft,
+                ...opts.context.get(),
                 folders: e.payload.folders,
                 asks: e.payload.asks,
                 offers: e.payload.offers,
@@ -711,7 +692,6 @@ export const folders = {
     return foldersActor.snapshot().context.lastCopies;
   },
   delete: (folderId: string, name: string) => startChange({ kind: "delete", folderId, name }),
-  dismissYouLeft: () => foldersActor.send(dismissYouLeft.create()),
   dismissNotice: (folderId: string, name: string) =>
     startChange({ kind: "dismiss", folderId, name }),
   dismissWhoLeft: (folderId: string, name: string) =>

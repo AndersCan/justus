@@ -648,16 +648,6 @@ describe("album lifecycle in the folders machine", () => {
     });
   });
 
-  test("a finished leave keeps the album left, a removed person's does not", async () => {
-    const { actor } = await loaded();
-    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip, removed: true });
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    expect(foldersViewModel(actor.snapshot()).youLeft).toBeUndefined();
-    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip });
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    expect(foldersViewModel(actor.snapshot()).youLeft).toEqual(trip);
-  });
-
   test("leaving stops when more photos may be only here than the sheet said, and goes on with the new number", async () => {
     const { actor, gw } = await loaded({
       leaveAlbum: vi
@@ -671,12 +661,11 @@ describe("album lifecycle in the folders machine", () => {
       lastCopies: { lastCopies: 2 },
       pendingChange: null,
     });
-    expect(foldersViewModel(actor.snapshot()).youLeft).toBeUndefined();
     send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip, lastCopies: 2 });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.leaveAlbum).toHaveBeenLastCalledWith("f1", { lastCopies: 2 });
     expect(actor.snapshot().context.lastCopies).toBeUndefined();
-    expect(foldersViewModel(actor.snapshot()).youLeft).toEqual(trip);
+    expect(actor.snapshot().context.pendingChange).toMatchObject({ kind: "leave", ...trip });
   });
 
   test("leaving stops when nobody could check what is only here, and goes on once the person was told", async () => {
@@ -689,45 +678,10 @@ describe("album lifecycle in the folders machine", () => {
     send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip, lastCopies: 0 });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(actor.snapshot().context.lastCopies).toEqual({ isUnchecked: true });
-    expect(foldersViewModel(actor.snapshot()).youLeft).toBeUndefined();
     send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip, isUnchecked: true });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.leaveAlbum).toHaveBeenLastCalledWith("f1", { isUnchecked: true });
-    expect(foldersViewModel(actor.snapshot()).youLeft).toMatchObject(trip);
-  });
-
-  test("a failed leave keeps no line, the next leave replaces it, dismissing clears it", async () => {
-    const { actor, gw } = await loaded({
-      leaveAlbum: vi
-        .fn()
-        .mockResolvedValueOnce([new Error("nope"), null])
-        .mockResolvedValue([null, { ok: true }]),
-    });
-    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip });
-    await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
-    expect(actor.snapshot().context.youLeft).toBeUndefined();
-    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip });
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    send(actor, "CHANGE_ALBUM", { kind: "leave", folderId: "f9", name: "Other" });
-    await vi.waitFor(() => expect(gw.leaveAlbum).toHaveBeenCalledTimes(3));
-    await vi.waitFor(() => expect(actor.snapshot().context.youLeft?.name).toBe("Other"));
-    send(actor, "DISMISS_YOU_LEFT");
-    expect(actor.snapshot().context.youLeft).toBeUndefined();
-    expect(path(actor)).toBe("showingAlbums");
-  });
-
-  test("archiving, restoring or deleting another album keeps the line and never writes one", async () => {
-    const { actor } = await loaded();
-    send(actor, "CHANGE_ALBUM", { kind: "archive", folderId: "f9", name: "Other" });
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    expect(actor.snapshot().context.youLeft).toBeUndefined();
-    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip });
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    for (const kind of ["archive", "restore", "delete"]) {
-      send(actor, "CHANGE_ALBUM", { kind, folderId: "f9", name: "Other" });
-      await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-      expect(actor.snapshot().context.youLeft).toEqual(trip);
-    }
+    expect(actor.snapshot().context.pendingChange).toMatchObject({ kind: "leave", ...trip });
   });
 
   test("busy while leaving", async () => {
