@@ -254,14 +254,20 @@ describe("a computer that was shut out", () => {
     expect(tell({ known, lists: lists.toReversed() })).toBe(known);
   });
 
-  const made = (from: number, count: number) => {
+  interface MadeOptions {
+    count: number;
+  }
+
+  /** Identities of computers that do not exist. */
+  function made(from: number, options: MadeOptions): string[] {
+    const { count } = options;
     return Array.from({ length: count }, (_each, at) => (from + at).toString(16).padStart(64, "0"));
-  };
+  }
 
   it("stays shut out however many others are, that nobody ever heard of", async () => {
     const lists = [
-      await listOf([], { shutOut: made(0, 70) }),
-      await listOf([], { shutOut: [...made(70, 31), mac.identity] }),
+      await listOf([], { shutOut: made(0, { count: 70 }) }),
+      await listOf([], { shutOut: [...made(70, { count: 31 }), mac.identity] }),
     ];
     const known = tell({ lists, words: [await wordOf(mac)] });
     expect(whoseMac(known)).toEqual({ person: anders.identity, isShutOut: true });
@@ -270,20 +276,25 @@ describe("a computer that was shut out", () => {
   });
 
   it("stays shut out when over a hundred others were real computers too, also after a start", async () => {
-    const others = await Promise.all(Array.from({ length: 140 }, device));
-    const outs = others.map(({ identity }) => identity);
+    const halves = await Promise.all(
+      [2, 3].map(async (counter) => {
+        const some = await Promise.all(Array.from({ length: 70 }, device));
+        const ids = some.map(({ identity }) => identity);
+        const words = await Promise.all(some.map((each) => wordOf(each)));
+        return { ids, words, lists: [await listOf([], { counter, shutOut: ids })] };
+      }),
+    );
     let known = tell({
       lists: [await listOf([], { shutOut: [mac.identity] })],
       words: [await wordOf(mac)],
     });
-    for (const [at, from] of [0, 70].entries()) {
-      const shutOut = outs.slice(from, from + 70);
-      const words = await Promise.all(others.slice(from, from + 70).map((each) => wordOf(each)));
-      known = tell({ known, lists: [await listOf([], { counter: at + 2, shutOut })], words });
+    for (const { lists, words } of halves) {
+      known = tell({ known, lists, words });
       expect(whoseMac(known).isShutOut).toBe(true);
     }
-    const isOut = (identity: string) => whoseDevice(known, { identity }).isShutOut;
-    expect(outs.filter(isOut).length).toBeGreaterThan(100);
+    const ids = halves.flatMap((half) => half.ids);
+    const out = ids.filter((identity) => whoseDevice(known, { identity }).isShutOut);
+    expect(out).toHaveLength(130);
     const saved: unknown = JSON.parse(JSON.stringify(devicesToJson(known)));
     const again = devicesFromJson(saved, { verify, self: ben.identity });
     expect(again && whoseMac(again).isShutOut).toBe(true);
@@ -292,8 +303,8 @@ describe("a computer that was shut out", () => {
   it("can be shut out by a phone that already shut out more than one list holds", async () => {
     const person = anders.identity;
     const lists = [
-      await listOf([mac], { shutOut: made(0, 69) }),
-      await listOf([mac], { shutOut: made(100, 69) }),
+      await listOf([mac], { shutOut: made(0, { count: 69 }) }),
+      await listOf([mac], { shutOut: made(100, { count: 69 }) }),
     ];
     const known = tell({ lists, words: [await wordOf(mac)] });
     const settled = settledList(known, { person });
@@ -346,6 +357,28 @@ describe("what is taken in", () => {
     expect(hearDevices(known, { bundle, verify, self: ben.identity })).toBe(known);
   });
 
+  it("a text it has without checking the signature again, and one with another signature not at all", async () => {
+    const shutOut = [linux.identity];
+    const lists = [await listOf([mac]), await listOf([], { counter: 2, shutOut })];
+    const words = [await wordOf(mac), await wordOf(linux)];
+    const known = tell({ lists, words });
+    let checks = 0;
+    function counted(proof: Parameters<typeof verify>[0]): boolean {
+      checks += 1;
+      return verify(proof);
+    }
+    const options = { verify: counted, self: ben.identity };
+    const bundle = bundleOf(known, { person: anders.identity });
+    if (bundle === undefined) throw new Error("no bundle");
+    expect(bundle.lists.length + bundle.words.length).toBe(4);
+    expect(hearDevices(known, { bundle, ...options })).toBe(known);
+    expect(checks).toBe(0);
+    const signature = "f".repeat(128);
+    const forged = { ...bundle, lists: bundle.lists.map((each) => ({ ...each, signature })) };
+    expect(hearDevices(known, { bundle: forged, ...options })).toBe(known);
+    expect(checks).toBe(2);
+  });
+
   it("a computer's own word, before the phone's list is there", async () => {
     const bundle = { person: anders.identity, lists: [], words: [await wordOf(mac)] };
     const known = hearDevices(NO_DEVICES, { bundle, verify, self: mac.identity });
@@ -378,13 +411,15 @@ describe("a computer that its person took off the list without shutting it out",
   });
 
   it("was theirs however many lists follow, and however many computers come and go", async () => {
+    const later = await Promise.all(
+      Array.from({ length: 20 }, async (_each, at) => {
+        const some = await Promise.all(Array.from({ length: MAX_COMPUTERS }, device));
+        const words = await Promise.all(some.map((each) => wordOf(each)));
+        return { lists: [await listOf(some, { counter: at + 3 })], words };
+      }),
+    );
     let known = await takenOff();
-    const others = await Promise.all(Array.from({ length: 160 }, device));
-    for (let at = 0; at < others.length; at += 8) {
-      const some = others.slice(at, at + 8);
-      const lists = [await listOf(some, { counter: at + 3 })];
-      known = tell({ known, lists, words: await Promise.all(some.map((each) => wordOf(each))) });
-    }
+    for (const { lists, words } of later) known = tell({ known, lists, words });
     expect(whoseMac(known).formerly).toEqual([anders.identity]);
     const saved: unknown = JSON.parse(JSON.stringify(devicesToJson(known)));
     const again = devicesFromJson(saved, { verify, self: ben.identity });
@@ -496,4 +531,51 @@ it("forgets people it has nothing to do with only once there are too many", asyn
   // An album that lists people who do not exist pushes out nobody close.
   const kept = withoutStrangers(crowded, { ...options, isKept: () => true });
   expect([Object.keys(kept).length, kept[anders.identity]]).toEqual([MAX_PEOPLE, devices]);
+});
+
+describe("how much people who are not close can make this device keep", () => {
+  interface TheirOptions {
+    /** How long the word of each computer is. */
+    chars: number;
+  }
+
+  function personWith(computersOfTheirs: number, options: TheirOptions): KnownDevices[string] {
+    const { chars } = options;
+    const signed = {
+      text: "x".repeat(chars),
+      publicKey: "0".repeat(64),
+      signature: "0".repeat(128),
+    };
+    const all = Array.from({ length: computersOfTheirs }, (_each, at) => {
+      const from = String(at);
+      return [from, { signed, said: { v: 1, person: "", from, counter: 1 } }] as const;
+    });
+    return { lists: [], proofs: [], shutOut: [], words: Object.fromEntries(all) };
+  }
+
+  const all = { isKept: () => true, isClose: () => false };
+  function normal(count: number) {
+    return Array.from({ length: count }, (_each, at) => {
+      return [`normal ${at}`, personWith(9, { chars: 400 })] as const;
+    });
+  }
+
+  it("has room for a full album whose people all have 8 computers", () => {
+    const known: KnownDevices = Object.fromEntries(normal(MAX_PEOPLE));
+    expect(withoutStrangers(known, all)).toBe(known);
+  });
+
+  it("drops those with the most first, and nobody close", () => {
+    const flood = Array.from({ length: 40 }, (_each, at) => [
+      `flood ${at}`,
+      personWith(131, { chars: 512 }),
+    ]);
+    const known: KnownDevices = Object.fromEntries([...flood, ...normal(MAX_PEOPLE - 40)]);
+    const kept = withoutStrangers(known, { ...all, isClose: (person) => person === "flood 39" });
+    const names = Object.keys(kept);
+    const close = names.filter((name) => name === "flood 39");
+    const flooding = names.filter((name) => name.startsWith("flood"));
+    // The close one, and as many of the others as there is room for.
+    expect([close.length, flooding.length, names.length]).toEqual([1, 6, MAX_PEOPLE - 40 + 6]);
+  });
 });

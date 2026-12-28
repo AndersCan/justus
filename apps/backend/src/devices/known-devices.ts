@@ -23,6 +23,11 @@ import { readSavedPeople } from "./saved-devices";
 
 /** Of how many people this device keeps the computers. */
 export const MAX_PEOPLE = 500;
+/**
+ * Most characters of signed texts kept for people who are not close, all together. Somebody with 8 computers has
+ * about 5,000, so 500 of them fit.
+ */
+export const MAX_STRANGERS_CHARS = 3_000_000;
 
 /** A signed text, and what it says. */
 type Read<Text> = { signed: Signed; said: Text };
@@ -173,6 +178,11 @@ function sameWords(one: PersonDevices, two: PersonDevices): boolean {
   return words.every(([from, { signed }]) => one.words[from]?.signed.text === signed.text);
 }
 
+/** The same for two texts only when who signed, what and the signature are the same. */
+function keyOf(signed: Signed): string {
+  return `${signed.publicKey}:${signed.signature}:${signed.text}`;
+}
+
 type Words = PersonDevices["words"];
 
 interface WordsOptions extends HearOptions {
@@ -189,7 +199,10 @@ interface WordsOptions extends HearOptions {
 function wordsWith(before: Words, options: WordsOptions): Words {
   const { bundle, verify, self, person, named } = options;
   const words = { ...before };
+  const kept = new Set(Object.values(before).map(({ signed }) => keyOf(signed)));
   for (const signed of bundle.words) {
+    // Its signature was checked when it was taken in.
+    if (kept.has(keyOf(signed))) continue;
     const said = readMyPerson(signed, { verify });
     if (said?.person !== person || said.from === person) continue;
     const { from } = said;
@@ -223,7 +236,12 @@ export function hearDevices(known: KnownDevices, options: HearOptions): KnownDev
   const { bundle, verify, wasNamed = [] } = options;
   const person = bundle.person.toLowerCase();
   const before = known[person] ?? NOTHING_KNOWN;
+  const kept = new Map(
+    [...before.lists, ...before.proofs].map((each) => [keyOf(each.signed), each]),
+  );
   const lists = bundle.lists.flatMap((signed) => {
+    const same = kept.get(keyOf(signed));
+    if (same) return [same];
     const said = readDeviceList(signed, { verify });
     return said?.person === person ? [{ signed, said }] : [];
   });
@@ -399,7 +417,8 @@ function listNow(known: KnownDevices, options: PersonOptions): DeviceListText {
   const said = devices.shutOut.filter((each) => first?.said.shutOut.includes(each));
   const all = [...new Set([...said, ...devices.shutOut])];
   // Sorted, so that two copies of one phone sign the same.
-  const shutOut = all.slice(0, MAX_ON_LIST - computers.length).toSorted();
+  const fitting = all.slice(0, MAX_ON_LIST - computers.length);
+  const shutOut = fitting.toSorted();
   return { v: 1, person, from: person, counter: first?.said.counter ?? 0, computers, shutOut };
 }
 
@@ -442,12 +461,12 @@ export function listWithout(known: KnownDevices, options: ListWithoutOptions): D
   const list = listNow(known, options);
   const { identity } = options;
   // A computer that only one of two lists names had no place kept for it.
-  const others = list.shutOut.filter((each) => each !== identity).slice(0, MAX_ON_LIST - 1);
+  const others = list.shutOut.filter((each) => each !== identity);
   return {
     ...list,
     counter: list.counter + 1,
     computers: list.computers.filter((each) => each.identity !== identity),
-    shutOut: [...others, identity].toSorted(),
+    shutOut: [...others.slice(0, MAX_ON_LIST - 1), identity].toSorted(),
   };
 }
 
@@ -457,14 +476,39 @@ interface KeepOptions {
   isClose: (person: string) => boolean;
 }
 
-/** Without the people this device has nothing to do with any more, once there are too many. */
+type Person = [person: string, devices: PersonDevices];
+
+function charsOf([, devices]: Person): number {
+  const texts = [...devices.lists, ...devices.proofs, ...Object.values(devices.words)];
+  return texts.reduce((sum, { signed }) => sum + keyOf(signed).length, 0);
+}
+
+function charsOfAll(people: readonly Person[]): number {
+  return people.reduce((sum, each) => sum + charsOf(each), 0);
+}
+
+/** Those that fit together. Who has the most goes first: a few with very long texts push out nobody else. */
+function thatFit(people: readonly Person[]): Person[] {
+  let left = charsOfAll(people);
+  const dropped = new Set<Person>();
+  for (const each of people.toSorted((one, two) => charsOf(two) - charsOf(one))) {
+    if (left <= MAX_STRANGERS_CHARS) break;
+    dropped.add(each);
+    left -= charsOf(each);
+  }
+  return people.filter((each) => !dropped.has(each));
+}
+
+/** Without the people this device has nothing to do with any more, once there are too many or they say too much. */
 export function withoutStrangers(known: KnownDevices, options: KeepOptions): KnownDevices {
-  if (Object.keys(known).length <= MAX_PEOPLE) return known;
-  const kept = Object.entries(known).filter(([person]) => options.isKept(person));
+  const all = Object.entries(known);
+  if (all.length <= MAX_PEOPLE && charsOfAll(all) <= MAX_STRANGERS_CHARS) return known;
+  const kept = all.filter(([person]) => options.isKept(person));
   const close = kept.filter(([person]) => options.isClose(person));
   // An album can list any number of people who do not exist.
   const others = kept.filter(([person]) => !options.isClose(person));
-  return Object.fromEntries([...close, ...others].slice(0, Math.max(MAX_PEOPLE, close.length)));
+  const room = Math.max(0, MAX_PEOPLE - close.length);
+  return Object.fromEntries([...close, ...thatFit(others.slice(0, room))]);
 }
 
 /**
