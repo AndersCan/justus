@@ -166,9 +166,9 @@ export function adminsBefore(
   const admins = takeovers.map(({ word }) => word.said.old);
   const followed = words.filter(({ said }) => isFollowed(said));
   const seen = new Set<string>();
-  let first = takeovers[0]?.word.said;
+  let first: AdminDriveText | undefined = takeovers[0]?.word.said;
   while (first !== undefined && !seen.has(first.from)) {
-    const { from, old } = first;
+    const { from, old }: AdminDriveText = first;
     seen.add(from);
     first = followed.find(({ said }) => said.drive === from && said.phone === old)?.said;
     if (first !== undefined) admins.unshift(first.old);
