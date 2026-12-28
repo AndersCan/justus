@@ -2514,7 +2514,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const { person } = newPhones.whose(phone);
       if (person === ownDrive.key || person === ownPerson()) return true;
       // A new computer gave this person its word, and waits for the list that names it.
-      if (lastWordOf(devices.known(), { identity: ownDrive.key })?.person === phone) return true;
+      if (lastWordOf(devices.trusted(), { identity: ownDrive.key })?.person === phone) return true;
       if (deps.isFriend?.(person)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
@@ -2523,6 +2523,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return person === ownPerson() || (deps.isFriend?.(person) ?? false);
     },
     mayHearAbout: mayHearAboutDevices,
+    phonesOut: () => newPhones.phonesOut(),
     changed() {
       newPhones.mayDecide();
       peoplesDevicesChanged();
@@ -8202,7 +8203,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** What the person calls this computer, or what it calls itself. */
   function ownNameOnList(person: string): string {
-    const listed = computersOf(devices.known(), { person: newPhones.phoneNow(person) });
+    const listed = computersOf(devices.trusted(), { person: newPhones.phoneNow(person) });
     const own = listed.find(({ identity }) => identity === ownDrive.key);
     return own?.name ?? deps.computerName ?? state.name;
   }
@@ -10604,7 +10605,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const computerAlbums = createComputerAlbums({
     ownIdentity: () => ownDrive.key,
     devices,
-    computers: () => computersOf(devices.known(), { person: ownDrive.key }).map((c) => c.identity),
+    computers: () =>
+      computersOf(devices.trusted(), { person: ownDrive.key }).map((c) => c.identity),
     connections: openConnections,
     provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),

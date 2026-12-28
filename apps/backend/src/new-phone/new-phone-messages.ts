@@ -16,6 +16,7 @@ import {
   noDeleteUntil,
   type PhoneComputers,
   phoneNow,
+  phonesOut,
   questionsFor,
   settledPhones,
   standsFor,
@@ -78,6 +79,8 @@ export interface NewPhoneMessages {
   whose(identity: string): Whose;
   /** The phone that speaks for the person now. */
   phoneNow(identity: string): string;
+  /** New phones nobody listens to any more. The same set while nothing changed. */
+  phonesOut(): ReadonlySet<string>;
   /** New phones this phone may say no to, and has not answered yet. */
   questions(): NewPhone[];
   /** Whether nothing that phone says may make this device delete anything yet. */
@@ -106,6 +109,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   let early: Early[] = [];
   /** Whose each device is, until something changes. */
   const answered = new Map<string, Whose>();
+  let out: ReadonlySet<string> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isStarted = false;
   let isClosed = false;
@@ -145,9 +149,14 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     });
   }
 
+  function forgetAnswers(): void {
+    answered.clear();
+    out = undefined;
+  }
+
   /** False when the disk was full. */
   function save(phones: NewPhones, options: PutOptions = {}): boolean {
-    answered.clear();
+    forgetAnswers();
     try {
       kept.save(phones);
       unsaved = undefined;
@@ -208,7 +217,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   }
 
   function decide(): void {
-    answered.clear();
+    forgetAnswers();
     if (!isStarted) return;
     hearEarly();
     const before = all();
@@ -244,6 +253,10 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     all,
     whose,
     phoneNow: (identity) => phoneNow(all(), { identity, computers }),
+    phonesOut() {
+      out ??= phonesOut(all(), { computers });
+      return out;
+    },
     questions: () => questionsFor(all(), { identity: ports.ownIdentity(), computers }),
     mayNotDelete(identity) {
       const until = noDeleteUntil(all(), { identity, computers });

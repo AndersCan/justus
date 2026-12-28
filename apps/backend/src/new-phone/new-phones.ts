@@ -231,6 +231,17 @@ export function standsFor(all: NewPhones, options: StandOptions): Whose {
   return { person, isShutOut };
 }
 
+/** New phones that were refused, or replaced by another one: nobody listens to them. */
+export function phonesOut(all: NewPhones, options: ComputerOptions): Set<string> {
+  const { computers } = options;
+  const phones = new Set(all.map(({ said }) => said.phone));
+  const out = [...phones].filter((identity) => {
+    const base = { person: identity, isShutOut: false };
+    return standsFor(all, { identity, base, computers }).isShutOut;
+  });
+  return new Set(out);
+}
+
 /** New phones this phone may say no to, and has not answered yet. Each phone once. */
 export function questionsFor(all: NewPhones, options: IdentityOptions): NewPhone[] {
   const { identity, computers } = options;
