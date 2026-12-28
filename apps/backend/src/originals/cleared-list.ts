@@ -1,4 +1,4 @@
-import { writeJsonFile } from "../json-file.ts";
+import { createKeptJsonFile } from "../kept-json-file.ts";
 import { isTextJSON } from "../membership/records.ts";
 import type { Files } from "../ports/files.ts";
 
@@ -87,8 +87,7 @@ function entriesOf(group: unknown): ClearedRef[] | undefined {
 }
 
 /** Undefined for anything this version did not write. */
-function fromJson(text: string): SavedList | undefined {
-  const parsed: unknown = JSON.parse(text);
+function fromJson(parsed: unknown): SavedList | undefined {
   if (!isTextJSON(parsed) || parsed.version !== VERSION) return undefined;
   if (typeof parsed.isCleanupOwed !== "boolean" || !Array.isArray(parsed.groups)) return undefined;
   const groups: unknown[] = parsed.groups;
@@ -101,29 +100,25 @@ function fromJson(text: string): SavedList | undefined {
   return { entries, isCleanupOwed: parsed.isCleanupOwed };
 }
 
-function isMissing(thrown: unknown): boolean {
-  return thrown instanceof Error && "code" in thrown && thrown.code === "ENOENT";
-}
-
-/** Undefined for a file that is there and cannot be read or understood. */
-function readList(deps: ClearedListDeps): SavedList | undefined {
-  try {
-    return fromJson(String(deps.fs.readFileSync(deps.file, "utf8")));
-  } catch (thrown: unknown) {
-    return isMissing(thrown) ? EMPTY : undefined;
-  }
-}
-
-/** Opens `cleared.json`. A damaged file reads as empty: then nothing is cleared and every photo counts as kept. */
+/** Opens `cleared.json`. A damaged file reads as its last good copy. Without one it is empty: then nothing is cleared and every photo counts as kept. */
 export function createClearedList(deps: ClearedListDeps): ClearingList {
   const { fs, file } = deps;
-  const found = readList(deps);
-  let list = found ?? EMPTY;
+  const slash = file.lastIndexOf("/");
+  const saved = createKeptJsonFile<SavedList>({
+    dir: file.slice(0, slash) || "/",
+    name: file.slice(slash + 1),
+    files: fs,
+    paths: { join: () => file },
+    empty: EMPTY,
+    fromJson,
+    toJson,
+  });
+  let list = saved.load();
   const earlier = new Set(list.entries.keys());
   const held = new Set<string>();
 
   function save(next: SavedList): void {
-    writeJsonFile(fs, file.slice(0, file.lastIndexOf("/")) || "/", file, toJson(next));
+    saved.save(next);
     list = next;
   }
 
@@ -142,7 +137,7 @@ export function createClearedList(deps: ClearedListDeps): ClearingList {
     for (const key of listed) earlier.delete(key);
   }
 
-  if (found === undefined) {
+  if (saved.isUnreadable() || saved.damage() === "lost") {
     console.error("[justus] cleared.json is damaged: every photo on it counts as kept");
   }
 

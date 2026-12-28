@@ -12,7 +12,7 @@ import type { Files } from "../ports/files.ts";
 import { addOriginal, type AddOriginalResult, type ListedOriginal } from "./add-original.ts";
 import { type ClearedRef, type ClearingList, createClearedList } from "./cleared-list.ts";
 import { readerOfDrive, readerOfFile } from "./format-check.ts";
-import { hashFile, type HashFileDeps } from "./hash-file.ts";
+import { hashFile, type HashFileDeps, hashStored } from "./hash-file.ts";
 import {
   createOriginalOpener,
   type OpenOptions,
@@ -171,6 +171,13 @@ export function createOriginals(port: OriginalsPort): Originals {
     return all.find(({ id, drive }) => id === ref.id && drive.key === ref.driveKey);
   }
 
+  async function hashListed(ref: ClearedRef): Promise<string> {
+    const photo = await findListed(ref);
+    if (photo === undefined) throw new Error("the photo is not in the album");
+    const { drive, path } = photo;
+    return hashStored(drive, { path, createHash: port.createHash });
+  }
+
   /**
    * Its note says so, and the phones do not say that the bytes are gone: a note can be left over. A phone that
    * says it has the bytes gets a moment for its note to be read here: right after a photo arrived it was not.
@@ -214,6 +221,7 @@ export function createOriginals(port: OriginalsPort): Originals {
         inspect: (picked) =>
           inspectPhoto(readerOfFile(fs, { path: picked }), { size: fs.statSync(picked).size }),
         hashFile: (picked) => hashFile(picked, { fs, createHash: port.createHash }),
+        hashListed,
         freeBytes: port.freeBytes,
         listedAs: (sha256) => listedAs(folderId, { sha256 }),
         isHeldByConnected,

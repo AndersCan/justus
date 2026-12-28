@@ -17,6 +17,8 @@ const LONGEST_PATH = 1_000;
 export interface CommandPorts {
   version: string;
   hasWindow: boolean;
+  /** Where everything is saved. */
+  folder: string;
   computers(): Promise<Pick<ComputerCodes, "read" | "showCode" | "hideCode">>;
   savedAlbums(): Promise<SavedAlbums>;
   freeBytes(): number | undefined;

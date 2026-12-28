@@ -340,6 +340,7 @@ export const syncStatusSchema = s.object({
   members: s.array(syncMemberSchema),
   updateNeeded: s.boolean,
   peersBehind: s.array(s.string),
+  savedDamage: s.optional(s.oneOf("restored", "lost")),
 });
 
 export const joinRequestSchema = s.object({

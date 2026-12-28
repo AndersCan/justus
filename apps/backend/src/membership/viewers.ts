@@ -143,26 +143,24 @@ export async function makeMemberViewer(
     if (viewers.viewers[memberKey]) return [null, { viewers, registry, changed: false }];
     return [{ kind: "no-such-member", message: "No such member" }, null];
   }
-  let nextViewers = viewers;
-  if (!viewers.viewers[memberKey]) {
-    nextViewers = {
-      ...viewers,
-      viewers: {
-        ...viewers.viewers,
-        [memberKey]: {
-          key: memberKey,
-          name: member.name,
-          addedAt: member.addedAt,
-          keptVersion,
-          ...(member.color === undefined ? {} : { color: member.color }),
-        },
+  // An entry that is there is from a change that stopped halfway: they added photos since.
+  const nextViewers: ViewersFile = {
+    ...viewers,
+    viewers: {
+      ...viewers.viewers,
+      [memberKey]: {
+        key: memberKey,
+        name: member.name,
+        addedAt: member.addedAt,
+        keptVersion,
+        ...(member.color === undefined ? {} : { color: member.color }),
       },
-    };
-    try {
-      await folderDrive.put(DRIVE_PATH_VIEWERS, Buffer.from(JSON.stringify(nextViewers)));
-    } catch (thrown: unknown) {
-      return [{ kind: "write-failed", message: errText(thrown) }, null];
-    }
+    },
+  };
+  try {
+    await folderDrive.put(DRIVE_PATH_VIEWERS, Buffer.from(JSON.stringify(nextViewers)));
+  } catch (thrown: unknown) {
+    return [{ kind: "write-failed", message: errText(thrown) }, null];
   }
   const { [memberKey]: _moved, ...rest } = registry.members;
   const nextRegistry: RegistryFile = { ...registry, members: rest };

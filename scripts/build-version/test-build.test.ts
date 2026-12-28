@@ -79,3 +79,24 @@ test("iOS gets the next version before its build", () => {
   const texts = [...nextVersion, "build-ios.ts", "fastlane beta"];
   expect(orderIn(read("release-ios.yml"), { texts })).toEqual(texts);
 });
+
+function readLanes(app: string): string {
+  return readFileSync(new URL(`../../apps/${app}/fastlane/Fastfile`, import.meta.url), "utf8");
+}
+
+test("a build whose note says it is a test build is never made public", () => {
+  const named = 'TEST_BUILD_NOTE = "Test build of"';
+  const android = readLanes("android");
+  const [, promote = ""] = android.split("  lane :promote do");
+  const refused = ["refuse_test_build(from: from", "upload_to_play_store("];
+  const written = [named, 'note = "#{TEST_BUILD_NOTE} '];
+  expect(orderIn(android, { texts: written })).toEqual(written);
+  expect(orderIn(promote, { texts: refused.toReversed() })).toEqual(refused);
+
+  const ios = readLanes("ios");
+  const [, submit = ""] = ios.split("  lane :submit do");
+  const stopped = ["start_with?(TEST_BUILD_NOTE)", "upload_to_app_store("];
+  const noted = [named, 'changelog: "#{TEST_BUILD_NOTE} '];
+  expect(orderIn(ios, { texts: noted })).toEqual(noted);
+  expect(orderIn(submit, { texts: stopped.toReversed() })).toEqual(stopped);
+});

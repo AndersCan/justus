@@ -118,6 +118,30 @@ describe("takeMissed", () => {
     expect(await peopleOf(own, "/viewers.json")).toEqual([]);
   });
 
+  it("takes over a role that the lost phone changed since, both ways", async () => {
+    await write(own, listsOf({ members: [BEN], viewers: [VERA] }));
+    await write(lost, listsOf({ members: [VERA] }));
+    const kept = { key: BEN, name: "Ben", addedAt: 1, keptVersion: 7 };
+    await write(lost, { "/viewers.json": { version: 1, viewers: { [BEN]: kept } } });
+    const seen = [BEN, VERA];
+    const [, after] = await look({ seen });
+    expect(after).toEqual(seen);
+    // Another list tells the caller that something changed.
+    expect(after).not.toBe(seen);
+    expect(await peopleOf(own, "/members.json")).toEqual([VERA]);
+    expect(await read(own, "/viewers.json")).toEqual({ version: 1, viewers: { [BEN]: kept } });
+    expect((await look({ seen }))[1]).toBe(seen);
+  });
+
+  it("changes no role of somebody who is out or off the list, or whose role was changed here", async () => {
+    await write(own, listsOf({ members: [CAROL], viewers: [VERA] }));
+    await write(lost, listsOf({ members: [VERA, BEN], viewers: [CAROL] }));
+    const seen = [BEN, CAROL];
+    expect((await look({ seen, out: [CAROL] }))[1]).toBe(seen);
+    expect(await peopleOf(own, "/members.json")).toEqual([CAROL]);
+    expect(await peopleOf(own, "/viewers.json")).toEqual([VERA]);
+  });
+
   it("changes nothing when nobody is new", async () => {
     await write(own, listsOf({ members: [] }));
     await write(lost, listsOf({ members: [BEN] }));

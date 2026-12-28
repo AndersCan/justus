@@ -33,7 +33,7 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
    replace that new phone, and holds when a computer names the same phone again. Of two phones one computer named, the first can say no to the second as well: who followed the
    first goes back to it, and for others silence decides for neither. Its yes counts for nothing.
 6. **The replaced phone gets nothing more**, and shows only that its albums are on the new phone, with a no and a
-   way to start over. It keeps what it has until then.
+   way to start over. It keeps what it has until then. When it was an Admin's helper that ends, and the Admin picks one again.
 
 ### After the takeover
 
@@ -51,9 +51,10 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 10. **The new phone makes a drive of its own the Admin's**: with a copy of the lists, the old drive among the earlier ones,
     and a signed word which drive it is (`justus-admin-drive/v1:`). Others follow it as they follow a handover (ADR 0003), once they decided
     for the new phone. The album keeps its key, so a no can put everything back.
+    An album the lost phone had handed on (ADR 0003) goes to the Admin named there, and the new phone does not lead it.
 11. **Each device keeps what it knew before it followed**: the Admin's drive, the notes and who was in. A no puts that back.
 12. **Nobody is let back in or lost by an old copy.** An "out" of the old Admin stands until the new one signs an "in" by hand.
-    When the new phone reads somebody on the old drive who is missing from its copy, and nobody took them out, it adds them.
+    When the new phone reads somebody on the old drive who is missing from its copy, and nobody took them out, it adds them. A role the lost phone changed after the copy counts too, until the new phone changes it.
 13. **The new phone makes new links**, for the albums and for friends. Those of the lost phone end.
 
 ## Consequences
