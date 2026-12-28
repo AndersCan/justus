@@ -1,11 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import {
-  answerHoldAsk,
-  type AskedPhoto,
-  type HoldAsk,
-  MAX_ASKED_IDS,
-  parseHoldMessage,
-} from "./hold-messages.ts";
+import { type AskedPhoto, type HoldAsk, MAX_ASKED_IDS, parseHoldMessage } from "./hold-messages.ts";
 
 const ALBUM = "a".repeat(64);
 const DRIVE = "d".repeat(64);
@@ -51,30 +45,4 @@ test.each([
   ["an empty id", { ...ASK, photos: [{ drive: DRIVE, id: "" }] }],
 ])("a malformed message is refused whole: %s", (_name, message) => {
   expect(parseHoldMessage(message)).toBeUndefined();
-});
-
-test("somebody not in the album gets no answer, and no photo is looked at", async () => {
-  const looked: string[] = [];
-  const answer = await answerHoldAsk(ASK, {
-    isAskerInAlbum: () => false,
-    isHeld(_album, { id }) {
-      looked.push(id);
-      return Promise.resolve(true);
-    },
-  });
-  expect({ answer, looked }).toEqual({ answer: undefined, looked: [] });
-});
-
-test("only photos this phone holds are named, and one that cannot be looked at is not", async () => {
-  const answer = await answerHoldAsk(
-    { ...ASK, photos: [BEACH, CABIN, { drive: DRIVE, id: "damaged" }] },
-    {
-      isAskerInAlbum: (album) => album === ALBUM,
-      isHeld: (album, { id }) =>
-        id === "damaged"
-          ? Promise.reject(new Error("timed out"))
-          : Promise.resolve(album === ALBUM && id === "cabin"),
-    },
-  );
-  expect(answer).toEqual({ kind: "holdAnswer", album: ALBUM, ask: "1", photos: [CABIN] });
 });

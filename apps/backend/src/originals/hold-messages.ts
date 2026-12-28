@@ -45,25 +45,3 @@ export function parseHoldMessage(value: unknown): HoldAsk | HoldAnswer | undefin
   const photos = parsePhotos(value.photos);
   return photos && { kind, album: album.toLowerCase(), ask, photos };
 }
-
-export interface AnswerHoldAskDeps {
-  /** The asker proved who they are and is in that album now. */
-  isAskerInAlbum(album: string): boolean;
-  /** Every byte is on this phone, from that drive, its note is written, and it is not on the cleared list. */
-  isHeld(album: string, photo: AskedPhoto): Promise<boolean>;
-}
-
-/** The answer to an ask, or undefined when the asker gets none: somebody not in the album learns nothing. A photo that could not be looked at is left out. */
-export async function answerHoldAsk(
-  message: HoldAsk,
-  deps: AnswerHoldAskDeps,
-): Promise<HoldAnswer | undefined> {
-  const { album, ask, photos } = message;
-  if (!deps.isAskerInAlbum(album)) return undefined;
-  const held: AskedPhoto[] = [];
-  for (const photo of photos) {
-    const isHeld = await deps.isHeld(album, photo).catch(() => false);
-    if (isHeld) held.push(photo);
-  }
-  return { kind: "holdAnswer", album, ask, photos: held };
-}

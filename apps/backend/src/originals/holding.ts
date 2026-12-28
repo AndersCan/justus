@@ -18,7 +18,7 @@ import {
   type StoredCopy,
 } from "./clear-photos.ts";
 import type { ClearedRef, ClearingList } from "./cleared-list.ts";
-import { answerHoldAsk, type AskedPhoto, type HoldAnswer, type HoldAsk } from "./hold-messages.ts";
+import type { AskedPhoto, HoldAnswer, HoldAsk } from "./hold-messages.ts";
 import { createHourlyLimit } from "./hourly-limit.ts";
 import type { OriginalRef } from "./open-original.ts";
 import { createRealClock } from "./real-clock.ts";
@@ -325,6 +325,12 @@ export function createHolding(port: HoldingPort): Holding {
     return isNoted ? photo : undefined;
   }
 
+  async function isNotedHere(folderId: string, named: AskedPhoto): Promise<boolean> {
+    const photo = findNoted(folderId, named);
+    return photo !== undefined && (await wholeHere(photo)) === "here";
+  }
+
+  /** Somebody who is not in the album gets no answer, so learns nothing. */
   async function answer(ask: HoldAsk, options: HoldMessageFrom): Promise<void> {
     const { conn, identity } = options;
     const asked = port.albums().find((open) => open.album === ask.album);
@@ -340,20 +346,18 @@ export function createHolding(port: HoldingPort): Holding {
       return;
     }
     if (!lists.has(folderId)) await list(folderId);
-    const held = await answerHoldAsk(ask, {
-      isAskerInAlbum,
-      async isHeld(_album, named) {
-        const photo = findNoted(folderId, named);
-        return photo !== undefined && (await wholeHere(photo)) === "here";
-      },
-    });
-    if (held === undefined || !isAskerInAlbum()) return;
+    const held: AskedPhoto[] = [];
+    for (const named of ask.photos) {
+      // One that could not be looked at is left out.
+      if (await isNotedHere(folderId, named).catch(() => false)) held.push(named);
+    }
+    if (!isAskerInAlbum()) return;
     // A clear may have begun here while the photos were looked at.
     const isLeaving = leaving.has(folderId);
-    const noted = held.photos.filter((named) => findNoted(folderId, named) !== undefined);
+    const noted = held.filter((named) => findNoted(folderId, named) !== undefined);
     const isYes = !isLeaving && isYesSaved(noted.map(({ id }) => ({ folderId, id })));
     const photos = isYes ? noted : [];
-    port.send(conn, { ...held, photos });
+    port.send(conn, { kind: "holdAnswer", album: ask.album, ask: ask.ask, photos });
     log("holding.answered", { conn, asked: ask.photos.length, held: photos.length });
   }
 
