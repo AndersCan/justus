@@ -13,6 +13,7 @@ import {
   noComputerCodeRead,
   openAddComputer,
   REACH_COMPUTER_MS,
+  refusedAfterClose,
   stopAddingComputer,
 } from "./add-computer-machine";
 import { watchWalk } from "../walk-end";
@@ -214,4 +215,12 @@ test("Anders closes the sheet before he unlocks his phone, and Home Mac isn't ad
   await actor.settled();
   expect(actor.state.name).toBe("noAddComputerSheet");
   expect(added).toEqual([]);
+});
+
+test("The code isn't taken after the 30 seconds, and the sheet that is still open says so", async () => {
+  const { actor, clock, end } = await agreed();
+  clock.advance(REACH_COMPUTER_MS);
+  expect(actor.state.name).toBe("computerNotReached");
+  actor.send(refusedAfterClose.create({ code, why: "failed" }));
+  expect(end()).toEqual({ state: "computerNotAdded", payload: { why: "failed" }, told: [] });
 });

@@ -72,7 +72,7 @@ export const stopAddingComputer = event("stopAddingComputer")();
 /** The backend says how adding a computer goes. */
 export const addingRead = event("addingRead")<Adding>();
 
-/** The backend did not take the code. The sheet can be closed by then, and it opens again to say so. */
+/** The backend did not take the code. The sheet can be closed or have stopped waiting by then, and says so all the same. */
 export const refusedAfterClose = event("refusedAfterClose")<{
   code: ComputerCode;
   why: NotAddedWhy;
@@ -112,7 +112,12 @@ function restingOn(adding: AddingComputer | undefined) {
   return { state: resting, context: { adding, ...(isAnswer ? { asked: codeOf(adding) } : {}) } };
 }
 
-export function whyRefused(error: { code: string }): NotAddedWhy {
+/** The error of a code the backend did not take. */
+interface Refusal {
+  code: string;
+}
+
+export function whyRefused(error: Refusal): NotAddedWhy {
   return error.code === ComputerError.IS_OWNED ? "owned" : "failed";
 }
 
@@ -184,15 +189,6 @@ export const addComputerMachine = machine("addComputer", {
               const next = restingOn(e.payload.adding);
               context.set(next.context);
               return { state: next.state };
-            },
-          })
-          /** The code this phone went on with was not taken. One that was stopped is no longer asked about. */
-          .on(refusedAfterClose, {
-            to: [computerNotAdded],
-            handler: (e, { context }) => {
-              const { code, why } = e.payload;
-              if (context.get().asked?.secret !== code.secret) return {};
-              return { state: computerNotAdded.create({ why }) };
             },
           })
           /** Stopped in the list. */
@@ -324,6 +320,19 @@ export const addComputerMachine = machine("addComputer", {
             fn: (input) =>
               withTimeout(REACH_COMPUTER_MS, { input, event: () => waitedTooLong.create() }),
           });
+
+        for (const from of [noAddComputerSheet, computerNotReached]) {
+          m.state(from)
+            /** The code this phone went on with was not taken. One that was stopped is no longer asked about. */
+            .on(refusedAfterClose, {
+              to: [computerNotAdded],
+              handler: (e, { context }) => {
+                const { code, why } = e.payload;
+                if (context.get().asked?.secret !== code.secret) return {};
+                return { state: computerNotAdded.create({ why }) };
+              },
+            });
+        }
 
         for (const from of looking) {
           m.state(from)

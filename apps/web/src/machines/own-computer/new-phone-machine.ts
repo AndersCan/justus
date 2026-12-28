@@ -59,7 +59,7 @@ export const stopBringing = event("stopBringing")();
 /** The backend says how bringing the albums back goes. */
 export const bringingRead = event("bringingRead")<Bringing>();
 
-/** The backend did not take the code. The sheet can be closed by then, and it opens again to say so. */
+/** The backend did not take the code. The sheet can be closed or have stopped waiting by then, and says so all the same. */
 export const notBroughtAfterClose = event("notBroughtAfterClose")<{
   code: ComputerCode;
   why: NotBackWhy;
@@ -98,7 +98,12 @@ function restingOn(bringing: BringingBack | undefined) {
   };
 }
 
-export function whyNotBrought(error: { code: string }): NotBackWhy {
+/** The error of a code the backend did not take. */
+interface Refusal {
+  code: string;
+}
+
+export function whyNotBrought(error: Refusal): NotBackWhy {
   return error.code === NewPhoneError.NOT_NEW ? "notNew" : "failed";
 }
 
@@ -169,15 +174,6 @@ export const newPhoneMachine = machine("newPhone", {
               const next = restingOn(e.payload.bringing);
               context.set(next.context);
               return { state: next.state };
-            },
-          })
-          /** The code this phone went on with was not taken. One that was stopped is no longer asked about. */
-          .on(notBroughtAfterClose, {
-            to: [albumsNotBack],
-            handler: (e, { context }) => {
-              const { code, why } = e.payload;
-              if (context.get().asked?.secret !== code.secret) return {};
-              return { state: albumsNotBack.create({ why }) };
             },
           });
 
@@ -283,6 +279,19 @@ export const newPhoneMachine = machine("newPhone", {
                 event: () => waitedForComputer.create(),
               }),
           });
+
+        for (const from of [noNewPhoneSheet, ownComputerNotReached]) {
+          m.state(from)
+            /** The code this phone went on with was not taken. One that was stopped is no longer asked about. */
+            .on(notBroughtAfterClose, {
+              to: [albumsNotBack],
+              handler: (e, { context }) => {
+                const { code, why } = e.payload;
+                if (context.get().asked?.secret !== code.secret) return {};
+                return { state: albumsNotBack.create({ why }) };
+              },
+            });
+        }
 
         for (const from of looking) {
           m.state(from)

@@ -632,6 +632,71 @@
       ]
     },
     {
+      "name": "The code isn't taken after the 30 seconds, and the sheet that is still open says so",
+      "end": "computerNotAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "computerCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "addingBegan",
+          "payload": {
+            "adding": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "reaching"
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 30000
+        },
+        {
+          "kind": "event",
+          "event": "waitedTooLong",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "refusedAfterClose",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            },
+            "why": "failed"
+          }
+        }
+      ]
+    },
+    {
       "name": "The code isn't taken: justus.computers/is-owned",
       "end": "computerNotAdded",
       "steps": [
