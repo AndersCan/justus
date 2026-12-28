@@ -79,7 +79,7 @@ describe("Send invite link in the store apps", () => {
     await shareInvite(folder, "Nils");
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![0]).toMatch(
-      /^Ask to join my Justus album “Lisbon trip”: https:\/\/anderscan\.github\.io\/justus\/join\/#/,
+      /^Join my photo album “Lisbon trip” on Justus: https:\/\/anderscan\.github\.io\/justus\/join\/#\S*\nText me when you have tapped Join, so I can let you in\.$/,
     );
     expect(writeText).not.toHaveBeenCalled();
   });
@@ -112,7 +112,7 @@ describe("Send on a live link's row", () => {
       "Turn off link",
     ]);
     expect(rowButtons(row)[0]!.getAttribute("aria-label")).toBe(
-      `Send the link that works until ${linkEndText(SOON)}`,
+      `Send the link valid until ${linkEndText(SOON)}`,
     );
   });
 
@@ -126,7 +126,9 @@ describe("Send on a live link's row", () => {
     setStore(true);
     rowButtons(mountRows()[1]!)[0]!.click();
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    expect(send.mock.calls[0]![0]).toBe(`Ask to join my Justus album “Lisbon trip”: ${rowLink}`);
+    expect(send.mock.calls[0]![0]).toBe(
+      `Join my photo album “Lisbon trip” on Justus: ${rowLink}\nText me when you have tapped Join, so I can let you in.`,
+    );
     expect(rowLink).toContain(`e=${SOON / 1000}`);
     expect(rowLink).not.toContain(`e=${LATER / 1000}`);
     expect(save).not.toHaveBeenCalled();
@@ -141,7 +143,7 @@ describe("Send on a live link's row", () => {
     await vi.waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1));
     expect(navigator.share).toHaveBeenCalledWith({
       title: "Justus album “Lisbon trip”",
-      text: `Ask to join my Justus album “Lisbon trip”: ${rowLink}`,
+      text: `Join my photo album “Lisbon trip” on Justus: ${rowLink}\nText me when you have tapped Join, so I can let you in.`,
     });
     expect(save).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();

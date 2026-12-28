@@ -29,7 +29,7 @@
       "id": "03_you_decide",
       "layout": "panorama",
       "headline": "You decide who gets in",
-      "subline": "They ask to join with your link or QR code. Nobody sees a photo until you say yes."
+      "subline": "They join with your link or QR code. Nobody sees a photo until you say yes."
     },
     {
       "id": "04_album",
@@ -43,7 +43,7 @@
       "layout": "device-below",
       "capture": "invite",
       "headline": "Invite with a QR code",
-      "subline": "Or send a link. They install Justus and ask to join. Nobody needs an account."
+      "subline": "Or send a link. They install Justus and tap Join. Nobody needs an account."
     },
     {
       "id": "06_keep",

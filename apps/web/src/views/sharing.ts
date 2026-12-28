@@ -31,7 +31,7 @@ interface RequestRowOptions {
   albums: readonly FolderSummary[];
 }
 
-/** Someone who asks to join an album of yours: opens that album's People page, where they are answered. */
+/** Someone who wants to join an album of yours: opens that album's People page, where they are answered. */
 function requestRow(request: JoinRequest, options: RequestRowOptions) {
   return watch(friendsActor, (f) => {
     const row = requestRowOf(request, f.context.friends);
@@ -62,7 +62,7 @@ interface WaitingSection {
   view: FoldersView;
 }
 
-/** What only you can answer: friends' invites to join, then who asks to join your albums, oldest first. */
+/** What only you can answer: friends' invites to join, then who wants to join your albums, oldest first. */
 function waitingSection(options: WaitingSection) {
   const { requests, view } = options;
   if (requests.length === 0 && view.offers.length === 0) return nothing;
@@ -82,7 +82,7 @@ function openAsks(asks: readonly AskSummary[]) {
   return asks.filter((ask) => ask.status !== "linkOff" || !ask.closed);
 }
 
-/** Every album you asked to join that is not yours yet, answered or not. */
+/** Every album you want to join that is not yours yet, answered or not. */
 function askedSection(asks: readonly AskSummary[]) {
   if (asks.length === 0) return nothing;
   return html`<section data-motion-key="section:asked" aria-labelledby="asked-to-join">
@@ -124,7 +124,7 @@ function sharingSections(options: WaitingSection) {
   </div>`;
 }
 
-/** Sharing: who waits for your answer, the albums you asked to join, and joining with an invite link. */
+/** Sharing: who waits for your answer, the albums you want to join, and joining with an invite link. */
 export function sharingView() {
   return html`
     <div class="max-w-2xl space-y-6">

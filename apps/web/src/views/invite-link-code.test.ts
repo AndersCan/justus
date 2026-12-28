@@ -56,7 +56,7 @@ describe("invite card when the album's code is not the link's", () => {
     inviteLink.createLink("f1", "c");
     await actor.settled();
     const host = mount("f1", "c2");
-    expect(host.textContent).not.toContain("Works until");
+    expect(host.textContent).not.toContain("Link valid until");
     expect(host.querySelector("select")).not.toBeNull();
   });
 

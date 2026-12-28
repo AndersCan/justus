@@ -70,7 +70,7 @@ describe("the links you sent", () => {
     expect(rows(host).map((r) => r.dataset.endsAt)).toEqual([String(LATER), String(SOON)]);
     const ends = rows(host).map((r) => r.querySelectorAll("button")[1]?.getAttribute("aria-label"));
     expect(new Set(ends).size).toBe(2);
-    expect(rows(host)[0]?.textContent).toContain("Works until");
+    expect(rows(host)[0]?.textContent).toContain("Link valid until");
     expect(host.textContent).toContain("Nobody sees a photo or video until you accept them.");
     expect(host.querySelector("select")).not.toBeNull();
     expect(button(host, /^\s*Make and copy link\s*$/)).toBeDefined();
@@ -80,7 +80,7 @@ describe("the links you sent", () => {
   test("the one live link has no heading and only Turn off: the main button sends it", () => {
     const host = mount([{ madeAt: NOW, endsAt: LATER }]);
     expect(host.textContent).not.toContain("Live invite links");
-    expect(rows(host)[0]?.textContent).toContain("Works until");
+    expect(rows(host)[0]?.textContent).toContain("Link valid until");
     const labels = [...(rows(host)[0]?.querySelectorAll("button") ?? [])].map((b) =>
       b.textContent?.trim(),
     );
@@ -105,7 +105,7 @@ describe("the links you sent", () => {
     expect(host.querySelector("h4")?.textContent?.trim()).toBe("Live invite links");
     const lines = rows(host).map((row) => row.querySelector("span > span.block")?.textContent);
     expect(lines).toEqual(["7\u2011day link by Ada", undefined]);
-    for (const row of rows(host)) expect(row.textContent).toContain("Works until");
+    for (const row of rows(host)) expect(row.textContent).toContain("Link valid until");
   });
 
   test("a run-out link has no row; with none the first-link buttons show", () => {

@@ -202,7 +202,7 @@ describe("pending asks", () => {
     const host = document.createElement("div");
     render(pendingAsks(), host);
     await load(["a"], [ask("waiting")]);
-    const section = host.querySelector("section[aria-label='You asked to join']");
+    const section = host.querySelector("section[aria-label='Waiting to join']");
     expect(section?.textContent).toContain("Waiting for Anna to accept");
     expect(section?.querySelectorAll("li")).toHaveLength(1);
     section?.querySelector("button")?.click();
@@ -214,7 +214,7 @@ describe("pending asks", () => {
     render(pendingAsks(), host);
     await load(["a"], [ask("waiting")]);
     function line() {
-      return host.querySelector("section[aria-label='You asked to join'] span.text-xs");
+      return host.querySelector("section[aria-label='Waiting to join'] span.text-xs");
     }
     expect(line()?.classList.contains("text-warn-fg")).toBe(true);
     await load(["a"], [ask("linkOff")]);
@@ -225,7 +225,7 @@ describe("pending asks", () => {
     const host = document.createElement("div");
     render(pendingAsks(), host);
     await load(["a"], [ask("linkOff")]);
-    const section = host.querySelector("section[aria-label='You asked to join']");
+    const section = host.querySelector("section[aria-label='Waiting to join']");
     expect(section?.textContent).toContain("Link no longer works");
     expect(
       section?.querySelector("button[aria-label='Link no longer works: Summer trip']"),
@@ -262,11 +262,11 @@ describe("pending asks", () => {
     const host = document.createElement("div");
     render(sharingView(), host);
     await load(["a"], [{ ...ask("waiting"), albumName: "", ownerName: "" }]);
-    const row = host.querySelector("button[aria-label*='Album you asked to join']");
+    const row = host.querySelector("button[aria-label*='Album you want to join']");
     expect(row?.getAttribute("aria-label")).toBe(
-      "Waiting for the person who invited you to accept: Album you asked to join",
+      "Waiting for the person who invited you to accept: Album you want to join",
     );
-    expect(row?.textContent).toContain("Album you asked to join");
+    expect(row?.textContent).toContain("Album you want to join");
   });
 
   test("a waiting ask with only the link's album name shows that name", async () => {
@@ -280,7 +280,7 @@ describe("pending asks", () => {
     expect(row?.getAttribute("aria-label")).toBe(
       "Waiting for the person who invited you to accept: Lisbon trip",
     );
-    expect(host.textContent).not.toContain("Album you asked to join");
+    expect(host.textContent).not.toContain("Album you want to join");
   });
 
   test("a waiting ask with both names shows the Admin's", async () => {
@@ -384,7 +384,7 @@ describe("joining on Sharing", () => {
     return { promise, resolve };
   };
 
-  test("Ask to join keeps the box until the request is sent, then clears it", async () => {
+  test("Join keeps the box until the request is sent, then clears it", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     render(joinPanel(), host);
@@ -449,7 +449,7 @@ describe("joining on Sharing", () => {
     await load([]);
   });
 
-  test("the button reads Ask to join, then Checking the link… while checking, never Asking…; box locks while checking", async () => {
+  test("the button reads Join, then Checking the link… while checking, never Joining…; box locks while checking", async () => {
     const host = document.createElement("div");
     render(joinPanel(), host);
     const check = deferred<[unknown, unknown]>();
@@ -460,7 +460,7 @@ describe("joining on Sharing", () => {
     const paste = () =>
       host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!;
     const input = host.querySelector<HTMLInputElement>("input[aria-label='Invite link']")!;
-    expect(button().textContent).toContain("Ask to join");
+    expect(button().textContent?.trim()).toBe("Join");
     submit(host, goodLink);
     await vi.waitFor(() => expect(button().textContent).toContain("Checking the link…"));
     expect(button().getAttribute("aria-disabled")).toBe("true");
@@ -469,12 +469,12 @@ describe("joining on Sharing", () => {
     expect(input.readOnly).toBe(true);
     check.resolve([undefined, { turnedOff: false }]);
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("decidingToAsk"));
-    expect(button().textContent).toContain("Ask to join");
-    expect(button().textContent).not.toContain("Asking");
+    expect(button().textContent?.trim()).toBe("Join");
+    expect(button().textContent).not.toContain("Joining");
     expect(input.readOnly).toBe(false);
     join.askToJoin({ keepAll: false });
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
-    expect(button().textContent).not.toContain("Asking");
+    expect(button().textContent).not.toContain("Joining");
     send.resolve([undefined, {}]);
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
     expect(input.readOnly).toBe(false);
@@ -521,7 +521,7 @@ describe("joining on Sharing", () => {
     expect(next.className).toContain("ui-btn-ghost");
   });
 
-  test("Ask to join with a garbled link keeps the text; typing removes the line", async () => {
+  test("Join with a garbled link keeps the text; typing removes the line", async () => {
     const host = document.createElement("div");
     render(joinPanel(), host);
     const input = submit(host, "not a link");
@@ -534,7 +534,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(host.querySelector("[role=alert]")).toBeNull());
   });
 
-  test("a refused link offers Paste, not Ask to join, until the text changes", async () => {
+  test("a refused link offers Paste, not Join, until the text changes", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     render(joinPanel(), host);
@@ -639,9 +639,9 @@ describe("Photos page wiring", () => {
     render(galleryView({ kind: "album", id: "zzz" } as any), inAlbum);
     await load(["a"], [ask("waiting")]);
     await vi.waitFor(() =>
-      expect(all.querySelector("section[aria-label='You asked to join']")).not.toBeNull(),
+      expect(all.querySelector("section[aria-label='Waiting to join']")).not.toBeNull(),
     );
-    expect(inAlbum.querySelector("section[aria-label='You asked to join']")).toBeNull();
+    expect(inAlbum.querySelector("section[aria-label='Waiting to join']")).toBeNull();
   });
 });
 
@@ -652,7 +652,7 @@ describe("join card", () => {
     album: "Trip",
     ownerName: "Nils",
   });
-  test("has the invite input, a Paste button and an Ask to join button", async () => {
+  test("has the invite input, a Paste button and an Join button", async () => {
     const host = document.createElement("div");
     render(joinPanel(), host);
     await vi.waitFor(() =>
@@ -661,7 +661,7 @@ describe("join card", () => {
     expect(host.querySelector("button[aria-label='Paste from clipboard']")?.textContent).toContain(
       "Paste",
     );
-    expect(host.querySelector("button[type='submit']")?.textContent).toContain("Ask to join");
+    expect(host.querySelector("button[type='submit']")?.textContent?.trim()).toBe("Join");
     expect([...host.querySelectorAll("button")].map((b) => b.textContent?.trim())).not.toContain(
       "Continue",
     );
@@ -748,7 +748,7 @@ describe("join card", () => {
     vi.unstubAllGlobals();
   });
 
-  test("Paste only fills the box while Ask to join is disabled", async () => {
+  test("Paste only fills the box while Join is disabled", async () => {
     vi.stubGlobal("navigator", { clipboard: { readText: () => Promise.resolve(goodLink) } });
     mock.linkTurnedOff.mockClear();
     const host = document.createElement("div");
@@ -762,7 +762,7 @@ describe("join card", () => {
     vi.unstubAllGlobals();
   });
 
-  test("Ask to join is enabled once sync has settled", async () => {
+  test("Join is enabled once sync has settled", async () => {
     const { sync, syncActor } = await import("../machines/sync-machine");
     const host = document.createElement("div");
     render(joinPanel(), host);
@@ -779,7 +779,7 @@ describe("join card", () => {
     const host = document.createElement("div");
     render(html`${pendingAsks()}${joinPanel()}`, host);
     await load(["a"], [ask("waiting")]);
-    expect(host.querySelector("section[aria-label='You asked to join']")).not.toBeNull();
+    expect(host.querySelector("section[aria-label='Waiting to join']")).not.toBeNull();
     expect(host.querySelector("input[aria-label='Invite link']")).not.toBeNull();
   });
 });
@@ -1197,7 +1197,7 @@ describe("primary button follows the invite box", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  test("Paste with an invite copied makes Ask to join primary", async () => {
+  test("Paste with an invite copied makes Join primary", async () => {
     const scope = mountScope();
     vi.stubGlobal("navigator", { clipboard: { readText: async () => link } });
     scope.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
@@ -1207,7 +1207,7 @@ describe("primary button follows the invite box", () => {
     expect(scope.querySelector("[data-create-album]")!.getAttribute("appearance")).toBe("outlined");
   });
 
-  test("clearing the box after Ask to join makes Paste primary again", () => {
+  test("clearing the box after Join makes Paste primary again", () => {
     const scope = mountScope();
     const input = scope.querySelector("input")!;
     input.value = link;

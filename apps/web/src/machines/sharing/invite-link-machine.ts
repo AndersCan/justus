@@ -73,7 +73,7 @@ const savingLinkTime = state("savingLinkTime")<{
   code: string;
   validFor: ValidFor;
 }>();
-/** A link was made with the album's code `code` and works until `expiresAt` (ms since the epoch, whole seconds). */
+/** A link was made with the album's code `code` and is valid until `expiresAt` (ms since the epoch, whole seconds). */
 const linkMade = state("linkMade")<{ expiresAt: number; code: string }>();
 /** The owner confirmed turning off the links; `before` is the link shown until then, if any. */
 const turningOff = state("turningOff")<{

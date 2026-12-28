@@ -6,7 +6,7 @@ Words used: **Admin** (code: creator), **Collaborator** (can add photos; code to
 
 ## Today, in one paragraph
 
-An invite link carries a one-time invite code, the Admin's id and the album and Admin names (`apps/web/src/utils/invite-link.ts`); the names are unsigned hints for the browser page; the app shows the album name only next to the one the Admin's phone sent, and only when they differ. While the joiner waits, the Admin's phone sends the album's name and its own name, and the screens show those. The joiner sees "Ask to join", sends a request and waits until the Admin accepts or declines (`apps/web/src/machines/sharing/join-request-machine.ts`). Approval decides who may add photos (`docs/design/ui-ux-spec.md` §2.3, lines 108-113). Old links that carry the album key no longer parse.
+An invite link carries a one-time invite code, the Admin's id and the album and Admin names (`apps/web/src/utils/invite-link.ts`); the names are unsigned hints for the browser page; the app shows the album name only next to the one the Admin's phone sent, and only when they differ. While the joiner waits, the Admin's phone sends the album's name and its own name, and the screens show those. The joiner sees "Join", sends a request and waits until the Admin accepts or declines (`apps/web/src/machines/sharing/join-request-machine.ts`). Approval decides who may add photos (`docs/design/ui-ux-spec.md` §2.3, lines 108-113). Old links that carry the album key no longer parse.
 
 ## What changes
 
@@ -29,7 +29,7 @@ Nils (Admin) made "Spain 2026" and wants Maya to see and add photos.
 **Maya's side**
 
 1. Opens the link. Sees "Join Spain 2026? Started by Nils. 1 person." and the existing consent text: "You'll see every photo in this album, old and new, and a copy is kept on this phone. People in the album can see when you have Justus open."
-2. Taps **Ask to join**. Sees "Waiting for Nils to let you in."
+2. Taps **Join**. Sees "Waiting for Nils to let you in."
 3. After 30 seconds: "Nils's phone needs Justus open to let you in."
 4. Accepted: "You're in. You can add photos." (Collaborator) or "You're in. You can look, but not add photos." (Viewer).
 
@@ -39,7 +39,7 @@ Nils (Admin) made "Spain 2026" and wants Maya to see and add photos.
 - _Link expired._ Maya sees "This link has expired. Ask Nils for a new one." No request reaches Nils.
 - _Link cancelled._ Same screen and same text as expired.
 - _Declined._ Maya sees "Nils did not accept your request." Nothing is shared.
-- _Request from an unknown name._ The name is what the requester typed; Nils cannot verify it. The request shows the name, which of the Admin's links it came through (for example "Asked 5 min ago with the 1-day link you made this morning"), and only Nils can accept it. Verifying who a requester is stays out of scope.
+- _Request from an unknown name._ The name is what the requester typed; Nils cannot verify it. The request shows the name, which of the Admin's links it came through (for example "5 min ago with the 1-day link you made this morning"), and only Nils can accept it. Verifying who a requester is stays out of scope.
 - _Maya cancels_ while reviewing or waiting: nothing is sent, or the request is withdrawn.
 
 ## Story 2: a big group where everyone adds photos
@@ -139,7 +139,7 @@ A request counts when it was sent while one of the Admin's links worked: the Adm
 3. **Who can remove a photo?** **Whoever added it, and the Admin (removes it for everyone). Collaborators cannot remove other people's photos. Viewers cannot remove anything. No per-person setting.**
 4. **Switching a Collaborator to Viewer: do their photos stay?** **Yes.** They cannot add more and can still remove their own.
 5. **Big groups: one Admin approving 40 people is slow.** **Add "Accept all as Collaborators" and "Accept all as Viewers" to the request list for now.** Collaborators approving or inviting is a separate design.
-6. **Can someone you removed ask again with a new link?** **Yes; the Admin decides again.**
+6. **Can someone you removed join again with a new link?** **Yes; the Admin decides again.**
 
 ## Not included
 
