@@ -65,8 +65,10 @@ export async function readFriendLinks(): Promise<void> {
   const read = lastRead;
   const putAwayBefore = putAway.length;
   const links = Promise.all([gateway.friends.acceptedLinks(), gateway.friends.newcomers()]);
-  // The list first: the sheets name people who are on it by now. It doesn't wait for the links, which answer only
-  // once the albums are open: the person can have changed it by then.
+  /**
+   * The list first: the sheets name people who are on it by now. It doesn't wait for the links, which answer only
+   * once the albums are open: the person can have changed it by then.
+   */
   const [, saved] = await gateway.friends.list();
   if (saved && read === lastRead) friends.listRead(saved.friends);
   const [[, accepts], [, came]] = await links;

@@ -334,7 +334,7 @@ render(
     <div
       class="min-h-screen bg-canvas text-fg ${withAppNav((shows) => (shows ? "md:pl-60" : ""))}"
       data-app-shell
-      ?inert=${hiddenWhenStopped(() => watch(lightboxActor, (s) => s.context.photo !== undefined))}
+      ?inert=${hiddenWhenStopped(isPhotoOpen)}
     >
       ${withAppNav((shows, page) => (shows ? sideRail(page) : null))}
       <!-- No mobile app bar: the bottom tabs carry navigation. This strip only
@@ -391,6 +391,11 @@ releaseOnLeave();
 readStorageOnOpen();
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);
+
+/** The page behind a full photo takes no taps. */
+function isPhotoOpen() {
+  return watch(lightboxActor, (s) => s.context.photo !== undefined);
+}
 
 /** What asks for an answer or leads out of the app waits until Kid mode is off. */
 function exceptInKidMode(draw: () => unknown) {
