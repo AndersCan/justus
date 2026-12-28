@@ -34,8 +34,12 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    again at the connections of all their devices, and a shut-out cuts a connection off at once, as a Remove does.
    Remove also takes the place of a computer they took off their list before. A block of any phone this device
    follows as the person's covers all of them and their computers, also those they took off their list, and a
-   new phone that broke, which the same computer named another one after. A block of a new phone that still waits,
-   or that lost to one another computer named, covers that phone and its computers only.
+   new phone that broke: one this device followed until it followed another that the same computer named after it.
+   A block of any other new phone covers that phone and its computers only: one that still waits, that this device
+   never followed, or that lost to one another computer named. So does a block of one that was followed, once the
+   old phone says no to it or yes to another. That is a way round a block for whoever still has the old phone. It
+   stays, because silence also lets in a phone that a stolen computer named, and a block of that one must not
+   reach the person.
 
 ### How it travels
 

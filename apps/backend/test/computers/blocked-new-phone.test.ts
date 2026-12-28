@@ -115,6 +115,12 @@ it("a block of one of her phones covers the others and her computer, until it is
     ben.store.blocksChanged();
     expect(await photosOn(ben)).toEqual(all);
   }
+  const herPhones = [ada, fresh, next].map(identityOf).toSorted();
+  for (const phone of herPhones) {
+    const others = herPhones.filter((each) => each !== phone);
+    expect(ben.store.otherPhonesOf(phone).toSorted()).toEqual(others);
+  }
+  for (const other of [mac, cy]) expect(ben.store.otherPhonesOf(identityOf(other))).toEqual([]);
   blocked.add(identityOf(cy));
   expect(await photosOn(ben)).toEqual(all);
   blocked.clear();

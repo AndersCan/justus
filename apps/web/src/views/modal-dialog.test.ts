@@ -99,6 +99,23 @@ describe("modalDialog", () => {
       await tick();
       expect(document.activeElement).toBe(document.body);
     });
+
+    it("brings focus back at the next step after one that came under a dialog above", async () => {
+      const host = document.body.appendChild(document.createElement("div"));
+      const modal = modalDialog();
+      step(host, { modal, body: firstStep() });
+      await tick();
+      host.querySelector<HTMLElement>("#next")?.focus();
+      const above = document.body.appendChild(document.createElement("button"));
+      above.focus();
+      step(host, { modal, body: html`<h3>Two</h3>` });
+      await tick();
+      expect(document.activeElement).toBe(above);
+      above.remove();
+      step(host, { modal, body: html`<h3>Three</h3>` });
+      await tick();
+      expect(document.activeElement?.textContent).toBe("Three");
+    });
   });
 
   it("Escape presses the dismiss button", async () => {

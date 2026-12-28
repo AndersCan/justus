@@ -23,10 +23,11 @@ import { copy, t } from "../copy/copy";
 let opener: HTMLElement | null = null;
 const friendModal = modalDialog(() => opener ?? undefined);
 
-/** Remember the row that opened the sheet so focus can go back to it, and read the album list again. */
+/** Remember the row that opened the sheet so focus can go back to it, and read the albums and the blocked list again. */
 export function rememberFocus(el: HTMLElement) {
   opener = el;
   folders.refresh();
+  blocks.refresh();
 }
 
 interface FriendTarget {
