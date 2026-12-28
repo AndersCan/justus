@@ -131,21 +131,22 @@ afterEach(() => {
 
 interface NamingOptions {
   counter?: number;
+  phone?: Device;
   replaces?: Device;
   by?: Device;
 }
 
 async function naming(options: NamingOptions = {}): Promise<NewPhoneNews> {
-  const { replaces = old, by = mac, counter = 1 } = options;
+  const { phone = fresh, replaces = old, by = mac, counter = 1 } = options;
   const text = {
     v: 1,
     old: replaces.identity,
-    phone: fresh.identity,
+    phone: phone.identity,
     computer: by.identity,
     counter,
   } as const;
   const [macError, byComputer] = await writeNewPhone((m) => by.drives.signAsIdentity(m), text);
-  const [phoneError, byPhone] = await writeNewPhone((m) => fresh.drives.signAsIdentity(m), text);
+  const [phoneError, byPhone] = await writeNewPhone((m) => phone.drives.signAsIdentity(m), text);
   if (macError || phoneError) throw macError ?? phoneError;
   return { byComputer, byPhone, answers: [] };
 }
@@ -415,6 +416,27 @@ it("knows a person by each of their phones, without one that was refused", async
   if (refused === undefined) throw new Error("the old phone heard nothing");
   maya.messages.put({ ...news, answers: refused.answers.map(({ signed }) => signed) });
   expect(maya.messages.phonesOf(old.identity)).toEqual([old.identity]);
+});
+
+it("lets a new phone speak for the person only once it is followed", async () => {
+  maya.messages.put(await naming());
+  expect(maya.messages.phonesFor(old.identity)).toEqual([]);
+  expect(maya.messages.phonesFor(fresh.identity)).toEqual([fresh.identity]);
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(maya.messages.phonesFor(old.identity)).toEqual([fresh.identity]);
+  expect(maya.messages.phonesFor(mac.identity)).toEqual([]);
+});
+
+it("ends when phones are named for each other", async () => {
+  const laptop = await deviceOf();
+  lists.set(fresh.identity, [mac.identity, laptop.identity]);
+  maya.messages.put(await naming({ counter: 2 }));
+  maya.messages.put(await naming({ phone: old, replaces: fresh, by: laptop }));
+  expect(maya.messages.all()).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  // Each is its own first phone then, so neither speaks for the other.
+  expect(maya.messages.phonesFor(old.identity)).toEqual([old.identity]);
+  expect(maya.messages.phonesFor(fresh.identity)).toEqual([fresh.identity]);
 });
 
 it("knows a computer that the new phone took over without", async () => {
