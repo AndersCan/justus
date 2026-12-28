@@ -500,6 +500,45 @@ it("sends no accept to somebody who was blocked while they were off", async () =
   expect(ben.links.accepted()).toEqual([]);
 });
 
+it("shows no waiting accept of a friend's link, also when the friend blocked this person", async () => {
+  const link = linkOf(anders);
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  ben.links.forget({ secret: link.secret });
+  anders.blocked.add(ben.identity);
+  anders.links.peopleChanged();
+  ben.links.accept(link);
+  await timePasses();
+  expect(ben.links.accepted()).toEqual([]);
+  anders.blocked.clear();
+  anders.links.peopleChanged();
+  await timePasses();
+  expect(ben.links.accepted()).toEqual([]);
+});
+
+it("brings back a friend who removed this person and sent a new link", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  ben.links.forget({ secret: linkOf(anders).secret });
+  anders.friends.delete(ben.identity);
+  anders.links.friendGone({ identity: ben.identity });
+  anders.links.renew();
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  expect([...anders.friends.keys()]).toEqual([ben.identity]);
+  expect(stateAt(ben)).toBe("friends");
+});
+
+it("shows nothing when friends open each other's link again", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  ben.links.forget({ secret: linkOf(anders).secret });
+  acceptLinkOf(anders, { by: ben });
+  expect(ben.links.accepted()).toEqual([]);
+  await timePasses();
+  expect([ben.links.accepted(), ben.saved().accepted]).toEqual([[], []]);
+});
+
 it("keeps a friend who was added again before the removal was done", async () => {
   acceptLinkOf(anders, { by: ben });
   await timePasses();
