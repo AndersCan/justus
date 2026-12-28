@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { inviteLinkFor, shareInvite } from "./invite";
+import { copyMadeLink, inviteLinkFor, shareInvite } from "./invite";
 import { inviteSheet } from "./invite-sheet";
 import { inviteLink, inviteLinkActor } from "../machines/sharing/invite-link";
 import { OWN_PROTOCOL } from "../utils/invite-link";
@@ -207,5 +207,56 @@ describe("Send on a live link", () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/join/#"));
     await inviteLinkActor.settled();
     expect(inviteLinkActor.snapshot().context.sentBefore).toBeUndefined();
+  });
+});
+
+describe("Send and Copy while a longer link is being made", () => {
+  const withShort = {
+    ...withLinks,
+    invite: { code: "c", owner: "o", links: [{ madeAt: Date.now(), endsAt: SOON }] },
+  } as unknown as FolderSummary;
+
+  /** The end time in the link that `text` holds, in ms. */
+  const endIn = (text: string) => Number(/[#&]e=(\d+)/.exec(text)?.[1]) * 1000;
+
+  /** Picks 7 days; the save waits for the returned function. */
+  function pickLonger() {
+    let finish = (_outcome: unknown[]) => {};
+    save.mockImplementationOnce(() => new Promise((r) => (finish = r as typeof finish)));
+    inviteLink.makeLongerLink("f1", { code: "c", validFor: "7d", sentBefore: SOON });
+    return (outcome: unknown[]) => finish(outcome);
+  }
+
+  test("Send waits for the longer link and sends that one", async () => {
+    setStore(true);
+    const finish = pickLonger();
+    const sent = shareInvite(withShort, "Nils");
+    await Promise.resolve();
+    expect(send).not.toHaveBeenCalled();
+    finish([null, { ok: true }]);
+    await sent;
+    expect(endIn(send.mock.calls[0]![0])).toBeGreaterThan(SOON + 5 * DAY);
+  });
+
+  test("Copy copies the longer link", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const finish = pickLonger();
+    const copied = copyMadeLink(withShort, "Nils");
+    finish([null, { ok: true }]);
+    await copied;
+    expect(endIn(writeText.mock.calls[0]![0])).toBeGreaterThan(SOON + 5 * DAY);
+  });
+
+  test("when the longer link can't be made, nothing is sent, and the next Send sends the link that works", async () => {
+    setStore(true);
+    const finish = pickLonger();
+    const sent = shareInvite(withShort, "Nils");
+    finish([new Error("no"), null]);
+    await sent;
+    expect(send).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith("Couldn't make the link. Try again.");
+    await shareInvite(withShort, "Nils");
+    expect(endIn(send.mock.calls[0]![0])).toBe(SOON);
   });
 });

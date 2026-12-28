@@ -79,10 +79,12 @@ interface MadeLink {
   expiresAt: number;
 }
 
-/** The link the sheet's top is about: the one that ends last. Without one it is made, and returned once its end time is saved. */
+/** The link the sheet's top is about: the one that ends last. Without one it is made. One that is being made, a longer one included, is returned once its end time is saved. */
 export async function madeLink(folder: FolderSummary, myName: string): Promise<MadeLink | null> {
   const before = inviteLinkViewOf(inviteLinkActor.snapshot());
-  const live = liveLinkEnd(folder, { view: before, now: Date.now() });
+  // The time just picked is the one to hand out, not the shorter link that still works meanwhile.
+  const isSaving = before.state === "savingLinkTime" && before.folderId === folder.id;
+  const live = isSaving ? undefined : liveLinkEnd(folder, { view: before, now: Date.now() });
   if (live !== undefined) {
     const link = inviteLinkFor(folder, myName, live);
     return link === null ? null : { link, expiresAt: live };
@@ -90,7 +92,7 @@ export async function madeLink(folder: FolderSummary, myName: string): Promise<M
   // The machine keeps the link it made last, also when that one is from before a Remove.
   if (isFromBeforeRemove(folder, before.expiresAt))
     inviteLink.makeNewLink(folder.id, folder.invite?.code ?? "");
-  else inviteLink.createLink(folder.id, folder.invite?.code ?? "");
+  else if (!isSaving) inviteLink.createLink(folder.id, folder.invite?.code ?? "");
   await inviteLinkActor.settled();
   const view = inviteLinkViewOf(inviteLinkActor.snapshot());
   if (
