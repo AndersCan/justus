@@ -145,7 +145,25 @@ export function makeCheck(): Check {
   };
 }
 
-/** Polls `probe` until `ok`, failing with the last value seen. */
+const NO_ANSWER = Symbol("no answer");
+
+interface SettledByOptions {
+  ms: number;
+}
+
+/** `pending` settles, or `NO_ANSWER` once `options.ms` pass. A late rejection of `pending` is handled by the race. */
+function settledBy<T>(
+  pending: Promise<T>,
+  options: SettledByOptions,
+): Promise<T | typeof NO_ANSWER> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<typeof NO_ANSWER>((resolve) => {
+    timer = setTimeout(() => resolve(NO_ANSWER), Math.max(0, options.ms));
+  });
+  return Promise.race([pending, deadline]).finally(() => clearTimeout(timer));
+}
+
+/** Polls `probe` until `ok`. Fails at `ms` with the last value seen, and says so when a probe never answered. */
 export async function eventually<T>(
   probe: () => Promise<T>,
   ok: (v: T) => boolean,
@@ -153,11 +171,18 @@ export async function eventually<T>(
   ms = 20_000,
 ): Promise<T> {
   const end = Date.now() + ms;
+  let last: { value: T } | undefined;
   for (;;) {
-    const v = await probe();
-    if (ok(v)) return v;
-    if (Date.now() > end)
-      throw new Error(`timed out waiting for ${what}; last: ${JSON.stringify(v)}`);
+    const answer = await settledBy(probe(), { ms: end - Date.now() });
+    if (answer === NO_ANSWER) {
+      const seen = last ? `; last: ${JSON.stringify(last.value)}` : "";
+      throw new Error(`timed out waiting for ${what}; the probe never answered${seen}`);
+    }
+    if (ok(answer)) return answer;
+    last = { value: answer };
+    if (Date.now() > end) {
+      throw new Error(`timed out waiting for ${what}; last: ${JSON.stringify(answer)}`);
+    }
     await new Promise((r) => setTimeout(r, 100));
   }
 }
