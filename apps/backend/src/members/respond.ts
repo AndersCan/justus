@@ -181,7 +181,7 @@ export async function respond(
     };
     return role === "reader" ? acceptAsViewer(ports, answer) : acceptAsCollaborator(ports, answer);
   }
-  return await letBackIn(ports, { key, identity: who.identity, seat });
+  return letBackIn(ports, { key, identity: who.identity, seat });
 }
 
 export interface FinishAcceptOptions {

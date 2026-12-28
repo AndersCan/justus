@@ -532,7 +532,9 @@ describe("clearing originals", () => {
 
   test("when a note cannot be taken back nobody is asked, and every photo stays with its note", async () => {
     let failures = 1;
-    const failsDrive = (): boolean => failures-- > 0;
+    function failsDrive(): boolean {
+      return failures-- > 0;
+    }
     const { phones, clear, settle, log } = createWorld(["ada", "ben"], {
       ...NO_TROUBLE,
       failsDrive,

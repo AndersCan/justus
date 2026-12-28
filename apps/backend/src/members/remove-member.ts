@@ -52,10 +52,9 @@ export async function removeMember(
   const onCollaborators = key in registry.members;
   const onViewers = key in viewers;
   const owed = ports.moveOwed(key);
-  if (!onCollaborators && !onViewers && !owed && !ports.stillMoving(key)) {
-    return err(PhotoError.NOT_FOUND, "No such member");
-  }
-  return await takeOffLists(ports, {
+  const isInAlbum = onCollaborators || onViewers || owed || ports.stillMoving(key);
+  if (!isInAlbum) return err(PhotoError.NOT_FOUND, "No such member");
+  return takeOffLists(ports, {
     memberKey: key,
     isMember: onCollaborators,
     isViewer: onViewers,
