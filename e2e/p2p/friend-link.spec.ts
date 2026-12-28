@@ -68,4 +68,8 @@ test("A friend link makes two people friends without an album", async ({ instanc
     b.locator('li[data-motion-key^="invite:"]').filter({ hasText: winter }),
     "Ada's invite reaches Ben",
   ).toBeVisible({ timeout: 60_000 });
+
+  // Later tests use these phones and make the same two people friends.
+  await removeAllFriends(a);
+  await removeAllFriends(b);
 });
