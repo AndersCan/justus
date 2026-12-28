@@ -118,6 +118,21 @@ async function removeFriendAgain(friend: NewFriend): Promise<void> {
   await readFriendLinks();
 }
 
+interface EndedAccept {
+  secret: string;
+  /** Whom the person stopped waiting for. They have to hear when that was not done: the two can still become friends. */
+  waitedFor?: string | undefined;
+}
+
+async function endAccept(accept: EndedAccept): Promise<void> {
+  const { secret, waitedFor } = accept;
+  const [error] = await gateway.friends.forgetAccept(secret);
+  if (!error || waitedFor === undefined) return;
+  const name = waitedFor || copy("friend_link.who_sent_it");
+  toast(copy("friend_link.couldn_t_stop_waiting", { name }));
+  await readFriendLinks();
+}
+
 /** Does what the two machines tell the app to do, and shows what came in while the app was closed. */
 export function startFriendLinks(): void {
   onOutput(shareFriendLinkActor, (output) => {
@@ -127,7 +142,7 @@ export function startFriendLinks(): void {
   });
   onOutput(answerFriendLinkActor, (output) => {
     putAway.push(output.payload.secret);
-    if (forgetAccept.is(output)) void gateway.friends.forgetAccept(output.payload.secret);
+    if (forgetAccept.is(output)) void endAccept(output.payload);
   });
   // The backend tells nothing about friends while Kid mode is on.
   onOutput(kidModeActor, (output) => {

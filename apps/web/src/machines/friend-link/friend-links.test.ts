@@ -11,6 +11,13 @@ const backend = vi.hoisted(() => ({
   accepted: [] as unknown[],
   came: [] as unknown[],
   albumsOpen: Promise.resolve(),
+  isDiskFull: false,
+  toasts: [] as string[],
+}));
+
+vi.mock("../../views/toast", async (original) => ({
+  ...(await original<typeof import("../../views/toast")>()),
+  toast: (text: string) => backend.toasts.push(text),
 }));
 
 vi.mock("../../gateway", () => {
@@ -27,7 +34,10 @@ vi.mock("../../gateway", () => {
         acceptedLinks: () => onceOpen({ accepted: backend.accepted }),
         newcomers: () => onceOpen({ friends: backend.came }),
         newcomerSeen: () => Promise.resolve([null, {}]),
-        forgetAccept: () => Promise.resolve([null, {}]),
+        forgetAccept() {
+          const error = { code: "justus.friends/write-failed", message: "disk full" };
+          return Promise.resolve(backend.isDiskFull ? [error, null] : [null, {}]);
+        },
         remove(identity: string) {
           backend.friends = backend.friends.filter((each) => each.identity !== identity);
           return Promise.resolve([null, {}]);
@@ -44,7 +54,7 @@ const { friends, friendsActor } = await import("../friends-machine");
 links.startFriendLinks();
 
 beforeEach(async () => {
-  Object.assign(backend, { friends: [], accepted: [], came: [] });
+  Object.assign(backend, { friends: [], accepted: [], came: [], isDiskFull: false, toasts: [] });
   await readFriendLinks();
   await friendsActor.settled();
 });
@@ -108,4 +118,28 @@ test("an accept that was taken back isn't shown again by an earlier read", async
   open();
   await read;
   expect(answerFriendLinkActor.snapshot().context.accepted).toEqual([]);
+});
+
+test("a wait that couldn't be stopped is said, and shows again", async () => {
+  backend.accepted = [{ ...LINK, state: "waiting" }];
+  await readFriendLinks();
+  backend.isDiskFull = true;
+  answerFriendLink.takeBack(LINK.secret);
+  await vi.waitFor(() => {
+    expect(backend.toasts).toEqual(["Couldn't stop waiting for Anders. Try again."]);
+  });
+  await vi.waitFor(() => {
+    expect(answerFriendLinkActor.snapshot().context.accepted).toEqual(backend.accepted);
+  });
+});
+
+test("an answer that was seen stays closed when the disk is full", async () => {
+  backend.accepted = [{ ...LINK, state: "friends" }];
+  await readFriendLinks();
+  expect(answerFriendLinkActor.state.name).toBe("becameFriends");
+  backend.isDiskFull = true;
+  answerFriendLink.close();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(answerFriendLinkActor.state.name).toBe("noFriendLinkOpen");
+  expect(backend.toasts).toEqual([]);
 });

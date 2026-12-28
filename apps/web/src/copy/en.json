@@ -826,28 +826,28 @@
     "screen": ""
   },
   "link_kind.10_minute": {
-    "text": "10\u2011minute",
+    "text": "10‑minute",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_hour": {
-    "text": "1\u2011hour",
+    "text": "1‑hour",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_day": {
-    "text": "1\u2011day",
+    "text": "1‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.7_day": {
-    "text": "7\u2011day",
+    "text": "7‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
@@ -7403,6 +7403,13 @@
     "status": "approved",
     "where": "Opened friend link › screen reader label",
     "who": "People opening a friend link",
+    "screen": ""
+  },
+  "friend_link.couldn_t_stop_waiting": {
+    "text": "Couldn't stop waiting for {name}. Try again.",
+    "status": "draft",
+    "where": "Toast after Stop waiting in the friends list, when the phone could not save it",
+    "who": "People with saved friends",
     "screen": ""
   },
   "friend_link.you_are_friends": {
