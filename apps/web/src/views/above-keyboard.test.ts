@@ -1,0 +1,84 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { keepAboveKeyboard } from "./above-keyboard";
+
+const SCREEN_PX = 800;
+
+class FakeArea extends EventTarget {
+  height = SCREEN_PX;
+  offsetTop = 0;
+  scale = 1;
+}
+
+function openSheet() {
+  const dialog = document.body.appendChild(document.createElement("dialog"));
+  const field = dialog.appendChild(document.createElement("input"));
+  const area = new FakeArea();
+  const stop = keepAboveKeyboard(dialog, { area, pageHeight: () => SCREEN_PX });
+  function resize(change: Partial<FakeArea>) {
+    Object.assign(area, change);
+    area.dispatchEvent(new Event("resize"));
+  }
+  function moveTo(offsetTop: number) {
+    area.offsetTop = offsetTop;
+    area.dispatchEvent(new Event("scroll"));
+  }
+  function placed() {
+    return { top: dialog.style.top, height: dialog.style.height };
+  }
+  return { field, moveTo, placed, resize, stop };
+}
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("keepAboveKeyboard", () => {
+  it("gives the sheet the space the keyboard leaves", () => {
+    const { placed, resize } = openSheet();
+    resize({ height: 450 });
+    expect(placed()).toEqual({ top: "0px", height: "450px" });
+  });
+
+  it("follows the visible part when the phone moves it", () => {
+    const { moveTo, placed, resize } = openSheet();
+    resize({ height: 450 });
+    moveTo(120);
+    expect(placed()).toEqual({ top: "120px", height: "450px" });
+  });
+
+  it("puts the sheet back when the keyboard closes, also when the visible part stays moved", () => {
+    const { placed, resize } = openSheet();
+    resize({ height: 450, offsetTop: 120 });
+    resize({ height: SCREEN_PX, offsetTop: 24 });
+    expect(placed()).toEqual({ top: "", height: "" });
+  });
+
+  it("leaves the sheet alone when a browser bar takes a little height", () => {
+    const { placed, resize } = openSheet();
+    resize({ height: SCREEN_PX - 93 });
+    expect(placed()).toEqual({ top: "", height: "" });
+  });
+
+  it("leaves the sheet alone in a pinch zoom", () => {
+    const { placed, resize } = openSheet();
+    resize({ height: 400, scale: 2 });
+    expect(placed()).toEqual({ top: "", height: "" });
+  });
+
+  it("scrolls the field in use into sight", () => {
+    const { field, resize } = openSheet();
+    const asked: unknown[] = [];
+    field.scrollIntoView = (how) => asked.push(how);
+    field.focus();
+    resize({ height: 450 });
+    expect(asked).toEqual([{ block: "nearest" }]);
+  });
+
+  it("stops when the sheet closes", () => {
+    const { placed, resize, stop } = openSheet();
+    stop();
+    resize({ height: 450 });
+    expect(placed()).toEqual({ top: "", height: "" });
+  });
+});

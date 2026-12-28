@@ -149,6 +149,8 @@ time-based; the app does not try to detect the network type.
 - **People** on the album page shows the faces of who is in it and opens the People
   page: requests to join first, then the members, then Advanced. A request also
   shows as a row above the photos and as a count on Sharing.
+- A button that opens a text field opens it in a sheet (`modalDialog()`), never in the page: the
+  sheet stays above the on-screen keyboard. Only a field that is always on the page stays in it.
 - Tapping a person opens one sheet with everything about them, in one list with a line
   between rows. The Admin's "This is my computer" switch comes right under "Can add photos
   and videos". It holds for all the Admin's albums where that person can add photos. On or
