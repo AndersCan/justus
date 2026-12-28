@@ -1,0 +1,179 @@
+/** The Admin's lost phone, the new one in its place, and whom each of them lets in, on fake devices. */
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { identityMessage } from "../../src/membership/records.ts";
+import type { Drive } from "../../src/ports/drive-store.ts";
+import { joinAsMember } from "../fakes/fake-store-deps.ts";
+import {
+  addPhoto,
+  albumOf,
+  answer,
+  closeDevices,
+  type Device,
+  expectPhotos,
+  identityOf,
+  letIn,
+  lostPhone,
+  peopleOn,
+  phonesHeardOf,
+  photosOn,
+  savedAlbum,
+  savedText,
+  settle,
+  startAgain,
+  stop,
+  WAIT,
+} from "../fakes/lost-phone.ts";
+import { albumKeyIn } from "../p2p-scenarios.ts";
+
+afterEach(closeDevices);
+
+/** The device's own drive in the album, to write what the app never does. */
+async function ownAlbumDrive(device: Device): Promise<Drive> {
+  const { driveKey } = albumOf(device);
+  const albumKey = albumKeyIn(savedText(device), { driveKey });
+  const [error, drive] = await device.deps.drives.open(driveKey, { timeoutMs: 5_000, albumKey });
+  if (error) throw error;
+  return drive;
+}
+
+interface JsonFile {
+  path: string;
+  value: object;
+}
+
+function putJson(drive: Drive, file: JsonFile): Promise<unknown> {
+  return drive.put(file.path, Buffer.from(JSON.stringify(file.value)));
+}
+
+interface ConnectionsOptions {
+  to: Device;
+}
+
+type DebugConnections = { connections: { conn: number; identityKey: string | null }[] };
+
+function connectionsTo(from: Device, options: ConnectionsOptions): number[] {
+  const { connections } = from.store.debugState() as DebugConnections;
+  const theirs = connections.filter(({ identityKey }) => identityKey === identityOf(options.to));
+  return theirs.map(({ conn }) => conn);
+}
+
+describe("somebody a new phone lets in during the 30 days", () => {
+  it("cannot delete the album as the Admin the new phone names", async () => {
+    const { hub, ada, fresh, ben } = await lostPhone();
+    const eve = await letIn(fresh, { hub, name: "Eve" });
+    const [admins, eves] = await Promise.all([ownAlbumDrive(fresh), ownAlbumDrive(eve)]);
+    await putJson(eves, { path: "/members.json", value: { version: 1, members: {} } });
+    await putJson(eves, { path: "/deleted.json", value: { version: 1, at: Date.now() } });
+    const next = { key: eves.key, identity: identityOf(eve), name: "Eve" };
+    await putJson(admins, { path: "/admin.json", value: { v: 1, version: 1, next, at: 1 } });
+    await settle();
+    expect(albumOf(ben).invite?.owner).toBe(identityOf(fresh));
+    expect(await photosOn(ben)).toEqual(["ada.jpg", "ben.jpg"]);
+
+    const old = await startAgain(ada);
+    await answer(old, { isMine: false });
+    await expect.poll(() => savedAlbum(ben)?.invite?.owner, WAIT).toBe(identityOf(old));
+    expect(await photosOn(ben)).toEqual(["ada.jpg", "ben.jpg"]);
+  }, 60_000);
+
+  it("cannot move the album as the holder the new phone's drive names", async () => {
+    const { hub, fresh, ben } = await lostPhone();
+    const eve = await letIn(fresh, { hub, name: "Eve" });
+    const admins = await ownAlbumDrive(fresh);
+    const [error, signed] = await eve.deps.drives.signAsIdentity(identityMessage(admins.key));
+    if (error) throw error;
+    const device = JSON.parse((await admins.readSmall("/device.json", 100_000)) ?? "{}");
+    const { publicKey, signature } = signed;
+    const eves = {
+      identityKey: identityOf(eve),
+      identityPublicKey: publicKey,
+      identitySig: signature,
+    };
+    await putJson(admins, { path: "/device.json", value: { ...device, ...eves } });
+    await expect.poll(() => connectionsTo(eve, { to: ben }).length, WAIT).toBeGreaterThan(0);
+    await settle();
+    for (const conn of connectionsTo(eve, { to: ben })) {
+      eve.deps.network.sendAnswer(conn, {
+        kind: "offer",
+        code: "ab".repeat(32),
+        albumName: "Shared",
+        ownerName: "Eve",
+        move: { from: [albumOf(ben).shareKey], role: "member" },
+      });
+    }
+    await settle();
+    const { asks = [] }: { asks?: unknown[] } = JSON.parse(savedText(ben));
+    expect(asks).toEqual([]);
+  }, 60_000);
+});
+
+it("takes whom a new phone let in back to the old one's lists after a no, and not before", async () => {
+  const { hub, ada, fresh, ben } = await lostPhone();
+  let eve = await letIn(fresh, { hub, name: "Eve" });
+  await addPhoto(eve, "eve.jpg");
+  await expectPhotos([fresh, ben], ["ada.jpg", "ben.jpg", "eve.jpg"]);
+  // Now that Eve knows Ada her phone hears of the new one, and waits a day itself before it follows it.
+  await stop(eve);
+  eve = await startAgain({
+    ...eve,
+    deps: { ...eve.deps, isFriend: (identity) => identity === identityOf(ada) },
+  });
+  await expect.poll(() => phonesHeardOf(eve).length, WAIT).toBe(1);
+  await expect.poll(() => savedAlbum(eve)?.adminWords?.length, WAIT).toBe(1);
+  await settle();
+  expect(albumOf(eve).invite?.owner).toBe(identityOf(fresh));
+
+  const old = await startAgain(ada);
+  await answer(old, { isMine: false });
+  await expect.poll(() => savedAlbum(ben)?.invite?.owner, WAIT).toBe(identityOf(old));
+  const { id, shareKey } = albumOf(old);
+  await joinAsMember(old.store, id, eve.store, shareKey);
+  await expect.poll(() => savedAlbum(eve)?.invite?.owner, WAIT).toBe(identityOf(old));
+  await addPhoto(eve, "later.jpg");
+  await addPhoto(old, "old.jpg");
+  const all = ["ada.jpg", "ben.jpg", "eve.jpg", "later.jpg", "old.jpg"];
+  await expectPhotos([old, ben, eve], all);
+}, 60_000);
+
+describe("the old phone, found again", () => {
+  it("still gives the others its photos and the people it let in, and gets nothing more", async () => {
+    const lost = await lostPhone();
+    const { hub, ada, mac } = lost;
+    // They know whose the old drive is only from what they saved.
+    const fresh = await startAgain(lost.fresh);
+    const ben = await startAgain(lost.ben);
+    const old = await startAgain(ada);
+    await addPhoto(old, "late.jpg");
+    const fay = await letIn(old, { hub, name: "Fay" });
+    await answer(old, { isMine: true });
+    await expectPhotos([fresh, ben, mac, fay], ["ada.jpg", "ben.jpg", "late.jpg"]);
+    for (const device of [fresh, ben, fay]) {
+      await expect.poll(() => peopleOn(device), WAIT).toEqual(["Ben", "Fay", "Fresh"]);
+    }
+    const before = await photosOn(old);
+    await addPhoto(fresh, "new.jpg");
+    await addPhoto(ben, "more.jpg");
+    const all = ["ada.jpg", "ben.jpg", "late.jpg", "more.jpg", "new.jpg"];
+    await expectPhotos([fresh, ben, mac, fay], all);
+    await settle();
+    expect(await photosOn(old)).toEqual(before);
+  }, 60_000);
+
+  it("cuts the new phone and the computer that named it off with a no, both ways", async () => {
+    const { ada, fresh, ben, mac } = await lostPhone();
+    await addPhoto(fresh, "new.jpg");
+    await expectPhotos([ben, mac], ["ada.jpg", "ben.jpg", "new.jpg"]);
+    const old = await startAgain(ada);
+    await answer(old, { isMine: false });
+    await expect.poll(() => savedAlbum(ben)?.invite?.owner, WAIT).toBe(identityOf(old));
+    await expect.poll(() => savedAlbum(fresh)?.role, WAIT).not.toBe("creator");
+    await addPhoto(ben, "more.jpg");
+    await addPhoto(old, "old.jpg");
+    await expectPhotos([old, ben], ["ada.jpg", "ben.jpg", "more.jpg", "old.jpg"]);
+    await settle();
+    for (const device of [fresh, mac]) {
+      expect(await photosOn(device)).not.toContain("more.jpg");
+      expect(await photosOn(device)).not.toContain("old.jpg");
+    }
+  }, 60_000);
+});
