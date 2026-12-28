@@ -71,9 +71,16 @@ export function renewLink(links: FriendLinks, options: SecretOptions): FriendLin
   };
 }
 
+interface ComeByOptions extends IdentityOptions {
+  /** Whose device it is: somebody removed is not taken back with another phone of theirs. */
+  personOf: (identity: string) => string;
+}
+
 /** Whether somebody who proved that they know the link may become a friend by it. */
-export function mayComeBy(link: OwnLink, options: IdentityOptions): boolean {
-  return !link.removed.includes(options.identity);
+export function mayComeBy(link: OwnLink, options: ComeByOptions): boolean {
+  const { identity, personOf } = options;
+  const person = personOf(identity);
+  return !link.removed.some((each) => each === identity || personOf(each) === person);
 }
 
 /** Somebody became a friend through this phone's link. */

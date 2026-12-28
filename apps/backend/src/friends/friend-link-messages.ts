@@ -73,7 +73,12 @@ export interface FriendLinkPorts {
   /** Saves a friend. False when it could not be saved. */
   addFriend(friend: NewFriend): Promise<boolean>;
   isFriend(identity: string): boolean;
+  /** The person of the device is blocked. */
   isBlocked(identity: string): boolean;
+  /** Its person shut the device out: a lost phone, or a computer off their list. */
+  isShutOut(identity: string): boolean;
+  /** Whose device it is. The device itself when nobody is known. */
+  personOf(identity: string): string;
   /** Another phone took this one's place, or the old phone refused it. Its links wait, as that can be undone. */
   isResting(): boolean;
   /** Joins the topic and looks for somebody there until `hasPeer`. */
@@ -362,7 +367,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       save(friendGone(ports.kept.load(), { identity: sender }));
       return false;
     }
-    return link?.secret === options.secret && mayComeBy(link, { identity: sender });
+    if (ports.isShutOut(sender) || link?.secret !== options.secret) return false;
+    return mayComeBy(link, { identity: sender, personOf: ports.personOf });
   }
 
   /** The phone that made a link answers this phone's accept. */
@@ -385,7 +391,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       save(forgetAccept(ports.kept.load(), { secret }));
       return;
     }
-    if (message.kind === "friendLinkOff") {
+    const isStranger = ports.isShutOut(sender) && !ports.isFriend(sender);
+    if (message.kind === "friendLinkOff" || isStranger) {
       save(settleAccept(ports.kept.load(), { secret, state: "linkOff" }));
       return;
     }

@@ -30,6 +30,10 @@ interface Phone {
   topics: Set<string>;
   friends: Map<string, string>;
   blocked: Set<string>;
+  /** Whose device it is, for the devices this phone knows are somebody's. */
+  persons: Map<string, string>;
+  /** Devices their person shut out: a lost phone, or a computer taken off the list. */
+  shutOut: Set<string>;
   /** Another phone took its place, or it was refused. */
   isResting: boolean;
   heard: FriendLinkMessage[];
@@ -63,6 +67,8 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
   const topics = new Set<string>();
   const friends = new Map<string, string>();
   const blocked = new Set<string>();
+  const persons = new Map<string, string>();
+  const shutOut = new Set<string>();
   const heard: FriendLinkMessage[] = [];
   const links = createFriendLinkMessages({
     ownIdentity: () => identity,
@@ -97,6 +103,8 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     },
     isFriend: (each) => friends.has(each),
     isBlocked: (each) => blocked.has(each),
+    isShutOut: (each) => shutOut.has(each),
+    personOf: (each) => persons.get(each) ?? each,
     isResting: () => phones.get(identity)?.isResting ?? false,
     serveTopic: (topic) => void topics.add(topic),
     leaveTopic: (topic) => void topics.delete(topic),
@@ -112,6 +120,8 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     topics,
     friends,
     blocked,
+    persons,
+    shutOut,
     isResting: false,
     heard,
     saved: () => saved,
@@ -232,6 +242,25 @@ it("lets nobody back in through a link after they were removed, but through a ne
   acceptLinkOf(anders, { by: ben });
   await timePasses();
   expect(stateAt(ben)).toBe("friends");
+});
+
+it("keeps out the new phone of somebody who was removed", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.friends.clear();
+  anders.links.friendGone({ identity: ben.identity });
+  const fresh = phoneOf("Ben", { identity: key(0xbb) });
+  anders.persons.set(fresh.identity, ben.identity);
+  acceptLinkOf(anders, { by: fresh });
+  await timePasses();
+  expect([stateAt(fresh), anders.friends.size]).toEqual(["linkOff", 0]);
+});
+
+it("makes no friend of a phone that its person shut out", async () => {
+  anders.shutOut.add(ben.identity);
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  expect([stateAt(ben), anders.friends.size]).toEqual(["linkOff", 0]);
 });
 
 it("tells a blocked person only that the link is off", async () => {
