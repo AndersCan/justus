@@ -91,7 +91,13 @@ async function deviceOf(name: string): Promise<Device> {
   };
   const devices = createDeviceMessages({
     ...shared,
-    kept: { load: () => known, save: (value) => void (known = value) },
+    kept: {
+      load: () => known,
+      save(value) {
+        if (fullDisks.has(name)) throw new Error("the disk is full");
+        known = value;
+      },
+    },
     isKnown,
     isClose: () => true,
     mayHearAbout: (_peer, { person }) => isKnown(person),
@@ -105,9 +111,10 @@ async function deviceOf(name: string): Promise<Device> {
     devices,
     meetings: {
       load: () => meetings,
-      save(value) {
+      save(meetingsNow) {
         if (fullDisks.has(name)) throw new Error("the disk is full");
-        meetings = meetingsFromJson(JSON.parse(JSON.stringify(meetingsToJson(value)))) ?? {};
+        const file: unknown = JSON.parse(JSON.stringify(meetingsToJson(meetingsNow)));
+        meetings = meetingsFromJson(file) ?? {};
       },
     },
     serveTopic: (topic) => void topics.add(topic),
@@ -326,6 +333,51 @@ describe("when something goes wrong", () => {
     fullDisks.add("Anders's phone");
     await added();
     expect(anders.computers.read()).toMatchObject({ computers: [], adding: { state: "failed" } });
+  });
+
+  it("a full disk on the computer gives no word, and it is added once there is space", async () => {
+    mac.computers.showCode();
+    const code = codeOf(mac);
+    fullDisks.add("Mac");
+    anders.computers.add(code);
+    await timePasses();
+    expect(mac.meetings()).toEqual({});
+    expect(anders.computers.read().adding?.state).toBe("reaching");
+    fullDisks.delete("Mac");
+    await timePasses();
+    expect(anders.computers.read().adding?.state).toBe("added");
+  });
+
+  it("says that a shut-out is not on the disk, and shuts the computer out all the same", async () => {
+    await added();
+    fullDisks.add("Anders's phone");
+    expect(await anders.computers.shutOut({ identity: mac.identity })).toBe("notSaved");
+    expect(anders.computers.read().computers).toEqual([]);
+    expect(await anders.computers.rename({ identity: mac.identity, name: "x" })).toBe("notFound");
+  });
+
+  it("a code that was taken back while it is used twice gives no word", async () => {
+    mac.computers.showCode();
+    const code = codeOf(mac);
+    const { signAsIdentity } = mac.drives;
+    mac.drives.signAsIdentity = (message) => {
+      mac.computers.hideCode();
+      return signAsIdentity.call(mac.drives, message);
+    };
+    anders.computers.add(code);
+    anders.computers.devicesChanged();
+    await timePasses(CLAIM_AGAIN_MS * 3);
+    expect(mac.computers.read().owner).toBeUndefined();
+    expect(anders.computers.read().computers).toEqual([]);
+  });
+
+  it("leaves the topic of a code some time after it ended", async () => {
+    await added();
+    const [codeTopic] = [...mac.topics];
+    anders.computers.stopAdding();
+    await timePasses(COMPUTER_CODE_MS);
+    expect(codeTopic === undefined || mac.topics.has(codeTopic)).toBe(false);
+    expect(mac.topics.size).toBe(1);
   });
 
   it("a person who stops while the list is signed adds nothing", async () => {
