@@ -2,7 +2,7 @@ import { html, type TemplateResult } from "lit-html";
 import { watch } from "@mantaq/lit";
 import { t } from "../copy/copy";
 import { foldersActor, foldersViewModel } from "../machines/folders-machine";
-import { backTo, ownLink } from "../machines/router-machine";
+import { backTo, ownLink, pathFor } from "../machines/router-machine";
 
 interface BackLinkOptions {
   text: TemplateResult;
@@ -27,6 +27,11 @@ function backLink(path: string, options: BackLinkOptions) {
 /** The way out of an album, at the top where the tabs are on the other pages. */
 export function allAlbumsLink() {
   return backLink("/albums", { text: t("gallery.all_albums") });
+}
+
+/** From a page of Settings back to it. */
+export function settingsLink() {
+  return backLink(pathFor("settings"), { text: t("help.settings") });
 }
 
 /** From an album's People back to its photos. An album without a photos page, such as an archived one, leads to the albums. */

@@ -327,3 +327,35 @@ describe("addableAlbum on a pending album whose Admin is known", () => {
     );
   });
 });
+
+describe("a pick with files Justus cannot take", () => {
+  function pick(files: File[]) {
+    vi.mocked(toast).mockClear();
+    const addMany = vi.spyOn(photoAdd, "addMany").mockImplementation(() => {});
+    addMany.mockClear();
+    const host = document.createElement("div");
+    render(pickerInput("f1"), host);
+    const input = host.querySelector("input")!;
+    Object.defineProperty(input, "files", { value: files, configurable: true });
+    input.dispatchEvent(new Event("change"));
+    const added = addMany.mock.calls.flatMap(([sources]) => sources);
+    return { added, said: vi.mocked(toast).mock.calls.map(([text]) => text) };
+  }
+
+  test("the photos go in, and the rest is counted", () => {
+    const heic = new File(["x"], "plain.heic");
+    const { added, said } = pick([heic, new File(["x"], "a.txt", { type: "text/plain" })]);
+    expect(added).toEqual([{ kind: "file", file: heic }]);
+    expect(said).toEqual(["1 file not added. Only photos and videos can be added."]);
+  });
+
+  test("a pick with nothing to add says so", () => {
+    const { added, said } = pick([new File(["x"], "a.txt", { type: "text/plain" })]);
+    expect(added).toEqual([]);
+    expect(said).toEqual(["Only photos and videos can be added"]);
+  });
+
+  test("a pick Justus takes whole says nothing", () => {
+    expect(pick([new File(["x"], "a.png", { type: "image/png" })]).said).toEqual([]);
+  });
+});

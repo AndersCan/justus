@@ -924,7 +924,7 @@ function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Statu
   // Somebody's own computer is not one of the people.
   const memberCount = status.members.length - (status.folder.keptForPerson ? 1 : 0);
   return html`<details class="text-xs text-muted" data-motion-key="section:advanced">
-    <summary class="ui-label cursor-pointer select-none">${t("album.advanced")}</summary>
+    <summary class="ui-label ui-fold">${t("album.advanced")}</summary>
     <dl class="mt-3 grid grid-cols-2 gap-y-2 text-sm">
       <dt class="text-muted">${t("album.peers_reachable")}</dt>
       <dd>${status.peers}</dd>

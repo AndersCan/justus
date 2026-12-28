@@ -382,7 +382,7 @@ render(
     ${exceptInKidMode(
       () =>
         html`${afterTerms(() => html`${hiddenWhenStopped(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${newPhoneQuestionSheet()}`)} ${hiddenWhenStopped(newPhoneSheet)}`)}
-        ${copyPhotosSheet()}`,
+        ${hiddenWhenStopped(copyPhotosSheet)}`,
     )}
   `,
   renderRoot!,

@@ -303,3 +303,24 @@ test("a refused original says why, once for each reason", () => {
     "1 file not added. Justus can't open it.",
   ]);
 });
+
+test("the choice and the question before the first add both say that nothing can be saved out yet", async () => {
+  const notYet = "Neither can be saved or shared out yet.";
+  prefs.switchOriginals(true);
+  void startAlbum("Create", { mayHoldOriginals: true });
+  const [copies, originals] = document.querySelectorAll("[data-album-kinds] [role=radio]");
+  expect(copies.textContent).not.toContain(notYet);
+  expect(originals.textContent).toContain(notYet);
+  hoisted.confirmAction.mockResolvedValueOnce(false);
+  await agreeToAddOriginals("trip");
+  expect(hoisted.confirmAction.mock.calls[0][0].detail).toContain(notYet);
+});
+
+test("an original that nothing can open is added, and the person is told", async () => {
+  const unopened = { ...original, id: "raw", originalState: "cannotOpen" };
+  hoisted.uploadOriginal.mockResolvedValue([null, { photo: unopened }]);
+  addFiles("trip", { images: [new File(["x"], "raw.jpg", { type: "image/jpeg" })], videos: [] });
+  await photoAddActor.settled();
+  const said = hoisted.toast.mock.calls.map(([text]) => String(text));
+  expect(said).toContain("1 photo added, but Justus can't open it.");
+});

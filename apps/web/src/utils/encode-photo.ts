@@ -10,6 +10,9 @@ import { THUMB_QUALITY } from "./thumb-quality";
 
 const DISPLAY_QUALITY = 0.85;
 
+/** The browser could not open the photo. It can be short of memory, so the same photo may go in later. */
+export const COULD_NOT_DECODE = "justus.photos/could-not-decode";
+
 /** `IMG_1234.HEIC` → `IMG_1234.jpg`. */
 export function renamed(name: string, ext: string): string {
   const dot = name.lastIndexOf(".");
@@ -39,7 +42,8 @@ async function decode(file: File): Promise<Decoded> {
       await img.decode();
     } catch {
       URL.revokeObjectURL(url);
-      throw new Error(copy("encode_photo.this_photo_s_format_can"));
+      const why = copy("encode_photo.this_photo_s_format_can");
+      throw Object.assign(new Error(why), { code: COULD_NOT_DECODE });
     }
     return {
       image: img,

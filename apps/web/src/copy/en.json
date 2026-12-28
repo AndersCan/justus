@@ -2743,6 +2743,13 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
+  "gallery.other_files_left_out": {
+    "text": "{n} {n?file:files} not added. Only photos and videos can be added.",
+    "status": "draft",
+    "where": "Album › toast after a pick, a drop or a paste",
+    "who": "People who add photos in a browser or on a computer",
+    "screen": ""
+  },
   "gallery.open_an_album_to_add": {
     "text": "Open an album to add photos or videos to it",
     "status": "approved",
@@ -6538,8 +6545,8 @@
     "screen": ""
   },
   "originals.originals_about": {
-    "text": "Photos stay as they are, which can include where they were taken. Videos are smaller copies.",
-    "status": "approved",
+    "text": "Photos stay as they are, which can include where they were taken. Videos are smaller copies. Neither can be saved or shared out yet.",
+    "status": "draft",
     "where": "New album sheet › text on the choice",
     "who": "People who switched on Originals albums in Settings › Advanced",
     "screen": ""
@@ -6594,8 +6601,8 @@
     "screen": ""
   },
   "originals.add_detail": {
-    "text": "Everyone here, now and later, gets the original photos, which can include the place and the camera. Videos are smaller copies.",
-    "status": "approved",
+    "text": "Everyone here, now and later, gets the original photos, which can include where they were taken and the camera. Videos are smaller copies. Neither can be saved or shared out yet.",
+    "status": "draft",
     "where": "Album › question before the first add on this phone",
     "who": "People in an Originals album",
     "screen": ""
@@ -6625,6 +6632,13 @@
     "text": "{n} {n?file:files} not added. Justus can't open {n?it:them}.",
     "status": "approved",
     "where": "Album › row of an add that failed",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.added_unopened": {
+    "text": "{n} {n?photo:photos} added, but Justus can't open {n?it:them}.",
+    "status": "draft",
+    "where": "Album › toast after an add",
     "who": "People in an Originals album",
     "screen": ""
   },
@@ -6825,8 +6839,8 @@
     "screen": ""
   },
   "storage.clear_detail": {
-    "text": "Up to {n} {n?original:originals} ({size}) can go: only those a connected phone has. To see one again, a phone that has it must be connected.",
-    "status": "approved",
+    "text": "Up to {n} {n?original:originals} ({size}) can go: only those a connected phone has. Opening one brings it back, when a phone that has it is connected.",
+    "status": "draft",
     "where": "Settings › Storage › question",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -7965,6 +7979,20 @@
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
+  "deleted_photos.save_photo_label": {
+    "text": "Save photo {name} from {album}",
+    "status": "draft",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, button under each deleted photo, for a screen reader",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "deleted_photos.save_video_label": {
+    "text": "Save video {name} from {album}",
+    "status": "draft",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, button under each deleted video, for a screen reader",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
   "deleted_photos.saved_one": {
     "text": "Saved",
     "status": "approved",
@@ -8011,6 +8039,13 @@
     "text": "Video",
     "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, in place of the picture of a deleted video without one",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "deleted_photos.photo": {
+    "text": "Photo",
+    "status": "draft",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, in place of the picture of a deleted photo without one",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },

@@ -158,6 +158,7 @@ function addDropped(scope: PhotoScope, files: FileList | File[] | null | undefin
   }
   const folderId = addableAlbum(scope.id);
   if (!folderId) return;
+  refuseOtherFiles(files);
   if (holdsOriginals(folderId)) void addDroppedFiles(folderId, { images, videos });
   else addFiles(folderId, { images, videos });
 }
@@ -215,8 +216,7 @@ if (typeof document !== "undefined" && !inNativeShell()) {
     const scope = routeScope();
     const target = e.target as HTMLElement | null;
     if (!scope || target?.closest("input, textarea, [contenteditable]")) return;
-    const pasted = e.clipboardData?.files;
-    const files = [...imageFiles(pasted), ...addableVideos(pasted)];
+    const files = [...(e.clipboardData?.files ?? [])];
     if (files.length === 0) return;
     e.preventDefault();
     addDropped(scope, files);
@@ -248,6 +248,10 @@ onOutput(photoAddActor, (e) => {
   if (nothingHappened) {
     photoAdd.dismiss(folderId);
     return;
+  }
+  const { unopened } = batch;
+  if (unopened !== undefined) {
+    toast(copy("originals.added_unopened", { n: unopened }), { duration: DUPLICATES_TOAST_MS });
   }
   if (failed && onAlbum) return;
   const takeAnother =
@@ -498,7 +502,7 @@ function sortControl(sort: PhotoSort) {
   function option(value: PhotoSort, label: string) {
     const on = sort === value;
     return html`<button
-      class="ui-focus min-h-8 rounded-md px-2 text-xs font-medium transition ${
+      class="ui-focus min-h-11 rounded-md px-2 text-xs font-medium transition ${
         on ? "bg-surface text-fg shadow-sm ring-1 ring-line" : "text-muted hover:text-fg"
       }"
       role="radio"
@@ -521,7 +525,7 @@ function sortControl(sort: PhotoSort) {
 }
 
 /** The first heading on the sort's line: as tall as the sort, and as wide as its words, so it drops below where they do not fit. */
-const BESIDE_SORT = "min-h-9 w-max max-w-full items-center";
+const BESIDE_SORT = "min-h-12 w-max max-w-full items-center";
 
 interface PhotoTimelineOptions {
   sort: PhotoSort;
@@ -600,7 +604,8 @@ export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
     const settle = photoSettle(view.scope, view);
     const shown = photos.length === 0 ? view.empty() : sortedPhotos(photos, view);
     return html`<div
-      class="space-y-5"
+      class="space-y-5 outline-none"
+      tabindex="-1"
       data-album-photos
       ${gridMotion({ keys, settle, hold: holdAnchor })}
     >
@@ -951,7 +956,8 @@ function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
   const toolsClass = albumId === undefined ? ALBUM_TOOLS : albumToolsClass(albumId);
   const title = line ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
   // The album's own title follows close under its way back.
-  const space = tools === undefined ? "" : "-mb-3";
+  // With larger text the buttons go below the way back.
+  const space = tools === undefined ? "" : "-mb-3 flex-wrap";
   return html`<div class="relative flex items-center justify-between gap-3 ${space}">
     <h1 class=${title}>${t("gallery.photos")}</h1>
     ${line}

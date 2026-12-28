@@ -372,7 +372,7 @@ function invitedCard(invite: JoinInvite) {
 /** The paste box for a person who already opened a link: there for another one, but not the next step. */
 function foldedJoinPanel() {
   return html`<details class="ui-card p-5">
-    <summary class="ui-label cursor-pointer">${t("albums.join_with_an_invite_link")}</summary>
+    <summary class="ui-label ui-fold">${t("albums.join_with_an_invite_link")}</summary>
     <div class="mt-2">${joinBox()}</div>
   </details>`;
 }

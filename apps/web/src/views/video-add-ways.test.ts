@@ -104,6 +104,18 @@ describe("videos in an album", () => {
     expect(fake.lines()).toEqual(["party.mp4 shrinking", "party.mp4 waiting"]);
   });
 
+  test("a drop and a paste say how many files were left out", () => {
+    open("/albums/summer");
+    render(galleryView({ kind: "album", id: "summer" }) as never, host);
+    drop([photo, text]);
+    expect(paste([text]).defaultPrevented).toBe(true);
+    expect(addedPhotos()).toHaveLength(1);
+    expect(vi.mocked(toast).mock.calls.map(([message]) => message)).toEqual([
+      "1 file not added. Only photos and videos can be added.",
+      "Only photos and videos can be added",
+    ]);
+  });
+
   test("where videos cannot be added, a dropped video is refused once, with what to do instead", () => {
     render(galleryView({ kind: "album", id: "summer" }) as never, host);
     drop([video]);

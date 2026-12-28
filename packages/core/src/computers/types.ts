@@ -45,6 +45,8 @@ export type ComputersSummary = {
 /** On a person's computer: a photo or video that they added, and that was deleted less than 30 days ago. */
 export type DeletedPhotoKept = {
   id: string;
+  /** What its file is called when it is saved. */
+  name?: string;
   album: string;
   isVideo: boolean;
   /** A picture of it. Unset for a video without one. */

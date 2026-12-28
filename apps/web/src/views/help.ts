@@ -2,10 +2,10 @@ import { watch } from "@mantaq/lit";
 import { html, nothing } from "lit-html";
 import { foldersActor } from "../machines/folders-machine";
 import { prefsActor } from "../machines/prefs-machine";
-import { pathFor } from "../machines/router-machine";
 
 import { copy, t } from "../copy/copy";
 import { BUNDLED_SOFTWARE, type BundledSoftware } from "../software/bundled-software";
+import { settingsLink } from "./back-links";
 
 interface HelpItem {
   q: string;
@@ -90,18 +90,16 @@ export const HELP_QA: HelpItem[] = [
 export function helpView() {
   return html`
     <div class="mx-auto max-w-2xl space-y-6">
-      <a class="text-sm text-muted hover:text-fg" href=${pathFor("settings")}
-        >${t("help.settings")}</a
-      >
+      ${settingsLink()}
       <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("help.help")}</h1>
 
       <section class="space-y-2" aria-label=${copy("help.frequently_asked_questions")}>
         ${HELP_QA.map(
-          (item) => html`<details class="ui-card p-4">
-            <summary class="ui-focus cursor-pointer select-none text-sm font-medium text-fg">
+          (item) => html`<details class="ui-card px-4 py-1">
+            <summary class="ui-focus ui-fold text-sm font-medium text-fg">
               ${item.q}
             </summary>
-            <div class="mt-2 space-y-2 text-sm text-fg">
+            <div class="mb-3 space-y-2 text-sm text-fg">
               ${item.a.map((p) => html`<p>${p}</p>`)}
               ${originalsLine(item)}
             </div>
@@ -131,7 +129,7 @@ function softwareList() {
 
 function softwareRow(software: BundledSoftware) {
   return html`<details class="text-xs text-muted">
-    <summary class="ui-focus cursor-pointer select-none py-3.5">
+    <summary class="ui-focus ui-fold">
       ${software.name} · ${software.license}
     </summary>
     <pre
