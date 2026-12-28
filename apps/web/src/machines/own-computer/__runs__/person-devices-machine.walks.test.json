@@ -73,7 +73,9 @@
         {
           "kind": "event",
           "event": "oldPhoneRefused",
-          "payload": {}
+          "payload": {
+            "newPhone": "new phone"
+          }
         }
       ]
     },
@@ -259,6 +261,65 @@
       ]
     },
     {
+      "name": "Anders's no reaches Maya's phone after its wait was over, and the no still wins",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneShown",
+          "payload": {
+            "newPhone": "new phone",
+            "broughtBy": "Home Mac"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 900000
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneStayedSilent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneRefused",
+          "payload": {
+            "newPhone": "new phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerWasShutOut",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneShown",
+          "payload": {
+            "newPhone": "new phone",
+            "broughtBy": "Home Mac"
+          }
+        }
+      ]
+    },
+    {
       "name": "Home Mac is stolen, and Anders shuts it out from his phone",
       "end": "givingAlbumToDevices",
       "steps": [
@@ -288,6 +349,49 @@
           "event": "computerShowedSignature",
           "payload": {
             "computer": "Home Mac"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac shows the new phone once more after it took over, and nothing is asked again",
+      "end": "givingAlbumToDevices",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "phone": "Anders's phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerShowedSignature",
+          "payload": {
+            "computer": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneShown",
+          "payload": {
+            "newPhone": "new phone",
+            "broughtBy": "Home Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneAgreed",
+          "payload": {
+            "newPhone": "new phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneShown",
+          "payload": {
+            "newPhone": "new phone",
+            "broughtBy": "Home Mac"
           }
         }
       ]

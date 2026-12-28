@@ -26,7 +26,7 @@ export const albumPhotosLeft = event("albumPhotosLeft")<{
   /** @example 42 */
   photosLeft: number;
 }>();
-/** The computer hears that the Admin removed the person. */
+/** The computer hears that the Admin removed the person, or that they left. The newest word counts, as in `personInAlbum`. */
 export const removeHeard = event("removeHeard")();
 /** The computer hears that the person shut it out. */
 export const shutOutHeardForAlbum = event("shutOutHeardForAlbum")();

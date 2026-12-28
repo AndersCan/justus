@@ -97,6 +97,56 @@
       ]
     },
     {
+      "name": "Ben's phone missed the answer, and asks again after Anders made a new link",
+      "end": "showingFriendLink",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "renewFriendLink",
+          "payload": {
+            "link": "friend-link-cedar"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
       "name": "Somebody Anders doesn't know accepts a forwarded link, and Anders takes them off",
       "end": "showingFriends",
       "steps": [
@@ -120,6 +170,15 @@
           "kind": "event",
           "event": "takeOffNewFriend",
           "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "kim",
+            "name": "Kim"
+          }
         }
       ]
     }

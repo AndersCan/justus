@@ -28,7 +28,9 @@
         {
           "kind": "event",
           "event": "newPhoneTookOver",
-          "payload": {}
+          "payload": {
+            "newPhone": "new phone"
+          }
         }
       ]
     },
@@ -48,6 +50,67 @@
           "kind": "event",
           "event": "sayNewPhoneIsMine",
           "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders said no, and a phone that hasn't heard it follows the new one for a while",
+      "end": "tellingOtherPhones",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "newPhoneAsked",
+          "payload": {
+            "computer": "Home Mac",
+            "newPhone": "new phone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "sayNewPhoneIsNotMine",
+          "payload": {
+            "phonesLeft": 3
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneTookOver",
+          "payload": {
+            "newPhone": "new phone"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders shuts out an old computer, and Home Mac still can bring in a new phone",
+      "end": "askingAboutNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openComputer",
+          "payload": {
+            "computer": "Old Mac"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "askToShutOut",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "confirmShutOut",
+          "payload": {
+            "phonesLeft": 0
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newPhoneAsked",
+          "payload": {
+            "computer": "Home Mac",
+            "newPhone": "new phone"
+          }
         }
       ]
     },

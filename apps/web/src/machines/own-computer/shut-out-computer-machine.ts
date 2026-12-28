@@ -7,6 +7,11 @@ import { Actor, event, machine, state } from "@mantaq/core";
  * albums refuses the computer once it has heard, as after a Remove (ADR 0006).
  */
 
+/** New phones this person said no to. */
+type ShutOutComputerContext = { refused: string[] };
+
+const nobodyRefused: ShutOutComputerContext = { refused: [] };
+
 /** Settings › Your computers. */
 const showingYourComputers = state("showingYourComputers")();
 /** Settings › Your computers › this computer. */
@@ -17,8 +22,8 @@ const confirmingShutOut = state("confirmingShutOut")<{ computer: string }>();
 const askingAboutNewPhone = state("askingAboutNewPhone")<{ computer: string; newPhone: string }>();
 /** The computer is shut out, but some phones have not heard it yet and can still give it photos. */
 const tellingOtherPhones = state("tellingOtherPhones")<{ computer: string; phonesLeft: number }>();
-/** Every phone in the albums refuses the computer. */
-const everyPhoneRefuses = state("everyPhoneRefuses")<{ computer: string }>().final();
+/** Every phone in the albums refuses the computer. Another computer can still bring in a new phone. */
+const everyPhoneRefuses = state("everyPhoneRefuses")<{ computer: string }>();
 /** The new phone is the person's phone now. The albums are gone from this one. */
 const movedToNewPhone = state("movedToNewPhone")().final();
 
@@ -58,7 +63,10 @@ export const phonesLeftToTell = event("phonesLeftToTell")<{
   phonesLeft: number;
 }>();
 /** The other phones waited for this one in vain, and follow the new phone. */
-export const newPhoneTookOver = event("newPhoneTookOver")();
+export const newPhoneTookOver = event("newPhoneTookOver")<{
+  /** @example "new phone" */
+  newPhone: string;
+}>();
 
 /** Tells the computer and every phone in the albums that this computer is the person's no more. */
 export const shutOut = event("shutOut")<{ computer: string }>();
@@ -95,6 +103,7 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
         movedToNewPhone,
       ],
       initial: showingYourComputers,
+      context: nobodyRefused,
       setup: (m) => {
         m.state(showingYourComputers)
           /** The computer's own page opens. */
@@ -141,12 +150,21 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
             },
           });
 
-        for (const from of [showingYourComputers, showingComputer, confirmingShutOut]) {
+        for (const from of [
+          showingYourComputers,
+          showingComputer,
+          confirmingShutOut,
+          tellingOtherPhones,
+          everyPhoneRefuses,
+        ]) {
           m.state(from)
-            /** The computer brought in a new phone: this phone asks at once. */
+            /** A computer brought in a new phone: this phone asks at once. It does not ask twice about one the person refused. */
             .on(newPhoneAsked, {
-              to: [askingAboutNewPhone],
-              handler: (e) => ({ state: askingAboutNewPhone.create(e.payload) }),
+              to: [askingAboutNewPhone, from],
+              handler: (e, { context }) =>
+                context.get().refused.includes(e.payload.newPhone)
+                  ? {}
+                  : { state: askingAboutNewPhone.create(e.payload) },
             });
         }
 
@@ -155,15 +173,17 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
           showingComputer,
           confirmingShutOut,
           askingAboutNewPhone,
+          tellingOtherPhones,
+          everyPhoneRefuses,
         ]) {
           m.state(from)
-            /** This phone was off or silent for too long: the albums go from it. */
+            /** This phone was off or silent for too long: the albums go from it. When the person said no in time, the others follow once they hear the no, and nothing goes. */
             .on(newPhoneTookOver, {
-              to: [movedToNewPhone],
-              handler: () => ({
-                state: movedToNewPhone,
-                emit: [deleteAlbumsOnOldPhone.create()],
-              }),
+              to: [movedToNewPhone, from],
+              handler: (e, { context }) =>
+                context.get().refused.includes(e.payload.newPhone)
+                  ? { emit: [refuseNewPhone.create({ newPhone: e.payload.newPhone })] }
+                  : { state: movedToNewPhone, emit: [deleteAlbumsOnOldPhone.create()] },
             });
         }
 
@@ -182,8 +202,9 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
           /** No: the new phone is refused, and the computer that brought it is shut out. */
           .on(sayNewPhoneIsNotMine, {
             to: [tellingOtherPhones, everyPhoneRefuses],
-            handler: (e, { state: current }) => {
+            handler: (e, { state: current, context }) => {
               const { computer, newPhone } = current.payload;
+              context.set({ refused: [...context.get().refused, newPhone] });
               const { phonesLeft } = e.payload;
               return {
                 state:
@@ -193,6 +214,13 @@ export const shutOutComputerMachine = machine("shutOutComputer", {
                 emit: [refuseNewPhone.create({ newPhone }), shutOut.create({ computer })],
               };
             },
+          });
+
+        m.state(everyPhoneRefuses)
+          /** Back to the list, without this computer. */
+          .on(closeComputer, {
+            to: [showingYourComputers],
+            handler: () => ({ state: showingYourComputers }),
           });
 
         m.state(tellingOtherPhones)

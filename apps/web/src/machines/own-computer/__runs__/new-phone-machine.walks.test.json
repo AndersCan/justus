@@ -94,6 +94,42 @@
       ]
     },
     {
+      "name": "Anders's no is heard after the thief's phone took over, and it loses the albums",
+      "end": "refusedByOldPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "bringAlbumsBack",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterNewPhoneCode",
+          "payload": {
+            "code": "moss-bell"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "albumsCameBack",
+          "payload": {
+            "code": "moss-bell",
+            "person": "Anders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "otherPhonesFollow",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "oldPhoneSaidNo",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The code for a new phone no longer works, and then Home Mac doesn't answer",
       "end": "ownComputerNotReached",
       "steps": [
@@ -112,7 +148,9 @@
         {
           "kind": "event",
           "event": "newPhoneCodeWasTooOld",
-          "payload": {}
+          "payload": {
+            "code": "moss-bell"
+          }
         },
         {
           "kind": "event",

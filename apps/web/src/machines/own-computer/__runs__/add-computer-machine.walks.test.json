@@ -1,6 +1,57 @@
 {
   "addComputer": [
     {
+      "name": "A late no about the first code doesn't stop the second one",
+      "end": "savingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "cloud-stone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeWasTooOld",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "code": "cloud-stone",
+            "computer": "Home Mac",
+            "photosLeft": 55
+          }
+        }
+      ]
+    },
+    {
       "name": "Anders adds Home Mac with its code, and it starts saving all his albums",
       "end": "savingAlbums",
       "steps": [
@@ -162,7 +213,9 @@
         {
           "kind": "event",
           "event": "codeWasUsed",
-          "payload": {}
+          "payload": {
+            "code": "river-lamp"
+          }
         },
         {
           "kind": "event",
@@ -179,6 +232,38 @@
             "computer": "Home Mac",
             "photosLeft": 55
           }
+        }
+      ]
+    },
+    {
+      "name": "Somebody starts Home Mac over, and it goes from Anders's list",
+      "end": "showingComputers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "code": "river-lamp",
+            "computer": "Home Mac",
+            "photosLeft": 55
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerIsGone",
+          "payload": {}
         }
       ]
     },
@@ -201,7 +286,9 @@
         {
           "kind": "event",
           "event": "codeWasTooOld",
-          "payload": {}
+          "payload": {
+            "code": "river-lamp"
+          }
         },
         {
           "kind": "event",

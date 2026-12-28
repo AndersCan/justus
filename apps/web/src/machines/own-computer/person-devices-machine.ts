@@ -2,11 +2,10 @@ import { Actor, event, machine, state } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
 
 /**
- * Design only, no app code runs it yet. How every other phone in an album
- * treats the devices of one person. `personInAlbum` still decides whether the
- * person is in; this says which of their devices get the album: their phone,
- * and each computer that shows the person's signature. So a computer needs no
- * accept, and a Remove takes out all of them.
+ * Design only, no app code runs it yet. How every other device in an album
+ * treats the devices of one person. `personInAlbum` decides whether the person
+ * is in; this says which of their devices get the album: their phone, and each
+ * computer that shows their signature.
  */
 
 /** Placeholder, not decided: how long a new phone waits for the old one to say no. */
@@ -14,10 +13,13 @@ export const OLD_PHONE_ANSWER_MS = 15 * 60_000;
 
 /** Each device goes by its own key, shown here as a name. A computer that is started over has a new key. */
 type Devices = { phone: string; computers: string[] };
-/** Computers that were shut out, and new phones the old one refused. They count no more, also when they come again. A computer that is started over is a new one. */
-type PersonDevicesContext = { shutOut: string[] };
+/**
+ * `shutOut`: computers that were shut out and new phones the old one refused. They count no more, also when they come again.
+ * `phoneBefore`: the old phone, when the new one took over because it stayed silent; "" otherwise.
+ */
+type PersonDevicesContext = { shutOut: string[]; phoneBefore: string };
 
-const nobodyShutOut: PersonDevicesContext = { shutOut: [] };
+const nobodyShutOut: PersonDevicesContext = { shutOut: [], phoneBefore: "" };
 
 /** The person is not in the album, so none of their devices gets it. */
 const personNotInAlbum = state("personNotInAlbum")();
@@ -27,7 +29,7 @@ const givingAlbumToDevices = state("givingAlbumToDevices")<Devices>();
 const waitingForOldPhone = state("waitingForOldPhone")<
   Devices & { newPhone: string; broughtBy: string }
 >();
-/** The person was removed. None of their devices gets the album. */
+/** The person was removed, or left. None of their devices gets the album. */
 const personOutOfAlbum = state("personOutOfAlbum")();
 
 /** The Admin accepted the person, who asked with this phone. */
@@ -53,10 +55,16 @@ export const newPhoneShown = event("newPhoneShown")<{
   broughtBy: string;
 }>();
 /** The old phone says that the new one is the person's. */
-export const oldPhoneAgreed = event("oldPhoneAgreed")();
-/** The old phone says that the new one is not the person's. */
-export const oldPhoneRefused = event("oldPhoneRefused")();
-/** The Admin removed the person. */
+export const oldPhoneAgreed = event("oldPhoneAgreed")<{
+  /** @example "new phone" */
+  newPhone: string;
+}>();
+/** The old phone says that the new one is not the person's. It can be heard late, when some phones follow the new one already. */
+export const oldPhoneRefused = event("oldPhoneRefused")<{
+  /** @example "new phone" */
+  newPhone: string;
+}>();
+/** The Admin removed the person, or the person left. */
 export const personRemoved = event("personRemoved")();
 /** The old phone did not answer in time. */
 const oldPhoneStayedSilent = event("oldPhoneStayedSilent")();
@@ -65,8 +73,21 @@ const oldPhoneStayedSilent = event("oldPhoneStayedSilent")();
 export const startGiving = event("startGiving")<{ device: string }>();
 /** From now on these devices get nothing of the album. */
 export const stopGiving = event("stopGiving")<{ devices: string[] }>();
-/** The new phone is the person's phone now, and the Admin's when the person is the Admin. */
+/** This phone is the person's phone now, and the Admin's when the person is the Admin. */
 export const followNewPhone = event("followNewPhone")<{ phone: string }>();
+
+type Memory = { get(): PersonDevicesContext; set(next: PersonDevicesContext): void };
+
+interface ShutOutOptions {
+  devices: string[];
+}
+
+/** Remembers these devices as shut out, next to the earlier ones. */
+function shutOutToo(memory: Memory, options: ShutOutOptions) {
+  const { devices } = options;
+  const known = memory.get();
+  memory.set({ ...known, shutOut: [...new Set([...known.shutOut, ...devices])] });
+}
 
 export const personDevicesMachine = machine("personDevices", {
   create: ({ clock }) =>
@@ -92,8 +113,9 @@ export const personDevicesMachine = machine("personDevices", {
             /** The person is in: their phone gets the album. */
             .on(personLetIn, {
               to: [givingAlbumToDevices],
-              handler: (e) => {
+              handler: (e, { context }) => {
                 const { phone } = e.payload;
+                context.set({ ...context.get(), phoneBefore: "" });
                 return {
                   state: givingAlbumToDevices.create({ phone, computers: [] }),
                   emit: [startGiving.create({ device: phone })],
@@ -104,7 +126,15 @@ export const personDevicesMachine = machine("personDevices", {
             .on(computerWasShutOut, {
               to: [from],
               handler: (e, { context }) => {
-                context.set({ shutOut: [...context.get().shutOut, e.payload.computer] });
+                shutOutToo(context, { devices: [e.payload.computer] });
+                return {};
+              },
+            })
+            /** A new phone is refused while the person is not in the album: that still counts when they join. */
+            .on(oldPhoneRefused, {
+              to: [from],
+              handler: (e, { context }) => {
+                shutOutToo(context, { devices: [e.payload.newPhone] });
                 return {};
               },
             });
@@ -132,7 +162,7 @@ export const personDevicesMachine = machine("personDevices", {
             handler: (e, { state: current, context }) => {
               const { computer } = e.payload;
               const { phone, computers } = current.payload;
-              context.set({ shutOut: [...context.get().shutOut, computer] });
+              shutOutToo(context, { devices: [computer] });
               return {
                 state: givingAlbumToDevices.create({
                   phone,
@@ -142,42 +172,82 @@ export const personDevicesMachine = machine("personDevices", {
               };
             },
           })
-          /** A computer of this person brings in a new phone: the old one is asked first. A computer that is not theirs is not believed, and a phone that was refused is not asked about again. */
+          /** A computer of this person brings in a new phone: the old one is asked first. A computer that is not theirs is not believed, and a phone that was refused is not asked about again. The phone they have already only hears once more that it counts. */
           .on(newPhoneShown, {
             to: [waitingForOldPhone, givingAlbumToDevices],
             handler: (e, { state: current, context }) => {
               const { newPhone, broughtBy } = e.payload;
               const isTheirs = current.payload.computers.includes(broughtBy);
+              if (isTheirs && newPhone === current.payload.phone) {
+                return { emit: [followNewPhone.create({ phone: newPhone })] };
+              }
               if (!isTheirs || context.get().shutOut.includes(newPhone)) return {};
               return { state: waitingForOldPhone.create({ ...current.payload, ...e.payload }) };
             },
-          });
-
-        for (const answer of [oldPhoneAgreed, oldPhoneStayedSilent]) {
-          m.state(waitingForOldPhone)
-            /** The old phone agrees or stays silent: the new phone takes its place, and the old one gets nothing more. */
-            .on(answer, {
-              to: [givingAlbumToDevices],
-              handler: (_e, { state: current }) => {
-                const { phone, computers, newPhone } = current.payload;
-                return {
-                  state: givingAlbumToDevices.create({ phone: newPhone, computers }),
-                  emit: [
-                    followNewPhone.create({ phone: newPhone }),
-                    stopGiving.create({ devices: [phone] }),
-                  ],
-                };
-              },
-            });
-        }
-
-        m.state(waitingForOldPhone)
-          /** The old phone says no: the new phone gets nothing, and the computer that brought it is shut out. */
+          })
+          /** The old phone's no comes late, after its time was over here. A no always wins, so all phones end up with the same answer: the old phone is back, and the new one gets nothing. */
           .on(oldPhoneRefused, {
             to: [givingAlbumToDevices],
+            handler: (e, { state: current, context }) => {
+              const { newPhone } = e.payload;
+              const { phone, computers } = current.payload;
+              const { phoneBefore } = context.get();
+              shutOutToo(context, { devices: [newPhone] });
+              if (newPhone !== phone || phoneBefore === "") return {};
+              context.set({ ...context.get(), phoneBefore: "" });
+              return {
+                state: givingAlbumToDevices.create({ phone: phoneBefore, computers }),
+                emit: [
+                  followNewPhone.create({ phone: phoneBefore }),
+                  startGiving.create({ device: phoneBefore }),
+                  stopGiving.create({ devices: [newPhone] }),
+                ],
+              };
+            },
+          });
+
+        m.state(waitingForOldPhone)
+          /** The old phone agrees: the new phone takes its place, and the old one gets nothing more. An answer about another phone changes nothing. */
+          .on(oldPhoneAgreed, {
+            to: [givingAlbumToDevices, waitingForOldPhone],
+            handler: (e, { state: current, context }) => {
+              const { phone, computers, newPhone } = current.payload;
+              if (e.payload.newPhone !== newPhone) return {};
+              context.set({ ...context.get(), phoneBefore: "" });
+              return {
+                state: givingAlbumToDevices.create({ phone: newPhone, computers }),
+                emit: [
+                  followNewPhone.create({ phone: newPhone }),
+                  stopGiving.create({ devices: [phone] }),
+                ],
+              };
+            },
+          })
+          /** The old phone stays silent: the new phone takes its place, and the old one gets nothing more, unless a no of it is heard later. */
+          .on(oldPhoneStayedSilent, {
+            to: [givingAlbumToDevices],
             handler: (_e, { state: current, context }) => {
+              const { phone, computers, newPhone } = current.payload;
+              context.set({ ...context.get(), phoneBefore: phone });
+              return {
+                state: givingAlbumToDevices.create({ phone: newPhone, computers }),
+                emit: [
+                  followNewPhone.create({ phone: newPhone }),
+                  stopGiving.create({ devices: [phone] }),
+                ],
+              };
+            },
+          })
+          /** The old phone says no: the new phone gets nothing, and the computer that brought it is shut out. A no to another phone is only remembered. */
+          .on(oldPhoneRefused, {
+            to: [givingAlbumToDevices, waitingForOldPhone],
+            handler: (e, { state: current, context }) => {
               const { phone, computers, newPhone, broughtBy } = current.payload;
-              context.set({ shutOut: [...context.get().shutOut, newPhone, broughtBy] });
+              if (e.payload.newPhone !== newPhone) {
+                shutOutToo(context, { devices: [e.payload.newPhone] });
+                return {};
+              }
+              shutOutToo(context, { devices: [newPhone, broughtBy] });
               return {
                 state: givingAlbumToDevices.create({
                   phone,
@@ -213,7 +283,7 @@ export const personDevicesMachine = machine("personDevices", {
               const { phone, newPhone, broughtBy } = current.payload;
               const computers = current.payload.computers.filter((c) => c !== computer);
               const devices = computer === broughtBy ? [newPhone, computer] : [computer];
-              context.set({ shutOut: [...context.get().shutOut, ...devices] });
+              shutOutToo(context, { devices });
               return {
                 state:
                   computer === broughtBy
@@ -236,7 +306,7 @@ export const personDevicesMachine = machine("personDevices", {
 
         for (const from of [givingAlbumToDevices, waitingForOldPhone]) {
           m.state(from)
-            /** The Admin removed the person: their phone and every computer of theirs get nothing more. */
+            /** The person was removed or left: their phone and every computer of theirs get nothing more. */
             .on(personRemoved, {
               to: [personOutOfAlbum],
               handler: (_e, { state: current }) => {

@@ -24,8 +24,8 @@ const enteringNewPhoneCode = state("enteringNewPhoneCode")();
 const reachingOwnComputer = state("reachingOwnComputer")<{ code: string }>();
 /** The computer gives the phone every album to look at. It is not the person's phone for anybody else yet: the old phone can still say no. */
 const albumsBackToLookAt = state("albumsBackToLookAt")<{ person: string }>();
-/** Everybody takes this as the person's phone now. It is Admin of the albums the person made. */
-const backAsAdmin = state("backAsAdmin")<{ person: string }>().final();
+/** Everybody takes this as the person's phone now. It is Admin of the albums the person made. A no of the old phone that is heard late still counts. */
+const backAsAdmin = state("backAsAdmin")<{ person: string }>();
 /** The old phone said no. The albums are gone from this phone. */
 const refusedByOldPhone = state("refusedByOldPhone")();
 /** The code no longer works. The computer can show a new one. */
@@ -50,8 +50,11 @@ export const albumsCameBack = event("albumsCameBack")<{
   person: string;
 }>();
 /** The computer says that the code no longer works. */
-export const newPhoneCodeWasTooOld = event("newPhoneCodeWasTooOld")();
-/** The other phones took this one as the person's phone. */
+export const newPhoneCodeWasTooOld = event("newPhoneCodeWasTooOld")<{
+  /** @example "moss-bell" */
+  code: string;
+}>();
+/** The computer and the other phones took this one as the person's phone. */
 export const otherPhonesFollow = event("otherPhonesFollow")();
 /** The old phone said that this is not the person. */
 export const oldPhoneSaidNo = event("oldPhoneSaidNo")();
@@ -129,7 +132,12 @@ export const newPhoneMachine = machine("newPhone", {
             });
         }
 
-        for (const from of [reachingOwnComputer, ownComputerNotReached, choosingHowToStart]) {
+        for (const from of [
+          reachingOwnComputer,
+          ownComputerNotReached,
+          choosingHowToStart,
+          enteringNewPhoneCode,
+        ]) {
           m.state(from)
             /** The albums are back to look at. An answer that comes late counts too, also on the first screen. */
             .on(albumsCameBack, {
@@ -144,10 +152,11 @@ export const newPhoneMachine = machine("newPhone", {
         }
 
         m.state(reachingOwnComputer)
-          /** The code no longer works. */
+          /** The code no longer works. An answer about an earlier code changes nothing. */
           .on(newPhoneCodeWasTooOld, {
-            to: [newPhoneCodeTooOld],
-            handler: () => ({ state: newPhoneCodeTooOld }),
+            to: [newPhoneCodeTooOld, reachingOwnComputer],
+            handler: (e, { context }) =>
+              e.payload.code === context.get().sentCode ? { state: newPhoneCodeTooOld } : {},
           })
           /** No answer: the screen says so and the code can be tried again. */
           .on(waitedTooLongForComputer, {
@@ -173,14 +182,26 @@ export const newPhoneMachine = machine("newPhone", {
               state: backAsAdmin.create({ person: current.payload.person }),
             }),
           })
-          /** The old phone said no: the albums go again. */
-          .on(oldPhoneSaidNo, {
-            to: [refusedByOldPhone],
+          /** The person gives up on this phone: the albums go from it. */
+          .on(goBackToStart, {
+            to: [choosingHowToStart],
             handler: (_e, { context }) => {
               context.set({ sentCode: "" });
-              return { state: refusedByOldPhone, emit: [deleteAlbumsHere.create()] };
+              return { state: choosingHowToStart, emit: [deleteAlbumsHere.create()] };
             },
           });
+
+        for (const from of [albumsBackToLookAt, backAsAdmin]) {
+          m.state(from)
+            /** The old phone said no, also when it is heard late: the albums go again. */
+            .on(oldPhoneSaidNo, {
+              to: [refusedByOldPhone],
+              handler: (_e, { context }) => {
+                context.set({ sentCode: "" });
+                return { state: refusedByOldPhone, emit: [deleteAlbumsHere.create()] };
+              },
+            });
+        }
       },
     }),
 });

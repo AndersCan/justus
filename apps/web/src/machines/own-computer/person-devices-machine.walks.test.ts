@@ -6,6 +6,7 @@ import {
   computerWasShutOut,
   newPhoneShown,
   OLD_PHONE_ANSWER_MS,
+  oldPhoneAgreed,
   oldPhoneRefused,
   personDevicesMachine,
   personLetIn,
@@ -78,7 +79,7 @@ test("A thief brings in a phone with the stolen Home Mac, and Anders says it isn
   actor.send(personLetIn.create({ phone }));
   actor.send(computerShowedSignature.create({ computer }));
   actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
-  actor.send(oldPhoneRefused.create());
+  actor.send(oldPhoneRefused.create({ newPhone }));
   expect(end()).toEqual({
     state: "givingAlbumToDevices",
     payload: { phone, computers: [] },
@@ -143,4 +144,33 @@ test("A second computer of Anders shows up while a new phone waits, and gets the
   actor.send(computerShowedSignature.create({ computer: secondMac }));
   clock.advance(OLD_PHONE_ANSWER_MS);
   expect(actor.snapshot().payload).toEqual({ phone: newPhone, computers: [computer, secondMac] });
+});
+
+test("Anders's no reaches Maya's phone after its wait was over, and the no still wins", () => {
+  const clock = VirtualClock();
+  const actor = make.create({ clock });
+  actor.send(personLetIn.create({ phone }));
+  actor.send(computerShowedSignature.create({ computer }));
+  actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
+  clock.advance(OLD_PHONE_ANSWER_MS);
+  actor.send(oldPhoneRefused.create({ newPhone }));
+  actor.send(computerWasShutOut.create({ computer }));
+  actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
+  expect(actor.snapshot().payload).toEqual({ phone, computers: [] });
+});
+
+test("Home Mac shows the new phone once more after it took over, and nothing is asked again", () => {
+  const clock = VirtualClock();
+  const actor = make.create({ clock });
+  actor.send(personLetIn.create({ phone }));
+  actor.send(computerShowedSignature.create({ computer }));
+  actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
+  actor.send(oldPhoneAgreed.create({ newPhone }));
+  const end = watchWalk(actor);
+  actor.send(newPhoneShown.create({ newPhone, broughtBy: computer }));
+  expect(end()).toEqual({
+    state: "givingAlbumToDevices",
+    payload: { phone: newPhone, computers: [computer] },
+    told: ["followNewPhone"],
+  });
 });

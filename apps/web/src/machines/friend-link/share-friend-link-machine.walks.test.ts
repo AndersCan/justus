@@ -19,7 +19,7 @@ test("Ben accepts Anders's friend link, and Anders adds Ben to Summer house", ()
   const end = watchWalk(actor);
   actor.send(openFriendLink.create({ link }));
   actor.send(linkAccepted.create({ link, ...ben }));
-  expect(end()).toEqual({ state: "friendAdded", payload: ben, told: [] });
+  expect(end()).toEqual({ state: "friendAdded", payload: ben, told: ["confirmFriend"] });
 });
 
 test("Ben declines Anders's friend link, and Anders isn't told", () => {
@@ -36,7 +36,7 @@ test("Ben accepts while Anders's phone is off, and they're friends once both are
   actor.send(openFriendLink.create({ link }));
   actor.send(closeFriendSheet.create());
   actor.send(linkAccepted.create({ link, ...ben }));
-  expect(end()).toEqual({ state: "friendAdded", payload: ben, told: [] });
+  expect(end()).toEqual({ state: "friendAdded", payload: ben, told: ["confirmFriend"] });
 });
 
 test("Anders makes a new friend link, and the old one stops working for Ben", () => {
@@ -59,5 +59,22 @@ test("Somebody Anders doesn't know accepts a forwarded link, and Anders takes th
   actor.send(openFriendLink.create({ link }));
   actor.send(linkAccepted.create({ link, identity: "kim", name: "Kim" }));
   actor.send(takeOffNewFriend.create());
-  expect(end()).toEqual({ state: "showingFriends", payload: undefined, told: ["dropFriend"] });
+  actor.send(linkAccepted.create({ link, identity: "kim", name: "Kim" }));
+  expect(end()).toEqual({
+    state: "showingFriends",
+    payload: undefined,
+    told: ["confirmFriend", "dropFriend", "sayLinkTurnedOff"],
+  });
+});
+
+test("Ben's phone missed the answer, and asks again after Anders made a new link", () => {
+  const actor = make.create({});
+  const end = watchWalk(actor);
+  actor.send(openFriendLink.create({ link }));
+  actor.send(linkAccepted.create({ link, ...ben }));
+  actor.send(closeFriendSheet.create());
+  actor.send(openFriendLink.create({ link }));
+  actor.send(renewFriendLink.create({ link: "friend-link-cedar" }));
+  actor.send(linkAccepted.create({ link, ...ben }));
+  expect(end().told).toEqual(["confirmFriend", "turnOffFriendLink", "confirmFriend"]);
 });

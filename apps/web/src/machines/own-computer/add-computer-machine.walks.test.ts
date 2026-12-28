@@ -7,6 +7,7 @@ import {
   codeWasTooOld,
   codeWasUsed,
   computerAdded,
+  computerIsGone,
   enterComputerCode,
   openAddComputer,
   photosLeftChanged,
@@ -47,7 +48,7 @@ test("The code on Home Mac ran out, and Anders uses a new one", () => {
   const end = watchWalk(actor);
   actor.send(openAddComputer.create());
   actor.send(enterComputerCode.create({ code: "river-lamp" }));
-  actor.send(codeWasTooOld.create());
+  actor.send(codeWasTooOld.create({ code: "river-lamp" }));
   expect(actor.state.name).toBe("codeTooOld");
   actor.send(enterComputerCode.create({ code: "cloud-stone" }));
   actor.send(computerAdded.create({ code: "cloud-stone", computer, photosLeft: 55 }));
@@ -63,7 +64,7 @@ test("Somebody else used the code on Home Mac first, and Anders starts it over",
   const end = watchWalk(actor);
   actor.send(openAddComputer.create());
   actor.send(enterComputerCode.create({ code: "river-lamp" }));
-  actor.send(codeWasUsed.create());
+  actor.send(codeWasUsed.create({ code: "river-lamp" }));
   expect(actor.state.name).toBe("codeUsedBySomebodyElse");
   actor.send(enterComputerCode.create({ code: "cloud-stone" }));
   actor.send(computerAdded.create({ code: "cloud-stone", computer, photosLeft: 55 }));
@@ -93,4 +94,26 @@ test("Anders closes the sheet while his phone looks for Home Mac, and its yes st
   const closed = actor.state.name;
   actor.send(computerAdded.create({ code: "river-lamp", computer, photosLeft: 55 }));
   expect([closed, actor.state.name]).toEqual(["showingComputers", "savingAlbums"]);
+});
+
+test("A late no about the first code doesn't stop the second one", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  actor.send(openAddComputer.create());
+  actor.send(enterComputerCode.create({ code: "river-lamp" }));
+  actor.send(closeAddComputer.create());
+  actor.send(openAddComputer.create());
+  actor.send(enterComputerCode.create({ code: "cloud-stone" }));
+  actor.send(codeWasTooOld.create({ code: "river-lamp" }));
+  const waiting = actor.state.name;
+  actor.send(computerAdded.create({ code: "cloud-stone", computer, photosLeft: 55 }));
+  expect([waiting, actor.state.name]).toEqual(["reachingComputer", "savingAlbums"]);
+});
+
+test("Somebody starts Home Mac over, and it goes from Anders's list", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  actor.send(openAddComputer.create());
+  actor.send(enterComputerCode.create({ code: "river-lamp" }));
+  actor.send(computerAdded.create({ code: "river-lamp", computer, photosLeft: 55 }));
+  actor.send(computerIsGone.create());
+  expect(actor.state.name).toBe("showingComputers");
 });

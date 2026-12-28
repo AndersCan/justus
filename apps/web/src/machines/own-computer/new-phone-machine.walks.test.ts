@@ -48,7 +48,7 @@ test("The code for a new phone no longer works, and then Home Mac doesn't answer
   const actor = make.create({ clock });
   actor.send(bringAlbumsBack.create());
   actor.send(enterNewPhoneCode.create({ code }));
-  actor.send(newPhoneCodeWasTooOld.create());
+  actor.send(newPhoneCodeWasTooOld.create({ code }));
   const first = actor.state.name;
   actor.send(enterNewPhoneCode.create({ code: "fern-coin" }));
   clock.advance(REACH_OWN_COMPUTER_MS);
@@ -62,4 +62,14 @@ test("Anders goes back while the new phone looks for Home Mac, and the albums st
   actor.send(goBackToStart.create());
   actor.send(albumsCameBack.create({ code, person }));
   expect(actor.state.name).toBe("albumsBackToLookAt");
+});
+
+test("Anders's no is heard after the thief's phone took over, and it loses the albums", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  actor.send(bringAlbumsBack.create());
+  actor.send(enterNewPhoneCode.create({ code }));
+  actor.send(albumsCameBack.create({ code, person }));
+  actor.send(otherPhonesFollow.create());
+  actor.send(oldPhoneSaidNo.create());
+  expect(actor.state.name).toBe("refusedByOldPhone");
 });

@@ -4,7 +4,7 @@ import { withTimeout } from "@mantaq/sugar";
 /**
  * Design only, no app code runs it yet. The person's own computer, in its
  * window or on the command line: it shows a code that works once, and then
- * belongs to who used it. Its ID alone lets nobody claim it. Later it can show
+ * belongs to who used it. Every code is made at random; the ones here are examples. Its ID alone lets nobody claim it. Later it can show
  * another code, for a new phone after the old one is lost.
  */
 
@@ -32,7 +32,7 @@ export const showNewCode = event("showNewCode")<{
   /** @example "cloud-stone" */
   code: string;
 }>();
-/** A phone brought a code. */
+/** A phone brought a code, and proved whose it is. */
 export const codeWasEntered = event("codeWasEntered")<{
   /** @example "river-lamp" */
   code: string;
@@ -66,9 +66,11 @@ const codeTimeIsOver = event("codeTimeIsOver")();
 /** Tells the phone that the computer is its person's, and starts saving every album. */
 export const saveEveryAlbum = event("saveEveryAlbum")<{ person: string }>();
 /** Tells the phone that this code no longer works. */
-export const sayCodeTooOld = event("sayCodeTooOld")();
+export const sayCodeTooOld = event("sayCodeTooOld")<{ code: string }>();
 /** Tells the phone that somebody else used the code. */
-export const sayCodeUsed = event("sayCodeUsed")();
+export const sayCodeUsed = event("sayCodeUsed")<{ code: string }>();
+/** Tells the person's phone that this computer was started over and is not theirs any more. */
+export const sayStartedOver = event("sayStartedOver")<{ person: string }>();
 /** Deletes everything this computer saved for the person. */
 export const deleteEverythingSaved = event("deleteEverythingSaved")();
 /** Gives the new phone the albums to look at, and tells the old phone and everybody in the albums, who wait for its answer first. */
@@ -88,7 +90,14 @@ export const computerCodeMachine = machine("computerCode", {
         shutOutHeard,
       ],
       internal: [codeTimeIsOver],
-      outputs: [saveEveryAlbum, sayCodeTooOld, sayCodeUsed, deleteEverythingSaved, bringInNewPhone],
+      outputs: [
+        saveEveryAlbum,
+        sayCodeTooOld,
+        sayCodeUsed,
+        sayStartedOver,
+        deleteEverythingSaved,
+        bringInNewPhone,
+      ],
       states: [showingCode, codeRanOut, belongsToPerson, showingNewPhoneCode, shutOutByPerson],
       initial: showingCode.create({ code: "river-lamp" }),
       context: noNewPhoneYet,
@@ -99,7 +108,9 @@ export const computerCodeMachine = machine("computerCode", {
             to: [belongsToPerson, showingCode],
             handler: (e, { state: current }) => {
               const { code, person } = e.payload;
-              if (code !== current.payload.code) return { emit: [sayCodeTooOld.create()] };
+              if (code !== current.payload.code) {
+                return { emit: [sayCodeTooOld.create({ code: e.payload.code })] };
+              }
               return {
                 state: belongsToPerson.create({ person }),
                 emit: [saveEveryAlbum.create({ person })],
@@ -125,7 +136,7 @@ export const computerCodeMachine = machine("computerCode", {
           /** A phone comes too late and is told so. */
           .on(codeWasEntered, {
             to: [codeRanOut],
-            handler: () => ({ emit: [sayCodeTooOld.create()] }),
+            handler: (e) => ({ emit: [sayCodeTooOld.create({ code: e.payload.code })] }),
           })
           /** A new code shows, with its own time. */
           .on(showNewCode, {
@@ -133,17 +144,21 @@ export const computerCodeMachine = machine("computerCode", {
             handler: (e) => ({ state: showingCode.create({ code: e.payload.code }) }),
           });
 
+        for (const from of [belongsToPerson, showingNewPhoneCode]) {
+          m.state(from)
+            /** Somebody else comes with the used code and is told so. The same person again, whose phone missed the answer, gets it once more. */
+            .on(codeWasEntered, {
+              to: [from],
+              handler: (e, { state: current }) => {
+                const { person } = current.payload;
+                return e.payload.person === person
+                  ? { emit: [saveEveryAlbum.create({ person })] }
+                  : { emit: [sayCodeUsed.create({ code: e.payload.code })] };
+              },
+            });
+        }
+
         m.state(belongsToPerson)
-          /** Somebody else comes with the used code and is told so. The same person again, whose phone missed the answer, gets it once more. */
-          .on(codeWasEntered, {
-            to: [belongsToPerson],
-            handler: (e, { state: current }) => {
-              const { person } = current.payload;
-              return e.payload.person === person
-                ? { emit: [saveEveryAlbum.create({ person })] }
-                : { emit: [sayCodeUsed.create()] };
-            },
-          })
           /** A new phone comes when no code for one shows, and is told that its code does not work. The phone that was just brought in and missed the answer gets it once more. */
           .on(newPhoneCame, {
             to: [belongsToPerson],
@@ -153,17 +168,20 @@ export const computerCodeMachine = machine("computerCode", {
               const isSameAgain = last?.code === code && last.phone === phone;
               return isSameAgain
                 ? { emit: [bringInNewPhone.create({ person: current.payload.person, phone })] }
-                : { emit: [sayCodeTooOld.create()] };
+                : { emit: [sayCodeTooOld.create({ code: e.payload.code })] };
             },
           })
-          /** It is the wrong person's: the computer deletes what it saved and shows a fresh code. */
+          /** It is the wrong person's: their phone is told, and the computer deletes what it saved and shows a fresh code. */
           .on(startComputerOver, {
             to: [showingCode],
-            handler: (e, { context }) => {
+            handler: (e, { state: current, context }) => {
               context.set({});
               return {
                 state: showingCode.create({ code: e.payload.code }),
-                emit: [deleteEverythingSaved.create()],
+                emit: [
+                  sayStartedOver.create({ person: current.payload.person }),
+                  deleteEverythingSaved.create(),
+                ],
               };
             },
           })
@@ -192,7 +210,9 @@ export const computerCodeMachine = machine("computerCode", {
             to: [belongsToPerson, showingNewPhoneCode],
             handler: (e, { state: current, context }) => {
               const { code, person } = current.payload;
-              if (e.payload.code !== code) return { emit: [sayCodeTooOld.create()] };
+              if (e.payload.code !== code) {
+                return { emit: [sayCodeTooOld.create({ code: e.payload.code })] };
+              }
               context.set({ lastNewPhone: e.payload });
               return {
                 state: belongsToPerson.create({ person }),
@@ -230,16 +250,21 @@ export const computerCodeMachine = machine("computerCode", {
               withTimeout(COMPUTER_CODE_MS, { input, event: () => codeTimeIsOver.create() }),
           });
 
-        for (const from of [codeRanOut, shutOutByPerson]) {
+        for (const from of [showingCode, codeRanOut, shutOutByPerson]) {
           m.state(from)
             /** A new phone comes when no code for one shows, and is told that its code does not work. */
             .on(newPhoneCame, {
               to: [from],
-              handler: () => ({ emit: [sayCodeTooOld.create()] }),
+              handler: (e) => ({ emit: [sayCodeTooOld.create({ code: e.payload.code })] }),
             });
         }
 
         m.state(shutOutByPerson)
+          /** A phone comes with an old code and is told that it no longer works. */
+          .on(codeWasEntered, {
+            to: [shutOutByPerson],
+            handler: (e) => ({ emit: [sayCodeTooOld.create({ code: e.payload.code })] }),
+          })
           /** The computer is started over, for this person or a new owner. */
           .on(startComputerOver, {
             to: [showingCode],

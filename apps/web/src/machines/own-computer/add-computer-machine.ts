@@ -52,10 +52,18 @@ export const computerAdded = event("computerAdded")<{
   photosLeft: number;
 }>();
 /** The computer says that the code ran out. */
-export const codeWasTooOld = event("codeWasTooOld")();
+export const codeWasTooOld = event("codeWasTooOld")<{
+  /** @example "river-lamp" */
+  code: string;
+}>();
 /** The computer says that somebody else used the code. */
-export const codeWasUsed = event("codeWasUsed")();
-/** The computer says how many photos it still has to save, over all albums. */
+export const codeWasUsed = event("codeWasUsed")<{
+  /** @example "river-lamp" */
+  code: string;
+}>();
+/** The computer was started over or shut out, so it is not this person's any more. */
+export const computerIsGone = event("computerIsGone")();
+/** The newest count from the computer: how many photos and videos it still has to save, over all albums. */
 export const photosLeftChanged = event("photosLeftChanged")<{
   /** @example 42 */
   photosLeft: number;
@@ -63,7 +71,7 @@ export const photosLeftChanged = event("photosLeftChanged")<{
 /** The computer did not answer in time. */
 const waitedTooLong = event("waitedTooLong")();
 
-/** Tells the app to bring the code to the computer. */
+/** Tells the app to bring the code, with proof of who this is, to the computer. */
 export const claimComputer = event("claimComputer")<{ code: string }>();
 
 export const addComputerMachine = machine("addComputer", {
@@ -77,6 +85,7 @@ export const addComputerMachine = machine("addComputer", {
         computerAdded,
         codeWasTooOld,
         codeWasUsed,
+        computerIsGone,
         photosLeftChanged,
       ],
       internal: [waitedTooLong],
@@ -137,7 +146,12 @@ export const addComputerMachine = machine("addComputer", {
             });
         }
 
-        for (const from of [reachingComputer, computerNotReached, showingComputers]) {
+        for (const from of [
+          reachingComputer,
+          computerNotReached,
+          showingComputers,
+          enteringComputerCode,
+        ]) {
           m.state(from)
             /** The computer is this person's and starts saving every album. An answer that comes late counts too, also after the sheet was closed. */
             .on(computerAdded, {
@@ -168,17 +182,30 @@ export const addComputerMachine = machine("addComputer", {
 
         for (const from of [reachingComputer, computerNotReached]) {
           m.state(from)
-            /** The code ran out. */
-            .on(codeWasTooOld, { to: [codeTooOld], handler: () => ({ state: codeTooOld }) })
-            /** Somebody else was first. */
+            /** The code ran out. An answer about an earlier code changes nothing. */
+            .on(codeWasTooOld, {
+              to: [codeTooOld, from],
+              handler: (e, { context }) =>
+                e.payload.code === context.get().sentCode ? { state: codeTooOld } : {},
+            })
+            /** Somebody else was first. An answer about an earlier code changes nothing. */
             .on(codeWasUsed, {
-              to: [codeUsedBySomebodyElse],
-              handler: () => ({ state: codeUsedBySomebodyElse }),
+              to: [codeUsedBySomebodyElse, from],
+              handler: (e, { context }) =>
+                e.payload.code === context.get().sentCode ? { state: codeUsedBySomebodyElse } : {},
             });
         }
 
         for (const from of [savingAlbums, everyAlbumSaved]) {
           m.state(from)
+            /** The computer was started over or shut out: it goes from the list, and can be added again with a new code. */
+            .on(computerIsGone, {
+              to: [showingComputers],
+              handler: (_e, { context }) => {
+                context.set({ sentCode: "" });
+                return { state: showingComputers };
+              },
+            })
             /** The count changes: at none left, every album is saved; a new photo starts it again. */
             .on(photosLeftChanged, {
               to: [savingAlbums, everyAlbumSaved],

@@ -56,7 +56,13 @@ test("Somebody else used the code on Home Mac first, and Anders starts it over",
   expect(end()).toEqual({
     state: "belongsToPerson",
     payload: { person },
-    told: ["saveEveryAlbum", "sayCodeUsed", "deleteEverythingSaved", "saveEveryAlbum"],
+    told: [
+      "saveEveryAlbum",
+      "sayCodeUsed",
+      "sayStartedOver",
+      "deleteEverythingSaved",
+      "saveEveryAlbum",
+    ],
   });
 });
 
@@ -138,4 +144,15 @@ test("Home Mac is started over, and the phone it brought in before is not told a
   const end = watchWalk(actor);
   actor.send(newPhoneCame.create({ code: phoneCode, phone }));
   expect(end().told).toEqual(["sayCodeTooOld"]);
+});
+
+test("A new code on Home Mac gets its own full time", () => {
+  const clock = VirtualClock();
+  const actor = make.create({ clock });
+  clock.advance(COMPUTER_CODE_MS - 1);
+  actor.send(showNewCode.create({ code: nextCode }));
+  clock.advance(COMPUTER_CODE_MS - 1);
+  const stillShown = actor.state.name;
+  clock.advance(1);
+  expect([stillShown, actor.state.name]).toEqual(["showingCode", "codeRanOut"]);
 });

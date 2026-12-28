@@ -1,6 +1,32 @@
 {
   "computerCode": [
     {
+      "name": "A new code on Home Mac gets its own full time",
+      "end": "codeRanOut",
+      "steps": [
+        {
+          "kind": "advance",
+          "ms": 899999
+        },
+        {
+          "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "cloud-stone"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 900000
+        },
+        {
+          "kind": "event",
+          "event": "codeTimeIsOver",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "A phone comes with a code for a new phone that no longer shows",
       "end": "belongsToPerson",
       "steps": [
