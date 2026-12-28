@@ -327,6 +327,21 @@ test("a refused phone draws only that, not the app", async () => {
   expect(document.querySelector("[data-app]")).toBeNull();
 });
 
+test("what opens above the pages shows until the phone was replaced", async () => {
+  const app = await load();
+  const above = app.place.hiddenWhenStopped(() => html`<div data-above>Join?</div>`);
+  mount(html`<main ?inert=${app.place.hiddenWhenStopped(() => true)}></main>${above}`);
+  await settled();
+  expect(textOf("[data-above]")).toBe("Join?");
+  expect(document.querySelector("main[inert]")).not.toBeNull();
+  backend.summary = { isMoved: true, questions: [] };
+  await app.started.readNewPhone();
+  await settled();
+  expect(document.querySelector("[data-above]")).toBeNull();
+  // The page that says so has buttons.
+  expect(document.querySelector("main[inert]")).toBeNull();
+});
+
 test("start over asks first, then starts over", async () => {
   const app = await load({ summary: { isMoved: true, questions: [] } });
   mount(html`${app.place.unlessStopped(() => html`<main>app</main>`)}`);

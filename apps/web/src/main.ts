@@ -78,6 +78,7 @@ import { computerSheet } from "./views/own-computers/computer-sheet";
 import { newPhoneSheet } from "./views/own-computers/new-phone-sheet";
 import { notDeletedText } from "./views/own-computers/not-allowed-yet";
 import {
+  hiddenWhenStopped,
   isStopped,
   newPhoneQuestionSheet,
   phonePlaceNotice,
@@ -333,7 +334,7 @@ render(
     <div
       class="min-h-screen bg-canvas text-fg ${withAppNav((shows) => (shows ? "md:pl-60" : ""))}"
       data-app-shell
-      ?inert=${watch(lightboxActor, (s) => s.context.photo !== undefined)}
+      ?inert=${hiddenWhenStopped(() => watch(lightboxActor, (s) => s.context.photo !== undefined))}
     >
       ${withAppNav((shows, page) => (shows ? sideRail(page) : null))}
       <!-- No mobile app bar: the bottom tabs carry navigation. This strip only
@@ -377,10 +378,10 @@ render(
       </main>
       ${withAppNav((shows, page) => (shows ? bottomTabs(page) : null))}
     </div>
-    ${statusRegion()} ${lightboxView()}
+    ${statusRegion()} ${hiddenWhenStopped(lightboxView)}
     ${exceptInKidMode(
       () =>
-        html`${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${newPhoneQuestionSheet()}`)} ${newPhoneSheet()}`)}
+        html`${afterTerms(() => html`${hiddenWhenStopped(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${newPhoneQuestionSheet()}`)} ${hiddenWhenStopped(newPhoneSheet)}`)}
         ${copyPhotosSheet()}`,
     )}
   `,
