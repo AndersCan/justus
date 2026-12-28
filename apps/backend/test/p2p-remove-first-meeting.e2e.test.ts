@@ -8,14 +8,15 @@ import { albumNet, closeAlbums, servers } from "./video-album.ts";
 
 afterEach(closeAlbums);
 
-/** What a phone shows when each photo it lists is opened: photo name to its bytes, "21,22,23". */
+/** What a phone shows when each photo it lists is opened: photo name to its own bytes, the last three, "21,22,23". */
 async function openedOn(phone: Peer): Promise<Record<string, string>> {
   const photos = await phone.store.list({ all: true });
   const opened = await Promise.all(
     photos.map(async ({ name, url }) => {
       const answer = await servers.get(phone.name)?.get(new URL(url).pathname);
-      const isOpen = answer !== undefined && answer.status < 300;
-      return [name, isOpen ? new Uint8Array(answer.body).join() : "nothing"] as const;
+      if (answer === undefined || answer.status >= 300) return [name, "nothing"] as const;
+      const ownBytes = new Uint8Array(answer.body).slice(-3);
+      return [name, ownBytes.join()] as const;
     }),
   );
   return Object.fromEntries(opened);

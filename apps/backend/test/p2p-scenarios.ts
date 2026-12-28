@@ -16,6 +16,7 @@ import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import { PEER_PROTOCOL } from "../src/versions.ts";
 import { HEIC_AS_JPEG, HEIC_PHOTO } from "./heic-photo.ts";
 import { photoOf } from "./originals-files.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 export type PhotoChanged = Parameters<PhotoStoreDeps["onChanged"]>[0];
 export type SyncStatus = Awaited<ReturnType<PhotoStore["status"]>>;
@@ -184,7 +185,7 @@ export async function sharedAlbum(net: Net, adminName = "Phone", joinerName = "D
   const { id: folderId, shareKey } = created[1].folder;
   const setA = await admin.store.setActive(folderId);
   if (setA[0]) throw setA[0];
-  const added = await admin.store.addBytes("a.jpg", new Uint8Array([211, 2, 3]));
+  const added = await admin.store.addBytes("a.jpg", smallPhoto(211, 2, 3));
   if (added[0]) throw added[0];
   await askToJoin(admin, folderId, joiner);
   const { requests } = await eventually(
