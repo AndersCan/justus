@@ -3100,9 +3100,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const listed = peopleListed(before);
     rt.servingLists = lists;
     // The bytes of a list can arrive after the change that names them, and nothing tells that they did.
-    if (!lists.areNewest) rt.servingWatch?.readAgainLater();
+    if (!lists.areNewest || !lists.isRemovedNewest) rt.servingWatch?.readAgainLater();
     // A computer counts what it lacks only with both lists.
-    else if (before?.areNewest !== true) keepSoon(rt);
+    if (lists.areNewest && before?.areNewest !== true) keepSoon(rt);
     keepLeftDrives(rt, { before });
     keepHolders(rt);
     takeOwnPlace(rt);
