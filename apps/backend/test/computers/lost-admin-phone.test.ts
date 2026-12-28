@@ -304,3 +304,108 @@ it("is a Viewer after a start that cannot read the lists", async () => {
   const again = await startAgain(ben, { limit: readNoLists });
   expect(await roleOn(again)).toBe("reader");
 }, 60_000);
+
+interface Broken {
+  /** What the new phone cannot do now. */
+  at?: "list" | "sign" | "save" | "later";
+  /** Whether it tried. */
+  isMet: boolean;
+}
+
+/** Makes one step of the takeover fail while `broken` says so. */
+function breaking(broken: Broken) {
+  return ({ drives, fs }: FakeStoreDeps): void => {
+    const openOwn = drives.openOwn.bind(drives);
+    drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {
+      const drive = await openOwn(...args);
+      const put = drive.put.bind(drive);
+      drive.put = (...asked: Parameters<Drive["put"]>) => {
+        const isBroken = broken.at === "list" && asked[0] === "/members.json";
+        if (!isBroken) return put(...asked);
+        broken.isMet = true;
+        return Promise.reject(new Error("no room for the list"));
+      };
+      return drive;
+    };
+    const sign = drives.signAsIdentity.bind(drives);
+    drives.signAsIdentity = async (message: Uint8Array) => {
+      const isWord = Buffer.from(message).toString("utf8").startsWith("justus-admin-drive/");
+      if (broken.at !== "sign" || !isWord) return sign(message);
+      broken.isMet = true;
+      return [new Error("cannot sign now"), null];
+    };
+    const write = fs.writeFileSync.bind(fs);
+    fs.writeFileSync = (...asked: Parameters<typeof write>) => {
+      const [file, text] = asked;
+      const isTakeover = file.includes("justus.json") && String(text).includes('"takeovers":[{');
+      if (!isTakeover || broken.at === undefined) return write(...asked);
+      if (broken.at === "save" || (broken.at === "later" && broken.isMet)) {
+        broken.isMet = true;
+        throw new Error("no room for the file");
+      }
+      broken.isMet = true;
+      write(...asked);
+    };
+  };
+}
+
+describe("a takeover that stops halfway", () => {
+  it.each(["list", "sign", "save"] as const)(
+    "is done again without bringing anybody back, stopped at: %s",
+    async (at) => {
+      const broken: Broken = { at, isMet: false };
+      const lost = await lostPhone({ isLed: false, limitFresh: breaking(broken) });
+      const { hub, ada, ben } = lost;
+      await expect.poll(() => broken.isMet, WAIT).toBe(true);
+      await settle();
+      const { id } = albumOf(lost.fresh);
+      const bens = albumOf(ben).driveKey;
+      const [refused] = await lost.fresh.store.removeMember(id, bens);
+      const [owner, old] = [albumOf(ben).invite?.owner, identityOf(ada)];
+      await stop(lost.fresh);
+      broken.at = undefined;
+      const fresh = await startAgain(lost.fresh);
+      await expect.poll(() => savedAlbum(fresh)?.role, WAIT).toBe("creator");
+      const isBenIn = (await peopleOn(fresh)).includes("Ben");
+      // Whatever it said yes to has to hold.
+      expect({ isBenIn, owner }).toEqual({ isBenIn: refused !== null, owner: old });
+
+      expect((await fresh.store.removeMember(id, bens))[0]).toBeNull();
+      await letIn(fresh, { hub, name: "Eve" });
+      const again = await startAgain(fresh);
+      await settle();
+      const people = await peopleOn(again);
+      expect(people).toContain("Eve");
+      expect(people).not.toContain("Ben");
+    },
+    120_000,
+  );
+
+  it("goes on by itself once the disk takes it", async () => {
+    const broken: Broken = { at: "save", isMet: false };
+    const { fresh, ben } = await lostPhone({ isLed: false, limitFresh: breaking(broken) });
+    await expect.poll(() => broken.isMet, WAIT).toBe(true);
+    await settle();
+    expect(albumOf(fresh).role).not.toBe("creator");
+    broken.at = undefined;
+    await expect.poll(() => savedAlbum(fresh)?.role, WAIT).toBe("creator");
+    await expect.poll(() => savedAlbum(ben)?.invite?.owner, WAIT).toBe(identityOf(fresh));
+    await expectPhotos([fresh, ben], ["ada.jpg", "ben.jpg"]);
+  }, 90_000);
+
+  it("keeps somebody out who was removed when nothing after the takeover was saved", async () => {
+    const broken: Broken = { at: "later", isMet: false };
+    const lost = await lostPhone({ isLed: false, limitFresh: breaking(broken) });
+    await expect.poll(() => savedAlbum(lost.fresh)?.role, WAIT).toBe("creator");
+    await settle();
+    const { id } = albumOf(lost.fresh);
+    const [refused] = await lost.fresh.store.removeMember(id, albumOf(lost.ben).driveKey);
+    expect(refused).toBeNull();
+    await stop(lost.fresh);
+    broken.at = undefined;
+    const fresh = await startAgain(lost.fresh);
+    await settle();
+    expect(albumOf(fresh).role).toBe("creator");
+    expect(await peopleOn(fresh)).not.toContain("Ben");
+  }, 90_000);
+});

@@ -13546,20 +13546,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deps.onChanged({ cause: "enroll", folderId: rt.record.id });
   }
 
-  /** This phone's own drive has the album's lists now: it is the Admin. */
+  /** Puts `patch` in the saved record only. False when the disk refuses, and then that record is as it was. */
+  function saveFirst(rt: FolderRuntime, patch: Partial<FolderRecord>): boolean {
+    const saved = state.folders.find(({ id }) => id === rt.record.id);
+    if (saved === undefined) return false;
+    const before = new Map<string, unknown>(Object.entries(saved));
+    Object.assign(saved, patch);
+    if (saveState()) return true;
+    for (const field of Object.keys(patch)) Object.assign(saved, { [field]: before.get(field) });
+    return false;
+  }
+
+  /** This phone's own drive has the album's lists now: it is the Admin. False, and nothing changed, when that could not be saved. */
   async function leadFromHere(
     rt: FolderRuntime,
     patch: Partial<FolderRecord> & Pick<Required<FolderRecord>, "invite">,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const earlier = rt.folderDrive;
-    rt.pastAdmins = [...(rt.pastAdmins ?? []), earlier];
-    joinTopic(topicOf(earlier), { server: true });
     const kept = parseEarlier(await readText(rt.selfDrive, DRIVE_PATH_EARLIER));
-    const left = kept.find((e) => e.key === earlier.key);
-    // Their drive is read before the swap, so no gallery pass runs without their photos.
-    if (left) await loadEarlierDrive(rt, left);
-    rt.folderDrive = rt.selfDrive;
-    patchRecord(rt, {
+    const led: Partial<FolderRecord> = {
       earlier: kept.length > 0 ? kept : undefined,
       role: "creator",
       driveKey: selfKeyOf(rt),
@@ -13567,7 +13572,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       adminChain: [...(rt.record.adminChain ?? [rt.record.shareKey]), selfKeyOf(rt)],
       keyring: undefined,
       ...patch,
-    });
+    };
+    // Before anything changes on these lists: a start that does not know of them copies the earlier Admin's over them.
+    if (!saveFirst(rt, led)) return false;
+    rt.pastAdmins = [...(rt.pastAdmins ?? []), earlier];
+    joinTopic(topicOf(earlier), { server: true });
+    const left = kept.find((e) => e.key === earlier.key);
+    // Their drive is read before the swap, so no gallery pass runs without their photos.
+    if (left) await loadEarlierDrive(rt, left);
+    rt.folderDrive = rt.selfDrive;
+    patchRecord(rt, led);
     // An encrypted album gets this phone's own keyring: members read its key from /folder.json.
     if (rt.record.albumKeys?.length) await publishOwnKeyring(rt.record, rt.folderDrive);
     joinTopic(topicOf(rt.folderDrive), { server: true });
@@ -13576,6 +13590,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     lifecycleOf(rt).send({ type: "roleSeen", payload: { role: "creator" } });
     await refreshMembersFor(rt);
     armFolderWatchers(rt);
+    return true;
   }
 
   /** This phone's drive now holds the album's lists: it is the Admin, with the invite state the earlier Admin handed over. */
@@ -13584,7 +13599,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     taking: NonNullable<FolderRecord["takingOver"]>,
   ): Promise<void> {
     const { admin } = taking;
-    await leadFromHere(rt, {
+    const isLed = await leadFromHere(rt, {
       invite: {
         code: admin.invite.code,
         ...(admin.invite.links
@@ -13601,6 +13616,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       notice: { kind: "madeAdmin", fromName: taking.fromName },
       takingOver: undefined,
     });
+    if (!isLed) return reviewLater(rt);
     log("handover.became", { folder: short(rt.record.id), from: short(taking.from) });
     roleChangePush(rt, "member", "creator", taking.fromName);
     deps.onChanged({ cause: "enroll", folderId: rt.record.id });
@@ -13879,6 +13895,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await oneChangePerAlbum(id, async () => {
       const old = adminIdentityOf(rt.record);
       if (closed || old === undefined || !isOwnToLead(rt)) return;
+      // A disk that refuses: another copy of the lists would only fill it.
+      if (isSaveOwed && !saveState()) return reviewLater(rt);
       const from = rt.folderDrive;
       // An earlier version handed the album on: it goes to the Admin the lost phone named.
       const isGone = await hasHandedOn(from).catch(() => undefined);
@@ -13913,7 +13931,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // It can have been refused while the lists were copied.
       if (closed || !isOwnToLead(rt)) return;
       const before = knownBefore(rt.record);
-      await leadFromHere(rt, {
+      const isLed = await leadFromHere(rt, {
         invite: { code: newInviteCode() },
         adminWords: withWord(adminWords, { word, isFollowed: isFollowedAdmin }),
         takeovers: [...takeovers, { word, before, seen: copied.seen }],
@@ -13923,6 +13941,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         joinedUpTo: undefined,
         whoJoined: undefined,
       });
+      if (!isLed) return reviewLater(rt);
       log("newPhone.admin", { folder: short(id), from: short(old) });
       deps.onChanged({ cause: "enroll", folderId: id });
       adminTeller.mayTellMore();
