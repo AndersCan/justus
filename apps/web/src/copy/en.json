@@ -7923,6 +7923,20 @@
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
+  "deleted_photos.save_photo_label": {
+    "text": "Save photo {at} from {album}",
+    "status": "draft",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, button under each deleted photo, for a screen reader",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "deleted_photos.save_video_label": {
+    "text": "Save video {at} from {album}",
+    "status": "draft",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, button under each deleted video, for a screen reader",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
   "deleted_photos.saved_one": {
     "text": "Saved",
     "status": "approved",
@@ -7969,6 +7983,13 @@
     "text": "Video",
     "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, in place of the picture of a deleted video without one",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "deleted_photos.photo": {
+    "text": "Photo",
+    "status": "draft",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, in place of the picture of a deleted photo without one",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },

@@ -19,7 +19,7 @@ function picture(photo: DeletedPhotoKept): TemplateResult {
     return html`<div
       class="flex aspect-square w-full items-center justify-center bg-subtle text-xs text-muted"
     >
-      ${t("deleted_photos.video")}
+      ${isVideo ? t("deleted_photos.video") : t("deleted_photos.photo")}
     </div>`;
   }
   // How long the video is isn't known here: the mark alone says that it is one.
@@ -27,22 +27,29 @@ function picture(photo: DeletedPhotoKept): TemplateResult {
 }
 
 interface ItemOptions {
+  /** Its place in the list, from 1. */
+  at: number;
   isSaving: boolean;
   isSaved: boolean;
 }
 
 function photoItem(photo: DeletedPhotoKept, options: ItemOptions): TemplateResult {
-  const { id, album } = photo;
-  const button = options.isSaved
-    ? html`<p class="mt-1 py-2 text-sm text-muted">${t("deleted_photos.saved_one")}</p>`
-    : html`<button
-        class="ui-btn-ghost mt-1"
-        type="button"
-        ?disabled=${options.isSaving}
-        @click=${() => deletedPhotos.save(id)}
-      >
-        ${t("deleted_photos.save")}
-      </button>`;
+  const { id, album, isVideo } = photo;
+  const { at, isSaving, isSaved } = options;
+  const isResting = isSaving || isSaved;
+  const label = isVideo
+    ? copy("deleted_photos.save_video_label", { at, album })
+    : copy("deleted_photos.save_photo_label", { at, album });
+  // A disabled button would drop the focus of whoever just pressed it.
+  const button = html`<button
+    class="ui-btn-ghost mt-1 aria-disabled:opacity-50"
+    type="button"
+    aria-label=${isSaved ? nothing : label}
+    aria-disabled=${isResting ? "true" : nothing}
+    @click=${() => !isResting && deletedPhotos.save(id)}
+  >
+    ${isSaved ? t("deleted_photos.saved_one") : t("deleted_photos.save")}
+  </button>`;
   return html`<li data-deleted-photo=${id}>
     <div class="overflow-hidden rounded-xl">${picture(photo)}</div>
     <p class="mt-1 truncate text-sm text-fg">${album}</p>
@@ -74,7 +81,8 @@ export function deletedPhotosPart(): TemplateResult {
         ${repeat(
           photos,
           ({ id }) => id,
-          (photo) => photoItem(photo, { isSaving, isSaved: saved.includes(photo.id) }),
+          (photo, index) =>
+            photoItem(photo, { at: index + 1, isSaving, isSaved: saved.includes(photo.id) }),
         )}
       </ul>
     </section>`;
