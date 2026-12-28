@@ -96,7 +96,7 @@ function brokenWords(element: Locator): Promise<string[]> {
   });
 }
 
-test.describe("on a phone", () => {
+test.describe("in a phone's browser", () => {
   // Only a phone's browser makes the letters alone larger.
   test.use({ isMobile: true, hasTouch: true });
 

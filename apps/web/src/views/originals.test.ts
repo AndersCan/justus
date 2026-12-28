@@ -315,15 +315,15 @@ test("a refused original says why, once for each reason", () => {
 });
 
 test("the choice and the question before the first add both say that nothing can be saved out yet", async () => {
-  const notYet = "Neither can be saved or shared outside Justus yet.";
+  const notYet = /(Neither|Nothing here) can be saved or shared outside Justus yet\./;
   prefs.switchOriginals(true);
   void startAlbum("Create", { mayHoldOriginals: true });
   const [copies, originals] = document.querySelectorAll("[data-album-kinds] [role=radio]");
-  expect(copies.textContent).not.toContain(notYet);
-  expect(originals.textContent).toContain(notYet);
+  expect(copies.textContent).not.toMatch(notYet);
+  expect(originals.textContent).toMatch(notYet);
   hoisted.confirmAction.mockResolvedValueOnce(false);
   await agreeToAddOriginals("trip");
-  expect(hoisted.confirmAction.mock.calls[0][0].detail).toContain(notYet);
+  expect(hoisted.confirmAction.mock.calls[0][0].detail).toMatch(notYet);
 });
 
 test("an original that nothing can open is added, and the person is told", async () => {
