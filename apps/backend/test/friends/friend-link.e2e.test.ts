@@ -21,12 +21,17 @@ afterEach(async () => {
 interface PhoneOptions {
   bootstrap: string[];
   storageDir?: string;
+  /** Names by identity, from before a restart. */
+  friends?: Map<string, string>;
 }
 
 async function phoneOf(name: string, options: PhoneOptions) {
-  const { bootstrap, storageDir = makeTmpDir("justus-friend-link-") } = options;
+  const {
+    bootstrap,
+    storageDir = makeTmpDir("justus-friend-link-"),
+    friends = new Map(),
+  } = options;
   const drives = createHyperDriveStore(join(storageDir, "corestore"));
-  const friends = new Map<string, string>();
   const deps = fakeStoreDeps({
     storageDir,
     cacheDir: join(storageDir, "cache"),
@@ -75,8 +80,11 @@ it("makes friends without an album, and an album invite reaches the friend, also
   // Nothing but the topic of the two of them can bring the phones together now.
   anders.links.renew();
   await ben.close();
-  const again = await phoneOf("Ben", { bootstrap, storageDir: ben.storageDir });
-  for (const [identity, friend] of ben.friends) again.friends.set(identity, friend);
+  const again = await phoneOf("Ben", {
+    bootstrap,
+    storageDir: ben.storageDir,
+    friends: ben.friends,
+  });
   const [error, created] = await anders.store.createFolder("Summer house");
   if (error) throw error;
   const [benIdentity = ""] = anders.friends.keys();

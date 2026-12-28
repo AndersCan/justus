@@ -38,10 +38,10 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         if (!e) {
           const identity = args.identity.toLowerCase();
           // Not waited for: the friend is off the list, also while the albums still open.
-          void deps.links().then(
-            (links) => links.friendGone({ identity }),
-            (error: unknown) => console.error(`[justus] friend link: ${String(error)}`),
-          );
+          void deps
+            .links()
+            .then((links) => links.friendGone({ identity }))
+            .catch((error: unknown) => console.error(`[justus] friend link: ${String(error)}`));
           deps.onChanged?.();
         }
         return e ? [e, null] : [null, result];

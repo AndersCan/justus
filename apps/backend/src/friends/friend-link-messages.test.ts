@@ -24,6 +24,7 @@ function sha256(text: string): string {
 interface Phone {
   identity: string;
   name: string;
+  claims: string;
   links: FriendLinkMessages;
   topics: Set<string>;
   friends: Map<string, string>;
@@ -34,6 +35,8 @@ interface Phone {
 
 interface PhoneOptions {
   identity: string;
+  /** The identity it says it is, without proof. */
+  claims?: string;
   saved?: FriendLinks;
 }
 
@@ -52,7 +55,7 @@ function meetsOf(phone: Phone): Phone[] {
 }
 
 function phoneOf(name: string, options: PhoneOptions): Phone {
-  const { identity } = options;
+  const { identity, claims = identity } = options;
   let saved = options.saved ?? NO_FRIEND_LINKS;
   const topics = new Set<string>();
   const friends = new Map<string, string>();
@@ -66,8 +69,10 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     connections: () =>
       meetsOf(phone).map((other) => ({
         conn: Number(`0x${other.identity}`),
-        identity: other.identity,
+        identity: other.claims,
+        isProven: other.claims === other.identity,
       })),
+    provenIdentity: (conn) => Promise.resolve(phones.get(key(conn))?.identity),
     send(conn, message) {
       const other = phones.get(key(conn));
       if (other === undefined) return false;
@@ -87,13 +92,25 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
       friends.set(friend.identity, friend.name);
       return Promise.resolve(true);
     },
+    isFriend: (each) => friends.has(each),
     isBlocked: (each) => blocked.has(each),
     serveTopic: (topic) => void topics.add(topic),
     leaveTopic: (topic) => void topics.delete(topic),
     changed() {},
     log() {},
   });
-  const phone = { identity, name, links, topics, friends, blocked, heard, saved: () => saved };
+  for (const each of Object.keys(saved.meetings)) friends.set(each, "Friend");
+  const phone = {
+    identity,
+    claims,
+    name,
+    links,
+    topics,
+    friends,
+    blocked,
+    heard,
+    saved: () => saved,
+  };
   phones.set(identity, phone);
   links.start();
   return phone;
@@ -146,8 +163,8 @@ it("puts both on one topic of their own, which is not the link's", async () => {
   await timePasses();
   const meeting = ben.saved().meetings[anders.identity];
   expect(meeting).toEqual(anders.saved().meetings[ben.identity]);
-  // Ben is off the link's topic by now, so this one is all they share.
-  expect([...ben.topics]).toEqual(meeting);
+  // Ben is off the link's topic by now, so this one is all they share. The other phone names it, so it is hashed.
+  expect([...ben.topics]).toEqual([sha256(`justus-friend-meeting/v1:${meeting?.[0]}`)]);
   expect(meetsOf(ben)).toEqual([anders]);
 });
 
@@ -285,10 +302,71 @@ it("keeps two people together who open each other's links at the same moment", a
 it("keeps two people together when one removed the other and lets them in again", async () => {
   acceptLinkOf(anders, { by: ben });
   await timePasses();
+  anders.friends.clear();
   anders.links.friendGone({ identity: ben.identity });
   expect(meetsOf(ben)).toEqual([]);
   anders.links.renew();
   acceptLinkOf(anders, { by: ben });
   await timePasses();
   expect(meetsOf(ben)).toEqual([anders]);
+});
+
+it("tells a friend who was blocked since that the link is off", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.blocked.add(ben.identity);
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  expect(stateAt(ben)).toBe("linkOff");
+});
+
+it("drops an accept when its maker was blocked while it waited", async () => {
+  acceptLinkOf(anders, { by: ben });
+  ben.blocked.add(anders.identity);
+  await timePasses();
+  expect(ben.friends.size).toBe(0);
+  expect(ben.links.accepted()).toEqual([]);
+});
+
+it("drops an accept that waits when its maker is removed from the friends", async () => {
+  const saved = (anders.links.link(), anders.saved());
+  const link = anders.links.link();
+  turnOff(anders);
+  ben.friends.set(anders.identity, "Anders");
+  ben.links.accept({ secret: link.secret, owner: link.owner, name: link.name });
+  ben.friends.clear();
+  ben.links.friendGone({ identity: anders.identity });
+  anders = phoneOf("Anders", { identity: key(0xa), saved });
+  await timePasses();
+  expect(ben.friends.size).toBe(0);
+});
+
+it("keeps somebody out whose removal was not saved with the links", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.friends.clear();
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  expect([stateAt(ben), anders.friends.size, anders.saved().meetings]).toEqual(["linkOff", 0, {}]);
+});
+
+it("gives a friend from before links a topic, also through a link that is off", async () => {
+  const old = anders.links.link();
+  anders.links.renew();
+  anders.friends.set(ben.identity, "Ben from work");
+  ben.links.accept({ secret: old.secret, owner: old.owner, name: old.name });
+  await timePasses();
+  expect(stateAt(ben)).toBe("friends");
+  expect(meetsOf(ben)).toEqual([anders]);
+  expect(anders.links.link().cameBy).toEqual([]);
+});
+
+it("sends no accept to somebody who only says they made the link", async () => {
+  const { secret, owner, name } = anders.links.link();
+  const kim = phoneOf("Kim", { identity: key(0xc), claims: anders.identity });
+  kim.links.accept({ secret, owner: key(9), name });
+  ben.links.accept({ secret, owner, name });
+  await timePasses();
+  expect(kim.heard).toEqual([]);
+  expect(stateAt(ben)).toBe("friends");
 });

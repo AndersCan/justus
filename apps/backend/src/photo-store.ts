@@ -9989,9 +9989,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Every connection of a peer this version talks with, and who they say they are. */
-  function openConnections(): { conn: number; identity: string }[] {
-    return Array.from(conns).flatMap(([conn, { identityKey, refused }]) =>
-      identityKey === undefined || refused ? [] : [{ conn, identity: identityKey }],
+  function openConnections(): { conn: number; identity: string; isProven: boolean }[] {
+    return Array.from(conns).flatMap(([conn, { identityKey, verifiedAs, refused }]) =>
+      identityKey === undefined || refused
+        ? []
+        : [{ conn, identity: identityKey, isProven: verifiedAs === identityKey }],
     );
   }
 
@@ -10053,6 +10055,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     random: () => crypto.randomBytes(32).toString("hex"),
     connections: openConnections,
+    provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),
     kept: createKeptJsonFile({
       dir: deps.storageDir,
@@ -10068,12 +10071,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (isSaved) recheckPictures();
       return isSaved;
     },
+    isFriend: (identity) => deps.isFriend?.(identity) ?? false,
     isBlocked: (identity) => deps.isBlocked?.(identity) ?? false,
     serveTopic(topic, options) {
       joinTopic(Buffer.from(topic, "hex"), { server: true });
       whenClean(() => network.findPeers(topic, options.hasPeer, { drive: topic }));
     },
-    leaveTopic,
+    // Held like the join before it, or that one would come after this.
+    leaveTopic: (topic) => whenClean(() => leaveTopic(topic)),
     changed: () => deps.onChanged({ cause: "friend" }),
     log,
   });
