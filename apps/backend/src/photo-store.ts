@@ -41,13 +41,11 @@ import { readKeepAll } from "./keep-all/read-keep-all";
 import {
   type AlbumKind,
   RENDITION_EXT,
-  VIDEO_SWITCH,
   isSha256Hex,
   readTakenAt,
   TAKEN_AT_RE,
   type DeletedPhotoKept,
   type SavedPhotos,
-  type VideoSwitch,
 } from "@justus/core";
 import {
   type CopyOutArgs,
@@ -969,8 +967,6 @@ export type AddOptions = {
 };
 
 export type PhotoStoreDeps = {
-  /** Whether videos can be added; `VIDEO_SWITCH` unless a test says otherwise. */
-  videoSwitch?: VideoSwitch;
   /** The largest video fetched from another phone; unset: the limit for adding one. */
   videoFetchBytes?: number;
   storageDir: string;
@@ -7708,7 +7704,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       cancelSwitch,
       fs,
       checkImport,
-      videoSwitch: deps.videoSwitch ?? VIDEO_SWITCH,
       target,
       freeBytes: () => freeBytesIn(fs, deps.storageDir),
       unfinished: unfinishedVideos,
@@ -16109,7 +16104,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const [refusedKind] = (lacksAddRight(rt) ? undefined : refuseUnknownKind(rt.record)) ?? [];
       if (refusedKind) return refusedKind;
       const refusal = await findEarlyRefusal(claim, {
-        videoSwitch: deps.videoSwitch ?? VIDEO_SWITCH,
         target: videoTargetOf(rt),
         freeBytes: () => freeBytesIn(fs, deps.storageDir),
         neededBytes: options.neededBytes,

@@ -1,4 +1,3 @@
-import { VIDEO_SWITCH, type VideoSwitch } from "@justus/core";
 import { bus, gateway } from "../gateway";
 import { isRefusingChanges } from "../kid-mode/refusing";
 import { foldersActor } from "../machines/folders-machine";
@@ -20,7 +19,6 @@ export interface StartOptions {
   shell: "phone" | "browser";
   /** The backend calls for videos. */
   album: VideoAlbumCalls;
-  videos?: VideoSwitch;
 }
 
 /** The web view of the Linux app has no private file storage, where the encoder writes its copies. */
@@ -31,9 +29,8 @@ function hasFileStorage(): boolean {
 
 /** Starts adding videos for the whole app. Call once; undefined where videos cannot be added. */
 export function startAddVideo(options: StartOptions): AddVideo | undefined {
-  const { videos = VIDEO_SWITCH, shell } = options;
-  const canShrink = shell === "phone" || hasFileStorage();
-  if (videos === "off" || !canShrink) {
+  const canShrink = options.shell === "phone" || hasFileStorage();
+  if (!canShrink) {
     return undefined;
   }
   const host = createHost(options);

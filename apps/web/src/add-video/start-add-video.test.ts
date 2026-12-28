@@ -49,7 +49,6 @@ async function start(): Promise<AddVideo> {
   const addVideo = startAddVideo({
     shell: "phone",
     album: { addVideo: vi.fn(), cancelAddVideo: vi.fn() },
-    videos: "on",
   });
   if (!addVideo) {
     throw new Error("videos are switched off");
@@ -107,7 +106,6 @@ test("a web view without private file storage starts no video job", () => {
   const addVideo = startAddVideo({
     shell: "browser",
     album: { addVideo: vi.fn(), cancelAddVideo: vi.fn() },
-    videos: "on",
   });
   expect(addVideo).toBeUndefined();
 });

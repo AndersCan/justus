@@ -81,7 +81,7 @@ describe("backend -> web contract, from real backend output", () => {
     const admin = await net.peer("Phone", undefined, { pictures: true });
     const joiner = await net.peer("Desktop");
     const asker = await net.peer("Tablet");
-    const watcher = await net.peer("Watcher", undefined, { videoSwitch: "on" });
+    const watcher = await net.peer("Watcher");
 
     const captured: Captured = {};
     const plugin = (store: PhotoStore) => {
