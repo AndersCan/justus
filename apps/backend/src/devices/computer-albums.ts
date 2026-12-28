@@ -8,6 +8,7 @@ import type { KeptJsonFile } from "../kept-json-file";
 import type { FriendMessage, GivenAlbum } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DeviceMessages } from "./device-messages";
+import { lastWordOf } from "./known-devices";
 import {
   type GivenAlbums,
   withCount,
@@ -47,7 +48,7 @@ interface AlbumOptions {
 
 export interface ComputerAlbumPorts {
   ownIdentity(): string;
-  devices: Pick<DeviceMessages, "whose">;
+  devices: Pick<DeviceMessages, "whose" | "known">;
   /** The person's computers, on their phone. */
   computers(): readonly string[];
   connections(): Connected[];
@@ -87,6 +88,13 @@ export interface ComputerAlbums {
   close(): void;
 }
 
+type PhoneMessage = Extract<ComputerAlbumMessage, { kind: "yourAlbum" | "yourAlbumGone" }>;
+
+interface EarlyMessage {
+  sender: string;
+  message: PhoneMessage;
+}
+
 export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums {
   const { kept, devices } = ports;
   /** What was sent last, by connection and then by album. */
@@ -97,6 +105,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
   /** Computer: the word about each album that could not be opened, until it is tried again. */
   const failed = new Map<string, string>();
   const counts = new Map<string, number>();
+  /** Computer: what its person's phone said about albums before the list that has this computer on it was here. */
+  let early: EarlyMessage[] = [];
   /** What a full disk did not take: it counts all the same, and is saved with the next change. */
   let unsaved: GivenAlbums | undefined;
   let isStarted = false;
@@ -123,6 +133,13 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     const own = ports.ownIdentity();
     const { person, isShutOut } = devices.whose(own);
     return person === own || isShutOut ? undefined : person;
+  }
+
+  /** Whether this computer gave its word to that person, and only waits for their list. */
+  function isPromisedTo(person: string): boolean {
+    const own = ports.ownIdentity();
+    const word = lastWordOf(devices.known(), { identity: own });
+    return word?.person === person && !devices.whose(own).isShutOut;
   }
 
   function isOwnComputer(identity: string): boolean {
@@ -221,8 +238,30 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     ports.log("error", { where: "computer.album", err: String(error) });
   }
 
+  async function hearPhone(message: PhoneMessage, options: HearOptions): Promise<void> {
+    if (message.kind === "yourAlbumGone") {
+      const { id, shareKey } = message;
+      await letGo({ id, shareKey, phone: options.sender });
+      return;
+    }
+    save(withGiven(known(), { album: message.album }));
+    mayTellMore();
+  }
+
+  /** The list is here now: what the phone said before counts, in the order it came. */
+  async function hearEarly(): Promise<void> {
+    const person = owner();
+    if (person === undefined || early.length === 0) return;
+    const waited = early;
+    early = [];
+    for (const { sender, message } of waited) {
+      if (sender === person) await hearPhone(message, { sender });
+    }
+  }
+
   function round(): void {
     roundTimer = undefined;
+    void hearEarly().catch(noteFailure);
     const connected = ports.connections();
     const open = new Set(connected.map(({ conn }) => conn));
     for (const conn of told.keys()) if (!open.has(conn)) told.delete(conn);
@@ -289,15 +328,12 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       const { sender } = options;
       const { kind } = message;
       if (kind === "yourAlbum" || kind === "yourAlbumGone") {
+        if (!isStarted) return;
         // Only the phone that speaks for the person gives and takes albums.
-        if (!isStarted || sender !== owner()) return;
-        if (kind === "yourAlbumGone") {
-          const { id, shareKey } = message;
-          await letGo({ id, shareKey, phone: sender });
-          return;
-        }
-        save(withGiven(known(), { album: message.album }));
-        return mayTellMore();
+        if (sender === owner()) return hearPhone(message, { sender });
+        // It says each thing once per connection, and its list can come after that.
+        if (isPromisedTo(sender)) early.push({ sender, message });
+        return;
       }
       if (!isStarted || !isOwnComputer(sender)) return;
       const { id } = message;
@@ -312,6 +348,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     },
     close() {
       isStarted = false;
+      early = [];
       clearTimeout(roundTimer);
       clearTimeout(againTimer);
     },
