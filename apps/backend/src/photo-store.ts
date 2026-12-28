@@ -346,7 +346,7 @@ import { parseFormatMessage } from "./originals/format-messages";
 import { createFormats } from "./originals/formats";
 import { createRealClock } from "./originals/real-clock";
 import { createSaidYes } from "./originals/said-yes";
-import { GRID_PICTURE_BYTES, isGridPicture } from "./originals/grid-picture";
+import { checkPictureFile, PICTURE_LIMITS } from "./photos/others-picture.ts";
 import { ownNotes, withdrawOwnNote, writeOwnNote } from "./originals/album-notes";
 import { parseHoldMessage } from "./originals/hold-messages";
 import { createHolding, type HoldingAlbum } from "./originals/holding";
@@ -1525,6 +1525,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   };
   const lazyMedia = createLazyMedia(deps.server, fs);
   const videoMedia = createVideoMedia(deps.server);
+  /** Cached copies of pictures that failed the check, by path: not copied and checked again in this session. */
+  const refusedPictures = new Set<string>();
   function stopServing(route: string) {
     lazyMedia.drop(route);
     videoMedia.drop(route);
@@ -6991,7 +6993,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await fetchThumbs({
         todo,
         driveOf: (k) => driveByKey.get(k),
-        ...(rt.record.kind === "originals" ? { maxBytes: GRID_PICTURE_BYTES } : {}),
+        maxBytes: PICTURE_LIMITS.grid.bytes,
         landed: (photoId) =>
           runtimes.get(id) === rt && !freezesAlbum(rt.record)
             ? notePreviewed(rt, photoId)
@@ -7023,20 +7025,28 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // name must be filesystem-safe — never interpolate them raw (issue #71).
       const route = `/photos/${rt.record.id}/${spoolName}`;
       const spoolPath = path.join(spoolDirFor(rt.record.id), spoolName);
+      const fullLimit = p.hasThumb ? PICTURE_LIMITS.full : PICTURE_LIMITS.camera;
+      const limit = display ? fullLimit : PICTURE_LIMITS.grid;
       lazyMedia.serve(route, {
         mime,
         open: async (asked) => {
+          if (refusedPictures.has(spoolPath)) throw new Error("the picture is refused");
+          const isOthers = driveKey !== selfKeyOf(rt);
           await spoolToFile(drive, {
             drivePath,
             spoolPath,
-            ...(p.original ? { maxBytes: GRID_PICTURE_BYTES } : {}),
+            ...(isOthers ? { maxBytes: limit.bytes } : {}),
             isWanted: () => !closed && lazyMedia.has(route) && asked.isWanted(),
           });
-          const isOthers = p.original !== undefined && driveKey !== selfKeyOf(rt);
-          if (isOthers && !(await isGridPicture(fs, { path: spoolPath }))) {
+          // Also one that was here already: an earlier version kept it without a look.
+          const checked = isOthers
+            ? await checkPictureFile(fs, { path: spoolPath, limit })
+            : "good";
+          if (checked === "refused") {
+            refusedPictures.add(spoolPath);
             fs.rmSync(spoolPath, { force: true });
-            throw new Error("the grid picture is refused");
           }
+          if (checked !== "good") throw new Error(`the picture is ${checked}`);
           log("photo.spooled", {
             folder: short(rt.record.id),
             photo: short(p.id),
