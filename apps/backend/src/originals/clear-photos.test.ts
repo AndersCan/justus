@@ -5,8 +5,13 @@ import { createFakeFiles } from "../../test/fakes/fake-files.ts";
 import type { WholeHere } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 import { heldPath, markHeld } from "../photos/holders.ts";
-import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
-import { clearPhotos, type CopiesPort, emptyAndGiveBack, finishClears } from "./clear-photos.ts";
+import {
+  clearPhotos,
+  type CopiesPort,
+  emptyAndGiveBack,
+  finishClears,
+  HOLD_ANSWER_MS,
+} from "./clear-photos.ts";
 import { type ClearedRef, type ClearingList, createClearedList } from "./cleared-list.ts";
 import { answerHoldAsk, type HoldAnswer, type HoldAsk, parseHoldMessage } from "./hold-messages.ts";
 

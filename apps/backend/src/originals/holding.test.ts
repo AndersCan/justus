@@ -5,8 +5,8 @@ import { expect, test, vi } from "vite-plus/test";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
 import type { Drive, WholeHere } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
-import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
 import { createClearedList } from "./cleared-list.ts";
+import { HOLD_ANSWER_MS } from "./clear-photos.ts";
 import type { HoldAnswer, HoldAsk } from "./hold-messages.ts";
 import {
   createHolding,
