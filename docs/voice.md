@@ -1,8 +1,8 @@
 # Voice guide
 
 How justus talks. Read before drafting or changing any text in `apps/web/src/copy/en.json`.
-Only the owner approves text; this file records what they rejected and chose, so drafts start closer.
-Sessions append rules from the owner's rewrites (see the `copy-review` skill).
+This guide decides wording, not a question to the owner: it records what they rejected and chose. New text is
+approved after a cold read against it and a check against the code. When the owner rewrites a text, add the rule it shows.
 
 ## What justus is
 
