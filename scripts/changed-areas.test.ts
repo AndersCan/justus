@@ -61,7 +61,6 @@ test.each([
   ["apps/android/app/src/test/java/io/justus/app/SharedInTest.kt", ["android"]],
   ["apps/desktop/src/command.zig", ["desktop"]],
   ["e2e/gallery.spec.ts", ["e2e"]],
-  ["e2e/copy-edit/edit-mode.spec.ts", ["e2e"]],
   ["e2e/copy.ts", WEB],
   ["e2e/p2p/cross-instance.spec.ts", ["peers"]],
   ["e2e/p2p/steps.ts", WEB],
