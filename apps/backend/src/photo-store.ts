@@ -2772,7 +2772,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function isTheirsBlocked(identity: string): boolean {
     const { person, formerly = [] } = whoseDevice(identity);
     const people = [person, ...formerly];
-    const phones = people.flatMap((each) => newPhones.phonesFor(each));
+    const phones = people.flatMap((each) => {
+      return [...newPhones.phonesFor(each), ...newPhones.phonesThatBroke(each)];
+    });
     return [identity, ...people, ...phones].some((each) => deps.isBlocked?.(each) ?? false);
   }
 
@@ -5034,7 +5036,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       keepViewers: (viewers) => {
         rt.viewers = viewers;
       },
-      markMoveOwed: (key, removal) => startRemoval(rt, { key, alsoTheirs, ...removal }),
+      markMoveOwed(key, removal) {
+        startRemoval(rt, { key, alsoTheirs, ...removal });
+        // The lists of the phone this one took over from do not bring them back.
+        setSeen(rt, { key, isSeen: true });
+      },
       clearMoveOwed: (key, options) => {
         for (const each of [key, ...alsoTheirs]) {
           takeBackRemoval(rt, { key: each, identity: options.identity });
@@ -5412,6 +5418,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     } else {
       dropWaysBackIn(rt, { identity, going: key });
     }
+    setSeen(rt, { key, isSeen: true });
     if (registry.members[key]) {
       await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
       const [removeErr] = await removeAlbumMember(rt.folderDrive, { memberKey: key, log });
@@ -11711,7 +11718,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       void deliverAnswers(identity).catch(answerErr("deliver"));
     },
     helpEnds({ helper: identity }) {
-      if (isPhoneReplaced(identity)) saveNoHelper(true);
+      const isRefused = newPhones.refused().has(identity);
+      if (isRefused || isPhoneReplaced(identity)) saveNoHelper(true);
     },
     helperChanged: () => helper.helperChanged(),
     summaryChanged(folderId) {
@@ -16778,7 +16786,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // The one on the sheet last: until all are done it shows a Viewer, to try again.
       for (const other of others) {
         const [error] = await makeMemberNow(rt, folderId, other);
-        if (error) return [error, null];
+        // A change that stopped halfway put this one on the list of members already.
+        if (error && error.code !== PhotoError.ALREADY_ENROLLED) return [error, null];
       }
       return makeMemberNow(rt, folderId, key);
     },
@@ -16797,11 +16806,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const key = memberKey.toLowerCase();
       return oneChangePerAlbum(folderId, async () => {
         // The one on the sheet last: until all are done it shows a Collaborator, to try again.
-        for (const each of [...otherDrivesOf(rt, { key }), key]) {
-          const made = await makeViewerNow(rt, { key: each });
-          if (made[0]) return made;
+        for (const other of otherDrivesOf(rt, { key })) {
+          const [error] = await makeViewerNow(rt, { key: other });
+          // What this phone read last can name a drive that is off the lists by now.
+          if (error && error.code !== PhotoError.NOT_FOUND) return [error, null];
         }
-        return ok({ ok: true });
+        return makeViewerNow(rt, { key });
       });
     },
 

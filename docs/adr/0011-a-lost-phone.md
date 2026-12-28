@@ -57,6 +57,7 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 11. **Each device keeps what it knew before it followed**: the Admin's drive, the notes and who was in. A no puts that back.
 12. **Nobody is let back in or lost by an old copy.** An "out" of the old Admin stands until the new one signs an "in" by hand.
     When the new phone reads somebody on the old drive who is missing from its copy, and nobody took them out, it adds them. A role the lost phone changed after the copy counts too, until the new phone changes it.
+    Not taken over: a new album name, and an earlier Admin's drive listed after the copy. The Admin can name the album again.
 13. **The new phone makes new links**, for the albums and for friends. Those of the lost phone end.
 
 ## Consequences

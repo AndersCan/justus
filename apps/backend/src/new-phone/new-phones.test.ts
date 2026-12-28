@@ -11,6 +11,7 @@ import {
   NO_NEW_PHONES,
 } from "./namings";
 import {
+  isReplacedAgain,
   NO_DELETE_MS,
   nextNamingCounter,
   nextSilenceEnds,
@@ -427,6 +428,19 @@ describe("new phones", () => {
     pass(SILENCE_MS);
     hear({ ...later, answers: [await answer(fresh, { phone: next, says: "no" })] });
     expect(refusedPhones(view())).toEqual(new Set([next.identity]));
+  });
+
+  it.each([
+    { told: "takes a phone that the same computer replaced for hers", isSame: true },
+    { told: "takes no phone for hers that another computer named", isSame: false },
+  ])("$told", async ({ isSame }) => {
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    hear(await naming(next, { by: isSame ? mac : laptop, counter: 2 }));
+    pass(SILENCE_MS);
+    const [gone] = [fresh, next].filter(({ identity }) => identity !== speaker());
+    expect(isReplacedAgain(view(), { phone: gone?.identity ?? "" })).toBe(isSame);
+    expect(isReplacedAgain(view(), { phone: speaker() })).toBe(false);
   });
 
   it("does not shut out the computer of a phone that broke", async () => {

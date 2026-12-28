@@ -8,6 +8,7 @@ import {
   addComputer,
   addPhoto,
   albumOf,
+  answer,
   bring,
   closeDevices,
   type Device,
@@ -109,6 +110,19 @@ it("ends the help of a phone that was replaced, on both sides", async () => {
   expect(await hasNoHelper(ada)).toBe(false);
 }, 120_000);
 
+it("tells the Admin when the old phone says no to the new one that helps", async () => {
+  const { ada, ben, fresh } = await helperReplaced();
+  async function pick(): Promise<Error | null> {
+    return (await ada.store.setHelper({ identity: identityOf(fresh) }))[0];
+  }
+  await expect.poll(pick, WAIT).toBeNull();
+  await expect.poll(() => textOf(fresh, { name: "helping.json" }), WAIT).toContain(codeOf(ada));
+  expect(await hasNoHelper(ada)).toBe(false);
+  const found = await startAgain(ben);
+  await answer(found, { isMine: false });
+  await expect.poll(() => hasNoHelper(ada), WAIT).toBe(true);
+}, 120_000);
+
 async function membersOf(admin: Device): Promise<string[]> {
   const drive = await ownAlbumDrive(admin);
   const { members } = JSON.parse((await drive.readSmall("/members.json", 100_000)) ?? "{}");
@@ -122,7 +136,7 @@ it("shows a person's old role until each of their drives has the new one", async
   // The new phone's: the person is shown once, by that one.
   const shown = members.find((key) => key !== albumOf(ben).driveKey) ?? "";
   let writesLeft = 1;
-  let failing = "/viewers.json";
+  const failing = "/viewers.json";
   // Opening gives the same drive again: each is wrapped once.
   const limited = new Set<unknown>();
   function failSecond(deps: FakeStoreDeps): void {
@@ -153,10 +167,9 @@ it("shows a person's old role until each of their drives has the new one", async
   expect((await ada.store.makeViewer(id, shown))[0]).toBeNull();
   expect(await membersOf(ada)).toEqual([]);
 
-  failing = "/members.json";
-  writesLeft = 1;
-  const [stopped] = await ada.store.makeMember(id, shown);
-  expect(stopped).not.toBeNull();
+  // The lost phone is on both lists then: the phone in use is still a Viewer, and the next try goes on.
+  writesLeft = 0;
+  expect((await ada.store.makeMember(id, shown))[0]).not.toBeNull();
   expect(await membersOf(ada)).not.toContain(shown);
   writesLeft = Infinity;
   expect((await ada.store.makeMember(id, shown))[0]).toBeNull();

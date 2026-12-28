@@ -442,6 +442,15 @@ export function stateOf(
   return { state: "waiting", ...(isEnding ? { endsAt: heardAt + SILENCE_MS } : {}) };
 }
 
+/** Whether the computer that named the phone named another one after it, which this device follows: the person had both. */
+export function isReplacedAgain(view: PhonesView, options: PhoneOptions): boolean {
+  const naming = view.namingOf(options.phone);
+  if (naming === undefined) return false;
+  const { next } = view.lineAfter(naming.said.old);
+  const isNewer = next !== undefined && next.said.counter > naming.said.counter;
+  return isNewer && next.said.computer === naming.said.computer;
+}
+
 interface StandOptions {
   identity: string;
   /** Whose device it is by the lists of computers alone. */

@@ -427,6 +427,17 @@ it("lets a new phone speak for the person only once it is followed", async () =>
   expect(maya.messages.phonesFor(mac.identity)).toEqual([]);
 });
 
+it("knows a new phone that broke as the person's once another one came", async () => {
+  const next = await deviceOf();
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(maya.messages.phonesThatBroke(old.identity)).toEqual([]);
+  maya.messages.put(await naming({ phone: next, counter: 2 }));
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(maya.messages.phonesFor(old.identity)).toEqual([next.identity]);
+  expect(maya.messages.phonesThatBroke(old.identity)).toEqual([fresh.identity]);
+});
+
 it("ends when phones are named for each other", async () => {
   const laptop = await deviceOf();
   lists.set(fresh.identity, [mac.identity, laptop.identity]);

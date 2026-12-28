@@ -12,6 +12,7 @@ import type { DriveStore } from "../ports/drive-store";
 import { writePhoneAnswer } from "./new-phone-texts";
 import { hearNewPhone, isAgreed, type NewPhone, type NewPhones, newsOf } from "./namings";
 import {
+  isReplacedAgain,
   namingsBefore,
   nextSilenceEnds,
   noDeleteUntil,
@@ -120,6 +121,8 @@ export interface NewPhoneMessages {
   phonesOf(person: string): string[];
   /** The new phones that can speak for the device's person: those followed. One that still waits speaks for itself and its own computers. */
   phonesFor(identity: string): readonly string[];
+  /** The person's phones from before the one this device follows, which the same computer named: they broke or went missing. They speak for nobody. */
+  phonesThatBroke(identity: string): readonly string[];
   /** Whether the person's new phone took over without this computer: it gets nothing, and nobody removed it. */
   isLeftOut(computer: string): boolean;
   /** What a new phone has to hear before it can be named for that one. */
@@ -159,6 +162,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   /** Whose each device is, until something changes. */
   const answered = new Map<string, Whose>();
   const phonesAnswered = new Map<string, readonly string[]>();
+  const brokenAnswered = new Map<string, readonly string[]>();
   let refused: ReadonlySet<string> | undefined;
   let lastView: PhonesView | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -220,6 +224,17 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     return phones;
   }
 
+  function phonesThatBroke(identity: string): readonly string[] {
+    if (all().length === 0) return [];
+    const known = brokenAnswered.get(identity);
+    if (known) return known;
+    const phones = phonesOf(whose(identity).person).filter((phone) =>
+      isReplacedAgain(view(), { phone }),
+    );
+    brokenAnswered.set(identity, phones);
+    return phones;
+  }
+
   function isLeftOut(computer: string): boolean {
     const base = ports.baseOf(computer);
     return base.person !== computer && !base.isShutOut && whose(computer).isShutOut;
@@ -238,6 +253,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   function forgetAnswers(): void {
     answered.clear();
     phonesAnswered.clear();
+    brokenAnswered.clear();
     refused = undefined;
     lastView = undefined;
   }
@@ -430,6 +446,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     listedBy: (phone) => view().listedBy(phone),
     phonesOf,
     phonesFor,
+    phonesThatBroke,
     isLeftOut,
     newsBefore: (phone) => namingsBefore(view(), { phone }).map(newsOf),
     refused() {
