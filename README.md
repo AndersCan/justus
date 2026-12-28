@@ -1,4 +1,18 @@
-# Justus
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/justus-wordmark-dark.svg">
+  <img alt="Justus" src="assets/brand/justus-wordmark.svg" height="80">
+</picture>
+
+[![CI](https://github.com/AndersCan/justus/actions/workflows/ci.yml/badge.svg)](https://github.com/AndersCan/justus/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-github%20pages-blue)](https://anderscan.github.io/justus/)
+
+Private photo sharing, directly between devices.
+
+**Docs**: [anderscan.github.io/justus](https://anderscan.github.io/justus/)
+
+</div>
 
 One soul, many platforms. A peer-to-peer, encrypted app for photos and videos, built on
 [`@ekrooh/bare`](https://github.com/AndersCan/ekrooh) — the same app, state, and
