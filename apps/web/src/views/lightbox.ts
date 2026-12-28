@@ -251,10 +251,8 @@ function reportPhoto(photo: Photo) {
 }
 
 export async function deleteFromLightbox(photo: Photo) {
-  if (gallery.state() === "removingPhoto") return;
-  // A delete confirmed during a reload is already waiting: a second would replace it.
-
-  if (galleryActor.snapshot().context.pendingRemove) return;
+  // Its own delete is on its way already. That of another photo does not hold this one back: `removeWhenFree` waits.
+  if (isHeld(photo)) return;
   const item = isVideoPhoto(photo) ? "video" : "photo";
   // What somebody else added goes from the person's computer at once.
   const isOnOwnComputer = photo.mine === true && hasComputerWithEverything();

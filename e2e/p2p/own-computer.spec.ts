@@ -77,7 +77,8 @@ test("Ada's own computer saves her albums, and can be added again after it start
   await expect(deleted).toContainText(words("deleted_photos.days_left", { days: 30 }), {
     timeout: 60_000,
   });
-  await deleted.getByRole("button", { name: words("deleted_photos.save"), exact: true }).click();
+  const save = words("deleted_photos.save_photo_label", { name: `garden-${run}.png`, album });
+  await deleted.getByRole("button", { name: save }).click();
   await expect(mac.getByText(words("deleted_photos.saved"))).toBeVisible();
 
   await ada.goto(COMPUTERS);
