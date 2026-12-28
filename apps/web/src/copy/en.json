@@ -7630,8 +7630,8 @@
     "screen": ""
   },
   "own_computers.check_the_computer": {
-    "text": "Check that Justus is open on the computer and that it has internet. This phone keeps looking.",
-    "status": "approved",
+    "text": "Check that Justus is open on the computer and that it has internet. If Justus was closed there, show a new code.",
+    "status": "draft",
     "where": "Add a computer › text",
     "who": "People adding their computer",
     "screen": ""
