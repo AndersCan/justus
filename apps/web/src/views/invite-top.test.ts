@@ -7,7 +7,6 @@ import { inviteTopPart } from "./invite-top";
 
 const now = Date.UTC(2026, 11, 27, 10, 0);
 const endsAt = now + 2 * 60 * 60 * 1000;
-const sentBefore = now + 60 * 60 * 1000;
 
 function mount(top: Parameters<typeof inviteTopPart>[0]) {
   const div = document.createElement("div");
@@ -43,15 +42,7 @@ describe("inviteTopPart", () => {
     expect(div.textContent).toContain(copy("invite.nobody_sees_until"));
   });
 
-  test("live with sentBefore shows the status line with that time", () => {
-    const div = mount({ kind: "live", endsAt, sentBefore });
-    const status = div.querySelector('[role="status"]');
-    expect(status?.textContent).toContain(
-      copy("invite.sent_before_stops", { end: linkEndText(sentBefore, now) }),
-    );
-  });
-
-  test("live without sentBefore has no status line", () => {
+  test("live has no status line", () => {
     const div = mount({ kind: "live", endsAt });
     expect(div.querySelector('[role="status"]')).toBeNull();
   });

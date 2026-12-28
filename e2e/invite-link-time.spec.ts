@@ -88,7 +88,7 @@ test("a time picked before the first link is the time of the copied link, while 
   expect(savedEnds()).toContain(end);
 });
 
-test("changing the time after sending makes a longer link: the copied link ends last, and the sent-before line shows until it is copied", async ({
+test("for a longer time the link is turned off and a new one copied: only the new one is active", async ({
   page,
   context,
 }) => {
@@ -97,34 +97,31 @@ test("changing the time after sending makes a longer link: the copied link ends 
   await page.evaluate(() => navigator.clipboard.writeText(""));
   await copyLinkButton(page).click();
   const firstEnd = await copiedEnd(page);
+  await expect(page.locator('[data-invite-top="live"]')).toBeVisible();
+  const change = page.getByRole("button", { name: copyText("invite.change_what"), exact: true });
+  await expect(change).toHaveCount(0);
 
-  await page.getByRole("button", { name: copyText("invite.change_time"), exact: true }).click();
-  await expect(page.locator('[data-invite-part="time"]')).toBeVisible();
-  const tappedAt = Date.now();
-  // A tap makes a second, longer link and goes back to the link part.
+  await page.getByRole("button", { name: /^Turn off the link valid until/ }).click();
   await page
-    .getByRole("button", {
-      name: copyText("invite.time_from_now", { time: copyText("invite_link.7_days") }),
-      exact: true,
-    })
+    .getByRole("dialog", { name: copyText("invite.end_this_link_title"), exact: true })
+    .getByRole("button", { name: copyText("invite.turn_off"), exact: true })
     .click();
-  await expect(page.locator('[data-invite-part="link"]')).toBeVisible();
-  await expect(page.locator('[data-copy-id="invite.sent_before_stops"]')).toBeVisible();
+  await expect(page.getByText(copyText("invite.link_is_off"), { exact: true })).toBeVisible();
 
+  await change.click();
+  await page.getByRole("radio", { name: copyText("invite_link.7_days"), exact: true }).check();
+  await page.getByRole("button", { name: copyText("invite.close"), exact: true }).click();
   await page.evaluate(() => navigator.clipboard.writeText(""));
+  const tappedAt = Date.now();
   await copyLinkButton(page).click();
   const end = await copiedEnd(page);
   expect(end).toBeGreaterThan(firstEnd);
   expect(Math.abs(end - (tappedAt + 7 * DAY))).toBeLessThan(60_000);
   expect(savedEnds()).toContain(end);
 
-  // The copied link is the one that ends last, so the first row and the top line show it.
-  await expect(page.locator("[data-link-row]").first()).toHaveAttribute(
-    "data-ends-at",
-    String(end),
-  );
+  await expect(page.locator("[data-link-row]")).toHaveCount(1);
+  await expect(page.locator("[data-link-row]")).toHaveAttribute("data-ends-at", String(end));
   await expect(page.locator('[data-invite-top="live"]')).toContainText(
     copyText("invite.works_until", { end: "" }).trim(),
   );
-  await expect(page.locator('[data-copy-id="invite.sent_before_stops"]')).toBeHidden();
 });

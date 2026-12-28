@@ -7,16 +7,11 @@ import { copy, t } from "../copy/copy";
 import { people, type InvitePart } from "../machines/people-machine";
 import { friendChoices } from "../machines/sharing/add-friend-machine";
 import {
-  inviteLink,
   inviteLinkActor,
   inviteLinkViewOf,
   type InviteLinkView,
 } from "../machines/sharing/invite-link";
-import {
-  linkTimeFor,
-  VALID_FOR_LABEL,
-  type ValidFor,
-} from "../machines/sharing/invite-link-machine";
+import { linkTimeFor, VALID_FOR_LABEL } from "../machines/sharing/invite-link-machine";
 import { activeLinks, inviteTop, type InviteTop } from "../utils/invite-state";
 import type { RequestRow } from "../utils/people";
 import { openAddFriend } from "./add-friend-sheet";
@@ -31,7 +26,7 @@ import {
 } from "./invite";
 import { activeLinksPart } from "./invite-active-links";
 import { qrCodePart } from "./invite-qr";
-import { longerTimePart, newLinkTimePart } from "./invite-time";
+import { newLinkTimePart } from "./invite-time";
 import { inviteTopPart } from "./invite-top";
 import { modalDialog } from "./modal-dialog";
 
@@ -179,23 +174,12 @@ function scrollIntoPlace(element: Element | undefined) {
   requestAnimationFrame(() => element.scrollIntoView({ block: "nearest" }));
 }
 
-/** The line about time: a change button when a link is live, otherwise the validity with a change button. */
-export function timeRow(folder: FolderSummary, state: SheetState): TemplateResult {
+/** How long the next link works, with a button to change it. A live link has none: its end is inside the link. */
+export function timeRow(folder: FolderSummary, state: SheetState): TemplateResult | typeof nothing {
   const { view, top, isBlocked } = state;
+  if (top.kind === "live") return nothing;
   function onChange() {
     people.showInvitePart("time");
-  }
-  if (top.kind === "live") {
-    return html`<div class="flex items-center">
-      <button
-        class="ui-btn-ghost min-h-11 bg-transparent px-0 text-left"
-        type="button"
-        ?disabled=${isBlocked}
-        @click=${onChange}
-      >
-        ${t("invite.change_time")}
-      </button>
-    </div>`;
   }
   return html`<div class="flex items-center justify-between text-sm text-fg">
     <span>${t("invite.link_valid_for", { time: VALID_FOR_LABEL[linkTimeFor(view, { folderId: folder.id })] })}</span>
@@ -291,42 +275,35 @@ function linkPart(folder: FolderSummary, options: SheetPartOptions) {
     ${activeLinksPart(folder, { links, view, now, isAlone: options.isAlone })}`;
 }
 
-function timePart(folder: FolderSummary, { top, view, now }: SheetState) {
-  if (top.kind !== "live")
-    return newLinkTimePart({
-      folderId: folder.id,
-      validFor: linkTimeFor(view, { folderId: folder.id }),
-    });
-  const { endsAt } = top;
-  function onPick(validFor: ValidFor) {
-    const code = folder.invite?.code ?? "";
-    inviteLink.makeLongerLink(folder.id, { code, validFor, sentBefore: endsAt });
-    people.showInvitePart("link");
-  }
-  return longerTimePart({ endsAt, now, onPick });
-}
-
-/** The part on screen. The QR code of a link that ended or could not be made gives way to the link. */
+/** The part on screen. The QR code of a link that ended or could not be made gives way to the link, and so does the time once a link is live. */
 function shownPart(part: InvitePart, { top, view }: SheetState): InvitePart {
   const hasCode = top.kind === "live" || view.state === "savingLinkTime";
-  return part === "qr" && !hasCode ? "link" : part;
+  if (part === "qr" && !hasCode) return "link";
+  return part === "time" && top.kind === "live" ? "link" : part;
 }
 
-function titleOf(part: InvitePart, options: { name: string; top: InviteTop }): string {
-  const { name, top } = options;
+interface TitleOptions {
+  /** The album's name. */
+  name: string;
+}
+
+function titleOf(part: InvitePart, options: TitleOptions): string {
+  const { name } = options;
   if (part === "qr") return copy("invite.join_album", { name });
   if (part === "link") return copy("invite.sheet_title", { name });
-  if (top.kind === "live") return copy("invite.make_valid_for_longer");
   return copy("invite.link_works_for");
 }
 
 function sheetBody(folder: FolderSummary, options: SheetPartOptions) {
   const { state } = options;
-  const { top, hasComputer } = state;
+  const { top, view, hasComputer } = state;
   const part = shownPart(options.part ?? "link", state);
   function body() {
     if (part === "link") return linkPart(folder, options);
-    if (part === "time") return timePart(folder, state);
+    if (part === "time") {
+      const validFor = linkTimeFor(view, { folderId: folder.id });
+      return newLinkTimePart({ folderId: folder.id, validFor });
+    }
     const link =
       top.kind === "live" ? inviteLinkFor(folder, options.myName, top.endsAt) : undefined;
     return qrCodePart({ link: link ?? undefined, hasComputer });
@@ -345,7 +322,7 @@ function sheetBody(folder: FolderSummary, options: SheetPartOptions) {
         autofocus
         ${ref(focusHeading)}
       >
-        ${titleOf(part, { name: folder.name, top })}
+        ${titleOf(part, { name: folder.name })}
       </h3>
       ${body()}
       <div class="flex justify-end">

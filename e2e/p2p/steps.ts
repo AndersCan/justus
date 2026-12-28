@@ -83,15 +83,36 @@ export async function chooseFirstLinkTime(a: Page, options: ChooseFirstLinkTimeO
   await a.getByRole("button", { name: words("invite.close"), exact: true }).click();
 }
 
-/** With a live link on the sheet: picks the longest time, which makes a longer link and returns to the sheet. */
-export async function makeLongerLink(a: Page) {
-  await a.getByRole("button", { name: words("invite.change_time"), exact: true }).click();
-  await a
-    .getByRole("button", {
-      name: words("invite.time_from_now", { time: words("invite_link.7_days") }),
-      exact: true,
-    })
-    .click();
+/**
+ * Gives the album a second link beside the first one made on `a`. The sheet makes one link at a time, but an album
+ * keeps more, for example those from before a person was removed. The first save of a link's end time goes out twice,
+ * the other one ending in 6 days. Call it before the page opens.
+ */
+export async function saveSecondLink(a: Page) {
+  let isSaved = false;
+  await a.routeWebSocket(/.*/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      const second = isSaved ? undefined : withOtherEnd(message);
+      if (second !== undefined) {
+        isSaved = true;
+        server.send(second);
+      }
+      server.send(message);
+    });
+    server.onMessage((message) => ws.send(message));
+  });
+}
+
+/** The save of a link's end time in `message` with an end in 6 days; undefined for any other message. */
+function withOtherEnd(message: string | Buffer): string | Buffer | undefined {
+  // latin1 keeps every byte, and the new end has as many digits, so the lengths in the frame stay right.
+  const text = typeof message === "string" ? message : message.toString("latin1");
+  if (!text.includes("photos.saveInviteLink")) return undefined;
+  const end = Math.floor((Date.now() + 6 * 24 * 60 * 60_000) / 1000) * 1000;
+  const other = text.replace(/("expiresAt":)\d{13}/, `$1${end}`);
+  if (other === text) throw new Error("withOtherEnd: no expiresAt in the save of a link");
+  return typeof message === "string" ? other : Buffer.from(other, "latin1");
 }
 
 /** Taps the sheet's main copy button (the link that ends last) and returns what was copied. */

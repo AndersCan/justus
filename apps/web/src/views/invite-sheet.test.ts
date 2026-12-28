@@ -222,10 +222,21 @@ test("uncopiedLink shows the text of the listed link", () => {
   expect(box?.textContent).toContain(inviteLinkFor(folder, "Ada", endsAt));
 });
 
-test("timeRow offers Change time while the link is live", () => {
-  draw(timeRow(folderOf(), stateOf({ kind: "live", endsAt: now + DAY })));
-  expect(buttonWith("Change time")).toBeDefined();
-  expect(host.textContent).not.toContain("Link valid for");
+test("timeRow draws nothing while a link is live", () => {
+  draw(html`${timeRow(folderOf(), stateOf({ kind: "live", endsAt: now + DAY }))}`);
+  expect(host.querySelector("button")).toBeNull();
+  expect(host.textContent?.trim()).toBe("");
+});
+
+test("the time part shows while no link is live, and gives way to the link once one is", () => {
+  function shownPart(): string | null | undefined {
+    return host.querySelector("[data-invite-part]")?.getAttribute("data-invite-part");
+  }
+  draw(inviteSheet(folderOf(), optionsOf({ part: "time" })));
+  expect(shownPart()).toBe("time");
+  const folder = folderOf([{ madeAt: now, endsAt: now + DAY }]);
+  draw(inviteSheet(folder, optionsOf({ part: "time" })));
+  expect(shownPart()).toBe("link");
 });
 
 test("timeRow names the validity and offers Change otherwise", () => {
@@ -253,8 +264,8 @@ test("a tap on timeRow opens the time part", () => {
 });
 
 test("timeRow is disabled while blocked", () => {
-  draw(timeRow(folderOf(), stateOf({ kind: "live", endsAt: now + DAY }, { isBlocked: true })));
-  expect(buttonWith("Change time")?.disabled).toBe(true);
+  draw(timeRow(folderOf(), stateOf({ kind: "nothingSent" }, { isBlocked: true })));
+  expect(buttonWith("Change")?.disabled).toBe(true);
 });
 
 test("inviteSheet says both need Justus open only without a helper computer", () => {

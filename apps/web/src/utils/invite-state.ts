@@ -1,12 +1,10 @@
 import type { FolderSummary, InviteLinkSummary } from "@justus/core";
 import type { InviteLinkView } from "../machines/sharing/invite-link";
-import { VALID_FOR_MS, type ValidFor } from "../machines/sharing/invite-link-machine";
 
 /** What the top of the invite sheet says about the one link the main button sends. */
 export type InviteTop =
   | { kind: "nothingSent" }
-  /** `sentBefore` is the end of the shorter link people have, while the longer one waits to be sent. */
-  | { kind: "live"; endsAt: number; sentBefore?: number }
+  | { kind: "live"; endsAt: number }
   | { kind: "turnedOff" }
   | { kind: "ranOut"; endsAt: number };
 
@@ -50,34 +48,11 @@ export function liveLinkEnd(folder: FolderSummary, options: LinkStateOptions): n
 export function inviteTop(folder: FolderSummary, options: LinkStateOptions): InviteTop {
   const { view } = options;
   const live = liveLinkEnd(folder, options);
-  if (live !== undefined) {
-    const sentBefore = view.sentBefore;
-    const isShorterAndListed =
-      sentBefore !== undefined &&
-      sentBefore.folderId === folder.id &&
-      sentBefore.endsAt < live &&
-      activeLinks(folder, options).some((link) => link.endsAt === sentBefore.endsAt);
-    if (isShorterAndListed) {
-      return { kind: "live", endsAt: live, sentBefore: sentBefore.endsAt };
-    }
-    return { kind: "live", endsAt: live };
-  }
+  if (live !== undefined) return { kind: "live", endsAt: live };
   const gone = view.gone;
   if (gone?.folderId === folder.id) {
     if (gone.why === "turnedOff") return { kind: "turnedOff" };
     if (gone.endsAt !== undefined) return { kind: "ranOut", endsAt: gone.endsAt };
   }
   return { kind: "nothingSent" };
-}
-
-interface LongerTimesOptions {
-  now: number;
-}
-
-/** The times that make a link ending at `endsAt` last longer, shortest first: each must end at least a tenth of its length later. */
-export function longerTimes(endsAt: number, options: LongerTimesOptions): ValidFor[] {
-  return (Object.keys(VALID_FOR_MS) as ValidFor[]).filter((kind) => {
-    const length = VALID_FOR_MS[kind];
-    return options.now + length - endsAt >= length / 10;
-  });
 }

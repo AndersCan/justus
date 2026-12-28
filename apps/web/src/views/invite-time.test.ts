@@ -4,24 +4,19 @@ import { render } from "lit-html";
 import type { ValidFor } from "../machines/sharing/invite-link-machine";
 import { VALID_FOR_LABEL } from "../machines/sharing/invite-link-machine";
 import { copy } from "../copy/copy";
-import { linkEndText } from "../utils/time";
-import { longerTimePart, newLinkTimePart } from "./invite-time";
+import { newLinkTimePart } from "./invite-time";
 
 const mock = vi.hoisted(() => ({
   chooseLinkTime: vi.fn(),
-  longerTimes: vi.fn(),
 }));
 vi.mock("../machines/sharing/invite-link", () => ({
   inviteLink: { chooseLinkTime: mock.chooseLinkTime },
 }));
-vi.mock("../utils/invite-state", () => ({ longerTimes: mock.longerTimes }));
 
-const MINUTE = 60_000;
 let host: HTMLElement;
 
 beforeEach(() => {
   mock.chooseLinkTime.mockReset();
-  mock.longerTimes.mockReset();
   host = document.createElement("div");
   document.body.append(host);
 });
@@ -75,63 +70,4 @@ test("new link: picking a radio chooses that time", () => {
   seven.checked = true;
   seven.dispatchEvent(new Event("change"));
   expect(mock.chooseLinkTime).toHaveBeenCalledWith("f1", "7d");
-});
-
-test("longer: first a muted line with the end of the live link", () => {
-  const now = Date.now();
-  const endsAt = now + 30 * MINUTE;
-  mock.longerTimes.mockReturnValue(["1h"]);
-  render(longerTimePart({ endsAt, now, onPick: vi.fn() }), host);
-  const first = host.querySelector("p");
-  expect(first?.textContent?.trim()).toBe(
-    copy("invite.now_valid_until", { end: linkEndText(endsAt, now) }),
-  );
-  expect(first?.classList.contains("text-muted")).toBe(true);
-});
-
-test("longer: one full-width button per longer time, in order, none a radio", () => {
-  const now = Date.now();
-  mock.longerTimes.mockReturnValue(["1h", "1d", "7d"]);
-  render(longerTimePart({ endsAt: now, now, onPick: vi.fn() }), host);
-  const buttons = [...host.querySelectorAll("button")];
-  expect(buttons.map((button) => button.textContent?.trim())).toEqual(
-    ["1h", "1d", "7d"].map((time) =>
-      copy("invite.time_from_now", { time: VALID_FOR_LABEL[time as ValidFor] }),
-    ),
-  );
-  expect(
-    buttons.every(
-      (button) =>
-        button.classList.contains("ui-btn-ghost") &&
-        button.classList.contains("w-full") &&
-        button.classList.contains("min-h-11") &&
-        button.classList.contains("text-left"),
-    ),
-  ).toBe(true);
-  expect(host.querySelectorAll('input[type="radio"]').length).toBe(0);
-});
-
-test("longer: each button has an aria-hidden empty circle before its text", () => {
-  const now = Date.now();
-  mock.longerTimes.mockReturnValue(["10m"]);
-  render(longerTimePart({ endsAt: now, now, onPick: vi.fn() }), host);
-  const circle = host.querySelector("button > span");
-  expect(circle?.getAttribute("aria-hidden")).toBe("true");
-});
-
-test("longer: tapping a button calls onPick with its time", () => {
-  const now = Date.now();
-  const onPick = vi.fn();
-  mock.longerTimes.mockReturnValue(["1h", "1d"]);
-  render(longerTimePart({ endsAt: now, now, onPick }), host);
-  host.querySelectorAll("button")[1]?.click();
-  expect(onPick).toHaveBeenCalledWith("1d");
-});
-
-test("longer: no longer time left -> no buttons, the longest-time line", () => {
-  const now = Date.now();
-  mock.longerTimes.mockReturnValue([]);
-  render(longerTimePart({ endsAt: now, now, onPick: vi.fn() }), host);
-  expect(host.querySelectorAll("button").length).toBe(0);
-  expect(host.textContent).toContain(copy("invite.longest_time"));
 });

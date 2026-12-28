@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { FolderSummary, InviteLinkSummary } from "@justus/core";
 import type { InviteLinkView } from "../machines/sharing/invite-link";
-import { activeLinks, inviteTop, liveLinkEnd, longerTimes } from "./invite-state";
+import { activeLinks, inviteTop, liveLinkEnd } from "./invite-state";
 
 const MIN = 60_000;
 const NOW = 1_000_000_000_000;
@@ -102,44 +102,16 @@ describe("inviteTop", () => {
     const only = folder({ code: "new", links: [link(NOW + DAY)] });
     expect(inviteTop(only, opts())).toStrictEqual({ kind: "live", endsAt: NOW + DAY });
   });
-  test("the shorter link people have is shown while the longer one waits", () => {
-    const sentBefore = { folderId: "f1", endsAt: NOW + 10 * MIN };
-    expect(inviteTop(f, opts({ sentBefore }))).toStrictEqual({
-      kind: "live",
-      endsAt: NOW + 7 * DAY,
-      sentBefore: NOW + 10 * MIN,
-    });
-  });
-  test("the shorter link is not shown when it is not listed, is for another folder, or is not shorter", () => {
-    const unlisted = { folderId: "f1", endsAt: NOW + 2 * DAY };
-    expect(inviteTop(f, opts({ sentBefore: unlisted }))).toStrictEqual({
-      kind: "live",
-      endsAt: NOW + 7 * DAY,
-    });
-    const other = { folderId: "f2", endsAt: NOW + 10 * MIN };
-    expect(inviteTop(f, opts({ sentBefore: other }))).toStrictEqual({
-      kind: "live",
-      endsAt: NOW + 7 * DAY,
-    });
-    const notShorter = { folderId: "f1", endsAt: NOW + 7 * DAY };
-    expect(inviteTop(f, opts({ sentBefore: notShorter }))).toStrictEqual({
-      kind: "live",
-      endsAt: NOW + 7 * DAY,
-    });
-  });
-  test("a link turned off a moment ago is not shown as sentBefore", () => {
-    const off = folder({ code: "new", links: [link(NOW + 10 * MIN)] });
-    const sentBefore = { folderId: "f1", endsAt: NOW + 10 * MIN };
+  test("of two live links the one that ends last counts, also after the other was turned off", () => {
+    const top = { kind: "live", endsAt: NOW + 7 * DAY };
+    expect(inviteTop(f, opts())).toStrictEqual(top);
     const gone = { folderId: "f1", why: "turnedOff" as const, endsAt: NOW + 10 * MIN };
-    expect(inviteTop(off, opts({ sentBefore, gone }))).toStrictEqual({ kind: "turnedOff" });
-    const longer = folder({
-      code: "new",
-      links: [link(NOW + 10 * MIN), link(NOW + 7 * DAY)],
-    });
-    expect(inviteTop(longer, opts({ sentBefore, gone }))).toStrictEqual({
-      kind: "live",
-      endsAt: NOW + 7 * DAY,
-    });
+    expect(inviteTop(f, opts({ gone }))).toStrictEqual(top);
+  });
+  test("a link turned off a moment ago and still listed is not live", () => {
+    const off = folder({ code: "new", links: [link(NOW + 10 * MIN)] });
+    const gone = { folderId: "f1", why: "turnedOff" as const, endsAt: NOW + 10 * MIN };
+    expect(inviteTop(off, opts({ gone }))).toStrictEqual({ kind: "turnedOff" });
   });
   test("a turned-off link for this folder gives turnedOff when nothing is live", () => {
     const gone = { folderId: "f1", why: "turnedOff" as const, endsAt: NOW + DAY };
@@ -171,25 +143,5 @@ describe("inviteTop", () => {
   test("only beforeRemove links give nothingSent", () => {
     const f2 = folder({ code: "new", links: [link(NOW + DAY, { beforeRemove: true })] });
     expect(inviteTop(f2, opts())).toStrictEqual({ kind: "nothingSent" });
-  });
-});
-
-describe("longerTimes", () => {
-  test("a 1-day link just made offers only 7 days", () => {
-    expect(longerTimes(NOW + DAY, { now: NOW })).toStrictEqual(["7d"]);
-  });
-  test("a 7-day link just made offers nothing", () => {
-    expect(longerTimes(NOW + 7 * DAY, { now: NOW })).toStrictEqual([]);
-  });
-  test("a 10-minute link just made offers 1 hour, 1 day and 7 days", () => {
-    expect(longerTimes(NOW + 10 * MIN, { now: NOW })).toStrictEqual(["1h", "1d", "7d"]);
-  });
-  test("a 7-day link made a minute ago is not offered 7 days again", () => {
-    expect(longerTimes(NOW - MIN + 7 * DAY, { now: NOW })).toStrictEqual([]);
-  });
-  test("a time is offered when it ends at least a tenth of its length later", () => {
-    // 1 hour is 6 minutes longer than a link ending at 54 minutes; one millisecond less is not offered
-    expect(longerTimes(NOW + 54 * MIN, { now: NOW })).toStrictEqual(["1h", "1d", "7d"]);
-    expect(longerTimes(NOW + 54 * MIN + 1, { now: NOW })).toStrictEqual(["1d", "7d"]);
   });
 });

@@ -123,7 +123,7 @@ test("a long link then a short one: the time shown and the link copied are the l
   expect(mock.saveInviteLink).not.toHaveBeenCalled();
 });
 
-test("Ada copies a link, makes it valid for longer, copies it again, and turns off both", async () => {
+test("Ada copies a link, turns it off, picks 7 days, and copies a new one", async () => {
   expect(topKind()).toBe("nothingSent");
   expect(mock.saveInviteLink).not.toHaveBeenCalled();
   tap("Copy invite link");
@@ -132,17 +132,27 @@ test("Ada copies a link, makes it valid for longer, copies it again, and turns o
   expect(topKind()).toBe("live");
   const first = copiedEnd();
 
-  tap("Change time");
-  tap("7 days from now");
-  await vi.waitFor(() => expect(mock.saveInviteLink).toHaveBeenCalledTimes(2));
-  await vi.waitFor(() => expect(host.textContent).toContain("The link you sent before stops"));
+  tap("Turn off");
+  await vi.waitFor(() => expect(topKind()).toBe("turnedOff"));
   draw();
+  tap("Change");
+  host.querySelector<HTMLInputElement>('input[value="7d"]')?.click();
+  tap("Close");
   tap("Copy invite link");
   await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
-  expect(copiedEnd()).toBeGreaterThan(first);
-  await vi.waitFor(() => expect(host.textContent).not.toContain("The link you sent before stops"));
-  expect(host.querySelectorAll("[data-link-row]")).toHaveLength(2);
+  draw();
+  expect(topKind()).toBe("live");
+  expect(copiedEnd()).toBeGreaterThan(first + 5 * DAY);
+  expect(host.querySelectorAll("[data-link-row]")).toHaveLength(1);
+});
 
+test("Ada turns off two links at once", async () => {
+  links = [
+    { madeAt: Date.now(), endsAt: Date.now() + DAY },
+    { madeAt: Date.now(), endsAt: Date.now() + 7 * DAY },
+  ];
+  draw();
+  expect(host.querySelectorAll("[data-link-row]")).toHaveLength(2);
   tap("Turn off all links");
   await vi.waitFor(() => expect(mock.turnOffInvite).toHaveBeenCalledTimes(1));
   await vi.waitFor(() => expect(topKind()).toBe("turnedOff"));

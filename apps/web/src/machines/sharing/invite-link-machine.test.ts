@@ -720,8 +720,6 @@ const designPayloads = {
   linkOffFailed: [{ folderId: FOLDER }],
   oneLinkEnded: [{}],
   couldNotEndLink: [{}],
-  makeLongerLink: [{ folderId: "a", code: "c", validFor: "7d", sentBefore: 9_000_000_000_000 }],
-  linkHandedOut: [{ folderId: "a", endsAt: 9_000_000_000_001 }],
 };
 
 describe("invite link design", () => {

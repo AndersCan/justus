@@ -1,4 +1,4 @@
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, type TemplateResult } from "lit-html";
 import { t } from "../copy/copy";
 import type { InviteTop } from "../utils/invite-state";
 import { linkEndText } from "../utils/time";
@@ -13,20 +13,12 @@ export function inviteTopPart(top: InviteTop, options: InviteTopOptions): Templa
   if (top.kind === "nothingSent") return inviteTopPartSteps();
   if (top.kind === "live") {
     const end = linkEndText(top.endsAt, now);
-    const sentBeforeEnd = top.sentBefore === undefined ? "" : linkEndText(top.sentBefore, now);
-    const sentBefore =
-      top.sentBefore === undefined
-        ? nothing
-        : html`<p class="mt-1 text-sm text-fg" role="status">
-            ${t("invite.sent_before_stops", { end: sentBeforeEnd })}
-          </p>`;
     return html`<div data-invite-top="live">
       <p class="flex items-center gap-2 font-semibold text-fg">
         <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-trust-green" aria-hidden="true"></span>
         ${t("invite.works_until", { end })}
       </p>
       <p class="mt-1 text-sm text-muted">${t("invite.nobody_sees_until")}</p>
-      ${sentBefore}
     </div>`;
   }
   if (top.kind === "turnedOff") {
