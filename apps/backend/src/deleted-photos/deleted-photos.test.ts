@@ -27,14 +27,20 @@ beforeEach(() => {
 });
 
 interface DriveOptions {
+  /** What is in each file, by path. */
+  sha256?: Readonly<Record<string, string>>;
   /** Files with only their entry on this computer. */
   notHere?: readonly string[];
 }
 
 /** A drive with these files; each holds its own path. */
 function driveWith(paths: readonly string[], options: DriveOptions = {}): Drive {
-  const { notHere = [] } = options;
-  const entries: DriveEntry[] = paths.map((path) => ({ path, size: path.length, metadata: {} }));
+  const { notHere = [], sha256 = {} } = options;
+  const entries: DriveEntry[] = paths.map((path) => ({
+    path,
+    size: path.length,
+    metadata: path in sha256 ? { sha256: sha256[path] } : {},
+  }));
   const drive = {
     key: "ada",
     async *list(dir: string) {
@@ -81,13 +87,28 @@ const BEACH_THUMB = "/thumbs/beach.jpg";
 const DUCK = "/photos/duck.jpg";
 const CLIP = "/photos/clip.mp4";
 
-function deleted(options: Partial<DeletedFromAlbum>): DeletedFromAlbum {
+interface DeletedOptions extends Partial<DeletedFromAlbum> {
+  /** The drive when the computer looked last. */
+  before?: Drive;
+  /** The drive at later versions. */
+  versions?: Readonly<Record<number, Drive>>;
+}
+
+function deleted(options: DeletedOptions): DeletedFromAlbum {
+  const { before, versions, ...rest } = options;
   return {
     album: "Summer house",
     live: driveWith([DUCK]),
+    ...(before ? { since: 1 } : {}),
+    async openAt(version) {
+      const drive = version === 1 ? before : versions?.[version];
+      if (!drive) throw new Error(`no version ${version}`);
+      return drive;
+    },
+    release: () => Promise.resolve(),
+    paths: new Set([DUCK]),
     removedIds: new Set(),
-    isEnded: () => false,
-    ...options,
+    ...rest,
   };
 }
 
@@ -112,7 +133,8 @@ test("what is gone from the drive stays for 30 days, with its small picture", as
 
 test("what the Admin took out stays too, though the drive still has it", async () => {
   const live = driveWith([BEACH, DUCK]);
-  await deletedPhotos().keep(deleted({ live, removedIds: new Set(["beach"]) }));
+  const paths = new Set([BEACH, DUCK]);
+  await deletedPhotos().keep(deleted({ live, paths, removedIds: new Set(["beach"]) }));
   expect(list.map(({ file }) => textIn(file))).toEqual([BEACH]);
 });
 
@@ -131,10 +153,40 @@ test("a video is one, also without a picture", async () => {
   expect(list[0]?.thumb).toBeUndefined();
 });
 
-test("nothing is put aside when the album itself ends", async () => {
-  const before = driveWith([BEACH, DUCK]);
-  expect(await deletedPhotos().keep(deleted({ before, isEnded: () => true }))).toBe(true);
+test("an original that was added again is not deleted", async () => {
+  const sha256 = { [BEACH]: "aa", "/photos/again.jpg": "aa" };
+  const before = driveWith([BEACH, DUCK], { sha256 });
+  const live = driveWith(["/photos/again.jpg", DUCK], { sha256 });
+  const paths = new Set(["/photos/again.jpg", DUCK]);
+  expect(await deletedPhotos().keep(deleted({ before, live, paths }))).toBe(true);
   expect(list).toEqual([]);
+});
+
+test("photos that came and went since the last look stay too", async () => {
+  const between = { path: CLIP, size: CLIP.length, metadata: {}, version: 7 };
+  const live = { ...driveWith([DUCK]), deletedSince: () => Promise.resolve([between]) };
+  const versions = { 7: driveWith([CLIP, DUCK]) };
+  const before = driveWith([DUCK]);
+  expect(await deletedPhotos().keep(deleted({ before, live, versions }))).toBe(true);
+  expect(list).toMatchObject([{ isVideo: true }]);
+});
+
+test("a drive that cannot be opened as it was says no", async () => {
+  const none = deleted({ since: 3 });
+  expect(await deletedPhotos().keep(none)).toBe(false);
+});
+
+test("a file of a kind that Justus doesn't know keeps its ending", async () => {
+  await deletedPhotos().keep(deleted({ before: driveWith(["/photos/scan.bin", DUCK]) }));
+  expect(list).toMatchObject([{ name: "justus-scan.bin", file: expect.stringMatching(/\.bin$/) }]);
+});
+
+test("a delete that arrives while the photos are looked at waits for the next time", async () => {
+  const before = driveWith([BEACH, CLIP, DUCK]);
+  // The clip goes from the drive as well, but not yet from what stays.
+  const paths = new Set([CLIP, DUCK]);
+  await deletedPhotos().keep(deleted({ before, paths }));
+  expect(list).toMatchObject([{ isVideo: false }]);
 });
 
 test("a photo this computer never had holds nothing up", async () => {
@@ -188,5 +240,34 @@ test("after 30 days the files go, and not before", async () => {
   deletedPhotos({ now: () => NOW + DELETED_PHOTO_KEPT_MS }).endOld();
   expect(files.readdirSync(DIR)).toEqual([]);
   expect(list).toEqual([]);
-  expect(changes).toBe(2);
+  expect(changes).toBe(3);
+});
+
+test("a file in no list goes 30 days after it was written", () => {
+  files.mkdirSync(DIR);
+  files.writeFileSync(join(DIR, "left.jpg.part"), "part");
+  const written = files.statSync(join(DIR, "left.jpg.part")).mtimeMs;
+  deletedPhotos({ now: () => written + DELETED_PHOTO_KEPT_MS - 1 }).endOld();
+  expect(files.readdirSync(DIR)).toHaveLength(1);
+  deletedPhotos({ now: () => written + DELETED_PHOTO_KEPT_MS }).endOld();
+  expect(files.readdirSync(DIR)).toEqual([]);
+});
+
+test("two savings run one after the other", async () => {
+  await deletedPhotos().keep(deleted({ before: driveWith([BEACH, DUCK]) }));
+  let running = 0;
+  const photos = deletedPhotos({
+    async writeFile(source, to) {
+      running += 1;
+      expect(running).toBe(1);
+      const bytes = await writeFile(source as unknown as AsyncIterable<Uint8Array>, to);
+      running -= 1;
+      return bytes;
+    },
+  });
+  const both = [photos.saveTo({ dir: DOWNLOADS }), photos.saveTo({ dir: DOWNLOADS })];
+  expect(await Promise.all(both)).toEqual([
+    { saved: 1, failed: 0 },
+    { saved: 1, failed: 0 },
+  ]);
 });

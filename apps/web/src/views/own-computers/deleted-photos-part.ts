@@ -28,24 +28,32 @@ function picture(photo: DeletedPhotoKept): TemplateResult {
 
 interface ItemOptions {
   isSaving: boolean;
+  isSaved: boolean;
 }
 
 function photoItem(photo: DeletedPhotoKept, options: ItemOptions): TemplateResult {
   const { id, album } = photo;
-  const save = () => deletedPhotos.save(id);
+  const button = options.isSaved
+    ? html`<p class="mt-1 py-2 text-sm text-muted">${t("deleted_photos.saved_one")}</p>`
+    : html`<button
+        class="ui-btn-ghost mt-1"
+        type="button"
+        ?disabled=${options.isSaving}
+        @click=${() => deletedPhotos.save(id)}
+      >
+        ${t("deleted_photos.save")}
+      </button>`;
   return html`<li data-deleted-photo=${id}>
     <div class="overflow-hidden rounded-xl">${picture(photo)}</div>
     <p class="mt-1 truncate text-sm text-fg">${album}</p>
     <p class="text-xs text-muted">${t("deleted_photos.days_left", { days: daysLeft(photo) })}</p>
-    <button class="ui-btn-ghost mt-1" type="button" ?disabled=${options.isSaving} @click=${save}>
-      ${t("deleted_photos.save")}
-    </button>
+    ${button}
   </li>`;
 }
 
 /** On somebody's computer: what they deleted in the last 30 days, to save it from there. */
 export function deletedPhotosPart(): TemplateResult {
-  return html`${watch(deletedPhotosActor, ({ context: { photos }, path }) => {
+  return html`${watch(deletedPhotosActor, ({ context: { photos, saved }, path }) => {
     if (photos.length === 0) return nothing;
     const isSaving = path[0] === "savingDeletedPhotos";
     const label = isSaving ? copy("deleted_photos.saving") : copy("deleted_photos.save_all");
@@ -66,7 +74,7 @@ export function deletedPhotosPart(): TemplateResult {
         ${repeat(
           photos,
           ({ id }) => id,
-          (photo) => photoItem(photo, { isSaving }),
+          (photo) => photoItem(photo, { isSaving, isSaved: saved.includes(photo.id) }),
         )}
       </ul>
     </section>`;

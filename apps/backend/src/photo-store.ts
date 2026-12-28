@@ -685,6 +685,7 @@ function numbersIn(saved: Readonly<Record<string, unknown>>): Record<string, num
 const MAX_DELETED_SHOWN = 500;
 const GIVEN_ALBUM_KEPT_MS = 30 * 24 * 60 * 60_000;
 const END_ALBUMS_EVERY_MS = 6 * 60 * 60_000;
+const PUT_ASIDE_AGAIN_MS = 10 * 60_000;
 /** The album drive's list of earlier member drives (see `EarlierFile`). */
 const DRIVE_PATH_EARLIER = "/earlier.json";
 /** Follow-clear gives up after this long without the new drive settling; a restart retries it. */
@@ -6827,7 +6828,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       const removed = await readRemovedIn(rt.folderDrive);
       const { record } = rt;
-      if (!(await keepOwnDeleted(rt, { others, removed }))) return;
       // Before the bytes are cleared: that waits for reads under way.
       await endDeletedVideos(rt, removed);
       const result = await dropDeleted({
@@ -6840,6 +6840,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(record.ofPerson
           ? { keepsAll: (driveKey, { paths }) => endsGivenAlbum(record, { driveKey, paths }) }
           : {}),
+        async beforeClear(driveKey, { paths }) {
+          const live = others.find(({ key }) => key === driveKey)?.drive;
+          if (driveKey !== record.personDrive || live === undefined) return true;
+          return keepOwnDeleted(rt, { live, paths, removed });
+        },
         forget: (driveKey, id, ext) => {
           forgetPhoto(rt, driveKey, id, ext);
           pruneIndex(id, driveKey);
@@ -6849,7 +6854,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log: (event, fields) => log(event, { folder: short(rt.record.id), ...fields }),
         timeoutMs: 2_000,
       });
-      if (record.ofPerson && !freezesAlbum(record)) keepVersions(rt, { versions: result.versions });
+      // Where this computer has a place of its own only its person's photos are looked back for.
+      const isLookedBackFor = (key: string) =>
+        Boolean(record.ofPerson) || key === record.personDrive;
+      const versions = new Map([...result.versions].filter(([key]) => isLookedBackFor(key)));
+      if (!freezesAlbum(record)) keepVersions(rt, { versions });
+      if (result.isPostponed) putAsideLater(rt);
       if (result.isKept) return await hearRemoved(rt);
       await forgetHeld(rt, result.cleared);
       await formats.dropDeleted(rt.record.id);
@@ -10435,7 +10445,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   });
 
   interface KeepOwnDeletedOptions {
-    others: readonly GallerySource[];
+    live: Drive;
+    /** Every path that stays on the drive. */
+    paths: ReadonlySet<string>;
     removed: RemovedFile["removed"];
   }
 
@@ -10444,30 +10456,41 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     runtime: FolderRuntime,
     options: KeepOwnDeletedOptions,
   ): Promise<boolean> {
-    const { others, removed } = options;
+    const { live, paths, removed } = options;
     const { record } = runtime;
-    const { ofPerson, personDrive } = record;
-    const live = others.find(({ key }) => key === personDrive)?.drive;
-    if (ofPerson === undefined || personDrive === undefined || live === undefined) return true;
-    const prefix = `${personDrive}:`;
+    const prefix = `${live.key}:`;
     const taken = Object.keys(removed).filter((key) => key.startsWith(prefix));
     const removedIds = new Set(taken.map((key) => key.slice(prefix.length)));
-    const version = record.wholeVersions?.[personDrive];
-    const isAsBefore = version === undefined || version === live.version();
+    const since = record.wholeVersions?.[live.key];
+    const isAsBefore = since === undefined || since === live.version();
     if (isAsBefore && removedIds.size === 0) return true;
-    const albumKey = driveAlbumKey(record, personDrive);
-    const before = isAsBefore
-      ? undefined
-      : (await deps.drives.openAt(personDrive, version, { timeoutMs: 5_000, albumKey }))[1];
-    const isKept = await deletedPhotos.keep({
+    const albumKey = driveAlbumKey(record, live.key);
+    return deletedPhotos.keep({
       album: record.name,
       live,
-      ...(before ? { before } : {}),
+      since,
+      paths,
       removedIds,
-      isEnded: (paths) => endsGivenAlbum(record, { driveKey: personDrive, paths }),
+      async openAt(version) {
+        const options = { timeoutMs: 5_000, albumKey };
+        const [error, drive] = await deps.drives.openAt(live.key, version, options);
+        if (error) throw error;
+        return drive;
+      },
+      release: (drive) => deps.drives.release(drive),
     });
-    if (before) await deps.drives.release(before);
-    return isKept;
+  }
+
+  /** What could not be put aside is tried again: the disk can have room by then. */
+  const putAsideTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  function putAsideLater(runtime: FolderRuntime): void {
+    const { id } = runtime.record;
+    clearTimeout(putAsideTimers.get(id));
+    function again(): void {
+      putAsideTimers.delete(id);
+      if (!closed) void dropIn(runtime);
+    }
+    putAsideTimers.set(id, setTimeout(again, PUT_ASIDE_AGAIN_MS));
   }
 
   const computers = createComputerCodes({
@@ -15374,6 +15397,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       computers.close();
       computerAlbums.close();
       clearTimeout(endTimer);
+      for (const timer of putAsideTimers.values()) clearTimeout(timer);
       for (const wake of clearUnreadWakers) wake();
       // Tear down every folder: drop update watchers, unmount loopback routes,
       // and remove the per-folder spool dir so a shutdown leaves no mounts or

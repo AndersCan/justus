@@ -49,7 +49,7 @@ test("Anders deleted a photo by mistake, and saves it from Home Mac", async () =
   expect(asked).toEqual([["beach"]]);
   expect(told).toEqual([{ id: "beach", isAllSaved: true }]);
   expect(actor.state.name).toBe("listingDeletedPhotos");
-  expect(actor.snapshot().context.photos).toEqual([duck, beach]);
+  expect(actor.snapshot().context).toEqual({ photos: [duck, beach], saved: ["beach"] });
 });
 
 test("Anders saves all his deleted photos, and the disk of Home Mac is full halfway", async () => {
@@ -58,6 +58,7 @@ test("Anders saves all his deleted photos, and the disk of Home Mac is full half
   await actor.settled();
   expect(asked).toEqual(["all"]);
   expect(told).toEqual([{ isAllSaved: false }]);
+  expect(actor.snapshot().context.saved).toEqual([]);
 });
 
 test("A deleted photo goes from Home Mac after 30 days, also while others are saved", async () => {

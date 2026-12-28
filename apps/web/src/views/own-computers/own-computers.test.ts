@@ -285,6 +285,7 @@ test("a computer shows what its person deleted, and saves it to the Downloads fo
   document.querySelector<HTMLElement>('[data-deleted-photo="beach"] button')?.click();
   await settled();
   expect(textOf("[data-toast-host]")).toContain("Saved to Downloads");
+  expect(textOf('[data-deleted-photo="beach"]')).toBe("Garden 12 days left Saved");
   backend.failed = 1;
   tap("Save all to Downloads");
   expect(textOf("[data-save-all]")).toBe("Saving…");

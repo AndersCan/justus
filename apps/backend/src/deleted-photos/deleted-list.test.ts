@@ -22,8 +22,8 @@ test("the list comes back as it was saved", () => {
 });
 
 test("a file name that leaves the folder is never read or deleted", () => {
-  expect(read([{ ...PHOTO, file: "../justus.json" }])).toBeUndefined();
-  expect(read([{ ...PHOTO, name: "a/b.jpg" }])).toBeUndefined();
+  expect(read([{ ...PHOTO, file: "../justus.json" }])).toEqual([]);
+  expect(read([{ ...PHOTO, name: "a/b.jpg" }])).toEqual([]);
   expect(read([{ ...PHOTO, thumb: "../justus.json" }])).toEqual([NO_PICTURE]);
 });
 
@@ -31,6 +31,6 @@ test.each([[null], [{ version: 2, photos: [] }], [{ version: 1 }]])("%j is no li
   expect(keptPhotosFromJson(parsed)).toBeUndefined();
 });
 
-test("a photo without an end is no list, as the others would be lost with the next save", () => {
-  expect(read([PHOTO, { ...PHOTO, endsAt: "soon" }])).toBeUndefined();
+test("a photo that cannot be read leaves the others in the list", () => {
+  expect(read([PHOTO, { ...PHOTO, endsAt: "soon" }])).toEqual([PHOTO]);
 });

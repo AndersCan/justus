@@ -70,11 +70,16 @@ async function savesOf(phone: Peer) {
 interface AddPhotoOptions extends NamedOptions {
   /** Default: the active album. */
   folderId?: string;
+  /** What is in it, over and over. */
+  content?: number;
 }
 
 async function addPhoto(phone: Peer, options: AddPhotoOptions): Promise<void> {
   if (options.folderId) expect((await phone.store.setActive(options.folderId))[0]).toBeNull();
-  const [error] = await phone.store.addBytes(options.name, new Uint8Array(200_000).fill(7));
+  const [error] = await phone.store.addBytes(
+    options.name,
+    new Uint8Array(200_000).fill(options.content ?? 7),
+  );
   expect(error).toBeNull();
 }
 
@@ -218,4 +223,23 @@ it("keeps a photo of its person that the Admin took out", async () => {
   await deletePhoto(ada, { name: "ben.jpg", folderId });
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg"]);
   await expect.poll(() => deletedOn(mac), WAIT).toEqual(["Shared"]);
+}, 120_000);
+
+it("keeps every photo that its person deletes in a row, also while it is off", async () => {
+  const { net, ben, mac, joinerFolderId } = await savedOnMac();
+  const names = ["one.jpg", "two.jpg", "three.jpg", "four.jpg", "five.jpg"];
+  for (const [index, name] of names.entries()) {
+    // The album takes the same bytes for the same photo.
+    await addPhoto(ben, { name, folderId: joinerFolderId, content: 10 + index });
+  }
+  await expect.poll(async () => (await photosOn(mac)).length, WAIT).toBe(7);
+  for (const name of names.slice(0, 3)) {
+    await deletePhoto(ben, { name, folderId: joinerFolderId });
+  }
+  await expect.poll(async () => (await deletedOn(mac)).length, WAIT).toBe(3);
+  await mac.stop();
+  for (const name of names.slice(3)) await deletePhoto(ben, { name, folderId: joinerFolderId });
+  const restarted = await net.peer("Mac", mac.storageDir, { isUnmetered: true });
+  await expect.poll(async () => (await deletedOn(restarted)).length, WAIT).toBe(5);
+  await expect.poll(() => photosOn(restarted), WAIT).toEqual(["a.jpg", "ben.jpg"]);
 }, 120_000);

@@ -9,7 +9,7 @@ import { errText, type P2pLog } from "../p2p-log";
 import { sharedOutName } from "../photos/copy-out";
 import { idOf } from "../photos/copy-own-photo";
 import { DRIVE_PATH_PHOTOS, DRIVE_PATH_THUMBS } from "../photos/gallery";
-import type { Drive, DriveEntry, RangeStream } from "../ports/drive-store";
+import type { DeletedEntry, Drive, DriveEntry, RangeStream } from "../ports/drive-store";
 import type { Files, Paths } from "../ports/files";
 import type { KeptPhoto, KeptPhotos } from "./deleted-list";
 
@@ -21,7 +21,16 @@ export interface DeletedPhotosPorts {
   /** Holds only the files of this list. */
   dir: string;
   kept: KeptJsonFile<KeptPhotos>;
-  files: Pick<Files, "createReadStream" | "existsSync" | "mkdirSync" | "renameSync" | "rmSync">;
+  files: Pick<
+    Files,
+    | "createReadStream"
+    | "existsSync"
+    | "mkdirSync"
+    | "readdirSync"
+    | "renameSync"
+    | "rmSync"
+    | "statSync"
+  >;
   paths: Pick<Paths, "join">;
   digest(text: string): string;
   /** Whether the disk has room for a file this big. */
@@ -37,12 +46,15 @@ export interface DeletedFromAlbum {
   album: string;
   /** The person's drive in the album as it is now. */
   live: Drive;
-  /** The same drive when this computer last held all of it. */
-  before?: Drive;
+  /** The version of it at which this computer looked last. Unset the first time. */
+  since?: number | undefined;
+  /** Opens the drive as it was at a version. Throws when it cannot. */
+  openAt(version: number): Promise<Drive>;
+  release(drive: Drive): Promise<void>;
+  /** Every path that stays on the drive: the others go. */
+  paths: ReadonlySet<string>;
   /** Ids of the person's photos that the Admin took out. */
   removedIds: ReadonlySet<string>;
-  /** Asked with every path the drive has now: the album itself ends, and is kept whole. */
-  isEnded(paths: ReadonlySet<string>): boolean;
 }
 
 interface SaveToOptions {
@@ -58,9 +70,18 @@ export interface DeletedPhotos {
   list(): KeptPhotos;
   /** Copies the photos to a folder of the person. */
   saveTo(options: SaveToOptions): Promise<SavedPhotos>;
-  /** Deletes the photos whose time is over. */
+  /** Deletes the photos whose time is over, and old files that are in no list. */
   endOld(): void;
 }
+
+/** What the file is called in the person's folder. An original can be of a kind Justus doesn't know. */
+function nameOf(entry: DriveEntry): string {
+  const name = sharedOutName(entry);
+  const [extension] = /\.[a-z0-9]+$/.exec(entry.path) ?? [];
+  return extension === undefined ? name : name.slice(0, name.lastIndexOf(".")) + extension;
+}
+
+type Deleted = DriveEntry & { version?: number };
 
 async function photosIn(drive: Drive): Promise<DriveEntry[]> {
   const entries: DriveEntry[] = [];
@@ -71,17 +92,37 @@ async function photosIn(drive: Drive): Promise<DriveEntry[]> {
 export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
   const { dir, kept, files, paths, log } = ports;
 
-  /** What the drive had and has no longer, and what the Admin took out. */
-  async function deletedIn(deleted: DeletedFromAlbum): Promise<DriveEntry[]> {
-    const { live, before, removedIds, isEnded } = deleted;
-    const here = new Set<string>();
-    for await (const { path } of live.list("/", { wait: false })) here.add(path);
-    if (isEnded(here)) return [];
-    const removed =
-      removedIds.size === 0
-        ? []
-        : (await photosIn(live)).filter((entry) => removedIds.has(idOf(entry)));
-    const gone = before ? (await photosIn(before)).filter(({ path }) => !here.has(path)) : [];
+  /** Every photo that the drive had when this computer looked last, or that was deleted since. */
+  async function seenBefore(deleted: DeletedFromAlbum): Promise<DeletedEntry[]> {
+    const { live, since, openAt, release } = deleted;
+    if (since === undefined) return [];
+    const seen = new Map<string, DeletedEntry>();
+    const old = await openAt(since);
+    try {
+      const entries = await photosIn(old);
+      for (const entry of entries) seen.set(entry.path, { ...entry, version: since });
+    } finally {
+      await release(old);
+    }
+    // Photos can come and go between two looks.
+    const options = { dir: DRIVE_PATH_PHOTOS, timeoutMs: READ_WAIT_MS };
+    const gone = (await live.deletedSince?.(since, options)) ?? [];
+    for (const entry of gone) seen.set(entry.path, entry);
+    return [...seen.values()];
+  }
+
+  /** What was deleted, and what the Admin took out. That is still on the drive: it has no version. */
+  async function deletedIn(deleted: DeletedFromAlbum): Promise<Deleted[]> {
+    const { live, paths: staying, removedIds } = deleted;
+    const listed = await photosIn(live);
+    const removed = listed.filter((entry) => removedIds.has(idOf(entry)));
+    // An original that was added again has a new path, and is still in the album.
+    const contents = new Set(listed.map(({ metadata }) => metadata.sha256));
+    const seen = await seenBefore(deleted);
+    const gone = seen.filter(({ path, metadata: { sha256 } }) => {
+      const isAddedAgain = sha256 !== undefined && contents.has(sha256);
+      return !staying.has(path) && !isAddedAgain;
+    });
     return [...removed, ...gone];
   }
 
@@ -122,7 +163,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
 
   async function putAside(entry: DriveEntry, options: PutAsideOptions): Promise<void> {
     const { album, drives, id } = options;
-    const name = sharedOutName(entry);
+    const name = nameOf(entry);
     const file = `${id}${name.slice(name.lastIndexOf("."))}`;
     const thumbName = `${id}.thumb.jpg`;
     const thumbPath = `${DRIVE_PATH_THUMBS}/${idOf(entry)}.jpg`;
@@ -148,6 +189,11 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     kept.save([photo, ...kept.load()]);
   }
 
+  interface KeepOneOptions {
+    deleted: DeletedFromAlbum;
+    id: string;
+  }
+
   /** Whether all of it is on this computer. "unknown" is tried. */
   async function isHere(entry: DriveEntry, options: { drives: readonly Drive[] }) {
     const { path, size: bytes } = entry;
@@ -155,27 +201,68 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     return answers.some((answer) => answer !== "notHere");
   }
 
-  async function keepAll(deleted: DeletedFromAlbum): Promise<boolean> {
-    const { album, live, before } = deleted;
-    const entries = await deletedIn(deleted);
-    const drives = before ? [before, live] : [live];
-    let isChanged = false;
-    for (const entry of entries) {
-      const id = ports.digest(`${live.key}:${entry.path}`).slice(0, 32);
-      if (kept.load().some((photo) => photo.id === id)) continue;
-      if (!(await isHere(entry, { drives }))) continue;
+  /** Opens the drive as it was, puts the photo aside and closes it. */
+  async function keepOne(entry: Deleted, options: KeepOneOptions): Promise<void> {
+    const { deleted, id } = options;
+    const { album, live, openAt, release } = deleted;
+    const old = entry.version === undefined ? undefined : await openAt(entry.version);
+    try {
+      const drives = old ? [old, live] : [live];
+      if (!(await isHere(entry, { drives }))) return;
       if (!ports.hasRoom(entry.size)) throw new Error("no room");
       files.mkdirSync(dir, { recursive: true });
       await putAside(entry, { album, drives, id });
-      isChanged = true;
+      ports.changed();
+    } finally {
+      if (old) await release(old);
     }
-    if (isChanged) ports.changed();
+  }
+
+  async function keepAll(deleted: DeletedFromAlbum): Promise<boolean> {
+    for (const entry of await deletedIn(deleted)) {
+      const id = ports.digest(`${deleted.live.key}:${entry.path}`).slice(0, 32);
+      if (kept.load().some((photo) => photo.id === id)) continue;
+      await keepOne(entry, { deleted, id });
+    }
     return true;
   }
 
   function filesOf(photo: KeptPhoto): string[] {
     return [photo.file, ...(photo.thumb ? [photo.thumb] : [])];
   }
+
+  async function copyTo(options: SaveToOptions): Promise<SavedPhotos> {
+    const { ids } = options;
+    const photos = kept.load().filter(({ id }) => ids?.includes(id) ?? true);
+    let saved = 0;
+    files.mkdirSync(options.dir, { recursive: true });
+    for (const photo of photos) {
+      const target = paths.join(options.dir, photo.name);
+      const part = `${target}.part`;
+      try {
+        const source = files.createReadStream(paths.join(dir, photo.file));
+        await ports.writeFile(source as unknown as RangeStream, part);
+        files.renameSync(part, target);
+        saved += 1;
+      } catch (thrown: unknown) {
+        files.rmSync(part, { force: true });
+        log("error", { where: "computer.saveDeleted", err: errText(thrown) });
+      }
+    }
+    return { saved, failed: (ids ?? photos).length - saved };
+  }
+
+  /** Files of a list that was damaged, or that Justus was closed on. */
+  function endLeftFiles(photos: KeptPhotos): void {
+    const listed = new Set(photos.flatMap(filesOf));
+    const left = files.readdirSync(dir).filter((name) => !listed.has(name));
+    for (const file of left.map((name) => paths.join(dir, name))) {
+      const isOld = files.statSync(file).mtimeMs + DELETED_PHOTO_KEPT_MS <= ports.now();
+      if (isOld) files.rmSync(file, { force: true });
+    }
+  }
+
+  let copying: Promise<unknown> = Promise.resolve();
 
   return {
     async keep(deleted) {
@@ -187,36 +274,24 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
       }
     },
     list: () => kept.load(),
-    async saveTo(options) {
-      const { ids } = options;
-      const photos = kept.load().filter(({ id }) => ids?.includes(id) ?? true);
-      let saved = 0;
-      files.mkdirSync(options.dir, { recursive: true });
-      for (const photo of photos) {
-        const target = paths.join(options.dir, photo.name);
-        const part = `${target}.part`;
-        try {
-          const source = files.createReadStream(paths.join(dir, photo.file));
-          await ports.writeFile(source as unknown as RangeStream, part);
-          files.renameSync(part, target);
-          saved += 1;
-        } catch (thrown: unknown) {
-          files.rmSync(part, { force: true });
-          log("error", { where: "computer.saveDeleted", err: errText(thrown) });
-        }
-      }
-      return { saved, failed: (ids ?? photos).length - saved };
+    saveTo(options) {
+      // One after the other: two would write the same files.
+      const copied = copying.then(() => copyTo(options));
+      copying = copied.catch(() => {});
+      return copied;
     },
     endOld() {
       const photos = kept.load();
       const over = photos.filter(({ endsAt }) => endsAt <= ports.now());
-      if (over.length === 0) return;
+      const stay = photos.filter((photo) => !over.includes(photo));
       try {
         for (const file of over.flatMap(filesOf)) {
           files.rmSync(paths.join(dir, file), { force: true });
         }
-        kept.save(photos.filter((photo) => !over.includes(photo)));
-        ports.changed();
+        if (over.length > 0) kept.save(stay);
+        // Also for the days that the others have left.
+        if (photos.length > 0) ports.changed();
+        if (files.existsSync(dir)) endLeftFiles(stay);
       } catch (thrown: unknown) {
         log("error", { where: "computer.endDeleted", err: errText(thrown) });
       }

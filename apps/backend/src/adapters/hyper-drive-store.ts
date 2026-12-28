@@ -48,6 +48,7 @@ import {
   type ReadRangeOptions,
   type ClearDeletedOptions,
   type ClearedDeleted,
+  DeletedEntry,
   type Drive,
   type DownloadResult,
   type DriveEntry,
@@ -281,12 +282,16 @@ const RECEIVING_MS = 10_000;
 const INDEX_KEY_PREFIX = "files\0";
 
 interface EveryFileOptions {
+  /** Default: from the start. */
+  from?: number;
   version: number;
   timeoutMs: number;
 }
 
 interface WrittenFile {
   path: string;
+  /** The version just before it was written or deleted. */
+  before: number;
   range: [number, number] | undefined;
 }
 
@@ -333,7 +338,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   /** The drive version up to which `clearEveryVersion` cleared each photo id. */
   const clearedAt = new Map<string, number>();
   /**
-   * Every file written up to `version`, oldest first, each with the blocks of its bytes, or none for
+   * Every file written after `from` and up to `version`, oldest first, each with the blocks of its bytes, or none for
    * a delete. One read per entry of the index, so it grows with the drive and not with its square.
    * `complete` is false when a block of the index is on no phone that answers.
    */
@@ -341,7 +346,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     const files: WrittenFile[] = [];
     let complete = true;
     // Block 0 is the header of the index.
-    for (let seq = 1; seq < options.version; seq++) {
+    for (let seq = Math.max(1, options.from ?? 1); seq < options.version; seq++) {
       // Asked by reading it: on a drive opened at a version, `has` misses blocks that are here.
       const canArrive = complete && (raw.core.peers?.length ?? 0) > 0;
       const wait = canArrive ? { timeout: options.timeoutMs } : { wait: false };
@@ -354,6 +359,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       const blob = value?.blob;
       files.push({
         path: String(key).slice(INDEX_KEY_PREFIX.length),
+        before: seq,
         range: blob ? [blob.blockOffset, blob.blockOffset + blob.blockLength] : undefined,
       });
     }
@@ -908,7 +914,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       return result;
     },
     async clearDeleted(options: ClearDeletedOptions): Promise<OpenResult<ClearedDeleted>> {
-      const { timeoutMs, keepsAll } = options;
+      const { timeoutMs, keepsAll, beforeClear } = options;
       try {
         if (readOnly) throw new Error("read-only copy");
         if (raw.core.writable) throw new Error("this device writes the drive");
@@ -928,6 +934,9 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
         const version = raw.version === versionBefore ? versionBefore : undefined;
         const found: ClearedDeleted = { paths, version };
         if (keepsAll?.(paths)) return [null, { ...found, keptAll: true }];
+        if (beforeClear && !(await beforeClear(paths))) {
+          return [null, { ...found, isPostponed: true }];
+        }
         if (blobs) {
           ranges.sort((x, y) => x[0] - y[0]);
           const cleared = await clearingBlobs(timeoutMs, async () => {
@@ -1003,6 +1012,22 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       } catch (e: unknown) {
         return [e instanceof Error ? e : new Error(String(e)), null];
       }
+    },
+    async deletedSince(version, { dir, timeoutMs }) {
+      const { files } = await everyFile({ from: version, version: raw.version, timeoutMs });
+      const deletes = files.filter(({ path, range }) => !range && path.startsWith(`${dir}/`));
+      const deleted: DeletedEntry[] = [];
+      for (const { path, before } of deletes) {
+        const old = raw.checkout(before);
+        try {
+          await old.ready();
+          const entry = await withinOrThrow<any>(old.entry(path), { ms: timeoutMs });
+          if (entry) deleted.push({ ...toDriveEntry(entry), version: before });
+        } finally {
+          await old.close().catch(() => {});
+        }
+      }
+      return deleted;
     },
     async *list(dir, opts): AsyncGenerator<DriveEntry> {
       const isLocal = opts?.wait === false;

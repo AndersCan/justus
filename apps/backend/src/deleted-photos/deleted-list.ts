@@ -35,13 +35,12 @@ function keptPhotoIn(saved: unknown): KeptPhoto | undefined {
   return { id, name, album, isVideo: isVideo === true, file, ...picture, endsAt };
 }
 
-/** The saved file; undefined when it has another shape. */
+/** The saved file, without what cannot be read in it; undefined when it has another shape. */
 export function keptPhotosFromJson(parsed: unknown): KeptPhotos | undefined {
   if (!isTextJSON(parsed) || parsed.version !== 1 || !Array.isArray(parsed.photos)) {
     return undefined;
   }
-  const photos = parsed.photos.map(keptPhotoIn).filter((photo) => photo !== undefined);
-  return photos.length === parsed.photos.length ? photos : undefined;
+  return parsed.photos.map(keptPhotoIn).filter((photo) => photo !== undefined);
 }
 
 export function keptPhotosToJson(photos: KeptPhotos): unknown {

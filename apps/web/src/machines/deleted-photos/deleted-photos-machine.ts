@@ -11,9 +11,11 @@ export type DeletedPhotosPort = Pick<typeof gateway.computers, "saveDeleted">;
 
 interface DeletedPhotosContext {
   photos: readonly DeletedPhotoKept[];
+  /** Ids of those copied since this window opened. */
+  saved: readonly string[];
 }
 
-const nothingDeleted: DeletedPhotosContext = { photos: [] };
+const nothingDeleted: DeletedPhotosContext = { photos: [], saved: [] };
 
 /** One photo by its id; undefined is all of them. */
 interface Wanted {
@@ -23,10 +25,14 @@ interface Wanted {
 /** The photos show, each with the days it has left. */
 const listingDeletedPhotos = state("listingDeletedPhotos")();
 /** One or all of them are copied to the Downloads folder. */
-const savingDeletedPhotos = state("savingDeletedPhotos")<Wanted>();
+const savingDeletedPhotos = state("savingDeletedPhotos")<{
+  wanted: Wanted;
+  /** What the list had of them when it started. */
+  ids: readonly string[];
+}>();
 
 /** The backend said which photos it keeps. */
-export const deletedPhotosRead = event("deletedPhotosRead")<DeletedPhotosContext>();
+export const deletedPhotosRead = event("deletedPhotosRead")<Pick<DeletedPhotosContext, "photos">>();
 /** Somebody at the computer wants one of the photos, or all. */
 export const saveDeletedPhotos = event("saveDeletedPhotos")<Wanted>();
 
@@ -63,7 +69,7 @@ export const deletedPhotosMachine = machine("deletedPhotos", {
           /** The newest word counts. A photo goes from the list after its 30 days. */
           .on(deletedPhotosRead, {
             handler: (e, { context }) => {
-              context.set(e.payload);
+              context.set({ ...context.get(), ...e.payload });
               return {};
             },
           });
@@ -72,7 +78,12 @@ export const deletedPhotosMachine = machine("deletedPhotos", {
           /** The copying starts. */
           .on(saveDeletedPhotos, {
             to: [savingDeletedPhotos],
-            handler: (e) => ({ state: savingDeletedPhotos.create(e.payload) }),
+            handler: (e, { context }) => {
+              const { id } = e.payload;
+              const all = context.get().photos.map((photo) => photo.id);
+              const ids = id === undefined ? all : [id];
+              return { state: savingDeletedPhotos.create({ wanted: e.payload, ids }) };
+            },
           });
 
         m.state(savingDeletedPhotos)
@@ -81,17 +92,22 @@ export const deletedPhotosMachine = machine("deletedPhotos", {
             name: "copyingToDownloads",
             sends: [copyingEnded],
             fn: async ({ signal, emit, state: current }) => {
-              const isAllSaved = await copyThem(current.payload, { port });
+              const isAllSaved = await copyThem(current.payload.wanted, { port });
               if (!signal.aborted) emit(copyingEnded.create({ isAllSaved }));
             },
           })
           /** The app says that they are in Downloads, or that they can try again. */
           .on(copyingEnded, {
             to: [listingDeletedPhotos],
-            handler: (e, { state: current }) => ({
-              state: listingDeletedPhotos,
-              emit: [deletedPhotosSaved.create({ ...current.payload, ...e.payload })],
-            }),
+            handler: (e, { state: current, context }) => {
+              const { photos, saved } = context.get();
+              const { wanted, ids } = current.payload;
+              if (e.payload.isAllSaved) context.set({ photos, saved: [...saved, ...ids] });
+              return {
+                state: listingDeletedPhotos,
+                emit: [deletedPhotosSaved.create({ ...wanted, ...e.payload })],
+              };
+            },
           });
       },
     });

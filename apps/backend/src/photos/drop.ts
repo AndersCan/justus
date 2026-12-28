@@ -20,6 +20,8 @@ export type DropInput = {
   removed: Readonly<Record<string, unknown>>;
   /** Asked for each of `others` with every path it has now: true keeps all its bytes, also of deleted photos. */
   keepsAll?: (driveKey: string, options: PathsOptions) => boolean;
+  /** Runs for each of `others` before any of its bytes go. False leaves them all for a later pass. */
+  beforeClear?: (driveKey: string, options: PathsOptions) => Promise<boolean>;
   /** Base names in the album's spool dir; [] when it does not exist. */
   spoolNames: readonly string[];
   /** Drops a photo's spool files and routes. */
@@ -40,6 +42,8 @@ export type DropResult = {
   versions: ReadonlyMap<string, number>;
   /** Some drive was kept whole, as `keepsAll` said. */
   isKept: boolean;
+  /** Some drive was left for a later pass, as `beforeClear` said. */
+  isPostponed: boolean;
 };
 
 type AddDropIdOptions = { driveKey: string; id: string };
@@ -90,6 +94,7 @@ export async function dropDeleted(input: DropInput): Promise<DropResult> {
   const have = new Map<string, ReadonlySet<string>>();
   const versions = new Map<string, number>();
   const keptWhole = new Set<string>();
+  const postponed = new Set<string>();
   try {
     const byKey = new Map(others.map((o) => [o.key, o.drive]));
     for (const { key, drive } of others) {
@@ -97,10 +102,12 @@ export async function dropDeleted(input: DropInput): Promise<DropResult> {
         const [e, r] = await drive.clearDeleted({
           timeoutMs,
           keepsAll: (paths) => input.keepsAll?.(key, { paths }) === true,
+          beforeClear: async (paths) => (await input.beforeClear?.(key, { paths })) !== false,
         });
         if (r?.keptAll) keptWhole.add(key);
-        else if (r?.version !== undefined) versions.set(key, r.version);
-        if (r?.keptAll) continue;
+        if (r?.isPostponed) postponed.add(key);
+        if (r?.keptAll || r?.isPostponed) continue;
+        if (r?.version !== undefined) versions.set(key, r.version);
         if (e) {
           failed.add(key);
           log("error", { where: "dropDeleted", drive: key.slice(0, 8), err: e.message });
@@ -133,6 +140,7 @@ export async function dropDeleted(input: DropInput): Promise<DropResult> {
 
     // The Admin's tombstones: the entry still exists on the adder's drive.
     for (const [rk, drive] of byKey) {
+      if (postponed.has(rk)) continue;
       const ids: string[] = [];
       for (const tombKey of Object.keys(removed)) {
         if (tombKey.startsWith(`${rk}:`)) ids.push(tombKey.slice(rk.length + 1));
@@ -208,5 +216,6 @@ export async function dropDeleted(input: DropInput): Promise<DropResult> {
   }
   const clearedDrives = new Set([...have.keys()].filter((key) => !failed.has(key)));
   const isKept = keptWhole.size > 0;
-  return { dropped, cleared: [...cleared], clearedDrives, versions, isKept };
+  const isPostponed = postponed.size > 0;
+  return { dropped, cleared: [...cleared], clearedDrives, versions, isKept, isPostponed };
 }

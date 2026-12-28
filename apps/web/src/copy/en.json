@@ -7862,63 +7862,70 @@
   },
   "deleted_photos.title": {
     "text": "Deleted photos",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, heading over what the person deleted in the last 30 days",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "deleted_photos.days_left": {
     "text": "{days} {days?day:days} left",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, under each deleted photo, until this computer deletes it too",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "deleted_photos.save": {
     "text": "Save",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, button under each deleted photo, it copies the photo to the Downloads folder",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "deleted_photos.saved_one": {
+    "text": "Saved",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, in place of Save once the photo was copied",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "deleted_photos.save_all": {
     "text": "Save all to Downloads",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, button over the deleted photos",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "deleted_photos.saving": {
     "text": "Saving…",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, in place of Save all to Downloads while they are copied",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "deleted_photos.saved": {
     "text": "Saved to Downloads",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, a short message when all were copied",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "deleted_photos.couldn_t_save_all": {
     "text": "Couldn't save everything. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, a short message when some of the deleted photos could not be copied",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "deleted_photos.couldn_t_save_one": {
-    "text": "Couldn't save it. Try again.",
-    "status": "draft",
+    "text": "Couldn't save. Try again.",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, a short message when one deleted photo or video could not be copied",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "deleted_photos.video": {
     "text": "Video",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, in place of the picture of a deleted video without one",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""

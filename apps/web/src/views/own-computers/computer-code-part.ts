@@ -73,10 +73,24 @@ async function askToStartOver(): Promise<void> {
 }
 
 function ownedPart(owner: ComputerOwner): TemplateResult {
-  return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>
-    <button class="ui-btn-ghost text-danger-fg" type="button" data-start-over @click=${askToStartOver}>
-      ${t("own_computers.start_over")}
-    </button>`;
+  return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>`;
+}
+
+/** On somebody's computer, below all else on the page. */
+export function startOverPart(): TemplateResult {
+  return html`${watch(computerCodeActor, ({ path: [state] }) => {
+    if (state !== "belongsToPerson" && state !== "shutOutByPerson") return nothing;
+    return html`<section class="border-t border-line pt-4">
+      <button
+        class="ui-btn-ghost text-danger-fg"
+        type="button"
+        data-start-over
+        @click=${askToStartOver}
+      >
+        ${t("own_computers.start_over")}
+      </button>
+    </section>`;
+  })}`;
 }
 
 /** Nothing is deleted before Justus opens again, so there is a way back. */

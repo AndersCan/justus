@@ -1244,6 +1244,73 @@ export const cases: DriveCase[] = [
     },
   },
   {
+    name: "D41b clearDeleted clears nothing before beforeClear is done, nor when it says false",
+    async run(world, t) {
+      const { a, b, own, remote } = await keeperSetup(world, t);
+      const before = own.version();
+      await own.del("/x");
+      await eventually(
+        async () => remote.version(),
+        (v) => v === own.version(),
+        "b has the delete",
+      );
+      const readOld = async () => {
+        const [error, old] = await b.store.openAt(own.key, before, { timeoutMs: 2_000 });
+        t.noErr([error], "openAt before");
+        return old?.readSmall("/x", 10, { timeoutMs: 500 });
+      };
+      const asked: string[][] = [];
+      let read: string | undefined;
+      const beforeClear = async (paths: ReadonlySet<string>) => {
+        asked.push([...paths].sort());
+        read = await readOld();
+        return asked.length > 1;
+      };
+      const [, first] = await remote.clearDeleted({ timeoutMs: 5_000, beforeClear });
+      t.eq(first?.isPostponed, true, "postponed");
+      await a.disconnect();
+      t.eq(await readOld(), "photo", "x stays");
+      const [, second] = await remote.clearDeleted({ timeoutMs: 5_000, beforeClear });
+      t.eq(second?.isPostponed, undefined, "cleared");
+      t.eq(read, "photo", "x is there until it is done");
+      t.eq(
+        asked,
+        [
+          ["/deleted.json", "/y"],
+          ["/deleted.json", "/y"],
+        ],
+        "asked with what stays",
+      );
+      t.eq(await readOld(), undefined, "x is not on b");
+    },
+  },
+  {
+    name: "D41c deletedSince gives what was deleted after a version, also what was added after it, as it was",
+    async run(world, t) {
+      const { b, own, remote } = await keeperSetup(world, t);
+      const since = own.version();
+      await own.put("/photos/new.jpg", bytes("new"), { metadata: { name: "New" } });
+      await own.put("/photos/stays.jpg", bytes("stays"));
+      await own.del("/photos/new.jpg");
+      await own.del("/x");
+      await eventually(
+        async () => remote.version(),
+        (v) => v === own.version(),
+        "b has the deletes",
+      );
+      const found = await remote.deletedSince?.(since, { dir: "/photos", timeoutMs: 5_000 });
+      const shown = found?.map(({ path, size, metadata: { name } }) => ({ path, size, name }));
+      t.eq(shown, [{ path: "/photos/new.jpg", size: 3, name: "New" }], "what was deleted");
+      const [error, old] = await b.store.openAt(own.key, found?.[0]?.version ?? 0, {
+        timeoutMs: 2_000,
+      });
+      t.noErr([error], "openAt its version");
+      t.eq(await old?.readSmall("/photos/new.jpg", 10, { timeoutMs: 2_000 }), "new", "readable");
+      const newer = await remote.deletedSince?.(own.version(), { dir: "/photos", timeoutMs: 500 });
+      t.eq(newer, [], "nothing after the newest");
+    },
+  },
+  {
     name: "D42 clearDeleted is an error value, clearing nothing, on the owner's own drive and on a never-synced copy",
     async run(world, t) {
       const a = await world.node();
