@@ -65,6 +65,9 @@ def already_submitted(app, version, build_number)
   true
 end
 
+# How What to Test starts for a test build. `submit` knows one by it. The same as on Play (apps/android/fastlane/Fastfile).
+TEST_BUILD_NOTE = "Test build of"
+
 platform :ios do
   desc "App Store Connect API key from ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (the .p8 file)"
   private_lane :api_key do
@@ -114,7 +117,7 @@ platform :ios do
     build_number = build(version_name: options[:version_name])
     commit = ENV["JUSTUS_TEST_COMMIT"].to_s
     # With a note, the upload waits until the build appears; without one it does not.
-    note = commit.empty? ? {} : { changelog: "Test build of #{marketing_version(options[:version_name])}, commit #{commit}." }
+    note = commit.empty? ? {} : { changelog: "#{TEST_BUILD_NOTE} #{marketing_version(options[:version_name])}, commit #{commit}." }
     upload_to_testflight(
       api_key: api_key,
       ipa: IPA,
@@ -159,6 +162,8 @@ platform :ios do
       return_spaceship_testflight_build: false
     )
     UI.user_error!("Build #{build_number} did not process (#{build.processing_state}); upload a new build") unless build.processing_state == "VALID"
+    texts = build.get_beta_build_localizations.map { |text| text.whats_new.to_s }
+    UI.user_error!("Nothing submitted: build #{build_number} is a test build") if texts.any? { |text| text.start_with?(TEST_BUILD_NOTE) }
 
     # The live version's languages: a new version has none to read until deliver creates it.
     live = app.get_live_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
