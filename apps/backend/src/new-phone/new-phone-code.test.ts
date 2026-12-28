@@ -112,7 +112,7 @@ async function deviceOf(name: string): Promise<Device> {
       relationTo: (options) => relationTo(devices.known(), options),
       hasList: (phone) => (devices.known()[phone]?.lists.length ?? 0) > 0,
     },
-    isClose: () => true,
+    isClose: () => false,
     baseOf: devices.whose,
     mayHearAbout: () => true,
     changed: () => codes.mayGoOn(),
