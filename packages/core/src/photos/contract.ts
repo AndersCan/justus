@@ -322,6 +322,7 @@ export const offerSummarySchema = s.object({
       people: s.array(s.object({ name: s.string, identity: s.optional(s.string) })),
     }),
   ),
+  asked: s.optional(s.true),
 });
 
 export const deletedAlbumSchema = s.object({

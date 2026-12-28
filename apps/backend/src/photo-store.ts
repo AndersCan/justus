@@ -11847,12 +11847,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const [other, decline] of Object.entries(record.declines ?? {})) {
         if (now - decline.at < DECLINE_SHOWN_MS) kept[other] = decline;
       }
-      kept[asked.identity] = {
-        requesterKey: asked.request.requesterKey,
-        name: asked.request.requesterName,
-        at: now,
-        ...(asked.linkEnd !== undefined && { linkEnd: asked.linkEnd }),
-      };
+      // The person declined nobody they blocked.
+      if (!isTheirsBlocked(asked.identity)) {
+        kept[asked.identity] = {
+          requesterKey: asked.request.requesterKey,
+          name: asked.request.requesterName,
+          at: now,
+          ...(asked.linkEnd !== undefined && { linkEnd: asked.linkEnd }),
+        };
+      }
       record.declines = kept;
     }
     saveState();
@@ -12212,6 +12215,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       .catch(answerErr("endAtHelper"));
   }
 
+  /** The invite of the same Admin that the ask answers, while its card is here. */
+  function offerBehind(ask: AskRecord): OfferSummary | undefined {
+    return state.offers.find(({ code, owner }) => code === ask.code && owner === ask.owner);
+  }
+
+  /** The invite as the page shows it. */
+  function shownOffer(offer: OfferSummary): OfferSummary {
+    const isAsked = state.asks.some(
+      (ask) => ask.status === "waiting" && offerBehind(ask) === offer,
+    );
+    return isAsked ? { ...offer, asked: true } : offer;
+  }
+
   /** Makes of an ask what its Admin answered. */
   async function settleAsk(ask: AskRecord, arrival: SettledAsk): Promise<void> {
     if (arrival.kind === "received") {
@@ -12250,6 +12266,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return;
     }
     if (arrival.kind === "declined") {
+      // Somebody invited needs no yes: their Join waits, as it does while the Admin's phone is off.
+      if (offerBehind(ask) !== undefined) {
+        log("answer.ignored", { code: short(ask.code), reason: "invited" });
+        return;
+      }
       ask.status = "declined";
       saveState();
       endAtHelper(ask.code);
@@ -16096,7 +16117,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const off = phonesOffStillToDrop(g);
         return off.length > 0 ? [{ ...notice, stillToDrop: off }] : [];
       });
-      const offers = state.offers.filter(({ owner }) => !isTheirsBlocked(owner));
+      const visible = state.offers.filter(({ owner }) => !isTheirsBlocked(owner));
+      const offers = visible.map(shownOffer);
       return {
         folders,
         archived,
@@ -16283,8 +16305,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           unknownRemovals: rt.record.unknownRemovals,
         });
         out.push(...pending);
+        const declines = Object.entries(rt.record.declines ?? {});
+        const shown = declines.filter(([identity]) => !isTheirsBlocked(identity));
         declined.push(
-          ...declinesShown(rt.record.declines, {
+          ...declinesShown(Object.fromEntries(shown), {
             folderId: rt.record.id,
             now: Date.now(),
             listed: new Set(pending.map((r) => r.requesterIdentity ?? "")),
@@ -16302,6 +16326,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       recheckPictures();
       friendLinks.peopleChanged();
       tellOfDevices();
+      // Somebody let back in may have tapped Join on an invite meanwhile.
+      if (setupDone) for (const identity of connectedIdentities()) acceptExpected(identity);
       if (setupDone) void endBlockedAccepts().catch(answerErr("blockedAccept"));
     },
 

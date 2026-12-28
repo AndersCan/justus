@@ -217,8 +217,14 @@ describe("a blocked person's ask", () => {
     phone.meet(anna.deps.drives.discoveryKeyOf(owner));
     await until(() => phone.events.some((event) => event.type === "identified"));
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const { requests } = await anna.store.requests();
+    const { requests, declined } = await anna.store.requests();
     expect(requests).toHaveLength(0);
+    expect(declined, "nobody was declined by a person").toEqual([]);
+    const isAnswered = async () => (await cara.store.folders()).asks[0]?.status === "declined";
+    await until(isAnswered);
+    expect(await isAnswered()).toBe(true);
+    blocked.clear();
+    expect((await anna.store.requests()).declined).toEqual([]);
     await anna.store.close();
     await cara.store.close();
   });
@@ -241,7 +247,19 @@ describe("a blocked person's ask", () => {
     await new Promise((resolve) => setTimeout(resolve, 2_500));
     expect((await anna.store.status()).members).toHaveLength(1);
     expect((await anna.store.requests()).requests).toHaveLength(0);
+    // Cara sees what she sees while Anna's phone is off, and gets in once she is let back.
+    const waits = { asks: [], offers: [{ ...card, asked: true }] };
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(await cara.store.folders()).toMatchObject(waits);
+    expect((await cara.store.cancelAsk(card.code))[0]).toBeNull();
+    expect((await cara.store.folders()).offers).toEqual([card]);
+    expect((await cara.store.joinOffer(card.code, card.owner))[0]).toBeNull();
+    await anna.store.requests();
+    blocked.clear();
+    anna.store.blocksChanged();
+    await until(async () => (await cara.store.folders()).folders.length === 1, { ms: 10_000 });
+    expect((await cara.store.folders()).folders.map(({ name }) => name)).toEqual(["Trip"]);
     await anna.store.close();
     await cara.store.close();
-  });
+  }, 30_000);
 });
