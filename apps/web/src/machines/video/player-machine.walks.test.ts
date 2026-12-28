@@ -15,7 +15,14 @@ test("A video plays to the end", async () => {
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "poster",
-    context: { position: 0, held: false, holderConnected: true, isSlow: false, reason: undefined },
+    context: {
+      position: 0,
+      held: false,
+      holderConnected: true,
+      isSlow: false,
+      reason: undefined,
+      isSoundOff: false,
+    },
   });
 });
 
@@ -32,7 +39,14 @@ test("The phone with the video drops off, then comes back at the same place", as
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "playing",
-    context: { position: 42, held: false, holderConnected: true, isSlow: false, reason: undefined },
+    context: {
+      position: 42,
+      held: false,
+      holderConnected: true,
+      isSlow: false,
+      reason: undefined,
+      isSoundOff: false,
+    },
   });
 });
 
@@ -44,7 +58,14 @@ test("Nobody connected has the video, then someone connects", async () => {
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "fetchingVideo",
-    context: { position: 0, held: false, holderConnected: true, isSlow: false, reason: undefined },
+    context: {
+      position: 0,
+      held: false,
+      holderConnected: true,
+      isSlow: false,
+      reason: undefined,
+      isSoundOff: false,
+    },
   });
 });
 
@@ -58,7 +79,14 @@ test("The app goes to the background while a video plays", async () => {
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "fetchingVideo",
-    context: { position: 0, held: false, holderConnected: true, isSlow: false, reason: undefined },
+    context: {
+      position: 0,
+      held: false,
+      holderConnected: true,
+      isSlow: false,
+      reason: undefined,
+      isSoundOff: false,
+    },
   });
 });
 
@@ -72,7 +100,14 @@ test("The whole video has arrived, so it plays on when the other phone leaves", 
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "playing",
-    context: { position: 0, held: true, holderConnected: false, isSlow: false, reason: undefined },
+    context: {
+      position: 0,
+      held: true,
+      holderConnected: false,
+      isSlow: false,
+      reason: undefined,
+      isSoundOff: false,
+    },
   });
 });
 
@@ -90,6 +125,7 @@ test("This phone cannot play the video", async () => {
       holderConnected: true,
       isSlow: false,
       reason: "cannotDecode",
+      isSoundOff: false,
     },
   });
 });

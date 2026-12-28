@@ -5,6 +5,8 @@ const APP = "http://127.0.0.1:8097";
 /** The app as someone sees it who has been here before. */
 export const seenApp = {
   baseURL: APP,
+  // A saved video starts by itself without sound. With less motion it waits for the press these tests make.
+  contextOptions: { reducedMotion: "reduce" as const },
   storageState: {
     cookies: [],
     origins: [

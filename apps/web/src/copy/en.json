@@ -4290,6 +4290,13 @@
     "who": "Everyone who opens a video",
     "screen": "lightbox"
   },
+  "lightbox.unmute": {
+    "text": "Unmute",
+    "status": "draft",
+    "where": "Photo viewer › speaker button label on a muted video",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
   "lightbox.play_video_data": {
     "text": "Play video, {length}, uses {size} of data",
     "status": "approved",
@@ -7013,13 +7020,6 @@
     "who": "People troubleshooting, rarely",
     "screen": ""
   },
-  "share_photos.one_photo": {
-    "text": "Share",
-    "status": "approved",
-    "where": "Photo › •••",
-    "who": "Everyone, about photos they added",
-    "screen": ""
-  },
   "share_photos.pick": {
     "text": "Share your photos",
     "status": "approved",
@@ -7037,7 +7037,7 @@
   "share_photos.share": {
     "text": "Share",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
+    "where": "Album › ••• › Share your photos; Photo viewer › button",
     "who": "Everyone, about photos they added",
     "screen": ""
   },

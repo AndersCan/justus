@@ -38,9 +38,20 @@ function listAlbums() {
   if (albums.length > 0 || endsStarts) seen.albumsListed(albums, { settled });
 }
 
-let opened: string | undefined;
+interface Opened {
+  albumId: string;
+  /** The photo list was not being read, so nothing more comes from a read this visit began in. */
+  isSettled: boolean;
+}
 
-/** The album page on screen saves its photos as known and is remembered as the last album, once per visit, after its photos are listed. What a child opens in Kid mode stays new. */
+let opened: Opened | undefined;
+
+/**
+ * The album page on screen saves its photos as known and is remembered as the last album. Photos on
+ * screen while the list is read again count at once, for the person may leave before that read ends;
+ * what the read brings counts when it ends. After that, once per visit. What a child opens in Kid
+ * mode stays new.
+ */
 function markOpened() {
   const page = currentPage();
   if (page?.route !== "photoAlbum" || isRefusingChanges()) {
@@ -48,13 +59,16 @@ function markOpened() {
     return;
   }
   const albumId = page.params.id;
-  if (opened === albumId || seenReady(seenActor.snapshot()) !== "ready") return;
+  if (seenReady(seenActor.snapshot()) !== "ready") return;
   const folder = foldersActor.snapshot().context.folders.find((x) => x.id === albumId);
   if (folder === undefined || folder.notice?.kind === "removed") return;
   const gallerySnap = galleryActor.snapshot();
-  if (!galleryViewModel(gallerySnap, null).settled) return;
-  opened = albumId;
+  const isSettled = galleryViewModel(gallerySnap, null).settled;
+  const isCounted = opened?.albumId === albumId && (opened.isSettled || !isSettled);
+  if (isCounted) return;
   const photos = photosInScope(gallerySnap.context.photos, { kind: "album", id: albumId });
+  if (!isSettled && photos.length === 0) return;
+  opened = { albumId, isSettled };
   seen.albumOpened(
     albumId,
     photos.map((p) => p.id),

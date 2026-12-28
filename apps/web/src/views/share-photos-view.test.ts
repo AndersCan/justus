@@ -4,6 +4,7 @@ import { html, render } from "lit-html";
 import type { Photo } from "@justus/core";
 import { sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
 import { gateway } from "../gateway";
+import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor } from "../machines/gallery-machine";
 import { open as openPage } from "../machines/router-machine";
 import { photoTile } from "./gallery";
@@ -181,7 +182,7 @@ describe("the tile on the album page", () => {
   });
 });
 
-describe("the open photo's menu offers Share", () => {
+describe("the open photo shows Share", () => {
   function mountWith(p: Photo) {
     vi.spyOn(galleryActor, "snapshot").mockReturnValue({
       context: { photos: [p], heldRemoves: [] },
@@ -197,12 +198,27 @@ describe("the open photo's menu offers Share", () => {
   test("offers Share for an own photo in a phone app", () => {
     Object.assign(window, { BareShell: true });
     const host = mountWith(own);
-    expect(host.querySelector("wa-dropdown-item[value='share']")).not.toBeNull();
+    expect(host.querySelector("[data-part=info] button[aria-label='Share']")).not.toBeNull();
   });
 
   test("does not offer Share for somebody else's photo", () => {
     Object.assign(window, { BareShell: true });
     const host = mountWith(others);
-    expect(host.querySelector("wa-dropdown-item[value='share']")).toBeNull();
+    expect(host.querySelector("button[aria-label='Share']")).toBeNull();
+  });
+
+  test("offers neither Share nor Copy in an Originals album, and still Delete", () => {
+    Object.assign(window, { BareShell: true });
+    const { context, ...rest } = foldersActor.snapshot();
+    const folders = [{ id: "f1", role: "creator", kind: "originals" }];
+    vi.spyOn(foldersActor, "snapshot").mockReturnValue({
+      ...rest,
+      context: { ...context, folders },
+    } as never);
+    const host = mountWith(own);
+    const info = host.querySelector("[data-part=info]");
+    expect(info?.querySelector("button[aria-label='Share']")).toBeNull();
+    expect(info?.querySelector("wa-dropdown")).toBeNull();
+    expect(info?.querySelector("button[aria-label='Delete']")).not.toBeNull();
   });
 });

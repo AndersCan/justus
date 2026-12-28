@@ -19,6 +19,7 @@ function draw(facts: VideoFacts = {}, device: Device = {}) {
   const photo = { ...videoPhoto(facts), thumbUrl: "http://phone.test/poster" };
   const videos = openVideos({
     canPlayType: () => device.format ?? "probably",
+    isMotionReduced: () => true,
     fetchPart: () => Promise.reject(new TypeError("offline")),
   });
   const open = videos.openVideoFor(photo);
@@ -32,12 +33,17 @@ function draw(facts: VideoFacts = {}, device: Device = {}) {
     render(videoPlayer(photo, options), slot);
   }
   const video = find(slot, { selector: "video" });
+  if (!(video instanceof HTMLVideoElement)) throw new Error("not a video");
   Object.assign(video, { play: () => Promise.resolve() });
   return { open, slot, video, escapes, videos, photo };
 }
 
 function playButton(slot: HTMLElement) {
   return slot.querySelector<HTMLButtonElement>("[data-play-video]");
+}
+
+function unmuteButton(slot: HTMLElement) {
+  return slot.querySelector<HTMLButtonElement>('button[aria-label="Unmute"]');
 }
 
 function status(slot: HTMLElement) {
@@ -108,6 +114,30 @@ describe("the video player after play", () => {
       status: "",
       spinners: 0,
     });
+  });
+
+  test("offers the sound while a playing video is muted, then focus goes to the video", () => {
+    const { slot, video, open } = draw();
+    playButton(slot)?.click();
+    open.actor.send(videoPlayerEvents.started.create());
+    const before = unmuteButton(slot) !== null;
+    video.muted = true;
+    video.dispatchEvent(new Event("volumechange"));
+    const whileMuted = unmuteButton(slot) !== null;
+    unmuteButton(slot)?.click();
+    video.dispatchEvent(new Event("volumechange"));
+    expect({
+      before,
+      whileMuted,
+      after: unmuteButton(slot) !== null,
+      isMuted: video.muted,
+    }).toEqual({
+      before: false,
+      whileMuted: true,
+      after: false,
+      isMuted: false,
+    });
+    expect(document.activeElement).toBe(video);
   });
 
   test("puts focus back on play when the video ends", async () => {

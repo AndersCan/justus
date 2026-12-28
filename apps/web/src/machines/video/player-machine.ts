@@ -1,7 +1,7 @@
 import { Actor, event, machine, state } from "@mantaq/core";
 
 /**
- * One video open in the viewer. It never plays by itself, and its sound is on.
+ * One video open in the viewer. A video on this phone starts by itself, muted; any other waits for a press, and plays with sound.
  * Playing needs a phone that holds the whole video or a phone that has it and
  * is connected; otherwise the viewer waits for that phone or says nobody has it.
  */
@@ -17,6 +17,8 @@ export type VideoPlayerContext = {
   /** A fetch failed or stopped, and the video has not played since. It outlasts each new try, so what the viewer says stands still. */
   isSlow: boolean;
   reason: CannotPlayReason | undefined;
+  /** The video is muted: by its own start, or by the person. */
+  isSoundOff: boolean;
 };
 
 /** The facts the viewer starts with: this phone holds the whole video, a holder is connected, this build knows the codec, and this phone can decode it. */
@@ -27,7 +29,7 @@ export type VideoPlayerInput = {
   canDecode: boolean;
 };
 
-/** The person pressed play. */
+/** The person pressed play, or the video on this phone starts by itself. */
 const playPressed = event("PLAY_PRESSED")();
 /** The picture and sound started to run: the browser said so, or its clock moves on. */
 const started = event("PLAYBACK_BEGAN")();
@@ -51,6 +53,8 @@ const wholeVideoArrived = event("WHOLE_VIDEO_ARRIVED")();
 const playerHidden = event("PLAYER_HIDDEN")();
 /** This phone has too little free space to fetch the video. */
 const noSpaceFound = event("NO_SPACE_FOUND")();
+/** The sound of the video was turned off or on. */
+const soundChanged = event("SOUND_CHANGED")<{ isOff: boolean }>();
 /** The phone could not decode the video. */
 const decodeFailed = event("DECODE_FAILED")();
 
@@ -58,7 +62,7 @@ const decodeFailed = event("DECODE_FAILED")();
 const poster = state("poster")();
 /** Play was pressed and the video is being fetched; a spinner shows. */
 const fetchingVideo = state("fetchingVideo")();
-/** The video is playing with sound. */
+/** The video is playing. */
 const playing = state("playing")();
 /** The video is paused at its position. */
 const paused = state("paused")();
@@ -86,6 +90,7 @@ function startingContext(input: VideoPlayerInput): VideoPlayerContext {
     holderConnected: input.holderConnected,
     isSlow: false,
     reason: startingReason(input),
+    isSoundOff: false,
   };
 }
 
@@ -118,6 +123,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
         wholeVideoArrived,
         playerHidden,
         noSpaceFound,
+        soundChanged,
         decodeFailed,
       ],
       internal: [],
@@ -167,6 +173,14 @@ export const videoPlayerMachine = machine("videoPlayer", {
                 if (at === nobodyHasIt) {
                   return e.payload.connected ? { state: poster } : {};
                 }
+                return {};
+              },
+            })
+            /** The sound was turned off or on: the viewer offers it while it is off. */
+            .on(soundChanged, {
+              to: [],
+              handler: (e, options) => {
+                options.context.set({ ...options.context.get(), isSoundOff: e.payload.isOff });
                 return {};
               },
             })
@@ -345,5 +359,6 @@ export const videoPlayerEvents = {
   wholeVideoArrived,
   playerHidden,
   noSpaceFound,
+  soundChanged,
   decodeFailed,
 };

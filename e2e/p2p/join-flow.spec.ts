@@ -610,8 +610,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   // A deletes the photo B kept: B's phone still says only its own copy, also after a reload.
   await openAlbum(a);
   await a.getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) }).click();
-  await a.getByRole("button", { name: copyText("lightbox.more_options") }).click();
-  await a.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
+  await a.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
   const deleteDialog = a.locator("wa-dialog[open]", {
     hasText: copyText("lightbox.delete", { name: PHOTO }),
   });
