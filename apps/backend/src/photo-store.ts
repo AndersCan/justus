@@ -1060,6 +1060,8 @@ export interface PhotoStore {
   requests(): Promise<{ requests: JoinRequest[]; declined: DeclinedAsk[] }>;
   /** A block was added or removed on this phone: every shown album lists again. */
   blocksChanged(): void;
+  /** Called before `identity`'s block is lifted: a yes saved before it is not handed on after. */
+  unblocked(identity: string): void;
   /** This phone's profile picture, and those of friends and people in its albums. */
   pictures(): Promise<ProfilePictures>;
   /** Sets this phone's profile picture, a JPEG data URL; without one, removes it. */
@@ -14477,6 +14479,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return { requests: out, declined };
     },
 
+    unblocked(identity) {
+      // Held yeses of blocked people end while the block still stands.
+      named.dropBlockedYeses();
+      for (const rt of runtimes.values()) {
+        if (rt.record.role !== "creator") continue;
+        // Somebody who already came in is not touched: their yes was collected.
+        if (rt.record.notes?.[identity]?.state === "in") continue;
+        if (rt.record.answers?.[identity] !== "accepted") continue;
+        setAnswer(rt, identity, undefined);
+      }
+      saveState();
+    },
+
     blocksChanged() {
       for (const rt of runtimes.values())
         deps.onChanged({ cause: "blocks", folderId: rt.record.id });
@@ -15519,6 +15534,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     setName: refuse,
     requests: fail,
     blocksChanged: () => {},
+    unblocked: () => {},
     friendsChanged: () => {},
     pictures: fail,
     setPicture: refuse,

@@ -9,6 +9,8 @@ export function createBlocksPlugin(deps: {
   ownIdentity: () => string | undefined;
   /** Called after a block is added or removed, so the photo listing can update. */
   onChanged?: () => void;
+  /** Called before a block is lifted, while the person is still blocked. */
+  onUnblock?: (identity: string) => void;
 }) {
   return definePlugin("justus.blocks", blockSpecs, {
     capabilities: ["blocks"],
@@ -30,6 +32,7 @@ export function createBlocksPlugin(deps: {
         return e ? [e, null] : [null, { blocked }];
       },
       remove: async (args) => {
+        if (deps.store.has(args.identity)) deps.onUnblock?.(args.identity);
         const [e, result] = await deps.store.remove(args.identity);
         if (!e && result.removed) deps.onChanged?.();
         return e ? [e, null] : [null, result];

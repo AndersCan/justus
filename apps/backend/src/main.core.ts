@@ -326,6 +326,7 @@ runtime.pluginRegistry.register(
     store: blocksStore,
     ownIdentity: () => store.identity(),
     onChanged: () => store.blocksChanged(),
+    onUnblock: (identity) => store.unblocked(identity),
   }),
 );
 

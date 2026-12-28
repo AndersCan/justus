@@ -152,6 +152,8 @@ export interface NamedHelper {
   /** Everybody whose ask came through the helper. */
   askers(): Set<string>;
   summaryOf(folderId: string): HelperSummary | undefined;
+  /** Ends the held yeses of blocked people now, as a block is about to be lifted. */
+  dropBlockedYeses(): void;
   forget(conn: number): void;
   close(): void;
 }
@@ -732,6 +734,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     answer: giveAnswers,
     askers: () => new Set(ports.relayed().map(({ ask }) => ask.from)),
     summaryOf,
+    dropBlockedYeses: () => endYeses(),
     forget(conn) {
       forgetTold(conn);
       refusals.delete(conn);
