@@ -12954,7 +12954,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     helper.start();
     named.start();
     friendLinks.start();
-    devices.start();
+    // With a state from a newer Justus nothing is opened, and this device does not know who it is.
+    if (!tooNew) devices.start();
     resumeOwed();
     resumeDeleted();
     holding.start();
