@@ -93,6 +93,7 @@ async function deviceOf(name: string): Promise<Device> {
     ...shared,
     kept: { load: () => known, save: (value) => void (known = value) },
     isKnown,
+    isClose: () => true,
     mayHearAbout: (_peer, { person }) => isKnown(person),
     changed: () => computers.devicesChanged(),
   });
