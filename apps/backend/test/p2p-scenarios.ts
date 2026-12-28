@@ -173,7 +173,8 @@ export async function eventually<T>(
   const end = Date.now() + ms;
   let last: { value: T } | undefined;
   for (;;) {
-    const answer = await settledBy(probe(), { ms: end - Date.now() });
+    // A probe that starts at the deadline still gets a second: a real-I/O answer just past it is kept.
+    const answer = await settledBy(probe(), { ms: Math.max(end - Date.now(), 0) + 1_000 });
     if (answer === NO_ANSWER) {
       const seen = last ? `; last: ${JSON.stringify(last.value)}` : "";
       throw new Error(`timed out waiting for ${what}; the probe never answered${seen}`);

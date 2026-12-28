@@ -36,4 +36,20 @@ describe("eventually", () => {
     reject(new Error("late"));
     await new Promise((r) => setTimeout(r, 10));
   });
+
+  it("names the last value when every answer fails the check before the deadline", async () => {
+    let calls = 0;
+    function probe(): Promise<number> {
+      calls += 1;
+      return Promise.resolve(calls);
+    }
+    await expect(eventually(probe, () => false, "a count", 150)).rejects.toThrow(
+      /^timed out waiting for a count; last: \d+$/,
+    );
+  });
+
+  it("keeps an answer that lands just after the deadline", async () => {
+    const late = () => new Promise<string>((r) => setTimeout(() => r("b"), 50));
+    await expect(eventually(late, (v) => v === "b", "a late answer", 0)).resolves.toBe("b");
+  });
 });
