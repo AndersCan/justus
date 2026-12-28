@@ -4,3 +4,4 @@
 ---
 
 [user]: Opening an invite link to an album you are already in opens the album.
+[user]: An invite link that was cut off says so, instead of opening Sharing without a word.
