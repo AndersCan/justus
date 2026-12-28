@@ -17,6 +17,7 @@ import {
 
 const PHONE = "a".repeat(64);
 const MAC = "b".repeat(64);
+const FRESH = "f".repeat(64);
 const BEN = "c".repeat(64);
 const GARDEN: GivenAlbum = {
   id: "garden",
@@ -60,6 +61,8 @@ interface Device {
   named: NamedPerson[];
 }
 
+/** Whose the computer is. */
+let phoneIdentity: string;
 let devices: Map<string, Device>;
 let owned: Set<string>;
 let phoneAlbums: GivenAlbum[];
@@ -84,7 +87,7 @@ function deviceOf(own: string): Device {
       trusted: () => knownOfMac,
       whose(identity) {
         if (identity !== MAC || !isListed) return { person: identity, isShutOut: false };
-        return { person: PHONE, isShutOut: !owned.has(MAC) };
+        return { person: phoneIdentity, isShutOut: !owned.has(MAC) };
       },
     },
     computers: () => [...owned],
@@ -120,6 +123,17 @@ function deviceOf(own: string): Device {
       letGo.push(id);
       return Promise.resolve(true);
     },
+    newPhone: {
+      isHere: () => own === FRESH && isBack,
+      isGiver: (identity) => identity === MAC && own === FRESH && isBack,
+      isTheirs: (identity) => own === MAC && identity === FRESH && isBack,
+      mayNotDelete: (identity) => identity === FRESH && isBanned,
+      personName: () => "Anders",
+      friendsCame(friends) {
+        cameBack = [...friends];
+        return Promise.resolve();
+      },
+    },
     changed() {},
     log() {},
   });
@@ -129,11 +143,21 @@ function deviceOf(own: string): Device {
   return device;
 }
 
+/** The computer named the new phone, and nobody refused it. */
+let isBack: boolean;
+/** Nothing the new phone says may make anybody delete anything. */
+let isBanned: boolean;
+/** The friends the new phone got. */
+let cameBack: NamedPerson[];
 let phone: Device;
 let mac: Device;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  phoneIdentity = PHONE;
+  isBack = true;
+  isBanned = false;
+  cameBack = [];
   devices = new Map();
   owned = new Set([MAC]);
   phoneAlbums = [GARDEN, BEACH];
@@ -233,6 +257,19 @@ describe("computer albums", () => {
     await roundsPass();
     expect(mac.letGo).toEqual([]);
     expect(mac.taken).toEqual(["garden", "beach", "garden-again"]);
+  });
+
+  it("says that an album is gone which was left, joined again and left again", async () => {
+    const again = { ...GARDEN, id: "garden-again" };
+    phoneAlbums = [BEACH];
+    phone.albums.albumGone(GARDEN);
+    phoneAlbums = [again, BEACH];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    phoneAlbums = [BEACH];
+    phone.albums.albumGone(again);
+    await roundsPass();
+    expect(mac.letGo).toEqual(["garden-again"]);
   });
 
   it("tells the phone how much is left, also an album it said nothing about", async () => {
@@ -352,5 +389,58 @@ describe("computer albums", () => {
       expect(givenAlbumsFromJson(file)).toEqual(saved());
     }
     expect(givenAlbumsFromJson({ version: 2 })).toBeUndefined();
+  });
+});
+
+describe("a new phone, with the lost one off", () => {
+  let fresh: Device;
+
+  beforeEach(async () => {
+    phonePeople = { name: "Anders", friends: [{ identity: "9".repeat(64), name: "Maya" }] };
+    phone.albums.mayTellMore();
+    await roundsPass();
+    connected = [MAC, FRESH];
+    fresh = deviceOf(FRESH);
+  });
+
+  it("gets every album and the friends from the computer", async () => {
+    mac.albums.mayTellMore();
+    await roundsPass();
+    expect(fresh.taken.toSorted()).toEqual([GARDEN.id, BEACH.id].toSorted());
+    expect(cameBack.map(({ name }) => name)).toEqual(["Maya"]);
+  });
+
+  it("gets nothing when it was refused, and is not listened to", async () => {
+    isBack = false;
+    mac.albums.mayTellMore();
+    await roundsPass();
+    const { id, shareKey } = GARDEN;
+    await mac.albums.hear({ kind: "yourAlbumGone", id, shareKey }, { sender: FRESH });
+    expect([fresh.taken, mac.letGo]).toEqual([[], []]);
+  });
+
+  it("does not get an album back that its person left on it", async () => {
+    mac.albums.mayTellMore();
+    await roundsPass();
+    fresh.albums.albumGone(GARDEN);
+    const before = fresh.taken.length;
+    // Something changed in it, so the computer says it again.
+    const album = { ...GARDEN, name: "Garden 2" };
+    await fresh.albums.hear({ kind: "yourAlbum", album }, { sender: MAC });
+    await roundsPass();
+    expect(fresh.taken).toHaveLength(before);
+  });
+
+  it("cannot make the computer let an album go before it may", async () => {
+    // The new phone speaks for the person now.
+    phoneIdentity = FRESH;
+    const { id, shareKey } = GARDEN;
+    const gone = { kind: "yourAlbumGone", id, shareKey } as const;
+    isBanned = true;
+    await mac.albums.hear(gone, { sender: FRESH });
+    expect(mac.letGo).toEqual([]);
+    isBanned = false;
+    await mac.albums.hear(gone, { sender: FRESH });
+    expect(mac.letGo).toEqual([id]);
   });
 });

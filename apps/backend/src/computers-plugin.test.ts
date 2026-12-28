@@ -26,6 +26,7 @@ function fakeCodes(options: FakeOptions = {}) {
   }
   const codes: ComputerCodes = {
     start() {},
+    followPhone: async () => {},
     read: () => SUMMARY,
     showCode: () => answer("showCode"),
     hideCode: () => void asked.push("hideCode"),
@@ -36,6 +37,7 @@ function fakeCodes(options: FakeOptions = {}) {
     startOver: (choice) => answer({ startOver: choice }),
     devicesChanged() {},
     personNamed() {},
+    keepMeeting: () => true,
     presenceChanged() {},
     hear: () => Promise.resolve(),
     close() {},

@@ -1,0 +1,412 @@
+{
+  "phonePlace": [
+    {
+      "name": "A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his",
+      "end": "beingTheirPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "isMine": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerSaved",
+          "payload": {
+            "stand": {
+              "questions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders answers later, and opens the question again",
+      "end": "movedToNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerLater",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "openQuestion",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "isMine": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerSaved",
+          "payload": {
+            "stand": {
+              "questions": [],
+              "isMoved": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders finds the lost phone after the new one took over, and says it isn't his",
+      "end": "beingTheirPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": true
+                }
+              ],
+              "isMoved": true
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "isMine": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerSaved",
+          "payload": {
+            "stand": {
+              "questions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders has both phones and says the new one is his",
+      "end": "movedToNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "isMine": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerSaved",
+          "payload": {
+            "stand": {
+              "questions": [],
+              "isMoved": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders opens his old phone after he moved to the new one",
+      "end": "movedToNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [],
+              "isMoved": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders put the question away, and another new phone asks",
+      "end": "askingAboutNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerLater",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders says yes but doesn't unlock his phone, and nothing is answered",
+      "end": "askingAboutNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "isMine": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "phoneNotUnlocked",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders's no isn't saved, and he tries again",
+      "end": "beingTheirPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "isMine": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerFailed",
+          "payload": {
+            "isMine": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "isMine": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerSaved",
+          "payload": {
+            "stand": {
+              "questions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "The new phone takes over while Anders's old phone waits for his unlock, and the question says so",
+      "end": "askingAboutNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "isMine": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": true
+                }
+              ],
+              "isMoved": true
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "phoneNotUnlocked",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The old phone says no, and the new phone gets nothing more",
+      "end": "refusedByOldPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [],
+              "cameBack": {
+                "computer": "Home Mac",
+                "endsAt": 1,
+                "state": "waiting"
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [],
+              "cameBack": {
+                "computer": "Home Mac",
+                "state": "refused"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

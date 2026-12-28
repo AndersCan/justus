@@ -1,8 +1,10 @@
 /**
- * Starting a computer over: at the next start everything Justus saved on it goes, its key too, so
- * that a phone can add it as a new one. It waits for that start because the albums are open until
- * then, and so there is a way back. Decision in docs/adr/0009-a-person-has-devices.md.
+ * Starting a device over: at the next start everything Justus saved on it goes, its key too, so
+ * that it is a new one. It waits for that start because the albums are open until then, and so there
+ * is a way back. For a computer that was removed, and a phone that was replaced or refused. Decisions
+ * in docs/adr/0009-a-person-has-devices.md and docs/adr/0011-a-lost-phone.md.
  */
+import { SHARED_IN_DIR } from "@justus/core";
 import type { Files, Paths } from "../ports/files";
 
 /** Its presence asks for it. It goes last, so a start that was cut off is done again. */
@@ -34,8 +36,20 @@ const JSON_FILES = [
   "seen",
 ];
 
+/** Named after the version of the app. */
+const CRASH_NOTE = /^convert-crash-.*\.json$/;
+
+/** What Justus writes in a phone's cache folder. The app empties the other folders there at each start, and Bare has its own in use. */
+const CACHE_FOLDERS = ["converting", "photos", "saved-logs", "shared-out", "uploads"];
+const CACHE_FILE = /^(upload-.*|justus-log-\d+\.jsonl)$/;
+
+function isInCache(name: string): boolean {
+  return CACHE_FOLDERS.includes(name) || CACHE_FILE.test(name);
+}
+
 /** Whether Justus saved this in its folder. The lock, the log and the socket of the running program are not saved for anybody. */
 export function isSaved(name: string): boolean {
+  if (CRASH_NOTE.test(name)) return true;
   // Also "justus.json.tmp" and "justus.json.damaged-1766900000000".
   const [file, ending] = name.split(".", 2);
   if (ending === undefined) return FOLDERS.includes(name);
@@ -44,6 +58,8 @@ export function isSaved(name: string): boolean {
 
 export interface StartOverOptions {
   storageDir: string;
+  /** On a phone: it is next to `storageDir` there. */
+  cacheDir?: string;
   files: Pick<
     Files,
     "existsSync" | "mkdirSync" | "readdirSync" | "renameSync" | "rmSync" | "writeFileSync"
@@ -67,23 +83,45 @@ export interface StartOver {
 }
 
 export function createStartOver(options: StartOverOptions): StartOver {
-  const { storageDir, files, paths } = options;
+  const { storageDir, cacheDir, files, paths } = options;
   const marker = paths.join(storageDir, MARKER);
 
   function isAsked(): boolean {
     return files.existsSync(marker);
   }
 
-  function names(): string[] {
-    return files.readdirSync(storageDir).map(String);
+  function namesIn(dir: string): string[] {
+    return files.existsSync(dir) ? files.readdirSync(dir).map(String) : [];
   }
 
   /** A folder that is not there yet, also when an earlier start was cut off. */
-  function newLeft(): string {
-    const taken = names().filter((name) => name.startsWith(LEFT));
+  function newLeft(dir: string): string {
+    const taken = namesIn(dir).filter((name) => name.startsWith(LEFT));
     let count = taken.length;
     while (taken.includes(`${LEFT}${count}`)) count += 1;
-    return paths.join(storageDir, `${LEFT}${count}`);
+    return paths.join(dir, `${LEFT}${count}`);
+  }
+
+  interface PutAwayOptions {
+    /** The folder that holds what was put away. */
+    into: string;
+    isOurs: (name: string) => boolean;
+  }
+
+  function putAway(dir: string, putOptions: PutAwayOptions): void {
+    const { into, isOurs } = putOptions;
+    const ours = namesIn(dir).filter(isOurs);
+    if (ours.length === 0) return;
+    const left = newLeft(into);
+    files.mkdirSync(left);
+    for (const name of ours) files.renameSync(paths.join(dir, name), paths.join(left, name));
+  }
+
+  function putCacheAway(dir: string): void {
+    putAway(dir, { into: dir, isOurs: isInCache });
+    // The app made this folder for photos shared to Justus, and can be writing one with a dot in front.
+    const isWhole = (name: string) => !name.startsWith(".");
+    putAway(paths.join(dir, SHARED_IN_DIR), { into: dir, isOurs: isWhole });
   }
 
   return {
@@ -96,17 +134,15 @@ export function createStartOver(options: StartOverOptions): StartOver {
     },
     finish() {
       if (!isAsked()) return;
-      const left = newLeft();
-      files.mkdirSync(left);
-      for (const name of names().filter(isSaved)) {
-        files.renameSync(paths.join(storageDir, name), paths.join(left, name));
-      }
+      putAway(storageDir, { into: storageDir, isOurs: isSaved });
+      if (cacheDir !== undefined) putCacheAway(cacheDir);
       files.rmSync(marker, { force: true });
     },
     clearLeft() {
-      if (!files.existsSync(storageDir)) return;
-      for (const name of names().filter((each) => each.startsWith(LEFT))) {
-        files.rmSync(paths.join(storageDir, name), { recursive: true, force: true });
+      for (const dir of cacheDir === undefined ? [storageDir] : [storageDir, cacheDir]) {
+        for (const name of namesIn(dir).filter((each) => each.startsWith(LEFT))) {
+          files.rmSync(paths.join(dir, name), { recursive: true, force: true });
+        }
       }
     },
   };

@@ -6,6 +6,8 @@ export interface Meeting {
   secret: string;
   /** On a computer: what its person calls themselves. */
   name?: string;
+  /** On a computer: that is a new phone it named. The two meet here also when the phone's yes never arrived. */
+  isNewPhone?: true;
 }
 
 export type Meetings = Readonly<Record<string, Meeting>>;
@@ -20,9 +22,14 @@ export function meetingsFromJson(parsed: unknown): Meetings | undefined {
   const saved = Object.entries(parsed.meetings);
   const read = saved.flatMap(([identity, meeting]) => {
     if (!isTextJSON(meeting) || !isHexKey(identity)) return [];
-    const { secret, name } = meeting;
+    const { secret, name, isNewPhone } = meeting;
     if (typeof secret !== "string" || !isHexKey(secret)) return [];
-    return [[identity, typeof name === "string" ? { secret, name } : { secret }] as const];
+    const read: Meeting = {
+      secret,
+      ...(typeof name === "string" ? { name } : {}),
+      ...(isNewPhone === true ? { isNewPhone } : {}),
+    };
+    return [[identity, read] as const];
   });
   return read.length === saved.length ? Object.fromEntries(read) : undefined;
 }

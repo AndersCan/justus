@@ -11,13 +11,10 @@ import { reopenRequest } from "./sharing/join-request-machine";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Drawn before the app uses them (docs/adr/0005, #1893); the change that wires them in removes this. */
+/** Drawn before the app uses them (docs/adr/0005); the change that wires them in removes this. */
 const notWiredYet = [
   join(here, "video", "player-machine.ts"),
   join(here, "photo", "full-photo-machine.ts"),
-  join(here, "own-computer", "new-phone-machine.ts"),
-  join(here, "own-computer", "person-devices-machine.ts"),
-  join(here, "own-computer", "shut-out-computer-machine.ts"),
 ];
 
 function machineFiles(dir: string): string[] {
@@ -65,7 +62,7 @@ test("fuzzing finds exactly the seventeen wires between the app's machines", asy
     "sync → reach",
     "sync → requests",
   ]);
-  expect(machine?.regions).toHaveLength(39);
+  expect(machine?.regions).toHaveLength(42);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
@@ -213,6 +210,7 @@ test("every timed part runs on the clock the app is given", () => {
     reach: true,
     presenceClock: true,
     addComputer: true,
+    newPhone: true,
     downloadSpeed: true,
     kidMode: true,
     listRefresh: true,

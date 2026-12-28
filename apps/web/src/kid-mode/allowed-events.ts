@@ -1,6 +1,7 @@
 import type {
   blockSpecs,
   computerSpecs,
+  newPhoneSpecs,
   convertSpecs,
   friendSpecs,
   lockSpecs,
@@ -19,6 +20,7 @@ type NamesIn<TSpecs extends Record<string, { name: string }>> = TSpecs[keyof TSp
 export type CoreEventName =
   | NamesIn<typeof blockSpecs>
   | NamesIn<typeof computerSpecs>
+  | NamesIn<typeof newPhoneSpecs>
   | NamesIn<typeof convertSpecs>
   | NamesIn<typeof friendSpecs>
   | NamesIn<typeof lockSpecs>
@@ -67,6 +69,13 @@ export const KID_MODE_EVENTS = {
   "computers.startOver": "refused",
   "computers.deletedPhotos": "refused",
   "computers.saveDeleted": "refused",
+  "newPhone.read": "allowed",
+  "newPhone.showCode": "refused",
+  "newPhone.hideCode": "refused",
+  "newPhone.bring": "refused",
+  "newPhone.stopBringing": "refused",
+  "newPhone.answer": "refused",
+  "newPhone.startOver": "refused",
   "photos.add": "refused",
   "photos.addOriginal": "refused",
   "photos.addVideo": "refused",

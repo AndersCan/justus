@@ -1,4 +1,3 @@
-import type { ComputerCode } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../../copy/copy";
@@ -7,63 +6,18 @@ import { addComputer, addComputerActor } from "../../machines/own-computer/own-c
 import { parseComputerLink } from "../../utils/computer-link";
 import { modalDialog } from "../modal-dialog";
 import { closeButton, sheet } from "../titled-sheet";
-import { toast } from "../toast";
+import { computerNameIn, linkBody, lookingBody } from "./code-sheet-parts";
 
 const modal = modalDialog();
 
-/** What the computer calls itself, which can be empty in a link. */
-function nameOf(code: ComputerCode): string {
-  return code.name === "" ? copy("own_computers.the_computer") : code.name;
-}
-
-async function pasteLink(): Promise<void> {
-  const text = await navigator.clipboard.readText().catch(() => undefined);
-  if (text === undefined) toast(copy("albums.couldn_t_read_the_clipboard"));
-  else addComputer.paste(text);
-}
-
-/** A whole link in the box needs no other tap. */
-function linkTyped(event: Event): void {
-  const input = event.currentTarget;
-  if (!(input instanceof HTMLInputElement)) return;
-  if (parseComputerLink(input.value) !== undefined) addComputer.paste(input.value);
-}
-
-/** What was typed or pasted into the box itself, once the person is done with it. */
-function linkEntered(event: Event): void {
-  const input = event.currentTarget;
-  if (!(input instanceof HTMLInputElement) || input.value.trim() === "") return;
-  addComputer.paste(input.value);
-}
-
-interface EnterOptions {
-  isWrong: boolean;
-}
-
-function enterBody(options: EnterOptions): TemplateResult {
-  const problem = options.isWrong
-    ? html`<p class="mt-1 text-xs text-danger-fg" role="alert">${t("own_computers.not_a_link")}</p>`
-    : nothing;
-  return html`<p class="mt-3 text-sm text-fg">${t("own_computers.how_to_scan")}</p>
-    <label class="mt-4 block text-sm font-medium text-fg" for="computer-link">
-      ${t("own_computers.or_paste")}
-    </label>
-    <div class="mt-1 flex gap-2">
-      <input
-        id="computer-link"
-        class="ui-input min-w-0 flex-1"
-        spellcheck="false"
-        autocapitalize="none"
-        autocomplete="off"
-        autocorrect="off"
-        @input=${linkTyped}
-        @change=${linkEntered}
-      />
-      <button class="ui-btn-primary" type="button" data-paste-computer @click=${pasteLink}>
-        ${t("albums.paste")}
-      </button>
-    </div>
-    ${problem} ${closeButton({ close: addComputer.close })}`;
+function enterBody(isWrong: boolean): TemplateResult {
+  return linkBody({
+    how: t("own_computers.how_to_scan"),
+    problem: isWrong ? t("own_computers.not_a_link") : undefined,
+    isLink: (text) => parseComputerLink(text) !== undefined,
+    paste: addComputer.paste,
+    close: addComputer.close,
+  });
 }
 
 function confirmBody(name: string): TemplateResult {
@@ -74,18 +28,6 @@ function confirmBody(name: string): TemplateResult {
       </button>
       <button class="ui-btn-primary" type="button" @click=${addComputer.agree}>
         ${t("own_computers.add_name", { name })}
-      </button>
-    </div>`;
-}
-
-function lookingBody(line: TemplateResult): TemplateResult {
-  return html`<p class="mt-3 text-sm text-fg">${line}</p>
-    <div class="mt-4 flex justify-end gap-2">
-      <button class="ui-btn-ghost" type="button" @click=${addComputer.stop}>
-        ${t("own_computers.stop")}
-      </button>
-      <button class="ui-btn-primary" type="button" data-dismiss @click=${addComputer.close}>
-        ${t("own_computers.keep_looking")}
       </button>
     </div>`;
 }
@@ -128,10 +70,10 @@ export function addComputerSheet(): TemplateResult {
     const [state] = path;
     const isWrong = state === "linkIsNoComputer";
     if (isWrong || state === "enteringComputerCode") {
-      return sheet(copy("own_computers.add"), { modal, body: enterBody({ isWrong }) });
+      return sheet(copy("own_computers.add"), { modal, body: enterBody(isWrong) });
     }
     if (state === "noAddComputerSheet" || context.asked === undefined) return nothing;
-    const name = nameOf(context.asked);
+    const name = computerNameIn(context.asked);
     if (state === "confirmingComputer") {
       return sheet(copy("own_computers.add_question", { name }), {
         modal,
@@ -139,11 +81,11 @@ export function addComputerSheet(): TemplateResult {
       });
     }
     if (state === "reachingComputer") {
-      const body = lookingBody(t("own_computers.keep_both_open"));
+      const body = lookingBody(t("own_computers.keep_both_open"), addComputer);
       return sheet(copy("own_computers.looking_for", { name }), { modal, body });
     }
     if (state === "computerNotReached") {
-      const body = lookingBody(t("own_computers.check_the_computer"));
+      const body = lookingBody(t("own_computers.check_the_computer"), addComputer);
       return sheet(copy("own_computers.not_found_yet", { name }), { modal, body });
     }
     if (state === "computerIsAdded") {

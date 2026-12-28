@@ -14,3 +14,8 @@ export function buildComputerLink(code: ComputerCode): string {
   // The name is not the last: a full stop typed after the link would become part of it.
   return `${JOIN_PAGE}#c=${code.secret}&m=${code.computer}&n=${encoded(code.name)}&v=1`;
 }
+
+/** The link in the QR code a computer shows for a new phone of its person. The join page reads it too. */
+export function buildNewPhoneLink(code: ComputerCode): string {
+  return `${JOIN_PAGE}#b=${code.secret}&m=${code.computer}&n=${encoded(code.name)}&v=1`;
+}

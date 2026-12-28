@@ -10,8 +10,8 @@ import {
   parseInviteLink,
 } from "../apps/web/src/utils/invite-link.ts";
 import type { JoinInvite, LinkHints } from "../apps/web/src/utils/invite-link.ts";
-import { buildComputerLink } from "../packages/core/src/computers/link.ts";
-import { parseComputerLink } from "../apps/web/src/utils/computer-link.ts";
+import { buildComputerLink, buildNewPhoneLink } from "../packages/core/src/computers/link.ts";
+import { parseComputerLink, parseNewPhoneLink } from "../apps/web/src/utils/computer-link.ts";
 import { buildFriendLink, parseFriendLink } from "../apps/web/src/utils/friend-link.ts";
 import { APP_STORE_URL, PLAY_STORE_URL } from "../apps/web/src/utils/store-link.ts";
 // @ts-expect-error plain JS page module
@@ -205,6 +205,28 @@ describe("the link of a computer", () => {
   });
 });
 
+describe("the new-phone link of a computer", () => {
+  it.each(["Home Mac", "Åse & co", ""])("is read alike by the page and the app: “%s”", (name) => {
+    const code = { secret: A, computer: B, name };
+    const page = readInvitePage(hashOf(buildNewPhoneLink(code)));
+    expect(page).toMatchObject({ state: "showingNewPhonePage", name });
+    expect(parseNewPhoneLink(page.target)).toEqual(code);
+  });
+  it("shows the page without a key when it is damaged", () => {
+    expect(readInvitePage(`#b=zz&m=${B}&n=Mac`)).toEqual({ state: "showingPageWithoutKey" });
+  });
+  it("is not the link of a computer, and the other way round", () => {
+    const newPhone = readInvitePage(
+      hashOf(buildNewPhoneLink({ secret: A, computer: B, name: "Mac" })),
+    );
+    const computer = readInvitePage(
+      hashOf(buildComputerLink({ secret: A, computer: B, name: "Mac" })),
+    );
+    expect(parseComputerLink(newPhone.target)).toBeUndefined();
+    expect(parseNewPhoneLink(computer.target)).toBeUndefined();
+  });
+});
+
 describe("invite page in a browser", () => {
   // The first Chromium launch of the run is cold (binary load while other test files use the cores);
   // it took over 5 s on CI while later launches took about 1 s. Pay it here, bounded at 30 s.
@@ -298,6 +320,29 @@ describe("invite page in a browser", () => {
         `justus://join?f=${A}&o=${B}&a=Tom`,
       );
       expect(await page.locator("#accept-line").isVisible()).toBe(false);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  it("says whose albums come back, and hands the new-phone link to the app", async () => {
+    const { browser, page } = await open(`b=${A}&m=${B}&n=Mac`);
+    try {
+      expect(await page.locator("#heading").textContent()).toBe("Get your albums back from Mac");
+      expect(await page.locator("#open").getAttribute("href")).toBe(
+        `justus://join?b=${A}&m=${B}&n=Mac`,
+      );
+    } finally {
+      await browser.close();
+    }
+  });
+
+  it("names no computer when it has no name", async () => {
+    const { browser, page } = await open(`b=${A}&m=${B}&n=`);
+    try {
+      expect(await page.locator("#heading").textContent()).toBe(
+        "Get your albums back from your computer",
+      );
     } finally {
       await browser.close();
     }

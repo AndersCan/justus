@@ -12,6 +12,7 @@ import {
   blockEvents,
   type ComputerCode,
   computerEvents,
+  newPhoneEvents,
   seenEvents,
   prefsEvents,
   sharedInEvents,
@@ -100,6 +101,11 @@ const REFUSED_UPLOAD_CODES: Partial<Record<string, string>> = {
   noSpace: "justus.photos/original-no-space",
   tooLarge: "justus.photos/original-too-large",
 };
+
+export interface NewPhoneAnswer {
+  phone: string;
+  isMine: boolean;
+}
 
 export const gateway = {
   /** Every album's photos, newest first. */
@@ -340,6 +346,16 @@ export const gateway = {
     startOver: (isWanted: boolean) => invoke(computerEvents.startOver(isWanted)),
     deletedPhotos: () => invoke(computerEvents.deletedPhotos()),
     saveDeleted: (ids?: string[]) => invoke(computerEvents.saveDeleted(ids)),
+  },
+  /** A new phone gets the albums of a lost one back from a computer. */
+  newPhone: {
+    read: () => invoke(newPhoneEvents.read()),
+    showCode: () => invoke(newPhoneEvents.showCode()),
+    hideCode: () => invoke(newPhoneEvents.hideCode()),
+    bring: (code: ComputerCode) => invoke(newPhoneEvents.bring(code)),
+    stopBringing: () => invoke(newPhoneEvents.stopBringing()),
+    answer: (said: NewPhoneAnswer) => invoke(newPhoneEvents.answer(said.phone, said.isMine)),
+    startOver: (isWanted: boolean) => invoke(newPhoneEvents.startOver(isWanted)),
   },
   blocks: {
     list: () => invoke(blockEvents.list()),

@@ -14,37 +14,63 @@ import { toast } from "../toast";
 
 export type ComputerOwner = NonNullable<ComputersSummary["owner"]>;
 
-async function copyLink(code: ComputerCode): Promise<void> {
-  const isCopied = await copyText(buildComputerLink(code));
+async function copyLink(link: string): Promise<void> {
+  const isCopied = await copyText(link);
   toast(isCopied ? copy("own_computers.link_copied") : copy("own_computers.couldn_t_copy"));
 }
 
-function codeBody(code: ComputerCode | undefined): TemplateResult {
-  const address = code === undefined ? undefined : buildComputerLink(code);
+interface CodeBodyOptions {
+  /** What a screen reader says of the QR code. */
+  label: string;
+  how: TemplateResult;
+  hide: () => void;
+}
+
+/** A link as a QR code and to copy; without one while it is being made. */
+export function codeBody(link: string | undefined, options: CodeBodyOptions): TemplateResult {
+  const { label, how, hide } = options;
   const buttons =
-    code === undefined
+    link === undefined
       ? nothing
-      : html`<button class="ui-btn-primary w-full" type="button" @click=${() => copyLink(code)}>
+      : html`<button class="ui-btn-primary w-full" type="button" @click=${() => copyLink(link)}>
             ${t("invite.copy_link")}
           </button>
-          <button class="ui-btn-ghost w-full" type="button" @click=${computerCode.hide}>
+          <button class="ui-btn-ghost w-full" type="button" @click=${hide}>
             ${t("own_computers.hide_code")}
           </button>`;
   return html`<div class="mt-4" data-computer-code>
-      ${qrPicture(address, { label: copy("own_computers.qr_code") })}
-      <p class="mt-2 text-center text-sm text-muted">${t("own_computers.scan_this")}</p>
+      ${qrPicture(link, { label })}
+      <p class="mt-2 text-center text-sm text-muted">${how}</p>
     </div>
     <div class="mt-4 flex flex-col gap-2">${buttons}</div>`;
+}
+
+function shownCode(code: ComputerCode | undefined): TemplateResult {
+  return codeBody(code === undefined ? undefined : buildComputerLink(code), {
+    label: copy("own_computers.qr_code"),
+    how: t("own_computers.scan_this"),
+    hide: computerCode.hide,
+  });
 }
 
 interface AskOptions {
   label: TemplateResult;
   line: TemplateResult;
+  show: () => void;
+  /** Nothing has to be done: the button is only a way. */
+  isQuiet?: boolean;
 }
 
-function askBody(options: AskOptions): TemplateResult {
+/** What a code is for, or why none shows, with the button that makes one. */
+export function askBody(options: AskOptions): TemplateResult {
+  const look = options.isQuiet ? "ui-btn-ghost" : "ui-btn-primary";
   return html`<p class="mt-1 text-sm text-muted" role="status">${options.line}</p>
-    <button class="ui-btn-primary mt-3" type="button" data-show-code @click=${computerCode.show}>
+    <button
+      class="${look} mt-3"
+      type="button"
+      data-show-code
+      @click=${options.show}
+    >
       ${options.label}
     </button>`;
 }
@@ -112,11 +138,12 @@ function codePart(body: TemplateResult): TemplateResult {
 
 /** On a computer: the code for a phone, or whose computer this is. */
 export function computerCodePart(): TemplateResult {
+  const { show } = computerCode;
   return html`${watch(computerCodeActor, ({ path, payload }) => {
     const [state] = path;
-    if (state === "makingCode") return codePart(codeBody(undefined));
+    if (state === "makingCode") return codePart(shownCode(undefined));
     if (state === "showingCode") {
-      return codePart(codeBody((payload as { code: ComputerCode }).code));
+      return codePart(shownCode((payload as { code: ComputerCode }).code));
     }
     if (state === "belongsToPerson" || state === "shutOutByPerson") {
       const { owner } = payload as { owner: ComputerOwner };
@@ -127,10 +154,10 @@ export function computerCodePart(): TemplateResult {
     }
     if (state === "codeRanOut") {
       const line = t("own_computers.code_ran_out");
-      return codePart(askBody({ line, label: t("own_computers.show_new_code") }));
+      return codePart(askBody({ show, line, label: t("own_computers.show_new_code") }));
     }
     const isFailed = state === "codeNotMade";
     const line = isFailed ? t("own_computers.no_code") : t("own_computers.how_to_show");
-    return codePart(askBody({ line, label: t("own_computers.show_code") }));
+    return codePart(askBody({ show, line, label: t("own_computers.show_code") }));
   })}`;
 }

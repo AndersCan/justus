@@ -18,6 +18,7 @@ const mockReplies: Record<string, unknown> = {
   "friends.acceptedLinks": { accepted: [] },
   "friends.newcomers": { friends: [] },
   "computers.read": { isComputer: false, computers: [] },
+  "newPhone.read": { questions: [] },
   "blocks.list": { blocked: [] },
   "photos.flags": { flags: [] },
   "photos.pictures": { people: [] },
