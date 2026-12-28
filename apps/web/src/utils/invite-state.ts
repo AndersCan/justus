@@ -49,10 +49,9 @@ export function inviteTop(folder: FolderSummary, options: LinkStateOptions): Inv
   const { view } = options;
   const live = liveLinkEnd(folder, options);
   if (live !== undefined) return { kind: "live", endsAt: live };
-  const gone = view.gone;
-  if (gone?.folderId === folder.id) {
-    if (gone.why === "turnedOff") return { kind: "turnedOff" };
-    if (gone.endsAt !== undefined) return { kind: "ranOut", endsAt: gone.endsAt };
-  }
+  // What was seen since the app started is newer than the album list; after a reload only the list knows.
+  const gone = view.gone?.folderId === folder.id ? view.gone : folder.invite?.lastEnded;
+  if (gone?.why === "turnedOff") return { kind: "turnedOff" };
+  if (gone?.endsAt !== undefined) return { kind: "ranOut", endsAt: gone.endsAt };
   return { kind: "nothingSent" };
 }

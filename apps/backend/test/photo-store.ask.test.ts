@@ -1122,6 +1122,25 @@ describe("turning off invite links", () => {
     await s.joiner.store.close();
   });
 
+  it("the album says how its last link ended, also after a restart", async () => {
+    const s = await scenario();
+    const lastEnded = async (store: Pick<typeof s.admin.store, "folders">) =>
+      (await store.folders()).folders.find((f) => f.id === s.folderId)?.invite?.lastEnded;
+    expect(await lastEnded(s.admin.store)).toBeUndefined();
+    const endsAt = Date.now() + 86_400_000;
+    await s.admin.store.saveInviteLink(s.folderId, endsAt);
+    expect(await lastEnded(s.admin.store)).toBeUndefined();
+    await s.admin.store.endInviteLink(s.folderId, endsAt);
+    expect(await lastEnded(s.admin.store)).toEqual({ why: "turnedOff", endsAt });
+    await s.admin.store.turnOffInvite(s.folderId);
+    await s.admin.store.close();
+    const reopened = createPhotoStore(restarted(s.admin.deps));
+    await reopened.ready();
+    expect(await lastEnded(reopened)).toEqual({ why: "turnedOff" });
+    await reopened.close();
+    await s.joiner.store.close();
+  });
+
   it("answers are kept", async () => {
     const s = await scenario();
     const first = await asked(s, s.invite.code);
