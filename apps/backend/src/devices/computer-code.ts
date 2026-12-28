@@ -116,6 +116,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
   let endedCodes: OwnCode[] = [];
   let adding: AddingComputer | undefined;
   let codeTimer: ReturnType<typeof setTimeout> | undefined;
+  let forgetTimer: ReturnType<typeof setTimeout> | undefined;
   let claimTimer: ReturnType<typeof setInterval> | undefined;
   let addingTimer: ReturnType<typeof setTimeout> | undefined;
   /** Words are signed one after the other: each takes the next counter. */
@@ -194,8 +195,18 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
 
   function endCode(): void {
     clearTimeout(codeTimer);
-    if (code) endedCodes = [code, ...endedCodes].slice(0, MAX_ENDED_CODES);
+    if (code) {
+      endedCodes = [code, ...endedCodes].slice(0, MAX_ENDED_CODES);
+      clearTimeout(forgetTimer);
+      forgetTimer = setTimeout(forgetCodes, COMPUTER_CODE_MS);
+    }
     code = undefined;
+  }
+
+  /** Whoever read an ended code stopped looking for this computer by now. */
+  function forgetCodes(): void {
+    endedCodes = [];
+    serveTopics();
   }
 
   function stopClaiming(): void {
@@ -232,8 +243,15 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     meeting: string;
   }
 
-  function keepMeeting(identity: string, options: MeetingOptions): void {
-    ports.meetings.save({ ...ports.meetings.load(), [identity]: options.meeting });
+  /** False when the disk was full. */
+  function keepMeeting(identity: string, options: MeetingOptions): boolean {
+    try {
+      ports.meetings.save({ ...ports.meetings.load(), [identity]: options.meeting });
+      return true;
+    } catch (error: unknown) {
+      ports.log("error", { where: "computer.meeting", err: String(error) });
+      return false;
+    }
   }
 
   interface WordOptions {
@@ -256,8 +274,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
         return undefined;
       }
       if (!options.isWanted()) return undefined;
-      ports.devices.put({ person, lists: [], words: [word] });
-      return word;
+      // A word that is forgotten could be given to somebody else under the same counter.
+      const isSaved = ports.devices.put({ person, lists: [], words: [word] }, { mustSave: true });
+      return isSaved ? word : undefined;
     });
     signing = run.catch(() => undefined);
     return run;
@@ -300,13 +319,16 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       ports.send(conn, { kind: "computerCodeOff", ...answer, why });
       return;
     }
-    const isFirst = asked.usedBy === undefined;
     asked.usedBy = sender;
     const meeting = ports.meetings.load()[sender] ?? ports.random();
-    keepMeeting(sender, { meeting });
+    // The phone asks again until there is space.
+    if (!keepMeeting(sender, { meeting })) return;
     const word = await wordTo(sender, {
-      // The code can be taken back while an earlier word is signed.
-      isWanted: () => isStarted && !hasComputers() && (!isFirst || asked === code),
+      // While an earlier word is signed, the code can be taken back, or somebody else come with a newer one.
+      isWanted() {
+        const isTheirs = whyNotTheirs(asked, { sender }) === undefined;
+        return isStarted && !hasComputers() && isTheirs;
+      },
     });
     if (word === undefined || !isStarted) return;
     ports.log("computer.claimed", { person: short(sender) });
@@ -332,16 +354,11 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     const said = readMyPerson(word, { verify: ports.verify });
     if (said?.person !== person || said.from !== sender) return;
     // Before the list: listed without it, the two would never meet again.
-    try {
-      keepMeeting(sender, { meeting });
-    } catch (error: unknown) {
-      ports.log("error", { where: "computer.meeting", err: String(error) });
-      return endAdding("failed");
-    }
+    if (!keepMeeting(sender, { meeting })) return endAdding("failed");
     const computer = { identity: sender, name };
     const refused = await ports.devices.signList(
       () => (promisedTo() ? "failed" : listWith(ports.devices.known(), { person, computer })),
-      { words: [word], isWanted: () => adding === asked },
+      { words: [word], isWanted: () => adding === asked, mustSave: true },
     );
     if (refused === "unwanted" || adding !== asked) return changed();
     if (refused) return endAdding(refused === "notSaved" ? "failed" : refused);
@@ -417,8 +434,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     async rename(computer) {
       if (!mine(computer)) return "notFound";
       const person = ports.ownIdentity();
-      const refused = await ports.devices.signList(() =>
-        listWith(ports.devices.known(), { person, computer }),
+      const refused = await ports.devices.signList(
+        () => listWith(ports.devices.known(), { person, computer }),
+        { mustSave: true },
       );
       return refused === undefined ? undefined : "notSaved";
     },
@@ -426,6 +444,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const { identity } = options;
       if (!mine(options)) return "notFound";
       const person = ports.ownIdentity();
+      // On a full disk it counts until the app ends, and the answer says that it is not saved.
       const refused = await ports.devices.signList(() => {
         return listWithout(ports.devices.known(), { person, identity });
       });
@@ -448,6 +467,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     close() {
       isStarted = false;
       clearTimeout(codeTimer);
+      clearTimeout(forgetTimer);
       stopClaiming();
     },
   };
