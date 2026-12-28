@@ -7,7 +7,14 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
-./gradlew :app:installDebug :app:installDebugAndroidTest || exit 1
+install() { ./gradlew :app:installDebug :app:installDebugAndroidTest; }
+# Android 17's emulator can restart its services soon after it starts, which ends an install half way.
+if ! install; then
+  mkdir -p app/build
+  adb logcat -b all -d > app/build/video-install-failed.txt || true
+  sleep 60
+  install || exit 1
+fi
 pick="-e package io.justus.app.photo,io.justus.app.keyboard"
 if [ $# -gt 0 ]; then pick="-e class $1"; fi
 sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
