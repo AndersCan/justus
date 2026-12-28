@@ -119,8 +119,13 @@ export function viewOf(all: NewPhones, options: ViewOptions): PhonesView {
 
   /** Whether the computer may name a phone for the old one, and the new one is no computer of theirs. */
   function isTheirs(naming: NewPhone): boolean {
-    const { old, phone, computer } = naming.said;
+    const { old, phone, computer, counter } = naming.said;
     if (relationTo({ person: old, identity: phone }) !== "none") return false;
+    // Lost before it was named: whoever found it cannot make it, and all that stands for it, somebody else's.
+    const isLost = (byOld.get(phone) ?? []).some((each) => {
+      return each.said.counter <= counter && all.indexOf(each) < all.indexOf(naming);
+    });
+    if (isLost) return false;
     return relationTo({ person: old, identity: computer }) !== "none";
   }
 
@@ -140,15 +145,18 @@ export function viewOf(all: NewPhones, options: ViewOptions): PhonesView {
     return computers.relationTo({ person: phone, identity: computer }) === "shutOut";
   }
 
-  /** The one that silence let in last, unless the one before it says no. */
+  /**
+   * The one that silence let in last, unless one of the same computer that this device heard of before says no.
+   * One it heard of later can be made up by whoever stole the computer.
+   */
   function followedIn(standing: NewPhones): NewPhone | undefined {
-    const followed = standing.filter(({ followedAt }) => followedAt !== undefined);
-    let current: NewPhone | undefined;
-    for (const each of followed.toSorted(firstFollowedFirst)) {
-      const isStopped = current && isAgainst(each, { phone: current.said.phone });
-      if (!isStopped) current = each;
+    const passed: NewPhone[] = [];
+    for (const each of standing) {
+      const earlier = passed.filter(({ said }) => said.computer === each.said.computer);
+      if (!earlier.some(({ said }) => isAgainst(each, { phone: said.phone }))) passed.push(each);
     }
-    return current;
+    const followed = passed.filter(({ followedAt }) => followedAt !== undefined);
+    return followed.toSorted(firstFollowedFirst).at(-1);
   }
 
   /** Of what one computer named, what counts: the newest, and an earlier phone that says no to it. */
@@ -212,8 +220,10 @@ export function viewOf(all: NewPhones, options: ViewOptions): PhonesView {
       const naming = namingOf(phone);
       if (naming === undefined) return false;
       const { next } = lineAfter(naming.said.old);
-      const isAnother = next !== undefined && isAgreed(next) && next.said.phone !== phone;
-      return isNamingRefused(naming) || isAnother || isRefused(naming.said.old);
+      const isAnother = next !== undefined && next.said.phone !== phone;
+      const isStopped =
+        isAnother && (isAgreed(next) || isAgainst(naming, { phone: next.said.phone }));
+      return isNamingRefused(naming) || isStopped || isRefused(naming.said.old);
     },
     { whileBusy: false },
   );
@@ -244,6 +254,8 @@ export function settledPhones(all: NewPhones, options: SettleOptions): NewPhones
       const isUntouched = followedAt === undefined && heardAt === undefined;
       return isUntouched ? naming : others;
     }
+    // A clock that ran ahead must not put it after those that come now.
+    if (followedAt !== undefined && followedAt > now) return { ...naming, followedAt: now };
     if (!waiting.includes(naming)) return naming;
     // A clock that was set back must not make the wait longer.
     const heard = Math.min(heardAt ?? now, now);
@@ -261,6 +273,8 @@ type Placed = {
   first: string;
   /** How many of their phones were replaced before. */
   depth: number;
+  /** It is named for a phone that was refused, or that another one came in for. */
+  isOut: boolean;
 };
 
 interface PlacedOptions {
@@ -275,7 +289,8 @@ function placedIn(view: PhonesView, options: PlacedOptions): Placed {
     seen.add(first);
     first = view.namingOf(first)?.said.old ?? first;
   }
-  return { naming, first, depth: seen.size };
+  const isOut = stateOf(view, { phone: naming.said.old })?.state === "out";
+  return { naming, first, depth: seen.size, isOut };
 }
 
 /** Nobody can fill the file, nor push out what a computer at home or somebody else said. */
@@ -284,10 +299,9 @@ function withoutTooMany(view: PhonesView, options: Pick<SettleOptions, "isClose"
   if (all.length <= MAX_OF_PERSON) return all;
   const placed = all.map((naming) => placedIn(view, { naming }));
   const people = groupsOf(placed, { keyOf: ({ first }) => first }).map((theirs) => {
-    // Those named for the first phone stay before those named for a new one, and those nobody listens to go first.
+    // Those named for the first phone stay before those named for a new one, and those for a phone that is out go first.
     const nearest = theirs.toSorted((one, two) => {
-      const isRefused = [one, two].map(({ naming }) => Number(view.isRefused(naming.said.old)));
-      return (isRefused[0] ?? 0) - (isRefused[1] ?? 0) || one.depth - two.depth;
+      return Number(one.isOut) - Number(two.isOut) || one.depth - two.depth;
     });
     return nearest.slice(0, MAX_OF_PERSON);
   });
@@ -348,14 +362,16 @@ interface StandOptions {
 export function standsFor(view: PhonesView, options: StandOptions): Whose {
   const { identity, base } = options;
   let { person, isShutOut } = base;
-  // A computer has no phone after it: it goes on as the person's.
-  if (person === identity) isShutOut ||= phoneNow(view, { phone: identity }) !== identity;
+  // A computer goes on as the person's, whichever of their phones it is with, unless that one was refused.
+  const isPhone = person === identity;
+  if (isPhone) isShutOut ||= phoneNow(view, { phone: identity }) !== identity;
+  else isShutOut ||= view.isRefused(person);
   const seen = new Set<string>();
   while (!seen.has(person)) {
     seen.add(person);
     const naming = view.namingOf(person);
     if (naming === undefined) break;
-    isShutOut ||= stateOf(view, { phone: person })?.state === "out";
+    if (isPhone) isShutOut ||= stateOf(view, { phone: person })?.state === "out";
     person = naming.said.old;
   }
   return { person, isShutOut };

@@ -15,7 +15,7 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 1. **A computer names a new phone, and the new phone agrees**, by one text they both sign (`justus-new-phone/v1:`: the
    phone it replaces, the new one, the computer and a counter). The computer must be on the list of the phone it
    replaces; a new phone that broke before it signed a list has the computers of the one before it. A phone can be named
-   for one person only. The new phone must be new: one that is in an album, has a computer, or is one, says no by itself.
+   for one person only, and not after it was lost itself. The new phone must be new: one that is in an album, has a computer, or is one, says no by itself.
 2. **The new phone stands for the old one.** It keeps its own identity and gets what the person gets, at once, to look
    at. Album lists and notes go on naming the person's first phone. When the new phone is lost too, the next one stands for it: a chain.
 3. **The newest naming of one computer counts**, so a new phone that breaks at once can be replaced. While
@@ -63,6 +63,8 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 - Photos the lost phone never sent to anybody are gone.
 - When a computer is stolen together with the phone, and names a phone before the computer at home does, or at the same time, devices that hear of both
   follow neither. The person can look at their albums, but not add.
+- A device that heard of only one of the two for a whole day follows that one, so some devices can follow one phone and some the other.
+  An answer of the old phone ends that everywhere.
 - For somebody else's album, photos from the lost phone can only be taken out by the Admin.
 
 ## Rejected
