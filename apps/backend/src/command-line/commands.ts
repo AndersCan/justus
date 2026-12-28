@@ -12,6 +12,7 @@ import type { SavedAlbums } from "./saved-albums";
 export type ExitCode = 0 | 1 | 2;
 
 const LONGEST_NAME = 80;
+const LONGEST_PATH = 1_000;
 
 export interface CommandPorts {
   version: string;
@@ -21,6 +22,8 @@ export interface CommandPorts {
   freeBytes(): number | undefined;
   /** Calls when the code or the owner of this computer may have changed, until the answer is called. */
   onComputersChanged(listener: () => void): () => void;
+  /** Justus is stopping: the next one can have the folder soon. */
+  isClosing(): boolean;
   /** Ends this backend, so that one with a window can open the same folder. */
   giveWay(): void;
 }
@@ -33,6 +36,8 @@ export interface CommandClient {
 
 export interface CommandRequest {
   args: readonly string[];
+  /** How the person typed the program: it is seldom a word their terminal knows by itself. */
+  program: string;
   client: CommandClient;
   /** Somebody reads the answer in a terminal, rather than a program or a file. */
   isTerminal: boolean;
@@ -42,6 +47,8 @@ export interface CommandCall {
   client: CommandClient;
   isJson: boolean;
   isTerminal: boolean;
+  /** To name another command. */
+  program: string;
 }
 
 /** Names come from phones: nothing in them may steer the terminal. */
@@ -75,7 +82,7 @@ export function createCommands(ports: CommandPorts): RunCommand {
     const saved = cleanSaved(await ports.savedAlbums());
     const { version, hasWindow } = ports;
     if (!call.isJson) {
-      sayAll(statusLines({ version, hasWindow, summary, saved }), call);
+      sayAll(statusLines({ version, hasWindow, summary, saved, program: call.program }), call);
       return 0;
     }
     const { owner, deletedPhotos = 0 } = summary;
@@ -106,7 +113,8 @@ export function createCommands(ports: CommandPorts): RunCommand {
   async function albums(call: CommandCall): Promise<ExitCode> {
     const saved = cleanSaved(await ports.savedAlbums());
     if (!call.isJson) {
-      sayAll(albumLines(saved.albums), call);
+      const { owner } = await readSummary();
+      sayAll(albumLines(saved.albums, { isShutOut: owner?.isShutOut === true }), call);
       return 0;
     }
     const facts = saved.albums.map(({ id, name, photos, left, endsAt }) => ({
@@ -129,8 +137,9 @@ export function createCommands(ports: CommandPorts): RunCommand {
 
   /** Between two starts of Justus on the same folder. A person never types these. */
   function answerHost(name: string): ExitCode | undefined {
+    if (name !== "has-window" && name !== "give-way") return undefined;
+    if (ports.isClosing()) return 2;
     if (name === "has-window") return ports.hasWindow ? 0 : 1;
-    if (name !== "give-way") return undefined;
     if (ports.hasWindow) return 1;
     ports.giveWay();
     return 0;
@@ -141,14 +150,15 @@ export function createCommands(ports: CommandPorts): RunCommand {
     const [name = "", ...options] = args;
     const hostAnswer = answerHost(name);
     if (hostAnswer !== undefined) return hostAnswer;
+    const program = cleanPeerText(request.program, LONGEST_PATH);
     const command = forPeople.get(name);
     const unknown = command ? options.find((option) => option !== "--json") : name;
     if (command === undefined || unknown !== undefined) {
       const typed = cleanPeerText(unknown ?? "", LONGEST_NAME);
-      client.say(`There is no "${typed}". See all commands: justus help`);
+      client.say(`There is no "${typed}". See all commands: ${program} help`);
       return 2;
     }
     const isJson = options.includes("--json");
-    return command({ client, isJson, isTerminal });
+    return command({ client, isJson, isTerminal, program });
   };
 }

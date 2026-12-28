@@ -386,8 +386,11 @@ if (config.dev && config.inbox) {
   });
 }
 
+let isClosing = false;
+
 /** Graceful close, bounded so a stuck socket cannot keep a dead app alive. */
 function shutdown(code: number): void {
+  isClosing = true;
   const timer = setTimeout(() => Bare.exit(code), 2_000);
   runtime.close(() => {
     clearTimeout(timer);
@@ -397,6 +400,12 @@ function shutdown(code: number): void {
 
 /** Told to the `justus start` that runs this backend: a window opens, so start again when that is closed. Pinned in apps/desktop/src/command.zig. */
 const GAVE_WAY = 75;
+
+/** Resolves once the host has the handoff. One that ends before looks as if it could not start. */
+let handedOff: () => void = () => {};
+const isHandedOff = new Promise<void>((resolve) => {
+  handedOff = resolve;
+});
 
 if (config.handoffFd !== undefined) {
   void watchParentDeath(() => shutdown(0));
@@ -415,7 +424,8 @@ if (config.handoffFd !== undefined) {
         computersListeners.add(listener);
         return () => computersListeners.delete(listener);
       },
-      giveWay: () => shutdown(GAVE_WAY),
+      isClosing: () => isClosing,
+      giveWay: () => void isHandedOff.then(() => shutdown(GAVE_WAY)),
     }),
   });
 }
@@ -439,6 +449,7 @@ void store
         console.error(`[desktop] handoff to the host failed: ${err.message}`);
         shutdown(1);
       });
+      handedOff();
     }
     // Now, as the host gives a start only so long.
     clearStartedOver();

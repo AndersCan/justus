@@ -1,6 +1,6 @@
 /**
  * The socket the `justus` command talks to: one question and its answer per connection. The question is one
- * line, `{"args":["status"],"isTerminal":true}`; the answer is `{"out":"…"}` for each line to print, then
+ * line, `{"args":["status"],"isTerminal":true,"program":"justus"}`; the answer is `{"out":"…"}` for each line to print, then
  * `{"code":0}`. Only the user whose Justus this is can open it.
  */
 import type { Files } from "../ports/files";
@@ -27,7 +27,9 @@ function readRequest(line: string): Omit<CommandRequest, "client"> | undefined {
     const { args } = parsed;
     const areWords = Array.isArray(args) && args.every((each) => typeof each === "string");
     const isTerminal = "isTerminal" in parsed && parsed.isTerminal === true;
-    return areWords ? { args, isTerminal } : undefined;
+    const isNamed = "program" in parsed && typeof parsed.program === "string";
+    const program = isNamed ? String(parsed.program) : "justus";
+    return areWords ? { args, isTerminal, program } : undefined;
   } catch {
     return undefined;
   }
@@ -75,7 +77,7 @@ export function answerCommand(connection: CommandConnection, options: AnswerOpti
     );
     if (error !== undefined) {
       log("error", { where: "commandLine", err: error });
-      client.say("Something went wrong. The log of Justus says what.");
+      client.say("Couldn't answer. Try again.");
     }
     const end = JSON.stringify({ code });
     if (!isGone) connection.end(`${end}\n`);

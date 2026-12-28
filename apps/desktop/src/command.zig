@@ -11,15 +11,15 @@ const Options = sidecar.Options;
 const usage =
     \\Justus saves your phone's albums on this computer.
     \\
-    \\  justus           Open Justus
-    \\  justus start     Run Justus without a window, until you press Ctrl+C
-    \\  justus pair      Add this computer to your phone
-    \\  justus status    What this computer has saved, and what is left
-    \\  justus albums    The same for each album
+    \\  {s}           Open Justus
+    \\  {s} start     Run Justus without a window, until you press Ctrl+C
+    \\  {s} pair      Add this computer to your phone
+    \\  {s} status    What this computer has saved, and what is left
+    \\  {s} albums    Each album, and how many of its photos are left to save
     \\
-    \\Justus must be running for pair, status and albums. With --json they
-    \\answer in JSON. --storage <folder> uses another folder than the usual one.
-    \\
+    \\Justus must be running for pair, status and albums. If you used start, type
+    \\them in a second terminal. With --json they answer in JSON.
+    \\To save in another folder, add --storage <folder> to every command.
 ;
 
 /// Matches the file in `main.core.ts`.
@@ -31,15 +31,18 @@ const host_answer_ms = 2_000;
 const start_poll_ms = 1_000;
 /// How long a window gets to take the folder that `start` made free for it.
 const window_start_ms = 3_000;
-/// An older Justus never says whether it has a window.
+/// One that starts or stops is silent for a moment.
 const silent_max_ms = 15_000;
+/// As the window does: a backend that hangs must not keep the folder.
+const stop_grace_s = 5;
 
 pub fn run(io: Io, a: std.mem.Allocator, opts: Options) !u8 {
     const word = opts.words[0];
     const rest = opts.words[1..];
     for ([_][]const u8{ "help", "--help", "-h" }) |help| {
         if (!std.mem.eql(u8, word, help)) continue;
-        try print(io, .stdout(), usage);
+        const program = opts.program;
+        try say(io, a, .stdout(), usage, .{ program, program, program, program, program });
         return 0;
     }
     if (std.mem.eql(u8, word, "start") and rest.len == 0) return start(io, a, opts);
@@ -47,7 +50,7 @@ pub fn run(io: Io, a: std.mem.Allocator, opts: Options) !u8 {
         if (std.mem.eql(u8, word, name)) return forward(io, a, opts);
     }
     const unknown = if (std.mem.eql(u8, word, "start")) rest[0] else word;
-    try say(io, a, .stderr(), "There is no \"{s}\". See all commands: justus help", .{unknown});
+    try say(io, a, .stderr(), "There is no \"{s}\". See all commands: {s} help", .{ unknown, opts.program });
     return 2;
 }
 
@@ -61,19 +64,24 @@ fn say(io: Io, a: std.mem.Allocator, file: Io.File, comptime format: []const u8,
 
 fn forward(io: Io, a: std.mem.Allocator, opts: Options) !u8 {
     const stdout: Io.File = .stdout();
-    const answer = try ask(io, a, opts.storage, .{
+    const answer = ask(io, a, opts.storage, .{
         .args = opts.words,
         .isTerminal = try stdout.isTty(io),
-    }, .{ .out = stdout });
+        .program = opts.program,
+    }, .{ .out = stdout }) catch |err| {
+        if (err != error.PathTooLong) return err;
+        try say(io, a, .stderr(), "The path of the folder is too long for this command: {s}", .{opts.storage});
+        return 1;
+    };
     switch (answer) {
         .code => |code| return code,
-        .stopped => try say(io, a, .stderr(), "Justus stopped before it answered.", .{}),
+        .stopped => try say(io, a, .stderr(), "Justus closed before this was done. Try again.", .{}),
         .not_running => {
             const wants_json = opts.words.len == 2 and std.mem.eql(u8, opts.words[1], "--json");
             if (wants_json and std.mem.eql(u8, opts.words[0], "status")) {
                 try print(io, stdout, "{\"running\":false}\n");
             } else {
-                try say(io, a, .stderr(), "Justus isn't running. To start it: justus start", .{});
+                try say(io, a, .stderr(), "Justus isn't running. To start it: {s} start", .{opts.program});
             }
         },
     }
@@ -83,6 +91,7 @@ fn forward(io: Io, a: std.mem.Allocator, opts: Options) !u8 {
 const Question = struct {
     args: []const []const u8,
     isTerminal: bool,
+    program: []const u8 = "justus",
 };
 
 const Answer = union(enum) {
@@ -104,7 +113,7 @@ fn connectTo(a: std.mem.Allocator, storage: []const u8) !?posix.fd_t {
     var addr: std.c.sockaddr.un = .{ .path = undefined };
     @memset(&addr.path, 0);
     // The backend does not listen on such a path either, and says so in its log.
-    if (path.len >= addr.path.len) return null;
+    if (path.len >= addr.path.len) return error.PathTooLong;
     @memcpy(addr.path[0..path.len], path);
     const fd = std.c.socket(std.c.AF.UNIX, std.c.SOCK.STREAM, 0);
     if (fd < 0) return error.SocketFailed;
@@ -159,21 +168,84 @@ fn readLine(io: Io, a: std.mem.Allocator, line: []const u8, options: AskOptions)
     return null;
 }
 
-/// Asks a Justus without a window to stop, so that this one can open its window. Does nothing to one with a window.
-pub fn askToGiveWay(io: Io, a: std.mem.Allocator, storage: []const u8) void {
-    const question: Question = .{ .args = &.{"give-way"}, .isTerminal = false };
-    _ = ask(io, a, storage, question, .{ .timeout_ms = host_answer_ms }) catch {};
+/// What the Justus that holds the folder says about itself.
+pub const Holder = enum { with_window, without_window, silent };
+
+/// Asks a Justus without a window to stop, so that this one can open its window. One with a window goes on.
+pub fn askToGiveWay(io: Io, storage: []const u8) Holder {
+    return switch (askHost(io, storage, "give-way") orelse return .silent) {
+        0 => .without_window,
+        1 => .with_window,
+        else => .silent,
+    };
 }
 
-const Holder = enum { with_window, without_window, silent };
-
-fn askHolder(io: Io, a: std.mem.Allocator, storage: []const u8) Holder {
-    const question: Question = .{ .args = &.{"has-window"}, .isTerminal = false };
-    const answer = ask(io, a, storage, question, .{ .timeout_ms = host_answer_ms }) catch return .silent;
-    return switch (answer) {
-        .code => |code| if (code == 0) .with_window else .without_window,
-        .stopped, .not_running => .silent,
+fn askHolder(io: Io, storage: []const u8) Holder {
+    return switch (askHost(io, storage, "has-window") orelse return .silent) {
+        0 => .with_window,
+        1 => .without_window,
+        else => .silent,
     };
+}
+
+/// Null when nobody answered in time.
+fn askHost(io: Io, storage: []const u8, word: []const u8) ?u8 {
+    // Asked every second for as long as a window is open: nothing may stay behind.
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const question: Question = .{ .args = &.{word}, .isTerminal = false };
+    const answer = ask(io, arena.allocator(), storage, question, .{ .timeout_ms = host_answer_ms }) catch return null;
+    return switch (answer) {
+        .code => |code| code,
+        .stopped, .not_running => null,
+    };
+}
+
+/// Ctrl+C, a closed terminal or `kill` end the backend first, so that the folder is free once this process is gone.
+const stopping = struct {
+    var is_asked: std.atomic.Value(bool) = .init(false);
+    /// The end of the backend's stdin that stops it when it closes.
+    var stdin_write: std.atomic.Value(posix.fd_t) = .init(-1);
+    /// The backend that runs; 0 for none.
+    var pid: std.atomic.Value(posix.pid_t) = .init(0);
+
+    /// Only what a signal handler may do.
+    fn onStop(_: posix.SIG) callconv(.c) void {
+        const is_again = is_asked.swap(true, .seq_cst);
+        if (pid.load(.seq_cst) == 0) std.c._exit(0);
+        if (is_again) return onLate(.ALRM);
+        _ = std.c.close(stdin_write.load(.seq_cst));
+        _ = std.c.alarm(stop_grace_s);
+    }
+
+    fn onLate(_: posix.SIG) callconv(.c) void {
+        const running = pid.load(.seq_cst);
+        if (running != 0) _ = std.c.kill(running, .KILL);
+    }
+
+    fn listen() void {
+        handle(.ALRM, onLate);
+        for ([_]posix.SIG{ .INT, .TERM, .HUP }) |signal| {
+            var before: posix.Sigaction = undefined;
+            posix.sigaction(signal, null, &before);
+            // `nohup` and scripts turn some off on purpose.
+            if (before.handler.handler != posix.SIG.IGN) handle(signal, onStop);
+        }
+    }
+
+    fn handle(signal: posix.SIG, handler: *const fn (posix.SIG) callconv(.c) void) void {
+        const action: posix.Sigaction = .{
+            .handler = .{ .handler = handler },
+            .mask = posix.sigemptyset(),
+            .flags = posix.SA.RESTART,
+        };
+        posix.sigaction(signal, &action, null);
+    }
+};
+
+/// The terminal can be gone while Justus goes on.
+fn tell(io: Io, a: std.mem.Allocator, comptime format: []const u8, args: anytype) void {
+    say(io, a, .stdout(), format, args) catch {};
 }
 
 /// Keeps Justus running without a window, also after somebody opened and closed one.
@@ -183,30 +255,34 @@ fn start(io: Io, a: std.mem.Allocator, opts: Options) !u8 {
     var stdin: [2]posix.fd_t = undefined;
     // The write end stays open until this process ends: then the backend ends too.
     if (!sidecar.openPipe(&stdin)) return error.PipeFailed;
+    stopping.stdin_write.store(stdin[1], .seq_cst);
+    stopping.listen();
 
-    var is_told_of_window = false;
+    var is_told = false;
     var silent_ms: u64 = 0;
     while (true) {
         const lock = try sidecar.openLock(io, storage_dir);
         if (!try lock.tryLock(io, .exclusive)) {
             lock.close(io);
-            const holder = askHolder(io, a, opts.storage);
+            const holder = askHolder(io, opts.storage);
             if (holder == .without_window) {
-                try say(io, a, .stdout(), "Justus is already running without a window.", .{});
+                tell(io, a, "Justus is already running without a window.", .{});
                 return 0;
             }
-            silent_ms += start_poll_ms;
-            const has_window = holder == .with_window or silent_ms > silent_max_ms;
-            if (has_window and !is_told_of_window) {
-                is_told_of_window = true;
-                try say(io, a, .stdout(), "Justus is open. When you close it, it goes on running here without a window.", .{});
+            silent_ms = if (holder == .silent) silent_ms + start_poll_ms else 0;
+            if (!is_told and holder == .with_window) {
+                is_told = true;
+                tell(io, a, "Justus is open. When you close it, it goes on running here without a window.", .{});
+            } else if (!is_told and silent_ms > silent_max_ms) {
+                is_told = true;
+                tell(io, a, "Another Justus uses this folder. This one starts when that one stops.", .{});
             }
             try io.sleep(.fromMilliseconds(start_poll_ms), .awake);
             continue;
         }
-        is_told_of_window = false;
+        is_told = false;
         silent_ms = 0;
-        const term = try runBackend(io, a, .{
+        const end = try runBackend(io, a, .{
             .opts = opts,
             .storage_dir = storage_dir,
             .lock = lock,
@@ -214,34 +290,46 @@ fn start(io: Io, a: std.mem.Allocator, opts: Options) !u8 {
             .has_window = false,
         });
         lock.close(io);
-        if (term == null or term.? != .exited or term.?.exited != gave_way) {
+        if (stopping.is_asked.load(.seq_cst)) return 0;
+        if (end != .gave_way) {
             const log_path = try std.fs.path.join(a, &.{ opts.storage, "backend.log" });
-            const what = if (term == null) "couldn't start" else "stopped";
-            try say(io, a, .stderr(), "Justus {s}. Its log: {s}", .{ what, log_path });
+            switch (end) {
+                .not_started => try say(io, a, .stderr(), "Justus couldn't start. Try again.", .{}),
+                else => try say(io, a, .stderr(), "Justus stopped. Start it again: {s} start", .{opts.program}),
+            }
+            try say(io, a, .stderr(), "If it keeps happening, the reason is in {s}", .{log_path});
             return 1;
         }
         try io.sleep(.fromMilliseconds(window_start_ms), .awake);
     }
 }
 
-/// Until the backend ends. Null when it did not start.
-fn runBackend(io: Io, a: std.mem.Allocator, launch: sidecar.Launch) !?std.process.Child.Term {
-    const closing: std.atomic.Value(bool) = .init(false);
+const End = enum { not_started, stopped, gave_way };
+
+/// Until the backend ends.
+fn runBackend(io: Io, a: std.mem.Allocator, launch: sidecar.Launch) !End {
+    const closing = &stopping.is_asked;
     var backend = sidecar.spawnBackend(io, a, launch, sidecar.pickPort(sidecar.preferred_port)) catch |err| {
         std.log.err("spawning the backend failed: {t}", .{err});
-        return null;
+        return .not_started;
     };
+    stopping.pid.store(backend.child.id.?, .seq_cst);
+    defer stopping.pid.store(0, .seq_cst);
     // Nobody opens its page: what the handoff says is not needed, only that it came.
-    _ = sidecar.awaitHandoff(io, a, &backend, launch, &closing) catch |err| {
-        std.log.err("waiting for the handoff failed: {t}", .{err});
-        if (backend.child.id) |id| {
-            posix.kill(id, .KILL) catch {};
-            _ = backend.child.wait(io) catch {};
-        }
-        return null;
+    _ = sidecar.awaitHandoff(io, a, &backend, launch, closing) catch |err| {
+        if (!closing.load(.seq_cst)) std.log.err("waiting for the handoff failed: {t}", .{err});
+        const id = backend.child.id orelse return .not_started;
+        posix.kill(id, .KILL) catch {};
+        return if (gaveWay(try backend.child.wait(io))) .gave_way else .not_started;
     };
-    try say(io, a, .stdout(), "Justus is running without a window. Press Ctrl+C to stop it.", .{});
-    return try backend.child.wait(io);
+    // It can be another one by now: the first lost its port.
+    stopping.pid.store(backend.child.id.?, .seq_cst);
+    tell(io, a, "Justus is running without a window. Press Ctrl+C to stop it.", .{});
+    return if (gaveWay(try backend.child.wait(io))) .gave_way else .stopped;
+}
+
+fn gaveWay(term: std.process.Child.Term) bool {
+    return term == .exited and term.exited == gave_way;
 }
 
 const testing = std.testing;
@@ -281,11 +369,11 @@ test "a Justus that does not answer another one in time is left" {
     try testing.expectEqual(Answer.stopped, try readAnswer(testing.io, testing.allocator, fds[0], .{ .timeout_ms = 50 }));
 }
 
-test "no socket, or a path too long for one, is no Justus" {
+test "without a socket there is no Justus, and a path too long for one is refused" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     try testing.expectEqual(null, try connectTo(arena.allocator(), "/nowhere/at/all"));
-    try testing.expectEqual(null, try connectTo(arena.allocator(), &@as([200]u8, @splat('x'))));
+    try testing.expectError(error.PathTooLong, connectTo(arena.allocator(), &@as([200]u8, @splat('x'))));
 }
 
 test {

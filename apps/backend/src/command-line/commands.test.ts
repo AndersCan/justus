@@ -24,10 +24,11 @@ interface SetUp {
   albums?: SavedAlbum[];
   hasWindow?: boolean;
   isPersonConnected?: boolean;
+  isClosing?: boolean;
 }
 
 function setUp(options: SetUp = {}) {
-  const { albums = [], hasWindow = false, isPersonConnected = false } = options;
+  const { albums = [], hasWindow = false, isPersonConnected = false, isClosing = false } = options;
   let summary: ComputersSummary = { isComputer: true, computers: [], ...options.summary };
   const listeners = new Set<() => void>();
   const said: string[] = [];
@@ -57,6 +58,7 @@ function setUp(options: SetUp = {}) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    isClosing: () => isClosing,
     giveWay: () => (wayGiven += 1),
   };
   const run = createCommands(ports);
@@ -72,7 +74,7 @@ function setUp(options: SetUp = {}) {
         say: (line: string) => said.push(line),
         onGone: (listener: () => void) => gone.push(listener),
       };
-      return run({ args: words.split(" "), client, isTerminal });
+      return run({ args: words.split(" "), client, isTerminal, program: "bin/justus" });
     },
   };
 }
@@ -93,7 +95,7 @@ test("status says whose computer it is and what is left to save", async () => {
     "Anders's phone is connected.",
     "2 albums, 121 photos.",
     "3 photos left to save.",
-    "2 deleted photos kept here for 30 days.",
+    "2 deleted photos, each kept here for 30 days after it was deleted.",
   ]);
 });
 
@@ -103,7 +105,7 @@ test("status says when everything is saved, and when the computer is full", asyn
   expect(done.said.slice(2)).toEqual([
     "Anders's phone isn't connected.",
     "1 album, 1 photo.",
-    "Everything is saved.",
+    "Had everything when last connected.",
   ]);
 
   const albums = [
@@ -124,8 +126,8 @@ test("status of a computer that no phone added says how to add it", async () => 
   await justus.ask("status");
   expect(justus.said).toEqual([
     "Justus 2.0.0 is running.",
-    "No phone has added this computer. To add it: justus pair",
-    "0 albums, 0 photos.",
+    "No phone has added this computer. To add it: bin/justus pair",
+    "No albums yet.",
   ]);
 });
 
@@ -135,8 +137,8 @@ test("status of a computer that was removed does not wait for the phone", async 
   await justus.ask("status");
   expect(justus.said.slice(1)).toEqual([
     "The phone that added this computer removed this computer. It keeps what it has saved and gets nothing new.",
-    "The next time Justus starts, it deletes everything.",
-    "0 albums, 0 photos.",
+    "The next time Justus starts, it deletes everything it saved here.",
+    "No albums yet.",
   ]);
 });
 
@@ -177,9 +179,9 @@ test("albums lists each album in columns", async () => {
   expect(await justus.ask("albums")).toBe(0);
   expect(justus.said).toEqual([
     "Cabin  120 photos  3 left to save",
-    "Été 🏖    7 photos  everything saved",
+    "Été 🏖    7 photos  has everything",
     "Old       1 photo  kept until 2027-01-27",
-    "New      0 photos  left to save",
+    "New                album left to save",
     "Own       1 photo",
     "Big      9 photos  9 left to save, computer is full",
   ]);
@@ -267,7 +269,7 @@ test("pair goes on while something else about the computers changes, and ends wi
   expect(justus.listeners()).toBe(1);
   justus.change({ code: { ...CODE, secret: "6".repeat(64) } });
   expect(await answer).toBe(1);
-  expect(justus.said.at(-1)).toBe("This code no longer works. For a new one: justus pair");
+  expect(justus.said.at(-1)).toBe("This code no longer works. For a new one: bin/justus pair");
 });
 
 test("the code ends when nobody waits any more, but not a newer one", async () => {
@@ -288,7 +290,7 @@ test("pair on somebody's computer shows no code", async () => {
   expect(await justus.ask("pair")).toBe(1);
   expect(justus.said).toEqual([
     "This is Anders's computer. It saves every album Anders is in.",
-    "To add it to another phone, open Justus here and choose",
+    "To add it to a phone again, open Justus here and choose",
     "Settings › Your computers › Start over.",
   ]);
   expect(justus.summary().code).toBeUndefined();
@@ -301,9 +303,31 @@ test("a word it does not know is refused", async () => {
   expect(await justus.ask("status --jsn")).toBe(2);
   expect(await justus.ask("constructor")).toBe(2);
   expect(justus.said).toEqual([
-    'There is no "--jsn". See all commands: justus help',
-    'There is no "constructor". See all commands: justus help',
+    'There is no "--jsn". See all commands: bin/justus help',
+    'There is no "constructor". See all commands: bin/justus help',
   ]);
+});
+
+test("a removed computer says what it never got, and one that has it all with its phone here says so", async () => {
+  const owner = { ...ANDERS, isShutOut: true };
+  const removed = setUp({ albums: ALL_KINDS.slice(0, 4), summary: { owner } });
+  await removed.ask("albums");
+  expect(removed.said).toEqual([
+    "Cabin  120 photos  3 not saved",
+    "Été 🏖    7 photos  has everything",
+    "Old       1 photo  kept until 2027-01-27",
+    "New                not saved",
+  ]);
+  const albums = [album({ name: "Trip" })];
+  const here = setUp({ albums, summary: { owner: ANDERS }, isPersonConnected: true });
+  await here.ask("status");
+  expect(here.said.at(-1)).toBe("Has everything.");
+});
+
+test("a Justus that is stopping says so to the next one", async () => {
+  const closing = setUp({ isClosing: true });
+  expect([await closing.ask("has-window"), await closing.ask("give-way")]).toEqual([2, 2]);
+  expect(closing.wayGiven()).toBe(0);
 });
 
 test("only a Justus without a window gives way to one that has a window", async () => {

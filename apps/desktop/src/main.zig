@@ -66,7 +66,7 @@ fn run(init: std.process.Init) !u8 {
     defer storage_dir.close(io);
     const lock = try sidecar.openLock(io, storage_dir);
     defer lock.close(io);
-    if (!try takeLock(io, arena, lock, opts)) {
+    if (!try takeLock(io, lock, opts.storage)) {
         std.log.info("already running for {s}; nothing to do", .{opts.storage});
         return 0;
     }
@@ -147,12 +147,14 @@ const App = struct {
 /// holds the lock for as long as its backend shuts down, and opening Justus
 /// again right after must not do nothing. A Justus without a window is asked to
 /// give way; `justus start` starts it again once this window is closed.
-fn takeLock(io: Io, a: std.mem.Allocator, lock: Io.File, opts: sidecar.Options) !bool {
+fn takeLock(io: Io, lock: Io.File, storage: []const u8) !bool {
     var waited: u64 = 0;
+    var has_window = false;
     while (!try lock.tryLock(io, .exclusive)) : (waited += sidecar.shutdown_poll_ms) {
-        if (waited >= 2 * sidecar.shutdown_grace_ms) return false;
-        // Again and again: one that is only starting does not listen yet.
-        if (waited % 1_000 == 0) command.askToGiveWay(io, a, opts.storage);
+        // One that is only starting does not listen yet, and gives way once it has started.
+        const limit: u64 = if (has_window) sidecar.shutdown_grace_ms else 3 * sidecar.shutdown_grace_ms;
+        if (waited >= limit) return false;
+        if (waited % 1_000 == 0) has_window = command.askToGiveWay(io, storage) == .with_window;
         try io.sleep(.fromMilliseconds(sidecar.shutdown_poll_ms), .awake);
     }
     return true;

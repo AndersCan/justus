@@ -36,16 +36,16 @@ function setUp(run: (request: CommandRequest) => Promise<ExitCode>) {
 
 test("a question in pieces is answered line by line, then with the exit code", async () => {
   const asked: unknown[] = [];
-  const { hear, sent, state } = setUp(({ args, isTerminal, client }) => {
-    asked.push({ args, isTerminal });
+  const { hear, sent, state } = setUp(({ args, isTerminal, program, client }) => {
+    asked.push({ args, isTerminal, program });
     client.say('1 "photo"');
     client.say("");
     return Promise.resolve(0);
   });
   hear('{"args":["albums","--js');
-  hear('on"],"isTerminal":true}\n{"args":["pair"]}\n');
+  hear('on"],"isTerminal":true,"program":"bin/justus"}\n{"args":["pair"]}\n');
   await expect.poll(() => state.isEnded).toBe(true);
-  expect(asked).toEqual([{ args: ["albums", "--json"], isTerminal: true }]);
+  expect(asked).toEqual([{ args: ["albums", "--json"], isTerminal: true, program: "bin/justus" }]);
   expect(sent).toEqual(['{"out":"1 \\"photo\\""}\n', '{"out":""}\n', '{"code":0}\n']);
 });
 

@@ -84,6 +84,8 @@ export interface ComputerAlbums {
   /** Computer: how many of the album's photos it lacks now, by the album's id on the phone. */
   counted(id: string, options: CountedOptions): void;
   progressOf(computer: string): ComputerProgress;
+  /** Computer: the albums its person's phone gave it, also those that are not open yet. */
+  given(): readonly GivenAlbum[];
   hear(message: ComputerAlbumMessage, options: HearOptions): Promise<void>;
   close(): void;
 }
@@ -324,6 +326,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
         albumsLeft: left.filter((each) => each === undefined).length,
       };
     },
+    given: () => known().given,
     async hear(message, options: HearOptions) {
       const { sender } = options;
       const { kind } = message;

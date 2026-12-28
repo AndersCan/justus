@@ -14496,16 +14496,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const rt = runtimes.get(id);
         if (!rt) continue;
         const listed = await listPhotosIn(rt, { isForScreen: false });
-        const { name, keepAll, keptForPerson } = toSummary(rt);
-        const isOfPhone = rt.record.givenAs !== undefined;
+        const { name, keepAll, keptForPerson, notice } = toSummary(rt);
+        // Once the person is out of the album, there is nothing left to save.
+        const isKept = notice?.kind === "removed" || keptForPerson?.endsAt !== undefined;
+        const isSaving = rt.record.givenAs !== undefined && !isKept;
+        const shown = isKept ? listed.filter(({ holders }) => holders?.here) : listed;
         albums.push({
           id,
           name,
-          photos: rt.toKeep ?? listed.length,
-          left: isOfPhone ? (rt.lacking?.size ?? "unread") : undefined,
+          photos: isSaving ? (rt.toKeep ?? listed.length) : shown.length,
+          left: isSaving ? (rt.lacking?.size ?? "unread") : undefined,
           endsAt: keptForPerson?.endsAt,
           isFull: keepAll?.paused === "noSpace",
         });
+      }
+      for (const album of owner === undefined ? [] : computerAlbums.given()) {
+        if (runtimeGivenAs(album)) continue;
+        const { id, name } = album;
+        albums.push({ id, name, photos: 0, left: "unread", isFull: false });
       }
       const isPersonConnected = openConnections().some((each) => {
         return each.isProven && each.identity === owner;

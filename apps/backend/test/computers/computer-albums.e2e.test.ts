@@ -146,6 +146,10 @@ it("keeps an album its Admin deleted for 30 days, with everybody's photos", asyn
     .poll(() => savedAlbum(mac, { name: "Shared" })?.endsAt, WAIT)
     .toBeGreaterThan(Date.now() + LATER);
   expect(await photosOn(mac)).toEqual(["a.jpg", "ben.jpg"]);
+  const saved = await mac.store.savedAlbums();
+  expect(saved.albums).toEqual([
+    expect.objectContaining({ name: "Shared", photos: 2, left: undefined }),
+  ]);
 
   await mac.stop();
   const restarted = await net.peer("Mac", mac.storageDir, { isUnmetered: true });

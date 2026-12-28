@@ -16,5 +16,7 @@ your phone's albums too:
   bin/justus status   What this computer has saved, and what is left
   bin/justus help     All commands
 
-Everything it saves is in ~/.local/share/justus. To add the computer to another phone,
+Leave start running, and type the others in a second terminal.
+
+Everything it saves is in ~/.local/share/justus. To add the computer to a phone again,
 stop Justus and delete that folder. Photos and videos that are only there are gone for good.

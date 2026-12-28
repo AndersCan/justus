@@ -34,21 +34,21 @@ The phone asks before it adds a computer because anybody can send a link: the co
 
 ## Without a window
 
-Home Mac can also save his albums with no window open. Anders types this in a terminal:
+Home Mac can also save his albums with no window open. In a terminal, Anders types the program and then one of these words. On a Mac the program is `/Applications/Justus.app/Contents/MacOS/justus`, on Linux `bin/justus`.
 
-| Command         | What it does                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `justus start`  | Runs Justus without a window until he presses Ctrl+C                                       |
-| `justus pair`   | Shows the QR code and the link, and waits until his phone has added the computer           |
-| `justus status` | Whose computer it is, whether his phone is connected, and how many photos are left to save |
-| `justus albums` | The same for each album                                                                    |
-| `justus help`   | All of this                                                                                |
+| Word     | What it does                                                                               |
+| -------- | ------------------------------------------------------------------------------------------ |
+| `start`  | Runs Justus without a window until he presses Ctrl+C                                       |
+| `pair`   | Shows the QR code and the link, and waits until his phone has added the computer           |
+| `status` | Whose computer it is, whether his phone is connected, and how many photos are left to save |
+| `albums` | Each album, with how many photos it has and how many are left to save                      |
+| `help`   | This list                                                                                  |
 
-`pair`, `status` and `albums` ask the Justus that runs, with or without a window, and answer in JSON with `--json`. They return 0 when it went well, 1 when it didn't and 2 for a word they don't know. They ask over a socket in Justus's own folder, which only the person logged in on Home Mac can open.
+`pair`, `status` and `albums` ask the Justus that runs, with or without a window. After `start` he types them in a second terminal. With `--json` they answer in JSON. They return 0 when it went well, 1 when it didn't and 2 for a word they don't know. They ask over a socket in Justus's own folder, which only the person logged in on Home Mac can open.
 
-When he opens Justus while `justus start` runs, the window takes over. When he closes it, `justus start` goes on.
+When he opens Justus while `start` runs, the window takes over. When he closes it, `start` goes on.
 
-On a Mac the program is `/Applications/Justus.app/Contents/MacOS/justus`. On Linux it is `bin/justus`, and without a window it needs neither GTK nor WebKitGTK.
+On Linux the commands need neither GTK nor WebKitGTK, so a computer without a screen can save his albums too.
 
 ## An album somebody else made
 

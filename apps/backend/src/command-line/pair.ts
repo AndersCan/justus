@@ -17,7 +17,7 @@ function sayOwned(owner: Owner, call: CommandCall): void {
     return;
   }
   client.say(ownerLine(owner));
-  client.say("To add it to another phone, open Justus here and choose");
+  client.say("To add it to a phone again, open Justus here and choose");
   client.say("Settings › Your computers › Start over.");
 }
 
@@ -38,13 +38,13 @@ function sayCode(code: ShownComputerCode, call: CommandCall): void {
 }
 
 function sayEnd(owner: Owner | undefined, call: CommandCall): void {
-  const { client, isJson } = call;
+  const { client, isJson, program } = call;
   if (isJson) {
     client.say(JSON.stringify({ added: owner !== undefined, owner: owner?.name }));
     return;
   }
   if (owner === undefined) {
-    client.say("This code no longer works. For a new one: justus pair");
+    client.say(`This code no longer works. For a new one: ${program} pair`);
     return;
   }
   client.say(ownerLine(owner));

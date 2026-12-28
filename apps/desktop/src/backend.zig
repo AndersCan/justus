@@ -32,6 +32,8 @@ pub const Options = struct {
     debug: bool,
     /// What to do instead of opening the window, such as `status --json`. Empty to open it.
     words: []const []const u8,
+    /// How the person typed this program.
+    program: []const u8,
 };
 
 /// The storage folder, with what the backend needs in it.
@@ -252,6 +254,7 @@ pub fn resolveOptions(init: std.process.Init, arena: std.mem.Allocator) !Options
         .downloads = if (home) |dir| try std.fs.path.join(arena, &.{ dir, "Downloads" }) else "",
         .debug = debug,
         .words = words.items,
+        .program = args[0],
     };
 }
 

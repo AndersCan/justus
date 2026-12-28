@@ -2,4 +2,4 @@
 "@justus/android": minor
 ---
 
-[user]: Your computer can save your albums without a window: `justus start`, `pair`, `status` and `albums` in a terminal.
+[user]: Your computer can save your albums without an open window, also one without a screen. You start it from a terminal.
