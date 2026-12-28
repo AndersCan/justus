@@ -14,13 +14,6 @@ import { sync } from "../sync-machine";
 import { askLast } from "./ask-last";
 import { attemptRead, forgetCode, showAlbums } from "./bring-code-machine";
 import { codeSheet } from "./code-sheet";
-import {
-  endNewPhoneCode,
-  hideNewPhoneCode,
-  newPhoneCodeMachine,
-  newPhoneStandRead,
-  showNewPhoneCode,
-} from "./new-phone-code-machine";
 import { hasOwnComputers } from "./own-computers";
 import {
   answerLater,
@@ -30,9 +23,15 @@ import {
   phonePlaceRead,
   saidNotMine,
 } from "./phone-place-machine";
+import { shownCode } from "./shown-code";
+import { endCode, shownCodeRead } from "./shown-code-machine";
 
 /** On a computer: the code for a new phone. */
-export const newPhoneCodeActor = newPhoneCodeMachine.create({ port: gateway.newPhone });
+export const newPhoneCode = shownCode<NewPhoneSummary>({
+  make: () => gateway.newPhone.showCode(),
+  tell: tellMachines,
+});
+export const newPhoneCodeActor = newPhoneCode.actor;
 /** On every phone: whether it is its person's phone. */
 export const phonePlaceActor = phonePlaceMachine.create({
   port: {
@@ -61,11 +60,6 @@ export const bringBack = codeSheet({
 });
 export const newPhoneActor = bringBack.actor;
 
-export const newPhoneCode = {
-  show: () => newPhoneCodeActor.send(showNewPhoneCode.create()),
-  hide: () => newPhoneCodeActor.send(hideNewPhoneCode.create()),
-};
-
 export const newPhoneQuestion = {
   open: () => phonePlaceActor.send(openQuestion.create()),
   later: () => phonePlaceActor.send(answerLater.create()),
@@ -78,11 +72,20 @@ function isWaitingToBeTheirs(): boolean {
   return phonePlaceActor.snapshot().context.stand.cameBack?.state === "waiting";
 }
 
+type Named = NewPhoneSummary["named"];
+
+/** Whether the phone the computer named last came in since: one that waited already did not use this code. */
+function isNewlyNamed(before: Named, after: Named): boolean {
+  if (after?.state !== "waiting") return false;
+  return before?.state !== "waiting" || before.endsAt !== after.endsAt;
+}
+
 function tellMachines(summary: NewPhoneSummary): void {
   const { bringing, code, named, willStartOver } = summary;
   if (willStartOver) forgetPageChoices(localStorage);
   newPhoneActor.send(attemptRead.create({ attempt: bringing }));
-  newPhoneCodeActor.send(newPhoneStandRead.create({ code, named }));
+  const isUsed = isNewlyNamed(phonePlaceActor.snapshot().context.stand.named, named);
+  newPhoneCodeActor.send(shownCodeRead.create({ code, isUsed }));
   const wasWaiting = isWaitingToBeTheirs();
   phonePlaceActor.send(phonePlaceRead.create({ stand: summary }));
   // Its albums are no longer only to look at.
@@ -125,7 +128,7 @@ export function startNewPhones(options: StartOptions): void {
     if (showAlbums.is(output)) options.showAlbums(output.payload.person);
   });
   onOutput(newPhoneCodeActor, (output) => {
-    if (endNewPhoneCode.is(output)) void ask(gateway.newPhone.hideCode);
+    if (endCode.is(output)) void ask(gateway.newPhone.hideCode);
   });
   onOutput(phonePlaceActor, (output) => {
     if (!saidNotMine.is(output)) return;

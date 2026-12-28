@@ -154,44 +154,49 @@ function refusedBody(why: RefusedWhy, options: CodeSheetOptions): TemplateResult
 export function drawCodeSheet(options: CodeSheetOptions): () => TemplateResult {
   const { codes } = options;
   const modal = modalDialog();
-  return () =>
-    html`${watch(codes.actor, ({ path: [state], payload, context }) => {
-      if (state === "enteringCode" || state === "linkIsWrong") {
-        const body = linkBody({ ...options, isWrong: state === "linkIsWrong" });
-        return sheet(options.title(), { modal, body });
+
+  function draw(snapshot: ReturnType<typeof codes.actor.snapshot>) {
+    const { path, payload, context } = snapshot;
+    const [state] = path;
+    if (state === "enteringCode" || state === "linkIsWrong") {
+      const body = linkBody({ ...options, isWrong: state === "linkIsWrong" });
+      return sheet(options.title(), { modal, body });
+    }
+    if (state === "noCodeSheet" || context.asked === undefined) return nothing;
+    const name = computerNameIn(context.asked);
+    switch (state) {
+      case "confirmingComputer":
+      case "unlockingPhone": {
+        const buttons = agreeButtons(codes, {
+          quiet: t("invite.cancel"),
+          main: options.agree(name),
+          isWaiting: state === "unlockingPhone",
+        });
+        const body = html`<p class="mt-3 text-sm text-fg">${options.effect()}</p>
+            ${buttons}`;
+        return sheet(options.question(name), { modal, body });
       }
-      if (state === "noCodeSheet" || context.asked === undefined) return nothing;
-      const name = computerNameIn(context.asked);
-      switch (state) {
-        case "confirmingComputer":
-        case "unlockingPhone": {
-          const body = html`<p class="mt-3 text-sm text-fg">${options.effect()}</p>
-          ${agreeButtons(codes, {
-            quiet: t("invite.cancel"),
-            main: options.agree(name),
-            isWaiting: state === "unlockingPhone",
-          })}`;
-          return sheet(options.question(name), { modal, body });
-        }
-        case "reachingComputer": {
-          const body = lookingBody(t("own_computers.keep_both_open"), codes);
-          return sheet(copy("own_computers.looking_for", { name }), { modal, body });
-        }
-        case "computerNotReached": {
-          const body = lookingBody(t("own_computers.check_the_computer"), codes);
-          return sheet(copy("own_computers.not_found_yet", { name }), { modal, body });
-        }
-        case "codeWorked": {
-          const body = html`<p class="mt-3 text-sm text-fg">${options.next()}</p>
+      case "reachingComputer": {
+        const body = lookingBody(t("own_computers.keep_both_open"), codes);
+        return sheet(copy("own_computers.looking_for", { name }), { modal, body });
+      }
+      case "computerNotReached": {
+        const body = lookingBody(t("own_computers.check_the_computer"), codes);
+        return sheet(copy("own_computers.not_found_yet", { name }), { modal, body });
+      }
+      case "codeWorked": {
+        const body = html`<p class="mt-3 text-sm text-fg">${options.next()}</p>
           ${closeButton({ close: codes.close, isMain: true })}`;
-          return sheet(options.worked(name), { modal, body });
-        }
-        case "codeRefused": {
-          const { why } = payload as { why: RefusedWhy };
-          return sheet(options.couldNot(name), { modal, body: refusedBody(why, options) });
-        }
-        default:
-          return nothing;
+        return sheet(options.worked(name), { modal, body });
       }
-    })}`;
+      case "codeRefused": {
+        const { why } = payload as { why: RefusedWhy };
+        return sheet(options.couldNot(name), { modal, body: refusedBody(why, options) });
+      }
+      default:
+        return nothing;
+    }
+  }
+
+  return () => html`${watch(codes.actor, draw)}`;
 }

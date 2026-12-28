@@ -14,18 +14,13 @@ import { askLast } from "./ask-last";
 import { addsComputer, attemptRead, forgetCode } from "./bring-code-machine";
 import { codeSheet } from "./code-sheet";
 import {
-  computerCodeMachine,
-  endCode,
-  hideCode,
-  ownStandRead,
-  showCode,
-} from "./computer-code-machine";
-import {
   closeComputer,
   computersRead,
   openComputer,
   ownComputersMachine,
 } from "./own-computers-machine";
+import { shownCode } from "./shown-code";
+import { endCode, shownCodeRead } from "./shown-code-machine";
 
 export const ownComputersActor = ownComputersMachine.create({});
 export const addComputer = codeSheet({
@@ -36,16 +31,16 @@ export const addComputer = codeSheet({
   parse: parseComputerLink,
 });
 export const addComputerActor = addComputer.actor;
-export const computerCodeActor = computerCodeMachine.create({});
+/** On a computer that is nobody's: the code for the phone of its person. */
+export const computerCode = shownCode<ComputersSummary>({
+  make: () => gateway.computers.showCode(),
+  tell: tellMachines,
+});
+export const computerCodeActor = computerCode.actor;
 
 export const ownComputers = {
   open: (identity: string) => ownComputersActor.send(openComputer.create({ identity })),
   close: () => ownComputersActor.send(closeComputer.create()),
-};
-
-export const computerCode = {
-  show: () => computerCodeActor.send(showCode.create()),
-  hide: () => computerCodeActor.send(hideCode.create()),
 };
 
 const ask = askLast<ComputersSummary>({
@@ -58,7 +53,9 @@ function tellMachines(summary: ComputersSummary): void {
   if (owner?.willStartOver) forgetPageChoices(localStorage);
   ownComputersActor.send(computersRead.create({ summary }));
   addComputerActor.send(attemptRead.create({ attempt: adding }));
-  computerCodeActor.send(ownStandRead.create({ owner, code }));
+  // A computer that is somebody's shows no code.
+  const isUsed = owner !== undefined;
+  computerCodeActor.send(shownCodeRead.create({ code: isUsed ? undefined : code, isUsed }));
   void deletedPhotosTold(summary.deletedPhotos ?? 0);
 }
 

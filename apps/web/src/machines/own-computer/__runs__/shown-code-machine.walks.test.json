@@ -1,8 +1,8 @@
 {
-  "computerCode": [
+  "shownCode": [
     {
       "name": "Anders adds Home Mac with its code, and it starts saving all his albums",
-      "end": "belongsToPerson",
+      "end": "noCode",
       "steps": [
         {
           "kind": "event",
@@ -23,13 +23,9 @@
         },
         {
           "kind": "event",
-          "event": "ownStandRead",
+          "event": "shownCodeRead",
           "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": false
-            }
+            "isUsed": true
           }
         }
       ]
@@ -40,79 +36,6 @@
       "steps": [
         {
           "kind": "event",
-          "event": "ownStandRead",
-          "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": true
-            }
-          }
-        },
-        {
-          "kind": "event",
-          "event": "ownStandRead",
-          "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": true,
-              "willStartOver": true
-            }
-          }
-        },
-        {
-          "kind": "event",
-          "event": "ownStandRead",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "showCode",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "codeMade",
-          "payload": {
-            "code": {
-              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
-              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
-              "name": "Home Mac",
-              "endsAt": 1
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "Home Mac belongs to Anders already when somebody asks for a code",
-      "end": "belongsToPerson",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "showCode",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "codeMade",
-          "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": false
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "Home Mac is stolen, and Anders shuts it out from his phone",
-      "end": "shutOutByPerson",
-      "steps": [
-        {
-          "kind": "event",
           "event": "showCode",
           "payload": {}
         },
@@ -130,25 +53,31 @@
         },
         {
           "kind": "event",
-          "event": "ownStandRead",
+          "event": "shownCodeRead",
           "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": false
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac belongs to Anders already when somebody asks for a code, and it makes none",
+      "end": "codeNotMade",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
         },
         {
           "kind": "event",
-          "event": "ownStandRead",
-          "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": true
-            }
-          }
+          "event": "codeMade",
+          "payload": {}
         }
       ]
     },
@@ -158,7 +87,7 @@
       "steps": [
         {
           "kind": "event",
-          "event": "ownStandRead",
+          "event": "shownCodeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -176,8 +105,8 @@
       ]
     },
     {
-      "name": "No code can be made, and the next try finds that Home Mac is Anders's",
-      "end": "belongsToPerson",
+      "name": "No code can be made, and nothing that is read meanwhile changes that",
+      "end": "codeNotMade",
       "steps": [
         {
           "kind": "event",
@@ -188,52 +117,12 @@
           "kind": "event",
           "event": "codeFailed",
           "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "ownStandRead",
-          "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": false
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "Somebody asks to start Home Mac over by mistake, and keeps everything",
-      "end": "belongsToPerson",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "ownStandRead",
-          "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": false,
-              "willStartOver": true
-            }
-          }
-        },
-        {
-          "kind": "event",
-          "event": "ownStandRead",
-          "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": false
-            }
-          }
         }
       ]
     },
     {
       "name": "Somebody at Home Mac puts the code away, and it works no longer",
-      "end": "noComputerCode",
+      "end": "noCode",
       "steps": [
         {
           "kind": "event",
@@ -261,7 +150,7 @@
     },
     {
       "name": "The code on Home Mac ran out, and Anders uses a new one",
-      "end": "belongsToPerson",
+      "end": "noCode",
       "steps": [
         {
           "kind": "event",
@@ -282,7 +171,7 @@
         },
         {
           "kind": "event",
-          "event": "ownStandRead",
+          "event": "shownCodeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
@@ -294,7 +183,7 @@
         },
         {
           "kind": "event",
-          "event": "ownStandRead",
+          "event": "shownCodeRead",
           "payload": {}
         },
         {
@@ -316,13 +205,9 @@
         },
         {
           "kind": "event",
-          "event": "ownStandRead",
+          "event": "shownCodeRead",
           "payload": {
-            "owner": {
-              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-              "name": "Anders",
-              "isShutOut": false
-            }
+            "isUsed": true
           }
         }
       ]
@@ -333,7 +218,7 @@
       "steps": [
         {
           "kind": "event",
-          "event": "ownStandRead",
+          "event": "shownCodeRead",
           "payload": {
             "code": {
               "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
