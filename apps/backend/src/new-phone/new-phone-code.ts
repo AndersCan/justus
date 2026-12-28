@@ -225,7 +225,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     if (asked.named) return asked.named;
     const computer = ports.ownIdentity();
     // By the clock: one that was never agreed to is not remembered, and its counter must not come again.
-    const counter = Math.max(nextNamingCounter(newPhones.all(), { computer }), ports.now());
+    const counter = Math.max(nextNamingCounter(newPhones.all(), { computer, old: options.old }), ports.now());
     const text = { v: 1, ...options, computer, counter } as const;
     const [error, named] = await writeNewPhone(ports.sign, text);
     if (error) {

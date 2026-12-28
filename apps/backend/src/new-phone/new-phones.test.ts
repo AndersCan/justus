@@ -633,7 +633,9 @@ describe("new phones", () => {
     for (let counter = 2; counter < 30; counter += 1) hear(await naming(next, { counter }));
     expect(phones.length).toBeLessThanOrEqual(17);
     expect(speaker()).toBe(fresh.identity);
-    expect(nextNamingCounter(phones, { computer: mac.identity })).toBe(30);
+    expect(nextNamingCounter(phones, { computer: mac.identity, old: old.identity })).toBe(30);
+    const later = { computer: laptop.identity, old: next.identity };
+    expect(nextNamingCounter(phones, later)).toBe(30);
   });
 
   it("reads its file back as it was", async () => {

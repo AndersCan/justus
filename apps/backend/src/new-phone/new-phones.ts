@@ -443,10 +443,13 @@ export function noDeleteUntil(view: PhonesView, options: PhoneOptions): number |
 
 interface NamedOptions {
   computer: string;
+  /** The phone it names one for. */
+  old: string;
 }
 
-/** The counter for the next phone this computer names. */
+/** The counter for the next phone this computer names: above all it named, and above the one the old phone came by. */
 export function nextNamingCounter(all: NewPhones, options: NamedOptions): number {
-  const named = all.filter(({ said }) => said.computer === options.computer);
+  const { computer, old } = options;
+  const named = all.filter(({ said }) => said.computer === computer || said.phone === old);
   return Math.max(0, ...named.map(({ said }) => said.counter)) + 1;
 }
