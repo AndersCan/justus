@@ -576,10 +576,13 @@ export const MAX_ASKERS = 200;
 export const MAX_SIGNED_BYTES = 8 * 1024;
 /** Lists of one person's computers with the same counter that are kept and passed on. */
 export const MAX_DEVICE_LISTS = 4;
-/** Shut-out computers kept for one person. */
+/** Shut-out computers kept for one person. One whose own word is kept is never dropped, also when there are more. */
 export const MAX_SHUT_OUT = 100;
-/** Words of computers in one bundle: of those shut out, and of those on the lists. */
-const MAX_DEVICE_WORDS = MAX_SHUT_OUT + 32;
+/**
+ * Words of computers in one bundle: of those shut out, and of those on the lists. A phone lists and shuts out 70
+ * in all, so only copies of one phone that went apart can come near it, with over 130 computers together.
+ */
+export const MAX_DEVICE_WORDS = MAX_SHUT_OUT + 32;
 /** Answers about one new phone: of the phone it replaces, and of those the computer named before it. */
 export const MAX_PHONE_ANSWERS = 16;
 /** How many phones a person can lose one after the other. */

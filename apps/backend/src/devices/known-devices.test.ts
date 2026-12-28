@@ -254,6 +254,60 @@ describe("a computer that was shut out", () => {
     expect(tell({ known, lists: lists.toReversed() })).toBe(known);
   });
 
+  const made = (from: number, count: number) => {
+    return Array.from({ length: count }, (_each, at) => (from + at).toString(16).padStart(64, "0"));
+  };
+
+  it("stays shut out however many others are, that nobody ever heard of", async () => {
+    const lists = [
+      await listOf([], { shutOut: made(0, 70) }),
+      await listOf([], { shutOut: [...made(70, 31), mac.identity] }),
+    ];
+    const known = tell({ lists, words: [await wordOf(mac)] });
+    expect(whoseMac(known)).toEqual({ person: anders.identity, isShutOut: true });
+    const first = tell({ known: tell({ lists }), words: [await wordOf(mac)], lists });
+    expect(whoseMac(first).isShutOut).toBe(true);
+  });
+
+  it("stays shut out when over a hundred others were real computers too, also after a start", async () => {
+    const others = await Promise.all(Array.from({ length: 140 }, device));
+    const outs = others.map(({ identity }) => identity);
+    let known = tell({
+      lists: [await listOf([], { shutOut: [mac.identity] })],
+      words: [await wordOf(mac)],
+    });
+    for (const [at, from] of [0, 70].entries()) {
+      const shutOut = outs.slice(from, from + 70);
+      const words = await Promise.all(others.slice(from, from + 70).map((each) => wordOf(each)));
+      known = tell({ known, lists: [await listOf([], { counter: at + 2, shutOut })], words });
+      expect(whoseMac(known).isShutOut).toBe(true);
+    }
+    const isOut = (identity: string) => whoseDevice(known, { identity }).isShutOut;
+    expect(outs.filter(isOut).length).toBeGreaterThan(100);
+    const saved: unknown = JSON.parse(JSON.stringify(devicesToJson(known)));
+    const again = devicesFromJson(saved, { verify, self: ben.identity });
+    expect(again && whoseMac(again).isShutOut).toBe(true);
+  });
+
+  it("can be shut out by a phone that already shut out more than one list holds", async () => {
+    const person = anders.identity;
+    const lists = [
+      await listOf([mac], { shutOut: made(0, 69) }),
+      await listOf([mac], { shutOut: made(100, 69) }),
+    ];
+    const known = tell({ lists, words: [await wordOf(mac)] });
+    const settled = settledList(known, { person });
+    if (settled === undefined) throw new Error("nothing to settle");
+    const one = tell({ known, lists: [await listOf([], settled)] });
+    expect(settledList(one, { person })).toBeUndefined();
+    const next = listWithout(one, { person, identity: mac.identity });
+    const after = tell({ known: one, lists: [await listOf([], next)] });
+    expect(whoseMac(after).isShutOut).toBe(true);
+    // Whoever comes later hears of all of them.
+    const bundle = bundleOf(after, { person });
+    expect(tell({ ...bundle })[person]?.shutOut).toHaveLength(100);
+  });
+
   it("is only whose own word it is: nobody can shut out somebody else's phone", async () => {
     const known = tell({ lists: [await listOf([], { shutOut: [ben.identity] })] });
     expect(whoseDevice(known, { identity: ben.identity })).toEqual({

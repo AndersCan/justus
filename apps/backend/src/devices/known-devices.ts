@@ -5,6 +5,7 @@
 import {
   type DeviceBundle,
   MAX_DEVICE_LISTS,
+  MAX_DEVICE_WORDS,
   MAX_SHUT_OUT,
   type Signed,
 } from "../membership/records";
@@ -148,6 +149,47 @@ function sameWords(one: PersonDevices, two: PersonDevices): boolean {
   return words.every(([from, { signed }]) => one.words[from]?.signed.text === signed.text);
 }
 
+type Words = PersonDevices["words"];
+
+interface WordsOptions extends HearOptions {
+  person: string;
+  /** Every computer the person's lists say something of. */
+  named: ReadonlySet<string>;
+}
+
+/** With the newer words in the bundle. Once there is no room, a new computer is not taken in: no other gives way to it. */
+function wordsWith(before: Words, options: WordsOptions): Words {
+  const { bundle, verify, self, person, named } = options;
+  const words = { ...before };
+  for (const signed of bundle.words) {
+    const said = readMyPerson(signed, { verify });
+    if (said?.person !== person || said.from === person) continue;
+    const { from } = said;
+    // One place is for the word of this device itself.
+    const hasRoom = Object.keys(words).length < MAX_DEVICE_WORDS - 1;
+    const isTaken = from === self || words[from] !== undefined || (named.has(from) && hasRoom);
+    if (isTaken && isNewerWord({ signed, said }, { than: words[from] })) {
+      words[from] = { signed, said };
+    }
+  }
+  return words;
+}
+
+interface ShutOutOptions {
+  words: Words;
+}
+
+/** Of those the lists shut out, who is kept: all that gave their word, as only for them it does something, and others while they fit. */
+function shutOutAmong(identities: Iterable<string>, options: ShutOutOptions): string[] {
+  const { words } = options;
+  // Sorted, so that hearing the same lists again changes nothing, however many there are.
+  const all = [...new Set(identities)].toSorted();
+  const inForce = all.filter((identity) => words[identity] !== undefined);
+  const others = all.filter((identity) => words[identity] === undefined);
+  const room = Math.max(0, MAX_SHUT_OUT - inForce.length);
+  return [...inForce, ...others.slice(0, room)].toSorted();
+}
+
 /** Takes in what is newer in the bundle. Texts that are not signed by who they name say nothing. */
 export function hearDevices(known: KnownDevices, options: HearOptions): KnownDevices {
   const { bundle, verify, self } = options;
@@ -157,21 +199,15 @@ export function hearDevices(known: KnownDevices, options: HearOptions): KnownDev
     const said = readDeviceList(signed, { verify });
     return said?.person === person ? [{ signed, said }] : [];
   });
-  // Sorted, so that hearing the same lists again changes nothing, however many there are.
-  const shutOut = [...new Set([...before.shutOut, ...lists.flatMap(({ said }) => said.shutOut)])]
-    .toSorted()
-    .slice(0, MAX_SHUT_OUT);
   const all = [...before.lists, ...before.proofs, ...lists];
   const newest = newestLists(all);
+  const everShutOut = [...before.shutOut, ...all.flatMap(({ said }) => said.shutOut)];
+  const listed = newest.flatMap(({ said }) => said.computers.map(({ identity }) => identity));
+  const named = new Set([...listed, ...everShutOut]);
+  const words = wordsWith(before.words, { ...options, person, named });
+  const shutOut = shutOutAmong(everShutOut, { words });
   const proofs = proofsIn(all, { newest, shutOut });
   const merged = { ...before, lists: newest, shutOut, proofs };
-  const words = { ...before.words };
-  for (const signed of bundle.words) {
-    const said = readMyPerson(signed, { verify });
-    if (said?.person !== person || said.from === person) continue;
-    if (isNewerWord({ signed, said }, { than: words[said.from] }))
-      words[said.from] = { signed, said };
-  }
   const kept = Object.entries(words).filter(([identity]) => {
     return identity === self || isNamed(merged, { identity });
   });
@@ -325,8 +361,11 @@ function listNow(known: KnownDevices, options: PersonOptions): DeviceListText {
     if (devices.shutOut.includes(identity)) return false;
     return others.every(({ said }) => said.computers.some((each) => each.identity === identity));
   });
+  // Those on the newest list first: a next one says them all again, and older lists prove the rest.
+  const said = devices.shutOut.filter((each) => first?.said.shutOut.includes(each));
+  const all = [...new Set([...said, ...devices.shutOut])];
   // Sorted, so that two copies of one phone sign the same.
-  const shutOut = devices.shutOut.toSorted().slice(0, MAX_ON_LIST);
+  const shutOut = all.slice(0, MAX_ON_LIST - computers.length).toSorted();
   return { v: 1, person, from: person, counter: first?.said.counter ?? 0, computers, shutOut };
 }
 
@@ -368,11 +407,13 @@ export function listWithAll(
 export function listWithout(known: KnownDevices, options: ListWithoutOptions): DeviceListText {
   const list = listNow(known, options);
   const { identity } = options;
+  // A computer that only one of two lists names had no place kept for it.
+  const others = list.shutOut.filter((each) => each !== identity).slice(0, MAX_ON_LIST - 1);
   return {
     ...list,
     counter: list.counter + 1,
     computers: list.computers.filter((each) => each.identity !== identity),
-    shutOut: [...new Set([...list.shutOut, identity])].toSorted(),
+    shutOut: [...others, identity].toSorted(),
   };
 }
 
