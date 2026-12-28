@@ -5130,12 +5130,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       dropWaysBackIn(rt, { identity, going: key });
     }
     // Before the lists: the "out" note and its entry on the removed list. No reader may see them missing from the lists without that entry.
-    let signed = false;
     if (identity !== undefined) {
       const unsigned = await writeOutNote(rt, { key, identity }, key);
-      // Could not sign yet: the lists still change, and the "out" stays owed until it is signed.
-      if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
-      else signed = true;
+      // Could not sign yet: the lists stay as they are, so the leaver is still listed and the "out" stays owed.
+      if (unsigned) {
+        log("error", { where: "signLeaverOut", err: unsigned });
+        return Either.left({ reason: unsigned });
+      }
+      dropOutOwed(rt, { identity });
     }
     if (registry.members[key]) {
       await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
@@ -5168,7 +5170,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (identity === undefined) {
       const unsigned = await signUnnamedOut(rt);
       if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
-    } else if (signed) dropOutOwed(rt, { identity });
+    }
     if (leaver !== undefined) {
       const whoLeft = [...(rt.record.whoLeft ?? []), peerName(leaver, leaver)];
       for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
