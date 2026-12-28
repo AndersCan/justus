@@ -14,6 +14,11 @@ export interface MoveTarget {
   albumKey: string;
 }
 
+/** Whether the file is one of these. */
+export function isUnfinishedMove(name: string): boolean {
+  return name.startsWith(PREFIX);
+}
+
 type MarkFiles = Pick<
   Files,
   "existsSync" | "readFileSync" | "readdirSync" | "unlinkSync" | "writeFileSync"
@@ -60,7 +65,7 @@ export function unfinishedMoves(fs: MarkFiles, options: UnfinishedMovesOptions):
     albums() {
       const albumIds: string[] = [];
       for (const name of fs.readdirSync(dir)) {
-        if (String(name).startsWith(PREFIX)) albumIds.push(String(name).slice(PREFIX.length));
+        if (isUnfinishedMove(String(name))) albumIds.push(String(name).slice(PREFIX.length));
       }
       return albumIds;
     },

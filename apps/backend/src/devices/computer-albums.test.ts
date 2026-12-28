@@ -12,6 +12,7 @@ import {
   type GivenAlbums,
   givenAlbumsFromJson,
   givenAlbumsToJson,
+  MAX_GIVEN_ALBUMS,
   NO_GIVEN_ALBUMS,
 } from "./given-albums";
 
@@ -278,6 +279,18 @@ describe("computer albums", () => {
     mac.albums.counted(GARDEN.id, { photosLeft: 42 });
     await roundsPass();
     expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 42, albumsLeft: 1 });
+  });
+
+  it("keeps no more counts of a computer than a person has albums, whatever it sends", async () => {
+    await roundsPass();
+    function say(id: string) {
+      return phone.albums.hear({ kind: "albumKept", id, photosLeft: 7 }, { sender: MAC });
+    }
+    const madeUp = Array.from({ length: MAX_GIVEN_ALBUMS + 50 }, (_each, at) => `made up ${at}`);
+    await Promise.all(madeUp.map(say));
+    await say(GARDEN.id);
+    expect(Object.keys(phone.saved().photosLeft[MAC] ?? {})).toHaveLength(MAX_GIVEN_ALBUMS);
+    expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 7, albumsLeft: 1 });
   });
 
   it("keeps an album the phone does not name any more, until it says that it is gone", async () => {

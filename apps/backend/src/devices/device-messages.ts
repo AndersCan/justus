@@ -211,6 +211,8 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     const after = hearDevices(before, { bundle, verify, self: ports.ownIdentity() });
     if (after === before) return unsaved === undefined;
     const kept = withoutStrangers(after, { isKept: ports.isKnown, isClose: ports.isClose });
+    // There was no room for them: writing the file again would change nothing.
+    if (kept[bundle.person] === before[bundle.person]) return unsaved === undefined;
     const isSaved = save(kept, options);
     if (!isSaved && options.mustSave) return false;
     ports.log("devices.changed", { person: short(bundle.person) });

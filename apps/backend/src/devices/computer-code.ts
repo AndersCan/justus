@@ -21,9 +21,9 @@ import type { DeviceMessages } from "./device-messages";
 import { type ListedComputer, readMyPerson, writeMyPerson } from "./device-texts";
 import type { Meeting, Meetings } from "./meetings";
 import {
-  computersOf,
   isOnList,
   lastWordOf,
+  listedComputers,
   listWith,
   listWithout,
   nextWordCounter,
@@ -227,7 +227,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
   }
 
   function hasComputers(): boolean {
-    return computersOf(ports.devices.trusted(), { person: ports.ownIdentity() }).length > 0;
+    return listedComputers(ports.devices.trusted(), { person: ports.ownIdentity() }).length > 0;
   }
 
   /** Whom this device said last that it belongs to, also while that person has not listed it. */
@@ -410,7 +410,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
 
   function mine(options: IdentityOptions) {
     const { identity } = options;
-    const all = computersOf(ports.devices.trusted(), { person: ports.ownIdentity() });
+    const all = listedComputers(ports.devices.trusted(), { person: ports.ownIdentity() });
     return all.find((each) => each.identity === identity);
   }
 
@@ -423,7 +423,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const own = ports.ownIdentity();
       const theirs = owner();
       const person = theirs?.identity ?? own;
-      const computers = computersOf(ports.devices.trusted(), { person }).map((each) => {
+      const computers = listedComputers(ports.devices.trusted(), { person }).map((each) => {
         const saves = theirs ? undefined : ports.progressOf?.(each.identity);
         const isOnline = each.identity === own || isConnected(each.identity);
         return { ...each, isOnline, ...(saves ? { saves } : {}) };
