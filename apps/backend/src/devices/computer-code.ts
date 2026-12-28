@@ -109,6 +109,8 @@ export interface ComputerCodes {
   devicesChanged(): void;
   /** Where this device and the other meet from now on. False when the disk was full. */
   keepMeeting(identity: string, meeting: Meeting): boolean;
+  /** Computer: its person has a new phone, which put it on its list. */
+  followPhone(person: string): Promise<void>;
   /** Computer: what its person calls themselves now. */
   personNamed(person: { identity: string; name: string }): void;
   /** Somebody proved who they are, or went away. */
@@ -502,6 +504,13 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const isKept = keepMeeting(identity, meeting);
       serveTopics();
       return isKept;
+    },
+    async followPhone(person) {
+      const before = owner();
+      if (before === undefined) return;
+      await wordTo(person, { isWanted: () => owner()?.identity === before.identity });
+      const meeting = ports.meetings.load()[person];
+      if (meeting && before.name !== "") keepMeeting(person, { ...meeting, name: before.name });
     },
     personNamed(person) {
       const { identity, name } = person;

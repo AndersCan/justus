@@ -404,6 +404,7 @@ import {
   relationTo,
   type Whose,
 } from "./devices/known-devices";
+import { createComputersMove } from "./new-phone/computers-move";
 import { createNewPhoneMessages } from "./new-phone/new-phone-messages";
 import {
   type NewPhone,
@@ -2575,6 +2576,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     servingMayHaveChanged();
     computers.devicesChanged();
     phoneCodes.mayGoOn();
+    computersMove.mayMove();
     computerAlbums.mayTellMore();
     hearWaitingNotes();
     giveNotesToConnected();
@@ -10719,10 +10721,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         });
         return isNamedHere && !isShutOut && isSomebodysComputer();
       },
+      mayNotDelete: (identity) => newPhones.mayNotDelete(identity),
       personName: () => ownerName(),
       friendsCame,
     },
     changed: () => deps.onChanged({ cause: "computers" }),
+    log,
+  });
+
+  const computersMove = createComputersMove({
+    ownIdentity: () => ownDrive.key,
+    devices,
+    replaced() {
+      if (newPhones.stateOf(ownDrive.key)?.state !== "followed") return undefined;
+      return ownNamings().find(({ said }) => newPhones.phoneNow(said.old) === ownDrive.key)?.said
+        .old;
+    },
+    phoneNow: (person) => newPhones.phoneNow(person),
+    giveWord: (person) => computers.followPhone(person),
     log,
   });
 
@@ -13746,6 +13762,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       newPhones.start();
       computers.start();
       phoneCodes.start();
+      computersMove.mayMove();
       computerAlbums.start();
       endGivenAlbums();
     }
