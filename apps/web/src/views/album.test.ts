@@ -2432,6 +2432,14 @@ describe("album menu items", () => {
       expect(lines[0]?.hint).toBe("Saves videos before you play them.");
     });
 
+    test("on, before the photos are counted, the line has no hint yet", () => {
+      const lines = keepItems(
+        { ...status.folder, keepAll: { mobileData: false } },
+        { saved: undefined, isPhone: true },
+      );
+      expect(lines[0]?.hint).toBeUndefined();
+    });
+
     test.each([
       [undefined, "120 of 340 saved. Keep Justus open."],
       ["mobileData", "120 of 340 saved. Waiting for WiFi."],
