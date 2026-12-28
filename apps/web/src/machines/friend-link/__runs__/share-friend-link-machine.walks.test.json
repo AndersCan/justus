@@ -1,0 +1,279 @@
+{
+  "shareFriendLink": [
+    {
+      "name": "Anders makes a new friend link, and the old one stops working for Ben",
+      "end": "showingFriendLink",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "renewFriendLink",
+          "payload": {
+            "link": "friend-link-cedar"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders removes Ben by mistake, and Ben comes back through a new link",
+      "end": "friendAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "friendWasRemoved",
+          "payload": {
+            "identity": "ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-cedar"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-cedar",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders removes Ben from his friends, and Ben can't come back through the old link",
+      "end": "showingFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "friendWasRemoved",
+          "payload": {
+            "identity": "ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben accepts Anders's friend link, and Anders adds Ben to Summer house",
+      "end": "friendAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben accepts while Anders's phone is off, and they're friends once both are on",
+      "end": "friendAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben declines Anders's friend link, and Anders isn't told",
+      "end": "showingFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben's phone missed the answer, and asks again after Anders made a new link",
+      "end": "showingFriendLink",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "renewFriendLink",
+          "payload": {
+            "link": "friend-link-cedar"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "ben",
+            "name": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Somebody Anders doesn't know accepts a forwarded link, and Anders removes them",
+      "end": "showingFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openFriendLink",
+          "payload": {
+            "link": "friend-link-maple"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "kim",
+            "name": "Kim"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "removeNewFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkAccepted",
+          "payload": {
+            "link": "friend-link-maple",
+            "identity": "kim",
+            "name": "Kim"
+          }
+        }
+      ]
+    }
+  ]
+}

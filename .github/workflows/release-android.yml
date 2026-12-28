@@ -24,6 +24,10 @@ on:
         description: "Upload to Play internal track (off for the first, manual upload)"
         type: boolean
         default: true
+      test_build:
+        description: "Build the version the pending bump files give, without committing it"
+        type: boolean
+        default: false
     outputs:
       version_code:
         description: "versionCode uploaded to the internal track (empty when upload is off)"
@@ -87,10 +91,19 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Gate on check + unit tests
         run: pnpm exec vp check && pnpm exec vp run -r test
+      # After the tests, which expect a plain version.
+      - name: Use the next version (test build)
+        if: ${{ inputs.test_build }}
+        working-directory: .
+        run: |
+          pnpm exec bumpy version
+          echo "JUSTUS_TEST_COMMIT=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
       - name: Gate on version name
         working-directory: .
         run: node scripts/check-release-version.ts "$VERSION_NAME"
+      # A test build's note names its commit instead.
       - name: Gate on release note
+        if: ${{ !inputs.test_build }}
         working-directory: .
         run: node scripts/check-copy-release.ts note "$VERSION_NAME"
       - name: Write upload keystore and Play key
