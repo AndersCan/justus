@@ -105,7 +105,7 @@ export function isAbout(album: AlbumServing, options: PersonOptions): boolean {
   return [person, ...phones].some((phone) => {
     const name = album.standings[phone]?.name ?? "unknown";
     const isTheirs = phone === album.admin || phone === album.self;
-    return isTheirs || (name !== "unknown" && name !== "asked");
+    return isTheirs || name !== "unknown";
   });
 }
 

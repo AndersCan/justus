@@ -67,7 +67,6 @@ describe("who gets an album's drives, by the standing saved for them", () => {
   // Given with the lists read, and the reason with them unread: an out standing says so at once.
   const perName: [StandingName, boolean, ServeReason][] = [
     ["unknown", false, "listsUnread"],
-    ["asked", false, "listsUnread"],
     ["lettingIn", true, "listsUnread"],
     ["inAlbum", true, "listsUnread"],
     ["removing", false, "removing"],
@@ -282,7 +281,7 @@ describe("a computer that is nobody's now, and was Ben's", () => {
     expect(decide(ben)).toEqual({ isServed: false, reason: ben });
   });
 
-  it.each<StandingName>(["unknown", "asked", "inAlbum"])("keeps its own place: %s", (ben) => {
+  it.each<StandingName>(["unknown", "inAlbum"])("keeps its own place: %s", (ben) => {
     expect(decide(ben)).toEqual({ isServed: true, reason: "inAlbum" });
   });
 
@@ -304,7 +303,6 @@ describe("a computer that is nobody's now, and was Ben's", () => {
 it.each<[StandingName | undefined, boolean]>([
   [undefined, false],
   ["unknown", false],
-  ["asked", false],
   ["lettingIn", true],
   ["inAlbum", true],
   ["removed", true],
