@@ -532,7 +532,7 @@ describe("album lifecycle in the folders machine", () => {
     expect(path(actor)).toBe(busy);
     expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    expect((gw as any)[call]).toHaveBeenCalledWith("f1");
+    expect((gw as any)[call].mock.calls[0][0]).toBe("f1");
   });
 
   test("keeping everything in an album passes the whole setting on", async () => {
@@ -634,7 +634,7 @@ describe("album lifecycle in the folders machine", () => {
     const { actor, gw } = await loaded();
     send(actor, "LEAVE_ALBUM", { ...trip, removed: true });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    expect(gw.leaveAlbum).toHaveBeenCalledWith("f1");
+    expect(gw.leaveAlbum).toHaveBeenCalledWith("f1", { lastCopies: undefined });
     expect(actor.snapshot().context.pendingChange).toEqual({
       kind: "leave",
       ...trip,
@@ -650,6 +650,44 @@ describe("album lifecycle in the folders machine", () => {
     send(actor, "LEAVE_ALBUM", trip);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(foldersViewModel(actor.snapshot()).youLeft).toEqual(trip);
+  });
+
+  test("leaving stops when more photos may be only here than the sheet said, and goes on with the new number", async () => {
+    const { actor, gw } = await loaded({
+      leaveAlbum: vi
+        .fn()
+        .mockResolvedValueOnce([null, { ok: false, lastCopies: 2 }])
+        .mockResolvedValue([null, { ok: true }]),
+    });
+    send(actor, "LEAVE_ALBUM", { ...trip, lastCopies: 0 });
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(actor.snapshot().context).toMatchObject({
+      lastCopies: { lastCopies: 2 },
+      pendingChange: null,
+    });
+    expect(foldersViewModel(actor.snapshot()).youLeft).toBeUndefined();
+    send(actor, "LEAVE_ALBUM", { ...trip, lastCopies: 2 });
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(gw.leaveAlbum).toHaveBeenLastCalledWith("f1", { lastCopies: 2 });
+    expect(actor.snapshot().context.lastCopies).toBeUndefined();
+    expect(foldersViewModel(actor.snapshot()).youLeft).toEqual(trip);
+  });
+
+  test("leaving stops when nobody could check what is only here, and goes on once the person was told", async () => {
+    const { actor, gw } = await loaded({
+      leaveAlbum: vi
+        .fn()
+        .mockResolvedValueOnce([null, { ok: false, isUnchecked: true }])
+        .mockResolvedValue([null, { ok: true }]),
+    });
+    send(actor, "LEAVE_ALBUM", { ...trip, lastCopies: 0 });
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(actor.snapshot().context.lastCopies).toEqual({ isUnchecked: true });
+    expect(foldersViewModel(actor.snapshot()).youLeft).toBeUndefined();
+    send(actor, "LEAVE_ALBUM", { ...trip, isUnchecked: true });
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(gw.leaveAlbum).toHaveBeenLastCalledWith("f1", { isUnchecked: true });
+    expect(foldersViewModel(actor.snapshot()).youLeft).toMatchObject(trip);
   });
 
   test("a failed leave keeps no line, the next leave replaces it, dismissing clears it", async () => {

@@ -3359,6 +3359,13 @@
     "who": "People who open Help from Settings",
     "screen": ""
   },
+  "help.originals_album": {
+    "text": "An album made for originals keeps every photo as it is.",
+    "status": "draft",
+    "where": "Help › text",
+    "who": "People who switched on Originals albums, or are in one",
+    "screen": ""
+  },
   "help.your_original_stays_on": {
     "text": "Your original stays on the phone it came from, untouched.",
     "status": "approved",
@@ -4591,27 +4598,6 @@
     "who": "People troubleshooting, rarely",
     "screen": ""
   },
-  "logs.show_technical_entries": {
-    "text": "Show technical entries ({n})",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › button",
-    "who": "People troubleshooting, rarely",
-    "screen": "settings"
-  },
-  "logs.hide_technical_entries": {
-    "text": "Hide technical entries ({n})",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › button",
-    "who": "People troubleshooting, rarely",
-    "screen": "settings"
-  },
-  "logs.only_technical_lines": {
-    "text": "Only technical entries.",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › text",
-    "who": "People troubleshooting, rarely",
-    "screen": ""
-  },
   "notices.now_in_album": {
     "text": "You're now in “{albumName}”.",
     "status": "approved",
@@ -4631,6 +4617,20 @@
     "status": "approved",
     "where": "Album › notice",
     "who": "People in an album, when its Admin hands it to someone else",
+    "screen": ""
+  },
+  "notices.photos_left_out": {
+    "text": "{list} {n?isn't:aren't} in this album any more. No connected phone has {n?it:them}.",
+    "status": "draft",
+    "where": "Album › notice",
+    "who": "Somebody who was removed and came back, when a photo they added and cleared is on no connected phone",
+    "screen": ""
+  },
+  "notices.more_photos": {
+    "text": "{n} more",
+    "status": "draft",
+    "where": "Album › notice, last in the list of photos",
+    "who": "Somebody who was removed and came back, when more than three photos did not come back",
     "screen": ""
   },
   "notices.joined_this_album": {
@@ -6451,6 +6451,475 @@
     "status": "approved",
     "where": "Album › •••, when a video is among it",
     "who": "Everyone, about photos and videos they added",
+    "screen": ""
+  },
+  "originals.switch": {
+    "text": "Originals albums (experimental)",
+    "status": "draft",
+    "where": "Settings › Advanced",
+    "who": "People who open Advanced",
+    "screen": ""
+  },
+  "originals.switch_about": {
+    "text": "New albums can keep every photo as it is.",
+    "status": "draft",
+    "where": "Settings › Advanced › text under the switch",
+    "who": "People who open Advanced",
+    "screen": ""
+  },
+  "originals.what_it_holds": {
+    "text": "What the album holds",
+    "status": "draft",
+    "where": "New album sheet › name of the two choices for a screen reader",
+    "who": "People who switched on Originals albums in Settings › Advanced",
+    "screen": ""
+  },
+  "originals.copies": {
+    "text": "Smaller copies",
+    "status": "draft",
+    "where": "New album sheet › choice",
+    "who": "People who switched on Originals albums in Settings › Advanced",
+    "screen": ""
+  },
+  "originals.copies_about": {
+    "text": "Quick to arrive, and they take little space.",
+    "status": "draft",
+    "where": "New album sheet › text on the choice",
+    "who": "People who switched on Originals albums in Settings › Advanced",
+    "screen": ""
+  },
+  "originals.originals": {
+    "text": "Originals",
+    "status": "draft",
+    "where": "New album sheet › choice",
+    "who": "People who switched on Originals albums in Settings › Advanced",
+    "screen": ""
+  },
+  "originals.originals_about": {
+    "text": "Photos stay as they are, which can include where they were taken. Videos are smaller copies.",
+    "status": "draft",
+    "where": "New album sheet › text on the choice",
+    "who": "People who switched on Originals albums in Settings › Advanced",
+    "screen": ""
+  },
+  "originals.kind_is_fixed": {
+    "text": "You can't change this later.",
+    "status": "draft",
+    "where": "New album sheet › text under the two choices",
+    "who": "People who switched on Originals albums in Settings › Advanced",
+    "screen": ""
+  },
+  "originals.album_line": {
+    "text": "Photos are originals. Videos are smaller copies.",
+    "status": "draft",
+    "where": "Album › line under the name",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.newer_line": {
+    "text": "Update Justus to add photos.",
+    "status": "draft",
+    "where": "Album › line under the name",
+    "who": "People in an album made with a newer Justus",
+    "screen": ""
+  },
+  "originals.unread_line": {
+    "text": "This album hasn't arrived yet.",
+    "status": "draft",
+    "where": "Album › line under the name",
+    "who": "People whose phone has not read yet what the album holds",
+    "screen": ""
+  },
+  "originals.update_to_add": {
+    "text": "Update Justus to add photos to {album}.",
+    "status": "draft",
+    "where": "Album › toast after an add",
+    "who": "People in an album made with a newer Justus",
+    "screen": ""
+  },
+  "originals.not_arrived": {
+    "text": "{album} hasn't arrived yet.",
+    "status": "draft",
+    "where": "Album › toast after an add",
+    "who": "People whose phone has not read yet what the album holds",
+    "screen": ""
+  },
+  "originals.add_title": {
+    "text": "Add originals to {album}?",
+    "status": "draft",
+    "where": "Album › question before the first add on this phone",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.add_detail": {
+    "text": "Everyone here, now and later, gets the original photos, which can include the place and the camera. Videos are smaller copies.",
+    "status": "draft",
+    "where": "Album › question before the first add on this phone",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.add_confirm": {
+    "text": "Add",
+    "status": "draft",
+    "where": "Album › question before the first add on this phone › button",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.too_large": {
+    "text": "{n} {n?photo is:photos are} over 100 MB and {n?wasn't:weren't} added.",
+    "status": "draft",
+    "where": "Album › toast after a pick",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.no_space": {
+    "text": "{n} {n?photo:photos} not added. This phone is out of space.",
+    "status": "draft",
+    "where": "Album › toast after a pick",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.not_a_photo": {
+    "text": "{n} {n?file:files} not added. Justus can't open {n?it:them}.",
+    "status": "draft",
+    "where": "Album › row of an add that failed",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.waiting_for_format": {
+    "text": "This phone can't show the photo. Getting a JPEG from another phone…",
+    "status": "draft",
+    "where": "Photo › line over the photo",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.nobody_can_open": {
+    "text": "This phone can't show the photo. Waiting for a phone that can.",
+    "status": "draft",
+    "where": "Photo › line over the photo",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.nobody_has_it": {
+    "text": "No phone with this photo is connected.",
+    "status": "draft",
+    "where": "Photo › line over the photo",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.cannot_open": {
+    "text": "Justus can't open this photo.",
+    "status": "draft",
+    "where": "Photo › line over the photo",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.getting": {
+    "text": "Getting the photo…",
+    "status": "draft",
+    "where": "Photo › line over a photo without a small copy",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.could_not_get": {
+    "text": "Couldn't get the photo. Open it again.",
+    "status": "draft",
+    "where": "Photo › line over a photo without a small copy",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.hdr_line": {
+    "text": "HDR photo. It may look less bright here than in your phone's own Photos app.",
+    "status": "draft",
+    "where": "Photo › line under who added it",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
+  "originals.leave_last_copies": {
+    "text": " {count} from others {n?is:are} only on this phone, and no one can get {n?it:them} after you leave.",
+    "status": "draft",
+    "where": "Album › Leave dialog",
+    "who": "People leaving an Originals album",
+    "screen": ""
+  },
+  "originals.leave_unchecked": {
+    "text": " Photos from others that are only on this phone will be lost, and Justus couldn't check for them. Try again in a minute.",
+    "status": "draft",
+    "where": "Album › Leave dialog, when the check failed",
+    "who": "People leaving an Originals album",
+    "screen": ""
+  },
+  "originals.remove_gone_with_adder": {
+    "text": "{count} {name} added {n?isn't:aren't} on {name}'s phone, and {n?is:are} gone for everyone after this.",
+    "status": "draft",
+    "where": "Album › People › Remove dialog, the same from Reports and Settings › Friends",
+    "who": "The Admin of an Originals album, when the person cleared originals they added",
+    "screen": ""
+  },
+  "originals.remove_last_copies": {
+    "text": "{count} {n?is:are} only on {name}'s phone, and no one else can get {n?it:them} after this.",
+    "status": "draft",
+    "where": "Album › People › Remove dialog",
+    "who": "Admins of an Originals album",
+    "screen": ""
+  },
+  "storage.storage": {
+    "text": "Storage",
+    "status": "draft",
+    "where": "Settings › Storage › heading and link",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.what_it_shows": {
+    "text": "What Justus keeps on this phone",
+    "status": "draft",
+    "where": "Settings › text under the Storage link",
+    "who": "People who open Settings",
+    "screen": ""
+  },
+  "storage.reading": {
+    "text": "Reading…",
+    "status": "draft",
+    "where": "Settings › Storage",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.could_not_read": {
+    "text": "Couldn't read the storage.",
+    "status": "draft",
+    "where": "Settings › Storage › error",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.used": {
+    "text": "Justus uses {size}",
+    "status": "draft",
+    "where": "Settings › Storage",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.free": {
+    "text": "{size} free on this phone",
+    "status": "draft",
+    "where": "Settings › Storage",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.only_here": {
+    "text": "Only on this phone",
+    "status": "draft",
+    "where": "Settings › Storage › who else has the originals",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.only_here_about": {
+    "text": "If you lose this phone, they're gone from the album.",
+    "status": "draft",
+    "where": "Settings › Storage › text under Only on this phone",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.not_seen_lately": {
+    "text": "On a phone that hasn't connected for 30 days",
+    "status": "draft",
+    "where": "Settings › Storage › who else has the originals",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.elsewhere": {
+    "text": "Also on another phone",
+    "status": "draft",
+    "where": "Settings › Storage › who else has the originals",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.photos_and_size": {
+    "text": "{n} {n?photo:photos} · {size}",
+    "status": "draft",
+    "where": "Settings › Storage › how many and how large",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.albums": {
+    "text": "Albums",
+    "status": "draft",
+    "where": "Settings › Storage › heading",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.no_albums": {
+    "text": "No albums on this phone.",
+    "status": "draft",
+    "where": "Settings › Storage",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.archived": {
+    "text": "Archived album",
+    "status": "draft",
+    "where": "Settings › Storage › under an album's name",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.count_only_here": {
+    "text": "{n} only on this phone",
+    "status": "draft",
+    "where": "Settings › Storage › under an album's name",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.clear": {
+    "text": "Clear space",
+    "status": "draft",
+    "where": "Settings › Storage › button",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.clear_in": {
+    "text": "Clear space in {album}",
+    "status": "draft",
+    "where": "Settings › Storage › button, for a screen reader",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.clear_detail": {
+    "text": "Up to {n} {n?original:originals} ({size}) can go, and only those a connected phone says it has. To see one again, that phone must be connected.",
+    "status": "draft",
+    "where": "Settings › Storage › question",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.clearing": {
+    "text": "Clearing space…",
+    "status": "draft",
+    "where": "Settings › Storage › while photos are cleared",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.done_of_total": {
+    "text": "{done} of {total}",
+    "status": "draft",
+    "where": "Settings › Storage › while photos are cleared",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.cleared": {
+    "text": "{n} {n?photo is:photos are} off this phone. {size} is free again.",
+    "status": "draft",
+    "where": "Settings › Storage › result",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.cleared_later": {
+    "text": "{n} {n?photo is:photos are} off this phone.",
+    "status": "draft",
+    "where": "Settings › Storage › result when the space is not free yet",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.cleared_none": {
+    "text": "Nothing was cleared.",
+    "status": "draft",
+    "where": "Settings › Storage › result",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.kept_nobody_confirmed": {
+    "text": "{n} stayed: no connected phone said it has {n?it:them}.",
+    "status": "draft",
+    "where": "Settings › Storage › result",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.kept_in_use": {
+    "text": "{n} stayed: {n?it was:they were} being sent or opened.",
+    "status": "draft",
+    "where": "Settings › Storage › result",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.could_not_clear": {
+    "text": "Couldn't clear space. Try again.",
+    "status": "draft",
+    "where": "Settings › Storage › error",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.owed": {
+    "text": "Some cleared space comes back the next time Justus opens.",
+    "status": "draft",
+    "where": "Settings › Storage",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.needs_restart": {
+    "text": "Close Justus and open it again to add or clear photos.",
+    "status": "draft",
+    "where": "Settings › Storage",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.cache": {
+    "text": "Copies made to show originals",
+    "status": "draft",
+    "where": "Settings › Storage › what was made to show photos of a kind the phone can't show",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.empty": {
+    "text": "Empty",
+    "status": "draft",
+    "where": "Settings › Storage › button",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.empty_label": {
+    "text": "Empty copies made to show originals",
+    "status": "draft",
+    "where": "Settings › Storage › button, for a screen reader",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.emptied": {
+    "text": "{size} is free again.",
+    "status": "draft",
+    "where": "Settings › Storage › result",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.could_not_empty": {
+    "text": "Couldn't empty it. Try again.",
+    "status": "draft",
+    "where": "Settings › Storage › error",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.other": {
+    "text": "Everything else",
+    "status": "draft",
+    "where": "Settings › Storage › what is in no album",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "logs.show_technical_entries": {
+    "text": "Show technical entries ({n})",
+    "status": "approved",
+    "where": "Settings › Advanced › Live logs › button",
+    "who": "People troubleshooting, rarely",
+    "screen": "settings"
+  },
+  "logs.hide_technical_entries": {
+    "text": "Hide technical entries ({n})",
+    "status": "approved",
+    "where": "Settings › Advanced › Live logs › button",
+    "who": "People troubleshooting, rarely",
+    "screen": "settings"
+  },
+  "logs.only_technical_lines": {
+    "text": "Only technical entries.",
+    "status": "approved",
+    "where": "Settings › Advanced › Live logs › text",
+    "who": "People troubleshooting, rarely",
     "screen": ""
   },
   "share_photos.pick": {

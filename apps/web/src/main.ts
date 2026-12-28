@@ -38,6 +38,7 @@ import "./views/lightbox.css";
 import "./views/ask-toast";
 import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
+import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
 import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
@@ -70,6 +71,7 @@ import { startAddVideo } from "./add-video/start-add-video";
 import { useAddVideo } from "./add-video/current-add-video";
 import { inNativeShell } from "./views/photo-picker";
 import { followVideoRows } from "./views/video-add-changes";
+import { readShownFormats } from "./utils/shown-formats";
 import { startTellingNetwork } from "./network/tell-network";
 import { landOnLastAlbum } from "./views/landing";
 
@@ -131,6 +133,7 @@ keepHeldRemoves(galleryActor, {
     toast(copy("lightbox.couldn_t_delete_try_again", { name: name ?? held.id }));
   },
 });
+void readShownFormats().then((formats) => gateway.setShownFormats(formats));
 gallery.load();
 sync.refresh();
 folders.refresh();
@@ -357,6 +360,7 @@ render(
   renderRoot!,
 );
 releaseOnLeave();
+readStorageOnOpen();
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);
 
@@ -382,6 +386,7 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "sharing" || page.route === "sharingJoin") return sharingView();
   if (page.route === "help") return helpView();
   if (page.route === "comparePhoto") return comparePhotoView();
+  if (page.route === "storage") return storageView();
   if (page.route === "computers") return homeComputersView();
   if (page.route === "welcome") return welcomeView();
   return settingsView();

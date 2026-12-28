@@ -154,6 +154,8 @@ final class BareRuntime {
     registerLockHostPlugins(hostPlugins, lock: lock)
     registerShareHostPlugins(hostPlugins, cache: cacheURL)
     registerVideos(hostPlugins)
+    let convert = MainActor.assumeIsolated { ConvertHost(cache: cacheURL) }
+    registerConvertHostPlugin(hostPlugins, host: convert)
     let network = MainActor.assumeIsolated {
       NetworkHostPlugin { [weak self] script in self?.webView?.evaluateJavaScript(script) }
     }

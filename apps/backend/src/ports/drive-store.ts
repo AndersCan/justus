@@ -57,6 +57,37 @@ export type CopyResult = "copied" | "missing" | "timedOut";
 /** What `Drive.download` found. */
 export type DownloadResult = "here" | "missing" | "timedOut";
 
+/** What `Drive.wholeHere` found. */
+export type WholeHere =
+  /** Every byte is here, and the file has the size that was asked for. */
+  | "here"
+  /** Certainly not all of it is here, or the newest version has no such file. */
+  | "notHere"
+  /**
+   * It could not be told, or the file has another size. Keep the photo and its note, never say yes to a phone that
+   * asks, and ask again later: at the next listing is soon enough.
+   */
+  | "unknown";
+
+export interface WholeHereOptions {
+  /** The size of the file, as its record or the list says it. */
+  bytes: number;
+}
+
+/** What `Drive.heldByPeer` found. */
+export type HeldByPeer = "yes" | "no" | "unknown";
+
+/**
+ * A clean-up of the store failed on a write, and the store still takes no writes or clears. Each one tries again
+ * first, so it can end by itself. Reads go on. Tell the person to close Justus and open it again.
+ */
+export class StoreLockedError extends Error {
+  constructor(options?: { cause: unknown }) {
+    super("the store takes no writes", options);
+    this.name = "StoreLockedError";
+  }
+}
+
 export type ListOptions = { wait?: boolean; older?: false } | { wait: false; older: true };
 
 export interface ReadSmallOptions {
@@ -84,12 +115,21 @@ export type Drive = {
   download(path: string, opts: { timeoutMs: number }): Promise<DownloadResult>;
   /**
    * True when every byte of `path` is on this device. Never waits for a peer. Throws a timeout (see
-   * `isTimeout`) when that could not be found out in time; false always means "not here".
+   * `isTimeout`) when that could not be found out in time. False does not mean "not here": a file that is whole
+   * reads as false while the newest part of its drive's index is on its way. Ask `wholeHere` where that matters.
    */
   has(path: string): Promise<boolean>;
   /**
+   * Whether the whole file is on this device. Ask this, not `has`, before a photo's bytes are deleted, its note is
+   * taken back, or anybody is told that it is here or gone. It goes by the newest version of the drive that can be
+   * read here for `path`, so it stays right while newer parts of the index are on their way. Never waits for a
+   * peer, never throws.
+   */
+  wholeHere(path: string, options: WholeHereOptions): Promise<WholeHere>;
+  /**
    * How many bytes of `path` are on this device, counted in whole stored blocks; 0 when there is no such
-   * file. Never waits for a peer. Throws a timeout, as `has` does, when that could not be found out in time.
+   * file or its entry is not here. Never waits for a peer. Throws a timeout, as `has` does, when that could not
+   * be found out in time.
    */
   bytesHere(path: string): Promise<number>;
   /**
@@ -116,6 +156,32 @@ export type Drive = {
   /** Deletes this device's copy of the file's bytes; the entry stays, and a later read fetches the bytes from a peer again. */
   clear(path: string): Promise<void>;
   /**
+   * As `clear`, once no read of `path` is under way on this device; new reads of it wait until it is done.
+   * Downloads of `path` are stopped (they answer "timedOut"); a stream from `readRange` or `createReadStream`
+   * counts as a read until it closes, a `patient` one too. "busy": a read went on for `timeoutMs`, and nothing
+   * was cleared. "cleared" also when the file was not here. Works on any drive, `openAt` copies too: the bytes
+   * go from this device, not from one copy. Throws `StoreLockedError`, and a timeout when the entry could not be
+   * read or is not on this device: then nothing was cleared.
+   *
+   * A phone that was sent part of the file in the last 10 s and does not have all of it is disconnected after
+   * the clear, and connects again by itself: it counts what it asked for in vain, and after a few such clears
+   * it would ask for nothing more of this drive on that connection. So ask `sentWithin(path, 10_000)` first and leave the file for later when that is true; call
+   * this without asking only when the file must go now.
+   */
+  clearWhenIdle(path: string, opts: { timeoutMs: number }): Promise<"cleared" | "busy">;
+  /**
+   * True when a block of `path` was sent to a peer in the last `ms`, so clearing it now could cut that
+   * peer off. Never waits for a peer; false for a file that is not here. Remembers one minute: `ms` is at most
+   * 60 000. Throws a timeout when the entry could not be read in time or is not on this device.
+   */
+  sentWithin(path: string, ms: number): Promise<boolean>;
+  /**
+   * Optional. Whether a phone connected now says it has all of `path`; fetches nothing. "yes" and "no" come
+   * within one answer of the phones, at most `timeoutMs`. "unknown": the file's entry is not on this device, or a
+   * phone that has the drive did not say in time what it has. "no" with nobody connected.
+   */
+  heldByPeer?(path: string, opts: { timeoutMs: number }): Promise<HeldByPeer>;
+  /**
    * Keeps this device's copy of `path` and of the drive's file index, now and as the drive
    * grows, so this device can serve `path` while the owner is away; deletes this device's
    * copy of every other file's bytes, also of files a later version deleted. Entries stay.
@@ -138,7 +204,7 @@ export type Drive = {
   clearDeleted(opts: { timeoutMs: number }): Promise<OpenResult<{ paths: ReadonlySet<string> }>>;
   /**
    * Optional. Deletes this device's copy of the bytes of every version of the photos `ids` name
-   * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs`), except bytes a live entry
+   * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs` and `/made`), except bytes a live entry
    * of another id uses. When part of the drive's index is on no phone that answers it clears what
    * it can find, and the next call looks for the rest. Returns bytes cleared.
    */
@@ -259,5 +325,16 @@ export type DriveStore = {
   purge(key: string, options?: PurgeOptions): Promise<void>;
   /** Drops one reference; the drive really closes at zero. */
   release(drive: Drive): Promise<void>;
+  /**
+   * Gives the disk back what cleared files took: call it once, after everything was cleared. One pass that copies
+   * no file, then up to four that do while the store takes over 110% of what it keeps, each only with that much
+   * and 64 MB free. "owed": something is still to come back; call again at the next start. A second call while
+   * one runs waits and runs after it.
+   * Throws `StoreLockedError` when a pass failed and left the store locked. `put`, `del`, `clear`, `clearWhenIdle`
+   * and what a `writeStream` writes reject with it too, until the store takes a write again.
+   */
+  giveSpaceBack(): Promise<"given" | "owed">;
+  /** Whether the store is locked, as `StoreLockedError` says. Tries a write first when it was. */
+  isLocked(): Promise<boolean>;
   close(): Promise<void>;
 };

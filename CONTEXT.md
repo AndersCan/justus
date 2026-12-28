@@ -20,6 +20,18 @@ _Avoid_: export, send file
 The still image that stands for a video in the gallery and before it plays. It is made from the shrunk video and stored where a photo's thumbnail is, so it reaches every phone by itself.
 _Avoid_: preview, cover, thumbnail (for a video)
 
+**Originals album**:
+A Folder whose `/folder.json` says `kind: "originals"`: every photo in it is the picked file, byte for byte, with its place and camera details; videos are shrunk copies as anywhere. The kind is set when the album is made and never changes. An album without a kind holds copies. See `docs/adr/0008-originals-albums.md`.
+_Avoid_: full-size album, HDR album, backup
+
+**Mark**:
+Who else has an original that is on this phone: `elsewhere`, `notSeenLately` or `onlyHere`. Shown in Settings › Storage.
+_Avoid_: status, backup state
+
+**Clear**:
+To take an original off this phone while it stays in the album. Only what another phone confirms it has is cleared; opening the photo fetches it again.
+_Avoid_: delete, remove, free up
+
 **Folder**:
 The peer-to-peer share unit: the creator's drive (holding the membership registry) plus each member's own single-writer drive. A folder is identified by its share key. Users see this as an **Album** (see _User-facing words_); `Folder` remains the code and storage term.
 _Avoid_: drive, collection
@@ -123,6 +135,8 @@ The code terms above are precise; the UI uses plainer ones. Never show the left 
 | Code / docs term  | User sees                                 | Notes                                                                                                                                                                              |
 | ----------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Folder            | **Album**                                 | Create, share, join an album. There is no separate local "albums" feature.                                                                                                         |
+| Originals album   | **Originals**                             | The choice when an album is made, beside **Smaller copies**. The line under its name: "Photos are originals. Videos are smaller copies."                                           |
+| Clear             | **Clear space**                           | In Settings › Storage. Takes originals off this phone only.                                                                                                                        |
 | Creator           | **Yours** (chip), **Admin** (People list) | Manages who is in. One per album, always the person who made it. Can delete others' photos for all. Use their name when it is known, "the Admin" otherwise.                        |
 | Member            | **Can add photos and videos**             | Picked on Accept: "Accept, can add photos and videos".                                                                                                                             |
 | Remove (photo)    | **Delete**                                | The adder or the Admin. Gone for everyone; no undo.                                                                                                                                |

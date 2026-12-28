@@ -1,9 +1,9 @@
 /**
  * Copies one of this phone's own photos or videos from its drive in one album to its drive in
  * another. Only a photo with a small copy goes: one without could be an original, with the place
- * it was taken still in it.
+ * it was taken still in it. Nothing goes into or out of an album of originals.
  */
-import { RENDITION_EXT } from "@justus/core";
+import { type AlbumKind, RENDITION_EXT } from "@justus/core";
 import { copyFile } from "../drive-copy.ts";
 import { errText, type P2pLog } from "../p2p-log";
 import type { Drive, DriveEntry } from "../ports/drive-store.ts";
@@ -22,6 +22,8 @@ export interface CopyOwnPhotoOptions {
   /** This phone's own drive in the other album. */
   to: Drive;
   id: string;
+  /** What the two albums hold. A copy goes only between two albums known to hold smaller copies. */
+  kinds: { from: AlbumKind; to: AlbumKind };
   newId: () => string;
   nextAddedAt: () => number;
   /** Whether the disk has room for a file this big. */
@@ -48,10 +50,13 @@ export type OwnPhotoCopy =
 
 /** Writes the small copy, then the photo, as a new photo on `to`. Anything but "copied" leaves nothing there. */
 export async function copyOwnPhoto(options: CopyOwnPhotoOptions): Promise<OwnPhotoCopy> {
-  const { from, to, id } = options;
+  const { from, to, id, kinds } = options;
+  const isRefused = kinds.from !== "copies" || kinds.to !== "copies";
+  if (isRefused) return refuseOriginals();
   const source = await findPhoto(from, { matches: (entry) => idOf(entry) === id });
   if (!source) return { kind: "not-found" };
-  const { sha256, thumb } = source.metadata;
+  const { sha256, thumb, original } = source.metadata;
+  if (original !== undefined) return refuseOriginals();
   if (thumb !== true) return { kind: "no-small-copy" };
   const twin = sha256 && (await findPhoto(to, { matches: (e) => e.metadata.sha256 === sha256 }));
   if (twin) return { kind: "already-there" };
@@ -61,6 +66,10 @@ export async function copyOwnPhoto(options: CopyOwnPhotoOptions): Promise<OwnPho
   const ext = source.path.slice(`${DRIVE_PATH_PHOTOS}/${id}`.length);
   const files: PhotoFiles = { source, copyId, ext };
   return writeAll(files, options);
+}
+
+function refuseOriginals(): OwnPhotoCopy {
+  return { kind: "failed", reason: "only photos of albums with smaller copies can be copied" };
 }
 
 interface PhotoFiles {

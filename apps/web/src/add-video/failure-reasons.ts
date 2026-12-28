@@ -26,6 +26,7 @@ export const LIMIT_REASONS: Readonly<Record<LimitProblem, VideoReason>> = {
 const SAVE_REASONS = new Map<string, VideoReason>([
   ["justus.photos/video-duplicate", "alreadyThere"],
   ["justus.photos/video-no-space", "noSpace"],
+  ["justus.photos/store-locked", "needsRestart"],
   ["justus.photos/video-too-big", "tooBig"],
   ["justus.photos/video-larger-than-source", "cannotShrink"],
   ["justus.photos/unsupported-format", "cannotShrink"],

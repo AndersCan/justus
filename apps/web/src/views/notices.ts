@@ -142,6 +142,28 @@ export function whoLeftNotice(folder: FolderSummary, disabled: boolean) {
   );
 }
 
+const LEFT_OUT_NAMES = 3;
+
+/** The line for this phone's own photos that did not come back into the album with it. */
+export function photosLeftOutText(names: readonly string[]): string {
+  const shown = names.slice(0, LEFT_OUT_NAMES);
+  const more = names.length - shown.length;
+  const list = more > 0 ? [...shown, copy("notices.more_photos", { n: more })] : shown;
+  return copy("notices.photos_left_out", { list: nameList(list), n: names.length });
+}
+
+/** One notice for the photos above, with its Dismiss; none when there are none. */
+export function photosLeftOutNotice(folder: FolderSummary, disabled: boolean) {
+  if (folder.photosLeftOut === undefined) return null;
+  return noticeRow(
+    "photos-left-out:" + folder.id,
+    photosLeftOutText(folder.photosLeftOut),
+    folder.name,
+    disabled,
+    () => folders.dismissWhoLeft(folder.id, folder.name),
+  );
+}
+
 /** The line for the album's new Admin: who handed it to whom; "The Admin" stands in for a name this phone does not know. */
 export function adminChangedText(change: AdminChange, album: string): string {
   return copy("notices.admin_changed", {

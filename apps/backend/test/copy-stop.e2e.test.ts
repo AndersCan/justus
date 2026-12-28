@@ -436,6 +436,7 @@ it("a copy that fails after its poster was written leaves none of the poster's b
       from,
       to: full,
       id: "p1",
+      kinds: { from: "copies", to: "copies" },
       newId: () => "p2",
       nextAddedAt: () => 50,
       hasRoom: () => true,

@@ -17,6 +17,7 @@ import { batchSummary } from "../utils/add-photos";
 import { arePhotosAdded, type JoinedProgress, joinProgress } from "../utils/join-progress";
 import { addRow } from "./add-row";
 import { albumName } from "./album-name";
+import { refusalLines } from "./originals";
 import { keepRowFocus } from "./video-add-changes";
 import { isWorthShowing, videoRowItems } from "./video-add-rows";
 
@@ -110,7 +111,6 @@ function photosRow(photos: PhotosBeingAdded, joined: JoinedProgress) {
   const { batch } = photos;
   const hasFailed = !batch.running && batch.failed.length > 0;
   const canDismiss = hasFailed || joined.closer === "photos";
-  const names = hasFailed ? failedNames(batch) : "";
   const isWaiting = batch.running && batch.current === undefined && batch.done === 0;
   return addRow({
     id: "photos",
@@ -122,7 +122,7 @@ function photosRow(photos: PhotosBeingAdded, joined: JoinedProgress) {
     barName: copy("gallery.adding_photos"),
     isTextStatus: batch.running,
     action: batch.running && !batch.stopped ? stopButton(batch) : undefined,
-    more: names ? html`<p class="mt-1 truncate text-sm text-muted">${names}</p>` : nothing,
+    more: hasFailed ? failedDetails(batch) : nothing,
     ...(batch.running && !isWaiting ? { progress: { value: batch.done, max: batch.total } } : {}),
     dismiss: canDismiss ? closePhotos : undefined,
     retry: hasFailed
@@ -173,6 +173,14 @@ function stopButton(batch: AddBatch) {
   >
     ${t("add_progress.stop")}
   </button>`;
+}
+
+function failedDetails(batch: AddBatch) {
+  const names = failedNames(batch);
+  const reasons = refusalLines(batch.failed);
+  return html`${names ? html`<p class="mt-1 truncate text-sm text-muted">${names}</p>` : nothing}${reasons.map(
+    (reason) => html`<p class="mt-1 text-sm text-muted" data-refusal>${reason}</p>`,
+  )}`;
 }
 
 function failedNames(batch: AddBatch): string {

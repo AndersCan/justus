@@ -9,6 +9,7 @@ const hoisted = vi.hoisted(() => ({
   dismiss: vi.fn(),
   confirm: vi.fn(),
   toast: vi.fn(),
+  photos: [] as unknown[],
 }));
 vi.mock("../machines/flags-machine", () => ({
   flags: {
@@ -17,8 +18,16 @@ vi.mock("../machines/flags-machine", () => ({
     closeSheet: vi.fn(),
   },
   flagsActor: {},
+  flagsFolderId: () => "trip",
   flagsList: () => hoisted.list,
   flagsSheetOpen: () => hoisted.open,
+}));
+vi.mock("../machines/gallery-machine", () => ({
+  galleryActor: {
+    snapshot: () => ({ context: { photos: [] } }),
+    on: () => () => undefined,
+  },
+  galleryViewModel: () => ({ photos: hoisted.photos }),
 }));
 vi.mock("./confirm", () => ({ confirmAction: hoisted.confirm }));
 vi.mock("./toast", () => ({ toast: hoisted.toast }));
@@ -63,6 +72,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
   hoisted.open = true;
   hoisted.list = [withPhoto, memberOnly];
+  hoisted.photos = [];
   hoisted.act.mockReset();
   hoisted.dismiss.mockReset();
   hoisted.confirm.mockReset().mockResolvedValue(true);
@@ -103,6 +113,43 @@ describe("reports sheet", () => {
     button(row("flag-2"), "data-report-remove-member").click();
     await vi.waitFor(() => expect(hoisted.act).toHaveBeenCalled());
     expect(hoisted.act).toHaveBeenCalledWith({ id: "flag-2", action: "removeMember" });
+  });
+
+  test("Remove from album says which originals nobody can get after it, and only for originals", async () => {
+    const dee = { key: "drive-other", name: "Dee" };
+    const nobody = { others: [], quiet: [], unsure: [], waiting: [], previews: [], former: [] };
+    const photo = {
+      id: "p",
+      folderId: "trip",
+      member: dee,
+      holders: { kind: "inAlbum", here: true, ...nobody, waiting: [dee] },
+    };
+    const original = { v: 1, format: "heic", bytes: 5, hdr: "no" };
+    const lastCopy = {
+      ...photo,
+      id: "q",
+      member: { key: "k0", name: "Ada" },
+      holders: { kind: "inAlbum", here: false, ...nobody, others: [dee] },
+    };
+    const access = "They lose access to this album. This report is dismissed too.";
+    mount();
+    hoisted.photos = [photo, lastCopy];
+    button(row("flag-2"), "data-report-remove-member").click();
+    hoisted.photos = [
+      { ...photo, original },
+      { ...lastCopy, original },
+    ];
+    button(row("flag-2"), "data-report-remove-member").click();
+    await vi.waitFor(() => expect(hoisted.act).toHaveBeenCalledTimes(2));
+    expect(hoisted.confirm.mock.calls.map(([asked]) => asked.detail)).toEqual([
+      access,
+      [
+        "1 photo Dee added isn't on Dee's phone, and is gone for everyone after this.",
+        "1 photo is only on Dee's phone, and no one else can get it after this.",
+        access,
+        "The 1 photo Dee added leaves this album on your phone now.",
+      ].join("\n"),
+    ]);
   });
 
   test("declined confirmation sends no action", async () => {

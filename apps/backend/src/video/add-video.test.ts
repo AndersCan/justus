@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world.ts";
-import type { Drive, DriveWriter } from "../ports/drive-store.ts";
+import { type Drive, type DriveWriter, StoreLockedError } from "../ports/drive-store.ts";
 import { addVideo, type AddVideoDeps, type VideoClaim } from "./add-video.ts";
 import { createCancelSwitch } from "./cancel-switch.ts";
 import { refuse } from "./video-refusal.ts";
@@ -172,6 +172,13 @@ describe("addVideo", () => {
     const full = new Error("IO error: No space left on device: /private/000012.log");
     deps.target.drive = withWriter(drive, () => ({ write: () => Promise.reject(full) }));
     expect(await addVideo(CLAIM, deps)).toEqual(refuse("no-space"));
+  });
+
+  it("says so when the store takes no writes until Justus was opened again", async () => {
+    const { deps, drive } = await setUp();
+    const locked = new StoreLockedError({ cause: new Error("IO error: No space left on device") });
+    deps.target.drive = withWriter(drive, () => ({ write: () => Promise.reject(locked) }));
+    expect(await addVideo(CLAIM, deps)).toEqual(refuse("store-locked"));
   });
 
   it("stops at the first piece after the album is no longer this phone's to write", async () => {

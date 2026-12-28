@@ -46,12 +46,28 @@ export async function ensureHoldingMarker(drive: Drive): Promise<HoldersResult<b
   }
 }
 
-/** Records that this phone has the photo. False when the id is not safe to write. */
-export async function markHeld(drive: Drive, id: string): Promise<HoldersResult<boolean>> {
+export interface MarkHeldOptions {
+  /** For an original: true while it is on the cleared list. */
+  isCleared?: () => boolean;
+}
+
+/**
+ * Records that this phone has the photo. False when the id is not safe to write, or the photo is on the cleared
+ * list: also when it got there during the write, and then the record is deleted again.
+ */
+export async function markHeld(
+  drive: Pick<Drive, "del" | "put">,
+  id: string,
+  { isCleared = () => false }: MarkHeldOptions = {},
+): Promise<HoldersResult<boolean>> {
   const path = heldPath(id);
-  if (path === undefined) return [null, false];
+  if (path === undefined || isCleared()) return [null, false];
   try {
     await drive.put(path, HELD_BODY);
+    if (isCleared()) {
+      await drive.del(path);
+      return [null, false];
+    }
     return [null, true];
   } catch (thrown: unknown) {
     return [{ kind: "write-failed", message: errText(thrown) }, null];
@@ -283,6 +299,8 @@ function previewed(report: HeldReport | undefined, id: string): boolean {
 
 /** A phone not connected for this long stops counting as having the photo now. */
 export const HOLDER_QUIET_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+/** The same for an original. Longer, since this only labels a photo: clearing one takes a live yes. */
+export const ORIGINAL_QUIET_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** A person as a holders list shows them: their name as given, with their phone's presence, identity and album colour. */
 function holderOf(
@@ -300,7 +318,13 @@ function holderOf(
 }
 
 export function holdersFor(input: {
-  photo: { id: string; driveKey: string; memberName: string };
+  photo: {
+    id: string;
+    driveKey: string;
+    memberName: string;
+    /** A photo of an Originals album, never a video: whoever added it has it only when their own note says so. */
+    isOriginal?: true;
+  };
   selfKey: string;
   /** By drive key, self included. */
   held: ReadonlyMap<string, HeldReport>;
@@ -323,27 +347,26 @@ export function holdersFor(input: {
   now: number;
 }): PhotoHolders {
   const { photo, selfKey, held, album, presence, yourColor, now } = input;
-  const here = photo.driveKey === selfKey || holds(held.get(selfKey), photo.id);
+  /** Whose copy counts without a note; nobody's for an original. */
+  const sureKey = photo.isOriginal === true ? undefined : photo.driveKey;
+  const here = sureKey === selfKey || holds(held.get(selfKey), photo.id);
   if (album.kind === "removed") return { kind: "removed", here };
   const { people, former, pastAdmins } = album;
   const others = new Map<string, HolderMember>();
   const gone =
     pastAdmins?.has(photo.driveKey) === true && !people.some((p) => p.key === photo.driveKey);
-  if (photo.driveKey !== selfKey && !gone) {
-    const adder = people.find((p) => p.key === photo.driveKey);
+  if (sureKey !== undefined && sureKey !== selfKey && !gone) {
+    const adder = people.find((p) => p.key === sureKey);
     others.set(
-      photo.driveKey,
-      holderOf(
-        { key: photo.driveKey, name: photo.memberName, color: adder?.color },
-        presence(photo.driveKey),
-      ),
+      sureKey,
+      holderOf({ key: sureKey, name: photo.memberName, color: adder?.color }, presence(sureKey)),
     );
   }
   const unsure = new Map<string, HolderMember>();
   const waiting = new Map<string, HolderMember>();
   const previews = new Map<string, HolderMember>();
   for (const person of people) {
-    if (person.key === selfKey || person.key === photo.driveKey) continue;
+    if (person.key === selfKey || person.key === sureKey) continue;
     const entry = holderOf(person, presence(person.key));
     if (holds(held.get(person.key), photo.id)) others.set(person.key, entry);
     else if (held.get(person.key)?.kind !== "reports") unsure.set(person.key, entry);
@@ -355,11 +378,12 @@ export function holdersFor(input: {
   for (const entry of former) {
     if (entry.ids.has(photo.id)) (entry.left === true ? leavers : removed).add(entry.name);
   }
+  const quietAfterMs = photo.isOriginal === true ? ORIGINAL_QUIET_AFTER_MS : HOLDER_QUIET_AFTER_MS;
   const quiet: QuietHolder[] = [];
   for (const [key, holder] of others) {
     const seen = presence(key);
     if (seen.connected || seen.lastSeenAt === undefined) continue;
-    if (now - seen.lastSeenAt < HOLDER_QUIET_AFTER_MS) continue;
+    if (now - seen.lastSeenAt < quietAfterMs) continue;
     others.delete(key);
     quiet.push({ ...holder, lastSeenAt: seen.lastSeenAt });
   }

@@ -1,7 +1,9 @@
 import { createLoopbackPush, createWorkletRuntime } from "@ekrooh/bare/runtime";
 import {
+  checkClearProgress,
   checkDownloadSpeed,
   checkPhotoChanged,
+  type ClearProgress,
   type DownloadSpeed,
   photoSpecs,
   SHARED_IN_DIR,
@@ -11,7 +13,8 @@ import fs from "bare-fs";
 import path from "bare-path";
 import crypto from "bare-crypto";
 import { resolveJustusConfig } from "./config";
-import { createPhotoStore, type PhotoStore } from "./photo-store";
+import { freeBytesIn } from "./albums/move-space";
+import { createPhotoStore, originalsFolder, type PhotoStore } from "./photo-store";
 import { createDownloadSpeed } from "./photos/download-speed";
 import { createPhotosPlugin } from "./photos-plugin";
 import { createLogsPlugin } from "./logs-plugin";
@@ -35,9 +38,12 @@ import { createSeenPlugin } from "./seen-plugin";
 import { createSeenStore } from "./seen-store";
 import { createDevInbox } from "./dev-inbox";
 import { registerUploadRoute } from "./upload-route";
+import { registerOriginalUploadRoute } from "./originals/upload-original";
 import { registerVideoUploadRoute } from "./video/video-upload-route";
 import { createLogCollector } from "./log-collector";
 import type { FsLike, PathLike } from "./log-collector";
+import { createHostConvert, type InvokeOnHost } from "./originals/convert-port";
+import { createConvertPlugin } from "./originals/convert-plugin";
 import { registerLogRoutes } from "./log-routes";
 import { collectorSink } from "./log-sink";
 import { createP2pLog } from "./p2p-log";
@@ -125,7 +131,26 @@ function pushSpeed(speed: DownloadSpeed) {
   );
 }
 
-const drives = createHyperDriveStore(path.join(storageDir, "corestore"));
+function pushClearing(progress: ClearProgress) {
+  // Dev only, as for `pushChange`.
+  if (config.dev) {
+    const violation = checkClearProgress(progress);
+    if (violation) console.error(violation);
+  }
+  push(
+    {
+      type: "DISPATCH",
+      pluginId: photoSpecs.clearing.pluginId,
+      event: photoSpecs.clearing.name,
+      args: progress,
+    },
+    null,
+  );
+}
+
+const drives = createHyperDriveStore(path.join(storageDir, "corestore"), undefined, {
+  freeBytes: () => freeBytesIn(fs, storageDir),
+});
 
 const network = createHyperPeerNetwork({
   log: createP2pLog(p2pSink),
@@ -159,6 +184,21 @@ const pictureStore = createPictureStore({
   paths: bareFiles.path,
 });
 
+const callHost: InvokeOnHost = async ({ pluginId, name, timeoutMs }, args) => {
+  const reply = await runtime.hostBridge?.invokeOnHost(
+    {
+      type: "INVOKE_REQUEST",
+      pluginId,
+      event: name,
+      requestId: crypto.randomBytes(8).toString("hex"),
+      args,
+    },
+    new Uint8Array(0),
+    timeoutMs,
+  );
+  return reply ?? undefined;
+};
+
 const store: PhotoStore = createPhotoStore({
   log: p2pSink,
   pictureStore,
@@ -183,6 +223,7 @@ const store: PhotoStore = createPhotoStore({
   server: runtime.server,
   deviceName: `Device-${Math.floor(Math.random() * 100000)}`,
   onChanged: pushChange,
+  onClearing: pushClearing,
   seedOnEmpty: config.dev && config.seedSamples !== false,
   fs,
   path,
@@ -190,6 +231,8 @@ const store: PhotoStore = createPhotoStore({
   drives,
   network,
   peerProtocol: config.peerProtocol,
+  // Only the phones can convert; the desktop app has a channel nobody would answer on.
+  convert: config.deviceMode === false ? undefined : createHostConvert(callHost),
   isUnmetered: config.unmetered,
 });
 
@@ -211,6 +254,7 @@ runtime.pluginRegistry.register(createMediaPluginStub());
 runtime.pluginRegistry.register(createLockPluginStub());
 runtime.pluginRegistry.register(createNetworkPluginStub());
 runtime.pluginRegistry.register(createSharePluginStub());
+runtime.pluginRegistry.register(createConvertPlugin());
 // Photos other apps shared to Justus wait in `<cacheDir>/shared-in` until an album takes them.
 runtime.pluginRegistry.register(
   createSharedInPlugin({
@@ -278,6 +322,14 @@ registerVideoUploadRoute({
   store,
   uploadsDir: path.join(cacheDir, "uploads"),
   newId: () => crypto.randomBytes(8).toString("hex"),
+  ...createBareFiles(),
+});
+registerOriginalUploadRoute({
+  server: runtime.server,
+  stagingFolder: originalsFolder(path, cacheDir),
+  freeBytes: () => freeBytesIn(bareFiles.fs, storageDir) ?? Infinity,
+  newId: () => crypto.randomBytes(8).toString("hex"),
+  log: createP2pLog(),
   ...createBareFiles(),
 });
 

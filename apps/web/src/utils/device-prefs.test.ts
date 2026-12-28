@@ -29,6 +29,7 @@ describe("device prefs across launches", () => {
     first.prefs.setTheme("dark");
     first.prefs.setSort("taken");
     first.prefs.setDensity("compact");
+    first.prefs.switchOriginals(true);
     (await import("../views/welcome")).markWelcomeSeen();
 
     const second = await launch(phone);
@@ -37,6 +38,7 @@ describe("device prefs across launches", () => {
       theme: "dark",
       sort: "taken",
       density: "compact",
+      offersOriginals: true,
     });
     expect((await import("../views/welcome")).hasSeenWelcome()).toBe(true);
   });

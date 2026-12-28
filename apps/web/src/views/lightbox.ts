@@ -3,7 +3,7 @@ import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
 import { photosToCopy } from "./copy-photos-sheet";
-import type { Photo, SyncStatus } from "@justus/core";
+import type { FolderSummary, Photo, SyncStatus } from "@justus/core";
 import {
   gallery,
   photoDeleted,
@@ -442,14 +442,35 @@ function moreMenu(photo: Photo) {
   </wa-dropdown>`;
 }
 
+interface MayLeaveAlbumOptions {
+  folders: readonly Pick<FolderSummary, "id" | "kind">[];
+}
+
+/** Photos of an Originals album are not shared or copied out of it. */
+function mayLeaveAlbum(photo: Photo, options: MayLeaveAlbumOptions): boolean {
+  return !options.folders.find(({ id }) => id === photo.folderId)?.kind;
+}
+
 /** What a person can do with the open photo, in the order of the phone's own photo app: share, details, delete. The rest is behind the dots. */
 function viewerActions(photo: Photo) {
+  const share = watch(foldersActor, (f) =>
+    mayLeaveAlbum(photo, f.context) ? shareButton(photo) : nothing,
+  );
   const remove = watch(foldersActor, (f) =>
     canRemove(photo, roleFor(photo, f.context.folders)) ? deleteButton(photo) : nothing,
   );
+  const more = watch(foldersActor, (f) =>
+    !photo.mine || mayLeaveAlbum(photo, f.context) ? moreMenu(photo) : nothing,
+  );
   return html`<div class="flex shrink-0 items-center gap-1">
-    ${shareButton(photo)} ${detailsButton()} ${remove} ${moreMenu(photo)}
+    ${share} ${detailsButton()} ${remove} ${more}
   </div>`;
+}
+
+/** The page draws HDR darker than the phone's own viewer does. Not said of a photo that is not on screen. */
+function hdrLine(photo: Photo) {
+  if (photo.original?.hdr !== "yes" || photo.originalState !== undefined) return nothing;
+  return html`<p class="mt-1 text-xs text-muted" data-hdr-line>${t("originals.hdr_line")}</p>`;
 }
 
 function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
@@ -470,7 +491,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         <p class="mt-0.5 truncate text-xs text-muted" title=${formatFullDate(photo.addedAt)}>
           ${t("lightbox.added", { when: formatRelative(photo.addedAt) })}
         </p>
-        ${notHereYet(photo, now)}
+        ${notHereYet(photo, now)} ${hdrLine(photo)}
       </div>
       ${actions}
     </div>

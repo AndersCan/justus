@@ -41,6 +41,22 @@ object SharedCopies {
         }
     }
 
+    /** The grid picture alone, for a photo that is shared as it is. Null when the photo can't be decoded here. */
+    fun thumb(original: File, dir: File): File? {
+        val file = File(dir, "${original.nameWithoutExtension}-thumb.jpg")
+        return try {
+            encode(decode(original, THUMB_EDGE), file, 78)
+        } catch (e: Exception) {
+            Log.w(TAG, "No thumbnail of ${original.name}", e)
+            file.delete()
+            null
+        } catch (e: OutOfMemoryError) {
+            Log.w(TAG, "Out of memory making a thumbnail of ${original.name}", e)
+            file.delete()
+            null
+        }
+    }
+
     /** Decodes straight to the target size; ImageDecoder applies the EXIF
      * orientation, so the copies are upright without it. */
     private fun decode(file: File, edge: Int): Bitmap =
@@ -64,7 +80,7 @@ object SharedCopies {
     }
 
     /** EXIF date taken as `YYYY-MM-DDTHH:MM:SS[±HH:MM]` (see `TAKEN_AT_RE`). */
-    private fun takenAt(file: File): String? {
+    fun takenAt(file: File): String? {
         val exif = try {
             ExifInterface(file)
         } catch (e: Exception) {

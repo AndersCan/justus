@@ -105,6 +105,7 @@ app/                     Swift host app (mirror of ekrooh examples/ios-app)
   BareRuntime.swift        worklet/IPC lifecycle, host plugins, loopback handoff
   ContentView.swift        full-screen WKWebView
   MediaHostPlugins.swift   vendor.media pick/capture (PHPicker/UIImagePicker)
+  ConvertHostPlugin.swift  justus.convert: a JPEG, HDR layer included, of a photo others can't open
   Info.plist               ATS local networking + camera/mic/local-network/save-to-Photos usage strings
   PrivacyInfo.xcprivacy    App Store privacy manifest: no tracking, no collected data,
                            reasons for UserDefaults, file timestamps, disk space, boot time

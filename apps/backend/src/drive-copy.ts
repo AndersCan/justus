@@ -4,6 +4,9 @@ import type { CopyResult, Drive, DriveWriter } from "./ports/drive-store";
 /** How long a copy between drives waits for a next part of a file before it gives up. */
 export const COPY_STALL_MS = 30_000;
 
+/** How long the fetch of a photo that was cleared here waits for a next part when there is another way to go on. */
+export const REFETCH_STALL_MS = 5_000;
+
 export interface CopyFileOptions {
   from: Pick<Drive, "readRange">;
   to: Pick<Drive, "writeStream">;

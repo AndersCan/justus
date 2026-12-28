@@ -31,6 +31,7 @@ import { friendOfferMachine } from "./sharing/friend-offer-machine";
 import { inviteLinkMachine } from "./sharing/invite-link-machine";
 import { joinRequestMachine } from "./sharing/join-request-machine";
 import { wireAsksToJoin } from "./sharing/join-request";
+import { storageMachine } from "./storage/storage-machine";
 import { syncMachine } from "./sync-machine";
 import { addVideoMachine } from "./video/add-video-machine";
 import { photoAddMachine, wirePhotoAddToGallery } from "./photo-add-machine";
@@ -100,6 +101,7 @@ export const justusMachine = machine("justus", {
       copyPhotos: copyPhotosMachine.create({}),
       sharePhotos: sharePhotosMachine.create({}),
       comparePhoto: comparePhotoMachine.create(),
+      storage: storageMachine.create({}),
     };
   },
 });

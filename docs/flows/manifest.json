@@ -32,7 +32,10 @@
     "apps/web/src/machines/report-machine.ts",
     "apps/web/src/machines/flags-machine.ts",
     "apps/web/src/machines/video/add-video-machine.ts",
-    "apps/web/src/machines/video/player-machine.ts"
+    "apps/web/src/machines/video/player-machine.ts",
+    "apps/web/src/machines/storage/storage-machine.ts",
+    "apps/backend/src/originals/clear-photos-machine.ts",
+    "apps/backend/src/originals/ask-for-format-machine.ts"
   ],
   "internals": [
     "apps/web/src/machines/router-machine.ts",

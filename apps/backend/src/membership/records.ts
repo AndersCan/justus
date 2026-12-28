@@ -1,3 +1,5 @@
+import type { FormatMessage } from "../originals/format-messages.ts";
+import type { HoldAnswer, HoldAsk } from "../originals/hold-messages.ts";
 import {
   cleanPeerText,
   type JoinRequest,
@@ -784,8 +786,8 @@ export function parseOthers(value: unknown): OfferOthers | undefined {
   return { count: Math.max(count, listed.length), people: listed };
 }
 
-/** Everything the answer channel carries. */
-export type ChannelMessage = Answer | FriendMessage;
+/** Everything the answer channel carries. The hold and format messages are read by their own parsers in `originals/`. */
+export type ChannelMessage = Answer | FriendMessage | HoldAsk | HoldAnswer | FormatMessage;
 
 /** True for a value that belongs to {@link parseFriendMessage}, not {@link parseAnswer}. */
 export function isFriendMessageShape(value: unknown): boolean {

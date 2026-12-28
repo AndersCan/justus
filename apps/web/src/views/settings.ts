@@ -10,10 +10,12 @@ import { pictures, picturesActor } from "../machines/pictures-machine";
 import { avatarBadge } from "./avatar";
 import { personBadge } from "./person-badge";
 import { cropAndSave, pickProfilePicture } from "./profile-picture-picker";
+import { lastKnownPhotos, lostOriginalsLines } from "./lost-originals";
 import { inNativeShell } from "./photo-picker";
 import { errorBanner } from "./error-banner";
 import { logsPanel } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
+import { prefs, prefsActor } from "../machines/prefs-machine";
 import { densitySetting, themeSetting } from "./theme-toggle";
 import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
 import { blockedPeople, blocks, blocksActor } from "../machines/blocks-machine";
@@ -147,6 +149,36 @@ function helpSection() {
   });
 }
 
+function storageSection() {
+  return listRow({
+    title: t("storage.storage"),
+    subtitle: t("storage.what_it_shows"),
+    href: pathFor("storage"),
+    chevron: true,
+  });
+}
+
+/** Offers the second kind of album when one is made; albums of that kind work either way. */
+export function originalsSwitch() {
+  return watch(prefsActor, ({ context: { offersOriginals: isOn } }) => {
+    const look = isOn ? "ui-radio-card-checked" : "ui-radio-card";
+    return html`<div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked=${String(isOn)}
+        class="flex w-full items-center justify-between gap-4 text-left ${look}"
+        data-originals-switch
+        @click=${() => prefs.switchOriginals(!isOn)}
+      >
+        <span>${t("originals.switch")}</span>
+        <span aria-hidden="true">${isOn ? copy("app_lock.on") : copy("app_lock.off")}</span>
+      </button>
+      <p class="mt-2 text-sm text-muted">${t("originals.switch_about")}</p>
+    </div>`;
+  });
+}
+
 interface RemoveFriendOptions {
   identity: string;
   name: string;
@@ -162,6 +194,13 @@ async function readFriendAlbums(identity: string): Promise<FriendAlbum[]> {
     albums: [...(reply?.folders ?? []), ...(reply?.archived ?? [])],
     identity,
   });
+}
+
+/** The originals an album loses with the friend, after the album's name. */
+function lostIn({ id, name: album, keys }: FriendAlbum, name: string): string[] {
+  const photos = lastKnownPhotos(id);
+  const lines = keys.flatMap((key) => lostOriginalsLines(photos, { key, name }));
+  return lines.length === 0 ? [] : [`${album}: ${lines.join(" ")}`];
 }
 
 let readingAlbums = false;
@@ -190,7 +229,10 @@ async function removeFriend(options: RemoveFriendOptions) {
     confirmLabel: copy("settings_friends.remove"),
     tone: "danger",
     checkboxLabel: copy("settings_friends.also_remove", { name, albums: albumNames }),
-    checkboxHint: copy("settings_friends.also_remove_hint", { name, n: albums.length }),
+    checkboxHint: [
+      copy("settings_friends.also_remove_hint", { name, n: albums.length }),
+      ...albums.flatMap((album) => lostIn(album, name)),
+    ].join(" "),
   });
   if (answer.ok) remove(identity, answer.checked ? albums : undefined);
 }
@@ -302,7 +344,7 @@ function advancedSection() {
         href: pathFor("comparePhoto"),
         chevron: true,
       })}
-      ${logsPanel()}
+      ${originalsSwitch()} ${logsPanel()}
     </div>
   </details>`;
 }
@@ -340,7 +382,7 @@ function bindingsBody(options: SettingsBody) {
         onReload: fatal || foldersVm.fatal ? () => window.location.reload() : undefined,
       })}
       ${profileSection(foldersVm)} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
-      ${homeComputersRow()} ${blockedSection()} ${helpSection()} ${advancedSection()}
+      ${homeComputersRow()} ${blockedSection()} ${storageSection()} ${helpSection()} ${advancedSection()}
     </div>
     ${friendSheetView()} ${addFriendSheetView()}
   `;

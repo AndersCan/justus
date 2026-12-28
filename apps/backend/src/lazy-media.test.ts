@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vite-plus/test";
+import { Readable, Writable } from "node:stream";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { createLazyMedia, type MediaResponse, type RouteServer } from "./lazy-media";
 
 type RouteHandler = (req: unknown, res: MediaResponse) => void;
@@ -174,5 +175,92 @@ describe("lazy photo route: a failing writeHead", () => {
     const response = await load({ routes, route: "/photos/a/broken.jpg", headFailure: failure });
     expect(response.status).toBe(500);
     expect(response.ended).toBe(true);
+  });
+});
+
+describe("lazy photo route: a photo streamed from its drive", () => {
+  const ROUTE = "/photos/a/original.jpg";
+
+  /** A response that takes bytes as a connection does. */
+  function connection() {
+    const chunks: Buffer[] = [];
+    const heads: { status: number; headers: Record<string, string> }[] = [];
+    const writable = new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        chunks.push(chunk);
+        done();
+      },
+    });
+    const response = Object.assign(writable, {
+      headersSent: false,
+      writeHead: (status: number, headers: Record<string, string>) =>
+        heads.push({ status, headers }),
+    });
+    return { response, heads, body: () => Buffer.concat(chunks).toString() };
+  }
+
+  function serveStream(stream: () => Promise<Readable>, mime = "image/jpeg") {
+    const { media, routes } = makeMedia();
+    media.serve(ROUTE, { mime, open: () => Promise.resolve({ size: 3, stream }) });
+    const handler = routes.get(ROUTE);
+    if (!handler) throw new Error("no route");
+    return handler;
+  }
+
+  test("is sent whole, with the headers every photo has", async () => {
+    const { response, heads, body } = connection();
+    serveStream(() => Promise.resolve(Readable.from([Buffer.from("abc")])))({}, response);
+    await vi.waitFor(() => expect(response.writableFinished).toBe(true));
+    expect(heads).toEqual([{ status: 200, headers: photoHeaders("image/jpeg") }]);
+    expect(body()).toBe("abc");
+  });
+
+  test("a type that is no picture is sent as application/octet-stream", async () => {
+    const { response, heads } = connection();
+    const open = () => Promise.resolve(Readable.from([Buffer.from("abc")]));
+    serveStream(open, "image/svg+xml")({}, response);
+    await vi.waitFor(() => expect(response.writableFinished).toBe(true));
+    expect(heads).toEqual([{ status: 200, headers: photoHeaders("application/octet-stream") }]);
+  });
+
+  test("a read that cannot start is a 502 before any photo header", async () => {
+    const { response, heads } = connection();
+    serveStream(() => Promise.reject(new Error("the photo is timedOut")))({}, response);
+    await vi.waitFor(() => expect(response.writableFinished).toBe(true));
+    expect(heads.map(({ status }) => status)).toEqual([502]);
+  });
+
+  test("the read ends when the page goes away, also before it was opened", async () => {
+    const { response } = connection();
+    const endless = new Readable({ read() {} });
+    serveStream(() => Promise.resolve(endless))({}, response);
+    await settle();
+    response.destroy();
+    await vi.waitFor(() => expect(endless.destroyed).toBe(true));
+
+    const late = connection();
+    const lateStream = new Readable({ read() {} });
+    let arrive = () => {};
+    const opening = new Promise<Readable>((resolve) => {
+      arrive = () => resolve(lateStream);
+    });
+    serveStream(() => opening)({}, late.response);
+    await settle();
+    late.response.destroy();
+    await settle();
+    arrive();
+    await vi.waitFor(() => expect(lateStream.destroyed).toBe(true));
+    expect(late.heads).toEqual([]);
+  });
+
+  test("a read that breaks off ends the connection instead of a short answer", async () => {
+    const { response } = connection();
+    response.on("error", () => {});
+    const broken = new Readable({ read() {} });
+    serveStream(() => Promise.resolve(broken))({}, response);
+    await settle();
+    broken.destroy(new Error("the next bytes did not come"));
+    await vi.waitFor(() => expect(response.destroyed).toBe(true));
+    expect(response.writableFinished).toBe(false);
   });
 });

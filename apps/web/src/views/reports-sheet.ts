@@ -5,6 +5,7 @@ import type { Flag } from "@justus/core";
 import {
   flags,
   flagsActor,
+  flagsFolderId,
   flagsList,
   flagsSheetOpen,
   reportedPersonRemoved,
@@ -13,6 +14,7 @@ import { alertIfComputerUnreachable } from "./computer-alert";
 import { toast } from "./toast";
 import { modalDialog } from "./modal-dialog";
 import { confirmAction } from "./confirm";
+import { addedLeavesLine, lastKnownPhotos, lostOriginalsLines } from "./lost-originals";
 import { copy } from "../copy/copy";
 
 const reportsModal = modalDialog();
@@ -30,6 +32,19 @@ onOutput(flagsActor, (e) => {
   alertIfComputerUnreachable([folderId], { removed: { name, keys: [memberKey] } });
 });
 
+/** What removing the person does. In an Originals album the photos nobody can get after it come first, for they cannot be brought back. */
+function removeMemberDetail(flag: Flag): string {
+  const detail = copy("reports_sheet.remove_member_confirm_detail");
+  const { driveKey: key, name } = flag.about;
+  const photos = lastKnownPhotos(flagsFolderId() ?? "");
+  if (!photos.some(({ original }) => original !== undefined)) return detail;
+  const person = { key, name };
+  const lines = [...lostOriginalsLines(photos, person), detail];
+  const added = addedLeavesLine(photos, person);
+  if (added !== "") lines.push(added);
+  return lines.join("\n");
+}
+
 function confirmFor(flag: Flag, options: ActOnOptions) {
   if (options.action === "removePhoto") {
     return {
@@ -41,7 +56,7 @@ function confirmFor(flag: Flag, options: ActOnOptions) {
   }
   return {
     title: copy("reports_sheet.remove_member_confirm_title", { name: flag.about.name }),
-    detail: copy("reports_sheet.remove_member_confirm_detail"),
+    detail: removeMemberDetail(flag),
     confirmLabel: copy("settings_friends.remove"),
     tone: "danger" as const,
   };

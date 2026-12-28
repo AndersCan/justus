@@ -285,6 +285,16 @@ function phonesWith(photo: Pick<Photo, "video">, holders: InAlbumHolders): Photo
   return photo.video === undefined ? [...full, ...holders.previews] : full;
 }
 
+/** The people whose phones have the whole of it. Of an original a grid picture is not enough: nobody can get the photo from it. */
+function phonesToGetItFrom(
+  photo: Pick<Photo, "video" | "original">,
+  holders: InAlbumHolders,
+): PhotoMember[] {
+  return photo.original === undefined
+    ? phonesWith(photo, holders)
+    : [...holders.others, ...holders.quiet];
+}
+
 /** Who holds the photos and videos this phone added: other people's keys (see `phonesWith`), and what no other phone has. Unknown when any photo's list is not known yet. */
 export type LeaverHolders =
   | { kind: "unknown" }
@@ -298,12 +308,23 @@ export function leaverHolders(mine: readonly Photo[]): LeaverHolders {
     if (h?.kind !== "inAlbum") return { kind: "unknown" };
     const phones = phonesWith(p, h);
     for (const phone of phones) keys.add(phone.key);
-    if (phones.length + h.former.length + h.unsure.length === 0) sole.push(p);
+    const keepers = phonesToGetItFrom(p, h);
+    if (keepers.length + h.former.length + h.unsure.length === 0) sole.push(p);
   }
   return { kind: "known", keys, sole };
 }
 
-/** The album photos someone else added that `key`'s phone has in full (others or quiet), as their phone last said: this phone's and other members'. A preview is not counted: it does not stay on a removed phone. Unknown while any photo's list is unknown, or `key` has not said for one. */
+/** The originals that `key`'s phone alone says it has, whoever added them: a phone that has not said is not counted on, as in Settings › Storage. One whose holders are not known is left out. */
+export function onlyOnPhone(photos: readonly Photo[], key: string): Photo[] {
+  return photos.filter((p) => {
+    const h = p.holders;
+    if (p.original === undefined || h?.kind !== "inAlbum" || h.here) return false;
+    const phones = phonesToGetItFrom(p, h);
+    return phones.length === 1 && phones[0].key === key;
+  });
+}
+
+/** The album photos someone else added that `key`'s phone has in full (others or quiet), as their phone last said: this phone's and other members'. An original they added themselves counts too, for they can have cleared it. A preview is not counted: it does not stay on a removed phone. Unknown while any photo's list is unknown, or `key` has not said for one. */
 export type MemberKeeps = { kind: "unknown" } | { kind: "known"; photos: readonly Photo[] };
 
 export function memberKeeps(photos: readonly Photo[], key: string): MemberKeeps {
@@ -312,7 +333,7 @@ export function memberKeeps(photos: readonly Photo[], key: string): MemberKeeps 
   for (const p of photos) {
     const h = p.holders;
     if (h?.kind !== "inAlbum") return { kind: "unknown" };
-    if (p.member?.key === key) continue;
+    if (p.member?.key === key && p.original === undefined) continue;
     const has = (ms: readonly PhotoMember[]) => ms.some((m) => m.key === key);
     if (has(h.others) || has(h.quiet)) {
       kept.push(p);
