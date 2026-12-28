@@ -73,6 +73,8 @@ export interface SavedAlbum {
   unknownRemovals?: Record<string, unknown>;
   outOwed?: string[];
   unsureYeses?: string[];
+  moving?: Record<string, unknown>;
+  movingUnknown?: Record<string, unknown>;
   retiredInvites?: string[];
 }
 
@@ -273,6 +275,22 @@ export async function acceptAsk(admin: Phone, options: AcceptOptions): Promise<s
   });
   expect(error).toBeNull();
   return requesterKey;
+}
+
+export interface BlockOptions {
+  identity: string;
+}
+
+/** Like the Block button: the page's list first, then the album store hears of it. */
+export function block(admin: Phone, options: BlockOptions): void {
+  admin.deps.isBlocked = (identity) => identity === options.identity;
+  admin.store.blocksChanged();
+}
+
+export async function unblock(admin: Phone, options: BlockOptions): Promise<void> {
+  await admin.store.blockEnding(options);
+  admin.deps.isBlocked = () => false;
+  admin.store.blocksChanged();
 }
 
 interface FileOnOptions {
