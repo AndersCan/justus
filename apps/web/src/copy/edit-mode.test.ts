@@ -178,7 +178,7 @@ describe("startEditMode", () => {
     click(page.other);
     expect(editable()).toEqual([]);
     expect(message()).toBe(
-      "This text has a blank in it or isn't in the catalogue. Edit it in the copy-review session.",
+      "This text has a blank in it or isn't in the catalogue. Edit it in en.json.",
     );
     expect(timers.map((timer) => timer.ms)).toEqual([3000]);
     for (const timer of timers) timer.run();

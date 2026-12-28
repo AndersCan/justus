@@ -13,7 +13,7 @@ import {
 } from "./check-copy-release.ts";
 
 const ownerLine =
-  "Only the owner approves text: set status to approved in en.json, or approved in store-screenshots.json.\n";
+  "Text: review it against docs/voice.md and the code, then set status to approved in en.json. Screenshots: only the owner sets approved in store-screenshots.json.\n";
 
 function run(...args: string[]) {
   return spawnSync("node", ["scripts/check-copy-release.ts", ...args], { encoding: "utf8" });
@@ -52,7 +52,7 @@ test("the app and store gates never print the release-note section error", () =>
 test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {
   const catalogue = JSON.parse(fs.readFileSync("apps/web/src/copy/en.json", "utf8"));
   const manifest = JSON.parse(fs.readFileSync(SHOTS_MANIFEST, "utf8"));
-  // A text or screenshot is a draft from its change until the owner approves it.
+  // A text or screenshot is a draft from its change until it is approved.
   const storeDrafts = draftIds(catalogue, { prefix: "store." });
   const shotDrafts = Object.keys(manifest).filter((name) => manifest[name].approved !== true);
   const store = storeDrafts.length + shotDrafts.length > 0 ? 1 : 0;
