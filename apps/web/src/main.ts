@@ -76,7 +76,6 @@ import { computerLinkFromAddress } from "./utils/computer-link";
 import { addComputerSheet } from "./views/own-computers/add-computer-sheet";
 import { computerSheet } from "./views/own-computers/computer-sheet";
 import { newPhoneSheet } from "./views/own-computers/new-phone-sheet";
-import { notDeletedText } from "./views/own-computers/not-allowed-yet";
 import {
   hiddenWhenStopped,
   isStopped,
@@ -153,7 +152,7 @@ keepHeldRemoves(galleryActor, {
   store: sessionStorage,
   onNotDeleted: (held) => {
     const name = galleryActor.snapshot().context.photos.find((p) => samePhoto(p, held))?.name;
-    toast(notDeletedText({ name: name ?? held.id, code: held.code }));
+    toast(copy("lightbox.couldn_t_delete_try_again", { name: name ?? held.id }));
   },
 });
 void readShownFormats().then((formats) => gateway.setShownFormats(formats));

@@ -17,6 +17,15 @@ describe("planAdd", () => {
     expect(planAdd("p", [pending], null)).toEqual({ kind: "pending", album: pending });
   });
 
+  test("an album the lost phone led cannot take photos on the new one", () => {
+    const led = album("a", {
+      role: "reader",
+      ledByLostPhone: true,
+      invite: { code: "c", owner: "o" },
+    });
+    expect(planAdd("a", [led], null)).toEqual({ kind: "viewer", album: led });
+  });
+
   describe("a reader who joined through an ask", () => {
     const joined = album("a", { role: "reader", invite: { code: "c", owner: "o" } } as never);
     const status = (id: string, members: { viewer?: boolean }[]) =>

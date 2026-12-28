@@ -117,12 +117,10 @@ const undoRemove = event("UNDO_REMOVE")<{ id: string; folderId?: string }>();
 const removed = event("REMOVED")<{ id: string; folderId?: string; alreadyGone: boolean }>();
 /** A photo was deleted by this phone (not one that was already gone); the viewer says so. */
 export const photoDeleted = event("PHOTO_DELETED")<{ id: string; folderId?: string }>();
-/** `code`: the backend's, for why the photo stays. */
-export type PhotoNotDeleted = { id: string; folderId?: string; code?: string };
 /** This phone's delete failed; the viewer says so. */
-export const photoNotDeleted = event("PHOTO_NOT_DELETED")<PhotoNotDeleted>();
+export const photoNotDeleted = event("PHOTO_NOT_DELETED")<{ id: string; folderId?: string }>();
 /** The photo could not be removed. */
-const removeFailed = event("REMOVE_FAILED")<{ message: string; code?: string }>();
+const removeFailed = event("REMOVE_FAILED")<{ message: string }>();
 /** A photo was added by this phone; `photo` is absent for a browser upload, which answers with an id only. */
 const photoAdded = event("PHOTO_ADDED")<{ item: HeldRemove; photo?: Photo }>();
 /** The person taps Try again after an error. */
@@ -406,19 +404,19 @@ export const galleryMachine = machine("gallery", {
                 emit(removeFailed.create({ message: "no pending photo to remove" }));
                 return;
               }
-              let code: string | undefined;
               return runInvoke(
                 signal,
                 // Already deleted still drops the photo but says nothing: the backend gives the same answer when it cannot find the photo.
                 // A role race is restored by the next reload.
-                async () => {
-                  const [error, result] = await port.remove(pending.id, pending.folderId);
-                  code = codeOf(error) || undefined;
-                  return code === PHOTO_GONE_CODE ? [null, "alreadyGone"] : [error, result];
-                },
+                () =>
+                  port
+                    .remove(pending.id, pending.folderId)
+                    .then(([error, result]) =>
+                      codeOf(error) === PHOTO_GONE_CODE ? [null, "alreadyGone"] : [error, result],
+                    ),
                 (result) =>
                   emit(removed.create({ ...pending, alreadyGone: result === "alreadyGone" })),
-                (message) => emit(removeFailed.create({ message, code })),
+                (message) => emit(removeFailed.create({ message })),
               );
             },
           })
@@ -460,7 +458,7 @@ export const galleryMachine = machine("gallery", {
               );
               return {
                 state: next,
-                emit: pending ? [photoNotDeleted.create({ ...pending, code: e.payload.code })] : [],
+                emit: pending ? [photoNotDeleted.create({ ...pending })] : [],
               };
             },
           });

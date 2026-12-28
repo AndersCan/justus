@@ -55,9 +55,7 @@ export type SavedAlbum = {
   shareKey: string;
   driveKey: string;
   invite?: { owner?: string };
-  adminWords?: unknown[];
   adminChain?: string[];
-  takeovers?: unknown[];
 };
 
 export function savedText({ deps }: Device): string {
@@ -144,6 +142,12 @@ export async function hasNoHelper({ store }: Device): Promise<boolean> {
   return folders.some((folder) => folder.hasNoHelper);
 }
 
+/** Whether the device says that the album's Admin was the lost phone it replaced. */
+export async function isLedByLostPhone({ store }: Device): Promise<boolean> {
+  const { folders } = await store.folders();
+  return folders[0]?.ledByLostPhone === true;
+}
+
 /** Long enough for anything that is on its way to arrive. */
 export function settle(): Promise<void> {
   return new Promise((done) => setTimeout(done, 2_500));
@@ -218,15 +222,13 @@ export interface LostPhone {
 interface LostPhoneOptions {
   /** What happens in the album before the phone is lost, when the computer has everything. */
   beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<void>;
-  /** False when the lost phone had handed the album on: nobody becomes Admin in its place. */
+  /** False when the lost phone had handed the album on. */
   isLed?: boolean;
-  /** Changes what the new phone can do from the start on that can make it the Admin. */
-  limitFresh?(deps: FakeStoreDeps): void;
 }
 
-/** The new phone is the Admin, and Ben's phone and the computer follow it. Everybody has "ada.jpg" and "ben.jpg". */
+/** Everybody follows the new phone, and nobody leads the album any more. Everybody has "ada.jpg" and "ben.jpg". */
 export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPhone> {
-  const { beforeLost, isLed = true, limitFresh } = options;
+  const { beforeLost, isLed = true } = options;
   const hub = createFakeHub();
   const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
   let mac = await start(fakeStoreDeps({ hub, deviceName: "Mac", isComputer: true }));
@@ -251,13 +253,20 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
   await bring(fresh, { computer: mac });
   await expect.poll(() => savedAlbum(fresh)?.shareKey, WAIT).toBe(albumOf(ben).shareKey);
   await expect.poll(() => phonesHeardOf(ben).length, WAIT).toBe(1);
-  fresh = await startNextDay(fresh, { limit: limitFresh });
+  fresh = await startNextDay(fresh);
   mac = await startNextDay(mac);
   ben = await startNextDay(ben);
-  if (isLed) await expect.poll(() => savedAlbum(fresh)?.role, WAIT).toBe("creator");
-  for (const device of isLed ? [ben, mac] : []) {
-    await expect.poll(() => savedAlbum(device)?.invite?.owner, WAIT).toBe(identityOf(fresh));
-  }
+  const newPhone = fresh;
+  await expect.poll(() => isLedByLostPhone(newPhone), WAIT).toBe(isLed);
   await expectPhotos([fresh, ben, mac], ["ada.jpg", "ben.jpg"]);
   return { hub, ada, fresh, ben, mac };
+}
+
+/** An album the new phone made, with Ben in it and whoever else is let in. */
+export async function albumOfNewPhone(scene: LostPhone): Promise<{ id: string; shareKey: string }> {
+  const [failed, made] = await scene.fresh.store.createFolder("Again");
+  if (failed) throw failed;
+  const { id, shareKey } = made.folder;
+  await joinAsMember(scene.fresh.store, id, scene.ben.store, shareKey);
+  return { id, shareKey };
 }

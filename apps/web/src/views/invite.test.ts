@@ -456,12 +456,14 @@ describe("invited friends list", () => {
 
   test("an album that is only to look at says nothing about inviting", () => {
     const host = document.createElement("div");
-    const kept: FolderSummary = { ...folder("reader"), keptForPerson: {} };
-    render(
-      inviteSection(kept, { admin: "Nils", memberIdentities: [], friends: {}, busy: false }),
-      host,
-    );
-    expect(host.textContent?.trim()).toBe("");
+    for (const why of [{ keptForPerson: {} }, { ledByLostPhone: true }] as const) {
+      const shown: FolderSummary = { ...folder("reader"), ...why };
+      render(
+        inviteSection(shown, { admin: "Nils", memberIdentities: [], friends: {}, busy: false }),
+        host,
+      );
+      expect(host.textContent?.trim()).toBe("");
+    }
   });
 
   test("a failed Cancel invite still shows its alert once no row is left", () => {

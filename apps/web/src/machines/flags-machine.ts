@@ -60,11 +60,9 @@ const reportDismissed = event("REPORT_DISMISSED")<{ id: string }>();
 /** The report could not be dismissed. */
 const dismissFailed = event("DISMISS_FAILED")<{ message: string }>();
 /** The action on the report did not work, so the report stays. */
-const actionFailed = event("ACTION_FAILED")<{ message: string; code?: string }>();
-/** `code`: the backend's, for why. `photoId`: the reported photo, when the report is about one. */
-type FailedAction = { message: string; code?: string; photoId?: string };
+const actionFailed = event("ACTION_FAILED")<{ message: string }>();
 /** Output for the app: the action on the report did not work, so the report stays. */
-export const flagActionFailed = event("FLAG_ACTION_FAILED")<FailedAction>();
+const flagActionFailed = event("FLAG_ACTION_FAILED")<{ message: string }>();
 type ReportedPerson = { folderId: string; memberKey: string; name: string };
 /** Output for the app: the reported person is out of the album. */
 export const reportedPersonRemoved = event("REPORTED_PERSON_REMOVED")<ReportedPerson>();
@@ -276,14 +274,9 @@ export const flagsMachine = machine("flags", {
               const { folderId, id, action, photoId, memberKey } = current.payload;
               let removed = false;
               let failure = "";
-              let code: string | undefined;
               await runInvoke(
                 signal,
-                async () => {
-                  const outcome = await removeFor({ port, action, folderId, photoId, memberKey });
-                  code = outcome[0]?.code;
-                  return outcome;
-                },
+                () => removeFor({ port, action, folderId, photoId, memberKey }),
                 () => {
                   removed = true;
                 },
@@ -293,7 +286,7 @@ export const flagsMachine = machine("flags", {
               );
               if (signal.aborted) return;
               if (!removed) {
-                emit(actionFailed.create({ message: failure, code }));
+                emit(actionFailed.create({ message: failure }));
                 return;
               }
               await runInvoke(
@@ -339,12 +332,10 @@ export const flagsMachine = machine("flags", {
           .on(actionFailed, {
             to: [loadingFlags, flagsIdle],
             handler: (e, options) => {
-              const { message, code } = e.payload;
-              const { photoId } = options.state.payload;
-              console.error("flags: action on report failed", message);
+              console.error("flags: action on report failed", e.payload.message);
               return {
                 state: afterReport(options.context),
-                emit: [flagActionFailed.create({ message, code, photoId })],
+                emit: [flagActionFailed.create({ message: e.payload.message })],
               };
             },
           });

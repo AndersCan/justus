@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
 import type { FriendMessage } from "../../src/membership/records.ts";
 import type { P2pEvent } from "../../src/p2p-log.ts";
-import { writeAdminDrive } from "../../src/new-phone/admin-drive.ts";
 import {
   albumOnMac,
   albumsOn,
@@ -15,6 +14,7 @@ import {
   WAIT,
 } from "../fakes/fake-devices.ts";
 import { fakeStoreDeps, joinAsMember, restarted } from "../fakes/fake-store-deps.ts";
+import { sayLeads } from "../fakes/leading-phone.ts";
 import { albumKeyIn } from "../p2p-scenarios.ts";
 
 type SavedAlbum = {
@@ -140,19 +140,8 @@ it("a member's new phone cannot say that it is the Admin now", async () => {
   await expect.poll(() => roleOn(fresh, shareKey), WAIT).toBe("member");
   const { driveKey: drive = "" } = savedAlbum(fresh, shareKey) ?? {};
   await putPeopleLists(fresh, shareKey);
-  const [error, word] = await writeAdminDrive(
-    (message: string) => fresh.deps.drives.signAsIdentity(message),
-    {
-      v: 1,
-      album: fresh.deps.drives.discoveryKeyOf(shareKey),
-      old: identityOf(ben),
-      from: shareKey,
-      phone: identityOf(fresh),
-      drive,
-    },
-  );
-  if (error) throw error;
-  await say(fresh, { to: mac, message: { kind: "adminDrive", ...word.signed } });
+  await expect.poll(() => connectionsTo(fresh, mac).length, WAIT).toBeGreaterThan(0);
+  await sayLeads(fresh, { shareKey, drive, old: identityOf(ben) });
   await settle();
   const { invite, adminChain } = savedAlbum(mac, shareKey) ?? {};
   expect(invite?.owner).toBe(identityOf(ada));

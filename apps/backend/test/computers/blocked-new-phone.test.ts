@@ -7,7 +7,6 @@ import {
   closeDevices,
   type Device,
   identityOf,
-  letIn,
   lostPhone,
   phonesHeardOf,
   photosOn,
@@ -58,7 +57,7 @@ async function albumsOffered({ store }: Device): Promise<string[]> {
 
 it("the new phone becomes no friend, and its invites and asks do not show", async () => {
   const { hub, ada, fresh, ben } = await lostPhone();
-  const cy = await letIn(fresh, { hub, name: "Cy" });
+  const cy = await start(fakeStoreDeps({ hub, deviceName: "Cy" }));
   const bens = friendsOf(ben);
   friendsOf(fresh);
   friendsOf(cy);
@@ -94,7 +93,7 @@ it("the new phone becomes no friend, and its invites and asks do not show", asyn
 it("a block of one of her phones covers the others and her computer, until it is taken back", async () => {
   const scene = await lostPhone();
   const { hub, ada, fresh } = scene;
-  const cy = await letIn(fresh, { hub, name: "Cy" });
+  const cy = await start(fakeStoreDeps({ hub, deviceName: "Cy" }));
   await stop(fresh);
   let next = await start(fakeStoreDeps({ hub, deviceName: "Next" }));
   await bring(next, { computer: scene.mac });

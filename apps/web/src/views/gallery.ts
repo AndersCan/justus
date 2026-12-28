@@ -103,6 +103,7 @@ import { goneAlbumNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
 import { answersLine } from "./answers-line";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
+import { ledByLostPhonePart } from "./own-computers/led-by-lost-phone";
 import { albumMenu, countSaved } from "./album-menu";
 import { peopleLink } from "./album-people-link";
 import { avatarBadge } from "./avatar";
@@ -822,6 +823,10 @@ function keptUntilLine(kept: NonNullable<FolderSummary["keptForPerson"]>) {
 /** The add row for an album that is still joined: kept out of albumAddRow so its status region stays put. */
 function albumAddBody(page: PhotosPage, album: FolderSummary) {
   if (album.keptForPerson) return keptUntilLine(album.keptForPerson);
+  if (album.ledByLostPhone) {
+    const status = page.status?.folder.id === album.id ? page.status : undefined;
+    return ledByLostPhonePart({ status, isKidMode: page.isKidMode === true });
+  }
   const plan = planAdd(album.id, page.folders, page.status);
   if (plan.kind === "unknown") {
     return html`<p class="text-sm text-muted">${t("gallery.getting_your_access")}</p>`;

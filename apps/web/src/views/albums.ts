@@ -20,10 +20,6 @@ import {
 import { requests } from "../machines/requests-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { invitePeopleLine } from "../utils/people";
-import {
-  NEW_PHONE_CANNOT_DELETE_YET_CODE,
-  notAllowedYetText,
-} from "./own-computers/not-allowed-yet";
 import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
 import { currentPage, onPageChange, open, type AppPage } from "../machines/router-machine";
@@ -92,6 +88,9 @@ const changeVerbs = {
   dismissAdminChanged: copy("albums.dismiss_the_notice_for"),
 } as const;
 
+/** The backend's code when a new phone leaves an album too soon: the lost one can still say no. */
+const CANNOT_LEAVE_YET = "justus.photos/new-phone-cannot-delete-yet";
+
 // Archive, restore, leave and delete end with a toast; leaving the album page
 // goes to the albums, in its place: Back must not lead to an album that is gone. A failure toasts and the album stays where it was.
 onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
@@ -101,8 +100,8 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   if (next === "couldNotChangeAlbum") {
     const action = changeVerbs[kind];
     toast(
-      changeCode === NEW_PHONE_CANNOT_DELETE_YET_CODE
-        ? notAllowedYetText({ action, name })
+      changeCode === CANNOT_LEAVE_YET
+        ? copy("new_phone.cannot_yet", { name })
         : copy("albums.couldn_t_try_again", { action, name }),
     );
     return;

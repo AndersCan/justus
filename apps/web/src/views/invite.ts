@@ -294,8 +294,8 @@ interface InviteSectionOptions {
 /** Who is invited but not in yet. */
 export function inviteSection(folder: FolderSummary, options: InviteSectionOptions) {
   const { memberIdentities, friends, busy, takeBackError } = options;
-  // The Admin can be the person themselves, on the phone this device waits for.
-  if (folder.keptForPerson) return nothing;
+  // The Admin can be the person themselves, on the phone this device waits for or that they lost.
+  if (folder.keptForPerson || folder.ledByLostPhone) return nothing;
   if (folder.role !== "creator" || !folder.invite) return askAdminCard(folder, options);
   const waiting = waitingLine(folder.waitingFor);
   const waitingText = waiting

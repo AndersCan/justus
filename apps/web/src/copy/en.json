@@ -8106,7 +8106,7 @@
     "screen": ""
   },
   "new_phone.old_phone_loses": {
-    "text": "This phone replaces your old one after a day, or sooner if you say yes on the old one.",
+    "text": "This phone replaces your old one after a day, or sooner if you say yes on the old one. Then albums you made have no Admin.",
     "status": "approved",
     "where": "New phone sheet › text",
     "who": "Person whose phone was lost",
@@ -8161,6 +8161,13 @@
     "who": "Person whose phone was lost",
     "screen": ""
   },
+  "new_phone.was_admin": {
+    "text": "You were the Admin on your old phone. Here you can only look.",
+    "status": "approved",
+    "where": "Album › line on a new phone",
+    "who": "Person whose phone was lost",
+    "screen": ""
+  },
   "new_phone.is_it_yours": {
     "text": "Is the new phone yours?",
     "status": "approved",
@@ -8190,7 +8197,7 @@
     "screen": ""
   },
   "new_phone.yes_or_no": {
-    "text": "Yes: this phone stops showing your albums. No: the new phone gets nothing new and {name} is removed.",
+    "text": "Yes: this phone stops showing your albums, and those you made have no Admin. No: the new phone gets nothing new and {name} is removed.",
     "status": "approved",
     "where": "Question on the old phone › text",
     "who": "Person with their old phone",
@@ -8316,16 +8323,16 @@
     "screen": ""
   },
   "new_phone.yes_or_no_only": {
-    "text": "Yes: this phone stops showing your albums. No: the new phone gets nothing new.",
+    "text": "Yes: this phone stops showing your albums, and those you made have no Admin. No: the new phone gets nothing new.",
     "status": "approved",
     "where": "Question on a new phone that waits › text",
     "who": "Person with a new phone",
     "screen": ""
   },
   "new_phone.cannot_yet": {
-    "text": "You can't {action} “{name}” in the first 30 days on a new phone, unless you say yes on the old one.",
+    "text": "You can't leave “{name}” in the first 30 days on a new phone, unless you say yes on the old one.",
     "status": "approved",
-    "where": "Photo, album and Reports › toast on a new phone",
+    "where": "Album › toast on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
   }
