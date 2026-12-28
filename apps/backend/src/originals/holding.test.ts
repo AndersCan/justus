@@ -51,6 +51,8 @@ interface Phone {
   /** Ends the one that runs; until then it goes on. */
   endCleanup(): void;
   isReadFailing: boolean;
+  /** Nothing it says goes out. */
+  isMute: boolean;
   /** Reads the notes of an album that was not listed yet; undefined when they are read. */
   readNotes?: (() => Promise<void>) | undefined;
   areMarksFailing: boolean;
@@ -140,6 +142,7 @@ function createTrip() {
       cleanups: 0,
       endCleanup() {},
       isReadFailing: false,
+      isMute: false,
       areMarksFailing: false,
       lacksPhotos: false,
       holding: createHolding({
@@ -157,7 +160,9 @@ function createTrip() {
         newAskId: () => `${name}-${++asks}`,
         send(conn, message: HoldAsk | HoldAnswer) {
           const from = { conn: connOf(phone), identity: name };
+          if (phone.isMute) return false;
           setTimeout(() => void phones[conn]?.holding.received(message, from), 0);
+          return true;
         },
         giveSpaceBack() {
           phone.cleanups++;
@@ -260,6 +265,16 @@ test("everything stays when nobody else is there, or when nobody answers in time
   expect([...ada.disk.notes]).toEqual(["beach"]);
   expect(ada.holding.isCleared(refOn("beach"))).toBe(false);
   expect(ada.holding.clearing()).toBeUndefined();
+});
+
+test("a phone that the ask could not be sent to is not waited for", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  trip.join("ben", [whole("beach")]);
+  ada.isMute = true;
+  const kept = [{ why: "nobodyConfirmed", count: 1 }];
+  expect(await clearOn(ada)).toEqual({ cleared: 0, freedBytes: 0, kept });
+  expect(ada.clock.now()).toBe(0);
 });
 
 test("two phones that clear the same photo at once do not both lose it", async () => {

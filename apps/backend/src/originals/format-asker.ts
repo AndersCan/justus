@@ -37,7 +37,8 @@ export interface FormatAskerDeps {
   makers(photo: OriginalRef): MakerPhone[];
   /** Calls `listener` when a phone connects or disconnects. Returns a stop function. */
   onPhonesChanged(listener: () => void): () => void;
-  send(conn: number, ask: FormatAsk): void;
+  /** False when it did not go out. */
+  send(conn: number, ask: FormatAsk): boolean;
   discoveryKeysOf(photo: OriginalRef): { album: string; drive: string };
   newAskId(): string;
   /** Orders the makers: lowest hash(photo + identity) first. */

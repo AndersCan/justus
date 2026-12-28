@@ -136,8 +136,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
       const keys = deps.discoveryKeysOf(photo);
       sent.set(ask, { phone, answered: (message) => answered(asked, { message }) });
       void asked.ended.then(() => sent.delete(ask));
-      deps.send(conn, { kind: "formatAsk", ask, ...keys, photo: photo.id, want: format });
-      return true;
+      return deps.send(conn, { kind: "formatAsk", ask, ...keys, photo: photo.id, want: format });
     });
     if (Either.getRight(sending) === true) return;
     // Later, because the machine is still on its way to the state that asks.

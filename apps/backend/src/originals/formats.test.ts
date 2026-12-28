@@ -130,6 +130,7 @@ async function album(options: AlbumOptions = {}) {
       send(conn, message) {
         const to = all.get(NAMES[conn] ?? name);
         to?.formats.received({ conn: NAMES.indexOf(name), identity: name }, message);
+        return to !== undefined;
       },
       onState: (_photo, state) => states.push(state),
     });

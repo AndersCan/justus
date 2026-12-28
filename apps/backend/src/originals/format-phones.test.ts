@@ -82,7 +82,10 @@ async function album(options: { broken?: string } = {}) {
       convertHere: (wanted) => maker.makeHere(wanted),
       makers: () => makers.map((identity, conn) => ({ identity, conn, mayAdd: true })),
       onPhonesChanged: () => () => {},
-      send: (conn, message) => post(name, { to: makers[conn] ?? "", message }),
+      send(conn, message) {
+        post(name, { to: makers[conn] ?? "", message });
+        return true;
+      },
       discoveryKeysOf: () => ({ album: ALBUM, drive: photo.drive.discoveryKey }),
       newAskId: () => `${name}-${clock.now()}-${Math.random()}`,
       hash: (text) => createHash("sha256").update(text).digest("hex"),

@@ -71,7 +71,8 @@ export interface HoldingPort {
   isGood(photo: OriginalRef): Promise<boolean>;
   /** Never the same twice, also after a restart. */
   newAskId(): string;
-  send(conn: number, message: HoldAsk | HoldAnswer): void;
+  /** False when it did not go out. */
+  send(conn: number, message: HoldAsk | HoldAnswer): boolean;
   /** As `DriveStore.giveSpaceBack`. */
   giveSpaceBack(): Promise<"given" | "owed">;
   onProgress(progress: ClearProgress): void;

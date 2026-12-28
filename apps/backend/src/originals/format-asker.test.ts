@@ -22,6 +22,8 @@ interface WorldOptions {
   makers?: string[];
   /** Which of the makers may only look at the album. */
   viewers?: string[];
+  /** Whose connection takes no message. */
+  unreachable?: string[];
 }
 
 interface Answer {
@@ -32,7 +34,7 @@ interface Answer {
 
 /** Dan's phone, which cannot show Ada's photo. Ben and Eva have it. */
 async function world(options: WorldOptions = {}) {
-  const { own = "cannot", makers = ["ben", "eva"], viewers = [] } = options;
+  const { own = "cannot", makers = ["ben", "eva"], viewers = [], unreachable = [] } = options;
   const fs = createFakeFiles();
   const clock = VirtualClock();
   const phones = createPhones();
@@ -94,8 +96,10 @@ async function world(options: WorldOptions = {}) {
       send(conn, { ask }) {
         const name = [...conns].find(([, known]) => known === conn)?.[0];
         if (name === undefined) throw new Error("not connected");
+        if (unreachable.includes(name)) return false;
         asked.push(name);
         askIds.set(name, ask);
+        return true;
       },
       discoveryKeysOf: () => ({ album: "a".repeat(64), drive: "b".repeat(64) }),
       newAskId: () => String(asked.length),
@@ -202,6 +206,12 @@ describe("who is asked", () => {
       ["/made/beach/1.jpg", "/made/beach/1.jpg"],
     ]);
   });
+});
+
+it("a phone that the ask could not be sent to is not waited for", async () => {
+  const dan = await world({ unreachable: ["ben"] });
+  await dan.open();
+  expect(dan.asked).toEqual(["dan", "eva"]);
 });
 
 describe("150 seconds for each phone", () => {

@@ -54,7 +54,8 @@ export interface FormatsPort extends FormatConnectionsDeps {
   ownDriveOf(folderId: string): Drive | undefined;
   /** An open drive of an album. */
   driveIn(at: MadeDrive): Drive | undefined;
-  send(conn: number, message: FormatMessage): void;
+  /** False when it did not go out. */
+  send(conn: number, message: FormatMessage): boolean;
   /** Where a photo stands now; without `state` it can be loaded. */
   onState(photo: OriginalRef, state?: OriginalState): void;
 }

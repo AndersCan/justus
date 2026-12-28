@@ -263,7 +263,10 @@ function createWorld(names: readonly string[], trouble: Trouble = NO_TROUBLE) {
       album: ALBUM,
       newAskId: () => String(nextNumber()),
       phones: () => peersOf(phone).map(({ peer, conn }) => ({ conn, identity: peer.name })),
-      send: (conn, ask) => send(phone, conn, ask),
+      send(conn, ask) {
+        send(phone, conn, ask);
+        return true;
+      },
       onAnswer(listener) {
         life.listeners.add(listener);
         return () => life.listeners.delete(listener);
@@ -686,7 +689,7 @@ describe("clearing originals", () => {
       newAskId: () => "1",
       phones: () => [],
       fileOf: () => ({ drive: neverUsed(), path: "/photos/beach", bytes: SIZE }),
-      send: () => {},
+      send: () => true,
       onAnswer: () => () => {},
       withdrawNote: () => Promise.resolve(),
       putNoteBack: () => Promise.resolve(),
