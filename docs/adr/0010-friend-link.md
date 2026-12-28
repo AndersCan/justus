@@ -38,7 +38,7 @@ are online.
 - Whoever has the link learns who made it, once both phones are on. It is for people you would give
   your number to.
 - Somebody removed who installs Justus anew has a new identity, and gets in through the same link. Renewing the
-  link is the answer to that, and the app offers it after a Remove.
+  link is the answer to that.
 - A friend can tell when your phone is on, through the topic of the two of you. Nobody else can.
 - Friends from before this have no topic of their own. They meet through their albums, as today, until one of them opens
   the other's link.
