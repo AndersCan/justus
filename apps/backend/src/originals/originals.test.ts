@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, it } from "vite-plus/test";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world.ts";
+import { png } from "../../../../packages/core/src/photos/inspect/testing-photo.ts";
 import { type AlbumOriginal, createOriginals } from "./originals.ts";
 
 const PICKED = "/staging/pick.png";
@@ -10,8 +11,8 @@ const PNG = Buffer.from(
   "base64",
 );
 
-/** Ada adds a photo of which Mal's record gives the sha256, while all of Mal's file is on her phone. */
-async function addBesideMals(bytes: Buffer) {
+/** Ada's phone with all of Mal's file, of which the record gives the sha256 of `PNG`. */
+async function phoneWithMals(bytes: Buffer) {
   const hub = createFakeHub();
   const store = createFakeDriveStore({ hub, node: addFakeNode(hub) });
   const drive = await store.openOwn("ada");
@@ -46,6 +47,11 @@ async function addBesideMals(bytes: Buffer) {
     tell() {},
     log() {},
   });
+  return { originals, drive, theirs };
+}
+
+async function addBesideMals(bytes: Buffer) {
+  const { originals, drive } = await phoneWithMals(bytes);
   return originals.add({ path: PICKED, folderId: "trip" }, { drive });
 }
 
@@ -55,4 +61,12 @@ it("stores a photo when somebody else's file only claims to be the same", async 
 
 it("stores nothing when somebody else's file on this phone is the same", async () => {
   expect(await addBesideMals(PNG)).toMatchObject({ kind: "alreadyHere", ref: { id: "m1" } });
+});
+
+it("counts a PNG as held that has too many colours to open, not a damaged one", async () => {
+  const deep = await phoneWithMals(Buffer.from(png({ width: 6_000, height: 6_000, depth: 16 })));
+  expect(await deep.originals.isGood(deep.theirs)).toBe(true);
+  expect(deep.originals.stateOf(deep.theirs, { isHere: true })).toBe("cannotOpen");
+  const damaged = await phoneWithMals(Buffer.from("no picture"));
+  expect(await damaged.originals.isGood(damaged.theirs)).toBe(false);
 });

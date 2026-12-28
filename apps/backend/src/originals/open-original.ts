@@ -1,4 +1,9 @@
-import { type InspectedPhoto, mayOpenFromOthers, type OriginalFacts } from "@justus/core";
+import {
+  type InspectedPhoto,
+  isDrawable,
+  mayOpenFromOthers,
+  type OriginalFacts,
+} from "@justus/core";
 import type { Drive, RangeStream } from "../ports/drive-store.ts";
 
 export interface OriginalRef {
@@ -18,7 +23,7 @@ export type OpenedOriginal =
       /** A read under way until it ends or is destroyed, so a clear waits for it. */
       stream(): Promise<RangeStream>;
     }
-  /** It failed the inspection, its size is not the one in its record, or it is of a kind nobody opens. */
+  /** It failed the inspection, its size is not the one in its record, or it is of a kind or size nobody opens. */
   | { kind: "cannotOpen" }
   | { kind: "missing" }
   /** Nobody waits for it any more. */
@@ -39,6 +44,8 @@ export interface OriginalOpener {
   open(photo: OriginalRef, options: OpenOptions): Promise<OpenedOriginal>;
   /** True for one that failed before: Download all leaves it out, and it never counts as held. */
   isRefused(photo: OriginalRef): boolean;
+  /** False for one that is refused, and for one of a kind or size nobody opens, which still counts as held. */
+  isShowable(photo: OriginalRef): boolean;
 }
 
 /** No file is this long, so reading here gives the size and fetches no bytes. */
@@ -53,17 +60,25 @@ const RETRY_MS = 100;
 export function createOriginalOpener(deps: OriginalOpenerDeps): OriginalOpener {
   const { waitMs } = deps;
   const refused = new Set<string>();
+  /** Good files that need too much memory, which only the file itself says. */
+  const tooDeep = new Set<string>();
 
   function refuse(photo: OriginalRef): OpenedOriginal {
     refused.add(keyOf(photo));
     return { kind: "cannotOpen" };
   }
 
+  function isShowable(photo: OriginalRef): boolean {
+    const key = keyOf(photo);
+    return isDrawable(photo.facts) && !refused.has(key) && !tooDeep.has(key);
+  }
+
   return {
     isRefused: (photo) => refused.has(keyOf(photo)),
+    isShowable,
     async open(photo, options) {
       const { facts } = photo;
-      if (facts.format === "other" || refused.has(keyOf(photo))) return { kind: "cannotOpen" };
+      if (!isShowable(photo)) return { kind: "cannotOpen" };
       const fetched = await fetchWhole(photo, { ...options, waitMs });
       if (fetched === "wrongSize") return refuse(photo);
       if (fetched !== "here") return { kind: fetched };
@@ -71,7 +86,11 @@ export function createOriginalOpener(deps: OriginalOpenerDeps): OriginalOpener {
       if (!inspected.ok && inspected.why === "unreadable") {
         throw new Error("the photo could not be read");
       }
-      if (!inspected.ok || !mayOpenFromOthers(inspected)) return refuse(photo);
+      if (!inspected.ok || !isDrawable(inspected.facts)) return refuse(photo);
+      if (!mayOpenFromOthers(inspected)) {
+        tooDeep.add(keyOf(photo));
+        return { kind: "cannotOpen" };
+      }
       return {
         kind: "open",
         facts: inspected.facts,

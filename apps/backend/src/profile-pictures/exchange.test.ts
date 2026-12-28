@@ -9,10 +9,26 @@ import {
 } from "../../test/fakes/fake-store-deps.ts";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
 import { createFakeHub, type FakeHub } from "../../test/fakes/fake-world.ts";
+import { jpeg } from "../../../../packages/core/src/photos/inspect/testing-photo.ts";
 
-// FF D8 FF and one byte that tells them apart.
-const ADA_PICTURE = "data:image/jpeg;base64,/9j/AQ==";
-const BEN_PICTURE = "data:image/jpeg;base64,/9j/Ag==";
+interface PictureOptions {
+  side: number;
+  /** Behind the picture: tells one from another. */
+  lastByte: number;
+}
+
+function pictureBytes(options: PictureOptions): Buffer {
+  const { side, lastByte } = options;
+  return Buffer.concat([jpeg({ width: side, height: side }), Buffer.from([lastByte])]);
+}
+
+function pictureUrl(options: PictureOptions): string {
+  const text = pictureBytes(options).toString("base64");
+  return `data:image/jpeg;base64,${text}`;
+}
+
+const ADA_PICTURE = pictureUrl({ side: 256, lastByte: 1 });
+const BEN_PICTURE = pictureUrl({ side: 256, lastByte: 2 });
 const WAIT = { timeout: 10_000 };
 
 interface PhoneOptions {
@@ -39,7 +55,7 @@ function phone(hub: FakeHub, options: PhoneOptions) {
   const id = () => store.identity() ?? "";
   /** The last byte of the picture this phone keeps of somebody. */
   const pictureOf = (identity: string) => pictureStore.of(identity)?.at(-1);
-  return { store, deps, friends, blocked, causes, id, pictureOf };
+  return { store, deps, friends, blocked, causes, id, pictureOf, pictureStore };
 }
 
 /** Ada's album with Ben in it, each with a picture. */
@@ -67,6 +83,31 @@ test("people in an album get each other's picture, by member key, under a URL th
   expect(seen.own).toMatch(/^http:\/\/localhost:0\/profile-pictures\/[0-9a-f]{32}\.jpg$/);
   expect(entry?.picture).not.toBe(seen.own);
   expect(JSON.stringify(seen)).not.toContain("base64");
+});
+
+test("a small file that says it is huge is not kept, and the picture sent after it is", async () => {
+  const { ada, ben } = await adaAndBen();
+  const kept: (number | undefined)[] = [];
+  ben.causes.length = 0;
+  await ada.store.setPicture(pictureUrl({ side: 20_000, lastByte: 9 }));
+  await ada.store.setPicture(pictureUrl({ side: 1_024, lastByte: 3 }));
+  await expect
+    .poll(() => {
+      kept.push(ben.pictureOf(ada.id()));
+      return kept.at(-1);
+    }, WAIT)
+    .toBe(3);
+  expect(kept).not.toContain(9);
+  expect(ben.causes.filter((cause) => cause === "pictures")).toHaveLength(1);
+});
+
+test("a huge picture that an earlier version kept is shown as none", async () => {
+  const { ada, ben } = await adaAndBen();
+  const bytes = pictureBytes({ side: 20_000, lastByte: 9 });
+  ben.pictureStore.set({ identity: ada.id(), bytes });
+  const { own, people } = await ben.store.pictures();
+  expect(own).toBeDefined();
+  expect(people).toEqual([]);
 });
 
 test("a new picture replaces the old one on the other phone, and removing it clears it there", async () => {

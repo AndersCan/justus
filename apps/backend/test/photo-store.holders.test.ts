@@ -21,6 +21,7 @@ import {
   restarted,
   type FakeStoreDeps,
 } from "./fakes/fake-store-deps.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -168,7 +169,7 @@ async function album(options: { viewer?: boolean; oldApp?: boolean } = {}) {
   )!.id;
   await nils.store.setActive(nilsFolderId);
   await anna.store.setActive(folderId);
-  await anna.store.addBytes("sunset.jpg", new Uint8Array([1, 2, 3, 4, 5]));
+  await anna.store.addBytes("sunset.jpg", smallPhoto(1, 2, 3, 4, 5));
   const annaPhotoNamed = async (name: string) =>
     (await anna.store.list()).find((p) => p.name === name)!;
   const annaPhoto = async () => (await anna.store.list()).find((p) => p.name === "sunset.jpg")!;
@@ -199,8 +200,8 @@ type Album = Awaited<ReturnType<typeof album>>;
 async function addThumbed(s: Album, name: string) {
   const display = join(s.anna.deps.cacheDir, `${name}-display.jpg`);
   const thumb = join(s.anna.deps.cacheDir, `${name}-thumb.jpg`);
-  s.anna.deps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
-  s.anna.deps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
+  s.anna.deps.fs.writeFileSync(display, smallPhoto(10, 11, 12));
+  s.anna.deps.fs.writeFileSync(thumb, smallPhoto(20, 21));
   const count = (await s.nils.store.list(s.nilsFolderId)).length;
   await s.anna.store.add(display, name, s.folderId, { thumb });
   await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === count + 1);
@@ -278,7 +279,7 @@ describe("a phone with a full copy and a preview of different photos", () => {
     await s.nils.server.getForTest(new URL(k.thumbUrl!).pathname);
     await until(async () => (await previewKeys(s, "k.jpg")).length === 1);
     s.anna.quiet.previews = true;
-    await s.nils.store.addBytes("more.jpg", new Uint8Array([9, 9]), s.nilsFolderId);
+    await s.nils.store.addBytes("more.jpg", smallPhoto(9, 9), s.nilsFolderId);
     await until(async () => (await s.anna.store.list()).length === 3);
     await sleep(2_200);
     expect(await previewKeys(s, "k.jpg")).toEqual([s.nilsKey]);
@@ -290,7 +291,7 @@ describe("a phone with a full copy and a preview of different photos", () => {
     const s = await album();
     const sun = (await s.nilsPhoto())!;
     const k = await addThumbed(s, "k.jpg");
-    await s.anna.store.addBytes("moon.jpg", new Uint8Array([6, 6]));
+    await s.anna.store.addBytes("moon.jpg", smallPhoto(6, 6));
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 3);
     const moon = (await s.nils.store.list(s.nilsFolderId)).find((p) => p.name === "moon.jpg")!;
     await s.nils.store.close();
@@ -404,7 +405,7 @@ describe("who has each photo", () => {
 
   it("a person whose phone has no record is unsure, and the adder never is", async () => {
     const s = await album({ oldApp: true });
-    await s.nils.store.addBytes("nils.jpg", new Uint8Array([7, 7, 7]), s.nilsFolderId);
+    await s.nils.store.addBytes("nils.jpg", smallPhoto(7, 7, 7), s.nilsFolderId);
     await until(async () => (await s.anna.store.list()).length === 2);
     const mine = (await s.anna.store.list()).find((p) => p.name === "sunset.jpg")!;
     expect(mine.holders!.unsure.map((m: { key: string; name: string }) => m.key)).toEqual([
@@ -422,8 +423,8 @@ describe("who has each photo", () => {
     const s = await album();
     const display = join(s.anna.deps.cacheDir, "t-display.jpg");
     const thumb = join(s.anna.deps.cacheDir, "t-thumb.jpg");
-    s.anna.deps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
-    s.anna.deps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.anna.deps.fs.writeFileSync(display, smallPhoto(10, 11, 12));
+    s.anna.deps.fs.writeFileSync(thumb, smallPhoto(20, 21));
     await s.anna.store.add(display, "t.jpg", s.folderId, { thumb });
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 2);
     const photo = (await s.nils.store.list(s.nilsFolderId)).find((p) => p.name === "t.jpg")!;
@@ -452,8 +453,8 @@ describe("who has each photo", () => {
     const s = await album();
     const display = join(s.anna.deps.cacheDir, "o-display.jpg");
     const thumb = join(s.anna.deps.cacheDir, "o-thumb.jpg");
-    s.anna.deps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
-    s.anna.deps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.anna.deps.fs.writeFileSync(display, smallPhoto(10, 11, 12));
+    s.anna.deps.fs.writeFileSync(thumb, smallPhoto(20, 21));
     await s.anna.store.add(display, "o.jpg", s.folderId, { thumb });
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 2);
     const photo = (await s.nils.store.list(s.nilsFolderId)).find((p) => p.name === "o.jpg")!;
@@ -522,7 +523,7 @@ describe("who has each photo", () => {
     const nilsFolder = (await nils.store.folders()).folders.find((f) => f.shareKey === shareKey)!;
     await nils.store.setActive(nilsFolder.id);
     await anna.store.setActive(folderId);
-    await anna.store.addBytes("sunset.jpg", new Uint8Array([1, 2, 3, 4, 5]));
+    await anna.store.addBytes("sunset.jpg", smallPhoto(1, 2, 3, 4, 5));
     await until(async () => (await nils.store.list(nilsFolder.id)).length === 1);
     const photo = (await nils.store.list(nilsFolder.id))[0];
     await nils.server.getForTest(new URL(photo.url).pathname);
@@ -555,7 +556,7 @@ describe("who has each photo", () => {
     await until(async () => (await kim.store.list(kimFolder.id)).length === 1);
     expect((await s.anna.store.makeViewer(s.folderId, s.nilsKey))[0]).toBeNull();
 
-    await s.anna.store.addBytes("late.jpg", new Uint8Array([9, 9, 9, 9]));
+    await s.anna.store.addBytes("late.jpg", smallPhoto(9, 9, 9, 9));
     const nilsLate = async () =>
       (await s.nils.store.list(s.nilsFolderId)).find((x) => x.name === "late.jpg");
     await until(async () => (await nilsLate()) !== undefined);
@@ -668,7 +669,7 @@ describe("who has each photo", () => {
     await s.nils.server.getForTest(new URL(photo.url).pathname);
     await until(async () => (await s.annaPhoto()).holders!.others.length === 1);
     s.anna.quiet.on = true;
-    await s.nils.store.addBytes("more.jpg", new Uint8Array([9, 9]), s.nilsFolderId);
+    await s.nils.store.addBytes("more.jpg", smallPhoto(9, 9), s.nilsFolderId);
     await until(async () => (await s.anna.store.list()).length === 2);
     await sleep(800);
     const holders = (await s.anna.store.list()).find((p) => p.name === "sunset.jpg")!.holders!;
@@ -684,7 +685,7 @@ describe("who has each photo", () => {
     await until(async () => (await s.annaPhoto()).holders!.others.length === 1);
     await sleep(500);
     const before = s.anna.pushes.filter((p) => p.cause === "holders").length;
-    await s.nils.store.addBytes("more.jpg", new Uint8Array([9, 9]), s.nilsFolderId);
+    await s.nils.store.addBytes("more.jpg", smallPhoto(9, 9), s.nilsFolderId);
     await until(async () => (await s.anna.store.list()).length === 2);
     await sleep(800);
     expect(s.anna.pushes.filter((p) => p.cause === "holders").length).toBe(before);
@@ -700,7 +701,7 @@ describe("who has each photo", () => {
 
   it("a restarted member reads the Admin's record straight away", async () => {
     const s = await album();
-    await s.nils.store.addBytes("nils.jpg", new Uint8Array([7, 7, 7]), s.nilsFolderId);
+    await s.nils.store.addBytes("nils.jpg", smallPhoto(7, 7, 7), s.nilsFolderId);
     await until(async () => (await s.anna.store.list()).length === 2);
     const theirs = (await s.anna.store.list()).find((p) => p.name === "nils.jpg")!;
     await s.anna.server.getForTest(new URL(theirs.url).pathname);
@@ -898,7 +899,7 @@ describe("who has each photo", () => {
   it("a photo whose name is not safe to record is never recorded", async () => {
     const s = await album();
     const drive = await keyedOwn(s.anna.deps, `folder/${s.folderId}`);
-    await drive.put("/photos/odd name.jpg", new Uint8Array([4, 4]));
+    await drive.put("/photos/odd name.jpg", smallPhoto(4, 4));
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 2);
     const sunset = (await s.nilsPhoto())!;
     const odd = (await s.nils.store.list(s.nilsFolderId)).find((p) => p.id !== sunset.id)!;
@@ -926,7 +927,7 @@ describe("who has each photo", () => {
     await nils.store.setActive(nilsFolder.id);
     await cleo.store.setActive(cleoFolder.id);
     await anna.store.setActive(folderId);
-    await anna.store.addBytes("sunset.jpg", new Uint8Array([1, 2, 3, 4, 5]));
+    await anna.store.addBytes("sunset.jpg", smallPhoto(1, 2, 3, 4, 5));
     await until(async () => (await cleo.store.list(cleoFolder.id)).length === 1);
     const photo = (await cleo.store.list(cleoFolder.id))[0];
     await cleo.server.getForTest(new URL(photo.url).pathname);
@@ -1129,7 +1130,7 @@ describe("who has each photo", () => {
 
   it("an Admin tombstoning Cleo's photo takes it out of Nils's record", async () => {
     const s = await threePhones();
-    await s.cleo.store.addBytes("cleo.jpg", new Uint8Array([9, 9, 9]));
+    await s.cleo.store.addBytes("cleo.jpg", smallPhoto(9, 9, 9));
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 2);
     const photo = (await s.nils.store.list(s.nilsFolderId)).find((p) => p.name === "cleo.jpg")!;
     await s.nils.server.getForTest(new URL(photo.url).pathname);
@@ -1220,7 +1221,7 @@ describe("who has each photo", () => {
 
   it("lists Cleo while her phone is off for a Collaborator's photo the Admin deleted", async () => {
     const s = await threePhones();
-    await s.nils.store.addBytes("nils.jpg", new Uint8Array([6, 7, 8]));
+    await s.nils.store.addBytes("nils.jpg", smallPhoto(6, 7, 8));
     await until(async () => (await s.cleo.store.list(s.cleoFolderId)).length === 2);
     const photo = (await s.cleo.store.list(s.cleoFolderId)).find((p) => p.name === "nils.jpg")!;
     await s.cleo.server.getForTest(new URL(photo.url).pathname);
@@ -1313,7 +1314,7 @@ describe("a deleted photo leaves the phone's holding record", () => {
 
   it("a photo Nils kept stays in his record when another is deleted", async () => {
     const s = await album();
-    await s.anna.store.addBytes("keep.jpg", new Uint8Array([7, 7, 7, 7]));
+    await s.anna.store.addBytes("keep.jpg", smallPhoto(7, 7, 7, 7));
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 2);
     const all = await s.nils.store.list(s.nilsFolderId);
     for (const p of all) await s.nils.server.getForTest(new URL(p.url).pathname);
@@ -1435,7 +1436,7 @@ describe("the phone that deletes a photo lists who still has to drop it", () => 
 
   it("lists Anna while her phone is off for a photo Nils deleted himself, also after his restart, and names her once she drops it", async () => {
     const s = await album();
-    await s.nils.store.addBytes("mine.jpg", new Uint8Array([7, 7, 7, 7]));
+    await s.nils.store.addBytes("mine.jpg", smallPhoto(7, 7, 7, 7));
     const mine = async (store: typeof s.nils.store) =>
       (await store.list(s.nilsFolderId)).find((p) => p.name === "mine.jpg");
     await until(async () => (await s.anna.store.list()).some((p) => p.name === "mine.jpg"));
@@ -1526,7 +1527,7 @@ describe("the phone that deletes a photo hears who dropped it", () => {
 
   /** Nils's record changes after the delete, which is when Anna's phone reads it again. */
   async function nilsOpensAnother(s: Album) {
-    await s.anna.store.addBytes("other.jpg", new Uint8Array([4, 4, 4, 4]));
+    await s.anna.store.addBytes("other.jpg", smallPhoto(4, 4, 4, 4));
     await until(async () =>
       (await s.nils.store.list(s.nilsFolderId)).some((p) => p.name === "other.jpg"),
     );
@@ -1606,7 +1607,7 @@ describe("the phone that deletes a photo hears who dropped it", () => {
   it("names Nils once when two reads of his record overlap", async () => {
     const s = await album();
     await nilsOpens(s, "sunset.jpg");
-    await s.anna.store.addBytes("other.jpg", new Uint8Array([4, 4, 4, 4]));
+    await s.anna.store.addBytes("other.jpg", smallPhoto(4, 4, 4, 4));
     await until(async () =>
       (await s.nils.store.list(s.nilsFolderId)).some((p) => p.name === "other.jpg"),
     );
@@ -1688,7 +1689,7 @@ describe("the phone that deletes a photo hears who dropped it", () => {
 
   it("says nothing about the phone that added the photo when the Admin deletes it", async () => {
     const s = await album();
-    await s.nils.store.addBytes("nils.jpg", new Uint8Array([9, 9, 9, 9]));
+    await s.nils.store.addBytes("nils.jpg", smallPhoto(9, 9, 9, 9));
     await until(async () => (await s.anna.store.list()).some((p) => p.name === "nils.jpg"));
     await s.anna.store.remove((await s.annaPhotoNamed("nils.jpg")).id);
     await nilsOpensAnother(s);
@@ -1699,7 +1700,7 @@ describe("the phone that deletes a photo hears who dropped it", () => {
 
   it("two deletes Nils drops in one record change name him once", async () => {
     const s = await album();
-    await s.anna.store.addBytes("two.jpg", new Uint8Array([2, 2, 2, 2]));
+    await s.anna.store.addBytes("two.jpg", smallPhoto(2, 2, 2, 2));
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 2);
     await nilsOpens(s, "sunset.jpg");
     await nilsOpens(s, "two.jpg").catch(() => {});
@@ -1747,7 +1748,7 @@ describe("the deleting phone hears every holder, on any delete path", () => {
 
   it("names Kim when the Admin deletes Nils's photo she held", async () => {
     const { s, kim, kimKey, kimFolderId } = await withKim();
-    await s.nils.store.addBytes("nils.jpg", new Uint8Array([7, 7, 7, 7]));
+    await s.nils.store.addBytes("nils.jpg", smallPhoto(7, 7, 7, 7));
     await opens(kim, "nils.jpg");
     await until(
       async () =>

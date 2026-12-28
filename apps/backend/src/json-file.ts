@@ -38,7 +38,10 @@ export function syncFile(
 }
 
 /** So that a power cut does not undo a rename in it. Not every system allows this for a folder: the old or the new file is there then. */
-export function syncFolder(files: Files, dir: string): void {
+export function syncFolder(
+  files: Pick<Files, "closeSync" | "fsyncSync" | "openSync">,
+  dir: string,
+): void {
   try {
     syncFile(files, dir);
   } catch {

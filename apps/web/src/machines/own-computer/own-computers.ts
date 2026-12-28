@@ -2,6 +2,7 @@ import type { ComputerCode, ComputersSummary } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
+import { isAnswer } from "../../utils/is-answer";
 import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseComputerLink } from "../../utils/computer-link";
@@ -37,11 +38,13 @@ import {
   ownComputersMachine,
 } from "./own-computers-machine";
 
-/** The sheet hears a refusal only while it is open, so the machine is told of it here too. */
+/** The sheet hears a refusal only while it is open, so the machine is told of it here too. A late answer is none: the computer can still be added. */
 async function add(code: ComputerCode): Promise<Answer> {
   const answer = await gateway.computers.add(code);
   const [error] = answer;
-  if (error) addComputerActor.send(refusedAfterClose.create({ code, why: whyRefused(error) }));
+  if (error && isAnswer(error)) {
+    addComputerActor.send(refusedAfterClose.create({ code, why: whyRefused(error) }));
+  }
   return answer;
 }
 

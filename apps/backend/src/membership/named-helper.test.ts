@@ -89,6 +89,7 @@ function annsPhone() {
     hasPlace: ({ key: drive }) => drives.has(drive),
     isLetIn: ({ identity }) => letIn.has(identity),
     deliver: (identity) => void delivered.push(identity),
+    helpEnds() {},
     helperChanged() {},
     versionsOf: () => ({ ...album }),
     summaryChanged: (folderId) => void changed.push(folderId),
@@ -424,4 +425,17 @@ it.each<[string, (phone: ReturnType<typeof annsPhone>) => void]>([
   disk.isFull = false;
   macSays([{ code: TRIP.code, identity: ZOE }]);
   expect(saves.at(-1)?.answers).toEqual([]);
+});
+
+it("ends a held yes when its person is blocked, before the block is lifted", async () => {
+  const phone = annsPhone();
+  const { named, blocked, relayed, answer, saves } = phone;
+  await answer([YES]);
+  expect(saves.at(-1)?.answers).toHaveLength(1);
+  blocked.add(ZOE);
+  await named.dropBlockedYeses();
+  blocked.delete(ZOE);
+  expect(saves.at(-1)?.answers).toEqual([]);
+  expect(relayed.filter(({ ask }) => ask.from === ZOE)).toEqual([]);
+  named.close();
 });

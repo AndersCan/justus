@@ -3,8 +3,9 @@
  * what is left when the app is ended in the middle of a save. A real folder, the store on fake drives.
  */
 import nodeFs from "node:fs";
-import { join } from "node:path";
+import path, { join } from "node:path";
 import { expect, test, vi } from "vite-plus/test";
+import { createBlocksStore } from "../src/blocks-store.ts";
 import { PhotoError } from "../src/photo-error.ts";
 import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
 import type { Files } from "../src/ports/files.ts";
@@ -90,6 +91,35 @@ test.each(DAMAGES)(
   },
 );
 
+test("a damaged list of blocked people is told, like damaged albums", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const deps = await phoneWithTrip();
+  const { storageDir: dir } = deps;
+  function open() {
+    return createBlocksStore({ dir, files: realFiles, paths: path });
+  }
+  async function damageAtStart() {
+    const { savedDamage } = await startOnce({ ...deps, blocksDamage: open().damage });
+    return savedDamage;
+  }
+  await open().add("a".repeat(64), "Mallory");
+  expect(await damageAtStart()).toBeUndefined();
+  nodeFs.truncateSync(join(dir, "blocked.json"), 20);
+  expect(await damageAtStart()).toBe("restored");
+  nodeFs.rmSync(join(dir, "blocked.json.last"));
+  expect(await damageAtStart()).toBe("lost");
+});
+
+test.each(["devices.json", "new-phones.json"])(
+  "%s damaged can let somebody back in, so the person hears it",
+  async (name) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const deps = await phoneWithTrip();
+    nodeFs.writeFileSync(join(deps.storageDir, name), "{");
+    expect((await startOnce(deps)).savedDamage).toBe("lost");
+  },
+);
+
 test("the first start is empty, and nothing is said", async () => {
   const deps = fakeStoreDeps({ fs: realFiles, storageDir: makeTmpDir("justus-saved-") });
   expect(await startOnce(deps)).toEqual({ albums: [], savedDamage: undefined });
@@ -118,9 +148,20 @@ test("a read error that passes changes nothing", async () => {
   expect(damagedIn(deps)).toEqual([]);
 });
 
-test("a read error that stays: Justus says so and writes nothing, and the next start has everything", async () => {
+test("a read error that stays: the last good copy is used, the unread file stays, and the person hears it once", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const deps = await phoneWithTrip();
+  const unread = read(fileOf(deps));
+  const shown = await startOnce({ ...deps, fs: withReadErrors(Infinity) });
+  expect(shown).toEqual({ albums: ["Trip"], savedDamage: "restored" });
+  expect(damagedIn(deps)).toEqual([unread]);
+  expect(await startOnce(deps)).toEqual({ albums: ["Next", "Trip"], savedDamage: undefined });
+});
+
+test("a read error that stays and no good copy: Justus says so and writes nothing, and the next start has everything", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const deps = await phoneWithTrip();
+  nodeFs.rmSync(copyOf(deps));
   const before = namesIn(deps).filter((name) => name !== "cache");
   const texts = before.map((name) => read(join(deps.storageDir, name)));
   const store = await started(restarted({ ...deps, fs: withReadErrors(Infinity) }));

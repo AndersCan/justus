@@ -49,7 +49,6 @@ const RULES: readonly Rule[] = [
   { paths: /^apps\/backend\/(?:test\/|src\/.*\.test\.ts$)/, affects: ["backend"] },
 
   { paths: /^apps\/web\/src\/(?:.*\.test\.ts$|.*\/__runs__\/)/, affects: [] },
-  { paths: /^apps\/web\/src\/copy\/en\.json$/, affects: ["e2e"] },
   // The APK only copies the web build that these jobs test.
   { paths: /^apps\/web\/(?:src|public)\//, affects: WEB_AREAS },
 

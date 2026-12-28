@@ -119,6 +119,7 @@ test("a file with a name of its own is not Justus's", () => {
     "justus.json.last",
     "justus.json.last.tmp",
     "convert-crash-1.2.3.json",
+    "convert-crash-1.2.3.json.tmp",
     "justus",
     "corestore.old",
     "photos.json",
@@ -133,6 +134,7 @@ test("a file with a name of its own is not Justus's", () => {
     "justus.json.last",
     "justus.json.last.tmp",
     "convert-crash-1.2.3.json",
+    "convert-crash-1.2.3.json.tmp",
   ]);
 });
 

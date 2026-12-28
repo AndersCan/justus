@@ -4,7 +4,7 @@
  * it. Decision in docs/adr/0009-a-person-has-devices.md.
  */
 import type { SavedPhotos } from "@justus/core";
-import { syncFile } from "../json-file";
+import { syncFile, syncFolder } from "../json-file";
 import type { KeptJsonFile } from "../kept-json-file";
 import { errText, type P2pLog } from "../p2p-log";
 import { sharedOutName } from "../photos/copy-out";
@@ -156,6 +156,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
       // The album's bytes are cleared after this.
       syncFile(files, part);
       files.renameSync(part, target);
+      syncFolder(files, dir);
       return true;
     } catch (thrown: unknown) {
       read.stream.destroy();

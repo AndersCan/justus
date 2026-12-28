@@ -103,6 +103,15 @@ describe("what a no puts back", () => {
     expect(put.map(({ before }) => before.notes?.[BEN]?.counter)).toEqual([undefined, 2]);
     expect(adminsBefore(takeovers)).toEqual([keyOf(0), keyOf(1)]);
   });
+
+  it("has an out of the first phone stand on a third one, which followed only the second", () => {
+    const takeovers = [{ word: word(2), before: {} }];
+    const words = [word(1), word(2)];
+    expect(adminsBefore(takeovers, { words, ...followed(1, 2) })).toEqual([keyOf(0), keyOf(1)]);
+    // Nobody follows the phone that says whose place it took.
+    expect(adminsBefore(takeovers, { words, ...followed(2) })).toEqual([keyOf(1)]);
+    expect(adminsBefore([], { words, ...followed(1, 2) })).toEqual([]);
+  });
 });
 
 describe("which drive has the lists", () => {

@@ -80,7 +80,7 @@ export async function readFriendLinks(): Promise<void> {
   }
   if (came) {
     const newcomers = came.friends.filter(({ identity }) => !gone.has(identity));
-    shareFriendLinkActor.send(newcomersRead.create({ friends: newcomers }));
+    shareFriendLinkActor.send(newcomersRead.create({ ...came, friends: newcomers }));
   }
 }
 

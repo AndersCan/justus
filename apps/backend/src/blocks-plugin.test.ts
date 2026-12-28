@@ -20,6 +20,7 @@ function invoke(
 function memoryStore(): BlocksStore {
   const stored: Blocked[] = [];
   return {
+    damage: () => undefined,
     list: () => [null, stored],
     has: (identity) => stored.some((b) => b.identity === identity),
     add: async (identity, name) => {
@@ -51,6 +52,20 @@ describe("justus.blocks plugin", () => {
       { removed: true },
     ]);
     expect(await invoke(plugin, "blocks.list", {})).toEqual([null, { blocked: [] }]);
+  });
+
+  test("the block still stands while what it held back is ended", async () => {
+    const store = memoryStore();
+    const seen: boolean[] = [];
+    const onUnblock = async () => {
+      await Promise.resolve();
+      seen.push(store.has(A));
+    };
+    const plugin = createBlocksPlugin({ store, ownIdentity: () => B, onUnblock });
+    await invoke(plugin, "blocks.add", { identity: A, name: "Sam" });
+    await invoke(plugin, "blocks.remove", { identity: A });
+    expect(seen).toEqual([true]);
+    expect(store.has(A)).toBe(false);
   });
 
   test("blocking your own identity is refused", async () => {

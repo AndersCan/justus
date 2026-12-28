@@ -300,12 +300,14 @@ test("nothing may be cleared while a photo that is here is not read in time", as
   expect(list).toHaveLength(1);
 });
 
-test("a photo is safe on the disk before it gets its name", async () => {
+test("a photo is safe on the disk before it gets its name, and then its name is", async () => {
   const steps: string[] = [];
-  const opened = new Map<number, string>();
+  const opened = new Map([[0, DIR]]);
   const watched: FakeFiles = {
     ...files,
     openSync(path, mode) {
+      // The files in memory have no folder that can be opened.
+      if (path === DIR) return 0;
       const handle = files.openSync(path, mode);
       opened.set(handle, String(path));
       return handle;
@@ -320,7 +322,7 @@ test("a photo is safe on the disk before it gets its name", async () => {
   await deletedPhotos({ files: watched }).keep(deleted({ before: driveWith([BEACH, DUCK]) }));
   const kept = join(DIR, list[0]?.file ?? "");
   const part = `${kept}.part`;
-  expect(steps).toEqual([`sync ${part}`, `rename ${part}`]);
+  expect(steps).toEqual([`sync ${part}`, `rename ${part}`, `sync ${DIR}`]);
 });
 
 test("a file in no list goes 30 days after it was written", () => {

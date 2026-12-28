@@ -32,6 +32,7 @@ const JSON_FILES = [
   "helping",
   "justus",
   "new-phones",
+  "no-helper-notice",
   "presence",
   "said-yes",
   "seen",
@@ -40,8 +41,8 @@ const JSON_FILES = [
 /** Also "justus.json.last", "justus.json.last.tmp" and "justus.json.damaged-1766900000000", which hold album keys too, but no copy a person made. */
 const JSON_FILE = /^([^.]+)\.json(\.last|\.fresh)?(\.tmp|\.damaged-\d+)?$/;
 
-/** Named after the version of the app. */
-const CRASH_NOTE = /^convert-crash-.*\.json$/;
+/** Named after the version of the app. Ends in ".tmp" when the app ended while writing it. */
+const CRASH_NOTE = /^convert-crash-.*\.json(\.tmp)?$/;
 
 /** What Justus writes in a phone's cache folder. The app empties the other folders there at each start, and Bare has its own in use. */
 const CACHE_FOLDERS = ["converting", "photos", "saved-logs", "shared-out", "uploads"];

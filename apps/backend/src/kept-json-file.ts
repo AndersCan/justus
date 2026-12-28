@@ -25,6 +25,8 @@ export type SavedDamage = "restored" | "lost";
 export interface OpenedJsonFile<Value> extends KeptJsonFile<Value> {
   /** The last `load` could not read what is there, although it can be whole. */
   isUnreadable: () => boolean;
+  /** Goes on with the last good copy when the file stays unreadable. False when there is no whole one. */
+  acceptCopy: () => boolean;
   /** How the file was found damaged since the app started, for the person to know. */
   damage: () => SavedDamage | undefined;
 }
@@ -32,7 +34,7 @@ export interface OpenedJsonFile<Value> extends KeptJsonFile<Value> {
 type Found<Value> =
   | { kind: "missing" }
   | { kind: "unreadable" | "damaged"; why: string }
-  | { kind: "whole"; value: Value };
+  | { kind: "whole"; value: Value; text: string };
 
 function isMissing(thrown: unknown): boolean {
   return thrown instanceof Error && "code" in thrown && thrown.code === "ENOENT";
@@ -40,9 +42,11 @@ function isMissing(thrown: unknown): boolean {
 
 /**
  * A JSON file read on first use, then served from memory. Each save also writes `<name>.last`, the
- * last good copy, which is used when the file is damaged. A file that could not be read is tried
- * again on the next use, since that may pass. What is still unreadable or damaged when a new file
- * is saved moves to `<name>.damaged-<time>`: nothing is lost, and saving works again.
+ * last good copy, which is used when the file is damaged. Reading a whole file writes a missing
+ * or older copy too: a Justus without copies saved the file, or the app ended before the copy. A file
+ * that could not be read is tried again on the next use, since that may pass. What is still unreadable
+ * or damaged when a new file is saved moves to `<name>.damaged-<time>`: nothing is lost, and saving
+ * works again.
  * Starting over deletes all of these (start-over/start-over.ts).
  */
 export function createKeptJsonFile<Value>(
@@ -74,7 +78,7 @@ export function createKeptJsonFile<Value>(
     }
     try {
       const value = fromJson(JSON.parse(text));
-      if (value !== undefined) return { kind: "whole", value };
+      if (value !== undefined) return { kind: "whole", value, text };
       return { kind: "damaged", why: "has an unexpected shape" };
     } catch (error: unknown) {
       return { kind: "damaged", why: `is not JSON: ${String(error)}` };
@@ -102,6 +106,23 @@ export function createKeptJsonFile<Value>(
     return value;
   }
 
+  function acceptCopy(): boolean {
+    const last = readFrom(copy);
+    if (last.kind !== "whole") return false;
+    isUnreadable = false;
+    damage = "restored";
+    cache = { value: last.value };
+    return true;
+  }
+
+  function isCopyOf(text: string): boolean {
+    try {
+      return String(files.readFileSync(copy, "utf8")) === text;
+    } catch {
+      return false;
+    }
+  }
+
   function load(): Value {
     if (cache) return cache.value;
     isUnreadable = false;
@@ -109,6 +130,7 @@ export function createKeptJsonFile<Value>(
     if (found.kind !== "whole") return loadCopy(found);
     problem = undefined;
     cache = { value: found.value };
+    if (!isCopyOf(found.text)) saveCopy(found.text);
     return found.value;
   }
 
@@ -128,6 +150,7 @@ export function createKeptJsonFile<Value>(
   /**
    * After the file, so one of the two is whole at every moment, and a failure here fails nothing. The
    * disk has the file by then, so nothing waits until it has the copy too: a slow phone waits once per save.
+   * An old copy goes when it cannot be replaced: it could bring back somebody who was blocked or removed since.
    */
   function saveCopy(text: string): void {
     try {
@@ -135,6 +158,15 @@ export function createKeptJsonFile<Value>(
       files.renameSync(`${copy}.tmp`, copy);
     } catch (error: unknown) {
       console.error(`[justus] the copy of ${name} was not saved: ${String(error)}`);
+      deleteCopy();
+    }
+  }
+
+  function deleteCopy(): void {
+    try {
+      files.rmSync(copy, { force: true });
+    } catch (error: unknown) {
+      console.error(`[justus] the old copy of ${name} was not deleted: ${String(error)}`);
     }
   }
 
@@ -154,6 +186,7 @@ export function createKeptJsonFile<Value>(
       cache = { value };
     },
     isUnreadable: () => isUnreadable,
+    acceptCopy,
     damage: () => damage,
   };
 }
