@@ -147,6 +147,7 @@ import {
   parsePeople,
   peopleListed,
   NO_LISTS,
+  readNewestPeople,
   readServingLists,
   type SavedHolders,
   type ServingAlbumOptions,
@@ -446,6 +447,8 @@ import {
   isNewPhoneCodeMessage,
 } from "./new-phone/new-phone-code";
 import { earlierDrivesOf, noteOfPerson } from "./new-phone/person-notes";
+import { whenHeardOf } from "./heard-drive";
+import { copiesOnLists, drivesWithPhotos } from "./photos/copies-on-lists";
 import { friendLinksFromJson, friendLinksToJson, NO_FRIEND_LINKS } from "./friends/friend-links";
 import {
   type CheckedPhoto,
@@ -3090,9 +3093,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt.servingLists = lists;
     // The bytes of a list can arrive after the change that names them, and nothing tells that they did.
     if (!lists.areNewest) rt.servingWatch?.readAgainLater();
+    // A computer counts what it lacks only with both lists.
+    else if (before?.areNewest !== true) keepSoon(rt);
     keepLeftDrives(rt, { before });
     keepHolders(rt);
     takeOwnPlace(rt);
+    upgradeIfListed(rt, { before });
     void dropRefusedPhones(rt).catch(answerErr("refusedPhone"));
     tellWhatListsSay(rt);
     cutOffRemoved();
@@ -3100,6 +3106,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Somebody connected can be in the album now, and gets this phone's note.
     if (peopleListed(lists) !== listed) giveNotesToConnected();
     helper.albumsMayHaveChanged();
+  }
+
+  interface UpgradeOptions {
+    /** The lists as read before. */
+    before: ServingLists | undefined;
+  }
+
+  /** The watcher looks when the list changes, and can read the older one: the new bytes may come later. */
+  function upgradeIfListed(rt: FolderRuntime, options: UpgradeOptions): void {
+    const self = selfKeyOf(rt);
+    if (rt.record.role !== "reader" || !rt.servingLists?.members?.includes(self)) return;
+    // By now this phone can be off the Viewers it knows, and it is told only as one of them.
+    if (options.before?.viewers?.includes(self)) rt.upgradingViewer = true;
+    void upgradePendingRole(rt).catch(answerErr("role"));
   }
 
   function onPeerEvent(e: PeerEvent) {
@@ -3781,6 +3801,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt.memberDrives.set(keyHex, drive);
     rt.keptAt.set(keyHex, version);
     rt.memberNameCache.set(keyHex, name);
+    // Nothing else tells a computer that these photos can be fetched now.
+    keepSoon(rt);
   }
 
   /** On a Collaborator's phone: the Admin has moved this phone's person to the
@@ -3903,9 +3925,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const text = await readText(rt.folderDrive, DRIVE_PATH_MEMBERS);
       // Not here yet is not "nobody".
       if (text === null) return;
-      const listed = new Set(listedDrives(rt, parseRegistry(text)).map(({ key }) => key));
+      const registry = parseRegistry(text);
+      const listed = new Set(listedDrives(rt, registry).map(({ key }) => key));
       const self = selfKeyOf(rt);
-      const isMissing = [...listed].some((key) => key !== self && !rt.memberDrives.has(key));
+      const { viewers } = await readViewers(rt.folderDrive, { log });
+      const isRemoved = rt.record.notice?.kind === "removed";
+      const lists = { members: registry.members, viewers, earlier: rt.record.earlier };
+      const copies = isRemoved ? [] : copiesOnLists(lists).map(({ key }) => key);
+      const isMissing = [...listed, ...copies].some((key) => {
+        return key !== self && !rt.memberDrives.has(key);
+      });
       const isGone = [...rt.memberDrives.keys()].some(
         (key) => !listed.has(key) && !rt.keptAt.has(key),
       );
@@ -3935,12 +3964,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         keptVersion,
         name: nameOf(rt, key) ?? registry.members[key]?.name ?? UNKNOWN_DEVICE,
       })),
-      ...Object.values(rt.viewers).filter(
-        (v) => v.keptVersion !== undefined && !registry.members[v.key],
-      ),
-      ...(rt.record.earlier ?? []).filter(
-        (e) => e.keptVersion !== undefined && !registry.members[e.key] && !rt.viewers[e.key],
-      ),
+      ...copiesOnLists({
+        members: registry.members,
+        viewers: rt.viewers,
+        earlier: rt.record.earlier,
+      }),
     ];
     for (const [key, drive] of [...rt.memberDrives]) {
       const keptVersion = kept.find((v) => v.key === key)?.keptVersion;
@@ -3961,7 +3989,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     for (const v of kept) {
       if (rt.memberDrives.has(v.key)) continue;
-      await openKeptDrive(rt, v.key, v.keptVersion as number, v.name);
+      await openKeptDrive(rt, v.key, v.keptVersion, v.name);
       // Presence skipped this Viewer while their live drive stood in as a member.
       refreshPresence();
     }
@@ -6510,6 +6538,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     /* An empty registry here (not read in time) only means that until the next listing a photo
      * copied to a new drive may show twice, and the people who have a photo may be missing. */
     const registryRead = readRegistry(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
+    const listsRead =
+      rt.record.givenAs === undefined
+        ? undefined
+        : readNewestPeople(adminDrive, { log, timeoutMs: SCAN_TIMEOUT_MS });
     const gallery = await listGallery(sources, {
       removedFrom: adminDrive,
       memberName: (k) => (k === selfKey ? state.name : nameOf(rt, k)),
@@ -6630,7 +6662,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         holders: photo.holders,
       };
     });
-    const areAllOpen = Object.values(registry.members).every(({ key }) => driveByKey.has(key));
+    const lists = await listsRead;
+    const areAllOpen = lists && drivesWithPhotos(lists).every((key) => driveByKey.has(key));
     if (gallery.complete && gallery.unread.length === 0 && areAllOpen) {
       countLacking(rt, { files: kept });
     }
@@ -11290,12 +11323,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const albumKey = driveAlbumKey(rt.record, key);
       const drive = await openDriveWithTopic(key, { server: false, albumKey });
       // Only a drive that says so itself, or a phone could name somebody else's.
-      const holder = await identityOfDrive(drive).finally(() => deps.drives.release(drive));
+      const holder = await holderOfOpened(drive).finally(() => deps.drives.release(drive));
       if (holder !== phone) return false;
       return await oneChangePerAlbum(rt.record.id, () => seatNewPhone(rt, place));
     } finally {
       rt.askedDrives.delete(key);
     }
+  }
+
+  async function holderOfOpened(drive: Drive): Promise<string | undefined> {
+    return (await whenHeardOf(drive, { timeoutMs: 5_000 })) ? identityOfDrive(drive) : undefined;
   }
 
   /** Runs inside `oneChangePerAlbum`. */

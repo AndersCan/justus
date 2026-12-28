@@ -314,6 +314,13 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     lookLater();
   }
 
+  /** Somebody may have connected, and only then a silence that is over counts: do not wait for the timer. */
+  function decideIfOver(): void {
+    if (!isStarted || all().length === 0) return;
+    const end = nextSilenceEnds(view());
+    if (end !== undefined && end <= ports.now()) decide();
+  }
+
   /** False when it is not on the disk. */
   function put(news: NewPhoneNews, options: PutOptions = {}): boolean {
     // A message can still be on its way while the files are closed.
@@ -382,7 +389,10 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
       else keepEarly(news, options);
     },
     mayDecide: decide,
-    mayTellMore: () => teller.mayTellMore(),
+    mayTellMore() {
+      decideIfOver();
+      teller.mayTellMore();
+    },
     close() {
       isClosed = true;
       isStarted = false;

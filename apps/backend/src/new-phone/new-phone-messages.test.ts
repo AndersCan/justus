@@ -201,6 +201,17 @@ it("waits with a silence while it is connected to nobody", async () => {
   expect(followedBy(maya)).toBe(fresh.identity);
 });
 
+it("takes a silence that is over for a yes as soon as somebody connects", async () => {
+  online = [];
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(followedBy(maya)).toBe(old.identity);
+
+  online = [mac, maya];
+  maya.messages.mayTellMore();
+  expect(followedBy(maya)).toBe(fresh.identity);
+});
+
 it("goes on with a full disk, and does not count what had to be saved", async () => {
   isDiskFull = true;
   const news = await naming();

@@ -7,6 +7,7 @@ import {
   readRecord,
 } from "../membership/join";
 import { isHexKey, isTextJSON, parseRegistry, parseViewers } from "../membership/records";
+import type { PeopleLists } from "../photos/copies-on-lists";
 import type { Drive } from "../ports/drive-store";
 import { type ListsNews, type Standings, tellPerson } from "./album-standings";
 import { firstStandings } from "./first-standings";
@@ -89,6 +90,22 @@ export async function readServingLists(
       viewers.text === null ? before?.viewers : Object.keys(parseViewers(viewers.text).viewers),
     removed: removed === null ? before?.removed : removedPeopleIn(removed),
     areNewest: members.isNewest && viewers.isNewest,
+  };
+}
+
+/** The people on both lists; undefined unless both are the newest this phone knows of. Never throws. */
+export async function readNewestPeople(
+  drive: Drive,
+  options: Omit<ReadListsOptions, "before">,
+): Promise<PeopleLists | undefined> {
+  const [members, viewers] = await Promise.all([
+    readPeopleList(drive, { ...options, path: DRIVE_PATH_MEMBERS }),
+    readPeopleList(drive, { ...options, path: DRIVE_PATH_VIEWERS }),
+  ]);
+  if (!members.isNewest || !viewers.isNewest) return undefined;
+  return {
+    members: parseRegistry(members.text).members,
+    viewers: parseViewers(viewers.text).viewers,
   };
 }
 
