@@ -1,6 +1,6 @@
 /* Colour tokens are generated: ./design/justus/design.css (from the design repo, npm run sync). */
 
-/* Dev builds only (copy.ts sets the attribute): text the owner has not approved. */
+/* Dev builds only (copy.ts sets the attribute): text not approved yet. */
 [data-copy-draft] {
   text-decoration: underline dotted;
   text-underline-offset: 3px;

@@ -188,7 +188,7 @@ function main(): void {
   if (problems.length > 0) {
     for (const line of problems) console.error(line);
     console.error(
-      "Only the owner approves text: set status to approved in en.json, or approved in store-screenshots.json.",
+      "Text: review it against docs/voice.md and the code, then set status to approved in en.json. Screenshots: only the owner sets approved in store-screenshots.json.",
     );
     process.exit(1);
   }
