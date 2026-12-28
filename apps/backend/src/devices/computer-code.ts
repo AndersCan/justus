@@ -72,6 +72,8 @@ export interface ComputerCodePorts {
   startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
   /** Computer: how many photos it keeps that its person deleted. */
   deletedPhotos?(): number;
+  /** Whether the two meet as a new phone and the computer that named it. */
+  isMetByNaming?(identity: string): boolean;
   /** The topics the person's devices meet on. */
   meetings: KeptJsonFile<Meetings>;
   connections(): Connected[];
@@ -105,6 +107,8 @@ export interface ComputerCodes {
   startOver(options: StartOverChoice): ComputerRefusal | undefined;
   /** Somebody connected, or somebody's computers changed. */
   devicesChanged(): void;
+  /** Where this device and the other meet from now on. False when the disk was full. */
+  keepMeeting(identity: string, meeting: Meeting): boolean;
   /** Computer: what its person calls themselves now. */
   personNamed(person: { identity: string; name: string }): void;
   /** Somebody proved who they are, or went away. */
@@ -163,6 +167,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
 
   /** Whom this device meets on a topic of their own: its person's computers, or its person. */
   function isMet(identity: string): boolean {
+    if (ports.isMetByNaming?.(identity)) return true;
     const known = ports.devices.known();
     const own = ports.ownIdentity();
     const theirs = lastWordOf(known, { identity });
@@ -492,6 +497,11 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       if (code && owner()) endCode();
       changed();
       claimSoon();
+    },
+    keepMeeting(identity, meeting) {
+      const isKept = keepMeeting(identity, meeting);
+      serveTopics();
+      return isKept;
     },
     personNamed(person) {
       const { identity, name } = person;

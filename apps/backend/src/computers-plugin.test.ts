@@ -36,6 +36,7 @@ function fakeCodes(options: FakeOptions = {}) {
     startOver: (choice) => answer({ startOver: choice }),
     devicesChanged() {},
     personNamed() {},
+    keepMeeting: () => true,
     presenceChanged() {},
     hear: () => Promise.resolve(),
     close() {},

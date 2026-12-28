@@ -757,6 +757,20 @@ export type FriendMessage =
   | ({ kind: "devices" } & DeviceBundle)
   /** A computer named a new phone for its person, and what phones said to it. Rules in new-phone/new-phones.ts. */
   | ({ kind: "newPhone" } & NewPhoneNews)
+  /** A new phone brings the code a computer shows for it. `topic` names the code, `proof` shows they have it. Rules in new-phone/new-phone-code.ts. */
+  | { kind: "newPhoneClaim"; topic: string; proof: string }
+  /** The computer names the phone, shows whose computer it is, and says where the two meet from now on and what its person is called. */
+  | {
+      kind: "newPhoneNamed";
+      topic: string;
+      proof: string;
+      named: Signed;
+      devices: DeviceBundle;
+      meeting: string;
+      name: string;
+    }
+  /** The code ran out, or it cannot be used. */
+  | { kind: "newPhoneCodeOff"; topic: string; proof: string; why: "tooOld" | "used" }
   /** A phone brings the code a computer shows. `topic` names the code, `proof` shows they have it. Rules in devices/computer-code.ts. */
   | { kind: "computerClaim"; topic: string; proof: string; name: string }
   /** The computer says that it belongs to this phone's person, and where the two meet from now on. */
@@ -1098,6 +1112,33 @@ function readComputerCodeMessage(kind: ComputerCodeKind, entry: Entry): FriendMe
   return { kind, ...base, word, meeting: meeting.toLowerCase(), name: shown };
 }
 
+type NewPhoneCodeKind = "newPhoneClaim" | "newPhoneNamed" | "newPhoneCodeOff";
+
+function isNewPhoneCodeKind(kind: unknown): kind is NewPhoneCodeKind {
+  return kind === "newPhoneClaim" || kind === "newPhoneNamed" || kind === "newPhoneCodeOff";
+}
+
+function readNewPhoneCodeMessage(kind: NewPhoneCodeKind, entry: Entry): FriendMessage | undefined {
+  const { topic, proof, why, name, meeting } = entry;
+  if (!isHexOf(topic, 64) || !isHexOf(proof, 64)) return undefined;
+  const base = { topic: topic.toLowerCase(), proof: proof.toLowerCase() };
+  if (kind === "newPhoneClaim") return { kind, ...base };
+  if (kind === "newPhoneCodeOff") {
+    return why === "tooOld" || why === "used" ? { kind, ...base, why } : undefined;
+  }
+  const named = parseSigned(entry.named);
+  const devices = readDeviceBundle(entry.devices);
+  if (named === undefined || devices === undefined || !isHexOf(meeting, 64)) return undefined;
+  return {
+    kind,
+    ...base,
+    named,
+    devices,
+    meeting: meeting.toLowerCase(),
+    name: peerName(name, ""),
+  };
+}
+
 /** A friend message off the wire, or undefined when it is malformed. */
 export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (!isTextJSON(value)) return undefined;
@@ -1140,6 +1181,7 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (isFriendLinkKind(kind)) return readFriendLinkMessage(kind, value);
   if (isComputerCodeKind(kind)) return readComputerCodeMessage(kind, value);
   if (isComputerAlbumKind(kind)) return readComputerAlbumMessage(kind, value);
+  if (isNewPhoneCodeKind(kind)) return readNewPhoneCodeMessage(kind, value);
   if (kind === "yourPeople") {
     const friends = readNamedPeople(value.friends);
     return {

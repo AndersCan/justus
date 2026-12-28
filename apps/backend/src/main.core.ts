@@ -31,6 +31,7 @@ import { createStartOver } from "./start-over/start-over";
 import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
 import { createComputersPlugin } from "./computers-plugin";
+import { createNewPhonePlugin } from "./new-phone/new-phone-plugin";
 import { isComputerPlatform, nameOfComputer } from "./devices/computer-name";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createFriendsStore } from "./friends-store";
@@ -313,6 +314,9 @@ runtime.pluginRegistry.register(
     saveDeleted: (ids) => store.saveDeleted(ids),
   }),
 );
+
+// A new phone gets the albums of a lost one back from a computer.
+runtime.pluginRegistry.register(createNewPhonePlugin({ codes: () => store.newPhoneCodes() }));
 
 // Per-device blocks: the people this phone has blocked, keyed by identity key.
 // Local only, in `storageDir` for the same reason as the friends file.
