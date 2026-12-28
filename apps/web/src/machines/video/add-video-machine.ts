@@ -430,42 +430,54 @@ export const addVideoMachine = machine("addVideo", {
             },
           });
 
-        for (const at of [
-          nothingToAdd,
-          waitingForPhotos,
-          checking,
-          shrinking,
-          saving,
-          cleaningUp,
-        ]) {
-          m.state(at)
-            /** A pick for an album is being read: the album says so, and what is being added goes on. */
-            .on(readingStarted, {
-              to: [],
-              handler: (e, handlerOptions) => {
-                const c = handlerOptions.context.get();
-                handlerOptions.context.set({ ...c, reading: [...c.reading, e.payload.folderId] });
-                return {};
-              },
-            })
-            /** The pick is read, so the album no longer says that it is. Its videos arrive with VIDEOS_PICKED. */
-            .on(readingEnded, {
-              to: [],
-              handler: (e, handlerOptions) => {
-                const c = handlerOptions.context.get();
-                handlerOptions.context.set({ ...c, reading: withoutOne(c, e.payload) });
-                return {};
-              },
-            })
-            /** Photos are being added: the next video waits for them, and one that already runs goes on. */
-            .on(photosStarted, {
-              to: [],
-              handler: (_e, handlerOptions) => {
-                handlerOptions.context.set({ ...handlerOptions.context.get(), photosAdding: true });
-                return {};
-              },
-            });
-        }
+        m.any()
+          /** A pick for an album is being read: the album says so, and what is being added goes on. */
+          .on(readingStarted, {
+            to: [],
+            handler: (e, handlerOptions) => {
+              const c = handlerOptions.context.get();
+              handlerOptions.context.set({ ...c, reading: [...c.reading, e.payload.folderId] });
+              return {};
+            },
+          })
+          /** The pick is read, so the album no longer says that it is. Its videos arrive with VIDEOS_PICKED. */
+          .on(readingEnded, {
+            to: [],
+            handler: (e, handlerOptions) => {
+              const c = handlerOptions.context.get();
+              handlerOptions.context.set({ ...c, reading: withoutOne(c, e.payload) });
+              return {};
+            },
+          })
+          /** Photos are being added: the next video waits for them, and one that already runs goes on. */
+          .on(photosStarted, {
+            to: [],
+            handler: (_e, handlerOptions) => {
+              handlerOptions.context.set({ ...handlerOptions.context.get(), photosAdding: true });
+              return {};
+            },
+          })
+          /** A marker from the last run means that video was open when the app was killed: it is recorded as not added, and nothing starts. */
+          .on(markerFound, {
+            to: [],
+            handler: (e, handlerOptions) => {
+              const ended = recordNotAdded(handlerOptions.context.get(), {
+                videos: [e.payload.video],
+                reason: "closedWhileAdding",
+              });
+              handlerOptions.context.set(ended);
+              return {};
+            },
+          })
+          /** An ended video is closed; what is being added goes on. */
+          .on(dismissPressed, {
+            to: [],
+            handler: (e, handlerOptions) => {
+              const c = handlerOptions.context.get();
+              handlerOptions.context.set(withoutDismissed(c, e.payload));
+              return {};
+            },
+          });
 
         for (const at of [nothingToAdd, checking, shrinking, saving, cleaningUp]) {
           m.state(at)
@@ -663,38 +675,6 @@ export const addVideoMachine = machine("addVideo", {
                 const ended = endCurrent(left, "addRightLost");
                 handlerOptions.context.set({ ...ended, restarting: false });
                 return at === cleaningUp ? {} : { state: cleaningUp };
-              },
-            });
-        }
-
-        for (const at of [
-          nothingToAdd,
-          waitingForPhotos,
-          checking,
-          shrinking,
-          saving,
-          cleaningUp,
-        ]) {
-          m.state(at)
-            /** A marker from the last run means that video was open when the app was killed: it is recorded as not added, and nothing starts. */
-            .on(markerFound, {
-              to: [],
-              handler: (e, handlerOptions) => {
-                const ended = recordNotAdded(handlerOptions.context.get(), {
-                  videos: [e.payload.video],
-                  reason: "closedWhileAdding",
-                });
-                handlerOptions.context.set(ended);
-                return {};
-              },
-            })
-            /** An ended video is closed; what is being added goes on. */
-            .on(dismissPressed, {
-              to: [],
-              handler: (e, handlerOptions) => {
-                const c = handlerOptions.context.get();
-                handlerOptions.context.set(withoutDismissed(c, e.payload));
-                return {};
               },
             });
         }
