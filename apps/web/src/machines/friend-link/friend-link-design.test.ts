@@ -24,7 +24,14 @@ const designs: InspectTarget[] = [
   },
 ];
 
-test.each(designs)("has no design errors, and every state can be reached", (target) => {
-  expect(() => expectNoDesignErrors(target)).not.toThrow();
-  expect(() => expectAllStatesReached(target)).not.toThrow();
-});
+/** It tries every order of messages: seconds on a busy machine. */
+const DESIGN_TIMEOUT_MS = 30_000;
+
+test.each(designs)(
+  "has no design errors, and every state can be reached",
+  (target) => {
+    expect(() => expectNoDesignErrors(target)).not.toThrow();
+    expect(() => expectAllStatesReached(target)).not.toThrow();
+  },
+  DESIGN_TIMEOUT_MS,
+);

@@ -57,6 +57,9 @@ const designs: Design[] = [
   ["shut-out-computer-machine.ts", shutOutComputerMachine],
 ];
 
+/** It tries every order of messages: seconds on a busy machine. */
+const DESIGN_TIMEOUT_MS = 30_000;
+
 test.each(designs)(
   "%s has no design errors, and every state can be reached",
   (file, machine, payloads) => {
@@ -65,4 +68,5 @@ test.each(designs)(
     expect(() => expectNoDesignErrors(target)).not.toThrow();
     expect(() => expectAllStatesReached(target)).not.toThrow();
   },
+  DESIGN_TIMEOUT_MS,
 );

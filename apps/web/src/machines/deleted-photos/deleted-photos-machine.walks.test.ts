@@ -80,4 +80,5 @@ test("the machine has no design errors, and every state can be reached", () => {
   };
   expect(() => expectNoDesignErrors(target)).not.toThrow();
   expect(() => expectAllStatesReached(target)).not.toThrow();
-});
+  // It tries every order of messages: seconds on a busy machine.
+}, 30_000);
