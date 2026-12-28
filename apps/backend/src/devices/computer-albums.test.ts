@@ -423,6 +423,22 @@ describe("a new phone, with the lost one off", () => {
     expect(cameBack.map(({ name }) => name)).toEqual(["Maya"]);
   });
 
+  it("gets them again when it only hears now that it was named", async () => {
+    const conn = connected.indexOf(FRESH);
+    const { albums } = fresh;
+    // What the computer says before does not count there.
+    devices.delete(FRESH);
+    mac.albums.mayTellMore();
+    await roundsPass();
+    devices.set(FRESH, fresh);
+    mac.albums.mayTellMore();
+    await roundsPass();
+    expect(albums.given()).toEqual([]);
+    mac.albums.tellAgain(conn);
+    await roundsPass();
+    expect(fresh.taken.toSorted()).toEqual([GARDEN.id, BEACH.id].toSorted());
+  });
+
   it("gets nothing when it was refused, and is not listened to", async () => {
     isBack = false;
     mac.albums.mayTellMore();

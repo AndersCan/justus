@@ -19,6 +19,7 @@ import {
 } from "./new-phone-code";
 import { createNewPhoneMessages, type NewPhoneMessages } from "./new-phone-messages";
 import { SILENCE_MS } from "./new-phones";
+import { type NewPhoneText, writeNewPhone } from "./new-phone-texts";
 
 interface Device {
   conn: number;
@@ -43,6 +44,8 @@ let online: Set<Device>;
 let conns = 0;
 let secrets = 0;
 let isDiskFull: boolean;
+/** The messages about a code that do not arrive. */
+let lost: Set<NewPhoneCodeMessage["kind"]>;
 let used: Set<string>;
 /** Those that Justus calls computers, by name. */
 const COMPUTERS = ["Mac"];
@@ -77,7 +80,7 @@ async function deviceOf(name: string): Promise<Device> {
     if (other === undefined) return false;
     if (message.kind === "devices") other.devices.hear(message, { sender: identity });
     if (message.kind === "newPhone") other.newPhones.hear(message, { sender: identity });
-    if (isNewPhoneCodeMessage(message)) {
+    if (isNewPhoneCodeMessage(message) && !lost.has(message.kind)) {
       other.heard.push(message);
       void other.codes.hear(message, { conn: device.conn, sender: identity });
     }
@@ -157,6 +160,7 @@ async function deviceOf(name: string): Promise<Device> {
       meetings = { ...meetings, [other]: meeting };
       return true;
     },
+    tellAgain() {},
     serveTopic: (topic) => void topics.add(topic),
     leaveTopic: (topic) => void topics.delete(topic),
     shutOut: ({ identity: computer }) => {
@@ -205,6 +209,7 @@ beforeEach(async () => {
   online = new Set();
   used = new Set();
   isDiskFull = false;
+  lost = new Set();
   old = await deviceOf("Old phone");
   mac = await deviceOf("Mac");
   fresh = await deviceOf("New phone");
@@ -516,3 +521,164 @@ function lastShown() {
     code: { secret, computer: mac.identity, name: "Mac", endsAt: Date.now() },
   };
 }
+
+describe("the computer signs last", () => {
+  /** The old phone is with the Mac. */
+  function oldPhoneIsHere(): void {
+    online.add(old);
+    for (const { topics } of [old, mac]) topics.add("home");
+  }
+
+  function kindsHeardBy(device: Device): string[] {
+    return device.heard.map(({ kind }) => kind);
+  }
+
+  /** The phone brought the code, and nothing it agreed to arrived. */
+  async function offered(): Promise<Extract<NewPhoneCodeMessage, { kind: "newPhoneOffer" }>> {
+    lost = new Set(["newPhoneAgreed"]);
+    await broughtBack();
+    lost.clear();
+    const offer = fresh.heard.find((message) => message.kind === "newPhoneOffer");
+    if (offer === undefined) throw new Error("not offered");
+    return offer;
+  }
+
+  interface AgreeOptions {
+    text: NewPhoneText;
+    signer: Device;
+    /** Who sends it. */
+    from: Device;
+  }
+
+  async function agree(secret: string, options: AgreeOptions): Promise<void> {
+    const { text, signer, from } = options;
+    const topic = sha256(`justus-new-phone/v1:${secret}`);
+    const proof = sha256(`justus-new-phone-proof/v1:${secret}:${from.identity}:${mac.identity}`);
+    const signed = await writeNewPhone((bytes) => signer.drives.signAsIdentity(bytes), text);
+    const message = { kind: "newPhoneAgreed", topic, proof, byPhone: valueOf(signed) } as const;
+    await mac.codes.hear(message, { conn: from.conn, sender: from.identity });
+  }
+
+  it("gives nothing it signed to a phone that never agrees, also months later", async () => {
+    oldPhoneIsHere();
+    const { text } = await offered();
+    const { secret } = codeOf(mac);
+    fresh.codes.stopBringing();
+    mac.codes.hideCode();
+    await timePasses(90 * SILENCE_MS);
+    expect(new Set(kindsHeardBy(fresh))).toEqual(new Set(["newPhoneOffer"]));
+    expect(mac.codes.read()).toEqual({ questions: [] });
+    online.delete(old);
+    await agree(secret, { text, signer: fresh, from: fresh });
+    expect(fresh.heard.at(-1)).toMatchObject({ kind: "newPhoneCodeOff", why: "tooOld" });
+    expect(mac.newPhones.all()).toEqual([]);
+  });
+
+  it("shows a phone that agreed and then says nothing, and asks the old phone about it", async () => {
+    oldPhoneIsHere();
+    lost = new Set(["newPhoneNamed"]);
+    await broughtBack();
+    fresh.codes.stopBringing();
+    online.delete(fresh);
+    await timePasses(TELL_SETTLE_MS * 4);
+    expect(fresh.newPhones.all()).toEqual([]);
+    expect(mac.codes.read().named).toMatchObject({ state: "waiting", isOnline: false });
+    expect(old.codes.read().questions).toMatchObject([{ phone: fresh.identity }]);
+    await old.codes.answer({ phone: fresh.identity, isMine: false });
+    await timePasses(TELL_SETTLE_MS * 4);
+    expect(mac.codes.read().named).toMatchObject({ state: "refused" });
+  });
+
+  it("sends nothing it signed while the disk is full", async () => {
+    const { text } = await offered();
+    isDiskFull = true;
+    await agree(codeOf(mac).secret, { text, signer: fresh, from: fresh });
+    await timePasses();
+    expect(kindsHeardBy(fresh)).not.toContain("newPhoneNamed");
+    expect(mac.newPhones.all()).toEqual([]);
+    expect(fresh.codes.read().bringing?.state).toBe("reaching");
+    isDiskFull = false;
+    await timePasses();
+    expect(fresh.codes.read().bringing?.state).toBe("came");
+  });
+
+  it("says it again when its last message got lost, also after the code ended", async () => {
+    lost = new Set(["newPhoneNamed"]);
+    await broughtBack();
+    expect(fresh.codes.read().bringing?.state).toBe("reaching");
+    expect(mac.codes.read().code).toBeUndefined();
+    lost.clear();
+    await timePasses();
+    expect(fresh.codes.read().bringing?.state).toBe("came");
+    expect(fresh.newPhones.all().map(({ said }) => said)).toEqual(
+      mac.newPhones.all().map(({ said }) => said),
+    );
+  });
+
+  it("names a slow phone that agrees in the last minute of the code", async () => {
+    const { text } = await offered();
+    lost = new Set(["newPhoneAgreed"]);
+    await timePasses(PHONE_CODE_MS - 60_000);
+    expect(mac.newPhones.all()).toEqual([]);
+    lost.clear();
+    await timePasses();
+    expect(fresh.codes.read().bringing?.state).toBe("came");
+    // However often the phone asked, it was asked to sign one text.
+    expect(mac.newPhones.all().map(({ said }) => said)).toEqual([text]);
+  });
+
+  it("takes no agreement that is about something else, or signed or sent by another device", async () => {
+    const { text } = await offered();
+    const { secret } = codeOf(mac);
+    const signs = vi.spyOn(mac.drives, "signAsIdentity");
+    const swapped = { ...text, counter: text.counter + 1 };
+    const stranger = { ...text, phone: other.identity };
+    await agree(secret, { text: swapped, signer: fresh, from: fresh });
+    await agree(secret, { text, signer: other, from: fresh });
+    await agree(secret, { text: stranger, signer: other, from: fresh });
+    expect(kindsHeardBy(fresh)).not.toContain("newPhoneNamed");
+    for (const { topics } of [other, mac]) topics.add("home");
+    await agree(secret, { text, signer: fresh, from: other });
+    await agree(secret, { text: stranger, signer: other, from: other });
+    expect(kindsHeardBy(other)).toEqual(["newPhoneCodeOff", "newPhoneCodeOff"]);
+    expect(mac.newPhones.all()).toEqual([]);
+    expect(signs).not.toHaveBeenCalled();
+  });
+
+  it("takes no agreement before it made an offer", async () => {
+    mac.codes.showCode();
+    const { secret } = codeOf(mac);
+    const text = { v: 1, old: old.identity, phone: fresh.identity } as const;
+    const madeUp = { ...text, computer: mac.identity, counter: 1 };
+    await agree(secret, { text: madeUp, signer: fresh, from: fresh });
+    expect([mac.newPhones.all(), fresh.heard]).toEqual([[], []]);
+  });
+
+  it("does not come in by a naming the phone did not agree to", async () => {
+    const { text, topic, proof } = await offered();
+    const swapped = { ...text, counter: text.counter + 1 };
+    const signed = await writeNewPhone((bytes) => mac.drives.signAsIdentity(bytes), swapped);
+    const message = { kind: "newPhoneNamed", topic, proof, named: valueOf(signed) } as const;
+    await fresh.codes.hear(message, { conn: mac.conn, sender: mac.identity });
+    expect(fresh.codes.read().bringing?.state).toBe("reaching");
+    expect(fresh.newPhones.all()).toEqual([]);
+  });
+
+  it("lets a phone in with a new code when it was named and never heard so, also a day later", async () => {
+    other.topics.add("home");
+    mac.topics.add("home");
+    lost = new Set(["newPhoneNamed"]);
+    await broughtBack();
+    // It ended before it heard.
+    fresh.codes.stopBringing();
+    lost.clear();
+    await timePasses(SILENCE_MS + 60_000);
+    expect(mac.newPhones.phoneNow(old.identity)).toBe(fresh.identity);
+    expect(fresh.newPhones.all()).toEqual([]);
+    await broughtBack();
+    expect(fresh.codes.read().bringing?.state).toBe("came");
+    expect(mac.codes.read().code).toBeUndefined();
+    expect(mac.codes.read().named).toMatchObject({ state: "followed" });
+    expect(mac.newPhones.all()).toHaveLength(1);
+  });
+});

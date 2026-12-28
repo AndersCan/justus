@@ -11024,6 +11024,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     newPhones,
     meetings: () => meetings.load(),
     keepMeeting: (identity, meeting) => computers.keepMeeting(identity, meeting),
+    tellAgain: (conn) => computerAlbums.tellAgain(conn),
     connections: openConnections,
     provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),

@@ -13,7 +13,7 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 ### Naming
 
 1. **A computer names a new phone, and the new phone agrees**, by one text they both sign (`justus-new-phone/v1:`: the
-   phone it replaces, the new one, the computer and a counter). The computer must be on the list of the phone it
+   phone it replaces, the new one, the computer and a counter). The phone signs first; the computer signs last and saves the naming before it sends it. The computer must be on the list of the phone it
    replaces; a new phone that broke before it signed a list has the computers of the one before it. A phone can be named
    for one person only, and not after it was lost itself. The new phone must be new: one that is in an album, has a computer, or is one, says no by itself.
    Another device does not take one it already follows for the new phone of somebody else, nor one it knows whose own list lacks the computer that names it.
