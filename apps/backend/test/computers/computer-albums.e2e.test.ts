@@ -1,7 +1,8 @@
 /** Real phones: a person's computer gets their albums from their phone, and the photos from everybody in them. */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
+import { isSaved } from "../../src/start-over/start-over.ts";
 import { type Peer, sharedAlbum } from "../p2p-scenarios.ts";
 import { type Net, realNet } from "../real-peers.ts";
 
@@ -104,6 +105,9 @@ it("a computer saves its person's albums, also somebody else's, later ones and w
   const { folders } = await mac.store.folders();
   const off = { folderId: folders[0]?.id ?? "", isOn: false, mobileData: false };
   expect((await mac.store.setKeepAll(off))[0], "a computer keeps everything").not.toBeNull();
+
+  // Starting over deletes what it knows, so it has to know everything Justus writes.
+  expect(readdirSync(mac.storageDir).filter((name) => !isSaved(name))).toEqual([]);
 }, 120_000);
 
 const LATER = 29 * 24 * 60 * 60_000;
@@ -159,4 +163,14 @@ it("keeps what it has when its person is removed, and gets nothing more", async 
   await new Promise((done) => setTimeout(done, 4_000));
   expect(await photosOn(mac)).toEqual(["a.jpg", "ben.jpg"]);
   expect(savedAlbum(mac, { name: "Shared" })?.endsAt).toBeUndefined();
+}, 120_000);
+
+it("tells its person's phone that everything is left to save, once it is to start over", async () => {
+  const { ben, mac } = await savedOnMac();
+  await expect.poll(() => savesOf(ben), WAIT).toEqual({ photosLeft: 0, albumsLeft: 0 });
+  const own = await mac.store.computers();
+  expect(own.startOver({ isWanted: true })).toBeUndefined();
+  await expect.poll(() => savesOf(ben), WAIT).toEqual({ photosLeft: 2, albumsLeft: 0 });
+  expect(own.startOver({ isWanted: false })).toBeUndefined();
+  await expect.poll(() => savesOf(ben), WAIT).toEqual({ photosLeft: 0, albumsLeft: 0 });
 }, 120_000);

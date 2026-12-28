@@ -35,6 +35,57 @@
       ]
     },
     {
+      "name": "Anders starts Home Mac over after he shut it out, and it shows a new code once it opened again",
+      "end": "showingCode",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": true
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": true,
+              "willStartOver": true
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Home Mac belongs to Anders already when somebody asks for a code",
       "end": "belongsToPerson",
       "steps": [
@@ -114,6 +165,35 @@
           "kind": "event",
           "event": "codeFailed",
           "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Somebody asks to start Home Mac over by mistake, and keeps everything",
+      "end": "belongsToPerson",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "ownStandRead",
+          "payload": {
+            "owner": {
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders",
+              "isShutOut": false,
+              "willStartOver": true
+            }
+          }
         },
         {
           "kind": "event",

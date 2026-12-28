@@ -55,7 +55,8 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    and as text. Both meet on a topic made from the secret and prove who they are. The phone proves first that it
    knows the secret, with a hash over the secret and both identities. The
    computer then belongs to that person until it is started over. A code ends after 15 minutes or
-   at its first use, and the computer can always show a new one.
+   at its first use, and the computer can always show a new one. Starting over deletes everything Justus saved
+   on the computer, its key too, the next time Justus opens: it is then a new computer to everybody.
 10. **An Admin's own computer can be their helper** (ADR 0007) without being a Collaborator.
 
 ### Shutting out

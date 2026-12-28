@@ -31,6 +31,7 @@ vi.mock("../../gateway", () => ({
       hideCode: () => done("hideCode"),
       rename: (computer: unknown) => done("rename", computer),
       shutOut: (identity: string) => done("shutOut", identity),
+      startOver: (isWanted: boolean) => done("startOver", isWanted),
     },
   },
 }));
@@ -208,4 +209,41 @@ test("a computer shows its code, then says whose it is", async () => {
   expect(document.querySelector("[data-add-computer]")).toBeNull();
   await backendSays({ isComputer: true, owner: { ...ANDERS, isShutOut: true } });
   expect(textOf("[data-computer-owner]")).toContain("Anders removed this computer.");
+});
+
+/** Taps a button of the question. Its element is not loaded here, so the test says that it closed. */
+async function answerQuestion(label: string): Promise<void> {
+  tap(label);
+  document.querySelector("wa-dialog")?.dispatchEvent(new Event("wa-after-hide"));
+  await settled();
+}
+
+test("a computer starts over only after a yes, and says to open Justus again", async () => {
+  const removed = { ...ANDERS, isShutOut: true };
+  localStorage.setItem("justus:welcome-seen", "1");
+  await backendSays({ isComputer: true, owner: removed });
+  tap("Start over");
+  expect(textOf("wa-dialog h3")).toBe("Start over on this computer?");
+  await answerQuestion("Keep");
+  expect(backend.calls).toEqual([]);
+  backend.summary = {
+    isComputer: true,
+    computers: [],
+    owner: { ...removed, willStartOver: true },
+  };
+  tap("Start over");
+  await answerQuestion("Delete everything");
+  expect(textOf("[data-reopen]")).toBe(
+    "Nothing is deleted yet. Quit Justus and open it again to delete everything.",
+  );
+  expect(document.querySelector("[data-start-over]")).toBeNull();
+  expect(localStorage.getItem("justus:welcome-seen")).toBeNull();
+  backend.summary = { isComputer: true, computers: [], owner: removed };
+  tap("Keep everything");
+  await settled();
+  expect(backend.calls).toEqual([
+    ["startOver", true],
+    ["startOver", false],
+  ]);
+  expect(document.querySelector("[data-start-over]")).not.toBeNull();
 });

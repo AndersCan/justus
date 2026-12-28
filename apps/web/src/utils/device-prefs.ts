@@ -39,6 +39,14 @@ export function keepOnPhone(change: DevicePrefChange): void {
   saveToPhone?.(change);
 }
 
+/**
+ * On a computer that starts over: the page has the same storage after it, and would give the last person's
+ * choices to the next. The file still has them, for when it does not start over after all.
+ */
+export function forgetPageChoices(storage: Pick<Storage, "removeItem">): void {
+  for (const key of DEVICE_PREF_KEYS) storage.removeItem(storageKey(key));
+}
+
 /** Puts the phone's saved choices in `storage`. A choice only `storage` has is sent to the phone. */
 export async function loadDevicePrefs(options: LoadDevicePrefsOptions): Promise<void> {
   const { storage, waitMs } = options;

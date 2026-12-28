@@ -31,6 +31,7 @@ function fakeCodes(options: FakeOptions = {}) {
     stopAdding: () => void asked.push("stopAdding"),
     rename: (computer) => Promise.resolve(answer({ rename: computer })),
     shutOut: (computer) => Promise.resolve(answer({ shutOut: computer })),
+    startOver: (choice) => answer({ startOver: choice }),
     devicesChanged() {},
     presenceChanged() {},
     hear: () => Promise.resolve(),
@@ -59,6 +60,7 @@ describe("justus.computers plugin", () => {
       ["stopAdding", {}],
       ["rename", { identity: MAC, name: "Attic" }],
       ["shutOut", { identity: MAC }],
+      ["startOver", { isWanted: true }],
     ];
     const answers = await Promise.all(calls.map(([event, args]) => invoke(event, args)));
     expect(answers).toEqual(calls.map(() => [null, SUMMARY]));
@@ -69,6 +71,7 @@ describe("justus.computers plugin", () => {
       "stopAdding",
       { rename: { identity: MAC, name: "Attic" } },
       { shutOut: { identity: MAC } },
+      { startOver: { isWanted: true } },
     ]);
   });
 

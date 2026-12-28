@@ -27,6 +27,7 @@ import { createMediaPluginStub } from "./media-plugin";
 import { createBareFiles } from "./adapters/bare-files";
 import { createHyperDriveStore } from "./adapters/hyper-drive-store";
 import { createHyperPeerNetwork } from "./adapters/hyper-peer-network";
+import { createStartOver } from "./start-over/start-over";
 import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
 import { createComputersPlugin } from "./computers-plugin";
@@ -66,6 +67,11 @@ const config = resolveJustusConfig();
 
 const storageDir = config.storage ?? ".justus-storage";
 const cacheDir = config.cache ?? ".justus-cache";
+
+const bareFiles = createBareFiles();
+const startOver = createStartOver({ storageDir, files: bareFiles.fs, paths: bareFiles.path });
+// Before anything in the folder is open. A phone is never started over.
+if (isComputerPlatform(Bare.platform)) startOver.finish();
 
 // Debug-log collector: capture the backend's own console output from the very
 // first line of startup into a bounded ring buffer + rotating JSONL, served
@@ -173,7 +179,6 @@ Bare.on("suspend", () => {
 });
 Bare.on("resume", () => void network.resume());
 
-const bareFiles = createBareFiles();
 const friendsStore = createFriendsStore({
   dir: storageDir,
   files: bareFiles.fs,
@@ -378,6 +383,15 @@ function shutdown(code: number): void {
 
 if (config.handoffFd !== undefined) void watchParentDeath(() => shutdown(0));
 
+/** Deletes what starting over put away. What stays is tried again at the next start. */
+function clearStartedOver(): void {
+  try {
+    startOver.clearLeft();
+  } catch (error: unknown) {
+    console.error(`[justus] what was put away is not deleted yet: ${String(error)}`);
+  }
+}
+
 void store
   .ready()
   .then(() => runtime.start())
@@ -389,6 +403,8 @@ void store
         shutdown(1);
       });
     }
+    // Now, as the host gives a start only so long.
+    clearStartedOver();
     return store.status();
   })
   .then((status) => {

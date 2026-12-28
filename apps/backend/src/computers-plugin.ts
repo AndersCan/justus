@@ -11,6 +11,7 @@ export interface ComputersPluginOptions {
 
 const REFUSED: Record<ComputerRefusal, { code: string; message: string }> = {
   owned: { code: ComputerError.IS_OWNED, message: "this device belongs to somebody" },
+  notOwned: { code: ComputerError.NOT_OWNED, message: "this device is nobody's" },
   notFound: { code: ComputerError.NOT_FOUND, message: "not one of this person's computers" },
   notSaved: { code: ComputerError.WRITE_FAILED, message: "could not save the computers" },
 };
@@ -62,6 +63,9 @@ export function createComputersPlugin(deps: ComputersPluginOptions) {
       shutOut: async (args) => {
         const identity = args.identity.toLowerCase();
         return answer(await (await deps.computers()).shutOut({ identity }));
+      },
+      startOver: async ({ isWanted }) => {
+        return answer((await deps.computers()).startOver({ isWanted: isWanted === true }));
       },
     },
   });

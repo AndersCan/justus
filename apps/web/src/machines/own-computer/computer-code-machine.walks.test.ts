@@ -58,6 +58,26 @@ test("Home Mac is stolen, and Anders shuts it out from his phone", async () => {
   expect(end()).toEqual({ state: "shutOutByPerson", payload: { owner: shutOut }, told: [] });
 });
 
+test("Anders starts Home Mac over after he shut it out, and it shows a new code once it opened again", async () => {
+  const actor = make.create({ port });
+  const shutOut = { ...owner, isShutOut: true };
+  actor.send(ownStandRead.create({ owner: shutOut }));
+  actor.send(ownStandRead.create({ owner: { ...shutOut, willStartOver: true } }));
+  expect(actor.state.name).toBe("waitingToReopen");
+  actor.send(ownStandRead.create({}));
+  actor.send(showCode.create());
+  await actor.settled();
+  expect(actor.state.name).toBe("showingCode");
+});
+
+test("Somebody asks to start Home Mac over by mistake, and keeps everything", () => {
+  const actor = make.create({ port });
+  actor.send(ownStandRead.create({ owner: { ...owner, willStartOver: true } }));
+  expect(actor.state.name).toBe("waitingToReopen");
+  actor.send(ownStandRead.create({ owner }));
+  expect(actor.state.name).toBe("belongsToPerson");
+});
+
 test("Somebody at Home Mac puts the code away, and it works no longer", async () => {
   const { actor, end } = await showing();
   actor.send(hideCode.create());

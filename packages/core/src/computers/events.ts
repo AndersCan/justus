@@ -47,6 +47,12 @@ export const computerSpecs = {
     args: {} as { identity: string },
     result: {} as ComputersSummary,
   },
+  startOver: {
+    pluginId: "justus.computers",
+    name: "computers.startOver",
+    args: {} as { isWanted: boolean },
+    result: {} as ComputersSummary,
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const computerEvents = {
@@ -74,5 +80,12 @@ export const computerEvents = {
   /** The computer gets nothing more. It cannot come back until it is started over. */
   shutOut(identity: string) {
     return invokeEvent(computerSpecs.shutOut, { identity }, null, COMPUTERS_TIMEOUT_MS);
+  },
+  /**
+   * On somebody's computer: the next start deletes everything saved here, and a phone can add it as new. Until
+   * then `isWanted: false` takes that back.
+   */
+  startOver(isWanted: boolean) {
+    return invokeEvent(computerSpecs.startOver, { isWanted }, null, COMPUTERS_TIMEOUT_MS);
   },
 };

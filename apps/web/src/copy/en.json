@@ -7630,7 +7630,7 @@
     "screen": ""
   },
   "own_computers.was_removed": {
-    "text": "You removed this computer before, so you can't add it again.",
+    "text": "You removed this computer before. Choose Start over on it, then show a new code.",
     "status": "approved",
     "where": "Add a computer › text",
     "who": "People adding their computer",
@@ -7679,7 +7679,7 @@
     "screen": ""
   },
   "own_computers.remove_detail": {
-    "text": "It gets nothing new from your albums. What it has saved stays on it, and you can't add it again.",
+    "text": "It gets nothing new from your albums. What it has saved stays on it.",
     "status": "approved",
     "where": "Settings › Your computers › a computer › Remove › dialog",
     "who": "People with a computer",
@@ -7802,6 +7802,62 @@
     "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.start_over": {
+    "text": "Start over",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, button",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.start_over_question": {
+    "text": "Start over on this computer?",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody › Start over, title of the question",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.start_over_detail": {
+    "text": "The next time Justus opens, it deletes everything it saved here. Photos and videos that are only on this computer are gone for good.",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody › Start over, under the question",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.delete_everything": {
+    "text": "Delete everything",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody › Start over, the button that does it",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.quit_and_open": {
+    "text": "Nothing is deleted yet. Quit Justus and open it again to delete everything.",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, after Delete everything",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.keep_everything": {
+    "text": "Keep everything",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that will start over, button",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.couldn_t_start_over": {
+    "text": "Couldn't start over. Try again.",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody › Start over, a short message when it could not be saved",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.couldn_t_keep": {
+    "text": "Couldn't keep everything. Try again.",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody, a short message when Keep everything could not be done",
+    "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.album_goes": {

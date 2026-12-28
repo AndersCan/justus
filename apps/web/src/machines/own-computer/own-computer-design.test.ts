@@ -34,7 +34,15 @@ const designs: Design[] = [
   [
     "computer-code-machine.ts",
     computerCodeMachine,
-    { ownStandRead: [{}, { code }, { owner }, { owner: { ...owner, isShutOut: true } }] },
+    {
+      ownStandRead: [
+        {},
+        { code },
+        { owner },
+        { owner: { ...owner, isShutOut: true } },
+        { owner: { ...owner, willStartOver: true } },
+      ],
+    },
   ],
   [
     "own-computers-machine.ts",

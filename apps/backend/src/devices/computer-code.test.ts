@@ -60,6 +60,7 @@ async function deviceOf(name: string): Promise<Device> {
   const heard: ComputerCodeMessage[] = [];
   let known: KnownDevices = NO_DEVICES;
   let meetings: Meetings = NO_MEETINGS;
+  let isStartOverAsked = false;
   // As photo-store decides it for somebody with no friends and no albums.
   function isKnown(person: string): boolean {
     const own = [identity, whoseDevice(known, { identity }).person];
@@ -111,6 +112,14 @@ async function deviceOf(name: string): Promise<Device> {
     digest: sha256,
     random,
     devices,
+    startOver: {
+      isAsked: () => isStartOverAsked,
+      ask() {
+        if (fullDisks.has(name)) throw new Error("the disk is full");
+        isStartOverAsked = true;
+      },
+      cancel: () => void (isStartOverAsked = false),
+    },
     meetings: {
       load: () => meetings,
       save(meetingsNow) {
@@ -444,6 +453,27 @@ describe("the person's computers", () => {
       owner: { identity: anders.identity, name: "Anders's phone", isShutOut: true },
     });
     expect(mac.computers.showCode()).toBe("owned");
+  });
+
+  it("can start over, also once shut out, and a phone or nobody's computer cannot", async () => {
+    expect(mac.computers.startOver({ isWanted: true })).toBe("notOwned");
+    await added();
+    expect(anders.computers.startOver({ isWanted: true })).toBe("notOwned");
+    fullDisks.add("Mac");
+    expect(mac.computers.startOver({ isWanted: true })).toBe("notSaved");
+    expect(mac.computers.read().owner).not.toHaveProperty("willStartOver");
+    fullDisks.clear();
+    await anders.computers.shutOut({ identity: mac.identity });
+    await timePasses();
+    expect(mac.computers.startOver({ isWanted: true })).toBeUndefined();
+    expect(mac.computers.read().owner).toEqual({
+      identity: anders.identity,
+      name: "Anders's phone",
+      isShutOut: true,
+      willStartOver: true,
+    });
+    expect(mac.computers.startOver({ isWanted: false })).toBeUndefined();
+    expect(mac.computers.read().owner).not.toHaveProperty("willStartOver");
   });
 
   it("are both kept when two are renamed at once", async () => {
