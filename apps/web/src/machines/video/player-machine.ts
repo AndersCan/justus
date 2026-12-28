@@ -39,7 +39,7 @@ const stalled = event("STALLED")();
 const fetchFailed = event("FETCH_FAILED")();
 /** The wait after a failed fetch is over. */
 const retryDue = event("RETRY_DUE")();
-/** The person pressed pause. */
+/** The person pressed pause, or the player was swiped away, the app went to the background, or the app locked. */
 const pausePressed = event("PAUSE_PRESSED")();
 /** The play position moved to a new number of seconds, by playing or by a jump. A jump counts from its start, so one that never lands is tried again at the place it went to. Never sent for the reset to 0 when the video is loaded again. */
 const positionChanged = event("POSITION_CHANGED")<{ seconds: number }>();
@@ -49,8 +49,6 @@ const ended = event("ENDED")();
 const holdersChanged = event("HOLDERS_CHANGED")<{ connected: boolean }>();
 /** The rest of the video was fetched, so this phone now holds all of it. */
 const wholeVideoArrived = event("WHOLE_VIDEO_ARRIVED")();
-/** The player was swiped away, the app went to the background, or the app locked. */
-const playerHidden = event("PLAYER_HIDDEN")();
 /** This phone has too little free space to fetch the video. */
 const noSpaceFound = event("NO_SPACE_FOUND")();
 /** The sound of the video was turned off or on. */
@@ -121,7 +119,6 @@ export const videoPlayerMachine = machine("videoPlayer", {
         ended,
         holdersChanged,
         wholeVideoArrived,
-        playerHidden,
         noSpaceFound,
         soundChanged,
         decodeFailed,
@@ -214,6 +211,14 @@ export const videoPlayerMachine = machine("videoPlayer", {
               },
             });
         }
+        for (const at of [fetchingVideo, playing, holderDropped]) {
+          m.state(at)
+            /** The video is paused at its position. */
+            .on(pausePressed, {
+              to: [paused],
+              handler: () => ({ state: paused }),
+            });
+        }
         for (const at of [fetchingVideo, playing]) {
           m.state(at)
             /** A part could not be fetched: play waits. */
@@ -271,17 +276,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
               },
             });
         }
-        m.state(fetchingVideo)
-          /** Pause pressed while the video is fetched: the video is paused at its position. */
-          .on(pausePressed, {
-            to: [paused],
-            handler: () => ({ state: paused }),
-          })
-          /** The viewer was hidden while the video is fetched: it pauses. */
-          .on(playerHidden, {
-            to: [paused],
-            handler: () => ({ state: paused }),
-          });
+        m.state(fetchingVideo);
         m.state(playing)
           /** Nothing is left to play: the next part is fetched, or play waits when no phone with it is connected. */
           .on(stalled, {
@@ -290,16 +285,6 @@ export const videoPlayerMachine = machine("videoPlayer", {
               const c = options.context.get();
               return { state: c.held || c.holderConnected ? fetchingVideo : holderDropped };
             },
-          })
-          /** Pause pressed: the video is paused at its position. */
-          .on(pausePressed, {
-            to: [paused],
-            handler: () => ({ state: paused }),
-          })
-          /** The viewer was hidden while playing: it pauses. */
-          .on(playerHidden, {
-            to: [paused],
-            handler: () => ({ state: paused }),
           });
         m.state(paused)
           /** Play pressed again: with a source it loads at the kept position; without one it waits. */
@@ -329,16 +314,6 @@ export const videoPlayerMachine = machine("videoPlayer", {
               const c = options.context.get();
               return c.held || c.holderConnected ? { state: fetchingVideo } : {};
             },
-          })
-          /** Pause pressed while it waits: the video is paused at its position. */
-          .on(pausePressed, {
-            to: [paused],
-            handler: () => ({ state: paused }),
-          })
-          /** The viewer was hidden while it waits: it pauses. */
-          .on(playerHidden, {
-            to: [paused],
-            handler: () => ({ state: paused }),
           });
       },
     });
@@ -357,7 +332,6 @@ export const videoPlayerEvents = {
   ended,
   holdersChanged,
   wholeVideoArrived,
-  playerHidden,
   noSpaceFound,
   soundChanged,
   decodeFailed,
