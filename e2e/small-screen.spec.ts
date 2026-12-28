@@ -153,7 +153,8 @@ test("Undo after a delete is 44 px high, and from the keyboard it leaves focus o
   const height = await undo.evaluate((button: HTMLElement) => button.offsetHeight);
   expect(height).toBeGreaterThanOrEqual(44);
   await undo.press("Enter");
-  await expect(page.locator(`[data-photo-tile="${key}"]`)).toBeFocused();
+  // The deleted photo can still fade out as an inert picture beside the one that came back.
+  await expect(page.locator(`[data-photo-tile="${key}"]:not([inert])`)).toBeFocused();
 });
 
 test("links, tabs and lines that unfold are 44 px high", async ({ page }) => {
