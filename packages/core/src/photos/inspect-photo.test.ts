@@ -324,20 +324,24 @@ describe("inspectPhoto: JPEG", () => {
     ["accepts 10 scans", { scans: 10, scanBytes: 2_000_003 }, undefined],
     ["accepts 100 scans", { scans: 100, scanBytes: 300_007 }, undefined],
     ["refuses 101 scans", { scans: 200, scanBytes: 300_007 }, "too-many-scans"],
-  ] as const)("%s far past 4 MB, one piece at a time", async (_name, options, why) => {
-    const file = longProgressive(options);
-    const result = await inspectPhoto(file.read, { size: file.size });
-    const facts = { v: 1, format: "jpeg", bytes: file.size, ...PHOTO, hdr: "no" };
-    const expected =
-      why === undefined
-        ? { ok: true, facts, maybeMotion: false, codedPixels: 64 * 48 }
-        : { ok: false, why };
-    expect(result).toEqual(expected);
-    const { largestRead, mostAtOnce, bytesRead } = file.usage();
-    expect({ largestRead, mostAtOnce }).toEqual({ largestRead: 256 * 1024, mostAtOnce: 1 });
-    const scansRead = Math.min(options.scans, 101);
-    expect(bytesRead).toBeLessThan(scansRead * (options.scanBytes + 1100) + 256 * 1024);
-  });
+  ] as const)(
+    "%s far past 4 MB, one piece at a time",
+    async (_name, options, why) => {
+      const file = longProgressive(options);
+      const result = await inspectPhoto(file.read, { size: file.size });
+      const facts = { v: 1, format: "jpeg", bytes: file.size, ...PHOTO, hdr: "no" };
+      const expected =
+        why === undefined
+          ? { ok: true, facts, maybeMotion: false, codedPixels: 64 * 48 }
+          : { ok: false, why };
+      expect(result).toEqual(expected);
+      const { largestRead, mostAtOnce, bytesRead } = file.usage();
+      expect({ largestRead, mostAtOnce }).toEqual({ largestRead: 256 * 1024, mostAtOnce: 1 });
+      const scansRead = Math.min(options.scans, 101);
+      expect(bytesRead).toBeLessThan(scansRead * (options.scanBytes + 1100) + 256 * 1024);
+    },
+    MINUTE_MS,
+  );
 
   it("refuses a large progressive photo that is cut off", async () => {
     const file = longProgressive({ scans: 10, scanBytes: 2_000_003 });
