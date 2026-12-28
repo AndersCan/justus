@@ -63,6 +63,45 @@ test("asking deletes nothing until the next start, which deletes everything Just
   expect(startOver().isAsked()).toBe(false);
 });
 
+test("the person's own files with a name that Justus uses too stay, and those of Justus go", () => {
+  const key = "a".repeat(64);
+  const id = "b".repeat(32);
+  const mine = {
+    "converted.json": [{ from: "heic" }],
+    "friends.json": [{ name: "Ada", phone: "555 0100" }],
+    "friends.json.damaged-17": { ada: "555 0100" },
+    "presence.json": { monday: "home" },
+    "seen.json": { films: ["Alien"] },
+    "profile-pictures/me.jpg": "me",
+    "started-over-again/plan.txt": "plan",
+  };
+  const saved = {
+    "blocked.json": { version: 1, blocked: {} },
+    "converted.json.tmp": [{ photo: "a/b/c", folderId: "a", driveKey: key }],
+    "deleted-photos.json": { version: 1, photos: [], ended: [], left: [] },
+    "friends.json.last": { version: 1, friends: { [key]: { name: "Ada" } } },
+    "presence.json.last": { [key]: 1 },
+    "seen.json.last": { version: 1, known: {} },
+    [`deleted-photos/${id}.thumb.jpg`]: "duck",
+    [`profile-pictures/${key}.jpg`]: "ada",
+    "profile-pictures/own.jpg": "own",
+    [`video-adds/${key}-clip`]: "",
+  };
+  for (const [name, json] of Object.entries({ ...mine, ...saved })) {
+    const file = path.join(storageDir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(json));
+  }
+  startOver().ask();
+  startOver().finish();
+  startOver().clearLeft();
+  function isThere(name: string): boolean {
+    return fs.existsSync(path.join(storageDir, name));
+  }
+  expect(Object.keys(mine).filter(isThere)).toEqual(Object.keys(mine));
+  expect(Object.keys(saved).filter(isThere)).toEqual([]);
+});
+
 test("what a link points to outside the folder stays", () => {
   const outside = path.join(parent, "Pictures");
   fs.mkdirSync(outside);

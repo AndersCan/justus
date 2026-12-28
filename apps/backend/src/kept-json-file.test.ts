@@ -89,12 +89,21 @@ test("a damaged file whose copy cannot be read now is not called lost: the next 
   } as unknown as Files;
   const users = open(flaky);
   expect([users.load(), users.isUnreadable(), users.damage()]).toEqual([[], true, undefined]);
+  expect(users.damageToTell()).toBe("lost");
   isBroken = false;
   expect([users.load(), users.isUnreadable(), users.damage()]).toEqual([
     ["ada"],
     false,
     "restored",
   ]);
+});
+
+test("a file that cannot be read now is told at once only when nothing stands in for it", () => {
+  expect(open().damageToTell()).toBeUndefined();
+  open().save(["ada"]);
+  expect(open(failingReads(files, { times: 1 })).damageToTell()).toBeUndefined();
+  const users = open(failingReads(files, { times: 2 }));
+  expect([users.damageToTell(), users.damageToTell()]).toEqual(["lost", undefined]);
 });
 
 test("a file that stays unreadable reads as its copy, and is put aside when a new one is saved", () => {

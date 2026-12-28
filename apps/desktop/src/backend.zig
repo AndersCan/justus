@@ -104,18 +104,49 @@ pub fn isInUse(io: Io, storage: []const u8) bool {
     return !is_free;
 }
 
+pub const SocketUse = enum {
+    ask,
+    /// Only for who holds the lock of the storage folder: two at once could make a folder each.
+    listen,
+};
+
 /// Where the backend listens for commands when the storage folder cannot hold a socket: the disk has none, as
 /// exFAT, or the path is too long. Not in a runtime folder that a variable names: a second terminal, over SSH for
-/// one, need not have the variable. Null when there is no such place.
-pub fn otherSocket(io: Io, a: std.mem.Allocator, storage: []const u8) ?[]const u8 {
-    const dir = std.fmt.allocPrintSentinel(a, "/tmp/justus-{d}", .{std.c.geteuid()}, 0) catch return null;
-    _ = std.c.mkdir(dir, 0o700);
-    // Anybody can make a folder in /tmp, and a stranger's would let them answer for Justus.
-    if (!isOnlyOurs(dir)) return null;
+/// one, need not have the variable. Null when there is no such place, or nobody listened there yet.
+///
+/// Anybody can make a folder in /tmp. A name that can be known before would let them make it first, and so keep
+/// Justus out: the end of the name is random, and who asks looks for the folder that is this user's.
+pub fn otherSocket(io: Io, a: std.mem.Allocator, storage: []const u8, use: SocketUse) ?[]const u8 {
     const real = Io.Dir.cwd().realPathFileAlloc(io, storage, a) catch return null;
     var digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(real, &digest, .{});
-    return std.fmt.allocPrint(a, "{s}/{x}.sock", .{ dir, digest[0..8] }) catch null;
+    const prefix = std.fmt.allocPrint(a, "justus-{x}-", .{digest[0..8]}) catch return null;
+    const dir = findSocketFolder(io, a, prefix) orelse switch (use) {
+        .ask => return null,
+        .listen => makeSocketFolder(io, a, prefix) orelse return null,
+    };
+    return std.fmt.allocPrint(a, "{s}/command.sock", .{dir}) catch null;
+}
+
+fn findSocketFolder(io: Io, a: std.mem.Allocator, prefix: []const u8) ?[:0]const u8 {
+    const tmp = Io.Dir.openDirAbsolute(io, "/tmp", .{ .iterate = true }) catch return null;
+    defer tmp.close(io);
+    var entries = tmp.iterate();
+    while (entries.next(io) catch return null) |entry| {
+        if (!std.mem.startsWith(u8, entry.name, prefix)) continue;
+        const path = std.fmt.allocPrintSentinel(a, "/tmp/{s}", .{entry.name}, 0) catch return null;
+        // A stranger's would let them answer for Justus.
+        if (isOnlyOurs(path)) return path;
+    }
+    return null;
+}
+
+fn makeSocketFolder(io: Io, a: std.mem.Allocator, prefix: []const u8) ?[:0]const u8 {
+    var random: [8]u8 = undefined;
+    io.random(&random);
+    const path = std.fmt.allocPrintSentinel(a, "/tmp/{s}{x}", .{ prefix, &random }, 0) catch return null;
+    _ = std.c.mkdir(path, 0o700);
+    return if (isOnlyOurs(path)) path else null;
 }
 
 /// A folder, not a link to one, that this user owns and nobody else can open.
@@ -216,7 +247,7 @@ pub fn spawnBackend(io: Io, arena: std.mem.Allocator, launch: Launch, port: u16)
             "network=unmetered",
             if (launch.has_window) "window=on" else "window=off",
             try std.fmt.allocPrint(arena, "downloads={s}", .{opts.downloads}),
-            try std.fmt.allocPrint(arena, "socket={s}", .{otherSocket(io, arena, opts.storage) orelse ""}),
+            try std.fmt.allocPrint(arena, "socket={s}", .{otherSocket(io, arena, opts.storage, .listen) orelse ""}),
             try std.fmt.allocPrint(arena, "port={d}", .{port}),
             try std.fmt.allocPrint(arena, "handoff={d}", .{fds[1]}),
         },
@@ -459,6 +490,31 @@ test "an empty folder is taken, and so is one that Justus made before" {
         try std.testing.expectEqual(0o700, try modeOf(tmp.dir));
         try tmp.dir.access(io, "cache", .{});
     }
+}
+
+test "the other socket is found again, and a folder that is not only ours does not take its place" {
+    const io = std.testing.io;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const storage = try testFolder(tmp);
+    defer std.testing.allocator.free(storage);
+    try std.testing.expect(otherSocket(io, a, storage, .ask) == null);
+
+    const first = otherSocket(io, a, storage, .listen).?;
+    const first_dir = std.fs.path.dirname(first).?;
+    defer Io.Dir.cwd().deleteTree(io, first_dir) catch {};
+    try std.testing.expectEqualStrings(first, otherSocket(io, a, storage, .ask).?);
+    try std.testing.expectEqualStrings(first, otherSocket(io, a, storage, .listen).?);
+
+    try Io.Dir.cwd().setFilePermissions(io, first_dir, .fromMode(0o755), .{});
+    try std.testing.expect(otherSocket(io, a, storage, .ask) == null);
+    const second = otherSocket(io, a, storage, .listen).?;
+    defer Io.Dir.cwd().deleteTree(io, std.fs.path.dirname(second).?) catch {};
+    try std.testing.expect(!std.mem.eql(u8, first, second));
+    try std.testing.expectEqualStrings(second, otherSocket(io, a, storage, .ask).?);
 }
 
 test "a folder is in use for as long as a Justus holds its lock" {
