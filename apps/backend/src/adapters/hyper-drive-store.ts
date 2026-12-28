@@ -689,6 +689,14 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     return bytes === null ? undefined : Buffer.from(bytes).toString("utf8");
   }
 
+  async function areBytesHere(from: any, blob: Blob): Promise<boolean> {
+    // Block 0 names the store of the bytes; without it `getBlobs` waits for a peer.
+    if (!from.blobs && !(await live.core.has(0))) return false;
+    const { core } = await from.getBlobs();
+    const { blockOffset, blockLength } = blob;
+    return blockLength === 0 || (await core.has(blockOffset, blockOffset + blockLength));
+  }
+
   async function readSmallNow(
     path: string,
     maxBytes: number,
@@ -711,6 +719,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     if (typeof size === "number" && size > maxBytes) return undefined;
     // `get` waits without an end when nobody has the block that names the file bytes' store.
     if (node?.value?.blob) {
+      if (wait === false && !(await areBytesHere(from, node.value.blob))) return undefined;
       const blobs = await blobsWithin(from, left({ timeoutMs, started }));
       if (!blobs) return undefined;
     }

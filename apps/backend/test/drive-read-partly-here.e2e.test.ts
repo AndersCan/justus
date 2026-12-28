@@ -362,3 +362,16 @@ it("a phone that is connected opens a photo as it is now, also after a read with
   await expect.poll(() => drive.stats().peers).toBe(1);
   expect(await opened(drive, "/photos/d.jpg")).toBe("new");
 }, 15_000);
+
+it("a read that asks no other phone does not wait for bytes that no version here has", async () => {
+  const holder = holderStore();
+  const own = await album(holder);
+  const { drive } = await cutOff(holder, { own, arrived: { index: [1, 2, 3, 4, 5], bytes: 0 } });
+  const started = Date.now();
+  const options = { timeoutMs: 3_000, wait: false } as const;
+  const members = await drive.readSmall("/members.json", 100, options);
+  expect({ members, isAtOnce: Date.now() - started < 1_000 }).toEqual({
+    members: undefined,
+    isAtOnce: true,
+  });
+}, 15_000);
