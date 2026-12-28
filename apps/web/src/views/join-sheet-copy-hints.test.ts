@@ -30,18 +30,16 @@ function draw(state: JoinView["state"]) {
 }
 
 describe("waiting dialog copy hints", () => {
-  test("the waiting dialog keeps the open-until line and drops the time-limit and close lines", () => {
+  test("the waiting dialog keeps the open-until line and drops the time-limit line", () => {
     const text = draw("waitingForAdminToAccept").textContent ?? "";
     expect(text).toContain(
       copy("invite.keep_justus_open_until_accepts", { owner: invite.ownerName }),
     );
-    expect(text).not.toContain("Close keeps your request");
     expect(text).not.toContain("no time limit");
   });
 
   test("the update dialog shows neither line", () => {
     const text = draw("waitingForYouToUpdate").textContent ?? "";
-    expect(text).not.toContain("Close keeps your request");
     expect(text).not.toContain("no time limit");
   });
 });

@@ -414,16 +414,7 @@ async function watchNames(page: Page, options: WatchNamesOptions) {
     function hit(text: string) {
       return list.some((n) => text.includes(n));
     }
-    // The warning block names the link's album next to the real one on purpose.
-    function inWarning(node: Node) {
-      return (
-        (node instanceof Element ? node : node.parentElement)?.closest(
-          "[data-link-named-other]",
-        ) !== null
-      );
-    }
     function scan(node: Node): void {
-      if (inWarning(node)) return;
       if (node instanceof Text && hit(node.data)) window.__photoSeen = true;
       if (!(node instanceof Element)) return;
       for (const attr of node.attributes) if (hit(attr.value)) window.__photoSeen = true;
@@ -522,8 +513,6 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
-  // An unedited link names the same album: no warning.
-  await expect(c.locator("[data-link-named-other]")).toHaveCount(0);
   await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
   await expect(
     c.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
@@ -580,15 +569,9 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
     name: pattern("invite.waiting_to_join"),
   });
   await expect(waiting).toContainText(album, { timeout: 60_000 });
-  await expect(waiting.locator("[data-link-named-other]")).toContainText(
-    words("invite.link_named_other_album", { linkAlbum: hintAlbum, album, owner: adaName }),
-  );
   expect(await photoSeen(b), "photo name on screen: asked").toBe(false);
-  // The real name is here: from now on the link's name may only stand in the warning.
+  // The real name is here: the link's name must not show anywhere now.
   await watchNames(b, { names: [hintAlbum] });
-  await expect(
-    waiting.getByRole("button", { name: words("invite.cancel_request"), exact: true }),
-  ).toHaveClass(/ui-btn-primary/);
   await expect
     .poll(() => answerSince(b, { inst: bInst, word: "received", since: asked }), {
       timeout: 30_000,

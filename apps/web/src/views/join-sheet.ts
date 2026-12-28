@@ -5,7 +5,7 @@ import { EXPIRED_LINK, expiredBody } from "../machines/sharing/join-request-mach
 import type { KeepAllChoice } from "@justus/core";
 import { copy, t } from "../copy/copy";
 import { errorDetails } from "./error-details";
-import { albumShown, linkNamedOtherAlbum, ownerShown } from "../utils/invite-link";
+import { albumShown, ownerShown } from "../utils/invite-link";
 import { modalDialog } from "./modal-dialog";
 import { inNativeShell } from "./photo-picker";
 
@@ -290,7 +290,6 @@ export function renderJoinSheet(
       : unnamed
         ? copy("invite.waiting_for_to_let_you_in", { owner })
         : copy("invite.waiting_to_join", { album: shown });
-    const warn = !update && linkNamedOtherAlbum(invite.linkAlbum, invite.album);
     const waitingLine = update
       ? t("invite.request_reaches_after_update", { owner })
       : unnamed
@@ -300,7 +299,7 @@ export function renderJoinSheet(
     const rowClass = update
       ? "mt-4 flex flex-wrap justify-end gap-2"
       : "mt-4 flex justify-end gap-2";
-    const closeClass = warn || storeUrl ? "ui-btn-ghost" : "ui-btn-primary";
+    const closeClass = storeUrl ? "ui-btn-ghost" : "ui-btn-primary";
     // A plain https link opens outside the app in the iOS and Android shells; target="_blank" opens nothing, so there is no target.
     const storeLink = storeUrl
       ? html`<a class="ui-btn-primary" href=${storeUrl}>${copy("invite.update_justus_button")}</a>`
@@ -308,43 +307,16 @@ export function renderJoinSheet(
     return sheet(
       title,
       html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
-        ${
-          warn
-            ? html`<div
-                class="mt-3 rounded-xl bg-subtle px-4 py-2.5 text-sm text-fg ring-1 ring-trust-amber/40"
-                role="status"
-                data-link-named-other
-              >
-                <p>
-                  ${copy("invite.link_named_other_album", {
-                    linkAlbum: invite.linkAlbum ?? "",
-                    album: invite.album,
-                    owner,
-                  })}
-                </p>
-                <p class="mt-1 text-muted">
-                  ${copy("invite.link_names_help", {
-                    close: copy("invite.close"),
-                    cancel: copy("invite.cancel_request"),
-                  })}
-                </p>
-              </div>`
-            : null
-        }
         <p id=${WAITING_LINE_ID} class="mt-3 text-sm text-fg">${waitingLine}</p>
         ${lines.checkCode}
         <div class=${rowClass}>
-          <button
-            class=${warn ? "ui-btn-primary" : "ui-btn-ghost"}
-            ?autofocus=${warn}
-            @click=${() => actions.cancelRequest()}
-          >
+          <button class="ui-btn-ghost" @click=${() => actions.cancelRequest()}>
             ${t("invite.cancel_request")}
           </button>
           <button
             class=${closeClass}
             data-dismiss
-            ?autofocus=${!warn}
+            autofocus
             @click=${() => actions.closeWaiting()}
           >
             ${t("invite.close")}

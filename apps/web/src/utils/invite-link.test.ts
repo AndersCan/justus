@@ -3,7 +3,6 @@ import {
   albumShown,
   buildInviteLink,
   inviteLinkFromAddress,
-  linkNamedOtherAlbum,
   ownerShown,
   parseInviteLink,
 } from "./invite-link";
@@ -222,21 +221,6 @@ describe("inviteLinkFromAddress", () => {
     expect(inviteLinkFromAddress("/welcome", search)).toBeUndefined();
     expect(inviteLinkFromAddress("/join", "")).toBeUndefined();
     expect(inviteLinkFromAddress("/join", `?i=${code}`)).toBeUndefined();
-  });
-});
-
-describe("linkNamedOtherAlbum", () => {
-  test.each([
-    ["Grandma's photos", "Party", true],
-    ["Party", "Party", false],
-    [" party ", "PARTY", false],
-    ["Party", " party ", false],
-    [undefined, "Party", false],
-    ["", "Party", false],
-    ["   ", "Party", false],
-    ["Party", "", false],
-  ] as const)("link %j against heard %j differs: %s", (link, heard, differs) => {
-    expect(linkNamedOtherAlbum(link, heard)).toBe(differs);
   });
 });
 
