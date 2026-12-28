@@ -75,7 +75,7 @@ const { deletedPhotosActor, startDeletedPhotos } =
   await import("../../machines/deleted-photos/deleted-photos");
 const { unlessSomebodys } = await import("./unless-somebodys");
 const { openLinkFromOutside } = await import("../../machines/friend-link/friend-links");
-const { buildComputerLink } = await import("../../utils/computer-link");
+const { buildComputerLink } = await import("@justus/core");
 
 const albums = document.createElement("div");
 

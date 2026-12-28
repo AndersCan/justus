@@ -1,5 +1,4 @@
-import { cleanPeerText, type FriendLink } from "@justus/core";
-import { INVITE_PAGE } from "./invite-link";
+import { cleanPeerText, type FriendLink, JOIN_PAGE } from "@justus/core";
 
 /** Same cap as the backend's MAX_PEER_NAME: longest name read from a link or another phone. */
 const MAX_LINK_NAME = 80;
@@ -21,7 +20,7 @@ function linkOf(params: URLSearchParams): FriendLink | undefined {
 export function buildFriendLink(link: FriendLink): string {
   // The name is not the last: a full stop typed after the link would become part of it.
   const params = new URLSearchParams({ f: link.secret, o: link.owner, a: link.name, v: "1" });
-  return `${INVITE_PAGE}#${params.toString()}`;
+  return `${JOIN_PAGE}#${params.toString()}`;
 }
 
 /** The friend link somewhere in the text; undefined when there is none. */

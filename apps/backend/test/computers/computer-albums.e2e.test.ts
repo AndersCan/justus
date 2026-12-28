@@ -101,12 +101,21 @@ it("a computer saves its person's albums, also somebody else's, later ones and w
   if (failed) throw failed;
   await addPhoto(ben, { name: "own.jpg", folderId: created.folder.id });
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg", "own.jpg"]);
+  const garden = expect.objectContaining({ name: "Garden", photos: 1, left: 0, isFull: false });
+  const shared = expect.objectContaining({ name: "Shared", photos: 1, left: 0, isFull: false });
+  const albums = expect.arrayContaining([garden, shared]);
+  await expect
+    .poll(() => mac.store.savedAlbums(), WAIT)
+    .toEqual({ albums, isPersonConnected: true });
 
   expect((await ben.store.setName("Benny"))[0]).toBeNull();
   const codes = await mac.store.computers();
   await expect.poll(() => codes.read().owner?.name, WAIT).toBe("Benny");
 
   await ben.stop();
+  await expect
+    .poll(async () => (await mac.store.savedAlbums()).isPersonConnected, WAIT)
+    .toBe(false);
   await addPhoto(ada, { name: "later.jpg" });
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg", "later.jpg", "own.jpg"]);
   expect(await albumsOn(mac)).toEqual(["Garden", "Shared"]);
@@ -141,6 +150,10 @@ it("keeps an album its Admin deleted for 30 days, with everybody's photos", asyn
     .poll(() => savedAlbum(mac, { name: "Shared" })?.endsAt, WAIT)
     .toBeGreaterThan(Date.now() + LATER);
   expect(await photosOn(mac)).toEqual(["a.jpg", "ben.jpg"]);
+  const saved = await mac.store.savedAlbums();
+  expect(saved.albums).toEqual([
+    expect.objectContaining({ name: "Shared", photos: 2, left: undefined }),
+  ]);
 
   await mac.stop();
   const restarted = await net.peer("Mac", mac.storageDir, { isUnmetered: true });

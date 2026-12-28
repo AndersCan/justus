@@ -1,4 +1,4 @@
-import type { ComputerCode, ComputersSummary } from "@justus/core";
+import { buildComputerLink, type ComputerCode, type ComputersSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../../copy/copy";
@@ -7,7 +7,6 @@ import {
   computerCodeActor,
   startOver,
 } from "../../machines/own-computer/own-computers";
-import { buildComputerLink } from "../../utils/computer-link";
 import { confirmAction } from "../confirm";
 import { qrPicture } from "../invite-qr";
 import { copyText } from "../share-text";

@@ -3,7 +3,7 @@
  * Build the Justus desktop app (gitignored output under apps/desktop/dist).
  *
  * macOS:  dist/Justus.app/Contents/{MacOS/justus, Info.plist, Resources/…}
- * Linux:  dist/justus-linux-<arch>/{bin/justus, resources/…, README.txt} + .tar.gz/.sha256
+ * Linux:  dist/justus-linux-<arch>/{bin/{justus, justus-window}, resources/…, README.txt} + .tar.gz/.sha256
  *
  * resources/: `bare` (sidecar runtime), `desktop.bundle` (packed backend),
  * `node_modules/` (native addons offloaded by bare-pack), `WebAssets/`.
@@ -115,8 +115,12 @@ if (isMac) {
 // Linux builds natively against the system GTK/WebKit; build on the oldest
 // distro to support (CI: ubuntu-22.04) so the glibc floor stays low.
 run("zig", { args: zigArgs, cwd: appDir });
-copyFileSync(path.join(appDir, "zig-out/bin/justus"), path.join(hostDir, "justus"));
-chmodSync(path.join(hostDir, "justus"), 0o755);
+// On Linux the window is a program of its own, so that the commands work without GTK.
+const programs = isMac ? ["justus"] : ["justus", "justus-window"];
+for (const program of programs) {
+  copyFileSync(path.join(appDir, "zig-out/bin", program), path.join(hostDir, program));
+  chmodSync(path.join(hostDir, program), 0o755);
+}
 
 if (isMac) {
   writeFileSync(

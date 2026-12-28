@@ -390,6 +390,7 @@ import {
   NO_KEPT_PHOTOS,
 } from "./deleted-photos/deleted-list";
 import { createStartOver } from "./start-over/start-over";
+import type { SavedAlbum, SavedAlbums } from "./command-line/saved-albums";
 import { createComputerAlbums, isComputerAlbumMessage } from "./devices/computer-albums";
 import { createDeviceMessages } from "./devices/device-messages";
 import { givenAlbumsFromJson, givenAlbumsToJson, NO_GIVEN_ALBUMS } from "./devices/given-albums";
@@ -1071,6 +1072,8 @@ export interface PhotoStore {
   friendLinks(): Promise<FriendLinkMessages>;
   /** This person's own computers. */
   computers(): Promise<ComputerCodes>;
+  /** The albums on this device, and how much of each a person's computer has. */
+  savedAlbums(): Promise<SavedAlbums>;
   /** On somebody's computer: the newest photos they deleted that it still keeps. */
   deletedPhotos(): Promise<{ photos: DeletedPhotoKept[] }>;
   /** Copies them to the Downloads folder. */
@@ -14495,6 +14498,39 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return computers;
     },
 
+    async savedAlbums() {
+      await readyPromise;
+      const owner = computers.read().owner?.identity;
+      const albums: SavedAlbum[] = [];
+      for (const { id } of shownFolders()) {
+        const rt = runtimes.get(id);
+        if (!rt) continue;
+        const listed = await listPhotosIn(rt, { isForScreen: false });
+        const { name, keepAll, keptForPerson, notice } = toSummary(rt);
+        // Once the person is out of the album, there is nothing left to save.
+        const isKept = notice?.kind === "removed" || keptForPerson?.endsAt !== undefined;
+        const isSaving = rt.record.givenAs !== undefined && !isKept;
+        const shown = isKept ? listed.filter(({ holders }) => holders?.here) : listed;
+        albums.push({
+          id,
+          name,
+          photos: isSaving ? (rt.toKeep ?? listed.length) : shown.length,
+          left: isSaving ? (rt.lacking?.size ?? "unread") : undefined,
+          endsAt: keptForPerson?.endsAt,
+          isFull: keepAll?.paused === "noSpace",
+        });
+      }
+      for (const album of owner === undefined ? [] : computerAlbums.given()) {
+        if (runtimeGivenAs(album)) continue;
+        const { id, name } = album;
+        albums.push({ id, name, photos: 0, left: "unread", isFull: false });
+      }
+      const isPersonConnected = openConnections().some((each) => {
+        return each.isProven && each.identity === owner;
+      });
+      return { albums, isPersonConnected };
+    },
+
     async deletedPhotos() {
       await readyPromise;
       const origin = await deps.server.origin();
@@ -15492,6 +15528,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     offerAlbum: refuse,
     friendLinks: fail,
     computers: fail,
+    savedAlbums: fail,
     deletedPhotos: fail,
     saveDeleted: refuse,
     takeBackOffer: refuse,

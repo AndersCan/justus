@@ -1,0 +1,164 @@
+/**
+ * The commands of `justus` in a terminal. The program itself only passes the words on and prints what comes
+ * back (apps/desktop/src/command.zig), so all it can say is decided here.
+ */
+import { cleanPeerText, type ComputersSummary } from "@justus/core";
+import type { ComputerCodes } from "../devices/computer-code";
+import { albumLines, dayOf, statusLines, totalsOf } from "./command-texts";
+import { pair } from "./pair";
+import type { SavedAlbums } from "./saved-albums";
+
+/** As the program returns it: 0 went well, 1 did not, 2 was asked for in a way it does not know. */
+export type ExitCode = 0 | 1 | 2;
+
+const LONGEST_NAME = 80;
+const LONGEST_PATH = 1_000;
+
+export interface CommandPorts {
+  version: string;
+  hasWindow: boolean;
+  computers(): Promise<Pick<ComputerCodes, "read" | "showCode" | "hideCode">>;
+  savedAlbums(): Promise<SavedAlbums>;
+  freeBytes(): number | undefined;
+  /** Calls when the code or the owner of this computer may have changed, until the answer is called. */
+  onComputersChanged(listener: () => void): () => void;
+  /** Justus is stopping: the next one can have the folder soon. */
+  isClosing(): boolean;
+  /** Ends this backend, so that one with a window can open the same folder. */
+  giveWay(): void;
+}
+
+export interface CommandClient {
+  say(line: string): void;
+  /** Calls once when nobody waits for the answer any more, at once when that is so already. */
+  onGone(listener: () => void): void;
+}
+
+export interface CommandRequest {
+  args: readonly string[];
+  /** How the person typed the program: it is seldom a word their terminal knows by itself. */
+  program: string;
+  client: CommandClient;
+  /** Somebody reads the answer in a terminal, rather than a program or a file. */
+  isTerminal: boolean;
+}
+
+export interface CommandCall {
+  client: CommandClient;
+  isJson: boolean;
+  isTerminal: boolean;
+  /** To name another command. */
+  program: string;
+}
+
+/** Names come from phones: nothing in them may steer the terminal. */
+function cleanSummary(summary: ComputersSummary): ComputersSummary {
+  const { owner } = summary;
+  if (owner === undefined) return summary;
+  return { ...summary, owner: { ...owner, name: cleanPeerText(owner.name, LONGEST_NAME) } };
+}
+
+function cleanSaved(saved: SavedAlbums): SavedAlbums {
+  const albums = saved.albums.map((album) => {
+    return { ...album, name: cleanPeerText(album.name, LONGEST_NAME) };
+  });
+  return { ...saved, albums };
+}
+
+function sayAll(lines: readonly string[], call: CommandCall): void {
+  for (const line of lines) call.client.say(line);
+}
+
+export type RunCommand = (request: CommandRequest) => Promise<ExitCode>;
+
+export function createCommands(ports: CommandPorts): RunCommand {
+  async function readSummary(): Promise<ComputersSummary> {
+    const computers = await ports.computers();
+    return cleanSummary(computers.read());
+  }
+
+  async function status(call: CommandCall): Promise<ExitCode> {
+    const summary = await readSummary();
+    const saved = cleanSaved(await ports.savedAlbums());
+    const { version, hasWindow } = ports;
+    if (!call.isJson) {
+      sayAll(statusLines({ version, hasWindow, summary, saved, program: call.program }), call);
+      return 0;
+    }
+    const { owner, deletedPhotos = 0 } = summary;
+    const totals = totalsOf(saved.albums);
+    // `owner` is left out while no phone has added this computer.
+    const facts = {
+      running: true,
+      window: hasWindow,
+      version,
+      owner: owner && {
+        name: owner.name,
+        connected: saved.isPersonConnected,
+        removed: owner.isShutOut,
+        startsOver: owner.willStartOver === true,
+      },
+      albums: saved.albums.length,
+      photos: totals.photos,
+      photosLeft: totals.left,
+      albumsLeft: totals.unread,
+      deletedPhotos,
+      full: totals.isFull,
+      freeBytes: ports.freeBytes(),
+    };
+    call.client.say(JSON.stringify(facts));
+    return 0;
+  }
+
+  async function albums(call: CommandCall): Promise<ExitCode> {
+    const saved = cleanSaved(await ports.savedAlbums());
+    if (!call.isJson) {
+      const { owner } = await readSummary();
+      sayAll(albumLines(saved.albums, { isShutOut: owner?.isShutOut === true }), call);
+      return 0;
+    }
+    const facts = saved.albums.map(({ id, name, photos, left, endsAt }) => ({
+      id,
+      name,
+      photos,
+      // Left out while it is not known, and for an album that is this computer's own.
+      photosLeft: left === "unread" ? undefined : left,
+      keptUntil: endsAt === undefined ? undefined : dayOf(endsAt),
+    }));
+    call.client.say(JSON.stringify(facts));
+    return 0;
+  }
+
+  const forPeople = new Map([
+    ["status", status],
+    ["albums", albums],
+    ["pair", (call: CommandCall) => pair(call, { ...ports, readSummary })],
+  ]);
+
+  /** Between two starts of Justus on the same folder. A person never types these. */
+  function answerHost(name: string): ExitCode | undefined {
+    if (name !== "has-window" && name !== "give-way") return undefined;
+    if (ports.isClosing()) return 2;
+    if (name === "has-window") return ports.hasWindow ? 0 : 1;
+    if (ports.hasWindow) return 1;
+    ports.giveWay();
+    return 0;
+  }
+
+  return async function runCommand(request) {
+    const { args, client, isTerminal } = request;
+    const [name = "", ...options] = args;
+    const hostAnswer = answerHost(name);
+    if (hostAnswer !== undefined) return hostAnswer;
+    const program = cleanPeerText(request.program, LONGEST_PATH);
+    const command = forPeople.get(name);
+    const unknown = command ? options.find((option) => option !== "--json") : name;
+    if (command === undefined || unknown !== undefined) {
+      const typed = cleanPeerText(unknown ?? "", LONGEST_NAME);
+      client.say(`There is no "${typed}". See all commands: ${program} help`);
+      return 2;
+    }
+    const isJson = options.includes("--json");
+    return command({ client, isJson, isTerminal, program });
+  };
+}

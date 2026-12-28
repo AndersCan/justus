@@ -1,5 +1,4 @@
-import { cleanPeerText, type ComputerCode } from "@justus/core";
-import { INVITE_PAGE } from "./invite-link";
+import { buildComputerLink, cleanPeerText, type ComputerCode } from "@justus/core";
 
 /** Same cap as the backend's MAX_COMPUTER_NAME. */
 const MAX_COMPUTER_NAME = 40;
@@ -15,14 +14,6 @@ function codeOf(params: URLSearchParams): ComputerCode | undefined {
   if (!HEX64.test(secret) || !HEX64.test(computer)) return undefined;
   const name = cleanPeerText(params.get("n") ?? "", MAX_COMPUTER_NAME);
   return { secret: secret.toLowerCase(), computer: computer.toLowerCase(), name };
-}
-
-/** The link in the QR code of a computer. docs/site/public/join/join.js reads it; scripts/join-page.test.ts pins both. */
-export function buildComputerLink(code: ComputerCode): string {
-  // The name is not the last: a full stop typed after the link would become part of it.
-  const params = new URLSearchParams({ c: code.secret, m: code.computer, n: code.name, v: "1" });
-  const fragment = params.toString();
-  return `${INVITE_PAGE}#${fragment}`;
 }
 
 /** The link of a computer somewhere in the text; undefined when there is none. */

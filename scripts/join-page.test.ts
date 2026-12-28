@@ -10,7 +10,8 @@ import {
   parseInviteLink,
 } from "../apps/web/src/utils/invite-link.ts";
 import type { JoinInvite, LinkHints } from "../apps/web/src/utils/invite-link.ts";
-import { buildComputerLink, parseComputerLink } from "../apps/web/src/utils/computer-link.ts";
+import { buildComputerLink } from "../packages/core/src/computers/link.ts";
+import { parseComputerLink } from "../apps/web/src/utils/computer-link.ts";
 import { buildFriendLink, parseFriendLink } from "../apps/web/src/utils/friend-link.ts";
 import { APP_STORE_URL, PLAY_STORE_URL } from "../apps/web/src/utils/store-link.ts";
 // @ts-expect-error plain JS page module
