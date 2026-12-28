@@ -4,6 +4,7 @@ import {
   holdRemove,
   photoKey,
   photoNotDeleted,
+  type PhotoNotDeleted,
   remove,
   samePhoto,
 } from "./gallery-machine";
@@ -20,7 +21,7 @@ export type HeldStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export interface KeepHeldOptions {
   store: HeldStore;
   /** A delete sent after the reload failed; its photo shows again. */
-  onNotDeleted: (held: HeldRemove) => void;
+  onNotDeleted: (held: PhotoNotDeleted) => void;
 }
 
 /** A stored entry is a held delete: a string id and, when present, a string folder id. */

@@ -2,11 +2,18 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vite-plus/test";
 import { folders, foldersActor } from "../machines/folders-machine";
 import { render } from "lit-html";
+import { notDeletedText } from "./own-computers/not-allowed-yet";
 import { openLightbox, closeLightbox, step, deleteFromLightbox, lightboxView } from "./lightbox";
 import { confirmAction } from "./confirm";
 import { toast } from "./toast";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
-import { galleryActor, gallery, galleryViewModel, photoKey } from "../machines/gallery-machine";
+import {
+  galleryActor,
+  gallery,
+  galleryViewModel,
+  photoKey,
+  shownPhotos,
+} from "../machines/gallery-machine";
 import { photoAdd, photoAddActor, wirePhotoAddToGallery } from "../machines/photo-add-machine";
 
 wirePhotoAddToGallery(photoAddActor, galleryActor);
@@ -377,6 +384,21 @@ describe("Delete", () => {
       .mock.calls.filter(([msg]) => msg === "Couldn't delete “a”. Try again.");
     expect(failures).toHaveLength(1);
     expect(hoisted.gateway.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("a photo a new phone can't delete yet comes back, and it says why", async () => {
+    await reload([a, b]);
+    const code = "justus.photos/new-phone-cannot-delete-yet";
+    const refusal = Object.assign(new Error("too soon"), { code });
+    hoisted.gateway.remove.mockResolvedValueOnce([refusal, undefined]);
+    await deleteFromLightbox(a);
+    expect(shownPhotos(galleryActor.snapshot().context)).toEqual([b]);
+    await closeToast();
+    await vi.waitFor(() => {
+      expect(toast).toHaveBeenLastCalledWith(notDeletedText({ name: "a", code }));
+    });
+    expect(notDeletedText({ name: "a", code })).toContain("30 days");
+    expect(shownPhotos(galleryActor.snapshot().context)).toEqual([a, b]);
   });
 
   it("two toasts for one photo that both close before its outcome make one failure toast", async () => {

@@ -8188,5 +8188,12 @@
     "where": "Question on a new phone that waits › text",
     "who": "Person with a new phone",
     "screen": ""
+  },
+  "new_phone.cannot_yet": {
+    "text": "Couldn't {action} “{name}”. A new phone can't for 30 days, unless you say yes on the old one.",
+    "status": "draft",
+    "where": "Photo, album and Reports › toast on a new phone",
+    "who": "Person whose phone was lost",
+    "screen": ""
   }
 }

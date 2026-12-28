@@ -73,6 +73,8 @@ export interface FriendLinkPorts {
   addFriend(friend: NewFriend): Promise<boolean>;
   isFriend(identity: string): boolean;
   isBlocked(identity: string): boolean;
+  /** Another phone took this one's place, or the old phone refused it. Its links wait, as that can be undone. */
+  isResting(): boolean;
   /** Joins the topic and looks for somebody there until `hasPeer`. */
   serveTopic(topic: string, options: { hasPeer: () => boolean }): void;
   leaveTopic(topic: string): void;
@@ -91,10 +93,10 @@ export interface FriendLinkShown {
 export interface FriendLinkMessages {
   /** The friend list is read and the connections are open. */
   start(): void;
-  /** This phone's link; made at the first call. */
-  link(): FriendLinkShown;
-  /** Ends the link and makes another. */
-  renew(): FriendLinkShown;
+  /** This phone's link; made at the first call. None while the links rest. */
+  link(): FriendLinkShown | undefined;
+  /** Ends the link and makes another. None while the links rest. */
+  renew(): FriendLinkShown | undefined;
   accepted(): readonly AcceptedLink[];
   /** Who became a friend through this phone's link and was not shown to the person yet, oldest first. */
   newcomers(): readonly string[];
@@ -105,7 +107,7 @@ export interface FriendLinkMessages {
   /** Whether this phone is the one that made the link with this fingerprint. */
   isOwn(link: MadeLink): boolean;
   friendGone(options: { identity: string }): void;
-  /** Somebody became a friend, was blocked or was let back in: the topics follow. */
+  /** Somebody became a friend, was blocked or was let back in, or this phone's place changed: the topics follow. */
   peopleChanged(): void;
   /** The connection of `identity` just said who it is. */
   meet(identity: string): void;
@@ -186,7 +188,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
   function topicsNow(): Map<string, () => boolean> {
     const { accepted, meetings } = ports.kept.load();
     const topics = new Map<string, () => boolean>();
-    for (const secret of secretsServed(ports.kept.load())) {
+    const secrets = ports.isResting() ? [] : secretsServed(ports.kept.load());
+    for (const secret of secrets) {
       const waiting = accepted.find((each) => each.secret === secret && each.state === "waiting");
       // Whoever comes for this phone's own link finds it: there is nobody to look for.
       topics.set(topicOf(secret), () => {
@@ -235,7 +238,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     const isWaiting = ports.kept.load().accepted.some((each) => {
       return each.secret === secret && each.state === "waiting";
     });
-    if (!isWaiting || !isStarted) return;
+    if (!isWaiting || !isStarted || ports.isResting()) return;
     if (ports.isBlocked(identity)) {
       save(forgetAccept(ports.kept.load(), { secret }));
       return;
@@ -251,6 +254,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
 
   /** Sends every accept that waits to the phone that made its link, on each of its connections. */
   function sendAccepts(): void {
+    if (ports.isResting()) return;
     for (const link of ports.kept.load().accepted) {
       if (link.state !== "waiting") continue;
       for (const receiver of ownersOf(link)) {
@@ -289,7 +293,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     timer = undefined;
   }
 
-  function shown(): FriendLinkShown {
+  function shown(): FriendLinkShown | undefined {
+    if (ports.isResting()) return undefined;
     const { link } = ports.kept.load();
     if (link === undefined) return renew();
     const { secret } = link;
@@ -297,7 +302,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     return { secret, owner, name: ports.ownName() };
   }
 
-  function renew(): FriendLinkShown {
+  function renew(): FriendLinkShown | undefined {
+    if (ports.isResting()) return undefined;
     save(renewLink(ports.kept.load(), { secret: ports.random() }));
     return shown();
   }
@@ -429,7 +435,8 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
       });
       if (isAwaited) sendAccepts();
     },
-    hear(message, options) {
+    async hear(message, options) {
+      if (ports.isResting()) return;
       return message.kind === "friendAccept"
         ? hearAccept(message, options)
         : hearAnswer(message, options);

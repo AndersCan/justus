@@ -20,6 +20,10 @@ import {
 import { requests } from "../machines/requests-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { invitePeopleLine } from "../utils/people";
+import {
+  NEW_PHONE_CANNOT_DELETE_YET_CODE,
+  notAllowedYetText,
+} from "./own-computers/not-allowed-yet";
 import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
 import { currentPage, onPageChange, open, type AppPage } from "../machines/router-machine";
@@ -91,11 +95,16 @@ const changeVerbs = {
 // Archive, restore, leave and delete end with a toast; leaving the album page
 // goes to the albums, in its place: Back must not lead to an album that is gone. A failure toasts and the album stays where it was.
 onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
-  const change = foldersActor.snapshot().context.pendingChange;
+  const { pendingChange: change, changeCode } = foldersActor.snapshot().context;
   if (!change) return;
   const { kind, name } = change;
   if (next === "couldNotChangeAlbum") {
-    toast(copy("albums.couldn_t_try_again", { action: changeVerbs[kind], name }));
+    const action = changeVerbs[kind];
+    toast(
+      changeCode === NEW_PHONE_CANNOT_DELETE_YET_CODE
+        ? notAllowedYetText({ action, name })
+        : copy("albums.couldn_t_try_again", { action, name }),
+    );
     return;
   }
   if (next !== "showingAlbums" || kind === "computer") return;

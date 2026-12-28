@@ -34,6 +34,8 @@ function answerWith(name: string, args: unknown[]): Promise<[unknown, unknown]> 
 
 vi.mock("../../gateway", () => ({
   gateway: {
+    folders: () => answerWith("folders", []),
+    status: () => answerWith("status", []),
     lock: { confirm: () => Promise.reject(new Error("not a phone app")) },
     newPhone: {
       read: () => Promise.resolve([null, backend.summary]),
@@ -405,6 +407,18 @@ test("a page without albums says they are coming back while the new phone waits"
   await app.started.readNewPhone();
   await settled();
   expect(textOf("[data-page]")).toBe("nothing yet");
+});
+
+test("the albums are read again once the wait is over, and not before", async () => {
+  const cameBack = { computer: "Home Mac", state: "waiting" } as const;
+  const app = await load({ summary: { cameBack, questions: [] } });
+  await app.started.readNewPhone();
+  await settled();
+  expect(backend.calls).toEqual([]);
+  backend.summary = { cameBack: { ...cameBack, state: "followed" }, questions: [] };
+  await app.started.readNewPhone();
+  await settled();
+  expect(backend.calls.map(([name]) => name)).toEqual(["folders", "status"]);
 });
 
 test("a new phone that waits is not told that its no removes the computer", async () => {

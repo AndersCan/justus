@@ -2658,6 +2658,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     hearWaitingNotes();
     giveNotesToConnected();
     reviewAdmins();
+    friendLinks.peopleChanged();
   }
 
   /** On a computer that belongs to somebody, and on nothing else: whose phone it is, also after it was shut out. */
@@ -2669,6 +2670,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function isKeptForPerson(record: FolderRecord): boolean {
     // Not by whose computer it is: the person's phone, put back from an old copy, can lack it for a while.
     return record.ofPerson !== undefined && ownNamings().length === 0;
+  }
+
+  /** New phone: whether the album came back, and nobody decided yet that this is the person's phone. */
+  function mayOnlyLook(record: FolderRecord): boolean {
+    return record.ofPerson !== undefined && ownNamings().length > 0 && !tookThePlace();
   }
 
   /** Whose device it is: a computer's person, and for a new phone the person whose old phone it replaces. */
@@ -8319,7 +8325,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const helping = helperSummaryOf(rt);
     if (helping !== undefined) summary.helper = helping;
     const { endsAt } = rt.record;
-    const isKept = isKeptForPerson(rt.record) || endsAt !== undefined;
+    const isKept = isKeptForPerson(rt.record) || mayOnlyLook(rt.record) || endsAt !== undefined;
     if (isKept) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
     // The person's phone let it go. When it leaves this computer says it all; nobody removed anybody.
     if (endsAt !== undefined) delete summary.notice;
@@ -10712,6 +10718,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     connections: openConnections,
     provenIdentity: verifiedIdentity,
     send: (conn, message) => network.sendAnswer(conn, message),
+    isResting: isOutOfPlace,
     kept: createKeptJsonFile({
       dir: deps.storageDir,
       name: "friend-links.json",
@@ -13358,6 +13365,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return !isSomebodysComputer() && newPhones.phoneNow(ownDrive.key) !== ownDrive.key;
   }
 
+  /** Whether nobody counts on this phone any more: another one took its place, or the old phone refused it. */
+  function isOutOfPlace(): boolean {
+    return isReplaced() || (setupDone && newPhones.stateOf(ownDrive.key)?.state === "out");
+  }
+
   /** Whether this phone may not act as the album's Admin any more. */
   function isHandedOn(record: Pick<FolderRecord, "handover">): boolean {
     return Boolean(record.handover?.written) || isReplaced();
@@ -13374,7 +13386,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function deletesTooSoon(): EitherResult<never> {
     return err(
       PhotoError.NEW_PHONE_CANNOT_DELETE_YET,
-      "A new phone cannot delete this for 30 days, as the lost one can still say no",
+      "A new phone cannot delete or leave this for 30 days, as the lost one can still say no",
     );
   }
 
@@ -16337,13 +16349,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           "The person's phone leaves the album, not their computer",
         );
       }
+      const { ofPerson, asPerson, notice } = rt.record;
+      const isInTheirPlace = (ofPerson ?? asPerson) !== undefined && notice?.kind !== "removed";
       // The photos of the lost phone would go too.
-      if (rt.record.asPerson && newPhones.mayNotDelete(ownDrive.key)) {
-        return err(
-          PhotoError.INVALID_ROLE,
-          "A new phone can leave the album 30 days after it took the lost one's place",
-        );
-      }
+      if (isInTheirPlace && newPhones.mayNotDelete(ownDrive.key)) return deletesTooSoon();
       if (rt.record.lifecycle === "archived") {
         return err(PhotoError.ALBUM_ARCHIVED, "Restore the album before leaving it");
       }

@@ -60,11 +60,9 @@ async function albumOnMac() {
   return { hub, ada, ben, mac, id };
 }
 
-it("is the person's own on their new phone, which can leave it for good", async () => {
+it("is only to look at on a new phone until the old one says yes, and then it can leave it for good", async () => {
   const { hub, ben, mac } = await albumOnMac();
   expect((await albumsOn(mac))[0]?.keptForPerson).toEqual({});
-  open.splice(open.indexOf(ben), 1);
-  await ben.store.close();
   const fresh = await start(fakeStoreDeps({ hub, deviceName: "Ben" }));
   const [shown, bringing] = await Promise.all([
     mac.store.newPhoneCodes(),
@@ -77,7 +75,20 @@ it("is the person's own on their new phone, which can leave it for good", async 
   expect(bringing.bring({ secret, computer, name })).toBeUndefined();
   await expect.poll(async () => (await albumsOn(fresh)).length, WAIT).toBe(1);
   const [album] = await albumsOn(fresh);
-  expect(album?.keptForPerson).toBeUndefined();
+  expect(album?.keptForPerson).toEqual({});
+  const [tooSoon] = await fresh.store.leaveAlbum(album?.id ?? "", { isUnchecked: true });
+  expect(tooSoon?.code).toBe("justus.photos/new-phone-cannot-delete-yet");
+  // It makes a friend link of its own already.
+  expect((await fresh.store.friendLinks()).link()).toBeDefined();
+  expect((await ben.store.friendLinks()).link()).toBeDefined();
+
+  const old = await ben.store.newPhoneCodes();
+  await expect.poll(() => old.read().questions.length, WAIT).toBe(1);
+  const phone = old.read().questions[0]?.phone ?? "";
+  expect(await old.answer({ phone, isMine: true })).toBeUndefined();
+  await expect.poll(async () => (await albumsOn(fresh))[0]?.keptForPerson, WAIT).toBeUndefined();
+  expect((await ben.store.friendLinks()).link()).toBeUndefined();
+  expect((await fresh.store.friendLinks()).link()).toBeDefined();
 
   const left = await fresh.store.leaveAlbum(album?.id ?? "", { isUnchecked: true });
   expect(left).toEqual([null, { ok: true }]);
