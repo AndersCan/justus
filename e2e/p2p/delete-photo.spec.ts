@@ -42,36 +42,16 @@ const ALBUM = "Delete trip";
 const ANA = "del-ana.png";
 const BEN = "del-ben.png";
 const BEN2 = "del-ben2.png";
-const LIST = "\u0001";
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** One catalogue sentence as a pattern: the list of names it holds reads as any text. */
-function sentencePattern(sentence: string): string {
-  const [before, after] = sentence.split(LIST).map(escapeRegExp);
-  return `${before}.+${after}`;
+/** The toast of a delete that every phone hears at once: what was deleted, and Undo until the delete goes out. */
+function toastRe(name: string): RegExp {
+  const deleted = escapeRegExp(copyText("lightbox.deleted", { name }));
+  return new RegExp(`^\\s*${deleted}\\s*${escapeRegExp(copyText("albums.undo"))}\\s*$`);
 }
-
-interface ToastOptions {
-  deleted: string;
-  sentences: string[];
-}
-
-/** A toast: its deleted line, then one of the catalogue sentences. */
-function toastRe(options: ToastOptions): RegExp {
-  const line = escapeRegExp(options.deleted);
-  const patterns: string[] = [];
-  for (const sentence of options.sentences) patterns.push(sentencePattern(sentence));
-  const alternatives = patterns.join("|");
-  // The toast carries Undo until the delete goes out.
-  const undo = escapeRegExp(copyText("albums.undo"));
-  return new RegExp(`^\\s*${line} (?:${alternatives})\\s*${undo}\\s*$`);
-}
-
-const HOLDERS_SENTENCES = [1, 2].map((n) => copyText("full_photo.names_have", { list: LIST, n }));
-const PREVIEW_SENTENCE = copyText("full_photo.names_preview", { list: LIST });
 
 /**
  * The local DHT needs 5 nodes (apps/backend/scripts/local-dht.ts): on 3, an idle
@@ -313,7 +293,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await expect(
     a.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: ANA }) }),
   ).toHaveText(
-    toastRe({ deleted: copyText("lightbox.deleted", { name: ANA }), sentences: HOLDERS_SENTENCES }),
+    toastRe(ANA),
   );
   await expect(b.getByRole("button", { name: copyText("lightbox.close") })).toHaveCount(0, {
     timeout: 60_000,
@@ -363,10 +343,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await expect(
     b.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: BEN }) }),
   ).toHaveText(
-    toastRe({
-      deleted: copyText("lightbox.deleted", { name: BEN }),
-      sentences: [PREVIEW_SENTENCE],
-    }),
+    toastRe(BEN),
   );
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: BEN }) }),
