@@ -5133,11 +5133,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     let signed = false;
     if (identity !== undefined) {
       const unsigned = await writeOutNote(rt, { key, identity }, key);
-      if (unsigned) {
-        log("error", { where: "signLeaverOut", err: unsigned });
-        return Either.left({ reason: unsigned });
-      }
-      signed = true;
+      // Could not sign yet: the lists still change, and the "out" stays owed until it is signed.
+      if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
+      else signed = true;
     }
     if (registry.members[key]) {
       await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
