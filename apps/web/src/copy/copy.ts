@@ -5,8 +5,8 @@ import en from "./en.json";
 /**
  * The text catalogue. Every sentence, label, toast and error a person reads in
  * the web app lives in `en.json` as `id → { text, status, where, who, screen }`;
- * views name an id and never hold the words. Only the owner moves an entry from
- * "draft" to "approved". Placeholders: `{name}` takes a param; `{n?one:other}`
+ * views name an id and never hold the words. An entry goes from "draft" to
+ * "approved" after a review against docs/voice.md and the code. Placeholders: `{name}` takes a param; `{n?one:other}`
  * writes `one` when param `n` is 1 and `other` otherwise.
  */
 
@@ -24,7 +24,7 @@ export function copy(id: CopyId, params?: CopyParams): string {
   return fill(catalogue[id].text, params);
 }
 
-/** Dev builds mark text that the owner has not approved yet. */
+/** Dev builds mark text that is not approved yet. */
 const showDrafts = import.meta.env.DEV;
 
 /** The words for an id as a lit node: a span that carries `data-copy-id`, and in dev `data-copy-draft`. */
