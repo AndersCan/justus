@@ -17,12 +17,15 @@ const B = "b".repeat(64);
 function fakeLinks() {
   const accepted: AcceptedLink[] = [];
   const gone: string[] = [];
-  const own = { secret: B, owner: A, name: "Ada", cameBy: [] };
+  const own = { secret: B, owner: A, name: "Ada" };
+  let newcomers: readonly string[] = [A];
   const links: FriendLinkMessages = {
     start() {},
     link: () => own,
     renew: () => ({ ...own, secret: A }),
     accepted: () => accepted,
+    newcomers: () => newcomers,
+    newcomerSeen: () => void (newcomers = []),
     accept: (link) => accepted.push({ ...link, state: "waiting" }) <= 2,
     forget(options) {
       const at = accepted.findIndex(({ secret }) => secret === options.secret);
@@ -125,6 +128,14 @@ describe("justus.friends plugin", () => {
       expect(await codeOf(link)).toBeUndefined();
       expect(await codeOf(link)).toBeUndefined();
       expect(await codeOf(link)).toBe("justus.friends/too-many-waiting");
+    });
+
+    test("a friend who came by the link is told of by name until they were shown", async () => {
+      await invoke(plugin, "friends.add", { identity: A, name: "Sam" });
+      const [, came] = await invoke(plugin, "friends.newcomers", {});
+      await invoke(plugin, "friends.newcomerSeen", { identity: A });
+      const [, after] = await invoke(plugin, "friends.newcomers", {});
+      expect([came, after]).toEqual([{ friends: [{ identity: A, name: "Sam" }] }, { friends: [] }]);
     });
 
     test("a new link takes the place of the one before", async () => {

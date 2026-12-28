@@ -155,7 +155,7 @@ it("makes both friends when the link is accepted, with each other's name", async
   expect([...anders.friends]).toEqual([[ben.identity, "Ben"]]);
   expect([...ben.friends]).toEqual([[anders.identity, "Anders"]]);
   expect(stateAt(ben)).toBe("friends");
-  expect(anders.links.link().cameBy).toEqual([ben.identity]);
+  expect([anders.links.newcomers(), ben.links.newcomers()]).toEqual([[ben.identity], []]);
 });
 
 it("puts both on one topic of their own, which is not the link's", async () => {
@@ -358,7 +358,7 @@ it("gives a friend from before links a topic, also through a link that is off", 
   await timePasses();
   expect(stateAt(ben)).toBe("friends");
   expect(meetsOf(ben)).toEqual([anders]);
-  expect(anders.links.link().cameBy).toEqual([]);
+  expect(anders.links.newcomers()).toEqual([]);
 });
 
 it("sends no accept to somebody who only says they made the link", async () => {
@@ -369,4 +369,13 @@ it("sends no accept to somebody who only says they made the link", async () => {
   await timePasses();
   expect(kim.heard).toEqual([]);
   expect(stateAt(ben)).toBe("friends");
+});
+
+it("tells of who came by a link until they were shown, also after a new link", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  anders.links.renew();
+  const before = anders.links.newcomers();
+  anders.links.newcomerSeen({ identity: ben.identity });
+  expect([before, anders.links.newcomers()]).toEqual([[ben.identity], []]);
 });

@@ -1,5 +1,5 @@
 import { invokeEvent, type EventSpec } from "@ekrooh/bare/core";
-import type { AcceptedFriendLink, Friend, FriendLink, FriendWords, OwnFriendLink } from "./types";
+import type { AcceptedFriendLink, Friend, FriendLink, FriendWords } from "./types";
 
 /** Local, never replicated: the names this device gave to people, keyed by
  * their identity key. Both calls are fast file reads or writes. */
@@ -49,13 +49,13 @@ export const friendSpecs = {
     pluginId: "justus.friends",
     name: "friends.link",
     args: {} as Record<string, never>,
-    result: {} as { link: OwnFriendLink },
+    result: {} as { link: FriendLink },
   },
   renewLink: {
     pluginId: "justus.friends",
     name: "friends.renewLink",
     args: {} as Record<string, never>,
-    result: {} as { link: OwnFriendLink },
+    result: {} as { link: FriendLink },
   },
   acceptLink: {
     pluginId: "justus.friends",
@@ -68,6 +68,18 @@ export const friendSpecs = {
     name: "friends.acceptedLinks",
     args: {} as Record<string, never>,
     result: {} as { accepted: readonly AcceptedFriendLink[] },
+  },
+  newcomers: {
+    pluginId: "justus.friends",
+    name: "friends.newcomers",
+    args: {} as Record<string, never>,
+    result: {} as { friends: readonly Friend[] },
+  },
+  newcomerSeen: {
+    pluginId: "justus.friends",
+    name: "friends.newcomerSeen",
+    args: {} as { identity: string },
+    result: {} as Record<string, never>,
   },
   forgetAccept: {
     pluginId: "justus.friends",
@@ -110,6 +122,13 @@ export const friendEvents = {
   },
   acceptedLinks() {
     return invokeEvent(friendSpecs.acceptedLinks, {}, null, LINK_TIMEOUT_MS);
+  },
+  /** Friends who came by this phone's link and were not shown to the person yet. */
+  newcomers() {
+    return invokeEvent(friendSpecs.newcomers, {}, null, LINK_TIMEOUT_MS);
+  },
+  newcomerSeen(identity: string) {
+    return invokeEvent(friendSpecs.newcomerSeen, { identity }, null, LINK_TIMEOUT_MS);
   },
   /** Takes back an accept, or puts away one that ended. */
   forgetAccept(secret: string) {
