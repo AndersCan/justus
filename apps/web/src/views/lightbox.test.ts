@@ -302,6 +302,18 @@ describe("Delete", () => {
     vi.mocked(toast).mock.lastCall?.[1]?.action?.run();
   });
 
+  it("a photo that Undo brought back can be deleted again, also after a reload, and that delete is sent", async () => {
+    await reload([a, b]);
+    hoisted.gateway.remove.mockResolvedValue([null, undefined]);
+    await deleteFromLightbox(b);
+    vi.mocked(toast).mock.lastCall?.[1]?.action?.run();
+    await reload([a, b]);
+    await deleteFromLightbox(b);
+    expect(galleryViewModel(galleryActor.snapshot(), null).photos.map((p) => p.id)).toEqual(["a"]);
+    await closeToast();
+    await vi.waitFor(() => expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]));
+  });
+
   describe("a deleted photo picked again", () => {
     const pickAgain = (id: string) => {
       hoisted.gateway.add.mockResolvedValueOnce([null, photo(id)]);
@@ -328,6 +340,19 @@ describe("Delete", () => {
       await closeToast();
       expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]);
       expect(shown()).toEqual(["a"]);
+    });
+
+    it("can be deleted again, also after a reload, and that delete is sent", async () => {
+      await reload([a, b]);
+      hoisted.gateway.remove.mockResolvedValue([null, undefined]);
+      await deleteFromLightbox(b);
+      pickAgain("b");
+      await vi.waitFor(() => expect(shown()).toContain("b"));
+      await reload([a, b]);
+      await deleteFromLightbox(b);
+      expect(shown()).toEqual(["a"]);
+      await closeToast();
+      await vi.waitFor(() => expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]));
     });
 
     it("windows that close while photos are added send each delete at once, one after the other; a photo picked again is not sent", async () => {
