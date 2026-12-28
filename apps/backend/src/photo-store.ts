@@ -2718,12 +2718,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return !album.isPutAway && isAbout(album.serving, { ...options, phones });
   }
 
+  /** A block holds for every device of the person, also a new phone. */
+  function isPersonBlocked(identity: string): boolean {
+    const isBlocked = deps.isBlocked ?? (() => false);
+    return isBlocked(identity) || isBlocked(whoseDevice(identity).person);
+  }
+
   /** A computer that was shut out is a stranger too. */
   function isDeviceBlocked(identity: string): boolean {
-    const { person, isShutOut } = whoseDevice(identity);
-    return (
-      isShutOut || (deps.isBlocked?.(identity) ?? false) || (deps.isBlocked?.(person) ?? false)
-    );
+    return whoseDevice(identity).isShutOut || isPersonBlocked(identity);
   }
 
   function mayHearAboutDevices(identity: string, options: AboutPersonOptions): boolean {
@@ -11580,7 +11583,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isLetIn({ folderId, identity }) {
       return runtimes.get(folderId)?.record.answers?.[identity] === "accepted";
     },
-    isBlocked: (identity) => deps.isBlocked?.(identity) ?? false,
+    isBlocked: isPersonBlocked,
     hasPlace: hasPlaceWith,
     deliver(identity) {
       acceptExpected(identity);
@@ -11956,7 +11959,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           keySeal: { keyring: key, sealedTo: sealed.has(rt.record.id) ? [identity] : [] },
         };
       });
-      const blocked = deps.isBlocked?.(identity) ?? false;
+      const blocked = isPersonBlocked(identity);
       const shown = blocked ? albums.map((album) => withoutYesFor(album, { identity })) : albums;
       return handedOverFirst(shown, asked, [
         ...answersOwed(shown, identity, asked),
@@ -14682,7 +14685,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Sends the waiting friend invites to `identity` on every connection proven to be them. */
   async function deliverOwedOffers(identity: string, attempt = 0): Promise<void> {
-    const isBlocked = deps.isBlocked?.(identity) ?? false;
+    const isBlocked = isPersonBlocked(identity);
     if (closed || !setupDone) return;
     if (isBlocked) return;
     let waiting = false;
@@ -14775,8 +14778,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         for (const rt of Array.from(runtimes.values())) {
           const moving = rt.record.moving?.[identity];
           // Blocked since they were invited: their ask is declined like any other of theirs. Someone already in the album still follows its move.
-          const isWanted =
-            rt.record.invited?.includes(identity) && !(deps.isBlocked?.(identity) ?? false);
+          const isWanted = rt.record.invited?.includes(identity) && !isPersonBlocked(identity);
           const isExpected = isWanted || moving !== undefined;
           if (rt.record.role !== "creator" || !isExpected) continue;
           await openPeerOutbox(identity).catch(() => undefined);
@@ -15729,7 +15731,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (holder.kind === "collaborator") {
         return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
       }
-      const isBlocked = holder.kind === "notInAlbum" && deps.isBlocked?.(holder.identity);
+      const isBlocked = holder.kind === "notInAlbum" && isPersonBlocked(holder.identity);
       // The album's key goes only to a proven identity: nobody else is listed or invited.
       if (holder.kind === "unknown" || isBlocked) {
         return err(PhotoError.PHONE_CODE_UNKNOWN, "Nobody known has this phone code");
@@ -15905,7 +15907,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const found = await readRequestsFromPeers(rt);
         // A blocked person's ask is declined once and never listed.
         for (const f of found) {
-          if (!(deps.isBlocked?.(f.identity) ?? false)) continue;
+          if (!isPersonBlocked(f.identity)) continue;
           const key = `${f.identity}:${f.request.requestedAt}`;
           if (blockDeclined.has(key)) continue;
           blockDeclined.add(key);
@@ -15915,7 +15917,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             found,
           });
         }
-        const visible = found.filter((f) => !(deps.isBlocked?.(f.identity) ?? false));
+        const visible = found.filter((f) => !isPersonBlocked(f.identity));
         for (const f of visible) {
           const key = `${f.identity}:${f.request.requestedAt}`;
           if (
