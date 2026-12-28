@@ -33,7 +33,7 @@ test("Keep has focus once the dialog is open, so Enter backs out", async () => {
   expect(document.activeElement?.textContent?.trim()).toBe("Keep");
 });
 
-test("a danger confirm is red, the default tone is the accent", () => {
+test("a danger confirm is red, the default is the colour of main buttons", () => {
   void confirmAction({ title: "Delete it?", confirmLabel: "Delete", tone: "danger" });
   void confirmAction({ title: "Make Nils a Viewer?", confirmLabel: "Make Viewer" });
   const confirmButtons = [...document.querySelectorAll("[slot=footer] button:last-child")];
@@ -41,7 +41,7 @@ test("a danger confirm is red, the default tone is the accent", () => {
     confirmButtons.map((b) => [
       b.textContent?.trim(),
       b.classList.contains("bg-danger-fg"),
-      b.classList.contains("bg-accent"),
+      b.classList.contains("bg-action"),
     ]),
   ).toEqual([
     ["Delete", true, false],

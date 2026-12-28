@@ -291,6 +291,14 @@
           "kind": "event",
           "event": "closeFriendRequest",
           "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ownerIdRead",
+          "payload": {
+            "owner": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+            "words": "the ID of 0b"
+          }
         }
       ]
     },
@@ -337,6 +345,14 @@
                 "state": "waiting"
               }
             ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ownerIdRead",
+          "payload": {
+            "owner": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+            "words": "the ID of 0b"
           }
         }
       ]
@@ -449,6 +465,57 @@
               "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
               "name": "Anders"
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben sees Anders's ID before accepting, and Kari's when Kari's link opens instead",
+      "end": "showingFriendRequest",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ownerIdRead",
+          "payload": {
+            "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "words": "the ID of 0a"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptsRead",
+          "payload": {
+            "accepted": []
+          }
+        },
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": {
+              "secret": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
+              "owner": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+              "name": "Kari"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ownerIdRead",
+          "payload": {
+            "owner": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+            "words": "the ID of 0b"
           }
         }
       ]

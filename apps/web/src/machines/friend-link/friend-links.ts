@@ -35,7 +35,8 @@ export const shareFriendLink = {
   open: () => shareFriendLinkActor.send(openFriendLink.create()),
   renew: () => shareFriendLinkActor.send(renewFriendLink.create()),
   close: () => shareFriendLinkActor.send(closeFriendSheet.create()),
-  removeNewFriend: () => shareFriendLinkActor.send(removeNewFriend.create()),
+  removeNewFriend: (identity: string) =>
+    shareFriendLinkActor.send(removeNewFriend.create({ identity })),
 };
 
 export const answerFriendLink = {

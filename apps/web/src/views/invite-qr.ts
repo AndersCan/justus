@@ -9,7 +9,7 @@ interface QrPartOptions {
   hasComputer: boolean;
 }
 
-/** The QR code of the live link, or an empty box of the same size while it is made. */
+/** The QR code of the live link, or a box of the same size while it is made. */
 export function qrCodePart(options: QrPartOptions): TemplateResult {
   const { link, hasComputer } = options;
   const picture = qrPicture(link, { label: copy("invite.qr_code_for_the_invite") });
@@ -25,10 +25,17 @@ interface QrPictureOptions {
   label: string;
 }
 
-/** The link as a black square-module path on white, with a two-module margin; an empty box while there is no link yet. */
+/** The link as a black square-module path on white, with a two-module margin; a box with a spinner while there is no link yet. */
 export function qrPicture(link: string | undefined, options: QrPictureOptions): TemplateResult {
   if (!link) {
-    return html`<div class="mx-auto aspect-square w-64 max-w-full rounded-xl bg-white" aria-busy="true"></div>`;
+    return html`<div
+      class="mx-auto grid aspect-square w-64 max-w-full place-items-center rounded-xl bg-white"
+      aria-busy="true"
+    >
+      <span
+        class="h-8 w-8 animate-spin rounded-full border-3 border-solid border-line border-t-accent motion-reduce:animate-none"
+      ></span>
+    </div>`;
   }
   const { label } = options;
   const { size, d } = qrPath(link);

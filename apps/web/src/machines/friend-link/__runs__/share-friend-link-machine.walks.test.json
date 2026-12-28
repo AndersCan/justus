@@ -376,6 +376,55 @@
       ]
     },
     {
+      "name": "Kim takes the friendship back while Anders is asked about removing Kim, and Ben stays",
+      "end": "friendAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "newcomersRead",
+          "payload": {
+            "friends": [
+              {
+                "identity": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+                "name": "Kim"
+              },
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newcomersRead",
+          "payload": {
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "removeNewFriend",
+          "payload": {
+            "identity": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "wordsRead",
+          "payload": {
+            "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+            "words": "prevent goat health base hobby fence"
+          }
+        }
+      ]
+    },
+    {
       "name": "Somebody Anders doesn't know accepts a forwarded link, and Anders removes them",
       "end": "showingFriends",
       "steps": [
@@ -418,7 +467,9 @@
         {
           "kind": "event",
           "event": "removeNewFriend",
-          "payload": {}
+          "payload": {
+            "identity": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b"
+          }
         }
       ]
     }

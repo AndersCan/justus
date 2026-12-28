@@ -1,4 +1,9 @@
-import { type AcceptedFriendLink, FriendError, type FriendLink } from "@justus/core";
+import {
+  type AcceptedFriendLink,
+  FriendError,
+  type FriendLink,
+  type FriendWords,
+} from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
 import { gateway } from "../../gateway";
 import { runInvoke } from "../actor-utils";
@@ -9,7 +14,7 @@ import { runInvoke } from "../actor-utils";
  * A decline is not told to anybody.
  */
 
-export type AnswerFriendLinkPort = Pick<typeof gateway.friends, "acceptLink">;
+export type AnswerFriendLinkPort = Pick<typeof gateway.friends, "acceptLink" | "words">;
 
 /** Why an accept could not be kept. */
 export type RefusedWhy = "ownLink" | "tooManyWaiting" | "failed";
@@ -19,7 +24,11 @@ type AnswerFriendLinkContext = {
   accepted: readonly AcceptedFriendLink[];
   /** A link opened while the accept of another was being saved. It shows once that is done. */
   openedMeanwhile?: FriendLink;
+  /** The ID of the person whose link this is, once it is read. */
+  ownerId?: OwnerId;
 };
+
+type OwnerId = { owner: string; words: string };
 
 const nothingAccepted: AnswerFriendLinkContext = { accepted: [] };
 
@@ -51,6 +60,8 @@ export const acceptsRead = event("acceptsRead")<{ accepted: readonly AcceptedFri
 
 /** The accept is saved and on its way. */
 const acceptSaved = event("acceptSaved")<{ accepted: readonly AcceptedFriendLink[] }>();
+/** The ID of the person who sent the link was read. */
+const ownerIdRead = event("ownerIdRead")<OwnerId>();
 /** The accept was not taken. */
 const acceptRefused = event("acceptRefused")<{ why: RefusedWhy }>();
 
@@ -101,7 +112,7 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
     const { port = gateway.friends } = options;
     return Actor({
       inputs: [followFriendLink, acceptFriend, closeFriendRequest, takeBackAccept, acceptsRead],
-      internal: [acceptSaved, acceptRefused],
+      internal: [acceptSaved, acceptRefused, ownerIdRead],
       outputs: [forgetAccept],
       states: [
         noFriendLinkOpen,
@@ -137,13 +148,37 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
         }
 
         m.state(showingFriendRequest)
+          /** Their ID is read, so it can be checked before Accept. Without it the sheet shows only the name. */
+          .effect({
+            name: "readingOwnerId",
+            sends: [ownerIdRead],
+            fn: ({ signal, emit, state: current }) => {
+              const { owner } = current.payload.link;
+              return runInvoke(
+                signal,
+                () => port.words(owner),
+                (result) => {
+                  const words = (result as { words?: FriendWords } | null)?.words?.theirs;
+                  if (words !== undefined) emit(ownerIdRead.create({ owner, words }));
+                },
+                (message) => console.error("friends: could not read words", message),
+              );
+            },
+          })
+          /** The ID shows. */
+          .on(ownerIdRead, {
+            handler: (e, { context }) => {
+              context.set({ ...context.get(), ownerId: e.payload });
+              return {};
+            },
+          })
           /** This link was accepted before, and that was not read yet: the sheet says how it stands. Another link's answer waits. */
           .on(acceptsRead, {
             to: [showingFriendRequest, waitingToTellFriend, ...answers],
             handler: (e, { state: current, context }) => {
               const { accepted } = e.payload;
               const { link } = current.payload;
-              context.set({ accepted });
+              context.set({ ...context.get(), accepted });
               const mine = accepted.find(({ secret }) => secret === link.secret);
               if (mine === undefined) return { state: showingFriendRequest.create({ link }) };
               const isWaiting = mine.state === "waiting";
