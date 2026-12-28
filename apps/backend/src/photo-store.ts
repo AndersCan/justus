@@ -8616,7 +8616,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return [
       {
         key: selfKey,
-        name: rt.record.ofPerson ? ownNameOnList(rt.record.ofPerson) : state.name,
+        name:
+          rt.record.ofPerson && isKeptForPerson(rt.record)
+            ? ownNameOnList(rt.record.ofPerson)
+            : state.name,
         admin: isAdmin,
         self: true,
         viewer: rt.record.role === "reader" && rt.viewers[selfKey] !== undefined,

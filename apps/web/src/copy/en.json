@@ -4388,6 +4388,13 @@
     "who": "Everyone in the album",
     "screen": ""
   },
+  "lightbox.your_computer_keeps_it": {
+    "text": "Your computer keeps it for 30 days.",
+    "status": "draft",
+    "where": "Photo viewer › Delete › text",
+    "who": "People who delete a photo they added, while their own computer is connected and has everything",
+    "screen": ""
+  },
   "lightbox.deleting_can_t_take_back": {
     "text": "Copies saved outside Justus stay.",
     "status": "approved",
@@ -6685,8 +6692,8 @@
     "screen": ""
   },
   "originals.remove_last_copies": {
-    "text": "{count} {n?is:are} only on {name}'s phone, and no one else can get {n?it:them} after this.",
-    "status": "approved",
+    "text": "{count} may be only on {name}'s phone, and gone for everyone after this.",
+    "status": "draft",
     "where": "Album › People › Remove dialog",
     "who": "Admins of an Originals album",
     "screen": ""
@@ -7245,8 +7252,8 @@
     "screen": ""
   },
   "home_computers.unreachable": {
-    "text": "Unreachable",
-    "status": "approved",
+    "text": "Not connected",
+    "status": "draft",
     "where": "Settings › Your computers › under the row and beside each computer",
     "who": "Admins with a computer that takes requests, when this phone cannot reach it",
     "screen": ""
@@ -7637,8 +7644,8 @@
     "screen": ""
   },
   "own_computers.check_the_computer": {
-    "text": "Check that Justus is open on the computer and that it has internet. This phone keeps looking.",
-    "status": "approved",
+    "text": "Check that Justus is open on the computer and that it has internet. If Justus was closed there, show a new code.",
+    "status": "draft",
     "where": "Add a computer › text",
     "who": "People adding their computer",
     "screen": ""

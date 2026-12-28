@@ -226,7 +226,7 @@ const nobody = {
   left: [],
 };
 const ben = { key: "ben", name: "Ben", connected: false };
-const eva = { key: "eva", name: "Eva", connected: false };
+const eva = { key: "eva", name: "Eva", connected: false, lastSeenAt: 1 };
 
 function originalWith(holders: Partial<InAlbumHolders>): Photo {
   return {
@@ -239,6 +239,7 @@ test.each([
   ["nobody else is in the album", {}],
   ["somebody else has its grid picture", { previews: [eva] }],
   ["somebody else's phone has not said what it has", { unsure: [eva] }],
+  ["the other phone that has it was not seen for 30 days", { quiet: [eva] }],
 ] satisfies [string, Partial<InAlbumHolders>][])(
   "an original on one phone counts as only there when %s",
   (_when, holders) => {
@@ -246,6 +247,12 @@ test.each([
     expect(onlyOnPhone([alone], "ben")).toEqual([alone]);
   },
 );
+
+test("an original counts as only on a phone when the other one that has it was never seen", () => {
+  const stranger = { key: "cy", name: "Cy", connected: false };
+  const photo = originalWith({ quiet: [{ ...ben, lastSeenAt: 1 }], others: [stranger] });
+  expect(onlyOnPhone([photo], "ben")).toEqual([photo]);
+});
 
 test("an original on two phones, on this one, or in an album of smaller copies is not counted", () => {
   const copyOnly = { ...originalWith({ others: [ben] }), original: undefined };

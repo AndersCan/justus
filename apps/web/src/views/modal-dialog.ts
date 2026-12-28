@@ -21,6 +21,45 @@ function focusWhenEnabled(el: Element | undefined) {
   setTimeout(() => watch.disconnect(), FOCUS_CARE_MS);
 }
 
+interface StepCare {
+  stop(): void;
+}
+
+/** When a sheet goes to its next step, the button that was pressed goes and focus falls out of the sheet: a screen
+ * reader hears nothing of the step, and a keyboard starts at the top again. Focus goes to the heading then, or to the
+ * way out in a sheet without one. A control that is still there keeps it, and so does what the sheet focuses itself. */
+function keepFocusInSteps(dialog: HTMLDialogElement): StepCare {
+  let focused: Element | undefined;
+  function onFocusIn(event: Event) {
+    focused = event.target instanceof Element ? event.target : undefined;
+  }
+  function onStep() {
+    const isGone = focused !== undefined && !dialog.contains(focused);
+    if (!dialog.open || !isGone) return;
+    focused = undefined;
+    const { activeElement } = document;
+    const isElsewhere = activeElement !== null && activeElement !== document.body;
+    if (isElsewhere) return;
+    const target = dialog.querySelector("h1, h2, h3") ?? dialog.querySelector("[data-dismiss]");
+    if (!(target instanceof HTMLElement)) return;
+    if (!(target instanceof HTMLButtonElement)) {
+      target.tabIndex = -1;
+      // Nothing happens on a press here, so no ring.
+      target.style.outline = "none";
+    }
+    target.focus({ preventScroll: true });
+  }
+  dialog.addEventListener("focusin", onFocusIn);
+  const watch = new MutationObserver(onStep);
+  watch.observe(dialog, { childList: true, subtree: true });
+  return {
+    stop() {
+      watch.disconnect();
+      dialog.removeEventListener("focusin", onFocusIn);
+    },
+  };
+}
+
 /** A sheet as a native modal dialog, kept above the on-screen keyboard. One per sheet module:
  *   html`<dialog class="ui-sheet-dialog" ${ref(sheetModal)}><div class="justus-sheet ui-sheet">…</div></dialog>`
  * `data-dismiss`: the button that Escape, an outside tap and a swipe press; none or disabled: no dismissal.
@@ -29,6 +68,7 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
   let current: HTMLDialogElement | undefined;
   let opener: HTMLElement | undefined;
   let stopKeyboardCare: (() => void) | undefined;
+  let stepCare: StepCare | undefined;
   let pressStartedOnDialog = false;
 
   /** The button that dismisses the sheet; undefined when it cannot be dismissed now. */
@@ -94,6 +134,7 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
       const closing = current;
       current = undefined;
       stopKeyboardCare?.();
+      stepCare?.stop();
       if (closing) close(closing);
       return;
     }
@@ -103,6 +144,7 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
       area: window.visualViewport ?? undefined,
       pageHeight: () => document.documentElement.clientHeight,
     });
+    stepCare = keepFocusInSteps(el);
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : undefined;
     el.addEventListener("cancel", onCancel);

@@ -30,7 +30,12 @@ function sayOwned(owner: Owner, options: SayOwnedOptions): void {
   if (hasWindow) return;
   // Perhaps no window can be opened here at all.
   client.say("");
-  client.say("On a computer without a screen, stop Justus and delete this folder:");
+  if (!owner.isShutOut) {
+    client.say("To get the albums on a new phone, choose Show code there. A computer");
+    client.say("without a screen can't show that code: connect a screen first.");
+    client.say("");
+  }
+  client.say("To start over without a screen, stop Justus and delete this folder:");
   client.say(folder);
   client.say("Photos and videos that are only there are gone for good.");
 }

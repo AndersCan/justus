@@ -74,15 +74,15 @@ describe("homeComputersView", () => {
     expect(host.textContent).not.toContain("Tablet");
   });
 
-  test("an unreachable computer reads Unreachable and when it was last seen", async () => {
+  test("a computer that is off reads Not connected and when it was last seen", async () => {
     await show([albumWith({ connected: false, name: "Tablet", lastSeenAt: T0 - 2 * HOUR })]);
-    expect(host.textContent).toContain("Unreachable");
+    expect(host.textContent).toContain("Not connected");
     expect(host.textContent).toContain("last seen");
   });
 
-  test("an unreachable computer never seen reads Unreachable, with no last seen line", async () => {
+  test("a computer that is off never seen reads Not connected, with no last seen line", async () => {
     await show([albumWith({ connected: false, name: "Tablet" })]);
-    expect(host.textContent).toContain("Unreachable");
+    expect(host.textContent).toContain("Not connected");
     expect(host.textContent).not.toContain("last seen");
   });
 
@@ -93,27 +93,27 @@ describe("homeComputersView", () => {
     expect(links).toEqual(["/settings"]);
   });
 
-  test("Connected becomes Unreachable as time passes, with no other event", async () => {
+  test("Connected becomes Not connected as time passes, with no other event", async () => {
     await show([albumWith({ connected: false, name: "Tablet", lastSeenAt: T0 - 10_000 })]);
     expect(host.textContent).toContain("Connected");
     await clockAt(T0 + 31_000);
-    expect(host.textContent).toContain("Unreachable");
+    expect(host.textContent).toContain("Not connected");
     expect(host.textContent).not.toContain("Connected");
   });
 });
 
 describe("homeComputersRow", () => {
-  test("says Connected, and Unreachable once 30 seconds have passed", async () => {
+  test("says Connected, and Not connected once 30 seconds have passed", async () => {
     await show([albumWith({ connected: false, lastSeenAt: T0 - 10_000 })]);
     expect(rowText()).toContain("Your computersConnected");
     await clockAt(T0 + 31_000);
-    expect(rowText()?.trim()).toBe("Your computersUnreachable · last seen just now›");
+    expect(rowText()?.trim()).toBe("Your computersNot connected · last seen just now›");
   });
 
   test("says neither with no computer, or with two", async () => {
     await show([]);
-    expect(rowText()).not.toMatch(/Connected|Unreachable/);
+    expect(rowText()).not.toMatch(/connected/i);
     await show([albumWith({}), albumWith({ identity: "b".repeat(64), connected: true })]);
-    expect(rowText()).not.toMatch(/Connected|Unreachable/);
+    expect(rowText()).not.toMatch(/connected/i);
   });
 });

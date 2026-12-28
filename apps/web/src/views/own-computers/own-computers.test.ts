@@ -80,6 +80,7 @@ const { computerSheet } = await import("./computer-sheet");
 const {
   addComputerActor,
   computerCodeActor,
+  hasComputerWithEverything,
   readOwnComputers,
   shutOutComputer,
   startOwnComputers,
@@ -155,6 +156,34 @@ test("a computer's link is asked about, looked for, and ends as added", async ()
   expect(backend.calls).toEqual([["add", CODE], ["stopAdding"]]);
 });
 
+test("each step of adding a computer gets focus when the button before it goes", async () => {
+  await backendSays({});
+  tap("Add a computer");
+  await settled();
+  const link = document.querySelector<HTMLInputElement>("#computer-link");
+  if (link === null) throw new Error("no link field");
+  link.focus();
+  link.value = buildComputerLink(CODE);
+  link.dispatchEvent(new Event("input"));
+  await settled();
+  expect(document.activeElement?.textContent).toBe("Add Home Mac?");
+  backend.summary = { isComputer: false, computers: [], adding: { ...CODE, state: "reaching" } };
+  const add = [...document.querySelectorAll("button")].find((each) => {
+    return each.textContent?.trim() === "Add Home Mac";
+  });
+  add?.focus();
+  add?.click();
+  await settled();
+  expect(document.activeElement?.textContent).toBe("Looking for Home Mac");
+  document.querySelector<HTMLElement>("dialog [data-dismiss]")?.focus();
+  await backendSays({ computers: [HOME_MAC], adding: { ...CODE, state: "added" } });
+  await settled();
+  expect(document.activeElement?.textContent).toBe("Added Home Mac");
+  backend.summary = { isComputer: false, computers: [HOME_MAC] };
+  tap("Close");
+  await settled();
+});
+
 test("the row and the page say how much is left", async () => {
   await backendSays({ computers: [HOME_MAC] });
   await settled();
@@ -163,9 +192,9 @@ test("the row and the page say how much is left", async () => {
   await backendSays({ computers: [{ ...HOME_MAC, isOnline: false, saves: everything }] });
   await settled();
   expect(textOf("[data-own-computer]")).toContain(
-    "Home Mac Unreachable Had everything when last connected",
+    "Home Mac Not connected Had everything when last connected",
   );
-  expect(textOf("nav a")).toContain("Unreachable · Had everything when last connected");
+  expect(textOf("nav a")).toContain("Not connected · Had everything when last connected");
 });
 
 test("a whole link pasted into the box is asked about without another tap", async () => {
@@ -373,4 +402,22 @@ test("a computer the person stopped looking for says nothing when it is refused"
   await settled();
   expect(textOf("dialog h3")).toBe("");
   backend.adding = undefined;
+});
+
+test("a phone knows that its computer has everything only while the two are connected", async () => {
+  const everything = { photosLeft: 0, albumsLeft: 0 };
+  const has = { ...HOME_MAC, saves: everything };
+  const cases = [
+    [has, true],
+    [{ ...has, isOnline: false }, false],
+    [HOME_MAC, false],
+    [{ ...has, saves: { ...everything, albumsLeft: 1 } }, false],
+    [{ ...has, saves: undefined }, false],
+  ] as const;
+  for (const [computer, isAllThere] of cases) {
+    await backendSays({ computers: [computer] });
+    expect(hasComputerWithEverything()).toBe(isAllThere);
+  }
+  await backendSays({});
+  expect(hasComputerWithEverything()).toBe(false);
 });

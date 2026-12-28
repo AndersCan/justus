@@ -47,7 +47,11 @@ const albumsNotBack = state("albumsNotBack")<{ why: NotBackWhy }>();
 /** The person taps "I had Justus before". */
 export const openNewPhone = event("openNewPhone")();
 /** The person pasted a link, or opened the one in the QR code. */
-export const newPhoneCodeRead = event("newPhoneCodeRead")<{ code: ComputerCode }>();
+export const newPhoneCodeRead = event("newPhoneCodeRead")<{
+  code: ComputerCode;
+  /** This phone has albums or a computer, so it is not new. Left out while that is not known. */
+  isInUse?: boolean;
+}>();
 /** What the person pasted holds no code for a new phone. */
 export const noNewPhoneCodeRead = event("noNewPhoneCodeRead")();
 /** The person agrees that this phone gets the albums of that computer, or taps Try again. */
@@ -185,11 +189,13 @@ export const newPhoneMachine = machine("newPhone", {
           albumsNotBack,
         ]) {
           m.state(from)
-            /** A code came in: the sheet asks first, whoever the link is from. */
+            /** A code came in: the sheet asks first, whoever the link is from. A phone in use hears at once that it can't. */
             .on(newPhoneCodeRead, {
-              to: [confirmingNewPhone],
+              to: [confirmingNewPhone, albumsNotBack],
               handler: (e, { context }) => {
-                context.set({ ...context.get(), asked: e.payload.code });
+                const { code, isInUse } = e.payload;
+                context.set({ ...context.get(), asked: code });
+                if (isInUse) return { state: albumsNotBack.create({ why: "notNew" }) };
                 return { state: confirmingNewPhone };
               },
             });

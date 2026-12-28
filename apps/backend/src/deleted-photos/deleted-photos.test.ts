@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { beforeEach, expect, test } from "vite-plus/test";
 import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files.ts";
 import type { Drive, DriveEntry, WholeHere } from "../ports/drive-store.ts";
-import type { KeptPhotos } from "./deleted-list.ts";
+import type { KeptPhotos, LeftFile } from "./deleted-list.ts";
 import {
   createDeletedPhotos,
   DELETED_PHOTO_KEPT_MS,
@@ -19,6 +19,7 @@ const DAY = 24 * 60 * 60_000;
 let files: FakeFiles;
 let list: KeptPhotos;
 let ended: readonly string[];
+let left: readonly LeftFile[];
 let changes: number;
 
 beforeEach(() => {
@@ -26,6 +27,7 @@ beforeEach(() => {
   files.mkdirSync("/justus", { recursive: true });
   list = [];
   ended = [];
+  left = [];
   changes = 0;
 });
 
@@ -73,8 +75,8 @@ function deletedPhotos(options: Partial<DeletedPhotosPorts> = {}) {
   return createDeletedPhotos({
     dir: DIR,
     kept: {
-      load: () => ({ photos: list, ended }),
-      save: (saved) => void ({ photos: list, ended } = saved),
+      load: () => ({ photos: list, ended, left }),
+      save: (saved) => void ({ photos: list, ended, left } = saved),
     },
     files,
     paths: { join },
@@ -325,14 +327,24 @@ test("a photo is safe on the disk before it gets its name, and then its name is"
   expect(steps).toEqual([`sync ${part}`, `rename ${part}`, `sync ${DIR}`]);
 });
 
-test("a file in no list goes 30 days after it was written", () => {
+test("a file in no list goes 30 days after the computer saw it first", () => {
   files.mkdirSync(DIR);
   files.writeFileSync(join(DIR, "left.jpg.part"), "part");
-  const written = files.statSync(join(DIR, "left.jpg.part")).mtimeMs;
-  deletedPhotos({ now: () => written + DELETED_PHOTO_KEPT_MS - 1 }).endOld();
+  deletedPhotos().endOld();
+  lookDaily(29);
   expect(files.readdirSync(DIR)).toHaveLength(1);
-  deletedPhotos({ now: () => written + DELETED_PHOTO_KEPT_MS }).endOld();
+  lookDaily(30);
   expect(files.readdirSync(DIR)).toEqual([]);
+});
+
+test("a clock that jumps ahead does not end the days of a file in no list", () => {
+  files.mkdirSync(DIR);
+  files.writeFileSync(join(DIR, "left.jpg"), "photo");
+  const written = files.statSync(join(DIR, "left.jpg")).mtimeMs;
+  for (const days of [60, 120]) {
+    deletedPhotos({ now: () => written + days * DAY }).endOld();
+    expect(files.readdirSync(DIR)).toEqual(["left.jpg"]);
+  }
 });
 
 test("two savings run one after the other", async () => {

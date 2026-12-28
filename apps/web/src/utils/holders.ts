@@ -225,23 +225,36 @@ function removedKeeps(names: readonly string[]): string {
   return names.length === 1 ? copy("full_photo.name_removed_keeps", { name: names[0] }) : "";
 }
 
+interface DeleteDetailOptions {
+  /** The person added it, and a computer of theirs has it. */
+  isOnOwnComputer: boolean;
+}
+
+function computerKeeps(options?: DeleteDetailOptions): string {
+  return options?.isOnOwnComputer ? copy("lightbox.your_computer_keeps_it") : "";
+}
+
 /** The delete dialog's text for a photo: it leaves everyone's album, who was removed but keeps a copy, and who has no full photo. */
-export function deleteDetail(h: PhotoHolders | undefined): string {
+export function deleteDetail(h: PhotoHolders | undefined, options?: DeleteDetailOptions): string {
   const gone = copy("lightbox.it_will_be_gone_from");
   const live = h?.kind === "inAlbum" ? h : undefined;
   const lack = (live?.waiting ?? []).map((m) => m.name);
   const back = copy("lightbox.deleting_can_t_take_back");
-  return [gone, removedKeeps(live?.former ?? []), lacksFullPhoto(lack), back]
-    .filter((x) => x !== "")
-    .join(" ");
+  const kept = [removedKeeps(live?.former ?? []), computerKeeps(options)];
+  return [gone, ...kept, lacksFullPhoto(lack), back].filter((x) => x !== "").join(" ");
 }
 
 /** The delete dialog's text for a video: what goes from this phone, and who was removed but keeps a copy. */
-export function videoDeleteDetail(video: Pick<Photo, "holders" | "mine">): string {
+export function videoDeleteDetail(
+  video: Pick<Photo, "holders" | "mine">,
+  options?: DeleteDetailOptions,
+): string {
   const live = video.holders?.kind === "inAlbum" ? video.holders : undefined;
   const kept = removedKeeps(live?.former ?? []);
   const back = copy("lightbox.deleting_can_t_take_back");
-  const sentences = [videoGone(video), kept, back].filter((sentence) => sentence !== "");
+  const sentences = [videoGone(video), kept, computerKeeps(options), back].filter(
+    (sentence) => sentence !== "",
+  );
   return sentences.join(" ");
 }
 
@@ -314,13 +327,18 @@ export function leaverHolders(mine: readonly Photo[]): LeaverHolders {
   return { kind: "known", keys, sole };
 }
 
-/** The originals that `key`'s phone alone says it has, whoever added them: a phone that has not said is not counted on, as in Settings › Storage. One whose holders are not known is left out. */
+/** One that this phone never met may be gone for good. */
+function wasSeen(holder: HolderMember): boolean {
+  return holder.connected || holder.lastSeenAt !== undefined;
+}
+
+/** The originals that `key`'s phone may be the last to have, whoever added them. A phone that has not said, or was not seen for 30 days, is not counted on, as on Leave and in Settings › Storage. One whose holders are not known is left out. */
 export function onlyOnPhone(photos: readonly Photo[], key: string): Photo[] {
   return photos.filter((p) => {
     const h = p.holders;
     if (p.original === undefined || h?.kind !== "inAlbum" || h.here) return false;
-    const phones = phonesToGetItFrom(p, h);
-    return phones.length === 1 && phones[0].key === key;
+    if (![...h.others, ...h.quiet].some((holder) => holder.key === key)) return false;
+    return !h.others.some((holder) => holder.key !== key && wasSeen(holder));
   });
 }
 
