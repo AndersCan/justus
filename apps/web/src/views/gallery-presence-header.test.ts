@@ -2,8 +2,13 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import { albumHeader } from "./gallery";
-import { CONNECTING_FOR_MS, REACH_HINT_AFTER_MS } from "../utils/reach-hint";
-import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
+import { CONNECTING_FOR_MS, REACH_HINT_AFTER_MS, reachHintOf } from "../utils/reach-hint";
+import { PRESENCE_TICK_MS } from "../utils/presence";
+import {
+  membersChanged,
+  presenceClockActor,
+  wirePresenceClockToPage,
+} from "../machines/presence-clock-machine";
 
 vi.mock("../gateway", () => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
@@ -88,6 +93,59 @@ describe("album header presence while connecting", () => {
     vi.useRealTimers();
     expect(text).toContain("Nobody connected right now");
     expect(text).not.toContain("Connecting");
+  });
+});
+
+describe("coming back with nobody reachable yet", () => {
+  const HOUR_MS = 3_600_000;
+
+  /** What the album says, and the hint. */
+  function shown() {
+    const host = document.createElement("div");
+    const page = { status, folders: [album], requests: [], photos: [] };
+    render(albumHeader(page as never, album as never), host);
+    const text = host.textContent ?? "";
+    return {
+      isConnecting: text.includes("Connecting to Ada…"),
+      hint: reachHintOf(presenceClockActor.snapshot().context),
+    };
+  }
+
+  const connecting = { isConnecting: true, hint: null };
+  const hinting = { isConnecting: false, hint: expect.stringMatching(/Can't reach Ada/) };
+
+  /** Each is an hour away from the app, up to the first thing the page does on return. */
+  const returns = {
+    "the device slept, and a tick comes first": () => {
+      vi.setSystemTime(Date.now() + HOUR_MS);
+      vi.advanceTimersByTime(PRESENCE_TICK_MS);
+    },
+    "the device slept, and a new status comes first": () => {
+      vi.setSystemTime(Date.now() + HOUR_MS);
+      cannotReach("Ada");
+    },
+    "the timers ran on behind another app": () => {
+      vi.advanceTimersByTime(HOUR_MS);
+      document.dispatchEvent(new Event("visibilitychange"));
+    },
+  };
+
+  test.each(Object.entries(returns))("%s: connecting, then the hint", (_name, comeBack) => {
+    vi.useFakeTimers();
+    try {
+      wirePresenceClockToPage(presenceClockActor, document);
+      cannotReach("Ada");
+      vi.advanceTimersByTime(REACH_HINT_AFTER_MS);
+      expect(shown()).toEqual(hinting);
+      comeBack();
+      expect(shown()).toEqual(connecting);
+      vi.advanceTimersByTime(CONNECTING_FOR_MS - 1);
+      expect(shown()).toEqual(connecting);
+      vi.advanceTimersByTime(REACH_HINT_AFTER_MS - CONNECTING_FOR_MS + 1 + PRESENCE_TICK_MS);
+      expect(shown()).toEqual(hinting);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

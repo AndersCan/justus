@@ -42,7 +42,7 @@ import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
 import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
-import { presenceClockActor } from "./machines/presence-clock-machine";
+import { presenceClockActor, wirePresenceClockToPage } from "./machines/presence-clock-machine";
 import { reachHintOf } from "./utils/reach-hint";
 import {
   endWelcomeWithAlbums,
@@ -315,6 +315,7 @@ const bottomTabs = (page: AppPage | undefined) => html`<nav
 </nav>`;
 
 startPresenceAnnouncements();
+wirePresenceClockToPage(presenceClockActor, document);
 wirePhotoAddToGallery(photoAddActor, galleryActor);
 readPhotosWhenAddEnds();
 const addVideo = startAddVideo({

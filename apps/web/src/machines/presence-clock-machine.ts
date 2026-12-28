@@ -9,7 +9,7 @@ import { syncActor, type SyncActor } from "./sync-machine";
  * The clock behind "last seen ...": while some friend's phone is not connected it
  * moves `now` on every 15 seconds, so the words and the 30 second off rule stay true.
  * It also keeps since when nobody else in the open album can be reached, for "Connecting to ..."
- * and the WiFi hint (`utils/reach-hint.ts`).
+ * and the WiFi hint (`utils/reach-hint.ts`). That count starts again when the app comes back.
  */
 
 /** Every other member's phone is connected, and no listed photo waits for a phone that is not. Nothing counts time. */
@@ -25,21 +25,41 @@ interface MembersNews {
 
 /** A new sync status or photo list arrived. */
 export const membersChanged = event("MEMBERS_CHANGED")<MembersNews>();
+/** The person came back to the app. */
+export const appShown = event("APP_SHOWN")();
 /** 15 s passed while someone was not connected. */
 const clockTicked = event("CLOCK_TICKED")();
+
+/** A running clock moves every 15 s, so after a longer gap than this the device slept. */
+const SLEPT_AFTER_MS = 2 * PRESENCE_TICK_MS;
+
+/** The clock at `now`. Sleep does not count as trying to reach somebody. */
+function movedTo(before: ReachClock, now: number): ReachClock {
+  const hasSlept = now - before.now > SLEPT_AFTER_MS;
+  return hasSlept ? countedFrom(before, now) : { ...before, now };
+}
+
+/** The clock at `now`, with the time nobody could be reached counted from then. */
+function countedFrom(before: ReachClock, now: number): ReachClock {
+  const { unreached } = before;
+  return { now, unreached: unreached && { ...unreached, since: now } };
+}
 
 /** The clock at this news. While nobody can be reached the count goes on from the first time, also when the name changes. */
 function withNews(before: ReachClock, news: MembersNews & { now: number }): ReachClock {
   const { now, unreachable } = news;
   if (unreachable === undefined) return { now };
-  return { now, unreached: { name: unreachable, since: before.unreached?.since ?? now } };
+  return {
+    now,
+    unreached: { name: unreachable, since: movedTo(before, now).unreached?.since ?? now },
+  };
 }
 
 /** The tick runs on `clock`, so tests and the flow inspector can drive it. */
 export const presenceClockMachine = machine("presenceClock", {
   create: (options: { clock: Clock }) => {
     return Actor({
-      inputs: [membersChanged],
+      inputs: [membersChanged, appShown],
       internal: [clockTicked],
       outputs: [],
       states: [everyoneConnected, someoneNotConnected],
@@ -70,11 +90,19 @@ export const presenceClockMachine = machine("presenceClock", {
               return e.payload.someoneNotConnected ? {} : { state: everyoneConnected };
             },
           })
+          /** The person is back in the app: the wait for somebody to reach starts again, and so do the 15 seconds. */
+          .on(appShown, {
+            to: [someoneNotConnected],
+            handler: (_e, opts) => {
+              opts.context.set(countedFrom(opts.context.get(), options.clock.now()));
+              return { state: someoneNotConnected };
+            },
+          })
           /** 15 s passed: the clock moves on. */
           .on(clockTicked, {
             to: [],
             handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), now: options.clock.now() });
+              opts.context.set(movedTo(opts.context.get(), options.clock.now()));
               return {};
             },
           })
@@ -150,6 +178,13 @@ export function wirePresenceClock(clock: PresenceClockActor, from: PresenceSourc
     stopSync();
     stopGallery();
   };
+}
+
+/** Tells the clock each time the person comes back to the app. */
+export function wirePresenceClockToPage(clock: PresenceClockActor, page: Document): void {
+  page.addEventListener("visibilitychange", () => {
+    if (page.visibilityState === "visible") clock.send(appShown.create());
+  });
 }
 
 wirePresenceClock(presenceClockActor, {
