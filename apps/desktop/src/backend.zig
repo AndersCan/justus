@@ -1,0 +1,369 @@
+//! The backend of Justus as a child process: its storage folder and lock, starting it and reading its handoff.
+//! Shared by the window (`main.zig`) and the commands (`command.zig`), so nothing here needs a window.
+
+const std = @import("std");
+const Io = std.Io;
+const builtin = @import("builtin");
+const posix = std.posix;
+
+const handoff_timeout_ms = 20_000;
+const handoff_max_bytes = 4096;
+pub const shutdown_grace_ms = 5_000;
+pub const shutdown_poll_ms = 50;
+const origin_prefix = "http://127.0.0.1:";
+/// Fixed so the page origin (and its localStorage) survives restarts; outside
+/// the macOS (49152+) and Linux (32768-60999) ephemeral ranges.
+pub const preferred_port: u16 = 29417;
+
+pub const Handoff = struct {
+    origin: []const u8,
+    bootstrap: []const u8,
+};
+
+pub const Options = struct {
+    /// Directory holding `bare`, `desktop.bundle` and `WebAssets/`.
+    resources: []const u8,
+    /// Durable app data: the lock, `backend.log`, `cache/` and the backend's
+    /// own state.
+    storage: []const u8,
+    /// The person's Downloads folder, for photos they save from Justus. Empty
+    /// without a home folder.
+    downloads: []const u8,
+    debug: bool,
+    /// What to do instead of opening the window, such as `status --json`. Empty to open it.
+    words: []const []const u8,
+};
+
+/// The storage folder, with what the backend needs in it.
+pub fn openStorage(io: Io, opts: Options) !Io.Dir {
+    // Unlike the mobile hosts there is no app sandbox: keep the app's data
+    // user-only, also when the dir already existed.
+    const dir = try Io.Dir.cwd().createDirPathOpen(io, opts.storage, .{ .permissions = .fromMode(0o700) });
+    errdefer dir.close(io);
+    // By path: on Linux the dir handle is O_PATH, which fchmod rejects (EBADF).
+    try Io.Dir.cwd().setFilePermissions(io, opts.storage, .fromMode(0o700), .{});
+    try dir.createDirPath(io, "cache");
+    return dir;
+}
+
+/// One instance per storage dir. The flock follows the open file into the
+/// backend (it is inherited), so it is held until both processes are gone and
+/// a relaunch can never race a backend that is still shutting down.
+pub fn openLock(io: Io, storage_dir: Io.Dir) !Io.File {
+    return storage_dir.createFile(io, "justus.lock", .{ .truncate = false });
+}
+
+/// What every start of the backend needs.
+pub const Launch = struct {
+    opts: Options,
+    storage_dir: Io.Dir,
+    lock: Io.File,
+    /// Read end of the backend's stdin. One pipe for every start, so closing
+    /// the write end stops whichever backend is running.
+    stdin: Io.File,
+    /// False for `justus start`.
+    has_window: bool,
+};
+
+pub const Backend = struct {
+    child: std.process.Child,
+    /// The running child, for the UI thread. It is only read once the window
+    /// has been closed, and no new backend is started after that.
+    pid: std.atomic.Value(posix.pid_t),
+    /// The port it was told to listen on; 0 for any free one.
+    port: u16,
+    /// Read end of the handoff pipe.
+    handoff: posix.fd_t,
+    /// Set by the supervisor once the child is reaped.
+    exited: std.atomic.Value(bool) = .init(false),
+};
+
+/// A pipe whose ends stay out of anything this process execs, unless passed on.
+pub fn openPipe(fds: *[2]posix.fd_t) bool {
+    if (std.c.pipe(fds) != 0) return false;
+    for (fds) |fd| _ = std.c.fcntl(fd, posix.F.SETFD, @as(c_int, posix.FD_CLOEXEC));
+    return true;
+}
+
+/// `port` when it is free on 127.0.0.1, else 0 (the backend picks any free one).
+pub fn pickPort(port: u16) u16 {
+    const fd = std.c.socket(std.c.AF.INET, std.c.SOCK.STREAM, 0);
+    if (fd < 0) return 0;
+    defer _ = std.c.close(fd);
+    // The backend's listener sets SO_REUSEADDR; without it here, a port left
+    // in TIME_WAIT by the previous run would read as taken.
+    const one: c_int = 1;
+    _ = std.c.setsockopt(fd, std.c.SOL.SOCKET, std.c.SO.REUSEADDR, &one, @sizeOf(c_int));
+    var addr: std.c.sockaddr.in = .{
+        .family = std.c.AF.INET,
+        .port = std.mem.nativeToBig(u16, port),
+        .addr = std.mem.nativeToBig(u32, 0x7f000001),
+    };
+    if (std.c.bind(fd, @ptrCast(&addr), @sizeOf(std.c.sockaddr.in)) != 0) return 0;
+    return port;
+}
+
+pub fn spawnBackend(io: Io, arena: std.mem.Allocator, launch: Launch, port: u16) !Backend {
+    const opts = launch.opts;
+    if (port == 0) std.log.warn("port {d} is in use; starting on a random port (settings saved in the page will not carry over)", .{preferred_port});
+    var fds: [2]posix.fd_t = undefined;
+    // Only the write end crosses into the backend, through `inherit_files`.
+    if (!openPipe(&fds)) return error.PipeFailed;
+    errdefer _ = std.c.close(fds[0]);
+    // Ours closes right after the spawn so EOF on the read end means the
+    // backend is gone.
+    defer _ = std.c.close(fds[1]);
+    const handoff_write: Io.File = .{ .handle = fds[1], .flags = .{ .nonblocking = false } };
+
+    const log = try launch.storage_dir.createFile(io, "backend.log", .{});
+    defer log.close(io);
+    const output: std.process.SpawnOptions.StdIo = if (opts.debug) .inherit else .{ .file = log };
+
+    const child = try std.process.spawn(io, .{
+        .argv = &.{
+            try std.fs.path.join(arena, &.{ opts.resources, "bare" }),
+            "desktop.bundle",
+            try std.fmt.allocPrint(arena, "webassets={s}", .{try std.fs.path.join(arena, &.{ opts.resources, "WebAssets" })}),
+            try std.fmt.allocPrint(arena, "storage={s}", .{opts.storage}),
+            try std.fmt.allocPrint(arena, "cache={s}", .{try std.fs.path.join(arena, &.{ opts.storage, "cache" })}),
+            "auth=on",
+            // A computer has no mobile data: albums kept in full download with no album open.
+            "network=unmetered",
+            if (launch.has_window) "window=on" else "window=off",
+            try std.fmt.allocPrint(arena, "downloads={s}", .{opts.downloads}),
+            try std.fmt.allocPrint(arena, "port={d}", .{port}),
+            try std.fmt.allocPrint(arena, "handoff={d}", .{fds[1]}),
+        },
+        // The packed bundle resolves its offloaded addons relative to itself.
+        .cwd = .{ .path = opts.resources },
+        .stdin = .{ .file = launch.stdin },
+        .stdout = output,
+        .stderr = output,
+        .inherit_files = &.{ handoff_write, launch.lock },
+        // Ctrl+C in a terminal goes to this process alone. The backend then ends by itself, as its stdin
+        // closes, instead of in the middle of what it saves.
+        .pgid = if (launch.has_window) null else 0,
+    });
+    return .{ .child = child, .pid = .init(child.id.?), .port = port, .handoff = fds[0] };
+}
+
+/// The backend's handoff. A backend that lost its port to another program
+/// between `pickPort` and its own bind (two windows opened at once) is started
+/// once more, on any free port.
+pub fn awaitHandoff(io: Io, a: std.mem.Allocator, backend: *Backend, launch: Launch, closing: *const std.atomic.Value(bool)) !Handoff {
+    if (takeHandoff(io, a, backend)) |handoff| {
+        return handoff;
+    } else |err| {
+        const lost_port = err == error.BackendExited and backend.port != 0 and pickPort(backend.port) == 0;
+        if (!lost_port or closing.load(.seq_cst)) return err;
+    }
+    // Reaped first: two backends must never have the storage open.
+    posix.kill(backend.child.id.?, .KILL) catch {};
+    _ = try backend.child.wait(io);
+    const again = try spawnBackend(io, a, launch, 0);
+    backend.child = again.child;
+    backend.pid.store(again.pid.raw, .seq_cst);
+    backend.port = again.port;
+    backend.handoff = again.handoff;
+    return takeHandoff(io, a, backend);
+}
+
+fn takeHandoff(io: Io, a: std.mem.Allocator, backend: *Backend) !Handoff {
+    defer _ = std.c.close(backend.handoff);
+    return readHandoff(io, a, backend.handoff, handoff_timeout_ms);
+}
+
+/// macOS: `~/Library/Application Support/Justus`. Linux: `$XDG_DATA_HOME/justus`
+/// (absolute values only, per the XDG spec), else `~/.local/share/justus`.
+fn defaultStorage(init: std.process.Init, arena: std.mem.Allocator) ![]const u8 {
+    if (builtin.os.tag != .macos) {
+        if (init.environ_map.get("XDG_DATA_HOME")) |xdg| {
+            if (std.fs.path.isAbsolute(xdg)) return std.fs.path.join(arena, &.{ xdg, "justus" });
+        }
+    }
+    const home = init.environ_map.get("HOME") orelse return error.HomeNotSet;
+    return switch (builtin.os.tag) {
+        .macos => std.fs.path.join(arena, &.{ home, "Library", "Application Support", "Justus" }),
+        else => std.fs.path.join(arena, &.{ home, ".local", "share", "justus" }),
+    };
+}
+
+/// `--resources <dir>` / `--storage <dir>` (or `--flag=value`) / `--debug`, then the words of a command.
+/// Defaults suit an `.app` bundle: resources next to `Contents/MacOS`, storage
+/// in Application Support. Arguments macOS itself may pass (`-psn_*`,
+/// `-NS<Key> <value>`, `-Apple<Key> <value>`) are skipped.
+pub fn resolveOptions(init: std.process.Init, arena: std.mem.Allocator) !Options {
+    const args = try init.minimal.args.toSlice(arena);
+    var resources: ?[]const u8 = null;
+    var storage: ?[]const u8 = null;
+    var debug = false;
+    var words: std.ArrayList([]const u8) = .empty;
+
+    var i: usize = 1;
+    while (i < args.len) : (i += 1) {
+        const arg: []const u8 = args[i];
+        if (std.mem.startsWith(u8, arg, "-psn_")) continue;
+        if (std.mem.startsWith(u8, arg, "-NS") or std.mem.startsWith(u8, arg, "-Apple")) {
+            i += 1;
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--debug")) {
+            debug = true;
+            continue;
+        }
+        const eq = std.mem.indexOfScalar(u8, arg, '=');
+        const name = arg[0 .. eq orelse arg.len];
+        const slot: *?[]const u8 = if (std.mem.eql(u8, name, "--resources"))
+            &resources
+        else if (std.mem.eql(u8, name, "--storage"))
+            &storage
+        else {
+            try words.append(arena, arg);
+            continue;
+        };
+        if (eq) |at| {
+            slot.* = arg[at + 1 ..];
+        } else {
+            i += 1;
+            if (i >= args.len) {
+                std.log.err("{s} needs a folder", .{name});
+                return error.MissingArgumentValue;
+            }
+            slot.* = args[i];
+        }
+    }
+
+    if (resources == null) {
+        const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
+        // `.app`: Contents/MacOS/justus next to Contents/Resources.
+        // Linux tarball: bin/justus next to resources/.
+        const res_dir = if (builtin.os.tag == .macos) "Resources" else "resources";
+        resources = try std.fs.path.resolve(arena, &.{ exe_dir, "..", res_dir });
+    }
+    if (storage == null) {
+        storage = try defaultStorage(init, arena);
+    }
+    // The child runs with its own cwd, so everything handed to it is absolute.
+    const cwd = try std.process.currentPathAlloc(init.io, arena);
+    const home = init.environ_map.get("HOME");
+    return .{
+        .resources = try std.fs.path.resolve(arena, &.{ cwd, resources.? }),
+        .storage = try std.fs.path.resolve(arena, &.{ cwd, storage.? }),
+        .downloads = if (home) |dir| try std.fs.path.join(arena, &.{ dir, "Downloads" }) else "",
+        .debug = debug,
+        .words = words.items,
+    };
+}
+
+/// Reads the backend's one-line JSON handoff from the pipe. EOF before a full
+/// line means the backend exited (or closed the pipe) without handing off.
+fn readHandoff(io: Io, a: std.mem.Allocator, fd: posix.fd_t, timeout_ms: i64) !Handoff {
+    var buf: [handoff_max_bytes]u8 = undefined;
+    var len: usize = 0;
+    const start = Io.Clock.awake.now(io);
+    while (true) {
+        if (std.mem.indexOfScalar(u8, buf[0..len], '\n')) |end| {
+            return parseHandoff(a, buf[0..end]);
+        }
+        if (len == buf.len) return error.HandoffTooLong;
+        const remaining = timeout_ms - start.untilNow(io, .awake).toMilliseconds();
+        if (remaining <= 0) return error.HandoffTimeout;
+        var pfd = [_]posix.pollfd{.{ .fd = fd, .events = posix.POLL.IN, .revents = 0 }};
+        if (try posix.poll(&pfd, @intCast(remaining)) == 0) return error.HandoffTimeout;
+        const n = try posix.read(fd, buf[len..]);
+        if (n == 0) return error.BackendExited;
+        len += n;
+    }
+}
+
+fn parseHandoff(a: std.mem.Allocator, bytes: []const u8) !Handoff {
+    // `alloc_always`: callers pass a transient read buffer, and the strings
+    // must not point into it.
+    const parsed = try std.json.parseFromSliceLeaky(Handoff, a, bytes, .{
+        .ignore_unknown_fields = true,
+        .allocate = .alloc_always,
+    });
+    // Loopback only, and digits only after the prefix, so it is also safe to
+    // embed in the bootstrap script.
+    if (!std.mem.startsWith(u8, parsed.origin, origin_prefix)) return error.UnexpectedOrigin;
+    const port = parsed.origin[origin_prefix.len..];
+    if (port.len == 0) return error.UnexpectedOrigin;
+    for (port) |c| if (!std.ascii.isDigit(c)) return error.UnexpectedOrigin;
+    return parsed;
+}
+
+test "pickPort falls back to 0 when the port is taken" {
+    const fd = std.c.socket(std.c.AF.INET, std.c.SOCK.STREAM, 0);
+    try std.testing.expect(fd >= 0);
+    var addr: std.c.sockaddr.in = .{
+        .family = std.c.AF.INET,
+        .port = 0,
+        .addr = std.mem.nativeToBig(u32, 0x7f000001),
+    };
+    try std.testing.expectEqual(0, std.c.bind(fd, @ptrCast(&addr), @sizeOf(std.c.sockaddr.in)));
+    try std.testing.expectEqual(0, std.c.listen(fd, 1));
+    var len: std.c.socklen_t = @sizeOf(std.c.sockaddr.in);
+    try std.testing.expectEqual(0, std.c.getsockname(fd, @ptrCast(&addr), &len));
+    const p = std.mem.bigToNative(u16, addr.port);
+    try std.testing.expectEqual(@as(u16, 0), pickPort(p));
+    _ = std.c.close(fd);
+    try std.testing.expectEqual(p, pickPort(p));
+}
+
+test "parseHandoff reads origin and bootstrap, ignores the rest" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const h = try parseHandoff(arena.allocator(),
+        \\{"origin":"http://127.0.0.1:49233","port":49233,"bootstrap":"abc-_9"}
+    );
+    try std.testing.expectEqualStrings("http://127.0.0.1:49233", h.origin);
+    try std.testing.expectEqualStrings("abc-_9", h.bootstrap);
+}
+
+test "parseHandoff rejects a non-loopback or odd origin" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    for ([_][]const u8{
+        \\{"origin":"http://evil.example","bootstrap":"x"}
+        ,
+        \\{"origin":"http://127.0.0.1:80\"x","bootstrap":"x"}
+        ,
+        \\{"origin":"http://127.0.0.1:","bootstrap":"x"}
+    }) |json| try std.testing.expectError(error.UnexpectedOrigin, parseHandoff(arena.allocator(), json));
+}
+
+test "readHandoff reads one line, and reports EOF as the backend exiting" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const io = std.testing.io;
+
+    var fds: [2]posix.fd_t = undefined;
+    try std.testing.expectEqual(0, std.c.pipe(&fds));
+    defer _ = std.c.close(fds[0]);
+    const line = "{\"origin\":\"http://127.0.0.1:5\",\"bootstrap\":\"n\"}\n";
+    try std.testing.expectEqual(@as(isize, line.len), std.c.write(fds[1], line.ptr, line.len));
+    _ = std.c.close(fds[1]);
+    const h = try readHandoff(io, arena.allocator(), fds[0], 1_000);
+    // Clobber the stack the read buffer lived on; the result must not alias it.
+    var clobber: [handoff_max_bytes]u8 = undefined;
+    @memset(&clobber, 'x');
+    std.mem.doNotOptimizeAway(&clobber);
+    try std.testing.expectEqualStrings("http://127.0.0.1:5", h.origin);
+    try std.testing.expectEqualStrings("n", h.bootstrap);
+
+    var eof: [2]posix.fd_t = undefined;
+    try std.testing.expectEqual(0, std.c.pipe(&eof));
+    defer _ = std.c.close(eof[0]);
+    _ = std.c.close(eof[1]);
+    try std.testing.expectError(error.BackendExited, readHandoff(io, arena.allocator(), eof[0], 1_000));
+}
+
+test "readHandoff times out on a silent backend" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var fds: [2]posix.fd_t = undefined;
+    try std.testing.expectEqual(0, std.c.pipe(&fds));
+    defer _ = std.c.close(fds[0]);
+    defer _ = std.c.close(fds[1]);
+    try std.testing.expectError(error.HandoffTimeout, readHandoff(std.testing.io, arena.allocator(), fds[0], 50));
+}

@@ -31,6 +31,7 @@
     "hyperdrive": "13.3.3",
     "hyperswarm": "4.17.0",
     "protomux": "3.11.0",
+    "qrcode-generator": "catalog:",
     "sodium-native": "catalog:"
   },
   "devDependencies": {

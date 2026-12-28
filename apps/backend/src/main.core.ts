@@ -52,6 +52,9 @@ import { collectorSink } from "./log-sink";
 import { createP2pLog } from "./p2p-log";
 import { logUncaught } from "./uncaught-log";
 import { sendHandoff, watchParentDeath } from "./desktop";
+import { appVersion } from "./app-version";
+import { openCommandSocket } from "./command-line/command-socket";
+import { createCommands } from "./command-line/commands";
 
 declare const Bare: {
   readonly platform: string;
@@ -106,7 +109,11 @@ const runtime = createWorkletRuntime({
 // 0.2.0): writes DISPATCH envelopes to the connected protocol socket.
 const push = createLoopbackPush(runtime.server, runtime.protocol);
 
+/** Who waits in a terminal for a phone to add this computer. */
+const computersListeners = new Set<() => void>();
+
 function pushChange(change: PhotoChanged) {
+  if (change.cause === "computers") for (const listener of [...computersListeners]) listener();
   // Dev only (same cost reasoning as `checkContract` in photos-plugin.ts).
   if (config.dev) {
     const violation = checkPhotoChanged(change);
@@ -388,7 +395,30 @@ function shutdown(code: number): void {
   });
 }
 
-if (config.handoffFd !== undefined) void watchParentDeath(() => shutdown(0));
+/** Told to the `justus start` that runs this backend: a window opens, so start again when that is closed. Pinned in apps/desktop/src/command.zig. */
+const GAVE_WAY = 75;
+
+if (config.handoffFd !== undefined) {
+  void watchParentDeath(() => shutdown(0));
+  void openCommandSocket({
+    // Next to the lock that keeps a second Justus out of this folder.
+    path: path.join(storageDir, "command.sock"),
+    files: bareFiles.fs,
+    log: createP2pLog(p2pSink),
+    run: createCommands({
+      version: appVersion,
+      hasWindow: config.hasWindow !== false,
+      computers: store.computers,
+      savedAlbums: store.savedAlbums,
+      freeBytes: () => freeBytesIn(fs, storageDir),
+      onComputersChanged(listener) {
+        computersListeners.add(listener);
+        return () => computersListeners.delete(listener);
+      },
+      giveWay: () => shutdown(GAVE_WAY),
+    }),
+  });
+}
 
 /** Deletes what starting over put away. What stays is tried again at the next start. */
 function clearStartedOver(): void {

@@ -6,8 +6,10 @@ pub fn build(b: *std.Build) void {
 
     const webview = b.dependency("webview", .{});
 
+    // On Linux the window is a program of its own: `src/cli.zig` says why.
+    const is_linux = target.result.os.tag == .linux;
     const exe = b.addExecutable(.{
-        .name = "justus",
+        .name = if (is_linux) "justus-window" else "justus",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
@@ -49,11 +51,27 @@ pub fn build(b: *std.Build) void {
 
     b.installArtifact(exe);
 
+    const tests = b.addTest(.{ .root_module = exe.root_module });
+    const test_step = b.step("test", "Run host unit tests");
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+
+    if (is_linux) {
+        const cli = b.addExecutable(.{
+            .name = "justus",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("src/cli.zig"),
+                .target = target,
+                .optimize = optimize,
+                .link_libc = true,
+            }),
+        });
+        b.installArtifact(cli);
+        const cli_tests = b.addTest(.{ .root_module = cli.root_module });
+        test_step.dependOn(&b.addRunArtifact(cli_tests).step);
+    }
+
     const run_cmd = b.addRunArtifact(exe);
     run_cmd.step.dependOn(b.getInstallStep());
     run_cmd.addPassthruArgs();
     b.step("run", "Run the host").dependOn(&run_cmd.step);
-
-    const tests = b.addTest(.{ .root_module = exe.root_module });
-    b.step("test", "Run host unit tests").dependOn(&b.addRunArtifact(tests).step);
 }

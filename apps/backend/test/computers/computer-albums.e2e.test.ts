@@ -101,8 +101,17 @@ it("a computer saves its person's albums, also somebody else's, later ones and w
   if (failed) throw failed;
   await addPhoto(ben, { name: "own.jpg", folderId: created.folder.id });
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg", "own.jpg"]);
+  const garden = expect.objectContaining({ name: "Garden", photos: 1, left: 0, isFull: false });
+  const shared = expect.objectContaining({ name: "Shared", photos: 1, left: 0, isFull: false });
+  const albums = expect.arrayContaining([garden, shared]);
+  await expect
+    .poll(() => mac.store.savedAlbums(), WAIT)
+    .toEqual({ albums, isPersonConnected: true });
 
   await ben.stop();
+  await expect
+    .poll(async () => (await mac.store.savedAlbums()).isPersonConnected, WAIT)
+    .toBe(false);
   await addPhoto(ada, { name: "later.jpg" });
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg", "later.jpg", "own.jpg"]);
   expect(await albumsOn(mac)).toEqual(["Garden", "Shared"]);

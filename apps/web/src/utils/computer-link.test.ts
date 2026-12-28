@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { buildComputerLink, computerLinkFromAddress, parseComputerLink } from "./computer-link";
+import { buildComputerLink } from "@justus/core";
+import { computerLinkFromAddress, parseComputerLink } from "./computer-link";
 import { buildFriendLink, parseFriendLink } from "./friend-link";
 import { parseInviteLink } from "./invite-link";
 
