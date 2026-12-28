@@ -108,7 +108,7 @@ afterEach(() => {
 });
 
 test("Home Mac sleeps while the code for the new phone shows, and the code is over when it wakes up", async () => {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  vi.useFakeTimers({ now: 0, toFake: ["setInterval", "clearInterval", "Date"] });
   const actor = make.create({ port });
   const endsAt = Date.now() + 15 * 60_000;
   actor.send(newPhoneStandRead.create({ code: { ...code, endsAt } }));

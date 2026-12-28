@@ -593,6 +593,45 @@
       ]
     },
     {
+      "name": "The backend doesn't answer, and the sheet offers to try again",
+      "end": "computerNotAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "computerCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "addingRefused",
+          "payload": {
+            "why": "failed"
+          }
+        }
+      ]
+    },
+    {
       "name": "The code isn't taken: justus.computers/is-owned",
       "end": "computerNotAdded",
       "steps": [

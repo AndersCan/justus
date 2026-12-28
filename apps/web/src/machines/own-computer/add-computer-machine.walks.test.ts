@@ -151,7 +151,9 @@ test.each([
 });
 
 test("The backend doesn't answer, and the sheet offers to try again", async () => {
-  const { end } = await agreed({ port: { add: () => Promise.reject(new Error("no answer")) } });
+  const { end } = await agreed({
+    port: { ...port, add: () => Promise.reject(new Error("no answer")) },
+  });
   expect(end().payload).toEqual({ why: "failed" });
 });
 
