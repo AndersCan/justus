@@ -1090,7 +1090,7 @@ export interface PhotoStore {
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
   join(key: string, nameHint?: string): Promise<EitherResult<SyncStatus>>;
-  /** Adds the person whose phone shows `code`: a Viewer may add photos from now on, somebody this phone knows from another album gets an invite. */
+  /** Adds the person whose phone shows `code`: a Viewer may add photos from now on, somebody this phone knows from another album gets an invite. Somebody removed from this one needs an invite link. */
   enroll(code: string): Promise<EitherResult<SyncStatus>>;
   status(): Promise<SyncStatus>;
   folders(): Promise<{
@@ -5337,6 +5337,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function dropInvitation(runtime: FolderRuntime, options: DropInvitationOptions): void {
     const { identity } = options;
     const { record } = runtime;
+    // Still being sent, it would be saved as an open invite once their phone answers.
+    const sending = `${identity}:${record.invite?.code}`;
+    if (offerWaiters.has(sending)) takenBackOffers.add(sending);
     for (const target of [record, state.folders.find((folder) => folder.id === record.id)]) {
       if (!target) continue;
       const left = (target.invited ?? []).filter((invited) => invited !== identity);
@@ -16008,7 +16011,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       const isBlocked = holder.kind === "notInAlbum" && isTheirsBlocked(holder.identity);
       // The album's key goes only to a proven identity: nobody else is listed or invited.
-      if (holder.kind === "unknown" || isBlocked) {
+      // Somebody removed is refused as well: their code may prove who they are until a restart, and not after it.
+      const isRemoved =
+        holder.kind === "notInAlbum" && rt.record.removals?.[holder.identity] !== undefined;
+      const isRefused = isBlocked || isRemoved;
+      if (holder.kind === "unknown" || isRefused) {
         return err(PhotoError.PHONE_CODE_UNKNOWN, "Nobody known has this phone code");
       }
       const [failed] =
@@ -16662,7 +16669,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isInvited = rt.record.invited?.includes(identity) || rt.record.offerOwed?.[identity];
       if (!isInvited && !isBeingSent)
         return err(PhotoError.OFFER_GONE, "No invite to take back for that friend");
-      if (isBeingSent) takenBackOffers.add(sending);
       const cardCode = rt.record.heldAsks?.[identity] ?? invite.code;
       dropInvitation(rt, { identity });
       log("offer.takenBack", { friend: short(identity), folder: short(folderId) });
