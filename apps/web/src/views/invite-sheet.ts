@@ -267,11 +267,11 @@ function linkPart(folder: FolderSummary, options: SheetPartOptions) {
   const { view, now, top } = state;
   const links = activeLinks(folder, { view, now });
   return html`${wantsToJoinRow(options.requests)} ${inviteTopPart(top, { now })}
+    ${timeRow(folder, state)}
     <div class="flex flex-col gap-2" data-send-link>
       ${sendButtons(folder, options)} ${uncopiedLink(folder, options)}
     </div>
-    ${openLine(state)}
-    <div class="flex flex-col">${timeRow(folder, state)} ${friendsRow(folder, options)}</div>
+    ${openLine(state)} ${friendsRow(folder, options)}
     ${activeLinksPart(folder, { links, view, now, isAlone: options.isAlone })}`;
 }
 
