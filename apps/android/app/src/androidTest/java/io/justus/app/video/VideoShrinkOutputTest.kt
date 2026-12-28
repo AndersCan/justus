@@ -265,23 +265,33 @@ class VideoShrinkOutputTest {
 
     @Test
     fun noiseClipStaysWithinBitrateBudget() {
-        val staged = bench.stage("noise.mp4")
-        val source = bench.probe(staged, "noise")
-        val req = bench.request(source)
-        val (video, _) = done(bench.shrink(staged, source, req), "noise", staged.source.length())
+        // "noise-high" is the High quality request: Full HD at 5 Mbit video, not the scaled HD rate.
+        for (name in listOf("noise", "noise-high")) {
+            val staged = bench.stage("noise.mp4")
+            val source = bench.probe(staged, name)
+            val req = if (name == "noise") {
+                bench.request(source)
+            } else {
+                assertTrue("$name: source cannot encode 1080p", source.canEncode.short1080)
+                ShrinkRequest(false, 1920, 1080, 5_000_000, 96_000, 30, 2f)
+            }
+            val (video, _) = done(bench.shrink(staged, source, req), name, staged.source.length())
+            assertEquals("$name frame width", req.width, bench.frameAt(video, 0).width)
+            assertEquals("$name frame height", req.height, bench.frameAt(video, 0).height)
 
-        val csd = checkNotNull(bench.videoFormat(video)?.getByteBuffer("csd-0")) { "csd-0" }
-        val bytes = ByteArray(csd.remaining()).also { csd.duplicate().get(it) }
-        // Four-byte start code, then NAL header at 4, profile_idc at 5, constraint flags at 6, level_idc at 7.
-        val profile = bytes[5].toInt() and 0xff
-        val level = bytes[7].toInt() and 0xff
-        bench.log("VIDEO noise sps profile=$profile level=$level")
+            val csd = checkNotNull(bench.videoFormat(video)?.getByteBuffer("csd-0")) { "$name csd-0" }
+            val bytes = ByteArray(csd.remaining()).also { csd.duplicate().get(it) }
+            // Four-byte start code, then NAL header at 4, profile_idc at 5, constraint flags at 6, level_idc at 7.
+            val profile = bytes[5].toInt() and 0xff
+            val level = bytes[7].toInt() and 0xff
+            bench.log("VIDEO $name sps profile=$profile level=$level")
 
-        val seconds = source.durationMs / 1000.0
-        val budget = (req.videoBitrate + req.audioBitrate) / 8.0 * seconds * 1.1 + 64_000
-        assertTrue("out=${video.length()} budget=$budget", video.length() <= budget)
-        assertTrue("out=${video.length()} src=${staged.source.length()}", video.length() < staged.source.length())
-        assertEquals("moov first", true, Mp4Facts.moovFirst(video))
+            val seconds = source.durationMs / 1000.0
+            val budget = (req.videoBitrate + req.audioBitrate) / 8.0 * seconds * 1.1 + 64_000
+            assertTrue("$name out=${video.length()} budget=$budget", video.length() <= budget)
+            assertTrue("$name out=${video.length()} src=${staged.source.length()}", video.length() < staged.source.length())
+            assertEquals("$name moov first", true, Mp4Facts.moovFirst(video))
+        }
     }
 
     @Test
