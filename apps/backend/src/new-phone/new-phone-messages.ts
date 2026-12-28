@@ -1,0 +1,329 @@
+/**
+ * Tells phones and computers which new phone takes the place of which, and lets this device decide whom it
+ * follows. Rules in new-phones.ts; photo-store keeps the connections and albums. Decision in
+ * docs/adr/0011-a-lost-phone.md.
+ */
+import type { Whose } from "../devices/known-devices";
+import { type Connected, createNewsTeller, type News } from "../devices/news-teller";
+import type { KeptJsonFile } from "../kept-json-file";
+import type { FriendMessage, NewPhoneNews } from "../membership/records";
+import { type P2pLog, short } from "../p2p-log";
+import type { DriveStore } from "../ports/drive-store";
+import { writePhoneAnswer } from "./new-phone-texts";
+import { hearNewPhone, isAgreed, type NewPhone, type NewPhones, newsOf } from "./namings";
+import {
+  nextSilenceEnds,
+  noDeleteUntil,
+  type PhoneComputers,
+  phoneNow,
+  type PhonesView,
+  type PhoneState,
+  questionsFor,
+  refusedPhones,
+  settledPhones,
+  standsFor,
+  stateOf,
+  viewOf,
+} from "./new-phones";
+
+/** How often a device that waits for nothing else looks whether it is connected, to take a silence for a yes. */
+export const LOOK_AGAIN_MS = 60_000;
+/** The oldest goes first. */
+const MAX_EARLY = 200;
+const MAX_EARLY_PER_SENDER = 20;
+/** Longest a timer runs: a phone that slept looks at the clock again soon after it wakes. */
+const MAX_TIMER_MS = 15 * 60_000;
+
+export type NewPhoneMessage = Extract<FriendMessage, { kind: "newPhone" }>;
+
+interface AboutOptions {
+  person: string;
+}
+
+export interface NewPhoneMessagePorts {
+  ownIdentity(): string;
+  verify: DriveStore["verifyIdentity"];
+  sign: DriveStore["signAsIdentity"];
+  connections(): Connected[];
+  provenIdentity(conn: number): Promise<string | undefined>;
+  send(conn: number, message: NewPhoneMessage): boolean;
+  kept: KeptJsonFile<NewPhones>;
+  computers: PhoneComputers;
+  /** Whose device it is by the lists of computers alone. */
+  baseOf(identity: string): Whose;
+  /** Whether that is a phone of this device's person or of a friend: what was named for them stays when there is too much. */
+  isClose(phone: string): boolean;
+  /** Whether the device at the other end may hear about the person. */
+  mayHearAbout(identity: string, options: AboutOptions): boolean;
+  /** Who stands for whom changed, or a new phone was named. */
+  changed(): void;
+  now(): number;
+  log: P2pLog;
+}
+
+interface PutOptions {
+  /** With it, what a full disk did not take does not count. */
+  mustSave?: boolean;
+}
+
+interface AnswerOptions {
+  phone: string;
+  answer: "yes" | "no";
+}
+
+interface HearOptions {
+  /** The device at the other end. */
+  sender: string;
+}
+
+type Early = HearOptions & { news: NewPhoneNews };
+
+export interface NewPhoneMessages {
+  start(): void;
+  all(): NewPhones;
+  /** Whose device it is, with the new phones. */
+  whose(identity: string): Whose;
+  /** The phone that speaks for the person now. */
+  phoneNow(identity: string): string;
+  /** How far this device is with a phone that was named; undefined when none named it. */
+  stateOf(phone: string): PhoneState | undefined;
+  /** What that phone says of a computer, also before it signed anything. */
+  relationTo: PhonesView["relationTo"];
+  /** New phones nobody listens to. The same set while nothing changed. */
+  refused(): ReadonlySet<string>;
+  /** New phones this phone may say no to, and has not answered yet. */
+  questions(): NewPhone[];
+  /** Whether nothing that phone says may make this device delete anything yet. */
+  mayNotDelete(identity: string): boolean;
+  /** This phone says whether the new phone is its person's. An error word when that is not saved. */
+  answer(options: AnswerOptions): Promise<"notSaved" | "unknown" | undefined>;
+  /** Takes in what this device signed itself. False when it is not on the disk. */
+  put(news: NewPhoneNews, options?: PutOptions): boolean;
+  hear(message: NewPhoneMessage, options: HearOptions): void;
+  /** What this device knows of computers, or who is connected, changed. Never throws. */
+  mayDecide(): void;
+  mayTellMore(): void;
+  close(): void;
+}
+
+function versionOf(naming: NewPhone): string {
+  const signatures = naming.answers.map(({ signed }) => signed.signature);
+  return signatures.join();
+}
+
+export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMessages {
+  const { kept, computers } = ports;
+  /** What a full disk did not take: it counts all the same, and is saved with the next change. */
+  let unsaved: NewPhones | undefined;
+  /** Namings by computers this device does not know as that person's, but may a moment later. */
+  let early: Early[] = [];
+  /** Whose each device is, until something changes. */
+  const answered = new Map<string, Whose>();
+  let refused: ReadonlySet<string> | undefined;
+  let lastView: PhonesView | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isStarted = false;
+  let isClosed = false;
+
+  const teller = createNewsTeller<NewPhoneMessage>({
+    ownIdentity: () => ports.ownIdentity(),
+    connections: () => ports.connections(),
+    provenIdentity: (conn) => ports.provenIdentity(conn),
+    send: (conn, message) => ports.send(conn, message),
+    newsFor: ({ identity }) => newsFor(identity),
+    log: ports.log,
+  });
+
+  function all(): NewPhones {
+    return unsaved ?? kept.load();
+  }
+
+  function view(): PhonesView {
+    lastView ??= viewOf(all(), { computers });
+    return lastView;
+  }
+
+  function whose(identity: string): Whose {
+    // Nearly always: nobody lost a phone.
+    if (all().length === 0) return ports.baseOf(identity);
+    const known = answered.get(identity);
+    if (known) return known;
+    const base = ports.baseOf(identity);
+    const stands = standsFor(view(), { identity, base });
+    answered.set(identity, stands);
+    return stands;
+  }
+
+  function newsFor(identity: string): News<NewPhoneMessage>[] {
+    const heard = all().filter(({ said }) => {
+      return ports.mayHearAbout(identity, { person: whose(said.old).person });
+    });
+    return heard.map((naming) => {
+      const message = { kind: "newPhone" as const, ...newsOf(naming) };
+      return { about: naming.byComputer.text, version: versionOf(naming), message };
+    });
+  }
+
+  function forgetAnswers(): void {
+    answered.clear();
+    refused = undefined;
+    lastView = undefined;
+  }
+
+  /** False when the disk was full. */
+  function save(phones: NewPhones, options: PutOptions = {}): boolean {
+    forgetAnswers();
+    try {
+      kept.save(phones);
+      unsaved = undefined;
+      return true;
+    } catch (error: unknown) {
+      if (!options.mustSave) unsaved = phones;
+      ports.log("error", { where: "newPhone.save", err: String(error) });
+      return false;
+    }
+  }
+
+  function settled(phones: NewPhones): NewPhones {
+    const isConnected = ports.connections().length > 0;
+    const isClose = (phone: string) => ports.isClose(phone);
+    return settledPhones(phones, { computers, now: ports.now(), isConnected, isClose });
+  }
+
+  function lookLater(): void {
+    clearTimeout(timer);
+    timer = undefined;
+    const end = isStarted ? nextSilenceEnds(view()) : undefined;
+    if (end === undefined) return;
+    const left = Math.min(end - ports.now(), MAX_TIMER_MS);
+    timer = setTimeout(decide, Math.max(left, LOOK_AGAIN_MS));
+  }
+
+  function changed(phones: NewPhones): void {
+    for (const naming of phones) {
+      const { phone, old } = naming.said;
+      const isSilent = naming.followedAt !== undefined;
+      const why = isAgreed(naming) ? "yes" : isSilent ? "silence" : "none";
+      ports.log("newPhone.state", { phone: short(phone), old: short(old), followed: why });
+    }
+    ports.changed();
+    teller.mayTellMore();
+  }
+
+  function isByTheirComputer(news: NewPhoneNews): boolean {
+    const [naming] = hearNewPhone([], { news, verify: ports.verify });
+    if (naming === undefined) return false;
+    const { old, computer } = naming.said;
+    return view().relationTo({ person: old, identity: computer }) !== "none";
+  }
+
+  /** A phone is new when it is named: one this device knows as a person, or this one itself, was not. */
+  function isMadeUp(news: NewPhoneNews): boolean {
+    const [naming] = hearNewPhone([], { news, verify: ports.verify });
+    if (naming === undefined) return true;
+    const { phone } = naming.said;
+    // It can be named once more, by another computer.
+    if (all().some(({ said }) => said.phone === phone)) return false;
+    return phone === ports.ownIdentity() || ports.isClose(phone);
+  }
+
+  /** The lists of computers can come after the naming that needs them. */
+  function hearEarly(): void {
+    const known = early.filter(({ news }) => isByTheirComputer(news));
+    if (known.length === 0) return;
+    early = early.filter((each) => !known.includes(each));
+    for (const { news } of known) put(news);
+  }
+
+  /** One sender cannot push out what the others said. */
+  function keepEarly(news: NewPhoneNews, options: HearOptions): void {
+    const { sender } = options;
+    const theirs = early.filter((each) => each.sender === sender);
+    const [oldest] = theirs.length >= MAX_EARLY_PER_SENDER ? theirs : [];
+    early = [...early.filter((each) => each !== oldest), { sender, news }].slice(-MAX_EARLY);
+  }
+
+  function decide(): void {
+    forgetAnswers();
+    if (!isStarted) return;
+    hearEarly();
+    const before = all();
+    const after = settled(before);
+    if (after !== before) {
+      save(after);
+      changed(after);
+    }
+    lookLater();
+  }
+
+  /** False when it is not on the disk. */
+  function put(news: NewPhoneNews, options: PutOptions = {}): boolean {
+    // A message can still be on its way while the files are closed.
+    if (isClosed) return false;
+    const before = all();
+    const heard = hearNewPhone(before, { news, verify: ports.verify });
+    if (heard === before) {
+      // Said again since the disk was full: there can be space now.
+      const isThere = before.some((each) => each.byComputer.text === news.byComputer.text);
+      return isThere && (unsaved === undefined || save(before, options));
+    }
+    const after = isStarted ? settled(heard) : heard;
+    const isSaved = save(after, options);
+    if (!isSaved && options.mustSave) return false;
+    changed(after);
+    lookLater();
+    return isSaved;
+  }
+
+  return {
+    start() {
+      isStarted = true;
+      decide();
+      teller.mayTellMore();
+    },
+    all,
+    whose,
+    phoneNow: (identity) => phoneNow(view(), { phone: identity }),
+    stateOf: (phone) => stateOf(view(), { phone }),
+    relationTo: (options) => view().relationTo(options),
+    refused() {
+      refused ??= refusedPhones(view());
+      return refused;
+    },
+    questions: () => questionsFor(view(), { phone: ports.ownIdentity() }),
+    mayNotDelete(identity) {
+      const until = noDeleteUntil(view(), { phone: identity });
+      return until !== undefined && ports.now() < until;
+    },
+    async answer(options) {
+      const { phone, answer } = options;
+      const naming = all().find(({ said }) => said.phone === phone);
+      if (naming === undefined) return "unknown";
+      const { byComputer, byPhone } = naming;
+      const text = { v: 1, from: ports.ownIdentity(), phone, answer } as const;
+      const [error, signed] = await writePhoneAnswer(ports.sign, text);
+      if (error) {
+        ports.log("error", { where: "newPhone.answer", err: String(error) });
+        return "notSaved";
+      }
+      const isSaved = put({ byComputer, byPhone, answers: [signed] });
+      return isSaved ? undefined : "notSaved";
+    },
+    put,
+    hear(message, options) {
+      const { byComputer, byPhone, answers } = message;
+      const news = { byComputer, byPhone, answers };
+      if (isMadeUp(news)) return;
+      if (isByTheirComputer(news)) put(news);
+      else keepEarly(news, options);
+    },
+    mayDecide: decide,
+    mayTellMore: () => teller.mayTellMore(),
+    close() {
+      isClosed = true;
+      isStarted = false;
+      clearTimeout(timer);
+      teller.close();
+    },
+  };
+}

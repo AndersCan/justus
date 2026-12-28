@@ -51,7 +51,7 @@ interface AlbumOptions {
 
 export interface ComputerAlbumPorts {
   ownIdentity(): string;
-  devices: Pick<DeviceMessages, "whose" | "known">;
+  devices: Pick<DeviceMessages, "trusted" | "whose">;
   /** The person's computers, on their phone. */
   computers(): readonly string[];
   connections(): Connected[];
@@ -156,7 +156,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
   /** Whether this computer gave its word to that person, and only waits for their list. */
   function isPromisedTo(person: string): boolean {
     const own = ports.ownIdentity();
-    const word = lastWordOf(devices.known(), { identity: own });
+    const word = lastWordOf(devices.trusted(), { identity: own });
     return word?.person === person && !devices.whose(own).isShutOut;
   }
 

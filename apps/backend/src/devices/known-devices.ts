@@ -232,6 +232,21 @@ export function whoseDevice(known: KnownDevices, options: IdentityOptions): Whos
   return index.get(identity) ?? { person: identity, isShutOut: false };
 }
 
+interface RelationOptions extends PersonOptions, IdentityOptions {}
+
+/** What the person's phone and the device itself say of it, also when the device belongs to somebody else since. */
+export function relationTo(
+  known: KnownDevices,
+  options: RelationOptions,
+): "computer" | "shutOut" | "none" {
+  const { person, identity } = options;
+  const devices = known[person];
+  // Without its own word it could be anybody's.
+  if (devices?.words[identity] === undefined) return "none";
+  if (devices.shutOut.includes(identity)) return "shutOut";
+  return isNamed(devices, { identity }) ? "computer" : "none";
+}
+
 /** The person's computers. */
 export function computersOf(known: KnownDevices, options: PersonOptions): ListedComputer[] {
   const { person } = options;
@@ -240,6 +255,18 @@ export function computersOf(known: KnownDevices, options: PersonOptions): Listed
     const whose = whoseDevice(known, { identity });
     return whose.person === person && !whose.isShutOut;
   });
+}
+
+interface WithoutOptions {
+  people: ReadonlySet<string>;
+}
+
+/** Without what these people said, and what computers said to them. */
+export function withoutPeople(known: KnownDevices, options: WithoutOptions): KnownDevices {
+  const { people } = options;
+  const entries = Object.entries(known);
+  const kept = entries.filter(([person]) => !people.has(person));
+  return kept.length === entries.length ? known : Object.fromEntries(kept);
 }
 
 /** Every device of the person: news about the person is news about each of them. Also those shut out. */

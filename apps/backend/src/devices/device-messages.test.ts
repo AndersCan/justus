@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world";
 import type { DriveStore } from "../ports/drive-store";
-import {
-  createDeviceMessages,
-  type DeviceMessages,
-  type DevicesMessage,
-  TELL_SETTLE_MS,
-} from "./device-messages";
+import { createDeviceMessages, type DeviceMessages, type DevicesMessage } from "./device-messages";
+import { TELL_SETTLE_MS } from "./news-teller";
 import { type DeviceListText, writeDeviceList, writeMyPerson } from "./device-texts";
 import { bundleOf, computersOf, type KnownDevices, listWith, NO_DEVICES } from "./known-devices";
 

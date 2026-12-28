@@ -14,23 +14,18 @@ import {
   settledList,
   type Whose,
   whoseDevice,
+  withoutPeople,
   withoutStrangers,
 } from "./known-devices";
 import { type DeviceListText, writeDeviceList } from "./device-texts";
+import { type Connected, createNewsTeller, type News } from "./news-teller";
 
-/** A burst of changes ends in one round of telling. */
-export const TELL_SETTLE_MS = 300;
 /** People this device does not know yet, but may a moment later: what it heard of them waits. The oldest goes first. */
 const MAX_EARLY = 200;
 /** Of them, those one device may tell about. */
 const MAX_EARLY_PER_SENDER = 50;
 
 export type DevicesMessage = Extract<FriendMessage, { kind: "devices" }>;
-
-interface Connected {
-  conn: number;
-  identity: string;
-}
 
 export interface DeviceMessagePorts {
   ownIdentity(): string;
@@ -48,6 +43,8 @@ export interface DeviceMessagePorts {
   isClose(person: string): boolean;
   /** Whether the device at the other end may hear about the person. */
   mayHearAbout(identity: string, options: { person: string }): boolean;
+  /** Phones that were named for a lost one, and refused: whom they shut out is not shut out. The same set while nothing changed. */
+  refusedPhones?(): ReadonlySet<string>;
   /** Somebody's computers changed. */
   changed(person: string): void;
   /** Something was heard about somebody this device does not know yet. */
@@ -74,7 +71,10 @@ interface SignListOptions extends PutOptions {
 
 export interface DeviceMessages {
   start(): void;
+  /** All that was said, also by phones nobody listens to. */
   known(): KnownDevices;
+  /** Without what a refused phone said. */
+  trusted(): KnownDevices;
   whose(identity: string): Whose;
   /** Whose device it says it is, with their word for it, also when this device does not know that person yet. */
   personOf(identity: string): string;
@@ -103,17 +103,39 @@ function versionOf(bundle: DeviceBundle): string {
 type Early = { sender: string; devices: KnownDevices };
 
 export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages {
-  /** By connection and person, what was sent last. */
-  const told = new Map<number, Map<string, string>>();
+  const teller = createNewsTeller<DevicesMessage>({
+    ownIdentity: () => ports.ownIdentity(),
+    connections: () => ports.connections(),
+    provenIdentity: (conn) => ports.provenIdentity(conn),
+    send: (conn, message) => ports.send(conn, message),
+    newsFor: ({ identity }) => newsFor(identity),
+    beforeRound: hearEarly,
+    log: ports.log,
+  });
   const early = new Map<string, Early>();
   /** What could not be saved, as the disk was full: it counts all the same, and is saved with the next change. */
   let unsaved: KnownDevices | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let isClosed = false;
   let signing: Promise<unknown> = Promise.resolve();
 
   function known(): KnownDevices {
     return unsaved ?? ports.kept.load();
+  }
+
+  let lastTrusted:
+    | { from: KnownDevices; people: ReadonlySet<string>; devices: KnownDevices }
+    | undefined;
+
+  function trusted(): KnownDevices {
+    const from = known();
+    const people = ports.refusedPhones?.() ?? new Set<string>();
+    if (people.size === 0) return from;
+    const isSame = lastTrusted?.from === from && lastTrusted.people === people;
+    // One value for one state: whose device is whose is worked out once for each.
+    if (lastTrusted === undefined || !isSame) {
+      lastTrusted = { from, people, devices: withoutPeople(from, { people }) };
+    }
+    return lastTrusted.devices;
   }
 
   /** False when the disk was full. */
@@ -160,7 +182,7 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
   }
 
   function personOf(identity: string): string {
-    const { person, isShutOut } = whoseDevice(known(), { identity });
+    const { person, isShutOut } = whoseDevice(trusted(), { identity });
     if (person !== identity || isShutOut) return person;
     for (const { devices } of early.values()) {
       const claimed = whoseDevice(devices, { identity });
@@ -169,42 +191,16 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     return identity;
   }
 
-  async function tell(peer: Connected): Promise<void> {
-    const { conn, identity } = peer;
+  function newsFor(identity: string): News<DevicesMessage>[] {
     const people = Object.keys(known()).filter((person) =>
       ports.mayHearAbout(identity, { person }),
     );
-    if (people.length === 0 || (await ports.provenIdentity(conn)) !== identity) return;
-    for (const person of people) {
-      if (isClosed) return;
+    return people.flatMap((person) => {
       const bundle = bundleOf(known(), { person });
-      // The proof can take seconds: they can be removed by now.
-      if (bundle === undefined || !ports.mayHearAbout(identity, { person })) continue;
-      const before = told.get(conn) ?? new Map<string, string>();
-      const version = versionOf(bundle);
-      if (before.get(person) === version) continue;
-      if (ports.send(conn, { kind: "devices", ...bundle })) {
-        told.set(conn, before.set(person, version));
-      }
-    }
-  }
-
-  function tellAll(): void {
-    timer = undefined;
-    hearEarly();
-    const connected = ports.connections();
-    const open = new Set(connected.map(({ conn }) => conn));
-    for (const conn of told.keys()) if (!open.has(conn)) told.delete(conn);
-    for (const peer of connected) {
-      if (peer.identity === ports.ownIdentity()) continue;
-      void tell(peer).catch((error: unknown) => {
-        ports.log("error", { where: "devices.tell", err: String(error) });
-      });
-    }
-  }
-
-  function mayTellMore(): void {
-    if (!isClosed) timer ??= setTimeout(tellAll, TELL_SETTLE_MS);
+      if (bundle === undefined) return [];
+      const message = { kind: "devices" as const, ...bundle };
+      return [{ about: person, version: versionOf(bundle), message }];
+    });
   }
 
   /** False when it is not on the disk. */
@@ -220,7 +216,7 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     ports.log("devices.changed", { person: short(bundle.person) });
     ports.changed(bundle.person);
     settle();
-    mayTellMore();
+    teller.mayTellMore();
     return isSaved;
   }
 
@@ -260,10 +256,11 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
   return {
     start() {
       settle();
-      mayTellMore();
+      teller.mayTellMore();
     },
     known,
-    whose: (identity) => whoseDevice(known(), { identity }),
+    trusted,
+    whose: (identity) => whoseDevice(trusted(), { identity }),
     personOf,
     put: take,
     signList,
@@ -277,10 +274,10 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
       ports.log("devices.early", { person: short(person), sender: short(options.sender) });
       keepEarly(bundle, options);
     },
-    mayTellMore,
+    mayTellMore: () => teller.mayTellMore(),
     close() {
       isClosed = true;
-      clearTimeout(timer);
+      teller.close();
     },
   };
 }

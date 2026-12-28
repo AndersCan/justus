@@ -66,7 +66,7 @@ export interface ComputerCodePorts {
   random(): string;
   sign: DriveStore["signAsIdentity"];
   verify: DriveStore["verifyIdentity"];
-  devices: Pick<DeviceMessages, "known" | "whose" | "put" | "signList">;
+  devices: Pick<DeviceMessages, "known" | "trusted" | "whose" | "put" | "signList">;
   /** Phone: how far a computer is with the person's albums. */
   progressOf?(computer: string): ComputerProgress;
   startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
@@ -163,7 +163,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
 
   /** Whom this device meets on a topic of their own: its person's computers, or its person. */
   function isMet(identity: string): boolean {
-    const known = ports.devices.known();
+    const known = ports.devices.trusted();
     const own = ports.ownIdentity();
     const theirs = lastWordOf(known, { identity });
     // Also a computer that was shut out: it hears so there.
@@ -207,12 +207,12 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
   }
 
   function hasComputers(): boolean {
-    return computersOf(ports.devices.known(), { person: ports.ownIdentity() }).length > 0;
+    return computersOf(ports.devices.trusted(), { person: ports.ownIdentity() }).length > 0;
   }
 
   /** Whom this device said last that it belongs to, also while that person has not listed it. */
   function promisedTo(): string | undefined {
-    return lastWordOf(ports.devices.known(), { identity: ports.ownIdentity() })?.person;
+    return lastWordOf(ports.devices.trusted(), { identity: ports.ownIdentity() })?.person;
   }
 
   function endCode(): void {
@@ -387,7 +387,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
 
   function mine(options: IdentityOptions) {
     const { identity } = options;
-    const all = computersOf(ports.devices.known(), { person: ports.ownIdentity() });
+    const all = computersOf(ports.devices.trusted(), { person: ports.ownIdentity() });
     return all.find((each) => each.identity === identity);
   }
 
@@ -400,7 +400,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const own = ports.ownIdentity();
       const theirs = owner();
       const person = theirs?.identity ?? own;
-      const computers = computersOf(ports.devices.known(), { person }).map((each) => {
+      const computers = computersOf(ports.devices.trusted(), { person }).map((each) => {
         const saves = theirs ? undefined : ports.progressOf?.(each.identity);
         const isOnline = each.identity === own || isConnected(each.identity);
         return { ...each, isOnline, ...(saves ? { saves } : {}) };
