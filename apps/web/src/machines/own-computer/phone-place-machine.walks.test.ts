@@ -65,7 +65,7 @@ test("Anders has both phones and says the new one is his", async () => {
     },
   });
   expect(end()).toEqual({ state: "askingAboutNewPhone", payload: undefined, told: [] });
-  actor.send(answerNewPhone.create({ isMine: true }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: true }));
   await actor.settled();
   expect(calls).toEqual(["unlock", { phone: question.phone, isMine: true }]);
   expect(end()).toEqual({ state: "movedToNewPhone", payload: undefined, told: [] });
@@ -82,7 +82,7 @@ test("Anders says yes but doesn't unlock his phone, and nothing is answered", as
       },
     },
   });
-  actor.send(answerNewPhone.create({ isMine: true }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: true }));
   await actor.settled();
   expect(answered).toEqual([]);
   expect(end()).toEqual({ state: "askingAboutNewPhone", payload: undefined, told: [] });
@@ -90,7 +90,7 @@ test("Anders says yes but doesn't unlock his phone, and nothing is answered", as
 
 test("The new phone takes over while Anders's old phone waits for his unlock, and the question says so", async () => {
   const { actor, end } = asked({ port: { askPhone: () => Promise.resolve("notUnlocked") } });
-  actor.send(answerNewPhone.create({ isMine: true }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: true }));
   const stand: NewPhoneSummary = { questions: [tookOver], isMoved: true };
   actor.send(phonePlaceRead.create({ stand }));
   await actor.settled();
@@ -106,7 +106,7 @@ test("A thief brings in a phone with the stolen Home Mac, and Anders says it isn
   onOutput(actor, (output) => {
     if (saidNotMine.is(output)) removed.push(output.payload.computer);
   });
-  actor.send(answerNewPhone.create({ isMine: false }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: false }));
   await actor.settled();
   expect(end()).toEqual({ state: "beingTheirPhone", payload: undefined, told: ["saidNotMine"] });
   expect(removed).toEqual(["Home Mac"]);
@@ -119,7 +119,7 @@ test("Anders answers later, and opens the question again", async () => {
   expect(end()).toEqual({ state: "answeringLater", payload: undefined, told: [] });
   actor.send(openQuestion.create());
   expect(end()).toEqual({ state: "askingAboutNewPhone", payload: undefined, told: [] });
-  actor.send(answerNewPhone.create({ isMine: true }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: true }));
   await actor.settled();
   expect(end()).toEqual({ state: "movedToNewPhone", payload: undefined, told: [] });
 });
@@ -144,10 +144,10 @@ test("Anders's no isn't saved, and he tries again", async () => {
       },
     },
   });
-  actor.send(answerNewPhone.create({ isMine: false }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: false }));
   await actor.settled();
   expect(end()).toEqual({ state: "answerNotSaved", payload: { isMine: false }, told: [] });
-  actor.send(answerNewPhone.create({ isMine: false }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: false }));
   await actor.settled();
   expect(end()).toEqual({ state: "beingTheirPhone", payload: undefined, told: ["saidNotMine"] });
 });
@@ -156,7 +156,7 @@ test("Anders finds the lost phone after the new one took over, and says it isn't
   const { actor, end } = asked({ stand: { questions: [tookOver], isMoved: true } });
   expect(end()).toEqual({ state: "askingAboutNewPhone", payload: undefined, told: [] });
   expect(actor.snapshot().context.asked).toEqual(tookOver);
-  actor.send(answerNewPhone.create({ isMine: false }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: false }));
   await actor.settled();
   expect(end()).toEqual({ state: "beingTheirPhone", payload: undefined, told: ["saidNotMine"] });
 });
@@ -192,13 +192,33 @@ test("Anders taps Not mine twice while two new phones ask, and only the first is
       },
     },
   });
-  actor.send(answerNewPhone.create({ isMine: false }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: false }));
   await actor.settled();
-  actor.send(answerNewPhone.create({ isMine: false }));
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: false }));
   await actor.settled();
   expect(answered).toEqual([{ phone: question.phone, isMine: false }]);
   expect(end().state).toBe("answeringLater");
   actor.send(openQuestion.create());
   expect(end().state).toBe("askingAboutNewPhone");
+  expect(actor.snapshot().context.asked).toEqual(other);
+});
+
+test("Another new phone asks just as Anders taps Not mine, and his tap answers nothing", async () => {
+  const other: NewPhoneQuestion = { ...question, phone: "1b".repeat(32) };
+  const answered: unknown[] = [];
+  const { actor, end } = asked({
+    port: {
+      answer(options) {
+        answered.push(options);
+        return port.answer(options);
+      },
+    },
+  });
+  actor.send(phonePlaceRead.create({ stand: { questions: [other] } }));
+  // His screen still showed the first one.
+  actor.send(answerNewPhone.create({ phone: question.phone, isMine: false }));
+  await actor.settled();
+  expect(answered).toEqual([]);
+  expect(end()).toEqual({ state: "askingAboutNewPhone", payload: undefined, told: [] });
   expect(actor.snapshot().context.asked).toEqual(other);
 });
