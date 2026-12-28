@@ -11,6 +11,8 @@ interface KeptJsonFileOptions<Value> {
   /** The value in the parsed JSON; undefined when it has an unexpected shape. */
   fromJson: (parsed: unknown) => Value | undefined;
   toJson: (value: Value) => unknown;
+  /** Set when something is deleted that only this file could replace: `save` then waits for the disk. */
+  isSynced?: true;
 }
 
 export interface KeptJsonFile<Value> {
@@ -27,7 +29,7 @@ export interface KeptJsonFile<Value> {
 export function createKeptJsonFile<Value>(
   options: KeptJsonFileOptions<Value>,
 ): KeptJsonFile<Value> {
-  const { dir, name, files, paths, empty, fromJson, toJson } = options;
+  const { dir, name, files, paths, empty, fromJson, toJson, isSynced } = options;
   const file = paths.join(dir, name);
   let cache: { value: Value } | undefined;
   let problem: string | undefined;
@@ -63,10 +65,14 @@ export function createKeptJsonFile<Value>(
     return cache.value;
   }
 
+  function write(target: string, value: Value): void {
+    writeJsonFile(files, dir, target, toJson(value), { isSynced });
+  }
+
   /** The new file is complete before the old one moves, so a full disk changes nothing. */
   function saveBesideDamaged(value: Value): void {
     const fresh = `${file}.fresh`;
-    writeJsonFile(files, dir, fresh, toJson(value));
+    write(fresh, value);
     if (files.existsSync(file)) files.renameSync(file, `${file}.damaged-${Date.now()}`);
     files.renameSync(fresh, file);
   }
@@ -74,7 +80,7 @@ export function createKeptJsonFile<Value>(
   return {
     load,
     save(value) {
-      if (problem === undefined) writeJsonFile(files, dir, file, toJson(value));
+      if (problem === undefined) write(file, value);
       else saveBesideDamaged(value);
       problem = undefined;
       cache = { value };

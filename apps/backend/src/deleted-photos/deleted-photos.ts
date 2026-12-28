@@ -4,6 +4,7 @@
  * it. Decision in docs/adr/0009-a-person-has-devices.md.
  */
 import type { SavedPhotos } from "@justus/core";
+import { syncFile } from "../json-file";
 import type { KeptJsonFile } from "../kept-json-file";
 import { errText, type P2pLog } from "../p2p-log";
 import { sharedOutName } from "../photos/copy-out";
@@ -26,9 +27,12 @@ export interface DeletedPhotosPorts {
   kept: KeptJsonFile<DeletedList>;
   files: Pick<
     Files,
+    | "closeSync"
     | "createReadStream"
     | "existsSync"
+    | "fsyncSync"
     | "mkdirSync"
+    | "openSync"
     | "readdirSync"
     | "renameSync"
     | "rmSync"
@@ -149,6 +153,8 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     try {
       const written = await ports.writeFile(read.stream, part);
       if (written !== read.size) throw new Error(`${written} of ${read.size} bytes`);
+      // The album's bytes are cleared after this.
+      syncFile(files, part);
       files.renameSync(part, target);
       return true;
     } catch (thrown: unknown) {
@@ -162,6 +168,8 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     album: string;
     drives: readonly Drive[];
     id: string;
+    /** All of it is on this computer, so one that cannot be read now can be read later. */
+    isSurelyHere: boolean;
   }
 
   async function putAside(entry: DriveEntry, options: PutAsideOptions): Promise<void> {
@@ -177,6 +185,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
       hasThumb ||= await write(thumbPath, { from, file: thumbName }).catch(() => false);
     }
     if (!isWritten) {
+      if (options.isSurelyHere) throw new Error("not read in time");
       log("computer.deletedNotHere", { photo: id.slice(0, 8) });
       return;
     }
@@ -200,10 +209,11 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
   }
 
   /** Whether all of it is on this computer. "unknown" is tried. */
-  async function isHere(entry: DriveEntry, options: { drives: readonly Drive[] }) {
+  async function whereIs(entry: DriveEntry, options: { drives: readonly Drive[] }) {
     const { path, size: bytes } = entry;
     const answers = await Promise.all(options.drives.map((d) => d.wholeHere(path, { bytes })));
-    return answers.some((answer) => answer !== "notHere");
+    if (answers.includes("here")) return "here";
+    return answers.includes("unknown") ? "unknown" : "notHere";
   }
 
   /** Opens the drive as it was, puts the photo aside and closes it. */
@@ -213,10 +223,11 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     const old = entry.version === undefined ? undefined : await openAt(entry.version);
     try {
       const drives = old ? [old, live] : [live];
-      if (!(await isHere(entry, { drives }))) return;
+      const where = await whereIs(entry, { drives });
+      if (where === "notHere") return;
       if (!ports.hasRoom(entry.size)) throw new Error("no room");
       files.mkdirSync(dir, { recursive: true });
-      await putAside(entry, { album, drives, id });
+      await putAside(entry, { album, drives, id, isSurelyHere: where === "here" });
       ports.changed();
     } finally {
       if (old) await release(old);

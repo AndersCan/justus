@@ -279,6 +279,37 @@ test("what the Admin took out and is still on the drive does not come back after
   expect(list).toEqual([]);
 });
 
+test("nothing may be cleared while a photo that is here is not read in time", async () => {
+  const before = driveWith([BEACH, DUCK]);
+  const isSlow = { ...before, readRange: () => Promise.resolve({ kind: "timedOut" }) };
+  expect(await deletedPhotos().keep(deleted({ before: isSlow as unknown as Drive }))).toBe(false);
+  expect(await deletedPhotos().keep(deleted({ before }))).toBe(true);
+  expect(list).toHaveLength(1);
+});
+
+test("a photo is safe on the disk before it gets its name", async () => {
+  const steps: string[] = [];
+  const opened = new Map<number, string>();
+  const watched: FakeFiles = {
+    ...files,
+    openSync(path, mode) {
+      const handle = files.openSync(path, mode);
+      opened.set(handle, String(path));
+      return handle;
+    },
+    fsyncSync: (handle) => void steps.push(`sync ${opened.get(handle)}`),
+    renameSync(from, to) {
+      const name = String(from);
+      steps.push(`rename ${name}`);
+      files.renameSync(from, to);
+    },
+  };
+  await deletedPhotos({ files: watched }).keep(deleted({ before: driveWith([BEACH, DUCK]) }));
+  const kept = join(DIR, list[0]?.file ?? "");
+  const part = `${kept}.part`;
+  expect(steps).toEqual([`sync ${part}`, `rename ${part}`]);
+});
+
 test("a file in no list goes 30 days after it was written", () => {
   files.mkdirSync(DIR);
   files.writeFileSync(join(DIR, "left.jpg.part"), "part");

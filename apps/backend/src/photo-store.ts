@@ -10907,6 +10907,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       empty: NO_KEPT_PHOTOS,
       fromJson: keptPhotosFromJson,
       toJson: keptPhotosToJson,
+      isSynced: true,
     }),
     files: fs,
     paths: path,

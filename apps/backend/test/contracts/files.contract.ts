@@ -205,6 +205,11 @@ export const cases: FilesCase[] = [
       fs.closeSync(writer);
       t.eq(fs.statSync(p).size, 10, "a write lands after the one before");
 
+      const synced = fs.openSync(p, "r+");
+      fs.fsyncSync(synced);
+      fs.closeSync(synced);
+      t.eq(fs.statSync(p).size, 10, "waiting for the disk keeps the bytes");
+
       const reader = fs.openSync(p, "r");
       fs.unlinkSync(p);
       const piece = new Uint8Array(4);
