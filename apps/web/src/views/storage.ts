@@ -2,10 +2,11 @@ import { watch } from "@mantaq/lit";
 import type { AlbumStorage, ClearResult, HolderMark, MarkTotal, StorageReport } from "@justus/core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../copy/copy";
-import { currentPage, onPageChange, pathFor } from "../machines/router-machine";
+import { currentPage, onPageChange } from "../machines/router-machine";
 import { storage, storageActor } from "../machines/storage/storage";
 import type { StorageContext, StorageEnding } from "../machines/storage/storage-machine";
 import { videoSize } from "../utils/video-words";
+import { settingsLink } from "./back-links";
 import { progressBar } from "./add-row";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
@@ -121,15 +122,15 @@ function albumFacts({ kind, isArchived, marks }: AlbumStorage) {
 function albumRow(album: AlbumStorage, options: PageOptions) {
   const { folderId, name, isArchived, bytes } = album;
   const canClear = clearableIn(album).count > 0;
-  return html`<li class="py-3" data-album=${folderId}>
-    <div class="flex items-start justify-between gap-3">
+  return html`<li class="py-1.5" data-album=${folderId}>
+    <div class="flex items-baseline justify-between gap-3">
       <div class="min-w-0">
         ${
           // An archived album has no page.
           isArchived
-            ? html`<p class="text-fg [overflow-wrap:anywhere]">${name}</p>`
+            ? html`<p class="flex min-h-11 items-center text-fg [overflow-wrap:anywhere]">${name}</p>`
             : html`<a
-                class="ui-focus text-fg underline-offset-2 hover:underline [overflow-wrap:anywhere]"
+                class="ui-focus inline-flex min-h-11 items-center text-fg underline-offset-2 hover:underline [overflow-wrap:anywhere]"
                 href="/albums/${folderId}"
                 >${name}</a
               >`
@@ -286,9 +287,8 @@ function pageBody(state: string, context: StorageContext) {
 
 export function storageView() {
   return watch(storageActor, ({ path, context }) => {
-    const settingsPath = pathFor("settings");
     return html`<div class="max-w-2xl space-y-4">
-      <a class="text-sm text-muted hover:text-fg" href=${settingsPath}>${t("help.settings")}</a>
+      ${settingsLink()}
       <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("storage.storage")}</h1>
       ${pageBody(path[0] ?? "", context)}
     </div>`;

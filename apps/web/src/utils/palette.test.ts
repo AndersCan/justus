@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { memberColor } from "./palette";
 
@@ -99,5 +100,41 @@ describe("memberColor", () => {
   it("stays visible on the dark surface", () => {
     for (const seat of SEATS)
       expect((luminance(seat) + 0.05) / (luminance(DARK_SURFACE) + 0.05)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("muted text", () => {
+  const css = ["../design/justus/design.css", "../tokens.css"].map((path) =>
+    readFileSync(new URL(path, import.meta.url), "utf8"),
+  );
+
+  /** A colour as the page ends up with it: the last rule for that theme wins. */
+  function token(name: string, theme: "light" | "dark"): number[] {
+    const start = theme === "light" ? /^:root \{[^}]*\}/gm : /^:root\[data-theme="dark"\][^}]*\}/gm;
+    const rules = css.flatMap((text) => text.match(start) ?? []);
+    const values = rules.flatMap((rule) => {
+      const found = new RegExp(`--${name}: (\\d+) (\\d+) (\\d+);`).exec(rule);
+      return found ? [found.slice(1).map(Number)] : [];
+    });
+    return values.at(-1) ?? [];
+  }
+
+  function hexOf(parts: number[]): string {
+    return `#${parts.map((part) => Math.round(part).toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  function contrast(a: number[], b: number[]): number {
+    const [low, high] = [luminance(hexOf(a)), luminance(hexOf(b))].toSorted((x, y) => x - y);
+    return (high! + 0.05) / (low! + 0.05);
+  }
+
+  it.each(["light", "dark"] as const)("is readable on every card in %s", (theme) => {
+    const accent = token("accent", theme);
+    const surface = token("surface", theme);
+    // A chosen card: the accent at a tenth over the sheet.
+    const chosen = surface.map((part, at) => part * 0.9 + accent[at]! * 0.1);
+    const cards = [...["canvas", "surface", "subtle"].map((name) => token(name, theme)), chosen];
+    const worst = Math.min(...cards.map((card) => contrast(token("muted", theme), card)));
+    expect(worst).toBeGreaterThanOrEqual(4.5);
   });
 });

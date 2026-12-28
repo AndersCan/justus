@@ -1,5 +1,10 @@
 /* Colour tokens are generated: ./design/justus/design.css (from the design repo, npm run sync). */
 
+/* Darker than design's light --muted, which is 4.1:1 on a chosen card: small text needs 4.5:1. The dark one is fine. */
+:root {
+  --muted: 88 103 126;
+}
+
 /* Dev builds only (copy.ts sets the attribute): text the owner has not approved. */
 [data-copy-draft] {
   text-decoration: underline dotted;

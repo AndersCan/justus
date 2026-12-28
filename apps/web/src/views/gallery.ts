@@ -501,7 +501,7 @@ function sortControl(sort: PhotoSort) {
   function option(value: PhotoSort, label: string) {
     const on = sort === value;
     return html`<button
-      class="ui-focus min-h-8 rounded-md px-2 text-xs font-medium transition ${
+      class="ui-focus min-h-11 rounded-md px-2 text-xs font-medium transition ${
         on ? "bg-surface text-fg shadow-sm ring-1 ring-line" : "text-muted hover:text-fg"
       }"
       role="radio"
@@ -524,7 +524,7 @@ function sortControl(sort: PhotoSort) {
 }
 
 /** The first heading on the sort's line: as tall as the sort, and as wide as its words, so it drops below where they do not fit. */
-const BESIDE_SORT = "min-h-9 w-max max-w-full items-center";
+const BESIDE_SORT = "min-h-12 w-max max-w-full items-center";
 
 interface PhotoTimelineOptions {
   sort: PhotoSort;
