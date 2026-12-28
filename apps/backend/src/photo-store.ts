@@ -542,12 +542,14 @@ import {
   keepInvitedRoles,
   offerOthers,
   holdOwed,
+  holdUnsure,
   liveOwed,
-  mayShowOfferFrom,
+  answerToOffer,
   OFFER_REACH_MS,
   OFFER_RESEND_MS,
   withoutDeclinedFriend,
   type OwedOffers,
+  type UnsureOffer,
 } from "./membership/offers";
 
 /**
@@ -2818,6 +2820,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!closed) serving.mayHaveChanged(identity);
     tellOfDevices();
     recheckPictures();
+    lookAtUnsureOffers();
   }
 
   /** Who shares what with whom changed: some may hear of devices they did not hear of. */
@@ -15128,6 +15131,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     network.sendAnswer(connId, { kind: "offerDeclinedSeen", code });
   }
 
+  /** Invites from somebody of whom this phone cannot tell yet whether they share an album. */
+  let unsureOffers: readonly UnsureOffer[] = [];
+
+  function lookAtUnsureOffers(): void {
+    const waiting = unsureOffers;
+    unsureOffers = [];
+    if (closed) return;
+    for (const { connId, sender, offer } of waiting) receiveOffer(connId, sender, offer);
+  }
+
   /** The friend side of an invite: show it, or turn it down when the sender is a stranger. */
   function receiveOffer(
     connId: number,
@@ -15143,13 +15156,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const known = {
       isFriend: deps.isFriend?.(sender) ?? false,
-      coMembers: new Set(presence.identities.values()),
+      metSinceStart: new Set(presence.identities.values()),
+      albums: servingAlbums().filter(({ isPutAway }) => !isPutAway),
       albumAdmins: new Set([
         ...state.folders.flatMap((f) => (f.invite?.owner ? [f.invite.owner] : [])),
         ...state.asks.map((a) => a.owner),
       ]),
     };
-    if (whoseDevice(sender).isShutOut || !mayShowOfferFrom(sender, known)) {
+    const answer = whoseDevice(sender).isShutOut ? "refuse" : answerToOffer(sender, known);
+    if (answer === "sayNothing") {
+      log("offer.unsure", { sender: short(sender) });
+      unsureOffers = holdUnsure(unsureOffers, { connId, sender, offer });
+      return;
+    }
+    if (answer === "refuse") {
       log("offer.refused", { sender: short(sender), code: short(offer.code) });
       network.sendAnswer(connId, { kind: "offerRefused", code: offer.code });
       return;
