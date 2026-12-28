@@ -543,6 +543,7 @@ import {
   offerOthers,
   holdOwed,
   holdUnsure,
+  withoutUnsure,
   liveOwed,
   answerToOffer,
   OFFER_REACH_MS,
@@ -12696,6 +12697,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return;
     }
     if (message.kind === "offerWithdrawn") {
+      unsureOffers = withoutUnsure(unsureOffers, { sender, code: message.code });
       const before = state.offers.length;
       state.offers = state.offers.filter((o) => !(o.code === message.code && o.owner === sender));
       if (state.offers.length !== before) {

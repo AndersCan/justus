@@ -6,6 +6,7 @@ import {
   keepInvitedRoles,
   MAX_OFFERS_PER_SENDER,
   MAX_UNSURE_OFFERS,
+  MAX_UNSURE_PER_SENDER,
   offerOthers,
 } from "./offers";
 import type { Standing, StandingName } from "../albums/person-in-album-machine";
@@ -123,17 +124,28 @@ describe("answerToOffer", () => {
 });
 
 describe("holdUnsure", () => {
-  const unsure = (code: string, connId = 1) => {
+  const unsure = (code: string, { connId = 1, sender = a } = {}) => {
     const said = { kind: "offer", code, albumName: "Lisbon", ownerName: "Nils" } as const;
-    return { connId, sender: a, offer: said };
+    return { connId, sender, offer: said };
   };
 
   test("keeps the newest of the same invite, and no more than the cap", () => {
-    expect(holdUnsure([unsure("c1")], unsure("c1", 2))).toEqual([unsure("c1", 2)]);
-    const full = Array.from({ length: MAX_UNSURE_OFFERS }, (_, at) => unsure(`c${at}`));
+    expect(holdUnsure([unsure("c1")], unsure("c1", { connId: 2 }))).toEqual([
+      unsure("c1", { connId: 2 }),
+    ]);
+    const full = Array.from({ length: MAX_UNSURE_OFFERS }, (_, at) =>
+      unsure(`c${at}`, { sender: `s${at}` }),
+    );
     const held = holdUnsure(full, unsure("new"));
     expect(held).toHaveLength(MAX_UNSURE_OFFERS);
     expect(held.at(-1)).toEqual(unsure("new"));
+  });
+
+  test("one sender cannot push out the invite of another; their own oldest go first", () => {
+    const others = unsure("other", { sender: b });
+    const sent = Array.from({ length: MAX_UNSURE_OFFERS }, (_, at) => unsure(`c${at}`));
+    const held = sent.reduce((all, next) => holdUnsure(all, next), holdUnsure([], others));
+    expect(held).toEqual([others, ...sent.slice(-MAX_UNSURE_PER_SENDER)]);
   });
 });
 
