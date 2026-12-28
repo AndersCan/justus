@@ -29,6 +29,8 @@ import { createHyperDriveStore } from "./adapters/hyper-drive-store";
 import { createHyperPeerNetwork } from "./adapters/hyper-peer-network";
 import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
+import { createComputersPlugin } from "./computers-plugin";
+import { nameOfComputer } from "./devices/computer-name";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createFriendsStore } from "./friends-store";
 import { createPictureStore } from "./profile-pictures/picture-store";
@@ -225,6 +227,7 @@ const store: PhotoStore = createPhotoStore({
     ...(config.inbox ? [config.inbox] : []),
   ],
   server: runtime.server,
+  computerName: nameOfComputer(Bare.platform),
   deviceName: `Device-${Math.floor(Math.random() * 100000)}`,
   onChanged: pushChange,
   onClearing: pushClearing,
@@ -282,6 +285,9 @@ runtime.pluginRegistry.register(
     links: () => store.friendLinks(),
   }),
 );
+
+// This person's own computers, and the code that adds one.
+runtime.pluginRegistry.register(createComputersPlugin({ computers: () => store.computers() }));
 
 // Per-device blocks: the people this phone has blocked, keyed by identity key.
 // Local only, in `storageDir` for the same reason as the friends file.

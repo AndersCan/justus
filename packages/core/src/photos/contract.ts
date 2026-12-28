@@ -431,6 +431,7 @@ export const photoChangedSchema = s.object({
     "pictures",
     "original",
     "friend",
+    "computers",
   ),
   folderId: s.optional(s.string),
   memberKey: s.optional(s.string),

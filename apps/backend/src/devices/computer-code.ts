@@ -1,0 +1,428 @@
+/**
+ * Adding a computer: it shows a secret that works once, both meet on a topic made from it, the phone proves
+ * first that it knows the secret, and the computer answers with its word that it belongs to that phone's
+ * person. The phone then signs a list with the computer on it. photo-store keeps the connections and topics.
+ * Decision in docs/adr/0009-a-person-has-devices.md.
+ */
+import type {
+  AddingComputer,
+  AddingState,
+  ComputerCode,
+  ComputersSummary,
+  ShownComputerCode,
+} from "@justus/core";
+import type { KeptJsonFile } from "../kept-json-file";
+import type { FriendMessage, Signed } from "../membership/records";
+import { type P2pLog, short } from "../p2p-log";
+import type { DriveStore } from "../ports/drive-store";
+import type { DeviceMessages } from "./device-messages";
+import {
+  type DeviceListText,
+  type ListedComputer,
+  readMyPerson,  writeDeviceList,
+  writeMyPerson,
+} from "./device-texts";
+import type { Meetings } from "./meetings";
+import { computersOf, lastWordOf, listWith, listWithout } from "./known-devices";
+
+/** How long a code works. */
+export const COMPUTER_CODE_MS = 15 * 60_000;
+/** How often the phone asks again while the computer gave no answer. */
+export const CLAIM_AGAIN_MS = 5_000;
+/** How many codes that ended this computer still answers. */
+const MAX_ENDED_CODES = 5;
+
+export type ComputerCodeMessage = Extract<
+  FriendMessage,
+  { kind: "computerClaim" | "computerIsYours" | "computerCodeOff" }
+>;
+
+export function isComputerCodeMessage(message: FriendMessage): message is ComputerCodeMessage {
+  const { kind } = message;
+  return kind === "computerClaim" || kind === "computerIsYours" || kind === "computerCodeOff";
+}
+
+interface Connected {
+  conn: number;
+  identity: string;
+  isProven: boolean;
+}
+
+interface IdentityOptions {
+  identity: string;
+}
+
+interface ProvenSender {
+  conn: number;
+  sender: string;
+}
+
+export interface ComputerCodePorts {
+  ownIdentity(): string;
+  /** What this computer calls itself. */
+  ownName(): string;
+  digest(text: string): string;
+  random(): string;
+  sign: DriveStore["signAsIdentity"];
+  verify: DriveStore["verifyIdentity"];
+  devices: Pick<DeviceMessages, "known" | "whose" | "put">;
+  /** The topics the person's devices meet on. */
+  meetings: KeptJsonFile<Meetings>;
+  connections(): Connected[];
+  provenIdentity(conn: number): Promise<string | undefined>;
+  send(conn: number, message: ComputerCodeMessage): boolean;
+  serveTopic(topic: string, options: { hasPeer: () => boolean }): void;
+  leaveTopic(topic: string): void;
+  /** The code, the computers or how adding one goes changed. */
+  changed(): void;
+  now(): number;
+  log: P2pLog;
+}
+
+/** Why something was not done. */
+export type ComputerRefusal = "owned" | "notFound" | "notSaved";
+
+export interface ComputerCodes {
+  start(): void;
+  read(): ComputersSummary;
+  showCode(): ComputerRefusal | undefined;
+  hideCode(): void;
+  add(code: ComputerCode): ComputerRefusal | undefined;
+  stopAdding(): void;
+  rename(computer: ListedComputer): Promise<ComputerRefusal | undefined>;
+  shutOut(options: IdentityOptions): Promise<ComputerRefusal | undefined>;
+  /** Somebody connected, or somebody's computers changed. */
+  devicesChanged(): void;
+  hear(message: ComputerCodeMessage, options: ProvenSender): Promise<void>;
+  close(): void;
+}
+
+/** A code of this computer. `usedBy`: the person who came with it first; it works for nobody else then. */
+type OwnCode = ShownComputerCode & { usedBy?: string };
+
+interface ProofOptions {
+  secret: string;
+  from: string;
+  to: string;
+}
+
+/** Only who has the code can make it, and it is good for these two devices in this direction only. */
+function proofText(options: ProofOptions): string {
+  return `justus-computer-proof/v1:${options.secret}:${options.from}:${options.to}`;
+}
+
+export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
+  const served = new Set<string>();
+  let isStarted = false;
+  let code: OwnCode | undefined;
+  /** Newest first. Whoever comes too late hears so. */
+  let endedCodes: OwnCode[] = [];
+  let adding: AddingComputer | undefined;
+  let codeTimer: ReturnType<typeof setTimeout> | undefined;
+  let claimTimer: ReturnType<typeof setInterval> | undefined;
+  /** Lists are signed one after the other: each takes the next counter. */
+  let signing: Promise<unknown> = Promise.resolve();
+
+  function topicOf(secret: string): string {
+    return ports.digest(`justus-computer/v1:${secret}`);
+  }
+
+  function meetingTopicOf(meeting: string): string {
+    return ports.digest(`justus-computer-meeting/v1:${meeting}`);
+  }
+
+  function owner(): ComputersSummary["owner"] {
+    const { person, isShutOut } = ports.devices.whose(ports.ownIdentity());
+    return person === ports.ownIdentity() ? undefined : { identity: person, isShutOut };
+  }
+
+  function isConnected(identity: string): boolean {
+    return ports.connections().some((each) => each.isProven && each.identity === identity);
+  }
+
+  /** Whom this device meets on a topic of their own: its person's computers, or its person. */
+  function isMet(identity: string): boolean {
+    const known = ports.devices.known();
+    const own = ports.ownIdentity();
+    const theirs = lastWordOf(known, { identity });
+    // Also a computer that was shut out: it hears so there.
+    return theirs?.person === own || lastWordOf(known, { identity: own })?.person === identity;
+  }
+
+  function topicsNow(): Map<string, () => boolean> {
+    const topics = new Map<string, () => boolean>();
+    // Whoever comes with the code finds this computer: there is nobody to look for.
+    for (const { secret } of [...(code ? [code] : []), ...endedCodes]) {
+      topics.set(topicOf(secret), () => true);
+    }
+    if (adding?.state === "reaching") {
+      const { secret, computer } = adding;
+      topics.set(topicOf(secret), () => isConnected(computer));
+    }
+    for (const [identity, meeting] of Object.entries(ports.meetings.load())) {
+      if (isMet(identity)) topics.set(meetingTopicOf(meeting), () => isConnected(identity));
+    }
+    return topics;
+  }
+
+  function serveTopics(): void {
+    if (!isStarted) return;
+    const topics = topicsNow();
+    for (const topic of served) {
+      if (topics.has(topic)) continue;
+      served.delete(topic);
+      ports.leaveTopic(topic);
+    }
+    for (const [topic, hasPeer] of topics) {
+      if (served.has(topic)) continue;
+      served.add(topic);
+      ports.serveTopic(topic, { hasPeer });
+    }
+  }
+
+  function changed(): void {
+    serveTopics();
+    ports.changed();
+  }
+
+  function endCode(): void {
+    clearTimeout(codeTimer);
+    if (code) endedCodes = [code, ...endedCodes].slice(0, MAX_ENDED_CODES);
+    code = undefined;
+  }
+
+  function endAdding(state: AddingState): void {
+    clearInterval(claimTimer);
+    if (adding) adding = { ...adding, state };
+    ports.log("computer.adding", { state });
+    changed();
+  }
+
+  async function claim(secret: string): Promise<void> {
+    for (const { conn, identity } of ports.connections()) {
+      if (identity !== adding?.computer) continue;
+      if ((await ports.provenIdentity(conn)) !== identity) continue;
+      const isWaiting = adding?.state === "reaching" && adding.secret === secret;
+      if (!isWaiting) return;
+      const proof = ports.digest(proofText({ secret, from: ports.ownIdentity(), to: identity }));
+      ports.send(conn, { kind: "computerClaim", topic: topicOf(secret), proof });
+    }
+  }
+
+  function claimSoon(): void {
+    if (adding?.state !== "reaching") return;
+    void claim(adding.secret).catch((error: unknown) => {
+      ports.log("error", { where: "computer.claim", err: String(error) });
+    });
+  }
+
+  interface MeetingOptions {
+    meeting: string;
+  }
+
+  function keepMeeting(identity: string, options: MeetingOptions): void {
+    ports.meetings.save({ ...ports.meetings.load(), [identity]: options.meeting });
+  }
+
+  /** The word of this computer that it is the person's: the one it gave already, or a newer one. */
+  async function wordTo(person: string): Promise<Signed | undefined> {
+    const known = ports.devices.known();
+    const from = ports.ownIdentity();
+    const last = lastWordOf(known, { identity: from });
+    const given = known[person]?.words[from]?.signed;
+    if (last?.person === person && given) return given;
+    const text = { v: 1, person, from, counter: (last?.counter ?? 0) + 1 } as const;
+    const [error, word] = await writeMyPerson(ports.sign, text);
+    if (error) {
+      ports.log("error", { where: "computer.word", err: String(error) });
+      return undefined;
+    }
+    ports.devices.put({ person, lists: [], words: [word] });
+    return word;
+  }
+
+  /** Computer: somebody came with a code. */
+  async function hearClaim(
+    message: Extract<ComputerCodeMessage, { kind: "computerClaim" }>,
+    from: ProvenSender,
+  ): Promise<void> {
+    const { conn, sender } = from;
+    const { topic } = message;
+    const own = ports.ownIdentity();
+    const asked = [...(code ? [code] : []), ...endedCodes].find(({ secret }) => {
+      return topicOf(secret) === topic;
+    });
+    if (asked === undefined) return;
+    const { secret } = asked;
+    if (message.proof !== ports.digest(proofText({ secret, from: sender, to: own }))) return;
+    const answer = { topic, proof: ports.digest(proofText({ secret, from: own, to: sender })) };
+    const takenBy = asked.usedBy ?? owner()?.identity;
+    if (takenBy !== undefined && takenBy !== sender) {
+      ports.send(conn, { kind: "computerCodeOff", ...answer, why: "used" });
+      return;
+    }
+    // Who used it before the end can have missed the answer.
+    const isOver = asked !== code || ports.now() >= asked.endsAt;
+    if (isOver && asked.usedBy === undefined) {
+      ports.send(conn, { kind: "computerCodeOff", ...answer, why: "tooOld" });
+      return;
+    }
+    asked.usedBy = sender;
+    const word = await wordTo(sender);
+    if (word === undefined || !isStarted) return;
+    const meeting = ports.meetings.load()[sender] ?? ports.random();
+    keepMeeting(sender, { meeting });
+    ports.log("computer.claimed", { person: short(sender) });
+    ports.send(conn, { kind: "computerIsYours", ...answer, word, meeting, name: ports.ownName() });
+    changed();
+  }
+
+  interface SignOptions {
+    words?: readonly Signed[];
+  }
+
+  /** Phone: signs the person's next list. `next` sees the newest one. */
+  function signList<Refused extends string>(
+    next: () => DeviceListText | Refused,
+    options: SignOptions = {},
+  ): Promise<Refused | "notSaved" | undefined> {
+    const run = signing.then(async () => {
+      const text = next();
+      if (typeof text === "string") return text;
+      const [error, list] = await writeDeviceList(ports.sign, text);
+      if (error) {
+        ports.log("error", { where: "computer.list", err: String(error) });
+        return "notSaved";
+      }
+      const { words = [] } = options;
+      ports.devices.put({ person: ports.ownIdentity(), lists: [list], words });
+      return undefined;
+    });
+    signing = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Phone: the computer answered. */
+  async function hearAnswer(
+    message: Exclude<ComputerCodeMessage, { kind: "computerClaim" }>,
+    from: ProvenSender,
+  ): Promise<void> {
+    const { sender } = from;
+    const asked = adding;
+    if (asked?.state !== "reaching" || sender !== asked.computer) return;
+    const { secret } = asked;
+    const person = ports.ownIdentity();
+    const isAnswer = message.topic === topicOf(secret);
+    const proof = ports.digest(proofText({ secret, from: sender, to: person }));
+    if (!isAnswer || message.proof !== proof) return;
+    if (message.kind === "computerCodeOff") return endAdding(message.why);
+    const { word, meeting, name } = message;
+    const said = readMyPerson(word, { verify: ports.verify });
+    if (said?.person !== person || said.from !== sender) return;
+    const refused = await signList(
+      () => {
+        // Taken back while an earlier list was signed.
+        if (adding !== asked) return "stopped";
+        return listWith(ports.devices.known(), { person, computer: { identity: sender, name } });
+      },
+      { words: [word] },
+    );
+    if (refused === undefined) keepMeeting(sender, { meeting });
+    if (refused === "stopped" || adding !== asked) return changed();
+    if (refused) return endAdding(refused === "notSaved" ? "failed" : refused);
+    adding = { ...asked, name };
+    endAdding("added");
+  }
+
+  function mine(options: IdentityOptions) {
+    const { identity } = options;
+    const all = computersOf(ports.devices.known(), { person: ports.ownIdentity() });
+    return all.find((each) => each.identity === identity);
+  }
+
+  return {
+    start() {
+      isStarted = true;
+      serveTopics();
+    },
+    read() {
+      const own = ports.ownIdentity();
+      const theirs = owner();
+      const person = theirs?.identity ?? own;
+      const computers = computersOf(ports.devices.known(), { person }).map((each) => {
+        return { ...each, isOnline: each.identity === own || isConnected(each.identity) };
+      });
+      const { usedBy: _usedBy, ...shown } = code ?? { usedBy: undefined };
+      return {
+        computers,
+        ...(adding ? { adding } : {}),
+        ...(theirs ? { owner: theirs } : {}),
+        ...("secret" in shown ? { code: shown } : {}),
+      };
+    },
+    showCode() {
+      const own = ports.ownIdentity();
+      // A phone that has computers cannot become one: its list would count no more.
+      const hasComputers = computersOf(ports.devices.known(), { person: own }).length > 0;
+      if (owner() || hasComputers) return "owned";
+      endCode();
+      const endsAt = ports.now() + COMPUTER_CODE_MS;
+      code = { secret: ports.random(), computer: own, name: ports.ownName(), endsAt };
+      codeTimer = setTimeout(() => {
+        endCode();
+        changed();
+      }, COMPUTER_CODE_MS);
+      changed();
+      return undefined;
+    },
+    hideCode() {
+      endCode();
+      changed();
+    },
+    add(asked) {
+      if (owner()) return "owned";
+      clearInterval(claimTimer);
+      adding = { ...asked, state: "reaching" };
+      claimTimer = setInterval(claimSoon, CLAIM_AGAIN_MS);
+      changed();
+      claimSoon();
+      return undefined;
+    },
+    stopAdding() {
+      clearInterval(claimTimer);
+      adding = undefined;
+      changed();
+    },
+    async rename(computer) {
+      if (!mine(computer)) return "notFound";
+      const person = ports.ownIdentity();
+      const refused = await signList(() => listWith(ports.devices.known(), { person, computer }));
+      return refused && "notSaved";
+    },
+    async shutOut(options) {
+      const { identity } = options;
+      if (!mine(options)) return "notFound";
+      const person = ports.ownIdentity();
+      const refused = await signList(() => {
+        return listWithout(ports.devices.known(), { person, identity });
+      });
+      return refused && "notSaved";
+    },
+    devicesChanged() {
+      // The person's phone put this computer on its list: the code did its work.
+      if (code && owner()) endCode();
+      changed();
+      claimSoon();
+    },
+    hear(message, options) {
+      return message.kind === "computerClaim"
+        ? hearClaim(message, options)
+        : hearAnswer(message, options);
+    },
+    close() {
+      isStarted = false;
+      clearTimeout(codeTimer);
+      clearInterval(claimTimer);
+    },
+  };
+}

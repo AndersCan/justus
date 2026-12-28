@@ -1,0 +1,66 @@
+import { definePlugin, err } from "@ekrooh/bare/core";
+import { ComputerError, computerSpecs } from "@justus/core";
+import type { ComputerCodes, ComputerRefusal } from "./devices/computer-code";
+import { MAX_COMPUTER_NAME } from "./devices/device-texts";
+import { cutName } from "./cut-name";
+import { isHexKey, peerName } from "./membership/records";
+
+export interface ComputersPluginOptions {
+  computers: () => Promise<ComputerCodes>;
+}
+
+const REFUSED: Record<ComputerRefusal, { code: string; message: string }> = {
+  owned: { code: ComputerError.IS_OWNED, message: "this device belongs to somebody" },
+  notFound: { code: ComputerError.NOT_FOUND, message: "not one of this person's computers" },
+  notSaved: { code: ComputerError.WRITE_FAILED, message: "could not save the computers" },
+};
+
+function nameOf(name: unknown): string {
+  return cutName(peerName(name, "Computer"), { max: MAX_COMPUTER_NAME });
+}
+
+/** The `justus.computers` plugin: this person's own computers, and the code that adds one. */
+export function createComputersPlugin(deps: ComputersPluginOptions) {
+  async function answer(refusal: ComputerRefusal | undefined) {
+    if (refusal === undefined) return [null, (await deps.computers()).read()] as const;
+    const { code, message } = REFUSED[refusal];
+    return err(code, message);
+  }
+
+  return definePlugin("justus.computers", computerSpecs, {
+    capabilities: ["computers"],
+    invoke: {
+      read: async () => answer(undefined),
+      showCode: async () => answer((await deps.computers()).showCode()),
+      hideCode: async () => {
+        (await deps.computers()).hideCode();
+        return answer(undefined);
+      },
+      add: async (args) => {
+        const { secret, computer } = args;
+        if (!isHexKey(secret) || !isHexKey(computer)) {
+          return err(ComputerError.INVALID_CODE, "not the code of a computer");
+        }
+        const code = {
+          secret: secret.toLowerCase(),
+          computer: computer.toLowerCase(),
+          name: nameOf(args.name),
+        };
+        return answer((await deps.computers()).add(code));
+      },
+      stopAdding: async () => {
+        (await deps.computers()).stopAdding();
+        return answer(undefined);
+      },
+      rename: async (args) => {
+        const identity = args.identity.toLowerCase();
+        const computers = await deps.computers();
+        return answer(await computers.rename({ identity, name: nameOf(args.name) }));
+      },
+      shutOut: async (args) => {
+        const identity = args.identity.toLowerCase();
+        return answer(await (await deps.computers()).shutOut({ identity }));
+      },
+    },
+  });
+}
