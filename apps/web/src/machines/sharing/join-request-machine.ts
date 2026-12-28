@@ -809,12 +809,17 @@ export const joinRequestMachine = machine("joinRequest", {
               });
             },
           })
-          /** The send failed: back to the question, with the error shown. */
+          /** The send failed: back to the question, with the error shown. When this phone turns out to be in the album, the album opens instead. */
           .on(requestFailed, {
-            to: [decidingToAsk],
+            to: [choosingWhichScreenToShow, decidingToAsk],
             handler: (e, { actor, context }) => {
+              const invite = actor.snapshot().payload as JoinScreen;
+              const found = classify(invite);
+              if (found.kind === "own" || found.kind === "member") {
+                return choose({ kind: "link", invite });
+              }
               setSendError(context, e.payload);
-              return { state: decidingToAsk.create(actor.snapshot().payload as JoinScreen) };
+              return { state: decidingToAsk.create(invite) };
             },
           });
         m.state(sendingRequestAgain)
