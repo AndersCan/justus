@@ -76,11 +76,10 @@ export interface ChooseFirstLinkTimeOptions {
     | "invite_link.7_days";
 }
 
-/** Before any link: sets how long the first link lasts, through "Change how long…" and Close. */
+/** Before any link: sets how long the first link lasts, through "Change how long…". */
 export async function chooseFirstLinkTime(a: Page, options: ChooseFirstLinkTimeOptions) {
   await a.getByRole("button", { name: words("invite.change_what"), exact: true }).click();
-  await a.getByLabel(words(options.label), { exact: true }).check();
-  await a.getByRole("button", { name: words("invite.close"), exact: true }).click();
+  await a.getByRole("radio", { name: words(options.label), exact: true }).click();
 }
 
 /**

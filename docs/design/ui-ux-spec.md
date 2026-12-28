@@ -165,8 +165,8 @@ time-based; the app does not try to detect the network type.
   what that link is doing: nothing sent yet (three steps), works until a time, or off. The time
   shown always belongs to the link the buttons send, copy or show as a QR code.
   How long a link is valid stands above the send button and is picked before sending; for another
-  time, turn it off and send a new one. That choice and the QR code swap in the same sheet; Close
-  goes back one step.
+  time, turn it off and send a new one. That choice and the QR code swap in the same sheet; a tap
+  on a time goes back to the link, and so does Close.
   Active links, each with Turn off, come last.
 - **Sharing** shows who waits for you, then the albums you want to join, then the albums
   you are Admin of, then joining with a link. A tap on one of your albums opens its People

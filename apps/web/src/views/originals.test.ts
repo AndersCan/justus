@@ -117,7 +117,7 @@ test("a phone says who gets the originals before it picks them, then adds the un
   expect(hoisted.add).not.toHaveBeenCalled();
   const said = hoisted.toast.mock.calls.map(([text]) => String(text));
   expect(said[0]).toBe(
-    "2 photos are over 100 MB and weren't added. 1 photo not added. This phone is out of space",
+    "2 photos not added. They're over 100 MB. 1 photo not added. This phone is out of space",
   );
   expect(said.join()).toContain("already in Trip");
 });
@@ -154,7 +154,10 @@ test("a browser sends the file itself, and leaves out one over the limit", async
   addFiles("trip", { images: [file, huge], videos: [] });
   await photoAddActor.settled();
   expect(hoisted.uploadOriginal.mock.calls).toEqual([[file, "trip"]]);
-  expect(hoisted.toast.mock.calls[0][0]).toContain("1 photo is over 100 MB");
+  expect(hoisted.toast.mock.calls.map(([said]) => said)).toEqual([
+    "1 photo not added. It's over 100 MB.",
+    "Added to Trip",
+  ]);
 });
 
 test("the album page names its kind, and a usual album says nothing", () => {
@@ -181,7 +184,7 @@ test("an original without a grid picture shows its name in the grid and is not l
 });
 
 test.each([
-  ["waitingForFormat", "Getting a JPEG"],
+  ["waitingForFormat", "Getting a copy from another phone"],
   ["nobodyCanOpen", "Waiting for a phone that can"],
   ["nobodyHasIt", "No phone with this photo"],
   ["cannotOpen", "Justus can't open"],
