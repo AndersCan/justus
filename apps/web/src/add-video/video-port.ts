@@ -187,8 +187,8 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
         return result;
       });
     },
-    async cleanUp(request) {
-      const stopped = Promise.resolve(running.get(request.video.id)).then(
+    async cleanUp(video) {
+      const stopped = Promise.resolve(running.get(video.id)).then(
         () => true,
         () => true,
       );

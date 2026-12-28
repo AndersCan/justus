@@ -92,7 +92,7 @@ export type AddVideoContext = {
   interruptions: number;
   /** The album refused a copy of the current video as picked, so it is encoded from now on. */
   copyRefused: boolean;
-  /** The shrunk copy of the current video, removed when the job ends. */
+  /** The shrunk copy of the current video. */
   temp: ShrunkVideo | undefined;
   /** One entry per video that has ended, until the person dismisses them. */
   outcomes: VideoOutcome[];
@@ -130,9 +130,6 @@ export type SaveOptions = {
 /** How a save ended: the entry is in the album, or it is not, for a reason. A refused copy can still be encoded. */
 export type SaveResult = { added: true } | { copyRefused: true } | { reason: VideoReason };
 
-/** What the cleanup needs: the video, and its shrunk copy when there is one. */
-export type CleanUpOptions = { video: VideoRef; file: ShrunkVideo | undefined };
-
 /**
  * The work the device does. Each call may reject; a rejection is a failure of that step.
  * Without a port the job waits forever, so nothing is written.
@@ -146,8 +143,8 @@ export type AddVideoPort = {
   shrink: (options: ShrinkOptions) => Promise<ShrinkResult>;
   /** Writes the shrunk copy into the album in one write. When the signal aborts before it has answered, the video must not stay in the album: a write that landed anyway is taken out again. */
   save: (options: SaveOptions) => Promise<SaveResult>;
-  /** Waits until an aborted shrink or save has really stopped, then removes the shrunk copy. It must always end: nothing else leaves the cleanup. */
-  cleanUp: (options: CleanUpOptions) => Promise<void>;
+  /** Waits until an aborted shrink or save has really stopped. It must always end: nothing else leaves the cleanup. */
+  cleanUp: (video: VideoRef) => Promise<void>;
 };
 
 /** No video is being added. */
@@ -160,7 +157,7 @@ const checking = state("checking")();
 const shrinking = state("shrinking")();
 /** The shrunk file is written to the album. */
 const saving = state("saving")();
-/** The temporary files of the current video are removed; a restart at a new quality follows when restarting is set. */
+/** The work for the current video stops; a restart at a new quality follows when restarting is set. */
 const cleaningUp = state("cleaningUp")();
 
 /** A pick for this album began; its files are being read. */
@@ -204,16 +201,8 @@ const saved = event("SAVED")();
 const copyRefused = event("COPY_REFUSED")();
 /** The video was not written to the album, for a reason. */
 const saveFailed = event("SAVE_FAILED")<{ reason: VideoReason }>();
-/** The temporary files were removed. */
+/** The work for the current video has stopped. */
 const cleanedUp = event("CLEANED_UP")();
-
-/** A video was added to the album. */
-const videoAdded = event("VIDEO_ADDED")<{ id: string }>();
-/** A video was not added, with the reason. */
-const videoNotAdded = event("VIDEO_NOT_ADDED")<{ id: string; reason: VideoReason }>();
-
-/** One output event that a video was not added. */
-type NotAddedEvent = ReturnType<typeof videoNotAdded.create>;
 
 /** The fields that belong to one run of one video; they start empty each time. */
 const emptyJob = {
@@ -332,32 +321,26 @@ function withWaitingQuality(c: AddVideoContext, payload: QualityPick): AddVideoC
   return { ...c, waitingInHigh: payload.quality === "high" ? [...others, payload.id] : others };
 }
 
-/** A context with ended videos recorded, and the outputs that say so. */
-type Ended = { context: AddVideoContext; emit: NotAddedEvent[] };
-
 /** Which videos ended without being added, and why. */
 type NotAdded = { videos: VideoRef[]; reason: VideoReason };
 
 /** Records videos as not added with a reason. */
-function recordNotAdded(c: AddVideoContext, options: NotAdded): Ended {
+function recordNotAdded(c: AddVideoContext, options: NotAdded): AddVideoContext {
   const { videos, reason } = options;
   const ended = videos.map((video) => ({ video, added: false, reason }));
-  return {
-    context: { ...c, outcomes: [...c.outcomes, ...ended] },
-    emit: videos.map((video) => videoNotAdded.create({ id: video.id, reason })),
-  };
+  return { ...c, outcomes: [...c.outcomes, ...ended] };
 }
 
 /** Records the current video as not added with a reason. One that can be tried again keeps its quality. */
-function endCurrent(c: AddVideoContext, reason: VideoReason): Ended {
-  const { context, emit } = recordNotAdded(c, { videos: c.current ? [c.current] : [], reason });
+function endCurrent(c: AddVideoContext, reason: VideoReason): AddVideoContext {
+  const ended = recordNotAdded(c, { videos: c.current ? [c.current] : [], reason });
   if (c.quality !== "high") {
-    return { context, emit };
+    return ended;
   }
-  const outcomes = context.outcomes.map((o) =>
+  const outcomes = ended.outcomes.map((o) =>
     o.video === c.current && canRetry(o) ? { ...o, retryInHigh: true as const } : o,
   );
-  return { context: { ...context, outcomes }, emit };
+  return { ...ended, outcomes };
 }
 
 /** What leaving the queue needs: the context, which videos leave and the reason. */
@@ -368,7 +351,7 @@ type LeaveQueueOptions = {
 };
 
 /** Takes waiting videos out of the queue and records them as not added with a reason. */
-function leaveQueue(options: LeaveQueueOptions): Ended {
+function leaveQueue(options: LeaveQueueOptions): AddVideoContext {
   const { context, leaves, reason } = options;
   const waiting = context.waiting.filter((v) => !leaves(v));
   return recordNotAdded(
@@ -425,7 +408,6 @@ export const addVideoMachine = machine("addVideo", {
         saveFailed,
         cleanedUp,
       ],
-      outputs: [videoAdded, videoNotAdded],
       states: [nothingToAdd, waitingForPhotos, checking, shrinking, saving, cleaningUp],
       initial: nothingToAdd,
       context: addVideoInitialContext,
@@ -535,10 +517,8 @@ export const addVideoMachine = machine("addVideo", {
                 leaves: (v) => v.id === e.payload.id,
                 reason: "cancelled",
               });
-              handlerOptions.context.set(left.context);
-              return left.context.waiting.length === 0
-                ? { state: nothingToAdd, emit: left.emit }
-                : { emit: left.emit };
+              handlerOptions.context.set(left);
+              return left.waiting.length === 0 ? { state: nothingToAdd } : {};
             },
           })
           /** The right to add to one album was lost: its videos leave the queue; with no other left, there is nothing to add. */
@@ -551,10 +531,8 @@ export const addVideoMachine = machine("addVideo", {
                 leaves: (v) => v.folderId === folderId,
                 reason: "addRightLost",
               });
-              handlerOptions.context.set(left.context);
-              return left.context.waiting.length === 0
-                ? { state: nothingToAdd, emit: left.emit }
-                : { emit: left.emit };
+              handlerOptions.context.set(left);
+              return left.waiting.length === 0 ? { state: nothingToAdd } : {};
             },
           });
 
@@ -603,12 +581,12 @@ export const addVideoMachine = machine("addVideo", {
                     leaves: (v) => v.id === e.payload.id,
                     reason: "cancelled",
                   });
-                  handlerOptions.context.set(left.context);
-                  return { emit: left.emit };
+                  handlerOptions.context.set(left);
+                  return {};
                 }
                 const ended = endCurrent(c, "cancelled");
-                handlerOptions.context.set(ended.context);
-                return { state: cleaningUp, emit: ended.emit };
+                handlerOptions.context.set(ended);
+                return { state: cleaningUp };
               },
             });
         }
@@ -645,16 +623,16 @@ export const addVideoMachine = machine("addVideo", {
               if (c.current?.id === e.payload.id) {
                 if (!c.restarting) return {};
                 const ended = endCurrent(c, "cancelled");
-                handlerOptions.context.set({ ...ended.context, restarting: false });
-                return { emit: ended.emit };
+                handlerOptions.context.set({ ...ended, restarting: false });
+                return {};
               }
               const left = leaveQueue({
                 context: c,
                 leaves: (v) => v.id === e.payload.id,
                 reason: "cancelled",
               });
-              handlerOptions.context.set(left.context);
-              return { emit: left.emit };
+              handlerOptions.context.set(left);
+              return {};
             },
           })
           /** While restarting, a quality switch only changes the quality; the shrink starts after the cleanup. After the save or a cancel, it changes nothing. */
@@ -687,13 +665,12 @@ export const addVideoMachine = machine("addVideo", {
                 /** A video being cleaned up already has its outcome, unless it was about to restart. */
                 const hasOutcome = at === cleaningUp && !c.restarting;
                 if (c.current?.folderId !== folderId || hasOutcome) {
-                  handlerOptions.context.set(left.context);
-                  return { emit: left.emit };
+                  handlerOptions.context.set(left);
+                  return {};
                 }
-                const ended = endCurrent(left.context, "addRightLost");
-                const emit = [...left.emit, ...ended.emit];
-                handlerOptions.context.set({ ...ended.context, restarting: false });
-                return at === cleaningUp ? { emit } : { state: cleaningUp, emit };
+                const ended = endCurrent(left, "addRightLost");
+                handlerOptions.context.set({ ...ended, restarting: false });
+                return at === cleaningUp ? {} : { state: cleaningUp };
               },
             });
         }
@@ -715,8 +692,8 @@ export const addVideoMachine = machine("addVideo", {
                   videos: [e.payload.video],
                   reason: "closedWhileAdding",
                 });
-                handlerOptions.context.set(ended.context);
-                return { emit: ended.emit };
+                handlerOptions.context.set(ended);
+                return {};
               },
             })
             /** An ended video is closed; what is being added goes on. */
@@ -762,8 +739,8 @@ export const addVideoMachine = machine("addVideo", {
             to: [cleaningUp],
             handler: (e, handlerOptions) => {
               const ended = endCurrent(handlerOptions.context.get(), e.payload.reason);
-              handlerOptions.context.set(ended.context);
-              return { state: cleaningUp, emit: ended.emit };
+              handlerOptions.context.set(ended);
+              return { state: cleaningUp };
             },
           })
           /** Runs the check on the current video and reports whether it passed, with its sizes. */
@@ -813,8 +790,8 @@ export const addVideoMachine = machine("addVideo", {
                 return { state: checking };
               }
               const ended = endCurrent(c, "interrupted");
-              handlerOptions.context.set(ended.context);
-              return { state: cleaningUp, emit: ended.emit };
+              handlerOptions.context.set(ended);
+              return { state: cleaningUp };
             },
           })
           /** The shrink finished: its file is saved next. */
@@ -830,8 +807,8 @@ export const addVideoMachine = machine("addVideo", {
             to: [cleaningUp],
             handler: (e, handlerOptions) => {
               const ended = endCurrent(handlerOptions.context.get(), e.payload.reason);
-              handlerOptions.context.set(ended.context);
-              return { state: cleaningUp, emit: ended.emit };
+              handlerOptions.context.set(ended);
+              return { state: cleaningUp };
             },
           })
           /** Runs the shrink on the current video at its quality and reports its progress. */
@@ -866,7 +843,7 @@ export const addVideoMachine = machine("addVideo", {
           });
 
         m.state(saving)
-          /** The write landed: the video is added and its temporary files are cleaned up before the next one starts. */
+          /** The write landed: the video is added, and it is cleaned up before the next one starts. */
           .on(saved, {
             to: [cleaningUp],
             handler: (_e, handlerOptions) => {
@@ -877,7 +854,7 @@ export const addVideoMachine = machine("addVideo", {
                 ...c,
                 outcomes: [...c.outcomes, { video, added: true, ...posterOf(c.temp) }],
               });
-              return { state: cleaningUp, emit: [videoAdded.create({ id: video.id })] };
+              return { state: cleaningUp };
             },
           })
           /** The album refused the copy of the picked file: the video is shrunk after all. */
@@ -898,8 +875,8 @@ export const addVideoMachine = machine("addVideo", {
             to: [cleaningUp],
             handler: (e, handlerOptions) => {
               const ended = endCurrent(handlerOptions.context.get(), e.payload.reason);
-              handlerOptions.context.set(ended.context);
-              return { state: cleaningUp, emit: ended.emit };
+              handlerOptions.context.set(ended);
+              return { state: cleaningUp };
             },
           })
           /** Writes the shrunk file to the album in one write; the entry appears last. */
@@ -925,7 +902,7 @@ export const addVideoMachine = machine("addVideo", {
           });
 
         m.state(cleaningUp)
-          /** The temporary files are gone: a restart shrinks the same video again at its new quality; otherwise the next video starts, or the job rests. */
+          /** The work has stopped: a restart shrinks the same video again at its new quality; otherwise the next video starts, or the job rests. */
           .on(cleanedUp, {
             to: [checking, nothingToAdd, shrinking, waitingForPhotos],
             handler: (_e, handlerOptions) => {
@@ -939,7 +916,7 @@ export const addVideoMachine = machine("addVideo", {
               return { state: next.state };
             },
           })
-          /** Waits for the current video's work to stop and removes its shrunk copy. A failed cleanup still counts as done. */
+          /** Waits for the current video's work to stop. A failed cleanup still counts as done. */
           .effect({
             name: "cleaningUp",
             sends: [cleanedUp],
@@ -947,9 +924,9 @@ export const addVideoMachine = machine("addVideo", {
               function done() {
                 if (!signal.aborted) emit(cleanedUp.create());
               }
-              const { current: video, temp: file } = context.get();
+              const { current: video } = context.get();
               if (!video) return done();
-              port.cleanUp({ video, file }).then(done, done);
+              port.cleanUp(video).then(done, done);
             },
           });
       },
