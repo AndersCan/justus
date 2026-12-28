@@ -22,6 +22,7 @@ function album(options: AlbumOptions): { serving: AlbumServing } {
       areListsRead: options.areListsRead ?? true,
       admin: ADMIN_KEY,
       standings,
+      whose: (person) => ({ person, isShutOut: false }),
     },
   };
 }

@@ -156,6 +156,10 @@ export interface ServingAlbumOptions {
   ownKeyring?: string;
   /** Whose drive this is, by its signed device file as read since start. */
   identityOf(driveKey: string): string | undefined;
+  /** The person of this device, while it is in the album. */
+  self?: string;
+  /** Whose device this is. */
+  whose: AlbumServing["whose"];
 }
 
 type NamedDrives = { named: readonly (string | undefined)[]; drives: ReadonlySet<string> };
@@ -396,6 +400,8 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
         areListsRead: options.lists !== undefined,
         admin: record.invite?.owner,
         standings: standingsIn(record),
+        whose: options.whose,
+        ...(options.self === undefined ? {} : { self: options.self }),
       };
       return serving;
     },
@@ -424,11 +430,13 @@ function standingsByNote(text: string | undefined): Standings {
   return tellPerson({}, { identity, news: { type: "noteHeard", payload: { says, counter } } });
 }
 
+interface JoiningAlbumOptions {
+  saved: readonly ServingAlbum[];
+  whose: AlbumServing["whose"];
+}
+
 /** An album being joined: only the Admin who accepted is known to be in it, and the helper who brought the yes. */
-export function joiningAlbumOf(
-  ask: AcceptedAsk,
-  options: { saved: readonly ServingAlbum[] },
-): ServingAlbum {
+export function joiningAlbumOf(ask: AcceptedAsk, options: JoiningAlbumOptions): ServingAlbum {
   const { code, owner, shareKey, adminDrive, keyring, askDrive, helperNote } = ask;
   // The answer names these drives, and must not open those of another album.
   const drives = new Set(
@@ -449,6 +457,7 @@ export function joiningAlbumOf(
       areListsRead: true,
       admin: owner,
       standings: standingsByNote(helperNote),
+      whose: options.whose,
     },
   };
 }

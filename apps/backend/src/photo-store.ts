@@ -130,7 +130,7 @@ import {
   readFormerKeyNotes,
   withFormerKeyNote,
 } from "./albums/former-key-notes";
-import { decideServing, mayBeInAlbum, peopleServed } from "./albums/serve-rule";
+import { decideServing, isAbout, mayBeInAlbum, peopleServed } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   holdersOf,
@@ -373,6 +373,8 @@ import {
   type FriendLinkMessages,
   isFriendLinkMessage,
 } from "./friends/friend-link-messages";
+import { createDeviceMessages } from "./devices/device-messages";
+import { devicesFromJson, devicesToJson, NO_DEVICES } from "./devices/known-devices";
 import { friendLinksFromJson, friendLinksToJson, NO_FRIEND_LINKS } from "./friends/friend-links";
 import {
   type CheckedPhoto,
@@ -1399,8 +1401,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           if (!picturesReady) return "unknown";
           return relationOf({
             identity,
-            isBlocked: deps.isBlocked?.(identity) ?? false,
-            isFriend: deps.isFriend?.(identity) ?? false,
+            isBlocked: isDeviceBlocked(identity),
+            // A friend's computer is a friend too.
+            isFriend: deps.isFriend?.(devices.whose(identity).person) ?? false,
             albums: albumsForPictures ?? albumsWithPictures(),
           });
         },
@@ -2403,6 +2406,80 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   // --- Who gets which drive (see albums/serving.ts). ----------------------
   /** Code of an ask to this phone's own drive for it, learned when its topic is served or its join starts. */
   const askDriveKeys = new Map<string, string>();
+  /** Whose computers are whose: a computer gets what its person gets. */
+  const devices = createDeviceMessages({
+    ownIdentity: () => ownDrive.key,
+    verify: (proof) => deps.drives.verifyIdentity(proof),
+    sign: (message) => deps.drives.signAsIdentity(message),
+    connections: openConnections,
+    provenIdentity: verifiedIdentity,
+    send: (conn, message) => network.sendAnswer(conn, message),
+    kept: createKeptJsonFile({
+      dir: deps.storageDir,
+      name: "devices.json",
+      files: fs,
+      paths: path,
+      empty: NO_DEVICES,
+      fromJson: (parsed) =>
+        devicesFromJson(parsed, {
+          verify: (proof) => deps.drives.verifyIdentity(proof),
+          self: ownDrive.key,
+        }),
+      toJson: devicesToJson,
+    }),
+    isKnown(person) {
+      if (person === ownDrive.key || person === ownPerson()) return true;
+      if (deps.isFriend?.(person)) return true;
+      return servingAlbums().some((album) => isPersonOf(album, { person }));
+    },
+    isClose: (person) => person === ownPerson() || (deps.isFriend?.(person) ?? false),
+    mayHearAbout: mayHearAboutDevices,
+    changed() {
+      cutOffRemoved();
+      servingMayHaveChanged();
+    },
+    log,
+  });
+
+  /** Whose device this one is: on a phone, its own. */
+  function ownPerson(): string {
+    return devices.whose(ownDrive.key).person;
+  }
+
+  interface AboutPersonOptions {
+    person: string;
+  }
+
+  /** Whether the person is one of the album's people, or was: who went out takes their computers with them. */
+  function isPersonOf(album: ServingAlbum, options: AboutPersonOptions): boolean {
+    return !album.isPutAway && isAbout(album.serving, options);
+  }
+
+  /** A computer that was shut out is a stranger too. */
+  function isDeviceBlocked(identity: string): boolean {
+    const { person, isShutOut } = devices.whose(identity);
+    return (
+      isShutOut || (deps.isBlocked?.(identity) ?? false) || (deps.isBlocked?.(person) ?? false)
+    );
+  }
+
+  function mayHearAboutDevices(identity: string, options: AboutPersonOptions): boolean {
+    const { person } = options;
+    const { person: theirs, isShutOut } = devices.whose(identity);
+    // A computer that was shut out hears so, and nothing more.
+    if (theirs === person) return !deps.isBlocked?.(person);
+    if (isShutOut || isDeviceBlocked(identity)) return false;
+    if (person === ownPerson() && deps.isFriend?.(theirs)) return true;
+    return servingAlbums().some((album) => {
+      if (album.isPutAway) return false;
+      const isOwn = person === ownPerson();
+      // They may have to learn who this device's person is before they can say who they are. Nobody else's news goes to somebody this phone does not know.
+      const isSomebodyUnknown = isOwn && album.unknownHolders.size > 0;
+      const isWithThem = mayBeInAlbum(identity, { album: album.serving, isSomebodyUnknown });
+      return isWithThem && (isOwn || isPersonOf(album, { person }));
+    });
+  }
+
   const serving = createServing({
     ownDriveKey: () => ownDrive.key,
     askDriveKeys: () =>
@@ -2413,6 +2490,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     albums: servingAlbums,
     discoveryKeyOf: (key) => deps.drives.discoveryKeyOf(key),
     driveOfCore: (core) => deps.drives.driveOfCore(core),
+    personOf: (identity) => devices.whose(identity).person,
     servingChanged: (identity) => network.servingChanged(identity),
     log,
   });
@@ -2424,6 +2502,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** What a peer may get can be different now. Without an identity: for everybody. */
   function servingMayHaveChanged(identity?: string) {
     if (!closed) serving.mayHaveChanged(identity);
+    if (setupDone) devices.mayTellMore();
     recheckPictures();
   }
 
@@ -2449,6 +2528,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       selfDrive: rt && selfKeyOf(rt),
       ownKeyring: rt && ownKeyringKeys.get(rt.record.id),
       identityOf: (key) => presence.identities.get(key),
+      whose: devices.whose,
+      ...(rt && isStaying(rt) && !isNotedOut(rt) ? { self: ownPerson() } : {}),
     };
   }
 
@@ -2600,7 +2681,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ownDrive: selfDrive,
         mayAdd: !lacksAddRight(rt),
         standingOf(identity) {
-          if (deps.isBlocked?.(identity)) return "out";
+          if (isDeviceBlocked(identity)) return "out";
           const { isServed, reason } = decideServing(identity, people);
           if (reason === "listsUnread") return "unsaid";
           return isServed ? "in" : "out";
@@ -2657,13 +2738,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ),
     );
     const saved = [...held, ...gone];
-    const joining = state.asks.flatMap((ask) => {
+    const joining = { saved, whose: devices.whose };
+    const asked = state.asks.flatMap((ask) => {
       if (ask.status !== "accepted" || ask.shareKey === undefined) return [];
       const { code, owner, shareKey, keyring, adminDrive, helperNote } = ask;
       const answer = { code, owner, shareKey, keyring, adminDrive, helperNote };
-      return [joiningAlbumOf({ ...answer, askDrive: askDriveKeys.get(code) }, { saved })];
+      return [joiningAlbumOf({ ...answer, askDrive: askDriveKeys.get(code) }, joining)];
     });
-    return [...saved, ...joining];
+    return [...saved, ...asked];
   }
 
   function servingAlbum(rt: FolderRuntime): ServingAlbum | undefined {
@@ -7337,7 +7419,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { serving: people } = servingAlbumOf(rt.record, servingOptionsOf(rt));
     return [...conns].flatMap(([conn, { identityKey: identity, verifiedAs, refused }]) => {
       const isProven = identity !== undefined && verifiedAs === identity && !refused;
-      if (!isProven || identity === ownDrive.key || deps.isBlocked?.(identity)) return [];
+      if (!isProven) return [];
+      if (identity === ownDrive.key || isDeviceBlocked(identity)) return [];
       return decideServing(identity, people).isServed ? [{ conn, identity }] : [];
     });
   }
@@ -8755,6 +8838,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function sendWaitingTo(identity: string) {
     named.meet(identity);
     friendLinks.meet(identity);
+    devices.mayTellMore();
     void deliverAnswers(identity).catch(answerErr("deliver"));
     for (const ask of state.asks) {
       if (ask.status === "waiting" && ask.owner === identity) void sendAsk(ask);
@@ -10348,7 +10432,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function isBlockedIn(runtime: FolderRuntime, options: DriveKeyOptions): boolean {
     const { key } = options;
     const identity = presence.identities.get(key) ?? runtime.record.holders?.[key];
-    return identity !== undefined && (deps.isBlocked?.(identity) ?? false);
+    return identity !== undefined && isDeviceBlocked(identity);
   }
 
   function connectedIdentities(): Set<string> {
@@ -11119,6 +11203,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       return friendLinks.hear(message, { conn: connId, sender });
     }
+    if (message.kind === "devices") {
+      await readyPromise;
+      return devices.hear(message, { sender });
+    }
     if (message.kind !== "offer") return;
     receiveOffer(connId, sender, message);
   }
@@ -11555,7 +11643,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const { shareKey, admin, toMeet } of [...state.gone]) {
       if (!toMeet) continue;
       const album = { shareKey, notes: toMeet.notes, admin: admin?.toLowerCase() };
-      const known = { areListsRead: true, admin: album.admin, standings: toMeet.standings };
+      const { standings } = toMeet;
+      const known = { areListsRead: true, admin: album.admin, standings, whose: devices.whose };
       const sharesAlbum = mayBeInAlbum(identity, { album: known, isSomebodyUnknown: true });
       await sendNotes(identity, notesFor(identity, { album, self: ownDrive.key, sharesAlbum }));
     }
@@ -12868,6 +12957,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     helper.start();
     named.start();
     friendLinks.start();
+    // With a state from a newer Justus nothing is opened, and this device does not know who it is.
+    if (!tooNew) devices.start();
     resumeOwed();
     resumeDeleted();
     holding.start();
@@ -13770,11 +13861,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         deps.onChanged({ cause: "blocks", folderId: rt.record.id });
       recheckPictures();
       friendLinks.peopleChanged();
+      devices.mayTellMore();
     },
 
     friendsChanged() {
       recheckPictures();
       friendLinks.peopleChanged();
+      if (setupDone) devices.mayTellMore();
     },
 
     async friendLinks() {
@@ -14255,8 +14348,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const listed = [...Object.keys(members), ...Object.keys(rt.viewers)];
         const others = who === undefined ? [] : listed.filter((each) => each !== key);
         const identities = await Promise.all(others.map((each) => identityOfMember(rt, each)));
-        // Someone let in twice has two places in the album: both go.
-        const alsoTheirs = others.filter((_, index) => identities[index] === who);
+        // Someone let in twice has two places in the album, and so has a computer of theirs that joined by itself: all go.
+        const alsoTheirs = others.filter((_, index) => {
+          const identity = identities[index];
+          return identity !== undefined && devices.whose(identity).person === who;
+        });
         const places = [key, ...alsoTheirs];
         for (const [index, each] of places.entries()) {
           const removed = await removeFromAlbum(removePorts(rt, places.slice(index + 1)), {
@@ -14654,6 +14750,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       helper.close();
       named.close();
       friendLinks.close();
+      devices.close();
       for (const wake of clearUnreadWakers) wake();
       // Tear down every folder: drop update watchers, unmount loopback routes,
       // and remove the per-folder spool dir so a shutdown leaves no mounts or

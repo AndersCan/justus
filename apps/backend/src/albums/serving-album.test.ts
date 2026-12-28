@@ -1,3 +1,4 @@
+import type { Whose } from "../devices/known-devices";
 import { describe, expect, it } from "vite-plus/test";
 import type { Standings } from "./album-standings";
 import { isGivenAlbum } from "./person-in-album-machine";
@@ -66,6 +67,11 @@ function given(standings: Standings): string[] {
   );
 }
 
+/** A phone is its own person. */
+function ownPerson(person: string): Whose {
+  return { person, isShutOut: false };
+}
+
 function known(overrides: Partial<ServingAlbumOptions> = {}): ServingAlbumOptions {
   return {
     lists: lists(),
@@ -73,6 +79,7 @@ function known(overrides: Partial<ServingAlbumOptions> = {}): ServingAlbumOption
     adminDrive: SHARE,
     selfDrive: SELF,
     identityOf: (key) => identities.get(key),
+    whose: ownPerson,
     ...overrides,
   };
 }
@@ -297,7 +304,7 @@ describe("an album being joined", () => {
   };
 
   it("has the drives the Admin named, for the Admin only", () => {
-    const { drives, serving } = joiningAlbumOf(ask, { saved: [] });
+    const { drives, serving } = joiningAlbumOf(ask, { saved: [], whose: ownPerson });
     expect([...drives]).toEqual([SHARE, KEYRING, SELF]);
     expect(decideServing(ADMIN, serving).isServed).toBe(true);
     expect(decideServing(BEN, serving).isServed).toBe(false);
@@ -305,20 +312,26 @@ describe("an album being joined", () => {
 
   it("gives it to the helper whose note came with the yes, and to no other", () => {
     const text = noteOf(BEN, "in");
-    const { serving } = joiningAlbumOf({ ...ask, helperNote: text }, { saved: [] });
+    const { serving } = joiningAlbumOf(
+      { ...ask, helperNote: text },
+      { saved: [], whose: ownPerson },
+    );
     expect(decideServing(BEN, serving).isServed).toBe(true);
     expect(decideServing(CYRUS, serving).isServed).toBe(false);
   });
 
   it.each([noteOf(BEN, "out"), "not a note"])("gives nothing on another note (%#)", (text) => {
-    const { serving } = joiningAlbumOf({ ...ask, helperNote: text }, { saved: [] });
+    const { serving } = joiningAlbumOf(
+      { ...ask, helperNote: text },
+      { saved: [], whose: ownPerson },
+    );
     expect(serving.standings).toEqual({});
   });
 
   it("does not take a drive from an album this phone has, whatever the answer names", () => {
     const saved = [servingAlbumOf(record(), known())];
     const answer = { ...ask, owner: CYRUS, adminDrive: BENS_DRIVE };
-    expect([...joiningAlbumOf(answer, { saved }).drives]).toEqual([KEYRING]);
+    expect([...joiningAlbumOf(answer, { saved, whose: ownPerson }).drives]).toEqual([KEYRING]);
   });
 });
 

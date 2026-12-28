@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { Whose } from "../devices/known-devices";
 import { type Standings, tellLists, tellPerson } from "./album-standings";
 import { type Seat, type Standing, type StandingName } from "./person-in-album-machine";
 import {
   type AlbumServing,
   decideServing,
+  isAbout,
   mayBeInAlbum,
   peopleServed,
   type ServeReason,
@@ -13,13 +15,18 @@ const ADMIN = "aa".repeat(32);
 const BEN = "bb".repeat(32);
 const SEAT: Seat = { key: "dd".repeat(32), role: "member" };
 
+/** A phone is its own person. */
+function ownPerson(person: string): Whose {
+  return { person, isShutOut: false };
+}
+
 function standing(name: StandingName, rest: Partial<Standing> = {}): Standing {
   const seat = name === "lettingIn" ? { seat: SEAT } : {};
   return { name, counter: 0, wasListed: false, ...seat, ...rest };
 }
 
 function album(overrides: Partial<AlbumServing> = {}): AlbumServing {
-  return { areListsRead: true, admin: undefined, standings: {}, ...overrides };
+  return { areListsRead: true, admin: undefined, standings: {}, whose: ownPerson, ...overrides };
 }
 
 /** One person's standing, as the machine leaves it: the step is what this phone heard or read. */
@@ -193,4 +200,83 @@ describe("who is shown this phone's own note", () => {
     expect(maybe(afterSteps(heard("out", 2)), true)).toBe(false);
     expect(maybe(afterSteps(removedOnLists(2), heard("in", 3)))).toBe(true);
   });
+});
+
+describe("a person's computer", () => {
+  const MAC = "ee".repeat(32);
+
+  interface MacOptions {
+    ben?: StandingName;
+    mac?: StandingName;
+    isShutOut?: boolean;
+    admin?: string;
+    /** The person of the device that is asked. */
+    self?: string;
+  }
+
+  function decide(options: MacOptions) {
+    const { ben, mac, isShutOut = false, admin = ADMIN, self } = options;
+    const standings: Standings = {
+      ...(ben === undefined ? {} : { [BEN]: standing(ben) }),
+      ...(mac === undefined ? {} : { [MAC]: standing(mac) }),
+    };
+    const whose = (identity: string): Whose =>
+      identity === MAC ? { person: BEN, isShutOut } : ownPerson(identity);
+    return decideServing(MAC, album({ admin, standings, whose, self }));
+  }
+
+  it.each<[string, MacOptions, ServeReason, boolean]>([
+    ["gets what its person gets", { ben: "inAlbum" }, "inAlbum", true],
+    ["gets nothing when its person is not in the album", {}, "unknown", false],
+    ["goes out with its person", { ben: "removed" }, "removed", false],
+    [
+      "goes out with its person, also with a place of its own",
+      { ben: "removed", mac: "inAlbum" },
+      "removed",
+      false,
+    ],
+    ["is out when it was removed itself", { ben: "inAlbum", mac: "removed" }, "removed", false],
+    ["gets nothing by a place of its own", { mac: "inAlbum" }, "unknown", false],
+    ["gets the Admin's albums when it is the Admin's", { admin: BEN }, "admin", true],
+    [
+      "gets an album from its person's phone, which has no standing of its own",
+      { self: BEN },
+      "inAlbum",
+      true,
+    ],
+    [
+      "gets nothing from its person's phone once it is shut out",
+      { self: BEN, isShutOut: true },
+      "shutOut",
+      false,
+    ],
+    [
+      "gets nothing from its person's phone when it was removed itself",
+      { self: BEN, mac: "removed" },
+      "removed",
+      false,
+    ],
+    ["gets nothing once it is shut out", { ben: "inAlbum", isShutOut: true }, "shutOut", false],
+    [
+      "gets nothing of its Admin once it is shut out",
+      { admin: BEN, mac: "inAlbum", isShutOut: true },
+      "shutOut",
+      false,
+    ],
+  ])("%s", (_name, options, reason, isServed) => {
+    expect(decide(options)).toEqual({ isServed, reason });
+  });
+});
+
+it.each<[StandingName | undefined, boolean]>([
+  [undefined, false],
+  ["unknown", false],
+  ["asked", false],
+  ["lettingIn", true],
+  ["inAlbum", true],
+  ["removed", true],
+  ["left", true],
+])("an album says something about somebody whose standing is %s: %s", (name, expected) => {
+  const standings: Standings = name === undefined ? {} : { [BEN]: standing(name) };
+  expect(isAbout(album({ standings }), { person: BEN })).toBe(expected);
 });

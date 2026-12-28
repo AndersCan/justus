@@ -10,14 +10,12 @@ import {
   DRIVE_FIELD_XWING,
   isHexKey,
   isNoteText,
-  isTextJSON,
-  MAX_SIGNED_BYTES,
   parseAnswer,
-  parseSigned,
   peerName,
   type Signed,
   xwingKeyOf,
 } from "./records";
+import { readSigned, type SignedKind, writeSigned } from "./signed-texts";
 
 /** The key the Admin's phone opens asks with, so an ask can be sealed while that phone is off. */
 export type CardText = {
@@ -61,13 +59,6 @@ export type LetterText = {
   helperNote?: string;
 };
 
-interface SignedKind<T> {
-  name: string;
-  /** Comes before the text in the signed bytes: a text signed as one kind never reads as another. */
-  label: string;
-  parse(raw: { [field: string]: unknown }): T | undefined;
-}
-
 interface ReadOptions {
   verify: DriveStore["verifyIdentity"];
 }
@@ -80,15 +71,6 @@ interface ReadFromOptions extends ReadOptions {
 interface ReadCardOptions extends ReadFromOptions {
   /** The proven identity that showed it. */
   helper: string;
-}
-
-interface CheckOptions<T> extends ReadOptions {
-  signed: Signed;
-  signerOf: (text: T) => string;
-}
-
-interface TextOptions {
-  text: string;
 }
 
 function hexKeyOf(value: unknown): string | undefined {
@@ -160,66 +142,18 @@ const LETTER: SignedKind<LetterText> = {
   },
 };
 
-function parseText<T>(kind: SignedKind<T>, options: TextOptions): T | undefined {
-  try {
-    const raw: unknown = JSON.parse(options.text);
-    return isTextJSON(raw) && raw.v === 1 ? kind.parse(raw) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function signedBytes(label: string, options: TextOptions): Uint8Array {
-  return Buffer.from(`${label}${options.text}`, "utf8");
-}
-
-interface WriteOptions<T> {
-  sign: DriveStore["signAsIdentity"];
-  text: T;
-}
-
-/** Signs `text`. An error value when no reader would take it, or signing fails. */
-async function write<T>(
-  kind: SignedKind<T>,
-  options: WriteOptions<T>,
-): Promise<OpenResult<Signed>> {
-  const { name, label } = kind;
-  const text = JSON.stringify(options.text);
-  if (Buffer.byteLength(text, "utf8") > MAX_SIGNED_BYTES) {
-    return [new Error(`${name} is too large`), null];
-  }
-  if (parseText(kind, { text }) === undefined)
-    return [new Error(`${name} has a wrong field`), null];
-  const [signError, signed] = await options.sign(signedBytes(label, { text }));
-  if (signError) return [signError, null];
-  const { publicKey, signature } = signed;
-  return [null, { text, publicKey, signature }];
-}
-
-/** What `signed` says, or undefined unless `signerOf` signed exactly this text as this kind and it is one this version knows. */
-function read<T>(kind: SignedKind<T>, options: CheckOptions<T>): T | undefined {
-  const { signerOf, verify } = options;
-  const signed = parseSigned(options.signed);
-  const said = signed && parseText(kind, signed);
-  if (signed === undefined || said === undefined) return undefined;
-  const { publicKey, signature } = signed;
-  const identityKey = signerOf(said).toLowerCase();
-  const message = signedBytes(kind.label, signed);
-  return verify({ identityKey, publicKey, signature, message }) ? said : undefined;
-}
-
 /** Admin: signs the card that one helper shows to who asks. */
 export function writeCard(
   sign: DriveStore["signAsIdentity"],
   text: CardText,
 ): Promise<OpenResult<Signed>> {
-  return write(CARD, { sign, text });
+  return writeSigned(CARD, { sign, text });
 }
 
 /** The card, or undefined unless the Admin the link named signed it as their own, for the phone that shows it. Anybody can get a helper's card and pass it on: who answers it with an ask gives away the link. */
 export function readCard(card: Signed, options: ReadCardOptions): CardText | undefined {
   const { from, helper, verify } = options;
-  const said = read(CARD, { signed: card, verify, signerOf: () => from });
+  const said = readSigned(CARD, { signed: card, verify, signerOf: () => from });
   if (said?.from !== from.toLowerCase()) return undefined;
   return said.helper === helper.toLowerCase() ? said : undefined;
 }
@@ -229,12 +163,12 @@ export function writeAsk(
   sign: DriveStore["signAsIdentity"],
   text: AskText,
 ): Promise<OpenResult<Signed>> {
-  return write(ASK, { sign, text });
+  return writeSigned(ASK, { sign, text });
 }
 
 /** The ask, or undefined unless the asker it names signed it. Who that is, and whom they asked, is for the caller to check. */
 export function readAsk(ask: Signed, options: ReadOptions): AskText | undefined {
-  return read(ASK, { signed: ask, verify: options.verify, signerOf: ({ from }) => from });
+  return readSigned(ASK, { signed: ask, verify: options.verify, signerOf: ({ from }) => from });
 }
 
 /** Admin: signs the answer to one ask. */
@@ -242,13 +176,13 @@ export function writeLetter(
   sign: DriveStore["signAsIdentity"],
   text: LetterText,
 ): Promise<OpenResult<Signed>> {
-  return write(LETTER, { sign, text });
+  return writeSigned(LETTER, { sign, text });
 }
 
 /** What the letter says, or undefined unless the Admin the link named signed it. */
 export function readLetter(letter: Signed, options: ReadFromOptions): LetterText | undefined {
   const { from, verify } = options;
-  return read(LETTER, { signed: letter, verify, signerOf: () => from });
+  return readSigned(LETTER, { signed: letter, verify, signerOf: () => from });
 }
 
 type LetterTimes = Pick<LetterText, "askedAt" | "answeredAt">;
