@@ -65,7 +65,10 @@ import { pullSpinner, startPullToRefresh } from "./views/pull-to-refresh";
 import { startPresenceAnnouncements } from "./views/presence-changes";
 import { isAppStart } from "./utils/app-start";
 import { reloadAfterFailedStart } from "./connection/reload-after-failed-start";
+import { friendLinkFromAddress } from "./utils/friend-link";
 import { inviteLinkFromAddress } from "./utils/invite-link";
+import { openLinkFromOutside, startFriendLinks } from "./machines/friend-link/friend-links";
+import { friendLinkSheets } from "./views/friend-link-sheet";
 import { join } from "./machines/sharing/join-request";
 import { startAddVideo } from "./add-video/start-add-video";
 import { useAddVideo } from "./add-video/current-add-video";
@@ -89,9 +92,11 @@ if (appStart) {
   open("/albums", { replace: true });
 }
 
-startKidMode({ openInvite: join.openLink });
+startKidMode({ openInvite: openLinkFromOutside });
 // First run: show the "no servers" welcome screen once per install.
-const addressInvite = invitesNow(inviteLinkFromAddress(location.pathname, location.search));
+const addressInvite = invitesNow(
+  friendLinkFromAddress(location) ?? inviteLinkFromAddress(location.pathname, location.search),
+);
 if (!hasSeenWelcome()) {
   join.welcomeStarted();
   open("/welcome", { replace: true });
@@ -138,6 +143,7 @@ gallery.load();
 sync.refresh();
 folders.refresh();
 requests.refresh();
+startFriendLinks();
 void pictures.load();
 
 // Small shared animations for confirm sheets, toasts and new log lines (respects reduced
@@ -354,7 +360,8 @@ render(
     ${statusRegion()} ${lightboxView()}
     ${exceptInKidMode(
       () =>
-        html`${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${copyPhotosSheet()}`,
+        html`${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()} ${afterWelcome(friendLinkSheets)}`)}
+        ${copyPhotosSheet()}`,
     )}
   `,
   renderRoot!,
@@ -367,6 +374,11 @@ if (pulledPage) startPullToRefresh(pulledPage);
 /** What asks for an answer or leads out of the app waits until Kid mode is off. */
 function exceptInKidMode(draw: () => unknown) {
   return watch(kidModeActor, (kid) => (isKidModeOn(kid) ? nothing : draw()));
+}
+
+/** A friend link opened before the welcome is through waits: the other person must read this one's name. */
+function afterWelcome(draw: () => unknown) {
+  return watch(routerActor, (r) => (r.context.page?.route === "welcome" ? nothing : draw()));
 }
 
 function routeView(page: AppPage | undefined) {

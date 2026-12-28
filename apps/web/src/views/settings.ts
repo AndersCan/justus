@@ -27,6 +27,7 @@ import { kidModeActor } from "../kid-mode/kid-mode";
 import { kidModeCard } from "../kid-mode/kid-mode-card";
 import { isKidModeOn } from "../machines/kid-mode-machine";
 import { addFriendSheetView } from "./add-friend-sheet";
+import { addFriendRows } from "./friend-link-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { homeComputersRow } from "./home-computers";
 import { toast } from "./toast";
@@ -330,6 +331,7 @@ export function friendsSection(
               )}
             </ul>`
       }
+      ${addFriendRows()}
     </section>`;
   });
 }

@@ -128,7 +128,7 @@ describe("Settings › Friends, wired to the app", () => {
     const { host, button } = await mount();
     button("Remove Ben from friends").click();
     await vi.waitFor(() => expect(host.textContent).toContain("Removing Ben from"));
-    const buttons = [...host.querySelectorAll("button")];
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>("li button")];
     expect(buttons).toHaveLength(2);
     expect(buttons.every((one) => one.disabled)).toBe(true);
     finish([null, {}]);

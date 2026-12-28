@@ -9,6 +9,7 @@ import { requests } from "./machines/requests-machine";
 import { friendOffer } from "./machines/sharing/friend-offer";
 import { pictures } from "./machines/pictures-machine";
 import { join } from "./machines/sharing/join-request";
+import { readFriendLinks } from "./machines/friend-link/friend-links";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
 import { sync, syncActor } from "./machines/sync-machine";
 import { downloadSpeed } from "./machines/download-speed-machine";
@@ -116,6 +117,11 @@ export function handleMessage(msg: WireMessage) {
     // Only a profile picture changed.
     if (changeCause(h) === "pictures") {
       void pictures.load();
+      return;
+    }
+    // A friend link was accepted or answered: only the friends changed.
+    if (changeCause(h) === "friend") {
+      void readFriendLinks();
       return;
     }
     // One original can be loaded now, or is stuck for another reason: the open photo's line, then the list.

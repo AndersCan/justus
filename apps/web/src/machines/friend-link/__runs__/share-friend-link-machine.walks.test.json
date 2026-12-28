@@ -7,117 +7,65 @@
         {
           "kind": "event",
           "event": "openFriendLink",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkRead",
           "payload": {
-            "link": "friend-link-maple"
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
           }
         },
         {
           "kind": "event",
           "event": "renewFriendLink",
-          "payload": {
-            "link": "friend-link-cedar"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
-          "event": "linkAccepted",
+          "event": "linkRead",
           "payload": {
-            "link": "friend-link-maple",
-            "identity": "ben",
-            "name": "Ben"
+            "link": {
+              "secret": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
           }
         }
       ]
     },
     {
-      "name": "Anders removes Ben by mistake, and Ben comes back through a new link",
-      "end": "friendAdded",
+      "name": "Anders's friend link can't be read, and Try again reads it",
+      "end": "showingFriendLink",
       "steps": [
         {
           "kind": "event",
           "event": "openFriendLink",
-          "payload": {
-            "link": "friend-link-maple"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "linkAccepted",
-          "payload": {
-            "link": "friend-link-maple",
-            "identity": "ben",
-            "name": "Ben"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "closeFriendSheet",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "friendWasRemoved",
-          "payload": {
-            "identity": "ben"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "openFriendLink",
-          "payload": {
-            "link": "friend-link-cedar"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "linkAccepted",
-          "payload": {
-            "link": "friend-link-cedar",
-            "identity": "ben",
-            "name": "Ben"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Anders removes Ben from his friends, and Ben can't come back through the old link",
-      "end": "showingFriends",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "openFriendLink",
-          "payload": {
-            "link": "friend-link-maple"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "linkAccepted",
-          "payload": {
-            "link": "friend-link-maple",
-            "identity": "ben",
-            "name": "Ben"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "closeFriendSheet",
+          "event": "linkNotRead",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "friendWasRemoved",
-          "payload": {
-            "identity": "ben"
-          }
+          "event": "openFriendLink",
+          "payload": {}
         },
         {
           "kind": "event",
-          "event": "linkAccepted",
+          "event": "linkRead",
           "payload": {
-            "link": "friend-link-maple",
-            "identity": "ben",
-            "name": "Ben"
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
           }
         }
       ]
@@ -129,17 +77,37 @@
         {
           "kind": "event",
           "event": "openFriendLink",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkRead",
           "payload": {
-            "link": "friend-link-maple"
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
           }
         },
         {
           "kind": "event",
-          "event": "linkAccepted",
+          "event": "newcomersRead",
           "payload": {
-            "link": "friend-link-maple",
-            "identity": "ben",
-            "name": "Ben"
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "wordsRead",
+          "payload": {
+            "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+            "words": "prevent goat health base hobby fence"
           }
         }
       ]
@@ -151,8 +119,17 @@
         {
           "kind": "event",
           "event": "openFriendLink",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkRead",
           "payload": {
-            "link": "friend-link-maple"
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
           }
         },
         {
@@ -162,12 +139,71 @@
         },
         {
           "kind": "event",
-          "event": "linkAccepted",
+          "event": "newcomersRead",
           "payload": {
-            "link": "friend-link-maple",
-            "identity": "ben",
-            "name": "Ben"
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              }
+            ]
           }
+        },
+        {
+          "kind": "event",
+          "event": "wordsRead",
+          "payload": {
+            "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+            "words": "prevent goat health base hobby fence"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben and Kim accept while Anders's app is closed, and Anders sees both",
+      "end": "showingFriends",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "newcomersRead",
+          "payload": {
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              },
+              {
+                "identity": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+                "name": "Kim"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "wordsRead",
+          "payload": {
+            "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+            "words": "prevent goat health base hobby fence"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "wordsRead",
+          "payload": {
+            "identity": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+            "words": "prevent goat health base hobby fence"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendSheet",
+          "payload": {}
         }
       ]
     },
@@ -178,8 +214,17 @@
         {
           "kind": "event",
           "event": "openFriendLink",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkRead",
           "payload": {
-            "link": "friend-link-maple"
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
           }
         },
         {
@@ -190,23 +235,59 @@
       ]
     },
     {
-      "name": "Ben's phone missed the answer, and asks again after Anders made a new link",
-      "end": "showingFriendLink",
+      "name": "Kim accepts while Anders checks Ben's ID, and Ben stays on screen",
+      "end": "friendAdded",
       "steps": [
         {
           "kind": "event",
           "event": "openFriendLink",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkRead",
           "payload": {
-            "link": "friend-link-maple"
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
           }
         },
         {
           "kind": "event",
-          "event": "linkAccepted",
+          "event": "newcomersRead",
           "payload": {
-            "link": "friend-link-maple",
-            "identity": "ben",
-            "name": "Ben"
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "wordsRead",
+          "payload": {
+            "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+            "words": "prevent goat health base hobby fence"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "newcomersRead",
+          "payload": {
+            "friends": [
+              {
+                "identity": "6262626262626262626262626262626262626262626262626262626262626262",
+                "name": "Ben"
+              },
+              {
+                "identity": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+                "name": "Kim"
+              }
+            ]
           }
         },
         {
@@ -216,25 +297,10 @@
         },
         {
           "kind": "event",
-          "event": "openFriendLink",
+          "event": "wordsRead",
           "payload": {
-            "link": "friend-link-maple"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "renewFriendLink",
-          "payload": {
-            "link": "friend-link-cedar"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "linkAccepted",
-          "payload": {
-            "link": "friend-link-maple",
-            "identity": "ben",
-            "name": "Ben"
+            "identity": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+            "words": "prevent goat health base hobby fence"
           }
         }
       ]
@@ -246,32 +312,43 @@
         {
           "kind": "event",
           "event": "openFriendLink",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkRead",
           "payload": {
-            "link": "friend-link-maple"
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
           }
         },
         {
           "kind": "event",
-          "event": "linkAccepted",
+          "event": "newcomersRead",
           "payload": {
-            "link": "friend-link-maple",
-            "identity": "kim",
-            "name": "Kim"
+            "friends": [
+              {
+                "identity": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+                "name": "Kim"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "wordsRead",
+          "payload": {
+            "identity": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+            "words": "prevent goat health base hobby fence"
           }
         },
         {
           "kind": "event",
           "event": "removeNewFriend",
           "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "linkAccepted",
-          "payload": {
-            "link": "friend-link-maple",
-            "identity": "kim",
-            "name": "Kim"
-          }
         }
       ]
     }

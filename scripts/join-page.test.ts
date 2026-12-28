@@ -10,6 +10,7 @@ import {
   parseInviteLink,
 } from "../apps/web/src/utils/invite-link.ts";
 import type { JoinInvite, LinkHints } from "../apps/web/src/utils/invite-link.ts";
+import { buildFriendLink, parseFriendLink } from "../apps/web/src/utils/friend-link.ts";
 import { APP_STORE_URL, PLAY_STORE_URL } from "../apps/web/src/utils/store-link.ts";
 // @ts-expect-error plain JS page module
 import { readInvitePage } from "../docs/site/public/join/join.js";
@@ -177,6 +178,19 @@ describe("page and app read the same link", () => {
   }
 });
 
+describe("a friend link", () => {
+  const names = ["Tom", "Åse & co", ""];
+  it.each(names)("is read alike by the page and the app, from “%s”", (name) => {
+    const link = { secret: A, owner: B, name };
+    const page = readInvitePage(hashOf(buildFriendLink(link)));
+    expect(page).toMatchObject({ state: "showingFriendPage", name });
+    expect(parseFriendLink(page.target)).toEqual(link);
+  });
+  it("shows the page without a key when it is damaged", () => {
+    expect(readInvitePage(`#f=zz&o=${B}&a=Tom`)).toEqual({ state: "showingPageWithoutKey" });
+  });
+});
+
 describe("invite page in a browser", () => {
   // The first Chromium launch of the run is cold (binary load while other test files use the cores);
   // it took over 5 s on CI while later launches took about 1 s. Pay it here, bounded at 30 s.
@@ -241,7 +255,7 @@ describe("invite page in a browser", () => {
       const appStore = page.getByRole("link", { name: "App Store" });
       expect(await appStore.getAttribute("href")).toBe(APP_STORE_URL);
       expect(await page.getByRole("listitem").last().textContent()).toBe(
-        "Open the invite link again and tap Open in Justus.",
+        "Open the link again and tap Open in Justus.",
       );
       expect(await page.locator("#open + #accept-line").count()).toBe(1);
       expect(await page.locator("#accept-line").isVisible()).toBe(true);
@@ -257,6 +271,19 @@ describe("invite page in a browser", () => {
         expect(r.headers).not.toContain(A);
       }
       expect(violations).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  it("says who wants to be friends, and hands the link to the app", async () => {
+    const { browser, page } = await open(`f=${A}&o=${B}&a=Tom`);
+    try {
+      expect(await page.locator("#heading").textContent()).toBe("Tom wants to be friends");
+      expect(await page.locator("#open").getAttribute("href")).toBe(
+        `justus://join?f=${A}&o=${B}&a=Tom`,
+      );
+      expect(await page.locator("#accept-line").isVisible()).toBe(false);
     } finally {
       await browser.close();
     }

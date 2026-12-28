@@ -7,6 +7,7 @@ import {
 import {
   photoEvents,
   logEvents,
+  type FriendLink,
   friendEvents,
   blockEvents,
   seenEvents,
@@ -316,6 +317,13 @@ export const gateway = {
     remove: (identity: string) => invoke(friendEvents.remove(identity)),
     words: (identity: string) => invoke(friendEvents.words(identity)),
     ownWords: () => invoke(friendEvents.ownWords()),
+    link: () => invoke(friendEvents.link()),
+    renewLink: () => invoke(friendEvents.renewLink()),
+    acceptLink: (link: FriendLink) => invoke(friendEvents.acceptLink(link)),
+    acceptedLinks: () => invoke(friendEvents.acceptedLinks()),
+    forgetAccept: (secret: string) => invoke(friendEvents.forgetAccept(secret)),
+    newcomers: () => invoke(friendEvents.newcomers()),
+    newcomerSeen: (identity: string) => invoke(friendEvents.newcomerSeen(identity)),
   },
   blocks: {
     list: () => invoke(blockEvents.list()),

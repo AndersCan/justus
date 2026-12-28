@@ -1,0 +1,27 @@
+import { expect, it } from "vite-plus/test";
+import { buildFriendLink, friendLinkFromAddress, parseFriendLink } from "./friend-link";
+import { parseInviteLink } from "./invite-link";
+
+const link = { secret: "a".repeat(64), owner: "b".repeat(64), name: "Åse & co" };
+
+it("reads the link it builds, also with words around it", () => {
+  expect(parseFriendLink(`Add me: ${buildFriendLink(link)} bye`)).toEqual(link);
+});
+
+it("reads the form the phone hands over from the join page", () => {
+  const params = new URLSearchParams({ f: link.secret, o: link.owner, a: link.name });
+  expect(parseFriendLink(`justus://join?${params}`)).toEqual(link);
+  expect(friendLinkFromAddress({ pathname: "/join/", search: `?${params}` })).toBe(
+    buildFriendLink(link),
+  );
+});
+
+it("takes no invite link, no damaged one and no other text", () => {
+  const invite = `justus://join?i=${link.secret}&o=${link.owner}&n=Garden&a=Tom`;
+  const cut = buildFriendLink(link).slice(0, 90);
+  expect([invite, cut, "hello"].map(parseFriendLink)).toEqual([undefined, undefined, undefined]);
+});
+
+it("is no invite link to the invite reader, so the two are never mixed up", () => {
+  expect(parseInviteLink(buildFriendLink(link)).kind).toBe("garbled");
+});

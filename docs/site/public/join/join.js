@@ -1,9 +1,10 @@
 // @ts-check
-// Reads the invite link after the "#". apps/web/src/utils/invite-link.ts builds it and
+// Reads the invite or friend link after the "#". apps/web/src/utils/invite-link.ts and friend-link.ts build it and
 // scripts/join-page.test.ts pins the two together: change one, change the other.
 // ACCEPT_LINE is pinned to en.json join_page.* by the same test.
 
 export const ACCEPT_LINE = "{owner} will get your request and has to accept it.";
+const FRIEND_HEADING = "{name} wants to be friends";
 
 const HEX64 = /^[0-9a-f]{64}$/i;
 
@@ -16,6 +17,7 @@ function isKey(value) {
 }
 
 /** @typedef {{ state: "showingInvitePage", target: string, album: string, owner: string }
+ *   | { state: "showingFriendPage", target: string, name: string }
  *   | { state: "showingPageWithoutKey" }} InvitePage */
 
 /** @typedef {{ readonly code: string | null, readonly owner: string | null, end: string | null, protocol?: string | null, album: string, name: string }} Fields */
@@ -72,12 +74,27 @@ function fieldsFromPacked(fragment) {
 }
 
 /**
+ * A friend link: `f` is its secret, `o` the fingerprint of who made it, `a` their name.
+ * @param {URLSearchParams} params
+ * @returns {InvitePage}
+ */
+function friendPage(params) {
+  const secret = params.get("f");
+  const owner = params.get("o");
+  if (!isKey(secret) || !isKey(owner)) return { state: "showingPageWithoutKey" };
+  const name = (params.get("a") ?? "").trim();
+  const target = new URLSearchParams({ f: secret, o: owner, a: name });
+  return { state: "showingFriendPage", target: `justus://join?${target}`, name };
+}
+
+/**
  * @param {string} hash location.hash, with or without "#"
  * @returns {InvitePage}
  */
 export function readInvitePage(hash) {
   const fragment = hash.replace(/^#/, "");
   const params = new URLSearchParams(fragment);
+  if (params.has("f")) return friendPage(params);
   /** @type {Fields | undefined} */
   const fields = params.has("i")
     ? {
@@ -113,24 +130,35 @@ export function readInvitePage(hash) {
 }
 
 /**
+ * @param {Exclude<InvitePage, { state: "showingPageWithoutKey" }>} page
+ * @returns {string}
+ */
+function headingOf(page) {
+  if (page.state === "showingFriendPage") {
+    const name = page.name === "" ? "Someone" : page.name;
+    return FRIEND_HEADING.replace("{name}", () => name);
+  }
+  const owner = page.owner === "" ? "Someone" : page.owner;
+  return `${owner} invited you to “${page.album}”`;
+}
+
+/**
  * @param {Document} doc
  * @param {InvitePage} page
  */
 export function showInvitePage(doc, page) {
-  if (page.state !== "showingInvitePage") return;
+  if (page.state === "showingPageWithoutKey") return;
   const heading = doc.getElementById("heading");
   const open = doc.getElementById("open");
   const after = doc.getElementById("after-open");
   if (!heading || !open || !after) return;
-  heading.textContent =
-    page.owner === ""
-      ? `Someone invited you to “${page.album}”`
-      : `${page.owner} invited you to “${page.album}”`;
+  heading.textContent = headingOf(page);
   open.setAttribute("href", page.target);
   open.hidden = false;
   after.textContent = "Nothing happened? Justus isn't on this phone yet. Get it below.";
   const line = doc.getElementById("accept-line");
-  if (line) {
+  // A friend link needs no request: accepting it in the app is all.
+  if (line && page.state === "showingInvitePage") {
     const name = page.owner === "" ? "The person who invited you" : page.owner;
     line.textContent = ACCEPT_LINE.replace("{owner}", () => name);
     line.hidden = false;
