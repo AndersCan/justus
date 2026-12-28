@@ -99,7 +99,6 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
     }
     if (!(el instanceof HTMLDialogElement) || el === current) return;
     current = el;
-    stopKeyboardCare?.();
     stopKeyboardCare = keepAboveKeyboard(el, {
       area: window.visualViewport ?? undefined,
       pageHeight: () => document.documentElement.clientHeight,
