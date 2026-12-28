@@ -68,7 +68,9 @@ async function deviceOf(): Promise<Device> {
         const isMac = person === old.identity && computer === mac.identity;
         return isMac && isMacListed ? "computer" : "none";
       },
+      hasList: (phone) => phone === old.identity,
     },
+    isClose: () => false,
     baseOf: (each) => ({ person: each, isShutOut: false }),
     mayHearAbout: (each) => !strangers.includes(each),
     changed: () => (changes += 1),
@@ -181,9 +183,11 @@ it("goes on with a full disk, and does not count what had to be saved", async ()
   expect([mac.messages.all(), mac.changes()]).toEqual([[], 0]);
   maya.messages.hear({ kind: "newPhone", ...news }, { sender: mac.identity });
   expect(maya.messages.whose(fresh.identity).person).toBe(old.identity);
+  expect(await maya.messages.answer({ phone: fresh.identity, answer: "no" })).toBe("notSaved");
   isDiskFull = false;
-  expect(await maya.messages.answer({ phone: fresh.identity, answer: "yes" })).toBeUndefined();
-  expect(maya.saved()).toHaveLength(1);
+  // The same answer again is saved now.
+  expect(await maya.messages.answer({ phone: fresh.identity, answer: "no" })).toBeUndefined();
+  expect(maya.saved().map(({ answers }) => answers.length)).toEqual([1]);
 });
 
 it("keeps what one device said early, however much another one makes up", async () => {

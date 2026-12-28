@@ -16,10 +16,14 @@ import {
   noDeleteUntil,
   type PhoneComputers,
   phoneNow,
-  phonesOut,
+  type PhonesView,
+  type PhoneState,
   questionsFor,
+  refusedPhones,
   settledPhones,
   standsFor,
+  stateOf,
+  viewOf,
 } from "./new-phones";
 
 /** How often a device that waits for nothing else looks whether it is connected, to take a silence for a yes. */
@@ -47,6 +51,8 @@ export interface NewPhoneMessagePorts {
   computers: PhoneComputers;
   /** Whose device it is by the lists of computers alone. */
   baseOf(identity: string): Whose;
+  /** Whether that is this device's person or a friend: what was named for them stays when there is too much. */
+  isClose(phone: string): boolean;
   /** Whether the device at the other end may hear about the person. */
   mayHearAbout(identity: string, options: AboutOptions): boolean;
   /** Who stands for whom changed, or a new phone was named. */
@@ -79,8 +85,12 @@ export interface NewPhoneMessages {
   whose(identity: string): Whose;
   /** The phone that speaks for the person now. */
   phoneNow(identity: string): string;
-  /** New phones nobody listens to any more. The same set while nothing changed. */
-  phonesOut(): ReadonlySet<string>;
+  /** How far this device is with a phone that was named; undefined when none named it. */
+  stateOf(phone: string): PhoneState | undefined;
+  /** What that phone says of a computer, also before it signed anything. */
+  relationTo: PhonesView["relationTo"];
+  /** New phones nobody listens to. The same set while nothing changed. */
+  refused(): ReadonlySet<string>;
   /** New phones this phone may say no to, and has not answered yet. */
   questions(): NewPhone[];
   /** Whether nothing that phone says may make this device delete anything yet. */
@@ -109,7 +119,8 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   let early: Early[] = [];
   /** Whose each device is, until something changes. */
   const answered = new Map<string, Whose>();
-  let out: ReadonlySet<string> | undefined;
+  let refused: ReadonlySet<string> | undefined;
+  let lastView: PhonesView | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isStarted = false;
   let isClosed = false;
@@ -127,14 +138,18 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     return unsaved ?? kept.load();
   }
 
+  function view(): PhonesView {
+    lastView ??= viewOf(all(), { computers });
+    return lastView;
+  }
+
   function whose(identity: string): Whose {
-    const phones = all();
     // Nearly always: nobody lost a phone.
-    if (phones.length === 0) return ports.baseOf(identity);
+    if (all().length === 0) return ports.baseOf(identity);
     const known = answered.get(identity);
     if (known) return known;
     const base = ports.baseOf(identity);
-    const stands = standsFor(phones, { identity, base, computers });
+    const stands = standsFor(view(), { identity, base });
     answered.set(identity, stands);
     return stands;
   }
@@ -151,7 +166,8 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
 
   function forgetAnswers(): void {
     answered.clear();
-    out = undefined;
+    refused = undefined;
+    lastView = undefined;
   }
 
   /** False when the disk was full. */
@@ -170,13 +186,14 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
 
   function settled(phones: NewPhones): NewPhones {
     const isConnected = ports.connections().length > 0;
-    return settledPhones(phones, { computers, now: ports.now(), isConnected });
+    const isClose = (phone: string) => ports.isClose(phone);
+    return settledPhones(phones, { computers, now: ports.now(), isConnected, isClose });
   }
 
   function lookLater(): void {
     clearTimeout(timer);
     timer = undefined;
-    const end = isStarted ? nextSilenceEnds(all(), { computers }) : undefined;
+    const end = isStarted ? nextSilenceEnds(view()) : undefined;
     if (end === undefined) return;
     const left = Math.min(end - ports.now(), MAX_TIMER_MS);
     timer = setTimeout(decide, Math.max(left, LOOK_AGAIN_MS));
@@ -197,7 +214,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     const [naming] = hearNewPhone([], { news, verify: ports.verify });
     if (naming === undefined) return false;
     const { old, computer } = naming.said;
-    return computers.relationTo({ person: old, identity: computer }) !== "none";
+    return view().relationTo({ person: old, identity: computer }) !== "none";
   }
 
   /** The lists of computers can come after the naming that needs them. */
@@ -235,7 +252,11 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     if (isClosed) return false;
     const before = all();
     const heard = hearNewPhone(before, { news, verify: ports.verify });
-    if (heard === before) return unsaved === undefined;
+    if (heard === before) {
+      // Said again since the disk was full: there can be space now.
+      const isThere = before.some((each) => each.byComputer.text === news.byComputer.text);
+      return isThere && (unsaved === undefined || save(before, options));
+    }
     const after = isStarted ? settled(heard) : heard;
     const isSaved = save(after, options);
     if (!isSaved && options.mustSave) return false;
@@ -252,14 +273,16 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     },
     all,
     whose,
-    phoneNow: (identity) => phoneNow(all(), { identity, computers }),
-    phonesOut() {
-      out ??= phonesOut(all(), { computers });
-      return out;
+    phoneNow: (identity) => phoneNow(view(), { phone: identity }),
+    stateOf: (phone) => stateOf(view(), { phone }),
+    relationTo: (options) => view().relationTo(options),
+    refused() {
+      refused ??= refusedPhones(view());
+      return refused;
     },
-    questions: () => questionsFor(all(), { identity: ports.ownIdentity(), computers }),
+    questions: () => questionsFor(view(), { phone: ports.ownIdentity() }),
     mayNotDelete(identity) {
-      const until = noDeleteUntil(all(), { identity, computers });
+      const until = noDeleteUntil(view(), { phone: identity });
       return until !== undefined && ports.now() < until;
     },
     async answer(options) {

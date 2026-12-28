@@ -14,11 +14,13 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 
 1. **A computer names a new phone, and the new phone agrees**, by one text they both sign (`justus-new-phone/v1:`: the
    phone it replaces, the new one, the computer and a counter). The computer must be on the list of the phone it
-   replaces. The new phone must be new: one that is in an album, has a computer, or is one, says no by itself.
+   replaces; a new phone that broke before it signed a list has the computers of the one before it. A phone can be named
+   for one person only. The new phone must be new: one that is in an album, has a computer, or is one, says no by itself.
 2. **The new phone stands for the old one.** It keeps its own identity and gets what the person gets, at once, to look
    at. Album lists and notes go on naming the person's first phone. When the new phone is lost too, the next one stands for it: a chain.
 3. **The newest naming of one computer counts**, so a new phone that breaks at once can be replaced. While
-   two computers name different phones, silence decides for neither, unless one of these phones shut out the other computer.
+   two computers name different phones, silence decides for neither, unless one of these phones shut out the other computer. Nor does it
+   for a computer that names one phone after the other (16).
 
 ### Deciding
 
@@ -27,8 +29,8 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 5. **The old phone can say yes or no** (`justus-phone-answer/v1:`). It can also shut out the computer: then nobody that
    computer named to replace this phone counts. A yes ends the wait, and
    wins over a silence that let in another phone. **A no always wins, however late:** it undoes the takeover, with everybody named to
-   replace that new phone, and holds when a computer names the same phone again. A phone the same computer named earlier can say no to a later one, too.
-   Its yes counts for nothing.
+   replace that new phone, and holds when a computer names the same phone again. Of two phones one computer named, the first can say no to the second as well: who followed the
+   first goes back to it, and for others silence decides for neither. Its yes counts for nothing.
 6. **The replaced phone gets nothing more**, and shows only that its albums are on the new phone, with a no and a
    way to start over. It keeps what it has until then.
 
@@ -36,7 +38,7 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 
 7. **The person's computers move to the new phone**: each gives it a new word (ADR 0009, rule 3), and the new phone
    signs a list of its own with them on it. Nobody listens to the list of a phone
-   that was refused, so a no sends them back, also those it shut out.
+   that was refused (one that was replaced still counts), so a no sends them back, also those it shut out.
 8. **For 30 days after a silence nothing the new phone says makes any device delete** an album or a photo of
    somebody. Nor does it before the silence is over. Each device enforces that for itself, and the new phone does not offer it. After a yes there is no such wait.
 9. **The new phone gets a drive in each album**, with the role the person has. The Admin's phone adds it by itself. The old phone's
