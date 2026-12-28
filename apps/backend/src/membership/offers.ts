@@ -7,6 +7,8 @@ import { type FriendMessage, MAX_OFFER_PEOPLE, peerName } from "./records.ts";
 export const OFFER_REACH_MS = 30_000;
 /** The Admin resends the invite this often while waiting (the receiver is idempotent). */
 export const OFFER_RESEND_MS = 2_000;
+/** An invite that comes again within this time is the same one, sent again: a few resends can get lost. */
+export const SECOND_OFFER_MS = 5 * OFFER_RESEND_MS;
 
 /** A phone holds at most this many invites from one sender; the oldest are dropped. */
 export const MAX_OFFERS_PER_SENDER = 20;

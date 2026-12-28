@@ -1,8 +1,9 @@
 /** Somebody removed from an album is invited to it again while the old copy is still on their phone. */
 import { join } from "node:path";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { DRIVE_PATH_REMOVED } from "../src/albums/removed-people.ts";
 import {
+  acceptAsk,
   doraWithAPhoto,
   expectInAlbum,
   expectRemoved,
@@ -13,6 +14,7 @@ import {
   turnOff,
   turnOn,
 } from "./fakes/limited-phone.ts";
+import { connectionsWith } from "./help-messages.ts";
 
 const PATIENT = { timeout: 10_000 };
 
@@ -161,4 +163,49 @@ it("the card shows also when the invite is there before the word of the Remove",
   const doraAgain = await turnOn(dora, { devices: true, unread, notesAfter: invited.promise });
   await expect.poll(() => cards(doraAgain), PATIENT).toEqual(["Trip"]);
   await Promise.all([ada.store.close(), doraAgain.store.close()]);
+}, 60_000);
+
+/** Sends Dora the invite to the album she is in one time, and gives whether her phone answered it. */
+async function isInviteAnswered(options: { ada: Phone; dora: Phone }): Promise<boolean> {
+  const { ada, dora } = options;
+  const code = savedAlbum(dora.deps).invite?.code ?? "";
+  let isAnswered = false;
+  const { network } = dora.deps;
+  const sendAnswer = network.sendAnswer.bind(network);
+  network.sendAnswer = (...args: Parameters<typeof sendAnswer>) => {
+    if (args[1].kind === "offerSeen") isAnswered = true;
+    return sendAnswer(...args);
+  };
+  for (const conn of connectionsWith(ada, dora.store.identity() ?? "")) {
+    const offer = { kind: "offer", code, albumName: "Trip", ownerName: "Ada" } as const;
+    ada.deps.network.sendAnswer(conn, offer);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  network.sendAnswer = sendAnswer;
+  return isAnswered;
+}
+
+it("an invite long after the first one waits for the word of a Remove again", async () => {
+  const { ada, dora } = await doraWithAPhoto();
+  expect(await isInviteAnswered({ ada, dora })).toBe(false);
+  const realNow = Date.now;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 60_000);
+  expect(await isInviteAnswered({ ada, dora })).toBe(false);
+  expect(await isInviteAnswered({ ada, dora })).toBe(true);
+  clock.mockRestore();
+  await Promise.all([ada.store.close(), dora.store.close()]);
+}, 60_000);
+
+it("an invite from before a Remove does not count for the time after it", async () => {
+  const { ada, dora, id, doraKey } = await doraWithAPhoto();
+  const { code = "" } = savedAlbum(dora.deps).invite ?? {};
+  expect(await isInviteAnswered({ ada, dora })).toBe(false);
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  await expectRemoved(dora);
+  await dora.store.ask({ code, owner: ada.store.identity() ?? "" });
+  await acceptAsk(ada, { albumId: id });
+  await expectInAlbum(dora);
+  expect(savedAlbum(dora.deps).invite?.code).toBe(code);
+  expect(await isInviteAnswered({ ada, dora })).toBe(false);
+  await Promise.all([ada.store.close(), dora.store.close()]);
 }, 60_000);
