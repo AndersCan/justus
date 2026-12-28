@@ -1,174 +1,235 @@
+import type { Friend, FriendLink, FriendWords } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
+import { gateway } from "../../gateway";
+import { runInvoke } from "../actor-utils";
 
 /**
- * Design only, no app code runs it yet. The phone of the person who adds a
- * friend: it shows a friend link, also as a QR code, and says who accepted it.
- * No album is needed first. The link holds a secret that can be renewed, never
- * the person's ID, so an old link cannot be used to follow them.
+ * The phone of the person who adds a friend: it shows their friend link, also as a QR code, and says
+ * who accepted it. No album is needed first. The backend decides who may come by the link
+ * (docs/adr/0010-friend-link.md); this shows what it says.
  */
 
-/** The one link that works now, "" until the person made one; who became a friend through a link; and who was removed again. */
-type ShareFriendLinkContext = { workingLink: string; friends: string[]; removed: string[] };
+export type ShareFriendLinkPort = Pick<typeof gateway.friends, "link" | "renewLink" | "words">;
 
-const noLinkYet: ShareFriendLinkContext = { workingLink: "", friends: [], removed: [] };
+/** `newcomers`: who came by the link and was not shown yet, the one on screen first. `words`: the ID of that one, undefined until read. */
+type ShareFriendLinkContext = { newcomers: readonly Friend[]; words: string | undefined };
+
+const nobodyCame: ShareFriendLinkContext = { newcomers: [], words: undefined };
 
 /** The friends list, with "Add a friend". The link may still be out there and work. */
 const showingFriends = state("showingFriends")();
+/** The sheet is open and the link is being read. The first time, it is made. */
+const readingFriendLink = state("readingFriendLink")();
 /** The friend link shows, as a QR code and as text to send. It works until a new one takes its place. */
-const showingFriendLink = state("showingFriendLink")<{ link: string }>();
+const showingFriendLink = state("showingFriendLink")<{ link: FriendLink }>();
+/** A new link is being made. The one before stops working. */
+const renewingFriendLink = state("renewingFriendLink")();
+/** The link could not be read or made. */
+const friendLinkFailed = state("friendLinkFailed")();
 /** Somebody accepted the link and is a friend now. The sheet shows their name and their ID to check, and a way to remove them again. Later that is done from the friends list. They see no album yet. */
-const friendAdded = state("friendAdded")<{ identity: string; name: string }>();
+const friendAdded = state("friendAdded")<Friend>();
 
-/** The person taps "Add a friend". */
-export const openFriendLink = event("openFriendLink")<{
-  /** @example "friend-link-maple" */
-  link: string;
-}>();
+/** The person taps "Add a friend", or Try again. */
+export const openFriendLink = event("openFriendLink")();
 /** The person taps "New link": the one shown before stops working. */
-export const renewFriendLink = event("renewFriendLink")<{
-  /** @example "friend-link-cedar" */
-  link: string;
-}>();
+export const renewFriendLink = event("renewFriendLink")();
 /** The person closes the sheet. */
 export const closeFriendSheet = event("closeFriendSheet")();
-/** Somebody accepted the link, and their phone reached this one. */
-export const linkAccepted = event("linkAccepted")<{
-  /** @example "friend-link-maple" */
-  link: string;
-  /** @example "ben" */
-  identity: string;
-  /** @example "Ben" */
-  name: string;
-}>();
+/** The backend says who came by the link and was not shown yet. */
+export const newcomersRead = event("newcomersRead")<{ friends: readonly Friend[] }>();
 /** The person does not know who accepted, and removes them again. */
 export const removeNewFriend = event("removeNewFriend")();
 
-/** The person removed this friend from the friends list, as today. */
-export const friendWasRemoved = event("friendWasRemoved")<{
-  /** @example "ben" */
-  identity: string;
-}>();
+/** The backend gave the link that works now. */
+const linkRead = event("linkRead")<{ link: FriendLink }>();
+/** The backend gave no link. */
+const linkNotRead = event("linkNotRead")();
+/** The ID of the new friend was worked out. */
+const wordsRead = event("wordsRead")<{ identity: string; words: string }>();
 
-/** Tells the app to turn the old link off. */
-export const turnOffFriendLink = event("turnOffFriendLink")<{ link: string }>();
-/** Tells the phone that accepted that both are friends now. That phone asks again until it hears this. */
-export const confirmFriend = event("confirmFriend")<{ identity: string }>();
-/** Tells the phone that accepted that this link no longer works for it. */
-export const sayLinkTurnedOff = event("sayLinkTurnedOff")<{ link: string }>();
+/** Tells the app that the person saw who came. */
+export const newcomerSeen = event("newcomerSeen")<{ identity: string }>();
 /** Tells the app to remove this friend. */
-export const dropFriend = event("dropFriend")<{ identity: string }>();
-
-type Memory = { get(): ShareFriendLinkContext; set(next: ShareFriendLinkContext): void };
-
-interface RemoveOptions {
-  identity: string;
-}
-
-/** Remembers that this person is no friend any more, and cannot use the link that works now. */
-function forgetFriend(memory: Memory, options: RemoveOptions) {
-  const { identity } = options;
-  const { workingLink, friends, removed } = memory.get();
-  memory.set({
-    workingLink,
-    friends: friends.filter((friend) => friend !== identity),
-    removed: [...removed, identity],
-  });
-}
+export const dropFriend = event("dropFriend")<Friend>();
 
 export const shareFriendLinkMachine = machine("shareFriendLink", {
-  create: () =>
-    Actor({
-      inputs: [
-        openFriendLink,
-        renewFriendLink,
-        closeFriendSheet,
-        linkAccepted,
-        removeNewFriend,
-        friendWasRemoved,
+  create: (options: { port?: ShareFriendLinkPort }) => {
+    const { port = gateway.friends } = options;
+    return Actor({
+      inputs: [openFriendLink, renewFriendLink, closeFriendSheet, newcomersRead, removeNewFriend],
+      internal: [linkRead, linkNotRead, wordsRead],
+      outputs: [newcomerSeen, dropFriend],
+      states: [
+        showingFriends,
+        readingFriendLink,
+        showingFriendLink,
+        renewingFriendLink,
+        friendLinkFailed,
+        friendAdded,
       ],
-      outputs: [turnOffFriendLink, confirmFriend, sayLinkTurnedOff, dropFriend],
-      states: [showingFriends, showingFriendLink, friendAdded],
       initial: showingFriends,
-      context: noLinkYet,
+      context: nobodyCame,
       setup: (m) => {
-        for (const from of [showingFriends, showingFriendLink, friendAdded]) {
+        const sheetOpen = [
+          readingFriendLink,
+          showingFriendLink,
+          renewingFriendLink,
+          friendLinkFailed,
+        ];
+
+        for (const from of [showingFriends, ...sheetOpen]) {
           m.state(from)
-            /** Somebody accepted, also while the sheet was closed or after somebody else did. An accept through an old link, or by somebody who was removed, makes no friend, and their phone is told. A friend whose phone asks again only gets the answer once more. */
-            .on(linkAccepted, {
+            /** Somebody accepted, also while the sheet or the app was closed. The first one shows; the others follow when it is closed. */
+            .on(newcomersRead, {
               to: [friendAdded, from],
               handler: (e, { context }) => {
-                const { link, identity, name } = e.payload;
-                const known = context.get();
-                if (known.friends.includes(identity)) {
-                  return { emit: [confirmFriend.create({ identity })] };
-                }
-                if (link !== known.workingLink || known.removed.includes(identity)) {
-                  return { emit: [sayLinkTurnedOff.create({ link })] };
-                }
-                context.set({ ...known, friends: [...known.friends, identity] });
-                return {
-                  state: friendAdded.create({ identity, name }),
-                  emit: [confirmFriend.create({ identity })],
-                };
-              },
-            })
-            /** A friend who was removed from the list cannot come back through this link either. */
-            .on(friendWasRemoved, {
-              to: [from],
-              handler: (e, { context }) => {
-                forgetFriend(context, { identity: e.payload.identity });
-                return {};
+                const newcomers = e.payload.friends;
+                const [first] = newcomers;
+                if (first === undefined) return {};
+                context.set({ newcomers, words: undefined });
+                return { state: friendAdded.create(first) };
               },
             });
         }
 
-        m.state(showingFriends)
-          /** The link shows, the same one as last time while it works. A removed friend can use a new one, as after "New link". */
-          .on(openFriendLink, {
-            to: [showingFriendLink],
-            handler: (e, { context }) => {
-              const { link } = e.payload;
-              const { workingLink, friends, removed } = context.get();
-              const isNewLink = link !== workingLink;
-              context.set({ workingLink: link, friends, removed: isNewLink ? [] : removed });
-              return { state: showingFriendLink.create({ link }) };
-            },
+        for (const from of [showingFriends, friendLinkFailed]) {
+          m.state(from)
+            /** The sheet opens. The link is the same one as last time while it works. */
+            .on(openFriendLink, {
+              to: [readingFriendLink],
+              handler: () => ({ state: readingFriendLink }),
+            });
+        }
+
+        for (const from of sheetOpen) {
+          m.state(from)
+            /** Back to the friends list. The link goes on working. */
+            .on(closeFriendSheet, {
+              to: [showingFriends],
+              handler: () => ({ state: showingFriends }),
+            });
+        }
+
+        for (const from of [readingFriendLink, renewingFriendLink]) {
+          m.state(from)
+            /** The link that works now shows. */
+            .on(linkRead, {
+              to: [showingFriendLink],
+              handler: (e) => ({ state: showingFriendLink.create(e.payload) }),
+            })
+            /** The sheet says so and offers Try again. */
+            .on(linkNotRead, {
+              to: [friendLinkFailed],
+              handler: () => ({ state: friendLinkFailed }),
+            });
+        }
+
+        m.state(readingFriendLink)
+          /** The link is read from the backend, which makes one at the first call. */
+          .effect({
+            name: "readingFriendLink",
+            sends: [linkRead, linkNotRead],
+            fn: ({ signal, emit }) =>
+              runInvoke(
+                signal,
+                () => port.link(),
+                (result) => emit(linkRead.create(result as { link: FriendLink })),
+                () => emit(linkNotRead.create()),
+              ),
           });
 
-        m.state(showingFriendLink)
-          /** A new link takes the place of the old one, which is turned off. Friends stay friends. */
-          .on(renewFriendLink, {
-            to: [showingFriendLink],
-            handler: (e, { state: current, context }) => {
-              const { link } = e.payload;
-              context.set({ ...context.get(), workingLink: link, removed: [] });
-              return {
-                state: showingFriendLink.create({ link }),
-                emit: [turnOffFriendLink.create({ link: current.payload.link })],
-              };
-            },
-          })
-          /** Back to the friends list. The link goes on working. */
-          .on(closeFriendSheet, {
-            to: [showingFriends],
-            handler: () => ({ state: showingFriends }),
+        for (const from of [showingFriendLink, friendAdded]) {
+          m.state(from)
+            /** A new link takes the place of this one. Friends stay friends. Somebody can come while the app asks "Make a new link?": they show again after. */
+            .on(renewFriendLink, {
+              to: [renewingFriendLink],
+              handler: () => ({ state: renewingFriendLink }),
+            });
+        }
+
+        m.state(renewingFriendLink)
+          /** The backend turns the link off and makes another. */
+          .effect({
+            name: "renewingFriendLink",
+            sends: [linkRead, linkNotRead],
+            fn: ({ signal, emit }) =>
+              runInvoke(
+                signal,
+                () => port.renewLink(),
+                (result) => emit(linkRead.create(result as { link: FriendLink })),
+                () => emit(linkNotRead.create()),
+              ),
           });
 
         m.state(friendAdded)
-          /** Not who it was meant for: they are removed again, and cannot come back through this link. */
-          .on(removeNewFriend, {
-            to: [showingFriends],
-            handler: (_e, { state: current, context }) => {
+          /** Their ID is read once. Without it the sheet shows only the name. */
+          .effect({
+            name: "readingWords",
+            sends: [wordsRead],
+            fn: ({ signal, emit, state: current }) => {
               const { identity } = current.payload;
-              forgetFriend(context, { identity });
-              return { state: showingFriends, emit: [dropFriend.create({ identity })] };
+              return runInvoke(
+                signal,
+                () => port.words(identity),
+                (result) => {
+                  const words = (result as { words?: FriendWords } | null)?.words?.theirs;
+                  if (words !== undefined) emit(wordsRead.create({ identity, words }));
+                },
+                (message) => console.error("friends: could not read words", message),
+              );
             },
           })
-          /** Back to the friends list, with the new friend on it. */
+          /** The ID shows, when this is still the friend on screen. */
+          .on(wordsRead, {
+            handler: (e, { state: current, context }) => {
+              const { identity, words } = e.payload;
+              if (identity === current.payload.identity) context.set({ ...context.get(), words });
+              return {};
+            },
+          })
+          /** More people came, or the one on screen is no friend any more. */
+          .on(newcomersRead, {
+            to: [friendAdded, showingFriends],
+            handler: (e, { state: current, context }) => {
+              const shown = current.payload.identity;
+              const { friends } = e.payload;
+              if (friends.some(({ identity }) => identity === shown)) {
+                const others = friends.filter(({ identity }) => identity !== shown);
+                context.set({ ...context.get(), newcomers: [current.payload, ...others] });
+                return {};
+              }
+              context.set({ newcomers: friends, words: undefined });
+              const [first] = friends;
+              return { state: first === undefined ? showingFriends : friendAdded.create(first) };
+            },
+          })
+          /** Not who it was meant for: they are removed again, and cannot come back through this link. */
+          .on(removeNewFriend, {
+            to: [friendAdded, showingFriends],
+            handler: (_e, { state: current, context }) => {
+              const [, ...others] = context.get().newcomers;
+              context.set({ newcomers: others, words: undefined });
+              const [next] = others;
+              return {
+                state: next === undefined ? showingFriends : friendAdded.create(next),
+                emit: [dropFriend.create(current.payload)],
+              };
+            },
+          })
+          /** The next one who came, or back to the friends list. */
           .on(closeFriendSheet, {
-            to: [showingFriends],
-            handler: () => ({ state: showingFriends }),
+            to: [friendAdded, showingFriends],
+            handler: (_e, { state: current, context }) => {
+              const [, ...others] = context.get().newcomers;
+              context.set({ newcomers: others, words: undefined });
+              const [next] = others;
+              return {
+                state: next === undefined ? showingFriends : friendAdded.create(next),
+                emit: [newcomerSeen.create({ identity: current.payload.identity })],
+              };
+            },
           });
       },
-    }),
+    });
+  },
 });

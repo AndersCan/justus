@@ -1,0 +1,326 @@
+import { watch } from "@mantaq/lit";
+import type { AcceptedFriendLink, FriendLink } from "@justus/core";
+import { html, nothing, type TemplateResult } from "lit-html";
+import { ref } from "lit-html/directives/ref.js";
+import { copy, t } from "../copy/copy";
+import type { RefusedWhy } from "../machines/friend-link/answer-friend-link-machine";
+import {
+  answerFriendLink,
+  answerFriendLinkActor,
+  shareFriendLink,
+  shareFriendLinkActor,
+} from "../machines/friend-link/friend-links";
+import { buildFriendLink } from "../utils/friend-link";
+import { confirmAction } from "./confirm";
+import { canShareInvite } from "./invite";
+import { qrPicture } from "./invite-qr";
+import { modalDialog } from "./modal-dialog";
+import { copyText, shareText } from "./share-text";
+import { toast } from "./toast";
+
+let opener: HTMLElement | undefined;
+const shareModal = modalDialog(() => {
+  const back = opener?.isConnected === true ? opener : undefined;
+  // The next sheet can open by itself, when somebody came.
+  opener = undefined;
+  return back;
+});
+const answerModal = modalDialog();
+
+interface SheetOptions {
+  modal: (el?: Element) => void;
+  body: unknown;
+}
+
+function sheet(title: string, options: SheetOptions): TemplateResult {
+  return html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(options.modal)}>
+    <div class="justus-sheet ui-sheet" data-friend-link-sheet>
+      <div role="status">
+        <h3 class="text-base font-semibold text-fg [overflow-wrap:anywhere]">${title}</h3>
+      </div>
+      ${options.body}
+    </div>
+  </dialog>`;
+}
+
+interface CloseOptions {
+  close: () => void;
+  /** The only thing to do here, so it is the filled button. */
+  isMain?: boolean;
+}
+
+function closeButton(options: CloseOptions): TemplateResult {
+  return html`<div class="mt-4 flex justify-end">
+    <button
+      class=${options.isMain ? "ui-btn-primary" : "ui-btn-ghost"}
+      type="button"
+      data-dismiss
+      @click=${options.close}
+    >
+      ${t("invite.close")}
+    </button>
+  </div>`;
+}
+
+/** The name in the link, which can be empty. */
+function shownName(name: string): string {
+  return name === "" ? copy("friend_link.somebody") : name;
+}
+
+/** Opens "Add a friend". Focus goes back to the button when it closes. */
+export function openAddFriendSheet(event: Event): void {
+  opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
+  shareFriendLink.open();
+}
+
+function send(link: FriendLink): Promise<void> {
+  const address = buildFriendLink(link);
+  return shareText({
+    title: copy("friend_link.share_title"),
+    text: copy("friend_link.message", { link: address }),
+    link: address,
+    copied: copy("friend_link.copied"),
+    notCopied: copy("friend_link.couldn_t_copy"),
+  });
+}
+
+async function copyLink(link: FriendLink): Promise<void> {
+  const isCopied = await copyText(buildFriendLink(link));
+  toast(isCopied ? copy("friend_link.copied") : copy("friend_link.couldn_t_copy"));
+}
+
+async function renew(): Promise<void> {
+  const isSure = await confirmAction({
+    title: copy("friend_link.new_link_title"),
+    detail: copy("friend_link.new_link_detail"),
+    confirmLabel: copy("friend_link.new_link"),
+    cancelLabel: copy("invite.cancel"),
+    tone: "accent",
+  });
+  if (isSure) shareFriendLink.renew();
+}
+
+function linkButtons(link: FriendLink): TemplateResult {
+  const copyStyle = canShareInvite() ? "ui-btn-ghost" : "ui-btn-primary";
+  const sendButton = canShareInvite()
+    ? html`<button class="ui-btn-primary w-full" type="button" @click=${() => send(link)}>
+        ${t("friend_link.send")}
+      </button>`
+    : nothing;
+  return html`${sendButton}
+    <button class="${copyStyle} w-full" type="button" @click=${() => copyLink(link)}>
+      ${t("invite.copy_link")}
+    </button>
+    <button class="ui-btn-ghost w-full" type="button" data-new-friend-link @click=${renew}>
+      ${t("friend_link.new_link")}
+    </button>`;
+}
+
+/** The link as a QR code and to send; an empty box of the same size until it is here. */
+function linkBody(link: FriendLink | undefined): TemplateResult {
+  const address = link === undefined ? undefined : buildFriendLink(link);
+  const buttons = link === undefined ? nothing : linkButtons(link);
+  return html`<div class="mt-4">
+      ${qrPicture(address, { label: copy("friend_link.qr_code") })}
+      <p class="mt-2 text-center text-sm text-muted">${t("friend_link.they_scan_this")}</p>
+    </div>
+    <p class="mt-4 text-sm text-fg">${t("friend_link.anyone_with_the_link")}</p>
+    <div class="mt-4 flex flex-col gap-2">${buttons}</div>
+    ${closeButton({ close: shareFriendLink.close })}`;
+}
+
+function failedBody(): TemplateResult {
+  return html`<p class="mt-3 text-sm text-fg" role="alert">${t("friend_link.couldn_t_make")}</p>
+    <div class="mt-4 flex justify-end gap-2">
+      <button class="ui-btn-ghost" type="button" data-dismiss @click=${shareFriendLink.close}>
+        ${t("invite.close")}
+      </button>
+      <button class="ui-btn-primary" type="button" @click=${shareFriendLink.open}>
+        ${t("friend_link.try_again")}
+      </button>
+    </div>`;
+}
+
+interface AddedOptions {
+  words: string | undefined;
+}
+
+/** Somebody came by the link: their ID to check, and the way to put them out again. */
+function addedBody(name: string, options: AddedOptions): TemplateResult {
+  const { words } = options;
+  const check =
+    words === undefined
+      ? nothing
+      : html`<p class="mt-3 text-sm font-medium text-fg [overflow-wrap:anywhere]">
+            ${t("friend_sheet.words_of", { name })}
+          </p>
+          <p class="mt-1 break-words text-lg font-semibold text-fg" data-friend-words>${words}</p>
+          <p class="mt-1 text-sm text-fg [overflow-wrap:anywhere]">
+            ${t("friend_sheet.same_words_on_name", { name })}
+          </p>`;
+  return html`${check}
+    <div class="mt-4 flex justify-end gap-2">
+      <button
+        class="ui-btn-ghost text-danger-fg"
+        type="button"
+        data-remove-new-friend
+        @click=${shareFriendLink.removeNewFriend}
+      >
+        ${t("friend_link.remove", { name })}
+      </button>
+      <button class="ui-btn-primary" type="button" data-dismiss @click=${shareFriendLink.close}>
+        ${t("invite.close")}
+      </button>
+    </div>`;
+}
+
+/** The phone that shows its link, and who came by it. */
+function shareSheet(): TemplateResult {
+  return html`${watch(shareFriendLinkActor, ({ path, payload, context }) => {
+    const [state] = path;
+    const title = copy("friend_link.add_a_friend");
+    if (state === "readingFriendLink" || state === "renewingFriendLink") {
+      return sheet(title, { modal: shareModal, body: linkBody(undefined) });
+    }
+    if (state === "showingFriendLink") {
+      const { link } = payload as { link: FriendLink };
+      return sheet(title, { modal: shareModal, body: linkBody(link) });
+    }
+    if (state === "friendLinkFailed")
+      return sheet(title, { modal: shareModal, body: failedBody() });
+    if (state !== "friendAdded") return nothing;
+    const { name } = payload as { name: string };
+    const body = addedBody(name, { words: context.words });
+    return sheet(copy("friend_link.is_your_friend", { name }), { modal: shareModal, body });
+  })}`;
+}
+
+function refusedLine(why: RefusedWhy): TemplateResult {
+  if (why === "ownLink") return t("friend_link.own_link");
+  return why === "tooManyWaiting" ? t("friend_link.too_many") : t("friend_link.couldn_t_accept");
+}
+
+interface RequestOptions {
+  isSaving: boolean;
+}
+
+function requestButtons(options: RequestOptions): TemplateResult {
+  return html`<div class="mt-4 flex justify-end gap-2">
+    <button
+      class="ui-btn-ghost"
+      type="button"
+      data-dismiss
+      ?disabled=${options.isSaving}
+      @click=${answerFriendLink.close}
+    >
+      ${t("album.decline")}
+    </button>
+    <button
+      class="ui-btn-primary"
+      type="button"
+      ?disabled=${options.isSaving}
+      @click=${answerFriendLink.accept}
+    >
+      ${t("album.accept")}
+    </button>
+  </div>`;
+}
+
+function refusedBody(why: RefusedWhy): TemplateResult {
+  const line = html`<p class="mt-3 text-sm text-fg" role="alert">${refusedLine(why)}</p>`;
+  const { close, accept } = answerFriendLink;
+  if (why !== "failed") return html`${line} ${closeButton({ close, isMain: true })}`;
+  return html`${line}
+    <div class="mt-4 flex justify-end gap-2">
+      <button class="ui-btn-ghost" type="button" data-dismiss @click=${close}>
+        ${t("invite.close")}
+      </button>
+      <button class="ui-btn-primary" type="button" @click=${accept}>
+        ${t("friend_link.try_again")}
+      </button>
+    </div>`;
+}
+
+function waitingBody(link: FriendLink): TemplateResult {
+  return html`<p class="mt-3 text-sm text-fg" role="status">
+      ${t("invite.you_both_need_justus_open")}
+    </p>
+    <div class="mt-4 flex justify-end gap-2">
+      ${stopWaitingButton(link)}
+      <button class="ui-btn-primary" type="button" data-dismiss @click=${answerFriendLink.close}>
+        ${t("invite.close")}
+      </button>
+    </div>`;
+}
+
+function stopWaitingButton(link: FriendLink): TemplateResult {
+  const name = shownName(link.name);
+  return html`<button
+    class="ui-btn-ghost"
+    type="button"
+    aria-label=${copy("friend_link.stop_waiting_for", { name })}
+    @click=${() => answerFriendLink.takeBack(link.secret)}
+  >
+    ${t("friend_link.stop_waiting")}
+  </button>`;
+}
+
+/** The phone that opened a link. */
+function answerSheet(): TemplateResult {
+  return html`${watch(answerFriendLinkActor, ({ path, payload }) => {
+    const [state] = path;
+    if (state === "noFriendLinkOpen" || payload === undefined) return nothing;
+    const { link, why } = payload as { link: FriendLink; why?: RefusedWhy };
+    const name = shownName(link.name);
+    const close = closeButton({ close: answerFriendLink.close, isMain: true });
+    const modal = answerModal;
+    if (state === "showingFriendRequest" || state === "savingAccept") {
+      const body = requestButtons({ isSaving: state === "savingAccept" });
+      return sheet(copy("friend_link.wants_to_be_friends", { name }), { modal, body });
+    }
+    if (state === "acceptNotSaved" && why !== undefined) {
+      const title = copy("friend_link.wants_to_be_friends", { name });
+      return sheet(why === "ownLink" ? copy("friend_link.add_a_friend") : title, {
+        modal,
+        body: refusedBody(why),
+      });
+    }
+    if (state === "waitingToTellFriend") {
+      return sheet(copy("friend_link.waiting_for", { name }), { modal, body: waitingBody(link) });
+    }
+    if (state === "becameFriends") {
+      return sheet(copy("friend_link.you_are_friends", { name }), { modal, body: close });
+    }
+    const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.ask_for_a_new_one", { name })}</p>
+      ${close}`;
+    return sheet(copy("friend_link.no_longer_works"), { modal, body });
+  })}`;
+}
+
+export function friendLinkSheets(): TemplateResult {
+  return html`${answerSheet()} ${shareSheet()}`;
+}
+
+function waitingRow(accepted: AcceptedFriendLink): TemplateResult {
+  const name = shownName(accepted.name);
+  return html`<li class="flex items-center justify-between gap-3 py-2" data-friend-waiting>
+    <span class="min-w-0 flex-1 text-sm text-muted [overflow-wrap:anywhere]">
+      ${t("friend_link.waiting_for", { name })}
+    </span>
+    ${stopWaitingButton(accepted)}
+  </li>`;
+}
+
+/** Under the friends in Settings: the accepts that wait, and the way to add somebody. */
+export function addFriendRows(): TemplateResult {
+  const waiting = watch(answerFriendLinkActor, ({ context }) => {
+    const rows = context.accepted.filter(({ state }) => state === "waiting").map(waitingRow);
+    return rows.length === 0
+      ? nothing
+      : html`<ul class="mt-2 divide-y divide-line border-t border-line">${rows}</ul>`;
+  });
+  return html`${waiting}
+    <button class="ui-btn-ghost mt-3" type="button" data-add-friend @click=${openAddFriendSheet}>
+      ${t("friend_link.add_a_friend")}
+    </button>`;
+}

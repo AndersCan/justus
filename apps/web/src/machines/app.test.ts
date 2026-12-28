@@ -15,7 +15,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const notWiredYet = [
   join(here, "video", "player-machine.ts"),
   join(here, "photo", "full-photo-machine.ts"),
-  ...machineFiles(join(here, "friend-link")),
   ...machineFiles(join(here, "own-computer")),
 ];
 
@@ -64,7 +63,7 @@ test("fuzzing finds exactly the seventeen wires between the app's machines", asy
     "sync → reach",
     "sync → requests",
   ]);
-  expect(machine?.regions).toHaveLength(33);
+  expect(machine?.regions).toHaveLength(35);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);

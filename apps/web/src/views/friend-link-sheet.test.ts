@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+import type { AcceptedFriendLink } from "@justus/core";
+import { html, render } from "lit-html";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
+
+const LINK = { secret: "5e".repeat(32), owner: "0a".repeat(32), name: "Anders" };
+const BEN = { identity: "62".repeat(32), name: "Ben" };
+
+/** The backend of one phone, as far as friend links go. */
+const backend = vi.hoisted(() => ({
+  accepted: [] as unknown[],
+  came: [] as unknown[],
+  calls: [] as unknown[][],
+}));
+
+function done(name: string, ...args: unknown[]) {
+  backend.calls.push([name, ...args]);
+  return Promise.resolve([null, {}]);
+}
+
+vi.mock("../gateway", () => ({
+  gateway: {
+    friends: {
+      list: () => Promise.resolve([null, { friends: [BEN] }]),
+      link: () => Promise.resolve([null, { link: LINK }]),
+      words: () => Promise.resolve([null, { words: { theirs: "a b c d e f", yours: "" } }]),
+      acceptLink: () => Promise.resolve([null, { accepted: backend.accepted }]),
+      acceptedLinks: () => Promise.resolve([null, { accepted: backend.accepted }]),
+      newcomers: () => Promise.resolve([null, { friends: backend.came }]),
+      newcomerSeen: (identity: string) => done("newcomerSeen", identity),
+      forgetAccept: (secret: string) => done("forgetAccept", secret),
+      remove: (identity: string) => done("remove", identity),
+    },
+  },
+}));
+
+const { addFriendRows, friendLinkSheets } = await import("./friend-link-sheet");
+const {
+  answerFriendLinkActor,
+  openLinkFromOutside,
+  readFriendLinks,
+  shareFriendLinkActor,
+  startFriendLinks,
+} = await import("../machines/friend-link/friend-links");
+const { buildFriendLink } = await import("../utils/friend-link");
+
+startFriendLinks();
+render(html`${addFriendRows()} ${friendLinkSheets()}`, document.body);
+
+beforeEach(() => {
+  backend.calls.length = 0;
+});
+
+async function settled(): Promise<void> {
+  await vi.waitFor(() => shareFriendLinkActor.settled());
+  await answerFriendLinkActor.settled();
+}
+
+function title(): string | undefined {
+  return document.querySelector("dialog h3")?.textContent?.trim();
+}
+
+function tap(label: string): void {
+  const all = [...document.querySelectorAll("button")];
+  const button = all.findLast((each) => each.textContent?.trim() === label);
+  if (button === undefined) throw new Error(`no button ${label}`);
+  button.click();
+}
+
+function acceptedAs(state: AcceptedFriendLink["state"]): AcceptedFriendLink[] {
+  return [{ ...LINK, state }];
+}
+
+test("Add a friend shows the link as a QR code, and Close puts it away", async () => {
+  tap("Add a friend");
+  await settled();
+  expect(document.querySelector("dialog svg")?.getAttribute("aria-label")).toBe(
+    "QR code for your friend link",
+  );
+  tap("Close");
+  expect(title()).toBeUndefined();
+});
+
+test("somebody who came is shown with their ID, and can be removed", async () => {
+  backend.came = [BEN];
+  await readFriendLinks();
+  await settled();
+  expect(title()).toBe("Ben is your friend");
+  expect(document.querySelector("[data-friend-words]")?.textContent).toBe("a b c d e f");
+  backend.came = [];
+  tap("Remove Ben");
+  expect(backend.calls).toEqual([["remove", BEN.identity]]);
+  expect(title()).toBeUndefined();
+});
+
+test("an opened link is accepted, waits in the friends list, and ends as friends", async () => {
+  backend.accepted = acceptedAs("waiting");
+  openLinkFromOutside(buildFriendLink(LINK));
+  expect(title()).toBe("Anders wants to be friends");
+  tap("Accept");
+  await settled();
+  expect(title()).toBe("Waiting for Anders");
+  tap("Close");
+  expect(document.querySelector("[data-friend-waiting]")?.textContent).toContain(
+    "Waiting for Anders",
+  );
+  backend.accepted = acceptedAs("friends");
+  await readFriendLinks();
+  expect(title()).toBe("You and Anders are friends");
+  tap("Close");
+  expect(backend.calls).toEqual([["forgetAccept", LINK.secret]]);
+});
+
+test("a link that was renewed says so and whom to ask", async () => {
+  backend.accepted = acceptedAs("linkOff");
+  await readFriendLinks();
+  expect(title()).toBe("This friend link no longer works.");
+  expect(document.querySelector("dialog")?.textContent).toContain("Ask Anders for a new one.");
+  tap("Close");
+});

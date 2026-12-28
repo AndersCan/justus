@@ -11,21 +11,14 @@ import { syncActor } from "../machines/sync-machine";
 import { liveLinkEnd } from "../utils/invite-state";
 import { buildInviteLink, OWN_PROTOCOL, ownerShown } from "../utils/invite-link";
 import { storeUrlFor } from "../utils/store-link";
+import { openLinkFromOutside } from "../machines/friend-link/friend-links";
 import { inviteLink, inviteLinkActor, inviteLinkViewOf } from "../machines/sharing/invite-link";
 import { renderJoinSheet } from "./join-sheet";
 import { toast } from "./toast";
 import { gateway } from "../gateway";
+import { copyText, shareText } from "./share-text";
 
 import { copy, t } from "../copy/copy";
-export async function copyText(value: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Writes text that may still be on its way. Call it inside the tap: WebKit refuses a
  * clipboard write that starts after the tap but accepts a promise of the text. Without
  * ClipboardItem the text is written once it arrives. False when there is no text or the clipboard refuses. */
@@ -137,26 +130,16 @@ function tellCopyResult(result: CopyResult) {
 }
 
 /** Shares the invite message, or copies the link where there is no menu or it failed. */
-async function sendInviteMessage(folder: FolderSummary, made: MadeLink) {
+function sendInviteMessage(folder: FolderSummary, made: MadeLink): Promise<void> {
   const { link } = made;
-  const text = copy("invite.ask_to_join_my_justus", { name: folder.name, link });
-  if (isStoreApp()) {
-    // Closing the sheet looks like sending from it; the Copy button is the fallback.
-    await gateway.share.send(text);
-    return;
-  }
-  if (typeof navigator.share === "function") {
-    try {
-      await navigator.share({ title: copy("invite.justus_album", { name: folder.name }), text });
-      return;
-    } catch (error) {
-      // Closing the menu sends nothing and needs no word.
-      if ((error as { name?: unknown } | null)?.name === "AbortError") return;
-      // failed: fall through to copy
-    }
-  }
-  const isCopied = await copyText(link);
-  toast(isCopied ? copy("invite.invite_link_copied") : copy("invite.couldn_t_copy_the_invite_2"));
+  const { name } = folder;
+  return shareText({
+    title: copy("invite.justus_album", { name }),
+    text: copy("invite.ask_to_join_my_justus", { name, link }),
+    link,
+    copied: copy("invite.invite_link_copied"),
+    notCopied: copy("invite.couldn_t_copy_the_invite_2"),
+  });
 }
 
 /** A second tap while the first copy is still working does nothing. */
@@ -400,18 +383,18 @@ export function pendingCard(status: SyncStatus | null) {
     : null;
 }
 
-/** Invites that reach the app from outside: a link opened by the host at cold
+/** Links that reach the app from outside: a link opened by the host at cold
  * start (`window.__justusInvite`) or later (a `justus:invite` event). A link from the web
  * address opens first; the host's cold-start link, if any, replaces it while held. */
 export function listenForHostInvites(addressLink?: string) {
   const w = window as unknown as { __justusInvite?: string };
-  if (addressLink !== undefined) join.openLink(addressLink);
+  if (addressLink !== undefined) openLinkFromOutside(addressLink);
   if (w.__justusInvite) {
-    join.openLink(w.__justusInvite);
+    openLinkFromOutside(w.__justusInvite);
     delete w.__justusInvite;
   }
   window.addEventListener("justus:invite", (e) => {
     const text = (e as CustomEvent<string>).detail;
-    if (typeof text === "string") join.openLink(text);
+    if (typeof text === "string") openLinkFromOutside(text);
   });
 }
