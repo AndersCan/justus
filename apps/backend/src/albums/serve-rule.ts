@@ -2,6 +2,7 @@
  * Who gets an album's drives: the pure rule behind `mayServe`. The photo store
  * finds which album a core belongs to and what this phone knows of that album.
  */
+import type { Whose } from "../devices/known-devices";
 import type { Standings } from "./album-standings";
 import { isGivenAlbum, type StandingName } from "./person-in-album-machine";
 
@@ -12,9 +13,11 @@ export type AlbumServing = {
   /** The Admin's identity, when known. */
   admin: string | undefined;
   standings: Standings;
+  /** Whose device this is: a computer gets what its person gets. Decision in docs/adr/0009-a-person-has-devices.md. */
+  whose: (identity: string) => Whose;
 };
 
-export type ServeReason = "unproven" | "admin" | "listsUnread" | StandingName;
+export type ServeReason = "unproven" | "admin" | "listsUnread" | "shutOut" | StandingName;
 
 export type ServeDecision = { isServed: boolean; reason: ServeReason };
 
@@ -24,13 +27,19 @@ interface MayBeInOptions {
   isSomebodyUnknown: boolean;
 }
 
-function nameOf(identity: string, album: AlbumServing): StandingName {
-  return album.standings[identity]?.name ?? "unknown";
+/** Whether the Admin's word or their own is that they are not in the album, or their person shut the computer out. */
+export function isOut(name: ServeReason): boolean {
+  return name === "removing" || name === "removed" || name === "left" || name === "shutOut";
 }
 
-/** Whether the Admin's word or their own is that they are not in the album. */
-export function isOut(name: ServeReason): boolean {
-  return name === "removing" || name === "removed" || name === "left";
+type DeviceStanding = { person: string; name: StandingName | "shutOut" };
+
+/** How the device stands in the album: as its person. A place of its own, from before it was theirs, can only take away. */
+function standingOf(identity: string, album: AlbumServing): DeviceStanding {
+  const { person, isShutOut } = album.whose(identity);
+  if (isShutOut) return { person, name: "shutOut" };
+  const own = album.standings[identity]?.name ?? "unknown";
+  return { person, name: isOut(own) ? own : (album.standings[person]?.name ?? "unknown") };
 }
 
 /**
@@ -39,7 +48,7 @@ export function isOut(name: ServeReason): boolean {
  */
 export function mayBeInAlbum(identity: string, options: MayBeInOptions): boolean {
   const { album, isSomebodyUnknown } = options;
-  const name = nameOf(identity, album);
+  const { name } = standingOf(identity, album);
   return !isOut(name) && (isSomebodyUnknown || name === "inAlbum");
 }
 
@@ -54,9 +63,9 @@ export function peopleServed(album: AlbumServing): string[] {
 /** First match wins. Not knowing somebody is never a yes. */
 export function decideServing(identity: string | undefined, album: AlbumServing): ServeDecision {
   if (identity === undefined) return { isServed: false, reason: "unproven" };
-  const name = nameOf(identity, album);
-  if (isOut(name)) return { isServed: false, reason: name };
-  if (identity === album.admin) return { isServed: true, reason: "admin" };
+  const { person, name } = standingOf(identity, album);
+  if (name === "shutOut" || isOut(name)) return { isServed: false, reason: name };
+  if (person === album.admin) return { isServed: true, reason: "admin" };
   // The lists may say by now that this person is out.
   if (!album.areListsRead) return { isServed: false, reason: "listsUnread" };
   return { isServed: isGivenAlbum(name), reason: name };

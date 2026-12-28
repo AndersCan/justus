@@ -574,6 +574,12 @@ export const MAX_HELPED_ALBUMS = 200;
 export const MAX_ASKERS = 200;
 /** The most bytes the text of one card, ask or letter has. */
 export const MAX_SIGNED_BYTES = 8 * 1024;
+/** Lists of one person's computers with the same counter that are kept and passed on. */
+export const MAX_DEVICE_LISTS = 4;
+/** Shut-out computers kept for one person. */
+export const MAX_SHUT_OUT = 200;
+/** Words of computers in one bundle: of those shut out, and of those on the lists. */
+const MAX_DEVICE_WORDS = MAX_SHUT_OUT + 50;
 
 /** What an Admin tells a joiner who asked through an invite code (`justus/answer/v1`). */
 export type Answer =
@@ -742,7 +748,12 @@ export type FriendMessage =
   /** The two are friends, and meet on the topic `meeting` from now on. */
   | { kind: "friendConfirmed"; topic: string; proof: string; meeting: string }
   /** The friend link does not work any more, or not for them. */
-  | { kind: "friendLinkOff"; topic: string; proof: string };
+  | { kind: "friendLinkOff"; topic: string; proof: string }
+  /** Which computers are a person's. Anybody may pass it on: the texts are signed. Rules in devices/known-devices.ts. */
+  | ({ kind: "devices" } & DeviceBundle);
+
+/** One person's newest list of computers, and the words of those computers. More than one list when two say different things under one counter. Texts in devices/device-texts.ts. */
+export type DeviceBundle = { person: string; lists: readonly Signed[]; words: readonly Signed[] };
 
 /** One album in a `help`: its share key's discovery key, and the code of its invite link. */
 export type HelpedAlbum = { album: string; code: string };
@@ -882,6 +893,24 @@ export function parseSigned(value: unknown): Signed | undefined {
   return { text, publicKey: publicKey.toLowerCase(), signature: signature.toLowerCase() };
 }
 
+interface ReadSignedOptions {
+  most: number;
+}
+
+function readAllSigned(value: unknown, options: ReadSignedOptions): Signed[] | undefined {
+  return parseAll(value, { most: options.most, read: parseSigned });
+}
+
+/** Undefined when it has another shape. Checks no signature. */
+export function readDeviceBundle(value: unknown): DeviceBundle | undefined {
+  if (!isTextJSON(value)) return undefined;
+  const { person } = value;
+  const lists = readAllSigned(value.lists, { most: MAX_DEVICE_LISTS });
+  const words = readAllSigned(value.words, { most: MAX_DEVICE_WORDS });
+  if (!isHexOf(person, 64) || lists === undefined || words === undefined) return undefined;
+  return { person: person.toLowerCase(), lists, words };
+}
+
 type FriendLinkKind = "friendAccept" | "friendConfirmed" | "friendLinkOff";
 
 function isFriendLinkKind(kind: unknown): kind is FriendLinkKind {
@@ -937,6 +966,10 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
     return signed && { kind, ...signed };
   }
   if (isFriendLinkKind(kind)) return readFriendLinkMessage(kind, value);
+  if (kind === "devices") {
+    const bundle = readDeviceBundle(value);
+    return bundle && { kind, ...bundle };
+  }
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
   if (kind === "offer") {
     const others = parseOthers(value.others);

@@ -121,7 +121,12 @@ function album(id: string, options: AlbumOptions): ServingAlbum {
     provenDrives: new Set(),
     ownDrives: new Set(),
     unknownHolders: new Set(),
-    serving: { areListsRead: true, admin, standings },
+    serving: {
+      areListsRead: true,
+      admin,
+      standings,
+      whose: (person) => ({ person, isShutOut: false }),
+    },
   };
 }
 
@@ -150,6 +155,7 @@ interface OpenForeignOptions {
 async function connect(ada: HyperDriveStore, options: ConnectOptions): Promise<void> {
   const { store, identity, albums } = options;
   const serving = createServing({
+    personOf: (person) => person,
     ownDriveKey: () => ADA,
     askDriveKeys: () => [],
     albums: () => albums,

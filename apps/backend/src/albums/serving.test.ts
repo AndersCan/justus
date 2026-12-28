@@ -43,6 +43,7 @@ function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}):
       areListsRead: true,
       admin: ADMIN,
       standings: {},
+      whose: (person) => ({ person, isShutOut: false }),
       ...serving,
     },
   };
@@ -61,7 +62,7 @@ interface AskOptions {
 }
 
 function setUp(albums: ServingAlbum[]) {
-  const known = { albums, placed: new Map<string, string>() };
+  const known = { albums, placed: new Map<string, string>(), people: new Map<string, string>() };
   const closed: string[] = [];
   const logged: string[] = [];
   /** What other code does when a connection closes. */
@@ -75,6 +76,7 @@ function setUp(albums: ServingAlbum[]) {
       return `disc:${key}`;
     },
     driveOfCore: (core) => known.placed.get(core),
+    personOf: (identity) => known.people.get(identity) ?? identity,
     servingChanged(identity) {
       closed.push(identity);
       onClosed.run();
@@ -332,4 +334,19 @@ describe("when an answer may have changed", () => {
     vi.advanceTimersByTime(SERVING_SETTLE_MAX_MS);
     expect(closed).toEqual([]);
   });
+});
+
+it("looks again at a person's computer when something changes for the person", () => {
+  const MAC = "ee".repeat(32);
+  const isMacs = (identity: string) => identity === MAC;
+  const whose: AlbumServing["whose"] = (identity) => {
+    return { person: isMacs(identity) ? BEN : identity, isShutOut: false };
+  };
+  const { known, serving, closed, isServed } = setUp([album({ ...holder, whose })]);
+  known.people.set(MAC, BEN);
+  expect(isServed(MAC, { drive: SHARE })).toBe(true);
+  known.albums = [album({ standings: { [BEN]: standingOf("removed") }, whose })];
+  serving.mayHaveChanged(BEN);
+  vi.advanceTimersByTime(SERVING_SETTLE_MS);
+  expect(closed).toEqual([MAC]);
 });

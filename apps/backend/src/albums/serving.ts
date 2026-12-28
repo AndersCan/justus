@@ -33,6 +33,8 @@ export type ServingPorts = {
   albums(): ServingAlbum[];
   discoveryKeyOf(driveKey: string): string;
   driveOfCore(discoveryKey: string): string | undefined;
+  /** Whose device this is: news about a person is news about each of their computers. */
+  personOf(identity: string): string;
   /** Closes the connections with this identity, so they open again under the new answers. */
   servingChanged(identity: string): void;
   log: P2pLog;
@@ -260,7 +262,9 @@ export function createServing(ports: ServingPorts): Serving {
   function settle(): void {
     timer = undefined;
     const isEverybody = changed.has(EVERYBODY);
-    const identities = [...given.keys()].filter((each) => isEverybody || changed.has(each));
+    const identities = [...given.keys()].filter((each) => {
+      return isEverybody || changed.has(each) || changed.has(ports.personOf(each));
+    });
     changed.clear();
     reopenThose(identities, { mustReopen: hasNewAnswer });
   }
