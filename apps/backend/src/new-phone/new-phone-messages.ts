@@ -40,6 +40,11 @@ export const HEAR_FIRST_MS = 5_000;
 export const HEAR_ALL_MS = 10 * 60_000;
 /** The shortest wait before it looks again. */
 const SOON_MS = 1_000;
+/**
+ * Counters go by the clock of the computer. One further ahead than this was made up, and could leave none above it
+ * for a later phone. A hundred years: no real clock is off by that, not even one that starts at 1970.
+ */
+const MAX_COUNTER_AHEAD_MS = 100 * 365 * 24 * 60 * 60_000;
 /** The oldest goes first. */
 const MAX_EARLY = 200;
 const MAX_EARLY_PER_SENDER = 20;
@@ -396,6 +401,11 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
       const isThere = before.some((each) => each.byComputer.text === news.byComputer.text);
       return isThere && (unsaved === undefined || save(before, options));
     }
+    const known = new Set(before.map(({ byComputer }) => byComputer.text));
+    const isMadeUpCounter = heard.some(({ said, byComputer }) => {
+      return !known.has(byComputer.text) && said.counter > ports.now() + MAX_COUNTER_AHEAD_MS;
+    });
+    if (isMadeUpCounter) return false;
     const after = isStarted ? settled(heard) : heard;
     const isSaved = save(after, options);
     if (!isSaved && options.mustSave) return false;

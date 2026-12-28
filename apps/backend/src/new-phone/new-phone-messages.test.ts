@@ -342,6 +342,18 @@ it("does not hear that a phone it knew before, or itself, is somebody's new one"
   expect(fresh.saved()).toEqual([]);
 });
 
+it("does not hear a naming with a counter that no later one can go above", async () => {
+  const tooHigh = await naming({ counter: Number.MAX_SAFE_INTEGER });
+  maya.messages.hear({ kind: "newPhone", ...tooHigh }, { sender: mac.identity });
+  expect(maya.saved()).toEqual([]);
+  expect(fresh.messages.put(tooHigh, { mustSave: true })).toBe(false);
+  // The clock of the computer is years ahead.
+  const counter = Date.now() + 1_000 * SILENCE_MS;
+  const ahead = await naming({ counter });
+  maya.messages.hear({ kind: "newPhone", ...ahead }, { sender: mac.identity });
+  expect(maya.saved().map(({ said }) => said.counter)).toEqual([counter]);
+});
+
 it("keeps what one device said early, however much another one makes up", async () => {
   isMacListed = false;
   maya.messages.hear({ kind: "newPhone", ...(await naming()) }, { sender: mac.identity });
