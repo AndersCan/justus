@@ -110,7 +110,6 @@ import { allAlbumsLink } from "./back-links";
 import { openLightbox } from "./lightbox";
 import { refreshButton } from "./pull-to-refresh";
 import { tabs } from "./tabs";
-import { lookedAt } from "./looked-at";
 import { albumKindLine, holdsOriginals } from "./originals";
 import "./joined-read";
 import "./new-photos";
@@ -495,7 +494,6 @@ export function photoTile(
       tabindex="0"
       aria-label=${tileName(photo, { adder })}
       aria-pressed=${scope === "album" ? tilePressed(photo) : nothing}
-      ${scope === "album" ? lookedAt(photo) : nothing}
       @click=${() => tapTile(photo, { open: () => openLightbox(photo, within) })}
       @keydown=${(e: KeyboardEvent) => {
         if (e.key === "Enter" || e.key === " ") {
