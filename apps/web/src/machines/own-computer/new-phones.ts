@@ -9,7 +9,7 @@ import { parseNewPhoneLink } from "../../utils/computer-link";
 import { forgetPageChoices } from "../../utils/device-prefs";
 import { isStoreApp } from "../../utils/is-store-app";
 import { toast } from "../../views/toast";
-import { folders } from "../folders-machine";
+import { folders, foldersActor } from "../folders-machine";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import { sync } from "../sync-machine";
 import {
@@ -33,6 +33,7 @@ import {
   stopBringing,
   whyNotBrought,
 } from "./new-phone-machine";
+import { hasOwnComputers } from "./own-computers";
 import {
   answerLater,
   answerNewPhone,
@@ -64,16 +65,25 @@ export const phonePlaceActor = phonePlaceMachine.create({
   },
 });
 
+/** Whether this phone has albums or a computer: only a new one gets the albums of a lost one. */
+function isInUse(): boolean {
+  const { folders: shown, archived } = foldersActor.snapshot().context;
+  return shown.length + archived.length > 0 || hasOwnComputers();
+}
+
+function codeRead(code: ComputerCode): void {
+  newPhoneActor.send(newPhoneCodeRead.create({ code, isInUse: isInUse() }));
+}
+
 export const bringBack = {
   open: () => newPhoneActor.send(openNewPhone.create()),
   /** The link a computer shows for a new phone was opened. */
-  follow: (code: ComputerCode) => newPhoneActor.send(newPhoneCodeRead.create({ code })),
+  follow: codeRead,
   /** Takes what the person pasted. */
   paste(text: string) {
     const code = parseNewPhoneLink(text);
-    newPhoneActor.send(
-      code === undefined ? noNewPhoneCodeRead.create() : newPhoneCodeRead.create({ code }),
-    );
+    if (code === undefined) newPhoneActor.send(noNewPhoneCodeRead.create());
+    else codeRead(code);
   },
   agree: () => newPhoneActor.send(agreeToNewPhone.create()),
   close: () => newPhoneActor.send(closeNewPhone.create()),

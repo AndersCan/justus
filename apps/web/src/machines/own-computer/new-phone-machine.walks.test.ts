@@ -143,6 +143,15 @@ test("The phone Anders scans the code with isn't new", async () => {
   expect(end()).toEqual({ state: "noNewPhoneSheet", payload: undefined, told: ["forgetBringing"] });
 });
 
+test("A phone with albums opens the link for a new phone, and hears at once that it can't", () => {
+  const actor = make.create({ clock: VirtualClock(), port });
+  const end = watchWalk(actor);
+  actor.send(newPhoneCodeRead.create({ code, isInUse: true }));
+  expect(end()).toEqual({ state: "albumsNotBack", payload: { why: "notNew" }, told: [] });
+  actor.send(closeNewPhone.create());
+  expect(end()).toEqual({ state: "noNewPhoneSheet", payload: undefined, told: ["forgetBringing"] });
+});
+
 test("The new phone can't save what Anders asks, and he tries again", async () => {
   let tries = 0;
   const { actor, end } = await agreed({

@@ -80,6 +80,29 @@
       ]
     },
     {
+      "name": "A phone with albums opens the link for a new phone, and hears at once that it can't",
+      "end": "noNewPhoneSheet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "newPhoneCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            },
+            "isInUse": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeNewPhone",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Anders closes the sheet while his new phone looks for Home Mac, and his albums still come",
       "end": "albumsAreBack",
       "steps": [

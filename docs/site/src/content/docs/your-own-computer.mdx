@@ -94,7 +94,7 @@ Home Mac has all his albums, so it can show them on a new phone.
 | Nobody uses the code in time   | It says so, with a way to a new one `newPhoneCode.newPhoneCodeRanOut`                  | The code is too old `newPhone.albumsNotBack`                                                                   | Nothing                                                                                                        |
 | Home Mac doesn't answer        | Nothing                                                                                | What to check, after 30 seconds. The phone keeps looking `newPhone.ownComputerNotReached`                      | Nothing                                                                                                        |
 
-The new phone must be new: one that is in an album or has a computer is refused `newPhone.albumsNotBack`. It asks first because anybody can send a link.
+The new phone must be new: one that is in an album or has a computer is refused as soon as it opens the link `newPhone.albumsNotBack`. It asks first because anybody can send a link.
 
 Every device in the albums waits the 24 hours by itself, from when it first heard of the new phone and by its own clock. When two of his computers name different phones, silence decides for neither, and Anders has to answer. He can put the question away and answer later `phonePlace.answeringLater`.
 
@@ -119,6 +119,7 @@ Photos the lost phone never sent to anybody are gone.
 - [Home Mac doesn't answer the new phone within 30 seconds, and its late answer still counts](?machine=newPhone&run=Home%20Mac%20doesn't%20answer%20the%20new%20phone%20within%2030%20seconds%2C%20and%20its%20late%20answer%20still%20counts)
 - [Somebody sends Anders a link for a new phone, and he doesn't use it](?machine=newPhone&run=Somebody%20sends%20Anders%20a%20link%20for%20a%20new%20phone%2C%20and%20he%20doesn't%20use%20it)
 - [The phone Anders scans the code with isn't new](?machine=newPhone&run=The%20phone%20Anders%20scans%20the%20code%20with%20isn't%20new)
+- [A phone with albums opens the link for a new phone, and hears at once that it can't](?machine=newPhone&run=A%20phone%20with%20albums%20opens%20the%20link%20for%20a%20new%20phone%2C%20and%20hears%20at%20once%20that%20it%20can't)
 - [Anders has both phones and says the new one is his](?machine=phonePlace&run=Anders%20has%20both%20phones%20and%20says%20the%20new%20one%20is%20his)
 - [Anders says yes but doesn't unlock his phone, and nothing is answered](?machine=phonePlace&run=Anders%20says%20yes%20but%20doesn't%20unlock%20his%20phone%2C%20and%20nothing%20is%20answered)
 - [A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his](?machine=phonePlace&machine=newPhoneCode&run=A%20thief%20brings%20in%20a%20phone%20with%20the%20stolen%20Home%20Mac%2C%20and%20Anders%20says%20it%20isn't%20his)

@@ -168,6 +168,12 @@ export function isPersonsComputer(): boolean {
   return ownComputersActor.snapshot().context.summary?.owner !== undefined;
 }
 
+/** Whether this phone has a computer, or is one: then it is no new phone. */
+export function hasOwnComputers(): boolean {
+  const { summary } = ownComputersActor.snapshot().context;
+  return summary !== undefined && (summary.owner !== undefined || summary.computers.length > 0);
+}
+
 /** Whether somebody asked to start this computer over. */
 function willStartOver(): boolean {
   return ownComputersActor.snapshot().context.summary?.owner?.willStartOver === true;
