@@ -1,6 +1,7 @@
 /** Which phone gets whose drive when the lists are false, or only part of a change to them is here. */
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
+import { DRIVE_PATH_REMOVED } from "../src/albums/removed-people.ts";
 import { DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS } from "../src/membership/join.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
@@ -205,7 +206,7 @@ it("takes somebody who left off once the bytes of the lists are here", async () 
   const cysId = cy.store.identity() ?? "";
   await expect.poll(() => savedAlbum(dora.deps).standings?.[cysId]?.name).toBe("inAlbum");
   await turnOff(dora);
-  const unread = new Set([DRIVE_PATH_VIEWERS]);
+  const unread = new Set([DRIVE_PATH_VIEWERS, DRIVE_PATH_REMOVED]);
   const again = await turnOn(dora, { devices: true, unread, isWithoutNotes: true });
   const isGiven = () => gives(again, { to: cy, drive: shareKey });
   await expect.poll(isGiven, { timeout: 5_000 }).toBe(true);

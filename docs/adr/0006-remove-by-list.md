@@ -29,6 +29,10 @@ All that cost fell on the people who stay.
    earlier Remove had other keys: somebody who was off then only knows one of those, so the
    Admin also signs their "out" for each former key. The signed part names the key, so such a
    note counts in no other album. Members who knew that key pass it on.
+   A leave is recorded the same way: before the person comes off the lists, the Admin writes
+   them on the removed list, and the counter of their "out" follows. A phone that knew them
+   only by an "in" note would otherwise go on giving them the album. An accept takes them off
+   it. Nobody is told that a leaver was removed.
 5. **One machine per person decides.** Each phone saves where every person of an album stands
    (`personInAlbum`), and only that state says whether they get its drives. An accept, a
    Remove, a note and a read of the lists are its events. An album saved by an earlier

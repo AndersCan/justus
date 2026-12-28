@@ -59,8 +59,11 @@ export interface SavedAlbum {
   id?: string;
   answers?: Record<string, string>;
   holders?: Record<string, string>;
-  notes?: Record<string, { state: string }>;
-  standings?: Record<string, { name: string; counter: number }>;
+  notes?: Record<string, { state: string; counter?: number }>;
+  standings?: Record<
+    string,
+    { name: string; counter: number; seat?: { key: string; role: string } }
+  >;
   invite?: { code: string; owner?: string };
   removals?: Record<string, unknown>;
   unknownRemovals?: Record<string, unknown>;

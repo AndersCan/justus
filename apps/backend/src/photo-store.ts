@@ -13,6 +13,7 @@ import {
   type GallerySource,
 } from "./photos/gallery";
 import {
+  HOLDING_PATH,
   addFormer,
   copyHeld,
   unmarkFull,
@@ -1119,6 +1120,8 @@ export interface PhotoStore {
   requests(): Promise<{ requests: JoinRequest[]; declined: DeclinedAsk[] }>;
   /** A block was added or removed on this phone: every shown album lists again. */
   blocksChanged(): void;
+  /** A block is about to be lifted. Resolves once no yes from before it is left: they have to ask again. */
+  blockEnding(): Promise<void>;
   /** This phone's profile picture, and those of friends and people in its albums. */
   pictures(): Promise<ProfilePictures>;
   /** Sets this phone's profile picture, a JPEG data URL; without one, removes it. */
@@ -3133,9 +3136,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const listed = peopleListed(before);
     rt.servingLists = lists;
     // The bytes of a list can arrive after the change that names them, and nothing tells that they did.
-    if (!lists.areNewest) rt.servingWatch?.readAgainLater();
+    if (!lists.areNewest || !lists.isRemovedNewest) rt.servingWatch?.readAgainLater();
     // A computer counts what it lacks only with both lists.
-    else if (before?.areNewest !== true) keepSoon(rt);
+    if (lists.areNewest && before?.areNewest !== true) keepSoon(rt);
     keepLeftDrives(rt, { before });
     keepHolders(rt);
     takeOwnPlace(rt);
@@ -5386,6 +5389,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const news = { type: "leaveRead" } as const;
       const standings = tellPerson(standingsIn(rt.record), { identity, news });
       patchRecord(rt, { standings, outOwed: withOutsOwed(rt, [identity]) });
+      // Before the lists: whoever reads them without the leaver finds why, also when this phone stops in between.
+      const isStillIn = (await listedIdentities(rt, { except: key })).includes(identity);
+      const [unlisted] = isStillIn
+        ? [null]
+        : await addRemovedPerson(rt.folderDrive, { key, identity, log });
+      if (unlisted) return Either.left({ reason: unlisted.reason });
     } else {
       dropWaysBackIn(rt, { identity, going: key });
     }
@@ -11496,6 +11505,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return true;
   }
 
+  /** Whether the drive holds its person's "I left". */
+  async function saysLeft(rt: FolderRuntime, options: DriveKeyOptions): Promise<boolean> {
+    const { key } = options;
+    const drive = await openDriveWithTopic(key, {
+      server: false,
+      albumKey: driveAlbumKey(rt.record, key),
+    });
+    const note = await readLeftNote(drive, { log, timeoutMs: 2_000 }).finally(() =>
+      deps.drives.release(drive),
+    );
+    return note !== undefined;
+  }
+
   /**
    * Admin: a new phone was let in again after a Remove, and with it the drives of the phones it stands for: they
    * have the person's earlier photos. Runs inside `oneChangePerAlbum`.
@@ -11507,6 +11529,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     let isListed = false;
     for (const { key, identity } of earlierDrivesOf(removed, { phone, personOf: personOnLists })) {
       if (newPhones.refused().has(identity)) continue;
+      // Somebody who left is on that list too, and their old drive says so: listed again, it would take them out.
+      if (await saysLeft(rt, { key })) continue;
       const [error] = await listLike(rt, { key, like: newKey });
       // Listed before this phone was stopped: the rest is still to do.
       if (error && error.kind !== "already-enrolled") {
@@ -11856,8 +11880,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Late asks already pushed a linkOff this session, as identity:requestedAt. */
   const lateAskPushed = new Set<string>();
-  /** Blocked people's join requests already declined this session, as identity:requestedAt. */
-  const blockDeclined = new Set<string>();
+  /** Join requests of blocked people that get no answer any more this session, as identity:requestedAt: declined already, or their yes ended with the block. */
+  const blockAnswered = new Set<string>();
   interface DriveKeyOptions {
     key: string;
   }
@@ -12856,9 +12880,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return personOnLists(identity) !== identity;
   }
 
+  interface ListedIdentitiesOptions {
+    /** A drive that is about to go off the lists. */
+    except?: string;
+  }
+
   /** The proven identities behind the people an album lists now, as far as this phone knows them. */
-  async function listedIdentities(rt: FolderRuntime): Promise<string[]> {
-    const people = await albumPeople(rt);
+  async function listedIdentities(
+    rt: FolderRuntime,
+    options: ListedIdentitiesOptions = {},
+  ): Promise<string[]> {
+    const people = (await albumPeople(rt)).filter(({ key }) => key !== options.except);
     return people.flatMap(({ key }) => presence.identities.get(key) ?? []);
   }
 
@@ -12885,6 +12917,28 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return undefined;
   }
 
+  interface OutOnListOptions {
+    identity: string;
+  }
+
+  /** Admin: writes the counter of somebody's "out" beside each of their entries on the removed list. Resolves to why it failed. */
+  async function noteOutOnList(
+    rt: FolderRuntime,
+    options: OutOnListOptions,
+  ): Promise<string | undefined> {
+    const { identity } = options;
+    const note = rt.record.notes?.[identity];
+    if (note?.state !== "out") return undefined;
+    const { counter } = note;
+    for (const person of await readPeople(rt.folderDrive, { log })) {
+      if (person.identity !== identity) continue;
+      const { key } = person;
+      const [error] = await noteOutCounter(rt.folderDrive, { key, identity, counter, log });
+      if (error) return error.reason;
+    }
+    return undefined;
+  }
+
   /** Admin: signs the "out" of each identity whose drive turned out to be somebody else's. Runs inside `oneChangePerAlbum`. Resolves to why one failed; it stays owed. */
   async function signOutsOwed(rt: FolderRuntime): Promise<string | undefined> {
     for (const identity of rt.record.outOwed ?? []) {
@@ -12898,6 +12952,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),
         );
         if (error) return error.message;
+        const unlisted = await noteOutOnList(rt, { identity });
+        if (unlisted) return unlisted;
         giveNotesToConnected();
       }
       if (closed) return undefined;
@@ -13072,10 +13128,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function acceptNotes(identity: string): Promise<Map<string, string>> {
     const texts = new Map<string, string>();
     for (const rt of [...runtimes.values()].filter(signsNotes)) {
-      if (rt.record.answers?.[identity] !== "accepted") continue;
+      if (rt.record.answers?.[identity] !== "accepted" || isTheirsBlocked(identity)) continue;
       await writeNote(rt, (album) =>
         // Removed again meanwhile: the answer is gone, and the "out" stays.
-        rt.record.answers?.[identity] === "accepted"
+        rt.record.answers?.[identity] === "accepted" && !isTheirsBlocked(identity)
           ? claimOwed(album, { identity, state: "in", now: Date.now(), verify: verifyNote })
           : undefined,
       );
@@ -13214,6 +13270,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   async function sendNotes(identity: string, notes: readonly MembershipNote[]): Promise<void> {
     for (const note of notes) {
+      // To them it is a yes, and lets them back in. Asked for each note, as a block can come in between.
+      const isTheirs = whoseDevice(note.identity).person === whoseDevice(identity).person;
+      if (isTheirs && note.state === "in" && isTheirsBlocked(identity)) continue;
       await tellIdentity(invitePorts, {
         identity,
         message: { kind: "membershipNote", note: wireTextOf(note, discoveryKeyOf) },
@@ -13244,6 +13303,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const isIn = known?.state === "in" && known.signature === wire.signature;
     if (isIn && wire.identity === sender) {
       if (rt.record.role === "creator") {
+        cameInto.set(`${rt.record.id}/${sender}`, wire.counter);
         named.cameIn({ folderId: rt.record.id, identity: sender });
       }
       await helper.cameIn({ album: wire.album, identity: sender });
@@ -13747,7 +13807,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function actAsAdminAgain(): void {
     void writeListedNotes().catch(answerErr("notes"));
     void learnRemoved().catch(answerErr("notes"));
-    void finishAccepts().catch(answerErr("accepts"));
+    void finishAccepts().then(endBlockedAccepts).catch(answerErr("accepts"));
     for (const identity of answerable()) void deliverAnswers(identity).catch(answerErr("deliver"));
     for (const { record } of runtimes.values()) {
       if (record.role === "creator") deps.onChanged({ cause: "enroll", folderId: record.id });
@@ -15042,13 +15102,97 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     network.sendAnswer(connId, { kind: "offerSeen", code: offer.code });
   }
 
+  /** The counter of the "in" note somebody showed this phone since the start, by folderId/identity. One from before a Remove says nothing about the yes after it. */
+  const cameInto = new Map<string, number>();
+
+  interface UncollectedOptions {
+    identity: string;
+    /** The drive they were let in with. */
+    key: string | undefined;
+  }
+
+  /**
+   * Admin: whether somebody let in has not taken up the yes yet, as far as this phone knows. Their phone takes the
+   * ask off its own drive once it has the yes. When that drive never came here, the one in the album tells.
+   */
+  async function isYesUncollected(
+    rt: FolderRuntime,
+    options: UncollectedOptions,
+  ): Promise<boolean> {
+    const { identity, key } = options;
+    const { id, moving, invite, retiredInvites = [], notes } = rt.record;
+    const shown = cameInto.get(`${id}/${identity}`);
+    const hasCome = shown !== undefined && shown === notes?.[identity]?.counter;
+    if (moving?.[identity] !== undefined || hasCome) return false;
+    const text = await asksTextOf(identity).catch(() => undefined);
+    if (text !== undefined) {
+      const codes = new Set([invite?.code, ...retiredInvites]);
+      const asks = invitesAsked(text ?? "").filter(({ code }) => codes.has(code));
+      // Their yes ends, and the ask is not declined for that: it waits, unlisted, for the end of the block.
+      for (const { requestedAt } of asks) blockAnswered.add(`${identity}:${requestedAt}`);
+      return asks.length > 0;
+    }
+    const drive = key === undefined ? undefined : driveOfPerson(rt, key);
+    return !drive || !(await readText(drive, HOLDING_PATH, { timeout: 5_000 }));
+  }
+
+  /** Admin: takes back a yes that was not collected, with the place on the lists and the "in" note it gave them. */
+  async function endUncollected(rt: FolderRuntime, options: UncollectedOptions): Promise<void> {
+    const { identity, key } = options;
+    // At once, whatever the rest does.
+    endAccepts(rt, { ended: [identity] });
+    if (key === undefined) return learnRemoved();
+    // A yes cut short had not saved whose drive it is, and a Remove of nobody known ends everybody's yes.
+    if (rt.record.holders?.[key] === undefined) keepAskHolder(rt, { key, identity });
+    const [failed] = await store.removeMember(rt.record.id, key);
+    if (failed) {
+      log("error", { where: "blockedAccept", err: failed.message });
+      // Not on the lists yet: only the "in" note is left to end.
+      await learnRemoved();
+    }
+    // They never came, so it was no Remove: a later ask of theirs may reach the Admin, also through the same link.
+    const { [identity]: _ended, ...removals } = rt.record.removals ?? {};
+    patchRecord(rt, { removals: Object.keys(removals).length > 0 ? removals : undefined });
+    deniedRequesters.delete(key);
+  }
+
+  const oneEndingAtATime = oneAtATime();
+
+  /** Admin: a yes that somebody blocked has not collected ends for good. After an unblock they ask again. */
+  async function endBlockedAccepts(): Promise<void> {
+    void named.dropBlockedYeses().catch(answerErr("blockedYes"));
+    const accepted = [...runtimes.values()].flatMap(({ record }) =>
+      Object.entries(record.answers ?? {}).flatMap(([identity, answer]) =>
+        answer === "accepted" ? [identity] : [],
+      ),
+    );
+    for (const identity of new Set(accepted)) await endBlockedAcceptsOf(identity);
+  }
+
+  function endBlockedAcceptsOf(identity: string): Promise<void> {
+    return oneEndingAtATime(identity, async () => {
+      for (const rt of [...runtimes.values()].filter(signsNotes)) {
+        if (closed || !isTheirsBlocked(identity)) return;
+        if (rt.record.answers?.[identity] !== "accepted") continue;
+        const holders = holdersOf(rt.record, servingOptionsOf(rt));
+        const key =
+          Object.keys(holders).find((each) => holders[each] === identity) ??
+          rt.record.standings?.[identity]?.seat?.key;
+        if (await isYesUncollected(rt, { identity, key })) {
+          await endUncollected(rt, { identity, key });
+        }
+      }
+    });
+  }
+
   /** Admin: finishes each yes that was cut short by the app stopping. */
   async function finishAccepts(): Promise<void> {
     for (const runtime of [...runtimes.values()].filter(signsNotes)) {
       for (const identity of Object.keys(runtime.record.standings ?? {})) {
         const [failed] = await oneChangePerAlbum(runtime.record.id, async () => {
           const seat = runtime.record.standings?.[identity]?.seat;
-          if (closed || seat === undefined) return ok({ ok: true });
+          // `endBlockedAccepts` ends the yes of somebody blocked since.
+          if (closed || seat === undefined || isTheirsBlocked(identity)) return ok({ ok: true });
           await refreshViewers(runtime);
           return finishAccept(respondPorts(runtime), { identity, seat });
         });
@@ -15088,7 +15232,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     void clearUnfinishedMoves().catch(answerErr("unfinishedMoves"));
     void writeListedNotes().catch(answerErr("notes"));
     void learnRemoved().catch(answerErr("notes"));
-    void finishAccepts().catch(answerErr("accepts"));
+    void finishAccepts().then(endBlockedAccepts).catch(answerErr("accepts"));
     void moveOldAlbums().catch(answerErr("albumKeyMove"));
     for (const runtime of runtimes.values()) {
       if (needsOwedMove(runtime.record))
@@ -15940,12 +16084,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Enrolled, denied and answered invite requests are not pending (#84, #85).
         const registry = await readRegistryIn(rt.folderDrive);
         const found = await readRequestsFromPeers(rt);
-        // A blocked person's ask is declined once and never listed.
+        // A blocked person's ask is declined once and never listed. A yes from before the block is not turned into a no here: `endBlockedAccepts` ends it, with the place it gave them.
         for (const f of found) {
           if (!isTheirsBlocked(f.identity)) continue;
+          if (rt.record.answers?.[f.identity] === "accepted") continue;
           const key = `${f.identity}:${f.request.requestedAt}`;
-          if (blockDeclined.has(key)) continue;
-          blockDeclined.add(key);
+          if (blockAnswered.has(key)) continue;
+          blockAnswered.add(key);
           declineRequest(respondPorts(rt), {
             requesterKey: f.request.requesterKey,
             askedBy: f.identity,
@@ -16005,6 +16150,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       recheckPictures();
       friendLinks.peopleChanged();
       tellOfDevices();
+      if (setupDone) void endBlockedAccepts().catch(answerErr("blockedAccept"));
+    },
+
+    async blockEnding() {
+      await readyPromise;
+      await endBlockedAccepts();
     },
 
     friendsChanged({ removed } = {}) {
@@ -16123,6 +16274,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               return moveOwedRefusal(rt.record.id);
             }
             const key = String(requesterKey).toLowerCase();
+            const asker = requesterIdentity.get(key);
+            // Blocked while the row was still shown. Somebody already in the album still follows its move.
+            const isFollowing = asker !== undefined && rt.record.moving?.[asker] !== undefined;
+            if (approve && asker !== undefined && !isFollowing && isTheirsBlocked(asker)) {
+              return err(PhotoError.REQUEST_CANCELLED, "They are blocked");
+            }
             return respondToRequest(respondPorts(rt), {
               ownPlace: ownPlaceOf(rt, { key, approve }),
               requesterKey,
@@ -17056,6 +17213,7 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     setName: refuse,
     requests: fail,
     blocksChanged: () => {},
+    blockEnding: async () => {},
     friendsChanged: () => {},
     pictures: fail,
     setPicture: refuse,
