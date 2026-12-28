@@ -85,6 +85,22 @@ class PhotoConvertTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = 34)
+    fun aTurnedPhotoNotAskedForInHdrComesOutUprightWithoutItsLayer() {
+        PhotoFixtures.save(PhotoFixtures.withLayer(PhotoFixtures.halves()), photo)
+        PhotoFixtures.addCameraDetails(photo)
+        assertTrue("the picture made for this test has no layer", read(photo).hasGainmap())
+
+        assertEquals(ConvertResult.MADE, convert(hdr = false))
+
+        val made = read(out)
+        assertFalse(made.hasGainmap())
+        assertEquals(PhotoFixtures.HEIGHT to PhotoFixtures.WIDTH, made.width to made.height)
+        assertEquals("red", strongest(made.getPixel(made.width / 2, 20)))
+        assertEquals("blue", strongest(made.getPixel(made.width / 2, made.height - 20)))
+    }
+
+    @Test
     fun placeAndCameraAreGone() {
         PhotoFixtures.save(PhotoFixtures.halves(), photo)
         PhotoFixtures.addCameraDetails(photo)

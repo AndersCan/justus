@@ -3,6 +3,7 @@ package io.justus.app.photo
 import android.graphics.Bitmap
 import android.graphics.Gainmap
 import android.graphics.ImageDecoder
+import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
@@ -49,7 +50,7 @@ internal class PhotoConvert(private val cacheDir: File) {
     }
 
     private fun write(source: File, made: File, hdr: Boolean) {
-        val photo = decode(source)
+        val photo = decode(source, keepLayer = hdr)
         try {
             if (hdr) requireLayer(photo)
             made.outputStream().use { out ->
@@ -67,7 +68,7 @@ internal class PhotoConvert(private val cacheDir: File) {
     private fun requireLayerIn(made: File) {
         val parts = JpegParts(made.readBytes())
         check(hasNeededLayers(Build.VERSION.SDK_INT, parts.hasGoogleLayer, parts.hasIsoLayer)) { "HDR layer missing" }
-        val readBack = decode(made)
+        val readBack = decode(made, keepLayer = true)
         try {
             requireLayer(readBack)
         } finally {
@@ -94,11 +95,16 @@ internal class PhotoConvert(private val cacheDir: File) {
         }
     }
 
-    /** All pixels, already turned upright, the HDR layer with them. */
-    private fun decode(file: File): Bitmap =
+    /**
+     * All pixels, already turned upright. A post-processor makes the system pass over the HDR layer and changes nothing
+     * else (`ImageDecoder.cpp`, the same from Android 10 to 17). Android 16 cannot read the layer an iPhone adds since
+     * iOS 18, and without this it refuses the whole photo.
+     */
+    private fun decode(file: File, keepLayer: Boolean): Bitmap =
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
             require(info.size.width.toLong() * info.size.height <= MAX_PIXELS) { "too many pixels" }
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            if (!keepLayer) decoder.setPostProcessor { PixelFormat.UNKNOWN }
         }
 
     private companion object {
