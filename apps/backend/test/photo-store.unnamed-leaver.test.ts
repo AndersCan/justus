@@ -74,3 +74,105 @@ it("somebody else whose drive gets its name after the leave stays in", async () 
   await expectInAlbum(eveLast);
   await Promise.all([adaLast, eveLast, doraAgain].map((each) => each.store.close()));
 }, 60_000);
+
+/** Nothing on Ada's phone says whose the two drives in her album are. Dora and Eve are in it, Eve with her phone off. */
+async function bothUnnamed() {
+  const { ada, dora, eve, id, doraKey, doraId, eveKey, eveId } = await eveAccepted();
+  changeSaved(ada.deps, fromOldVersion);
+  const unnamed = new Set([doraKey, eveKey]);
+  const adaAgain = await turnOn(ada, { devices: true, unnamed });
+  const eveAgain = await turnOn(eve, { devices: true });
+  const doraAgain = await turnOn(dora, { devices: true });
+  await expectInAlbum(eveAgain);
+  await expect.poll(() => noteOf(eveId, { on: adaAgain }), PATIENT).toBe("in");
+  await expect.poll(() => noteOf(doraId, { on: adaAgain }), PATIENT).toBe("in");
+  await turnOff(eveAgain);
+  const phones = { ada: adaAgain, dora: doraAgain, eve: eveAgain };
+  return { ...phones, id, doraKey, doraId, eveKey, eveId, unnamed };
+}
+
+async function doraLeftUnnamed() {
+  const album = await bothUnnamed();
+  const { ada, dora, eveId } = album;
+  await leave(dora, { admin: ada });
+  function isEveOwed(): boolean | undefined {
+    return savedAlbum(ada.deps).outOwed?.includes(eveId);
+  }
+  await expect.poll(isEveOwed, PATIENT).toBe(true);
+  return album;
+}
+
+interface ServedOptions {
+  by: Phone;
+}
+
+function isServed(identity: string, options: ServedOptions): boolean | undefined {
+  const { node, deps } = options.by;
+  const { shareKey = "" } = savedAlbum(deps);
+  return node.mayServe?.({ identity, discoveryKey: deps.drives.discoveryKeyOf(shareKey) });
+}
+
+it("nobody is put out while a listed drive has no name, however often phones start and meet", async () => {
+  const { ada, dora, eve, doraId, eveId, unnamed } = await doraLeftUnnamed();
+
+  await turnOff(ada);
+  const adaAgain = await turnOn(ada, { devices: true, unnamed });
+  const eveAgain = await turnOn(eve, { devices: true });
+  // Long enough for the start and the meeting to have signed an "out".
+  await new Promise((resolve) => setTimeout(resolve, 3_000));
+
+  expect(noteOf(eveId, { on: adaAgain })).toBe("in");
+  const owed = savedAlbum(adaAgain.deps).outOwed ?? [];
+  expect(owed.toSorted()).toEqual([doraId, eveId].toSorted());
+  await expectInAlbum(eveAgain);
+  await Promise.all([adaAgain, dora, eveAgain].map((each) => each.store.close()));
+}, 60_000);
+
+it("the leaver is signed out and the one who stays gets the album again once her drive is named", async () => {
+  const { ada, dora, eve, doraId, eveKey, eveId, unnamed } = await doraLeftUnnamed();
+  expect(isServed(eveId, { by: ada })).toBe(false);
+
+  unnamed.delete(eveKey);
+  const eveAgain = await turnOn(eve, { devices: true });
+
+  await expect.poll(() => isServed(eveId, { by: ada }), PATIENT).toBe(true);
+  await expect.poll(() => noteOf(doraId, { on: ada }), PATIENT).toBe("out");
+  expect(savedAlbum(ada.deps).standings?.[eveId]?.name).toBe("inAlbum");
+  expect(noteOf(eveId, { on: ada })).toBe("in");
+  expect(isServed(doraId, { by: ada })).toBe(false);
+  await expectInAlbum(eveAgain);
+  await Promise.all([ada, dora, eveAgain].map((each) => each.store.close()));
+}, 60_000);
+
+it("removing somebody whose drive has no name puts out nobody else", async () => {
+  const { ada, dora, eve, id, doraKey, doraId, eveId, unnamed } = await bothUnnamed();
+
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  expect(noteOf(eveId, { on: ada })).toBe("in");
+  unnamed.clear();
+  const eveAgain = await turnOn(eve, { devices: true });
+
+  await expect.poll(() => isServed(eveId, { by: ada }), PATIENT).toBe(true);
+  await expect.poll(() => noteOf(doraId, { on: ada }), PATIENT).toBe("out");
+  expect(isServed(doraId, { by: ada })).toBe(false);
+  await expectInAlbum(eveAgain);
+  await Promise.all([ada, dora, eveAgain].map((each) => each.store.close()));
+}, 60_000);
+
+it("somebody blocked since does not get the album again once their drive is named", async () => {
+  const { ada, dora, eve, eveId } = await doraLeftUnnamed();
+
+  await turnOff(ada);
+  function isBlocked(identity: string): boolean {
+    return identity === eveId;
+  }
+  const adaAgain = await turnOn(
+    { ...ada, deps: Object.assign(ada.deps, { isBlocked }) },
+    { devices: true, unnamed: new Set() },
+  );
+
+  await expect.poll(() => savedAlbum(adaAgain.deps).outOwed, PATIENT).toBeUndefined();
+  expect(savedAlbum(adaAgain.deps).standings?.[eveId]?.name).not.toBe("inAlbum");
+  expect(isServed(eveId, { by: adaAgain })).toBe(false);
+  await Promise.all([adaAgain, dora, eve].map((each) => each.store.close()));
+}, 60_000);
