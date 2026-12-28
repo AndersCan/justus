@@ -68,7 +68,9 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    computer then belongs to that person until it is started over. A code ends after 15 minutes or
    at its first use, and the computer can always show a new one. Starting over deletes everything Justus saved
    on the computer, its key too, the next time Justus opens: it is then a new computer to everybody.
-10. **An Admin's own computer can be their helper** (ADR 0007) without being a Collaborator.
+10. **An Admin's own computer can be their helper** (ADR 0007) without being a Collaborator, in every album they are
+    Admin of but one it was taken out of. It needs no "in" note of its own in the Admin's letter: that it is theirs, by rules 2
+    and 3, is why the asker takes the album from it. A shut-out ends the help at once.
 
 ### Shutting out
 

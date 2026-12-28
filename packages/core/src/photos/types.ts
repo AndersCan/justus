@@ -223,7 +223,7 @@ export type FolderSummary = {
   keepAll?: KeepAll;
   /** Set on somebody's own computer, for an album it has because that person is in it. `endsAt` (ms): the person left or deleted the album, and the computer deletes it then. Also set on a new phone, for an album that came back, until it is decided that it is the person's phone: it can only be looked at. */
   keptForPerson?: { endsAt?: number };
-  /** Admin only: the device this phone named its helper, when it is a Collaborator in the album. */
+  /** Admin only: the device this phone named its helper, when it is a Collaborator in the album or a computer of this person. */
   helper?: AlbumHelper;
   /** Admin only: no device is the helper since a phone was lost, and the Admin did not say yet whether they want one. `photos.setHelper` ends it. */
   hasNoHelper?: true;
@@ -234,9 +234,9 @@ export type FolderSummary = {
 /** What the helper does for one album while the Admin's phone is off. */
 export type AlbumHelper = {
   identity: string;
-  /** Its key in this album, as `status` lists the album's people. Unset only while this phone does not know it. */
+  /** Its key in this album, as `status` lists the album's people. Unset while this phone does not know it, and for a computer of this person that is no Collaborator there. */
   key?: string;
-  /** Its name in this album, when known. */
+  /** Its name in this album, or on this person's list of computers, when known. */
   name?: string;
   /** True while this phone can reach it. */
   connected: boolean;

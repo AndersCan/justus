@@ -7044,14 +7044,14 @@
   "computer.who_can_see": {
     "text": "Anyone with an invite link can see its name and internet address.",
     "status": "approved",
-    "where": "Album › People › a person's sheet › under “This is my computer”, last, on or off",
+    "where": "Album › People › a person's sheet › under “This is my computer”, last, on or off; Settings › Your computers › a computer",
     "who": "Admins, on the sheet of someone who can add photos and videos",
     "screen": ""
   },
   "computer.waiting": {
     "text": "Waiting for {name}. If this stays, update Justus there.",
     "status": "approved",
-    "where": "Album › People › a person's sheet › under “This is my computer”, until it is connected",
+    "where": "Album › People › a person's sheet › under “This is my computer”, until it is connected; Settings › Your computers › a computer",
     "who": "Admins, on the sheet of someone who can add photos and videos",
     "screen": ""
   },
@@ -7062,17 +7062,31 @@
     "who": "Admins, on the sheet of someone who can add photos and videos",
     "screen": ""
   },
+  "computer.takes_requests": {
+    "text": "Take join requests while your phone is off",
+    "status": "draft",
+    "where": "Settings › Your computers › a computer › switch",
+    "who": "Admins with a computer",
+    "screen": ""
+  },
+  "computer.ready_in_all": {
+    "text": "Ready in your albums.",
+    "status": "draft",
+    "where": "Settings › Your computers › a computer › under “Take join requests while your phone is off”, once it is ready",
+    "who": "Admins with a computer",
+    "screen": ""
+  },
   "computer.replace": {
     "text": "Use {name} instead of {old}?",
     "status": "approved",
-    "where": "Album › People › a person's sheet › “This is my computer” › question",
+    "where": "Album › People › a person's sheet › “This is my computer” › question; Settings › Your computers › a computer",
     "who": "Admins, on the sheet of someone who can add photos and videos, when another computer is on",
     "screen": ""
   },
   "computer.use": {
     "text": "Use {name}",
     "status": "approved",
-    "where": "Album › People › a person's sheet › “This is my computer” › question › button",
+    "where": "Album › People › a person's sheet › “This is my computer” › question › button; Settings › Your computers › a computer",
     "who": "Admins, on the sheet of someone who can add photos and videos, when another computer is on",
     "screen": ""
   },
