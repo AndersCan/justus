@@ -697,6 +697,19 @@ jobs:
           disable-animations: true
           working-directory: apps/android
           script: bash scripts/photo-tests.sh
+      - name: iPhone photos on Android 17
+        if: ${{ !cancelled() }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: "37.0"
+          target: google_apis
+          arch: x86_64
+          disk-size: 8G
+          ram-size: 4096M
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: apps/android
+          script: bash scripts/photo-tests.sh io.justus.app.photo.HeicConvertTest,io.justus.app.photo.PhotoConvertTest
       - name: iPhone photos on Android 15 with the memory of a cheap phone
         if: ${{ !cancelled() }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0

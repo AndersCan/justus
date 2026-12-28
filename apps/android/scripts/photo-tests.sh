@@ -3,7 +3,7 @@
 # emulator: each Android version writes the HDR layer of a JPEG, and shows the keyboard, in its own way. Run from
 # apps/android. Exits non-zero unless the run passed.
 #
-# Usage: photo-tests.sh [test class to run alone]
+# Usage: photo-tests.sh [test classes to run alone, with commas between]
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -15,21 +15,24 @@ out=app/build/video-photos-android-$sdk.txt
 runner=no.cankode.justus.test/androidx.test.runner.AndroidJUnitRunner
 adb logcat -G 16M || true
 
-# Only for the trial: which files convert, with each of the emulator's decoders tried first.
-compare() {
-  adb logcat -c
-  adb shell am instrument -w -e class io.justus.app.photo.HeicCompareTest "$runner"
-  adb logcat -b all -d > "app/build/video-compare-$sdk-$1.txt" || true
-  grep -hE 'COMPARE .*: (made|cannot|later)|F DEBUG|Fatal signal|allocate\(c2|died' "app/build/video-compare-$sdk-$1.txt" \
-    | sed "s/^/$sdk $1: /" | head -150 || true
+# Only for the trial: how often a photo fails just after a restart, twice, and which files convert.
+after_boot() {
+  local log="app/build/video-boot-$sdk-$1.txt"
+  adb reboot
+  timeout 60 adb wait-for-disconnect || return
+  timeout 300 adb wait-for-device shell \
+    'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || return
+  adb logcat -G 16M || true
+  adb shell am instrument -w -e class "io.justus.app.photo.HeicCompareTest#afterBoot" -e afterBoot 1 "$runner"
+  adb logcat -b all -d > "$log" || true
+  grep -hE ' BOOT ' "$log" | sed "s/^/$sdk restart $1: /" | (head -20; tail -4) || true
 }
-echo "hardware decoder first: [$(adb shell getprop media.stagefright.thumbnail.prefer_hw_codecs)]"
-compare software-first
-adb root || true
-adb wait-for-device
-adb shell setprop media.stagefright.thumbnail.prefer_hw_codecs true
-compare hardware-first
-adb shell setprop media.stagefright.thumbnail.prefer_hw_codecs false
+after_boot 1
+after_boot 2
+adb logcat -c
+adb shell am instrument -w -e class "io.justus.app.photo.HeicCompareTest#compare" "$runner"
+adb logcat -b all -d > "app/build/video-compare-$sdk.txt" || true
+grep -hE 'COMPARE .*: (made|cannot|later)' "app/build/video-compare-$sdk.txt" | sed "s/^/$sdk /" || true
 
 adb logcat -c
 # shellcheck disable=SC2086
