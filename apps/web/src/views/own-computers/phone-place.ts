@@ -37,6 +37,13 @@ interface QuestionBodyOptions {
 
 function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions): TemplateResult {
   const { isRemoving, isSaving, isNotSaved } = options;
+  const { phone } = question;
+  function sayMine(): void {
+    newPhoneQuestion.answer({ phone, isMine: true });
+  }
+  function sayNotMine(): void {
+    newPhoneQuestion.answer({ phone, isMine: false });
+  }
   const name = computerNameIn({ name: question.computer });
   const problem = isNotSaved
     ? html`<p class="mt-3 text-sm text-danger-fg" role="alert">${t("new_phone.not_saved")}</p>`
@@ -51,7 +58,7 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
         type="button"
         data-is-mine
         ?disabled=${isSaving}
-        @click=${newPhoneQuestion.yes}
+        @click=${sayMine}
       >
         ${t("new_phone.is_mine")}
       </button>
@@ -60,7 +67,7 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
         type="button"
         data-not-mine
         ?disabled=${isSaving}
-        @click=${newPhoneQuestion.no}
+        @click=${sayNotMine}
       >
         ${t("new_phone.not_mine")}
       </button>

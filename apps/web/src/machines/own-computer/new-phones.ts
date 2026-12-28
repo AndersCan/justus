@@ -1,7 +1,7 @@
 import type { ComputerCode, NewPhoneSummary } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
-import { gateway } from "../../gateway";
+import { gateway, type NewPhoneAnswer } from "../../gateway";
 import { isAnswer } from "../../utils/is-answer";
 import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
@@ -98,8 +98,7 @@ export const newPhoneCode = {
 export const newPhoneQuestion = {
   open: () => phonePlaceActor.send(openQuestion.create()),
   later: () => phonePlaceActor.send(answerLater.create()),
-  yes: () => phonePlaceActor.send(answerNewPhone.create({ isMine: true })),
-  no: () => phonePlaceActor.send(answerNewPhone.create({ isMine: false })),
+  answer: (said: NewPhoneAnswer) => phonePlaceActor.send(answerNewPhone.create(said)),
 };
 
 type Answer = Awaited<ReturnType<typeof gateway.newPhone.read>>;

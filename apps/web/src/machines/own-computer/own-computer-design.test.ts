@@ -83,7 +83,10 @@ const designs: Design[] = [
         { stand: { questions: [], isMoved: true } },
         { stand: { questions: [], cameBack: { computer: code.name, state: "refused" } } },
       ],
-      answerNewPhone: [{ isMine: true }, { isMine: false }],
+      answerNewPhone: [
+        { phone: question.phone, isMine: true },
+        { phone: question.phone, isMine: false },
+      ],
     },
   ],
 ];
