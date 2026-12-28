@@ -1,7 +1,7 @@
 import { Actor, event, machine, state, type Snapshot } from "@mantaq/core";
 import type { SeenRecord } from "@justus/core";
 import { gateway } from "../gateway";
-import { runInvoke } from "./actor-utils";
+import { askBackend } from "./actor-utils";
 
 /**
  * What this phone has shown, kept in a file the phone owns. A photo of
@@ -98,20 +98,18 @@ export const seenMachine = machine("seen", {
           .effect({
             name: "readingSeen",
             sends: [seenRead, seenReadFailed],
-            fn: ({ signal, emit }) =>
-              runInvoke(
-                signal,
-                () => port.read(),
-                (result) => {
-                  const seen = (result as { seen?: SeenRecord } | null)?.seen;
-                  if (seen === undefined) emit(seenReadFailed.create({ message: "no record" }));
-                  else emit(seenRead.create({ seen }));
-                },
-                (message) => {
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.read(),
+                done: (result) =>
+                  result?.seen
+                    ? seenRead.create({ seen: result.seen })
+                    : seenReadFailed.create({ message: "no record" }),
+                failed: ({ message }) => {
                   console.error("seen: could not read", message);
-                  emit(seenReadFailed.create({ message }));
+                  return seenReadFailed.create({ message });
                 },
-              ),
+              }),
           });
         m.any()
           /** The saved record arrived: its albums start the visit as known. */

@@ -116,7 +116,7 @@ Both `store:*` commands run design's `npm run store`. They need design cloned at
 - **UnoCSS only scans what `uno.config.ts` includes.** lit-html lives in `.ts`;
   keep the pipeline `include` covering it and keep `import "uno.css"` in `main.ts`.
 - **mantaq `send()` is a no-op after `__error`.** Distinguish a dead machine
-  (offer Reload) from a failed one (offer Retry). Effects must `return runInvoke(...)`.
+  (offer Reload) from a failed one (offer Retry). Effects must `return askBackend(...)`.
 - **Worklet boot must not await swarm/DHT before `runtime.start()`.** Joins are
   fire-and-forget. Give spool/network invokes explicit timeouts.
 - **A shape change ripples.** When a shared type or push payload changes, grep

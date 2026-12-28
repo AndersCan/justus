@@ -1,7 +1,7 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
 import type { Photo, SyncStatus } from "@justus/core";
 import { gateway } from "../gateway";
-import { askBackend, codeOf, fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
+import { askBackend, fatalErrorOf, stateNameOf } from "./actor-utils";
 
 /**
  * The gallery state machine. All gallery state lives here (a mantaq actor);
@@ -377,19 +377,18 @@ export const galleryMachine = machine("gallery", {
                 emit(removeFailed.create({ message: "no pending photo to remove" }));
                 return;
               }
-              let code: string | undefined;
-              return runInvoke(
-                signal,
-                // Already deleted still drops the photo but says nothing: the backend gives the same answer when it cannot find the photo.
-                // A role race is restored by the next reload.
-                async () => {
-                  const [error, result] = await port.remove(pending.id, pending.folderId);
-                  code = codeOf(error) || undefined;
-                  return code === PHOTO_GONE_CODE ? [null, "alreadyGone"] : [error, result];
+              return askBackend(
+                { signal, emit },
+                {
+                  ask: () => port.remove(pending.id, pending.folderId),
+                  done: () => removed.create({ ...pending, alreadyGone: false }),
+                  // Already deleted still drops the photo but says nothing: the backend gives the same answer when it cannot find the photo.
+                  // A role race is restored by the next reload.
+                  failed: ({ message, code }) =>
+                    code === PHOTO_GONE_CODE
+                      ? removed.create({ ...pending, alreadyGone: true })
+                      : removeFailed.create({ message, code: code || undefined }),
                 },
-                (result) =>
-                  emit(removed.create({ ...pending, alreadyGone: result === "alreadyGone" })),
-                (message) => emit(removeFailed.create({ message, code })),
               );
             },
           })

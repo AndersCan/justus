@@ -1,6 +1,6 @@
 import { Actor, event, state, machine } from "@mantaq/core";
 import type { Clock } from "@mantaq/core";
-import { runInvoke } from "../actor-utils";
+import { askBackend, type Reply } from "../actor-utils";
 import { ownerShown, parseInviteLink } from "../../utils/invite-link";
 import type { JoinInvite } from "../../utils/invite-link";
 import type { KeepAllChoice, LinkOffWhy } from "@justus/core";
@@ -57,9 +57,9 @@ export function requestStep(
 /** Sends the request; resolves `[error, result]` like the gateway. */
 export type JoinPort = {
   /** `keepAll` is set only when the person chose in the sheet; missing keeps an earlier choice. */
-  ask(invite: JoinInvite & { keepAll?: KeepAllChoice }): Promise<[unknown, unknown]>;
+  ask(invite: JoinInvite & { keepAll?: KeepAllChoice }): Promise<Reply<unknown>>;
   /** Reads whether the owner turned this link off; `[error, { turnedOff }]`. */
-  checkLink?(invite: JoinInvite): Promise<[unknown, unknown]>;
+  checkLink?(invite: JoinInvite): Promise<Reply<{ turnedOff?: unknown }>>;
 };
 
 export const GARBLED_LINK = copy("join_request.that_invite_doesn_t_look");
@@ -602,18 +602,15 @@ export const joinRequestMachine = machine("joinRequest", {
           emit: (e: ReturnType<typeof linkChecked.create>) => void;
           state: { payload: unknown };
         }) =>
-          runInvoke(
-            signal,
-            () =>
-              port.checkLink?.(current.payload as JoinInvite) ??
-              Promise.resolve([undefined, { turnedOff: false }] as [unknown, unknown]),
-            (r) =>
-              emit(
-                linkChecked.create({
-                  turnedOff: (r as { turnedOff?: unknown } | undefined)?.turnedOff === true,
-                }),
-              ),
-            () => emit(linkChecked.create({ turnedOff: false })),
+          askBackend(
+            { signal, emit },
+            {
+              ask: () =>
+                port.checkLink?.(current.payload as JoinInvite) ??
+                Promise.resolve([undefined, { turnedOff: false }]),
+              done: ({ turnedOff }) => linkChecked.create({ turnedOff: turnedOff === true }),
+              failed: () => linkChecked.create({ turnedOff: false }),
+            },
           );
         m.state(checkingLink)
           /** The owner's phone is asked whether the link is off. Nothing is sent, and no failure is shown: not knowing leads to the question. */
@@ -685,14 +682,16 @@ export const joinRequestMachine = machine("joinRequest", {
           ) => void;
           state: { payload: unknown };
         }) =>
-          runInvoke(
-            signal,
-            () => port.ask(current.payload as JoinInvite),
-            () => emit(requestSent.create()),
-            (detail) => {
+          askBackend(
+            { signal, emit },
+            {
+              ask: () => port.ask(current.payload as JoinInvite),
+              done: () => requestSent.create(),
               // Refused because this phone is in the album: nothing has to be sent.
-              if (isInAlbum(current.payload as JoinInvite)) emit(requestSent.create());
-              else emit(requestFailed.create({ message: SEND_FAILED, detail }));
+              failed: ({ message }) =>
+                isInAlbum(current.payload as JoinInvite)
+                  ? requestSent.create()
+                  : requestFailed.create({ message: SEND_FAILED, detail: message }),
             },
           );
         m.state(sendingRequest)

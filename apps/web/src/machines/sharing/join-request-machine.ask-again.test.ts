@@ -3,6 +3,7 @@ import { onOutput } from "@mantaq/sugar";
 import { describe, expect, test } from "vite-plus/test";
 import { buildInviteLink as writeInviteLink } from "../../utils/invite-link";
 import type { JoinInvite } from "../../utils/invite-link";
+import type { Reply } from "../actor-utils";
 import { joinRequestMachine, type AskSummary, type JoinPort } from "./join-request-machine";
 
 const INVITE: JoinInvite = { code: "a".repeat(64), owner: "b".repeat(64) };
@@ -48,7 +49,7 @@ describe("#1127 Ask again after a No through a timed link keeps the link end", (
 
 describe("#1162 an unreadable link opened during a link check leaves no error behind", () => {
   test("the error set during checkingLink does not show on the ask sheet", async () => {
-    let resolveCheck: (value: [unknown, unknown]) => void = () => {};
+    let resolveCheck: (value: Reply<{ turnedOff: boolean }>) => void = () => {};
     const s = setup({
       port: {
         ask: async () => [undefined, {}],

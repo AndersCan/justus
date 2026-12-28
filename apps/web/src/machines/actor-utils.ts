@@ -1,31 +1,5 @@
 import type { Snapshot } from "@mantaq/core";
 
-/** Safe runner for an async invoke inside a mantaq effect: models rejections
- * as failure events instead of unhandled rejections (which would wedge the
- * machine in a busy state). Returns the promise so effects hand it to mantaq —
- * `settled()` then tracks the invoke instead of resolving early. */
-export function runInvoke(
-  signal: AbortSignal,
-  work: () => Promise<[unknown, unknown]>,
-  onSuccess: (result: unknown) => void,
-  onFailure: (message: string) => void,
-): Promise<void> {
-  return (async () => {
-    let outcome: [unknown, unknown];
-    try {
-      outcome = await work();
-    } catch (e) {
-      if (signal.aborted) return;
-      onFailure(e instanceof Error ? e.message : String(e));
-      return;
-    }
-    if (signal.aborted) return;
-    const [err, result] = outcome;
-    if (err) onFailure(err instanceof Error ? err.message : "unknown error");
-    else onSuccess(result);
-  })();
-}
-
 /** An answer from the backend: `[error, nothing]`, or `[nothing, result]`. */
 export type Reply<R> =
   | readonly [{ message: string; code?: string }, unknown]

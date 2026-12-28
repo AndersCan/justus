@@ -5,7 +5,6 @@ import {
   fatalErrorOf,
   onStateChange,
   type Reply,
-  runInvoke,
   stateNameOf,
 } from "./actor-utils";
 
@@ -46,56 +45,6 @@ describe("fatalErrorOf", () => {
   test("stringifies non-Error fatal causes", () => {
     const fatal = fatalErrorOf(snapshot(["__error"], { error: "nope", reason: "reject" }));
     expect(fatal!.message).toContain("nope");
-  });
-});
-
-describe("runInvoke", () => {
-  const live = { aborted: false } as AbortSignal;
-
-  test("delivers the result on success tuple [null, result]", async () => {
-    const onSuccess = vi.fn();
-    const onFailure = vi.fn();
-    await runInvoke(live, async () => [null, { ok: true }], onSuccess, onFailure);
-    expect(onSuccess).toHaveBeenCalledWith({ ok: true });
-    expect(onFailure).not.toHaveBeenCalled();
-  });
-
-  test("routes a non-null error tuple to failure", async () => {
-    const onSuccess = vi.fn();
-    const onFailure = vi.fn();
-    await runInvoke(live, async () => [new Error("denied"), null], onSuccess, onFailure);
-    expect(onFailure).toHaveBeenCalledWith("denied");
-    expect(onSuccess).not.toHaveBeenCalled();
-  });
-
-  test("stringifies non-Error error tuples", async () => {
-    const onFailure = vi.fn();
-    await runInvoke(live, async () => ["bad", null], vi.fn(), onFailure);
-    // The Either error is normally an object; a bare string falls back to the
-    // generic message rather than being interpolated.
-    expect(onFailure).toHaveBeenCalledWith("unknown error");
-  });
-
-  test("models a thrown work as a failure (not an unhandled rejection)", async () => {
-    const onFailure = vi.fn();
-    await runInvoke(
-      live,
-      async () => {
-        throw new Error("network down");
-      },
-      vi.fn(),
-      onFailure,
-    );
-    expect(onFailure).toHaveBeenCalledWith("network down");
-  });
-
-  test("ignores the outcome when the signal is already aborted", async () => {
-    const aborted = { aborted: true } as AbortSignal;
-    const onSuccess = vi.fn();
-    const onFailure = vi.fn();
-    await runInvoke(aborted, async () => [null, { ok: true }], onSuccess, onFailure);
-    expect(onSuccess).not.toHaveBeenCalled();
-    expect(onFailure).not.toHaveBeenCalled();
   });
 });
 

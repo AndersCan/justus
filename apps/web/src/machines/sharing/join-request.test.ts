@@ -2,6 +2,7 @@ import { VirtualClock } from "@mantaq/core";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { buildInviteLink } from "../../utils/invite-link";
 import type { JoinInvite } from "../../utils/invite-link";
+import type { Reply } from "../actor-utils";
 
 const mocks = vi.hoisted(() => ({
   ask: vi.fn(),
@@ -328,7 +329,7 @@ describe("joinViewOf", () => {
     const fresh = joinRequestMachine.create({
       clock: VirtualClock(),
       known: () => ({ kind: "new" }),
-      port: { ask: () => new Promise<[unknown, unknown]>(() => {}) },
+      port: { ask: () => new Promise<Reply<unknown>>(() => {}) },
     });
     fresh.send(pasteFoundNothing.create());
     const paste = joinViewOf(fresh.snapshot());

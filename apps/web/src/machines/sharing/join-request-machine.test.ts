@@ -8,6 +8,7 @@ import type { KeepAllChoice } from "@justus/core";
 import { describe, expect, test } from "vite-plus/test";
 import { buildInviteLink as writeInviteLink } from "../../utils/invite-link";
 import type { JoinInvite, LinkHints } from "../../utils/invite-link";
+import type { Reply } from "../actor-utils";
 import {
   EXPIRED_LINK,
   GARBLED_LINK,
@@ -214,13 +215,10 @@ describe("checkingLink", () => {
     expect(s.actor.state.name).toBe("decidingToAsk");
   });
 
-  test.each([
-    ["rejects", async () => Promise.reject(new Error("down"))],
-    ["returns an error", async () => [{ code: "X" }, null] as [unknown, unknown]],
-    [
-      "returns a garbled result",
-      async () => [undefined, { turnedOff: "yes" }] as [unknown, unknown],
-    ],
+  test.each<[string, JoinPort["checkLink"]]>([
+    ["rejects", () => Promise.reject(new Error("down"))],
+    ["returns an error", () => Promise.resolve([{ message: "no" }, undefined])],
+    ["returns a garbled result", () => Promise.resolve([undefined, { turnedOff: "yes" }])],
   ])("a check that %s asks the question", async (_name, checkLink) => {
     const s = setup({ port: portWith(checkLink).port });
     await s.send("openLink", { text: LINK });
@@ -279,9 +277,9 @@ describe("decidingToAsk", () => {
     expect(screenOf(s.actor)).toBe("adminToAccept");
   });
 
-  test.each([
-    ["rejects", { ask: async () => Promise.reject(new Error("x")) }],
-    ["returns an error", { ask: async () => [new Error("x"), undefined] as [unknown, unknown] }],
+  test.each<[string, JoinPort]>([
+    ["rejects", { ask: () => Promise.reject(new Error("x")) }],
+    ["returns an error", { ask: () => Promise.resolve([new Error("x"), undefined]) }],
   ])("a send that %s goes back to decidingToAsk with an error", async (_n, port) => {
     const s = await waitingSetup({ port });
     expect(s.actor.state.name).toBe("decidingToAsk");
@@ -1028,7 +1026,7 @@ describe("askWithPastedLink", () => {
   /** A port whose check and send wait until the test lets them go. */
   function heldPort(turnedOff = false) {
     const asks: JoinInvite[] = [];
-    const release: { check: () => void; send: (result?: [unknown, unknown]) => void } = {
+    const release: { check: () => void; send: (result?: Reply<unknown>) => void } = {
       check: () => {},
       send: () => {},
     };
@@ -1233,7 +1231,10 @@ describe("askWithPastedLink", () => {
   test("a failed send says so on the question, and the next tap sends again", async () => {
     let calls = 0;
     const s = setup({
-      port: { ask: async () => (++calls === 1 ? [{ code: "X" }, null] : [undefined, {}]) },
+      port: {
+        ask: () =>
+          Promise.resolve(++calls === 1 ? [{ message: "no" }, undefined] : [undefined, {}]),
+      },
     });
     await s.send("askWithPastedLink", { text: LINK });
     await s.send("askToJoin", { keepAll: false });
@@ -2050,7 +2051,7 @@ describe("pasted link: branches the review found untested", () => {
     const asks: JoinInvite[] = [];
     const s = setup({
       port: {
-        checkLink: async () => [{ code: "X" }, null],
+        checkLink: () => Promise.resolve([{ message: "no" }, undefined]),
         ask: async (i) => (asks.push(i), [undefined, {}]),
       },
     });
