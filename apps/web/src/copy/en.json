@@ -539,7 +539,7 @@
     "screen": ""
   },
   "error.couldn_t_read_your_albums": {
-    "text": "Couldn't read your albums. Close Justus, then open it again.",
+    "text": "Couldn't read your albums. Close Justus and open it again.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone whose phone or computer gives an error when Justus reads its saved albums at the start. Nothing is written then",
@@ -2744,7 +2744,7 @@
     "screen": ""
   },
   "gallery.other_files_left_out": {
-    "text": "{n} {n?file:files} not added. Only photos and videos can be added.",
+    "text": "{n} {n?file:files} not added. Albums hold only photos and videos.",
     "status": "draft",
     "where": "Album › toast after a pick, a drop or a paste",
     "who": "People who add photos in a browser or on a computer",
@@ -4396,7 +4396,7 @@
     "screen": ""
   },
   "lightbox.your_computer_keeps_it": {
-    "text": "Your computer keeps it for 30 days.",
+    "text": "Your computer keeps a copy for 30 days.",
     "status": "draft",
     "where": "Photo viewer › Delete › text",
     "who": "People who delete a photo they added, while their own computer is connected and has everything",
@@ -4711,7 +4711,7 @@
     "screen": ""
   },
   "notices.saved_data_lost": {
-    "text": "Saved data was damaged. Albums, friends or blocked people may be missing.",
+    "text": "Saved data was damaged. Check for missing albums, friends, blocked people and computers.",
     "status": "draft",
     "where": "Banners › text, until Justus is opened again",
     "who": "Anyone whose saved albums, friends, blocked people or devices were damaged, when there is no good copy",
@@ -6027,7 +6027,7 @@
     "screen": ""
   },
   "friend_sheet.block_ends_friend_link": {
-    "text": "Your friend link stops working too, also on a printed QR code.",
+    "text": "Your friend link and its QR code stop working too.",
     "status": "draft",
     "where": "Friend sheet › block confirm › text, under the other one",
     "who": "People blocking somebody who came by their friend link. Everyone else stays a friend, and a new link is made",
@@ -6545,7 +6545,7 @@
     "screen": ""
   },
   "originals.originals_about": {
-    "text": "Photos stay as they are, which can include where they were taken. Videos are smaller copies. Neither can be saved or shared out yet.",
+    "text": "Photos stay as they are, which can include where they were taken. Videos are smaller copies. Neither can be saved or shared outside Justus yet.",
     "status": "draft",
     "where": "New album sheet › text on the choice",
     "who": "People who switched on Originals albums in Settings › Advanced",
@@ -6601,7 +6601,7 @@
     "screen": ""
   },
   "originals.add_detail": {
-    "text": "Everyone here, now and later, gets the original photos, which can include where they were taken and the camera. Videos are smaller copies. Neither can be saved or shared out yet.",
+    "text": "Everyone here, now and later, gets the original photos, which can include where they were taken and the camera. Videos are smaller copies. Neither can be saved or shared outside Justus yet.",
     "status": "draft",
     "where": "Album › question before the first add on this phone",
     "who": "People in an Originals album",
@@ -6839,7 +6839,7 @@
     "screen": ""
   },
   "storage.clear_detail": {
-    "text": "Up to {n} {n?original:originals} ({size}) can go: only those a connected phone has. Opening one brings it back, when a phone that has it is connected.",
+    "text": "Up to {n} {n?original:originals} ({size}) can go: only those a connected phone has. Open one to get it back from a connected phone.",
     "status": "draft",
     "where": "Settings › Storage › question",
     "who": "People who open Storage from Settings",
@@ -7665,7 +7665,7 @@
     "screen": ""
   },
   "own_computers.check_the_computer": {
-    "text": "Check that Justus is open on the computer and that it has internet. If Justus was closed there, show a new code.",
+    "text": "Check that the computer has internet and Justus is open there. If it was closed, show a new code.",
     "status": "draft",
     "where": "Add a computer › text",
     "who": "People adding their computer",
