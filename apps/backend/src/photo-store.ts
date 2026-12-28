@@ -2744,6 +2744,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     discoveryKeyOf: (key) => deps.drives.discoveryKeyOf(key),
     driveOfCore: (core) => deps.drives.driveOfCore(core),
     isRefusedDrive,
+    phoneNow: (identity) => newPhones.phoneNow(identity),
+    isHolder: (identity, { drive }) => holderAnywhere(drive) === identity,
     personOf: (identity) => whoseDevice(identity).person,
     servingChanged: (identity) => network.servingChanged(identity),
     log,
@@ -11605,6 +11607,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       .some((each) => refused.has(each));
   }
 
+  /** Whose drive it is, in whichever album. */
+  function holderAnywhere(drive: string): string | undefined {
+    const saved = state.folders.flatMap(({ holders }) => holders?.[drive] ?? []);
+    return presence.identities.get(drive) ?? saved[0];
+  }
+
   function connectedIdentities(): Set<string> {
     const connected = new Set<string>();
     for (const c of conns.values()) {
@@ -13151,6 +13159,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     try {
       await reviewAdmin(rt);
       if (rt.record.role === "creator") return;
+      // Whoever a new phone made Admin could delete the album in its place.
+      if (mayAdminNotDelete(rt.record)) return;
       const selfDrive = rt.selfDrive;
       const followed = await followAdmin(
         {
@@ -13472,7 +13482,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const drive = adminKeyOf(rt);
     const refused = refusedWord(adminWords, { drive, isFollowed });
     // It came to this device after the new phone took the Admin's place.
-    if (refused && rt.record.ofPerson) return goBackBefore(rt, refused);
+    if (refused && (rt.record.ofPerson || isSaidNoTo(refused.said.phone))) {
+      return goBackBefore(rt, refused);
+    }
     if (isOwnToLead(rt)) return leadInPlace(rt);
     const word = nextWord(adminWords, { drive, isFollowed });
     if (word && word.said.phone !== ownDrive.key) await followAdminWord(rt, word);
@@ -13517,7 +13529,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deps.onChanged({ cause: "enroll", folderId: rt.record.id });
   }
 
-  /** On a person's own device that got the album from the refused phone: the word says whose place it took. */
+  /** Not while this device waits: whoever a new phone let in may have heard of it only just now. */
+  function isSaidNoTo(phone: string): boolean {
+    return newPhones.stateOf(phone)?.state === "out";
+  }
+
+  /** On a device that got the album from the refused phone: the word says whose place it took. */
   function goBackBefore(rt: FolderRuntime, word: AdminWord): Promise<void> {
     const { from, old } = word.said;
     const { adminChain = [], invite, shareKey } = rt.record;
@@ -14568,6 +14585,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         reason: held.length > 0 ? "not-admin" : "no-album",
       });
       return;
+    }
+    // The new phone's drive can name somebody else as its holder, who then passes for the Admin.
+    if (mayAdminNotDelete(rt.record)) {
+      return log("move.ignored", { sender: short(sender), reason: "new-phone" });
     }
     if (state.asks.some((a) => a.code === code)) {
       network.sendAnswer(connId, { kind: "offerSeen", code });

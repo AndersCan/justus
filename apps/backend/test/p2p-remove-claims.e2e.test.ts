@@ -156,6 +156,9 @@ async function connect(ada: HyperDriveStore, options: ConnectOptions): Promise<v
   const { store, identity, albums } = options;
   const serving = createServing({
     personOf: (person) => person,
+    phoneNow: (identity) => identity,
+    isHolder: () => false,
+    isRefusedDrive: () => false,
     ownDriveKey: () => ADA,
     askDriveKeys: () => [],
     albums: () => albums,
