@@ -754,7 +754,7 @@ export type FriendMessage =
   /** Which computers are a person's. Anybody may pass it on: the texts are signed. Rules in devices/known-devices.ts. */
   | ({ kind: "devices" } & DeviceBundle)
   /** A phone brings the code a computer shows. `topic` names the code, `proof` shows they have it. Rules in devices/computer-code.ts. */
-  | { kind: "computerClaim"; topic: string; proof: string }
+  | { kind: "computerClaim"; topic: string; proof: string; name: string }
   /** The computer says that it belongs to this phone's person, and where the two meet from now on. */
   | {
       kind: "computerIsYours";
@@ -1042,7 +1042,7 @@ function readComputerCodeMessage(kind: ComputerCodeKind, entry: Entry): FriendMe
   const { topic, proof, why, name, meeting } = entry;
   if (!isHexOf(topic, 64) || !isHexOf(proof, 64)) return undefined;
   const base = { topic: topic.toLowerCase(), proof: proof.toLowerCase() };
-  if (kind === "computerClaim") return { kind, ...base };
+  if (kind === "computerClaim") return { kind, ...base, name: peerName(name, "") };
   if (kind === "computerCodeOff") {
     return why === "tooOld" || why === "used" ? { kind, ...base, why } : undefined;
   }

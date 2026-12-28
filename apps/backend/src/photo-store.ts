@@ -902,6 +902,8 @@ export type PhotoStoreDeps = {
   deviceName: string;
   /** What this device calls itself as somebody's computer. */
   computerName?: string;
+  /** It runs on a computer: it can be somebody's own, and show a code for that. */
+  isComputer?: boolean;
   /** Push a backend → web `photos.changed` dispatch. */
   onChanged: (change: PhotoChanged) => void;
   /** Push a backend → web `photos.clearing` dispatch. */
@@ -10369,6 +10371,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const computers = createComputerCodes({
     ownIdentity: () => ownDrive.key,
     ownName: () => deps.computerName ?? "Computer",
+    personName: () => state.name,
+    isComputer: deps.isComputer === true,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     random: () => crypto.randomBytes(32).toString("hex"),
     sign: (message) => deps.drives.signAsIdentity(message),

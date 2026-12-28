@@ -25,12 +25,14 @@ export type OwnComputer = {
 };
 
 export type ComputersSummary = {
+  /** Whether this device can show a code. A phone never is somebody's computer. */
+  isComputer: boolean;
   /** This person's computers, on their phone and on each of the computers. */
   computers: readonly OwnComputer[];
   /** On the phone: the computer it adds now, or added last. */
   adding?: AddingComputer;
-  /** On a computer: whose it is, and whether they shut it out. */
-  owner?: { identity: string; isShutOut: boolean };
+  /** On a computer: whose it is, what they call themselves ("" unknown), and whether they shut it out. */
+  owner?: { identity: string; name: string; isShutOut: boolean };
   /** On a computer that is nobody's: the code it shows. */
   code?: ShownComputerCode;
 };

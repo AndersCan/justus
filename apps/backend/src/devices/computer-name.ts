@@ -8,3 +8,8 @@ const NAMES: Readonly<Record<string, string>> = {
 export function nameOfComputer(platform: string): string {
   return NAMES[platform] ?? "Computer";
 }
+
+/** Whether Justus runs on a computer here, and not on a phone. */
+export function isComputerPlatform(platform: string): boolean {
+  return NAMES[platform] !== undefined;
+}

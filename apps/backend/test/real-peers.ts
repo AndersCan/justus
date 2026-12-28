@@ -181,6 +181,7 @@ export async function realNet(): Promise<Net> {
       convert: opts.convert,
       convertedCacheBytes: opts.convertedCacheBytes,
       isUnmetered: opts.isUnmetered,
+      isComputer: true,
       ...(opts.server ? { server: opts.server } : {}),
       ...(opts.pictures
         ? {

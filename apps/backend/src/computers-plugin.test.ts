@@ -7,6 +7,7 @@ import type { ComputerCodes, ComputerRefusal } from "./devices/computer-code";
 const MAC = "a".repeat(64);
 const SECRET = "b".repeat(64);
 const SUMMARY: ComputersSummary = {
+  isComputer: false,
   computers: [{ identity: MAC, name: "Home Mac", isOnline: true }],
 };
 
