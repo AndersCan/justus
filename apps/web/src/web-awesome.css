@@ -72,6 +72,15 @@ wa-dialog::part(title) {
   overflow-wrap: anywhere;
 }
 
+/* A menu measures only the height it has: without a width, larger text runs it off the screen. 10px stay free on each side. */
+wa-dropdown {
+  --auto-size-available-width: calc(100vw - 1.25rem);
+}
+wa-dropdown-item {
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
 /* The tick at the choice in use: two sides of a turned box. Its label lines up with the lines that have none. */
 wa-dropdown-item::part(checkmark) {
   margin-inline-end: 0.25em;

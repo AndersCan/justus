@@ -951,7 +951,8 @@ function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
   const toolsClass = albumId === undefined ? ALBUM_TOOLS : albumToolsClass(albumId);
   const title = line ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
   // The album's own title follows close under its way back.
-  const space = tools === undefined ? "" : "-mb-3";
+  // With larger text the buttons go below the way back.
+  const space = tools === undefined ? "" : "-mb-3 flex-wrap";
   return html`<div class="relative flex items-center justify-between gap-3 ${space}">
     <h1 class=${title}>${t("gallery.photos")}</h1>
     ${line}
