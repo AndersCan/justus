@@ -30,11 +30,14 @@ type Read<Text> = { signed: Signed; said: Text };
 type PersonDevices = {
   /** The newest list. More than one when two say different things under one counter. */
   lists: readonly Read<DeviceListText>[];
-  /** The newest word to this person of each computer, by its identity. */
+  /** The newest word to this person of each computer, by its identity. Also of one that is on no list any more. */
   words: Readonly<Record<string, Read<MyPersonText>>>;
   /** Every computer a list ever shut out. */
   shutOut: readonly string[];
-  /** Older lists with a shut-out that the newest ones do not say: they prove it to others, and to the phone itself when it forgot. */
+  /**
+   * Older lists with a shut-out that the newest ones do not say: they prove it to others, and to the phone itself
+   * when it forgot. While there is room, also those with a computer that is on no list any more.
+   */
   proofs: readonly Read<DeviceListText>[];
 };
 
@@ -52,6 +55,8 @@ export type Whose = {
   person: string;
   /** The person shut this computer out: it gets nothing any more, whatever it says since. */
   isShutOut: boolean;
+  /** Whose computer it was, when it is nobody's now: a list without it does not undo that. */
+  formerly?: readonly string[];
 };
 
 interface KnowOptions extends VerifyOptions {
@@ -61,6 +66,8 @@ interface KnowOptions extends VerifyOptions {
 
 interface HearOptions extends KnowOptions {
   bundle: DeviceBundle;
+  /** Computers that a list of the person named before, though none in the bundle does. */
+  wasNamed?: readonly string[];
 }
 
 interface IdentityOptions {
@@ -100,27 +107,44 @@ function compareTexts(one: Read<DeviceListText>, two: Read<DeviceListText>): num
 interface ProofOptions {
   newest: readonly Read<DeviceListText>[];
   shutOut: readonly string[];
+  words: Words;
 }
 
-/** Those of the lists that say a shut-out which the newest ones do not say. The newest such list first, and the same ones on every device. */
+/**
+ * Those of the lists that say a shut-out which the newest ones do not say, then those that name a computer
+ * which is on no list any more. The newest such list first, and the same ones on every device.
+ */
 function proofsIn(
   lists: readonly Read<DeviceListText>[],
   options: ProofOptions,
 ): Read<DeviceListText>[] {
-  const { newest, shutOut } = options;
+  const { newest, shutOut, words } = options;
   const isSaid = new Set(newest.flatMap(({ said }) => said.shutOut));
-  const proofs: Read<DeviceListText>[] = [];
+  const isNamedSince = new Set([...shutOut, ...newest.flatMap(computersOn)]);
+  const proofs = new Set<Read<DeviceListText>>();
   const byAge = lists.toSorted((one, two) => {
     return two.said.counter - one.said.counter || compareTexts(one, two);
   });
   for (const list of byAge) {
-    if (newest.length + proofs.length >= MAX_DEVICE_LISTS) break;
+    if (newest.length + proofs.size >= MAX_DEVICE_LISTS) break;
     const news = list.said.shutOut.filter((each) => !isSaid.has(each) && shutOut.includes(each));
     if (news.length === 0) continue;
-    proofs.push(list);
+    proofs.add(list);
     for (const each of news) isSaid.add(each);
+    for (const each of computersOn(list)) isNamedSince.add(each);
   }
-  return proofs;
+  for (const list of byAge) {
+    if (newest.length + proofs.size >= MAX_DEVICE_LISTS) break;
+    const news = computersOn(list).filter((each) => words[each] && !isNamedSince.has(each));
+    if (news.length === 0) continue;
+    proofs.add(list);
+    for (const each of news) isNamedSince.add(each);
+  }
+  return [...proofs];
+}
+
+function computersOn(list: Read<DeviceListText>): string[] {
+  return list.said.computers.map(({ identity }) => identity);
 }
 
 function isNamed(devices: PersonDevices, options: IdentityOptions): boolean {
@@ -153,11 +177,15 @@ type Words = PersonDevices["words"];
 
 interface WordsOptions extends HearOptions {
   person: string;
-  /** Every computer the person's lists say something of. */
+  /** Every computer the person's lists say something of, also the older ones: it was theirs then. */
   named: ReadonlySet<string>;
 }
 
-/** With the newer words in the bundle. Once there is no room, a new computer is not taken in: no other gives way to it. */
+/**
+ * With the newer words in the bundle. None is dropped, or a person who was removed from an album could sign a
+ * list without their computer, and it would get the album again as nobody's. Once there is no room, a new
+ * computer is not taken in: no other gives way to it.
+ */
 function wordsWith(before: Words, options: WordsOptions): Words {
   const { bundle, verify, self, person, named } = options;
   const words = { ...before };
@@ -192,7 +220,7 @@ function shutOutAmong(identities: Iterable<string>, options: ShutOutOptions): st
 
 /** Takes in what is newer in the bundle. Texts that are not signed by who they name say nothing. */
 export function hearDevices(known: KnownDevices, options: HearOptions): KnownDevices {
-  const { bundle, verify, self } = options;
+  const { bundle, verify, wasNamed = [] } = options;
   const person = bundle.person.toLowerCase();
   const before = known[person] ?? NOTHING_KNOWN;
   const lists = bundle.lists.flatMap((signed) => {
@@ -202,17 +230,12 @@ export function hearDevices(known: KnownDevices, options: HearOptions): KnownDev
   const all = [...before.lists, ...before.proofs, ...lists];
   const newest = newestLists(all);
   const everShutOut = [...before.shutOut, ...all.flatMap(({ said }) => said.shutOut)];
-  const listed = newest.flatMap(({ said }) => said.computers.map(({ identity }) => identity));
-  const named = new Set([...listed, ...everShutOut]);
+  const named = new Set([...all.flatMap(computersOn), ...everShutOut, ...wasNamed]);
   const words = wordsWith(before.words, { ...options, person, named });
   const shutOut = shutOutAmong(everShutOut, { words });
-  const proofs = proofsIn(all, { newest, shutOut });
-  const merged = { ...before, lists: newest, shutOut, proofs };
-  const kept = Object.entries(words).filter(([identity]) => {
-    return identity === self || isNamed(merged, { identity });
-  });
-  const after = { ...merged, words: Object.fromEntries(kept) };
-  if (after.lists.length === 0 && kept.length === 0) return known;
+  const proofs = proofsIn(all, { newest, shutOut, words });
+  const after = { lists: newest, words, shutOut, proofs };
+  if (after.lists.length === 0 && Object.keys(words).length === 0) return known;
   const isSame = textsOf(before) === textsOf(after) && sameWords(before, after);
   return isSame ? known : { ...known, [person]: after };
 }
@@ -253,7 +276,18 @@ function whoseWithoutCache(known: KnownDevices): Map<string, Whose> {
       if (words[identity]) whose.set(identity, { person, isShutOut: true });
     }
   }
+  for (const [person, { words }] of Object.entries(known)) {
+    for (const identity of Object.keys(words)) {
+      const { person: now, formerly = [], ...rest } = whose.get(identity) ?? nobodys(identity);
+      if (now !== identity) continue;
+      whose.set(identity, { person: now, ...rest, formerly: [...formerly, person] });
+    }
+  }
   return whose;
+}
+
+function nobodys(identity: string): Whose {
+  return { person: identity, isShutOut: false };
 }
 
 const indexes = new WeakMap<KnownDevices, Map<string, Whose>>();
@@ -263,7 +297,7 @@ export function whoseDevice(known: KnownDevices, options: IdentityOptions): Whos
   const { identity } = options;
   const index = indexes.get(known) ?? whoseWithoutCache(known);
   indexes.set(known, index);
-  return index.get(identity) ?? { person: identity, isShutOut: false };
+  return index.get(identity) ?? nobodys(identity);
 }
 
 interface RelationOptions extends PersonOptions, IdentityOptions {}
@@ -466,7 +500,9 @@ export function devicesFromJson(parsed: unknown, options: KnowOptions): KnownDev
   for (const { bundle, shutOut } of people) {
     // A shut-out that no list says any more is only in the file.
     const started = { ...known, [bundle.person]: { ...NOTHING_KNOWN, shutOut } };
-    known = hearDevices(started, { ...options, bundle });
+    // Only words of computers that a list named were saved.
+    const wasNamed = bundle.words.flatMap((signed) => readMyPerson(signed, options)?.from ?? []);
+    known = hearDevices(started, { ...options, bundle, wasNamed });
   }
   return known;
 }

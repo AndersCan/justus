@@ -304,8 +304,8 @@ describe("a computer that was shut out", () => {
     const after = tell({ known: one, lists: [await listOf([], next)] });
     expect(whoseMac(after).isShutOut).toBe(true);
     // Whoever comes later hears of all of them.
-    const bundle = bundleOf(after, { person });
-    expect(tell({ ...bundle })[person]?.shutOut).toHaveLength(100);
+    const { lists: all = [], words = [] } = bundleOf(after, { person }) ?? {};
+    expect(tell({ lists: [...all], words: [...words] })[person]?.shutOut).toHaveLength(100);
   });
 
   it("is only whose own word it is: nobody can shut out somebody else's phone", async () => {
@@ -351,6 +351,54 @@ describe("what is taken in", () => {
     const known = hearDevices(NO_DEVICES, { bundle, verify, self: mac.identity });
     expect(lastWordOf(known, { identity: mac.identity })?.person).toBe(anders.identity);
     expect(whoseMac(known).person).toBe(mac.identity);
+  });
+});
+
+describe("a computer that its person took off the list without shutting it out", () => {
+  async function takenOff(): Promise<KnownDevices> {
+    const known = tell({ lists: [await listOf([mac])], words: [await wordOf(mac)] });
+    return tell({ known, lists: [await listOf([], { counter: 2 })] });
+  }
+
+  it("is nobody's, and was theirs, also after a start", async () => {
+    const known = await takenOff();
+    const wasAnders = { person: mac.identity, isShutOut: false, formerly: [anders.identity] };
+    expect(whoseMac(known)).toEqual(wasAnders);
+    expect(computers(known)).toEqual([]);
+    const saved: unknown = JSON.parse(JSON.stringify(devicesToJson(known)));
+    const again = devicesFromJson(saved, { verify, self: ben.identity });
+    expect(again).toEqual(known);
+  });
+
+  it("was theirs also for who comes later, and hears it from another device", async () => {
+    const { lists = [], words = [] } =
+      bundleOf(await takenOff(), { person: anders.identity }) ?? {};
+    const later = tell({ lists: [...lists], words: [...words] });
+    expect(whoseMac(later).formerly).toEqual([anders.identity]);
+  });
+
+  it("was theirs however many lists follow, and however many computers come and go", async () => {
+    let known = await takenOff();
+    const others = await Promise.all(Array.from({ length: 160 }, device));
+    for (let at = 0; at < others.length; at += 8) {
+      const some = others.slice(at, at + 8);
+      const lists = [await listOf(some, { counter: at + 3 })];
+      known = tell({ known, lists, words: await Promise.all(some.map((each) => wordOf(each))) });
+    }
+    expect(whoseMac(known).formerly).toEqual([anders.identity]);
+    const saved: unknown = JSON.parse(JSON.stringify(devicesToJson(known)));
+    const again = devicesFromJson(saved, { verify, self: ben.identity });
+    expect(again && whoseMac(again).formerly).toEqual([anders.identity]);
+  });
+
+  it("is somebody else's once they list it and it says so", async () => {
+    const known = tell({
+      known: await takenOff(),
+      about: ben,
+      lists: [await listOf([mac], { by: ben })],
+      words: [await wordOf(mac, { to: ben, counter: 2 })],
+    });
+    expect(whoseMac(known)).toEqual({ person: ben.identity, isShutOut: false });
   });
 });
 

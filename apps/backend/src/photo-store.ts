@@ -2720,10 +2720,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** A computer that was shut out is a stranger too. */
   function isDeviceBlocked(identity: string): boolean {
-    const { person, isShutOut } = whoseDevice(identity);
-    return (
-      isShutOut || (deps.isBlocked?.(identity) ?? false) || (deps.isBlocked?.(person) ?? false)
-    );
+    return whoseDevice(identity).isShutOut || isTheirsBlocked(identity);
+  }
+
+  /** Whether the person of the device is blocked, or whose computer it was: they can take it off their list. */
+  function isTheirsBlocked(identity: string): boolean {
+    const { person, formerly = [] } = whoseDevice(identity);
+    return [identity, person, ...formerly].some((each) => deps.isBlocked?.(each) ?? false);
   }
 
   function mayHearAboutDevices(identity: string, options: AboutPersonOptions): boolean {
@@ -2758,6 +2761,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     phoneNow: (identity) => newPhones.phoneNow(identity),
     isHolder: (identity, { drive }) => holderAnywhere(drive) === identity,
     personOf: (identity) => whoseDevice(identity).person,
+    formerlyOf: (identity) => whoseDevice(identity).formerly ?? [],
     servingChanged: (identity) => network.servingChanged(identity),
     log,
   });
@@ -11804,10 +11808,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { key } = options;
     const identity = presence.identities.get(key) ?? runtime.record.holders?.[key];
     if (identity === undefined) return false;
-    const isTheirsBlocked = deps.isBlocked?.(whoseDevice(identity).person) ?? false;
     // The photos of a phone that was lost stay when a new one takes its place, and those of a refused one go.
     const isShutOut = devices.whose(identity).isShutOut || newPhones.refused().has(identity);
-    return isShutOut || isTheirsBlocked || (deps.isBlocked?.(identity) ?? false);
+    return isShutOut || isTheirsBlocked(identity);
   }
 
   /** Whether it is the drive of a new phone that was refused. */

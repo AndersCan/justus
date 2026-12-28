@@ -29,7 +29,8 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    else's phone or computer.
 4. **`decideServing` asks for the person.** A computer gets what its person gets, so one Remove takes out both,
    and a computer needs no accept. A computer that was also let into an album the old way keeps its place there, but that
-   place can only take away: it is out when it or its person is out. News about a person looks
+   place can only take away: it is out when it or its person is out. That stays so when a later list of that person
+   does not name it: a computer that is nobody's now is out where somebody is whose it was. News about a person looks
    again at the connections of all their devices, and a shut-out cuts a connection off at once, as a Remove does.
 
 ### How it travels
