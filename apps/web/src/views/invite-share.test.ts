@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { copyMadeLink, inviteLinkFor, shareInvite } from "./invite";
 import { inviteSheet } from "./invite-sheet";
-import { inviteLink, inviteLinkActor } from "../machines/sharing/invite-link";
+import { inviteLink } from "../machines/sharing/invite-link";
 import { OWN_PROTOCOL } from "../utils/invite-link";
 import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
@@ -73,12 +73,6 @@ const mountSheet = () => {
 };
 const mainSend = (host: HTMLElement) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Send invite link");
-
-async function setSentBefore(endsAt: number) {
-  inviteLink.makeLongerLink(folder.id, { code: "c", validFor: "7d", sentBefore: endsAt });
-  await inviteLinkActor.settled();
-  expect(inviteLinkActor.snapshot().context.sentBefore).toEqual({ folderId: "f1", endsAt });
-}
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -161,38 +155,7 @@ describe("Send on a live link", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  test("a closed share menu keeps the longer link's sentBefore", async () => {
-    setWebShare(true);
-    const closed = vi.fn(async () => {
-      throw new DOMException("closed", "AbortError");
-    });
-    Object.defineProperty(navigator, "share", { value: closed, configurable: true });
-    await setSentBefore(SOON);
-    mainSend(mountSheet())!.click();
-    await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
-    await inviteLinkActor.settled();
-    expect(inviteLinkActor.snapshot().context.sentBefore).toEqual({ folderId: "f1", endsAt: SOON });
-  });
-
-  test("a sent store link clears sentBefore", async () => {
-    setStore(true);
-    await setSentBefore(SOON);
-    mainSend(mountSheet())!.click();
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    await inviteLinkActor.settled();
-    expect(inviteLinkActor.snapshot().context.sentBefore).toBeUndefined();
-  });
-
-  test("a share sent in a browser clears sentBefore", async () => {
-    setWebShare(true);
-    await setSentBefore(SOON);
-    mainSend(mountSheet())!.click();
-    await vi.waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1));
-    await inviteLinkActor.settled();
-    expect(inviteLinkActor.snapshot().context.sentBefore).toBeUndefined();
-  });
-
-  test("a share that fails for another reason still copies the link, says so, and clears sentBefore", async () => {
+  test("a share that fails for another reason still copies the link and says so", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     Object.defineProperty(navigator, "share", {
       value: vi.fn(async () => {
@@ -200,17 +163,13 @@ describe("Send on a live link", () => {
       }),
       configurable: true,
     });
-    await setSentBefore(SOON);
     mainSend(mountSheet())!.click();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Invite link copied"));
-    // sentBefore made a new, longer link, so its end time differs from liveLink
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/join/#"));
-    await inviteLinkActor.settled();
-    expect(inviteLinkActor.snapshot().context.sentBefore).toBeUndefined();
+    expect(writeText).toHaveBeenCalledWith(liveLink);
   });
 });
 
-describe("Send and Copy while a longer link is being made", () => {
+describe("Send and Copy while a link is being made and a shorter one works", () => {
   const withShort = {
     ...withLinks,
     invite: { code: "c", owner: "o", links: [{ madeAt: Date.now(), endsAt: SOON }] },
@@ -223,7 +182,8 @@ describe("Send and Copy while a longer link is being made", () => {
   function pickLonger() {
     let finish = (_outcome: unknown[]) => {};
     save.mockImplementationOnce(() => new Promise((r) => (finish = r as typeof finish)));
-    inviteLink.makeLongerLink("f1", { code: "c", validFor: "7d", sentBefore: SOON });
+    inviteLink.chooseLinkTime("f1", "7d");
+    inviteLink.makeNewLink("f1", "c");
     return (outcome: unknown[]) => finish(outcome);
   }
 

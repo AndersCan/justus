@@ -1,5 +1,5 @@
 /**
- * Two real bare instances: Ada makes two links to one album and ends the second. Ben's ask through
+ * Two real bare instances: Ada's album has two links and she ends the second. Ben's ask through
  * the ended link is turned away and never reaches her; the first link still lets him in.
  *
  *   pnpm test:e2e-p2p e2e/p2p/end-one-link.spec.ts
@@ -17,9 +17,9 @@ import {
   chooseFirstLinkTime,
   copyFromSheet,
   createAlbum,
-  makeLongerLink,
   pattern,
   resumeAll,
+  saveSecondLink,
   setName,
   skipIntro,
   words,
@@ -67,7 +67,7 @@ function endOf(link: string): number {
 
 test.afterEach(() => resumeAll());
 
-/** Ada copies a 1-hour link, then makes and copies a 7-day one; the one ending last is listed first. Leaves the invite sheet open. */
+/** Ada copies a 1-hour link, then the album's second one, which ends last and is listed first. Needs `saveSecondLink`. Leaves the invite sheet open. */
 async function makeTwoLinks(a: Page) {
   await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a
@@ -77,7 +77,7 @@ async function makeTwoLinks(a: Page) {
   await openInviteSheet(a);
   await chooseFirstLinkTime(a, { label: "invite_link.1_hour" });
   const linkA = await copyFromSheet(a);
-  await makeLongerLink(a);
+  await expect(a.locator("[data-link-row]")).toHaveCount(2, { timeout: 20_000 });
   const linkB = await copyFromSheet(a);
   expect(linkB).not.toBe(linkA);
   expect(endOf(linkB)).toBeGreaterThan(endOf(linkA));
@@ -90,6 +90,7 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
 }) => {
   test.setTimeout(240_000);
   const [a, b] = instancePages;
+  await saveSecondLink(a);
   await skipIntro([a, b]);
   await setName(a, { name: "Ada" });
   await setName(b, { name: "Ben" });
@@ -148,6 +149,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
 }) => {
   test.setTimeout(240_000);
   const [a, b] = instancePages;
+  await saveSecondLink(a);
   await skipIntro([a, b]);
   await createAlbum(a, { name: "Decline line", file: "decline-line.png", colour: 33 });
   const { linkB } = await makeTwoLinks(a);

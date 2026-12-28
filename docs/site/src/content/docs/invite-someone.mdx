@@ -21,14 +21,13 @@ On this page the invite machine runs with a pretend gateway: turning links off a
 | Every row's dot and words stay as they are                       | Nothing                                          | `presenceClock.everyoneConnected`   |
 | The invite sheet: three steps, and "Link valid for 1 day"        | Taps Invite people, or Change to pick a time     | `inviteLink.noLinkYet`              |
 | "Link valid until" its end time, and the link under Active links | Taps Send invite link, Copy link or Show QR code | `inviteLink.linkMade`               |
-| A longer link is being made                                      | Taps Change time, then a longer time             | `inviteLink.savingLinkTime`         |
 | One link is being turned off                                     | Taps Turn off next to a link, and confirms       | `inviteLink.endingLink`             |
 | All links are being turned off                                   | Taps Turn off all links, and confirms            | `inviteLink.turningOff`             |
 | "The link is off", and Send new invite link                      | Waits until the link runs out, or turns it off   | `inviteLink.noLinkYet`              |
 
 **From Sharing.** Under "Invite people to your album" the Admin taps an album. Its People page opens with the invite sheet on it: `people.showingPeople`.
 
-**One link.** Send invite link, Copy link and the QR code all use the link that ends last, and the time at the top is that link's. Changing the time makes a longer link; people who have the shorter one keep it until it ends, and the sheet says to send the link again.
+**One link.** Send invite link, Copy link and the QR code all use the link that ends last, and the time at the top is that link's. How long a link is valid is picked before it is sent. For another time, turn the link off, pick the time and send a new one.
 
 **"This is my computer".** The Admin turns it on for someone who can add photos and videos. That computer then takes join requests while the Admin's phone is off, in the Admin's albums where that person can add photos. Anyone with an invite link can see its name and internet address, and the sheet says so before. One computer does it at a time: turning on another asks "Use &lt;name&gt; instead of &lt;name&gt;?". The walks are on [Make an album](../make-an-album/), next to the list of albums that keeps the choice.
 

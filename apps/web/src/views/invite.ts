@@ -79,10 +79,10 @@ interface MadeLink {
   expiresAt: number;
 }
 
-/** The link the sheet's top is about: the one that ends last. Without one it is made. One that is being made, a longer one included, is returned once its end time is saved. */
+/** The link the sheet's top is about: the one that ends last. Without one it is made. One that is being made is returned once its end time is saved. */
 export async function madeLink(folder: FolderSummary, myName: string): Promise<MadeLink | null> {
   const before = inviteLinkViewOf(inviteLinkActor.snapshot());
-  // The time just picked is the one to hand out, not the shorter link that still works meanwhile.
+  // A time picked while a link saves makes a second link; that one is handed out, not the first.
   const isSaving = before.state === "savingLinkTime" && before.folderId === folder.id;
   const live = isSaving ? undefined : liveLinkEnd(folder, { view: before, now: Date.now() });
   if (live !== undefined) {
@@ -119,15 +119,14 @@ export async function shareInvite(folder: FolderSummary, myName: string) {
 
 interface CopyResult {
   isCopied: boolean;
-  folderId: string;
   /** The end time of the link; names the link. */
   endsAt: number;
 }
 
 /** Says how a copy ended. A refused one shows the link as text in the invite sheet; trying again would be refused again. */
-function tellCopyResult({ isCopied, folderId, endsAt }: CopyResult) {
+function tellCopyResult(result: CopyResult) {
+  const { isCopied, endsAt } = result;
   if (isCopied) {
-    inviteLink.handedOut(folderId, { endsAt });
     people.linkCopied();
     toast(copy("invite.invite_link_copied"));
     return;
@@ -139,18 +138,16 @@ function tellCopyResult({ isCopied, folderId, endsAt }: CopyResult) {
 
 /** Shares the invite message, or copies the link where there is no menu or it failed. */
 async function sendInviteMessage(folder: FolderSummary, made: MadeLink) {
-  const { link, expiresAt: endsAt } = made;
+  const { link } = made;
   const text = copy("invite.ask_to_join_my_justus", { name: folder.name, link });
   if (isStoreApp()) {
     // Closing the sheet looks like sending from it; the Copy button is the fallback.
     await gateway.share.send(text);
-    inviteLink.handedOut(folder.id, { endsAt });
     return;
   }
   if (typeof navigator.share === "function") {
     try {
       await navigator.share({ title: copy("invite.justus_album", { name: folder.name }), text });
-      inviteLink.handedOut(folder.id, { endsAt });
       return;
     } catch (error) {
       // Closing the menu sends nothing and needs no word.
@@ -159,7 +156,6 @@ async function sendInviteMessage(folder: FolderSummary, made: MadeLink) {
     }
   }
   const isCopied = await copyText(link);
-  if (isCopied) inviteLink.handedOut(folder.id, { endsAt });
   toast(isCopied ? copy("invite.invite_link_copied") : copy("invite.couldn_t_copy_the_invite_2"));
 }
 
@@ -175,7 +171,7 @@ export async function copyMadeLink(folder: FolderSummary, myName: string) {
     const pending = madeLink(folder, myName);
     const isCopied = await copyWhenReady(pending.then((made) => made?.link ?? null));
     const made = await pending;
-    if (made) tellCopyResult({ isCopied, folderId: folder.id, endsAt: made.expiresAt });
+    if (made) tellCopyResult({ isCopied, endsAt: made.expiresAt });
   } finally {
     copyWaiting = false;
   }

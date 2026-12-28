@@ -42,12 +42,6 @@ export interface GoneLink {
   endsAt?: number;
 }
 
-/** The link people already have while a longer one waits to be sent. */
-export interface SentBefore {
-  folderId: string;
-  endsAt: number;
-}
-
 type InviteLinkContext = {
   /** The album the link is for. */
   folderId: string;
@@ -59,8 +53,6 @@ type InviteLinkContext = {
   offCode: string;
   /** The link that was turned off or ran out last; its album's sheet says so until a link is made for it. */
   gone?: GoneLink;
-  /** Set when a longer link was made, until that one is sent or copied. */
-  sentBefore?: SentBefore;
   /** The latest end time given to a link; a new link with the same end gets a second more. */
   lastExpiresAt: number;
 };
@@ -127,24 +119,6 @@ export const makeNewLink = event("makeNewLink")<{
   folderId: string;
   /** The album's current invite code. */
   code: string;
-}>();
-/** The owner picks a longer time for a link that works: that takes a new link, since the end is inside the old one. */
-export const makeLongerLink = event("makeLongerLink")<{
-  /** The album to make the link for. */
-  folderId: string;
-  /** The album's current invite code. */
-  code: string;
-  /** How long the new link works. */
-  validFor: ValidFor;
-  /** When the link people have now ends. */
-  sentBefore: number;
-}>();
-/** The album's link was sent or copied. */
-export const linkHandedOut = event("linkHandedOut")<{
-  /** The album the link belongs to. */
-  folderId: string;
-  /** When the link ends; names the link. */
-  endsAt: number;
 }>();
 /** The owner confirmed ending the album's link that ends at `endsAt`. */
 export const endLink = event("endLink")<{
@@ -223,15 +197,7 @@ export const inviteLinkMachine = machine("inviteLink", {
   create: (options: { clock: Clock; port?: InviteLinkPort }) => {
     const { clock, port = noPort } = options;
     return Actor({
-      inputs: [
-        chooseLinkTime,
-        createLink,
-        makeNewLink,
-        makeLongerLink,
-        linkHandedOut,
-        endLink,
-        turnOffLink,
-      ],
+      inputs: [chooseLinkTime, createLink, makeNewLink, endLink, turnOffLink],
       internal: [
         timeRanOut,
         linkOff,
@@ -264,17 +230,6 @@ export const inviteLinkMachine = machine("inviteLink", {
                 });
               return {};
             },
-          })
-          /** People have the longer link now, so the sheet stops asking to send it again. */
-          .on(linkHandedOut, {
-            handler: (e, { context }) => {
-              const { sentBefore, ...rest } = context.get();
-              const { folderId, endsAt } = e.payload;
-              // The shorter link can go out once more while the longer one still saves.
-              if (sentBefore?.folderId === folderId && endsAt > sentBefore.endsAt)
-                context.set(rest);
-              return {};
-            },
           });
         /** Starts saving a new link's end time for `payload`'s album, with the time picked. */
         const startSaving = (
@@ -291,8 +246,6 @@ export const inviteLinkMachine = machine("inviteLink", {
             folderId: payload.folderId,
             lastExpiresAt: expiresAt,
             gone: current.gone?.folderId === payload.folderId ? undefined : current.gone,
-            sentBefore:
-              current.sentBefore?.folderId === payload.folderId ? undefined : current.sentBefore,
           });
           return {
             state: savingLinkTime.create({
@@ -301,21 +254,6 @@ export const inviteLinkMachine = machine("inviteLink", {
               validFor,
             }),
           };
-        };
-        /** Starts saving a longer link. Made longer twice before sending, people still have the first one, unless it ran out. */
-        const startLonger = (
-          payload: { folderId: string; code: string; validFor: ValidFor; sentBefore: number },
-          context: { get(): InviteLinkContext; set(c: InviteLinkContext): void },
-        ) => {
-          const { folderId, code, validFor } = payload;
-          const current = context.get();
-          const earlier = current.sentBefore;
-          const isStillOut = earlier?.folderId === folderId && earlier.endsAt > clock.now();
-          context.set({ ...current, validFor, pickedFor: folderId });
-          const saving = startSaving({ folderId, code }, context);
-          const sentBefore = isStillOut ? earlier : { folderId, endsAt: payload.sentBefore };
-          context.set({ ...context.get(), sentBefore });
-          return saving;
         };
         m.state(noLinkYet)
           /** The owner makes a link that works for the chosen time. */
@@ -333,16 +271,6 @@ export const inviteLinkMachine = machine("inviteLink", {
             handler: (e, { context }) => {
               if (e.payload.folderId === "" || e.payload.code === context.get().offCode) return {};
               return startSaving(e.payload, context);
-            },
-          })
-          /** The owner picks a longer time for a link that works. */
-          .on(makeLongerLink, {
-            to: [savingLinkTime],
-            handler: (e, { context }) => {
-              const { folderId, code, validFor } = e.payload;
-              const isOff = folderId === "" || code === context.get().offCode;
-              if (isOff || !(validFor in VALID_FOR_MS)) return {};
-              return startLonger(e.payload, context);
             },
           })
           /** The owner ends one link. */
@@ -382,16 +310,6 @@ export const inviteLinkMachine = machine("inviteLink", {
             handler: (e, { context }) => {
               if (e.payload.folderId === "" || e.payload.code === context.get().offCode) return {};
               return startSaving(e.payload, context);
-            },
-          })
-          /** The owner picks a longer time for a link that works. */
-          .on(makeLongerLink, {
-            to: [savingLinkTime],
-            handler: (e, { context }) => {
-              const { folderId, code, validFor } = e.payload;
-              const isOff = folderId === "" || code === context.get().offCode;
-              if (isOff || !(validFor in VALID_FOR_MS)) return {};
-              return startLonger(e.payload, context);
             },
           })
           /** The owner ends a link while one is shown. */
@@ -463,13 +381,7 @@ export const inviteLinkMachine = machine("inviteLink", {
               };
               const keep = before !== undefined && before.expiresAt !== endsAt;
               const current = context.get();
-              const earlier = current.sentBefore;
-              const isEarlierEnded = earlier?.folderId === folderId && earlier.endsAt === endsAt;
-              context.set({
-                ...current,
-                gone: { folderId, why: "turnedOff", endsAt },
-                sentBefore: isEarlierEnded ? undefined : earlier,
-              });
+              context.set({ ...current, gone: { folderId, why: "turnedOff", endsAt } });
               return {
                 state: keep ? linkMade.create(before) : noLinkYet,
                 emit: [linkEnded.create({ folderId, endsAt })],
@@ -565,10 +477,6 @@ export const inviteLinkMachine = machine("inviteLink", {
                 ...current,
                 offCode: e.payload.code,
                 gone: { folderId: e.payload.folderId, why: "turnedOff" },
-                sentBefore:
-                  current.sentBefore?.folderId === e.payload.folderId
-                    ? undefined
-                    : current.sentBefore,
                 validFor: timeAfterLink(current, e.payload),
               });
               return {

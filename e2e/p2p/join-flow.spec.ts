@@ -15,7 +15,13 @@ import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { askFromBox, closeDetails, confirmAskToJoin, openDetails } from "./steps.ts";
+import {
+  askFromBox,
+  closeDetails,
+  confirmAskToJoin,
+  openDetails,
+  saveSecondLink,
+} from "./steps.ts";
 
 declare global {
   interface Window {
@@ -322,18 +328,8 @@ test("A sees B's request on the album page, the line opens the card, Accept lets
 
 const LONG_NAME = "Alexandra Montgomery-Featherstonehaugh";
 
-/**
- * Turns off every link at once. The button for that shows only with two or
- * more links, so a longer second link is made first. Expects the invite sheet open.
- */
+/** Turns off every link at once. The button for that shows only with two or more links: call `saveSecondLink` first. Expects the invite sheet open. */
 async function turnOffAllLinks(a: Page) {
-  await a.getByRole("button", { name: copyText("invite.change_time"), exact: true }).click();
-  await a
-    .getByRole("button", {
-      name: copyText("invite.time_from_now", { time: copyText("invite_link.7_days") }),
-      exact: true,
-    })
-    .click();
   await a.getByRole("button", { name: copyText("invite.turn_off_all_links"), exact: true }).click();
   await a.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
   await expect(a.getByText(copyText("invite.link_is_off"))).toBeVisible();
@@ -984,6 +980,7 @@ test("B asks by link, A turns off the links: B is told the link no longer works 
 }) => {
   test.setTimeout(150_000);
   const [a, b] = instancePages;
+  await saveSecondLink(a);
   await skipIntro([a, b]);
   await createAlbum(a, { name: "Off trip", file: PHOTO, colour: 29 });
   const link = await copyInviteLink(a);
@@ -1078,6 +1075,7 @@ test("A turns off the links before anyone asks: C is told under the box, never s
 }) => {
   test.setTimeout(150_000);
   const [a, , c] = instancePages;
+  await saveSecondLink(a);
   await skipIntro([a, c]);
   await createAlbum(a, { name: "Closed trip", file: PHOTO, colour: 33 });
   const link = await copyInviteLink(a);

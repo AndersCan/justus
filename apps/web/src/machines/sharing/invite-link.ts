@@ -8,12 +8,9 @@ import {
   inviteLinkMachine,
   createLink,
   endLink,
-  linkHandedOut,
-  makeLongerLink,
   makeNewLink,
   turnOffLink,
   type GoneLink,
-  type SentBefore,
   type ValidFor,
 } from "./invite-link-machine";
 
@@ -29,8 +26,6 @@ export type InviteLinkView = {
   offCode: string;
   /** The link that was turned off or ran out last. */
   gone?: GoneLink;
-  /** The link people have while a longer one waits to be sent. */
-  sentBefore?: SentBefore;
   expiresAt?: number;
   /** The code the shown link was saved for. */
   code?: string;
@@ -46,7 +41,6 @@ export function inviteLinkViewOf(snapshot: Snapshot<unknown>): InviteLinkView {
     pickedFor?: string;
     offCode: string;
     gone?: GoneLink;
-    sentBefore?: SentBefore;
   };
   const state = snapshot.path[0] as InviteLinkView["state"];
   return {
@@ -56,7 +50,6 @@ export function inviteLinkViewOf(snapshot: Snapshot<unknown>): InviteLinkView {
     pickedFor: context.pickedFor,
     offCode: context.offCode,
     gone: context.gone,
-    sentBefore: context.sentBefore,
     ...(state === "linkMade"
       ? {
           expiresAt: (snapshot.payload as { expiresAt: number; code: string }).expiresAt,
@@ -97,14 +90,6 @@ onOutput(inviteLinkActor, (e) => {
   if (e.type === "turnOffFailed") toast(copy("invite_link.couldn_t_turn_off_the"));
 });
 
-interface LongerLinkOptions {
-  /** The album's current invite code. */
-  code: string;
-  validFor: ValidFor;
-  /** When the link people have now ends. */
-  sentBefore: number;
-}
-
 export const inviteLink = {
   chooseLinkTime: (folderId: string, validFor: ValidFor) =>
     inviteLinkActor.send(chooseLinkTime.create({ folderId, validFor })),
@@ -112,10 +97,6 @@ export const inviteLink = {
     inviteLinkActor.send(createLink.create({ folderId, code })),
   makeNewLink: (folderId: string, code: string) =>
     inviteLinkActor.send(makeNewLink.create({ folderId, code })),
-  makeLongerLink: (folderId: string, options: LongerLinkOptions) =>
-    inviteLinkActor.send(makeLongerLink.create({ folderId, ...options })),
-  handedOut: (folderId: string, link: { endsAt: number }) =>
-    inviteLinkActor.send(linkHandedOut.create({ folderId, ...link })),
   endLink: (folderId: string, link: { endsAt: number }) =>
     inviteLinkActor.send(endLink.create({ folderId, ...link })),
   turnOffLink: (folderId: string, code: string) =>

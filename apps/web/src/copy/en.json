@@ -7083,13 +7083,6 @@
     "who": "Admins sending invites",
     "screen": ""
   },
-  "invite.sent_before_stops": {
-    "text": "The link you sent before stops {end}. Send it again to give people the longer time.",
-    "status": "draft",
-    "where": "Album › People › Invite people › text",
-    "who": "Admins sending invites",
-    "screen": ""
-  },
   "invite.send_new_invite_link": {
     "text": "Send new invite link",
     "status": "draft",
@@ -7136,41 +7129,6 @@
     "text": "Change how long the link is valid",
     "status": "draft",
     "where": "Album › People › Invite people › button, read aloud",
-    "who": "Admins sending invites",
-    "screen": ""
-  },
-  "invite.change_time": {
-    "text": "Change time",
-    "status": "draft",
-    "where": "Album › People › Invite people › button",
-    "who": "Admins sending invites",
-    "screen": ""
-  },
-  "invite.make_valid_for_longer": {
-    "text": "Make the link valid for longer",
-    "status": "draft",
-    "where": "Album › People › Invite people › heading",
-    "who": "Admins sending invites",
-    "screen": ""
-  },
-  "invite.now_valid_until": {
-    "text": "Now valid until {end}.",
-    "status": "draft",
-    "where": "Album › People › Invite people › text",
-    "who": "Admins sending invites",
-    "screen": ""
-  },
-  "invite.time_from_now": {
-    "text": "{time} from now",
-    "status": "draft",
-    "where": "Album › People › Invite people › button",
-    "who": "Admins sending invites",
-    "screen": ""
-  },
-  "invite.longest_time": {
-    "text": "7 days is the longest.",
-    "status": "draft",
-    "where": "Album › People › Invite people › text",
     "who": "Admins sending invites",
     "screen": ""
   },
