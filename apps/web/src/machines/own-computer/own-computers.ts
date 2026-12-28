@@ -6,6 +6,7 @@ import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseComputerLink } from "../../utils/computer-link";
 import { forgetPageChoices } from "../../utils/device-prefs";
 import { toast } from "../../views/toast";
+import { deletedPhotosTold } from "../deleted-photos/deleted-photos";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import {
   addComputerMachine,
@@ -98,6 +99,7 @@ function tellMachines(summary: ComputersSummary): void {
   ownComputersActor.send(computersRead.create({ summary }));
   addComputerActor.send(addingRead.create({ adding }));
   computerCodeActor.send(ownStandRead.create({ owner, code }));
+  void deletedPhotosTold(summary.deletedPhotos ?? 0);
 }
 
 /** Reads the person's computers: at the start, and when the backend says that something about them changed. */
@@ -130,6 +132,11 @@ export async function shutOutComputer(computer: NamedComputer): Promise<void> {
       ? copy("own_computers.removed", { name })
       : copy("own_computers.couldn_t_remove", { name }),
   );
+}
+
+/** Whether this is a person's computer: what happens in their albums, their phone tells them. */
+export function isPersonsComputer(): boolean {
+  return ownComputersActor.snapshot().context.summary?.owner !== undefined;
 }
 
 /** Whether somebody asked to start this computer over. */

@@ -21,6 +21,8 @@ export type JustusRuntimeOptions = WorkletRuntimeOptions & {
   peerProtocol?: number;
   /** Dev only (`device=phone`): this device plays a phone, whatever it runs on. */
   isPhone?: boolean;
+  /** `downloads=`: the person's Downloads folder. Only a computer passes it. */
+  downloadsDir?: string;
   /** Desktop host: fd to hand the origin + bootstrap nonce to (not dev). */
   handoffFd?: number;
   /**
@@ -40,13 +42,19 @@ export type JustusRuntimeOptions = WorkletRuntimeOptions & {
  */
 export function resolveJustusConfig(): JustusRuntimeOptions {
   const argv = typeof Bare !== "undefined" && Array.isArray(Bare.argv) ? Bare.argv : [];
+  function label(name: string): string | undefined {
+    const found = argv.find((argument) => argument.startsWith(`${name}=`));
+    return found?.slice(name.length + 1);
+  }
   const unmetered = argv.includes("network=unmetered");
+  const downloadsDir = label("downloads") || undefined;
   // The desktop host launches us with `handoff=<fd>` plus labeled tokens
   // (`auth=on port=<n> storage=...`): production semantics, credentials over the
   // pipe instead of `handoff.json`.
   const handoffFd = parseHandoffFd(argv);
   if (handoffFd !== undefined) {
-    return { ...resolveCliConfig(argv), handoffFile: false, handoffFd, dev: false, unmetered };
+    const cli = resolveCliConfig(argv);
+    return { ...cli, handoffFile: false, handoffFd, dev: false, unmetered, downloadsDir };
   }
   const config = resolveWorkletConfig();
   /**
@@ -54,10 +62,6 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
    * args) is production: the token is read the same way, and phones never pass it.
    */
   if (config.deviceMode !== false) return { ...config, dev: false, unmetered };
-  const label = (name: string) => {
-    const hit = argv.find((a) => a.startsWith(`${name}=`));
-    return hit ? hit.slice(name.length + 1) : undefined;
-  };
   const bootstrapArg = label("bootstrap");
   const protocolArg = label("protocol");
   const protocol = Number(protocolArg);
@@ -74,5 +78,6 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
     isPhone: label("device") === "phone",
     dev: true,
     unmetered,
+    downloadsDir,
   };
 }

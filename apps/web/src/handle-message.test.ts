@@ -9,6 +9,8 @@ import {
   handleMessage,
   roleChangeOf,
 } from "./handle-message";
+import { ownComputersActor } from "./machines/own-computer/own-computers";
+import { computersRead } from "./machines/own-computer/own-computers-machine";
 import { deletedNote } from "./views/deleted-note";
 import { droppedToast } from "./views/dropped-toast";
 import { roleToast } from "./views/role-toast";
@@ -195,6 +197,20 @@ describe("handleMessage role", () => {
 });
 
 describe("handleMessage deleted", () => {
+  it("a person's computer says nothing: their phone does", () => {
+    const owner = { identity: "0a", name: "Anna", isShutOut: false };
+    const mac = { isComputer: true, computers: [], owner };
+    ownComputersActor.send(computersRead.create({ summary: mac }));
+    const notes = vi.spyOn(deletedNote, "add").mockImplementation(() => {});
+    const photos = [{ name: "a.png", adderName: "Anna", mine: false }];
+    handleMessage(
+      push({ cause: "deleted", folderId: "f1", deleted: { albumName: "Trip", photos } }),
+    );
+    expect(notes).not.toHaveBeenCalled();
+    ownComputersActor.send(computersRead.create({ summary: { isComputer: false, computers: [] } }));
+    notes.mockRestore();
+  });
+
   const deleted = {
     albumName: "Trip",
     photos: [{ name: "a.png", adderName: "Anna", mine: false, deletedBy: "Anna" }],

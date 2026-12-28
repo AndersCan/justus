@@ -1,8 +1,10 @@
 import { invokeEvent, type EventSpec } from "@ekrooh/bare/core";
-import type { ComputerCode, ComputersSummary } from "./types";
+import type { ComputerCode, ComputersSummary, DeletedPhotoKept, SavedPhotos } from "./types";
 
 /** The calls wait until the albums are open. */
 const COMPUTERS_TIMEOUT_MS = 30_000;
+/** Videos are copied whole. */
+const SAVE_TIMEOUT_MS = 10 * 60_000;
 
 export const computerSpecs = {
   read: {
@@ -53,6 +55,18 @@ export const computerSpecs = {
     args: {} as { isWanted: boolean },
     result: {} as ComputersSummary,
   },
+  deletedPhotos: {
+    pluginId: "justus.computers",
+    name: "computers.deletedPhotos",
+    args: {} as Record<string, never>,
+    result: {} as { photos: readonly DeletedPhotoKept[] },
+  },
+  saveDeleted: {
+    pluginId: "justus.computers",
+    name: "computers.saveDeleted",
+    args: {} as { ids?: string[] },
+    result: {} as SavedPhotos,
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const computerEvents = {
@@ -87,5 +101,13 @@ export const computerEvents = {
    */
   startOver(isWanted: boolean) {
     return invokeEvent(computerSpecs.startOver, { isWanted }, null, COMPUTERS_TIMEOUT_MS);
+  },
+  /** On somebody's computer: the newest of the photos they deleted that it still keeps. */
+  deletedPhotos() {
+    return invokeEvent(computerSpecs.deletedPhotos, {}, null, COMPUTERS_TIMEOUT_MS);
+  },
+  /** Copies these to the Downloads folder, or all of them. */
+  saveDeleted(ids?: string[]) {
+    return invokeEvent(computerSpecs.saveDeleted, ids ? { ids } : {}, null, SAVE_TIMEOUT_MS);
   },
 };

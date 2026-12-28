@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ComputersSummary, OwnComputer } from "@justus/core";
+import type { ComputersSummary, DeletedPhotoKept, OwnComputer } from "@justus/core";
 import { html, render } from "lit-html";
 import { beforeEach, expect, test, vi } from "vite-plus/test";
 
@@ -12,8 +12,28 @@ const HOME_MAC: OwnComputer = {
 };
 const ANDERS = { identity: "0a".repeat(32), name: "Anders", isShutOut: false };
 
+const BEACH: DeletedPhotoKept = {
+  id: "beach",
+  album: "Garden",
+  isVideo: false,
+  thumbUrl: "http://127.0.0.1/beach.jpg",
+  endsAt: Date.now() + 11.5 * 24 * 60 * 60_000,
+};
+const CLIP: DeletedPhotoKept = {
+  id: "clip",
+  album: "Garden",
+  isVideo: true,
+  endsAt: Date.now() + 1,
+};
+
 /** The backend of one device, as far as its person's computers go. */
-const backend = vi.hoisted(() => ({ summary: {}, calls: [] as unknown[][], isSilent: false }));
+const backend = vi.hoisted(() => ({
+  summary: {},
+  calls: [] as unknown[][],
+  isSilent: false,
+  /** How many of the photos could not be saved. */
+  failed: 0,
+}));
 
 function done(name: string, ...args: unknown[]) {
   backend.calls.push([name, ...args]);
@@ -32,6 +52,11 @@ vi.mock("../../gateway", () => ({
       rename: (computer: unknown) => done("rename", computer),
       shutOut: (identity: string) => done("shutOut", identity),
       startOver: (isWanted: boolean) => done("startOver", isWanted),
+      deletedPhotos: () => Promise.resolve([null, { photos: [BEACH, CLIP] }]),
+      saveDeleted(ids?: string[]) {
+        backend.calls.push(["saveDeleted", ids]);
+        return Promise.resolve([null, { saved: 1, failed: backend.failed }]);
+      },
     },
   },
 }));
@@ -46,6 +71,8 @@ const {
   shutOutComputer,
   startOwnComputers,
 } = await import("../../machines/own-computer/own-computers");
+const { deletedPhotosActor, startDeletedPhotos } =
+  await import("../../machines/deleted-photos/deleted-photos");
 const { unlessSomebodys } = await import("./unless-somebodys");
 const { openLinkFromOutside } = await import("../../machines/friend-link/friend-links");
 const { buildComputerLink } = await import("../../utils/computer-link");
@@ -53,6 +80,7 @@ const { buildComputerLink } = await import("../../utils/computer-link");
 const albums = document.createElement("div");
 
 startOwnComputers();
+startDeletedPhotos();
 render(
   html`<nav>${homeComputersRow()}</nav>
     <main>${homeComputersView()}</main>
@@ -73,6 +101,7 @@ async function backendSays(summary: Partial<ComputersSummary>): Promise<void> {
 async function settled(): Promise<void> {
   await addComputerActor.settled();
   await computerCodeActor.settled();
+  await deletedPhotosActor.settled();
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
@@ -246,4 +275,33 @@ test("a computer starts over only after a yes, and says to open Justus again", a
     ["startOver", false],
   ]);
   expect(document.querySelector("[data-start-over]")).not.toBeNull();
+});
+
+test("a computer shows what its person deleted, and saves it to the Downloads folder", async () => {
+  await backendSays({ isComputer: true, owner: ANDERS, deletedPhotos: 2 });
+  await settled();
+  expect(textOf('[data-deleted-photo="beach"]')).toBe("Garden 12 days left Save");
+  expect(textOf('[data-deleted-photo="clip"]')).toBe("Video Garden 1 day left Save");
+  document.querySelector<HTMLElement>('[data-deleted-photo="beach"] button')?.click();
+  await settled();
+  expect(textOf("[data-toast-host]")).toContain("Saved to Downloads");
+  expect(textOf('[data-deleted-photo="beach"]')).toBe("Garden 12 days left Saved");
+  backend.failed = 1;
+  tap("Save all to Downloads");
+  expect(textOf("[data-save-all]")).toBe("Saving…");
+  await settled();
+  expect(textOf("[data-toast-host]")).toContain("Couldn't save everything. Try again.");
+  expect(backend.calls).toEqual([
+    ["saveDeleted", ["beach"]],
+    ["saveDeleted", undefined],
+  ]);
+  await backendSays({ isComputer: true, owner: ANDERS });
+  await settled();
+  expect(document.querySelector("[data-deleted-photos]")).toBeNull();
+});
+
+test("a phone shows no deleted photos", async () => {
+  await backendSays({ computers: [HOME_MAC] });
+  await settled();
+  expect(document.querySelector("[data-deleted-photos]")).toBeNull();
 });

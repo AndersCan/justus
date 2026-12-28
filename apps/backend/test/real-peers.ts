@@ -182,6 +182,7 @@ export async function realNet(): Promise<Net> {
       convertedCacheBytes: opts.convertedCacheBytes,
       isUnmetered: opts.isUnmetered,
       isComputer: true,
+      downloadsDir: join(dir, "downloads"),
       ...(opts.server ? { server: opts.server } : {}),
       ...(opts.pictures
         ? {

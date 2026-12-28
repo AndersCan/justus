@@ -6,6 +6,7 @@ import { shareFriendLinkMachine } from "./friend-link/share-friend-link-machine"
 import { addComputerMachine } from "./own-computer/add-computer-machine";
 import { computerCodeMachine } from "./own-computer/computer-code-machine";
 import { ownComputersMachine } from "./own-computer/own-computers-machine";
+import { deletedPhotosMachine } from "./deleted-photos/deleted-photos-machine";
 import { flagsMachine } from "./flags-machine";
 import { foldersMachine, wireFoldersToSync } from "./folders-machine";
 import { friendsMachine } from "./friends-machine";
@@ -104,6 +105,7 @@ export const justusMachine = machine("justus", {
       ownComputers: ownComputersMachine.create({}),
       addComputer: addComputerMachine.create({ clock }),
       computerCode: computerCodeMachine.create({}),
+      deletedPhotos: deletedPhotosMachine.create({}),
       friendOffer: friendOfferMachine.create({ clock }),
       inviteLink: inviteLinkMachine.create({ clock }),
       join,

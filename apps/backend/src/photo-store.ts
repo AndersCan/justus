@@ -44,6 +44,8 @@ import {
   isSha256Hex,
   readTakenAt,
   TAKEN_AT_RE,
+  type DeletedPhotoKept,
+  type SavedPhotos,
   type VideoSwitch,
 } from "@justus/core";
 import {
@@ -380,6 +382,12 @@ import {
   createComputerCodes,
   isComputerCodeMessage,
 } from "./devices/computer-code";
+import { createDeletedPhotos } from "./deleted-photos/deleted-photos";
+import {
+  keptPhotosFromJson,
+  keptPhotosToJson,
+  NO_KEPT_PHOTOS,
+} from "./deleted-photos/deleted-list";
 import { createStartOver } from "./start-over/start-over";
 import { createComputerAlbums, isComputerAlbumMessage } from "./devices/computer-albums";
 import { createDeviceMessages } from "./devices/device-messages";
@@ -673,8 +681,11 @@ function numbersIn(saved: Readonly<Record<string, unknown>>): Record<string, num
 }
 
 /** How long a person's computer keeps an album they left or deleted. */
+/** The most deleted photos the page lists. */
+const MAX_DELETED_SHOWN = 500;
 const GIVEN_ALBUM_KEPT_MS = 30 * 24 * 60 * 60_000;
 const END_ALBUMS_EVERY_MS = 6 * 60 * 60_000;
+const PUT_ASIDE_AGAIN_MS = 10 * 60_000;
 /** The album drive's list of earlier member drives (see `EarlierFile`). */
 const DRIVE_PATH_EARLIER = "/earlier.json";
 /** Follow-clear gives up after this long without the new drive settling; a restart retries it. */
@@ -903,6 +914,8 @@ export type PhotoStoreDeps = {
   deviceName: string;
   /** What this device calls itself as somebody's computer. */
   computerName?: string;
+  /** On a computer: the person's Downloads folder. */
+  downloadsDir?: string;
   /** It runs on a computer: it can be somebody's own, and show a code for that. */
   isComputer?: boolean;
   /** Push a backend → web `photos.changed` dispatch. */
@@ -1055,6 +1068,10 @@ export interface PhotoStore {
   friendLinks(): Promise<FriendLinkMessages>;
   /** This person's own computers. */
   computers(): Promise<ComputerCodes>;
+  /** On somebody's computer: the newest photos they deleted that it still keeps. */
+  deletedPhotos(): Promise<{ photos: DeletedPhotoKept[] }>;
+  /** Copies them to the Downloads folder. */
+  saveDeleted(ids?: readonly string[]): Promise<EitherResult<SavedPhotos>>;
   /** Admin only: take a member out of the album (their copies stay on their
    * own devices, but the album stops syncing with them). */
   makeMember(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
@@ -6823,6 +6840,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(record.ofPerson
           ? { keepsAll: (driveKey, { paths }) => endsGivenAlbum(record, { driveKey, paths }) }
           : {}),
+        async beforeClear(driveKey, { paths }) {
+          const live = others.find(({ key }) => key === driveKey)?.drive;
+          if (driveKey !== record.personDrive || live === undefined) return true;
+          return keepOwnDeleted(rt, { live, paths, removed });
+        },
         forget: (driveKey, id, ext) => {
           forgetPhoto(rt, driveKey, id, ext);
           pruneIndex(id, driveKey);
@@ -6832,7 +6854,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log: (event, fields) => log(event, { folder: short(rt.record.id), ...fields }),
         timeoutMs: 2_000,
       });
-      if (record.ofPerson && !freezesAlbum(record)) keepVersions(rt, { versions: result.versions });
+      // Where this computer has a place of its own only its person's photos are looked back for.
+      const isLookedBackFor = (key: string) =>
+        Boolean(record.ofPerson) || key === record.personDrive;
+      const versions = new Map([...result.versions].filter(([key]) => isLookedBackFor(key)));
+      if (!freezesAlbum(record)) keepVersions(rt, { versions });
+      if (result.isPostponed) putAsideLater(rt);
       if (result.isKept) return await hearRemoved(rt);
       await forgetHeld(rt, result.cleared);
       await formats.dropDeleted(rt.record.id);
@@ -10395,6 +10422,77 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const runtime of runtimes.values()) tellLacking(runtime);
   }
 
+  const deletedPhotosDir = path.join(deps.storageDir, "deleted-photos");
+  const deletedPhotos = createDeletedPhotos({
+    dir: deletedPhotosDir,
+    kept: createKeptJsonFile({
+      dir: deps.storageDir,
+      name: "deleted-photos.json",
+      files: fs,
+      paths: path,
+      empty: NO_KEPT_PHOTOS,
+      fromJson: keptPhotosFromJson,
+      toJson: keptPhotosToJson,
+    }),
+    files: fs,
+    paths: path,
+    digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+    hasRoom: (bytes) => (freeBytesIn(fs, deps.storageDir) ?? Infinity) >= bytes + SPARE_BYTES,
+    writeFile: (source, to) => pumpToFile(source, to, undefined, fs),
+    changed: () => deps.onChanged({ cause: "computers" }),
+    now: () => Date.now(),
+    log,
+  });
+
+  interface KeepOwnDeletedOptions {
+    live: Drive;
+    /** Every path that stays on the drive. */
+    paths: ReadonlySet<string>;
+    removed: RemovedFile["removed"];
+  }
+
+  /** Computer: puts aside what its person deleted, before its bytes go. False: not all of it could be written yet. */
+  async function keepOwnDeleted(
+    runtime: FolderRuntime,
+    options: KeepOwnDeletedOptions,
+  ): Promise<boolean> {
+    const { live, paths, removed } = options;
+    const { record } = runtime;
+    const prefix = `${live.key}:`;
+    const taken = Object.keys(removed).filter((key) => key.startsWith(prefix));
+    const removedIds = new Set(taken.map((key) => key.slice(prefix.length)));
+    const since = record.wholeVersions?.[live.key];
+    const isAsBefore = since === undefined || since === live.version();
+    if (isAsBefore && removedIds.size === 0) return true;
+    const albumKey = driveAlbumKey(record, live.key);
+    return deletedPhotos.keep({
+      album: record.name,
+      live,
+      since,
+      paths,
+      removedIds,
+      async openAt(version) {
+        const options = { timeoutMs: 5_000, albumKey };
+        const [error, drive] = await deps.drives.openAt(live.key, version, options);
+        if (error) throw error;
+        return drive;
+      },
+      release: (drive) => deps.drives.release(drive),
+    });
+  }
+
+  /** What could not be put aside is tried again: the disk can have room by then. */
+  const putAsideTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  function putAsideLater(runtime: FolderRuntime): void {
+    const { id } = runtime.record;
+    clearTimeout(putAsideTimers.get(id));
+    function again(): void {
+      putAsideTimers.delete(id);
+      if (!closed) void dropIn(runtime);
+    }
+    putAsideTimers.set(id, setTimeout(again, PUT_ASIDE_AGAIN_MS));
+  }
+
   const computers = createComputerCodes({
     ownIdentity: () => ownDrive.key,
     ownName: () => deps.computerName ?? "Computer",
@@ -10405,6 +10503,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     sign: (message) => deps.drives.signAsIdentity(message),
     verify: (proof) => deps.drives.verifyIdentity(proof),
     devices,
+    deletedPhotos: () => deletedPhotos.list().length,
     startOver: {
       isAsked: startOver.isAsked,
       ask() {
@@ -10577,6 +10676,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (closed) return;
     clearTimeout(endTimer);
     endTimer = setTimeout(endGivenAlbums, END_ALBUMS_EVERY_MS);
+    deletedPhotos.endOld();
     for (const rt of runtimes.values()) {
       const { endsAt, ofPerson } = rt.record;
       const isOver = ofPerson !== undefined && endsAt !== undefined && endsAt <= Date.now();
@@ -14385,6 +14485,30 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return computers;
     },
 
+    async deletedPhotos() {
+      await readyPromise;
+      const origin = await deps.server.origin();
+      const newest = deletedPhotos.list().slice(0, MAX_DELETED_SHOWN);
+      const photos = newest.map(({ id, album, isVideo, file, thumb, endsAt }) => {
+        const picture = thumb ?? (isVideo ? undefined : file);
+        if (picture === undefined) return { id, album, isVideo, endsAt };
+        const route = `/deleted-photos/${picture}`;
+        lazyMedia.serve(route, {
+          mime: guessMime(path.extname(picture)),
+          open: () => Promise.resolve(path.join(deletedPhotosDir, picture)),
+        });
+        return { id, album, isVideo, thumbUrl: `${origin}${route}`, endsAt };
+      });
+      return { photos };
+    },
+
+    async saveDeleted(ids) {
+      await readyPromise;
+      const { downloadsDir } = deps;
+      if (downloadsDir === undefined) return err(ErrorCode.PLUGIN_ERROR, "no Downloads folder");
+      return ok(await deletedPhotos.saveTo({ ids, dir: downloadsDir }));
+    },
+
     async pictures() {
       await readyPromise;
       return pictureCalls ? pictureCalls.pictures() : { people: [] };
@@ -15273,6 +15397,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       computers.close();
       computerAlbums.close();
       clearTimeout(endTimer);
+      for (const timer of putAsideTimers.values()) clearTimeout(timer);
       for (const wake of clearUnreadWakers) wake();
       // Tear down every folder: drop update watchers, unmount loopback routes,
       // and remove the per-folder spool dir so a shutdown leaves no mounts or
@@ -15357,6 +15482,8 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     offerAlbum: refuse,
     friendLinks: fail,
     computers: fail,
+    deletedPhotos: fail,
+    saveDeleted: refuse,
     takeBackOffer: refuse,
     declineOffer: refuse,
     clearDeclinedFriend: refuse,

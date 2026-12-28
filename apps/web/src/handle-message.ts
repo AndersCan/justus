@@ -10,7 +10,11 @@ import { friendOffer } from "./machines/sharing/friend-offer";
 import { pictures } from "./machines/pictures-machine";
 import { join } from "./machines/sharing/join-request";
 import { readFriendLinks } from "./machines/friend-link/friend-links";
-import { albumsChanged, readOwnComputers } from "./machines/own-computer/own-computers";
+import {
+  albumsChanged,
+  isPersonsComputer,
+  readOwnComputers,
+} from "./machines/own-computer/own-computers";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
 import { sync, syncActor } from "./machines/sync-machine";
 import { downloadSpeed } from "./machines/download-speed-machine";
@@ -151,13 +155,13 @@ export function handleMessage(msg: WireMessage) {
     // A delete found by a list that is already current: tell the person, reload nothing.
     const deleted = deletedOf(h.args);
     if (deleted) {
-      deletedNote.add(deleted);
+      if (!isPersonsComputer()) deletedNote.add(deleted);
       return;
     }
     // A friend's phone let go of a deleted photo: tell the person, and re-read who still has one.
     const dropped = droppedOf(h.args);
     if (dropped) {
-      droppedToast.show(dropped);
+      if (!isPersonsComputer()) droppedToast.show(dropped);
       sync.refresh();
       return;
     }

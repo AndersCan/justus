@@ -1,4 +1,4 @@
-/** Ada adds her own computer with the code it shows, removes it, starts it over and adds it again: `pnpm test:e2e-p2p -g "own computer"`. */
+/** Ada adds her own computer with the code it shows, finds a deleted photo on it, removes it, starts it over and adds it again: `pnpm test:e2e-p2p -g "own computer"`. */
 import type { Page } from "@playwright/test";
 import type { HubInstance } from "../hub/registry-reader.ts";
 import { expect, test } from "../hub/fixtures.ts";
@@ -50,6 +50,24 @@ async function addComputer(ada: Page, options: AddComputerOptions): Promise<void
   );
 }
 
+interface DeletePhotoOptions {
+  file: string;
+}
+
+/** Deletes a photo from the album that shows. */
+async function deletePhoto(ada: Page, options: DeletePhotoOptions): Promise<void> {
+  const { file } = options;
+  await ada.getByRole("button", { name: words("gallery.view", { name: file }) }).click();
+  await button(ada, { id: "lightbox.delete_2" }).click();
+  await ada
+    .locator("wa-dialog[open]")
+    .getByRole("button", { name: words("lightbox.delete_2") })
+    .click();
+  await expect(
+    ada.getByRole("button", { name: words("gallery.view", { name: file }) }),
+  ).toHaveCount(0);
+}
+
 interface StartOverOptions {
   computer: HubInstance;
 }
@@ -88,6 +106,18 @@ test("Ada's own computer saves her albums, and can be added again after it start
   await mac.goto("/albums");
   await expect(mac.getByText(album).first()).toBeVisible({ timeout: 30_000 });
 
+  await ada.goto("/albums");
+  await ada.getByText(album).first().click();
+  await deletePhoto(ada, { file: `garden-${run}.png` });
+  await mac.goto(COMPUTERS);
+  const deleted = mac.locator("[data-deleted-photo]").filter({ hasText: album });
+  await expect(deleted).toContainText(words("deleted_photos.days_left", { days: 30 }), {
+    timeout: 60_000,
+  });
+  await deleted.getByRole("button", { name: words("deleted_photos.save"), exact: true }).click();
+  await expect(mac.getByText(words("deleted_photos.saved"))).toBeVisible();
+
+  await ada.goto(COMPUTERS);
   await ada.locator("[data-own-computer]").click();
   await ada.locator("[data-remove-computer]").click();
   await ada

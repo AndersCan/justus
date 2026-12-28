@@ -441,13 +441,13 @@ test("a screen reader hears a name for every button and for the video", async ({
   const before = await spokenNames(page, "button");
   expect(before).toContain(copyText("lightbox.play_video_data", { length: LENGTH, size: SIZE }));
   expect(before).not.toContain("");
-  expect(await spokenNames(page, "Video")).toEqual([]);
+  expect(await spokenNames(page, "video")).toEqual([]);
 
   await playButton(page).click();
   await expect(page.locator("video")).toBeFocused();
   // Until the file is asked for, Chrome names any video "Unable to play media".
   const named = [expect.stringContaining(LENGTH)];
-  await expect.poll(() => spokenNames(page, "Video")).toEqual(named);
+  await expect.poll(() => spokenNames(page, "video")).toEqual(named);
 });
 
 /** The open photo or video: the only dialog named after a file. */

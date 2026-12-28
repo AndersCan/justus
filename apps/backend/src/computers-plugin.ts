@@ -1,12 +1,15 @@
-import { type CoreError, definePlugin, type Either, err } from "@ekrooh/bare/core";
+import { type CoreError, definePlugin, type Either, err, ok } from "@ekrooh/bare/core";
 import { ComputerError, computerSpecs, type ComputersSummary } from "@justus/core";
 import type { ComputerCodes, ComputerRefusal } from "./devices/computer-code";
 import { MAX_COMPUTER_NAME } from "./devices/device-texts";
+import type { PhotoStore } from "./photo-store";
 import { cutName } from "./cut-name";
 import { isHexKey, peerName } from "./membership/records";
 
 export interface ComputersPluginOptions {
   computers: () => Promise<ComputerCodes>;
+  deletedPhotos: PhotoStore["deletedPhotos"];
+  saveDeleted: PhotoStore["saveDeleted"];
 }
 
 const REFUSED: Record<ComputerRefusal, { code: string; message: string }> = {
@@ -66,6 +69,12 @@ export function createComputersPlugin(deps: ComputersPluginOptions) {
       },
       startOver: async ({ isWanted }) => {
         return answer((await deps.computers()).startOver({ isWanted: isWanted === true }));
+      },
+      deletedPhotos: async () => ok(await deps.deletedPhotos()),
+      saveDeleted: ({ ids }) => {
+        if (ids === undefined) return deps.saveDeleted();
+        const wanted = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+        return deps.saveDeleted(wanted);
       },
     },
   });

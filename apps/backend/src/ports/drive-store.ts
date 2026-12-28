@@ -99,7 +99,18 @@ export interface ClearDeletedOptions {
   timeoutMs: number;
   /** Asked with every path of the version that would be kept: true clears nothing. */
   keepsAll?: (paths: ReadonlySet<string>) => boolean;
+  /** Runs to its end before anything is cleared, with every path that is kept. False clears nothing. */
+  beforeClear?: (paths: ReadonlySet<string>) => Promise<boolean>;
 }
+
+export interface DeletedSinceOptions {
+  dir: string;
+  /** The longest wait for one part of the file index that is not here. */
+  timeoutMs: number;
+}
+
+/** A file as it was before it was deleted. `version` is the last one that has it. */
+export type DeletedEntry = DriveEntry & { version: number };
 
 export interface ClearedDeleted {
   paths: ReadonlySet<string>;
@@ -107,6 +118,8 @@ export interface ClearedDeleted {
   version?: number;
   /** `keepsAll` said so: nothing was cleared. */
   keptAll?: true;
+  /** `beforeClear` was not ready: nothing was cleared. */
+  isPostponed?: true;
 }
 
 export type Drive = {
@@ -226,6 +239,11 @@ export type Drive = {
     ids: readonly string[],
     opts: { timeoutMs: number },
   ): Promise<OpenResult<{ cleared: number }>>;
+  /**
+   * Optional. The files in `dir` that were deleted after `version`, oldest first, also those that were added after it.
+   * Some of them can be there again. What is on no phone that answers is left out.
+   */
+  deletedSince?(version: number, opts: DeletedSinceOptions): Promise<DeletedEntry[]>;
   /**
    * `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer.
    * With `older` it then lists the newest version whose list is all on this device, if there is one.

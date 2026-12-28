@@ -19,6 +19,7 @@ import type {
   WholeHere,
   WholeHereOptions,
   ClearedDeleted,
+  DeletedEntry,
 } from "../../src/ports/drive-store.ts";
 import type { MayServe, PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import { copyFile } from "../../src/drive-copy.ts";
@@ -547,7 +548,7 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       clearAllBut(replica, path);
       return [null, { olderVersionsCleared: clearOlderVersions(replica, path) }];
     },
-    async clearDeleted({ keepsAll }): Promise<OpenResult<ClearedDeleted>> {
+    async clearDeleted({ keepsAll, beforeClear }): Promise<OpenResult<ClearedDeleted>> {
       assertOpen();
       if (replica.writable) return [new Error("this device writes the drive"), null];
       if (replica.length === 0) return [new Error("the drive has not synced yet"), null];
@@ -555,6 +556,9 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       const live = replica.files;
       const found = { paths: new Set(live.keys()), version: replica.length };
       if (keepsAll?.(found.paths)) return [null, { ...found, keptAll: true }];
+      if (beforeClear && !(await beforeClear(found.paths))) {
+        return [null, { ...found, isPostponed: true }];
+      }
       replica.history = replica.history.map(
         (files) =>
           new Map(
@@ -590,6 +594,18 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
           ),
       );
       return [null, { cleared }];
+    },
+    async deletedSince(version, { dir }) {
+      const deleted: DeletedEntry[] = [];
+      for (let at = version; at < replica.length; at += 1) {
+        const [old, next] = [replica.history[at], replica.history[at + 1]];
+        for (const [path, file] of old ?? []) {
+          if (!path.startsWith(`${dir}/`) || next?.has(path) !== false) continue;
+          const size = file.clearedSize ?? file.bytes.length;
+          deleted.push({ path, size, metadata: file.metadata, version: at });
+        }
+      }
+      return deleted;
     },
     async *list(dir) {
       assertOpen();

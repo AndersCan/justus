@@ -1,0 +1,141 @@
+{
+  "deletedPhotos": [
+    {
+      "name": "A deleted photo goes from Home Mac after 30 days, also while others are saved",
+      "end": "listingDeletedPhotos",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "deletedPhotosRead",
+          "payload": {
+            "photos": [
+              {
+                "id": "duck",
+                "album": "Garden",
+                "isVideo": false,
+                "endsAt": 1
+              },
+              {
+                "id": "beach",
+                "album": "Garden",
+                "isVideo": false,
+                "endsAt": 1
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "saveDeletedPhotos",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "deletedPhotosRead",
+          "payload": {
+            "photos": [
+              {
+                "id": "duck",
+                "album": "Garden",
+                "isVideo": false,
+                "endsAt": 1
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "copyingEnded",
+          "payload": {
+            "isAllSaved": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "deletedPhotosRead",
+          "payload": {
+            "photos": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders deleted a photo by mistake, and saves it from Home Mac",
+      "end": "listingDeletedPhotos",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "deletedPhotosRead",
+          "payload": {
+            "photos": [
+              {
+                "id": "duck",
+                "album": "Garden",
+                "isVideo": false,
+                "endsAt": 1
+              },
+              {
+                "id": "beach",
+                "album": "Garden",
+                "isVideo": false,
+                "endsAt": 1
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "saveDeletedPhotos",
+          "payload": {
+            "id": "beach"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "copyingEnded",
+          "payload": {
+            "isAllSaved": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders saves all his deleted photos, and the disk of Home Mac is full halfway",
+      "end": "listingDeletedPhotos",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "deletedPhotosRead",
+          "payload": {
+            "photos": [
+              {
+                "id": "duck",
+                "album": "Garden",
+                "isVideo": false,
+                "endsAt": 1
+              },
+              {
+                "id": "beach",
+                "album": "Garden",
+                "isVideo": false,
+                "endsAt": 1
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "saveDeletedPhotos",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "copyingEnded",
+          "payload": {
+            "isAllSaved": false
+          }
+        }
+      ]
+    }
+  ]
+}

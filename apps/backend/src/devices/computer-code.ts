@@ -70,6 +70,8 @@ export interface ComputerCodePorts {
   /** Phone: how far a computer is with the person's albums. */
   progressOf?(computer: string): ComputerProgress;
   startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
+  /** Computer: how many photos it keeps that its person deleted. */
+  deletedPhotos?(): number;
   /** The topics the person's devices meet on. */
   meetings: KeptJsonFile<Meetings>;
   connections(): Connected[];
@@ -402,11 +404,13 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
         return { ...each, isOnline, ...(saves ? { saves } : {}) };
       });
       const { usedBy: _usedBy, ...shown } = code ?? { usedBy: undefined };
+      const deletedPhotos = (theirs && ports.deletedPhotos?.()) || undefined;
       return {
         isComputer: ports.isComputer,
         computers,
         ...(adding ? { adding } : {}),
         ...(theirs ? { owner: theirs } : {}),
+        ...(deletedPhotos ? { deletedPhotos } : {}),
         ...("secret" in shown ? { code: shown } : {}),
       };
     },
