@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { GivenAlbum } from "../membership/records";
+import type { KnownDevices } from "./known-devices";
 import {
   type ComputerAlbumMessage,
   type ComputerAlbums,
@@ -34,6 +35,21 @@ const BEACH: GivenAlbum = {
   ownDrive: "4".repeat(64),
 };
 
+/** The computer gave its word to the phone. */
+const knownOfMac: KnownDevices = {
+  [PHONE]: {
+    lists: [],
+    shutOut: [],
+    proofs: [],
+    words: {
+      [MAC]: {
+        signed: { text: "", publicKey: MAC, signature: "" },
+        said: { v: 1, person: PHONE, from: MAC, counter: 1 },
+      },
+    },
+  },
+};
+
 interface Device {
   albums: ComputerAlbums;
   sent: ComputerAlbumMessage[];
@@ -48,6 +64,8 @@ let phoneAlbums: GivenAlbum[];
 let connected: string[];
 let opens: boolean;
 let isDiskFull: boolean;
+/** The phone's list with the computer on it reached the computer. */
+let isListed: boolean;
 /** An album that never opens. */
 let broken: string | undefined;
 
@@ -59,8 +77,9 @@ function deviceOf(own: string): Device {
   const albums = createComputerAlbums({
     ownIdentity: () => own,
     devices: {
+      known: () => knownOfMac,
       whose(identity) {
-        if (identity !== MAC) return { person: identity, isShutOut: false };
+        if (identity !== MAC || !isListed) return { person: identity, isShutOut: false };
         return { person: PHONE, isShutOut: !owned.has(MAC) };
       },
     },
@@ -115,6 +134,7 @@ beforeEach(() => {
   connected = [PHONE, MAC, BEN];
   opens = true;
   isDiskFull = false;
+  isListed = true;
   broken = undefined;
   phone = deviceOf(PHONE);
   mac = deviceOf(MAC);
@@ -158,6 +178,19 @@ describe("computer albums", () => {
     );
     await roundsPass();
     expect([...mac.taken, ...mac.letGo]).toEqual([]);
+  });
+
+  it("takes what the phone said before its list came, and nothing of anybody else", async () => {
+    isListed = false;
+    connected = [];
+    await mac.albums.hear({ kind: "yourAlbum", album: BEACH }, { sender: BEN });
+    await mac.albums.hear({ kind: "yourAlbum", album: GARDEN }, { sender: PHONE });
+    await roundsPass();
+    expect(mac.taken).toEqual([]);
+    isListed = true;
+    mac.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.taken).toEqual(["garden"]);
   });
 
   it("tries an album again that could not be opened", async () => {
