@@ -48,7 +48,7 @@ import {
   type ReadRangeOptions,
   type ClearDeletedOptions,
   type ClearedDeleted,
-  DeletedEntry,
+  type DeletedEntry,
   type Drive,
   type DownloadResult,
   type DriveEntry,
