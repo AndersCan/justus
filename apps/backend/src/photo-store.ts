@@ -10568,6 +10568,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     log,
   });
 
+  /** Phone: whether there are computers to tell is only known once this phone's own identity is. */
+  async function tellFriendGone(friend: Pick<NamedPerson, "identity">): Promise<void> {
+    await readyPromise;
+    if (setupDone) computerAlbums.friendGone(friend);
+  }
+
   /** Phone: what its person's computers need to have every album too. */
   function albumsToGive(): GivenAlbum[] {
     return [...runtimes.values()].flatMap((rt) => {
@@ -14482,7 +14488,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     friendsChanged({ removed } = {}) {
       recheckPictures();
       friendLinks.peopleChanged();
-      if (removed !== undefined) computerAlbums.friendGone({ identity: removed });
+      if (removed !== undefined) {
+        const identity = removed;
+        void tellFriendGone({ identity }).catch(answerErr("computer.friendGone"));
+      }
       if (!setupDone) return;
       devices.mayTellMore();
       computerAlbums.mayTellMore();

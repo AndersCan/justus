@@ -14,6 +14,7 @@ import {
   withCount,
   withFriendGone,
   withFriends,
+  withFriendsBack,
   withGiven,
   withGone,
   withGoneHeard,
@@ -123,6 +124,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
   const counts = new Map<string, number>();
   /** Computer: what its person's phone said about albums before the list that has this computer on it was here. */
   let early: EarlyMessage[] = [];
+  let hearingEarly: Promise<void> = Promise.resolve();
   /** What a full disk did not take: it counts all the same, and is saved with the next change. */
   let unsaved: GivenAlbums | undefined;
   let isStarted = false;
@@ -195,9 +197,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       tell(conn, { message: { kind: "yourAlbum", album }, about: album.id });
     }
     const { name, friends } = ports.people();
-    const now = new Set(friends.map((friend) => friend.identity));
-    // One who was added again is not gone.
-    const removed = known().friendsGone.filter((each) => !now.has(each));
+    save(withFriendsBack(known(), { friends }));
+    const removed = [...known().friendsGone];
     const message = { kind: "yourPeople" as const, name, friends: [...friends], removed };
     tell(conn, { message, about: PEOPLE });
   }
@@ -276,8 +277,13 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     mayTellMore();
   }
 
-  /** The list is here now: what the phone said before counts, in the order it came. */
-  async function hearEarly(): Promise<void> {
+  /** The list is here now: what the phone said before counts, in the order it came, and before what it says next. */
+  function hearEarly(): Promise<void> {
+    hearingEarly = hearingEarly.then(hearWaiting).catch(noteFailure);
+    return hearingEarly;
+  }
+
+  async function hearWaiting(): Promise<void> {
     const person = owner();
     if (person === undefined || early.length === 0) return;
     const waited = early;
@@ -289,7 +295,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
 
   function round(): void {
     roundTimer = undefined;
-    void hearEarly().catch(noteFailure);
+    void hearEarly();
     const connected = ports.connections();
     const open = new Set(connected.map(({ conn }) => conn));
     for (const conn of told.keys()) if (!open.has(conn)) told.delete(conn);
@@ -364,7 +370,10 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       if (message.kind !== "albumKept" && message.kind !== "albumGoneHeard") {
         if (!isStarted) return;
         // Only the phone that speaks for the person gives and takes albums.
-        if (sender === owner()) return hearPhone(message, { sender });
+        if (sender === owner()) {
+          await hearEarly();
+          return hearPhone(message, { sender });
+        }
         // It says each thing once per connection, and its list can come after that.
         if (isPromisedTo(sender)) early.push({ sender, message });
         return;

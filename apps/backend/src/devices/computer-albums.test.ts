@@ -296,6 +296,40 @@ describe("computer albums", () => {
     expect(mac.saved().friends).toEqual([kari]);
   });
 
+  it("does not forget a friend who was added again when the phone loses its list later", async () => {
+    const kari = { identity: "d".repeat(64), name: "Kari" };
+    phone.albums.friendGone(kari);
+    phonePeople.friends = [kari];
+    await roundsPass();
+    phonePeople.friends = [];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.saved().friends).toEqual([kari]);
+  });
+
+  it("takes friends only from the phone of its person, and in the order it named them", async () => {
+    const kari = { identity: "d".repeat(64), name: "Kari" };
+    connected = [];
+    isListed = false;
+    const named = { kind: "yourPeople" as const, name: "Anders", friends: [kari], removed: [] };
+    await mac.albums.hear({ ...named, name: "Ben" }, { sender: BEN });
+    await mac.albums.hear(named, { sender: PHONE });
+    isListed = true;
+    // Before the round that takes what was said earlier.
+    const newer = { ...named, friends: [], removed: [kari.identity] };
+    await mac.albums.hear(newer, { sender: PHONE });
+    await roundsPass();
+    expect(mac.saved().friends).toEqual([]);
+    expect(mac.named).toEqual([
+      { identity: PHONE, name: "Anders" },
+      { identity: PHONE, name: "Anders" },
+    ]);
+
+    owned.delete(MAC);
+    await mac.albums.hear(named, { sender: PHONE });
+    expect(mac.saved().friends).toEqual([]);
+  });
+
   it("goes on with a full disk, and saves with the next change", async () => {
     await roundsPass();
     isDiskFull = true;

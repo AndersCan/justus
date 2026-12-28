@@ -123,7 +123,19 @@ export function withFriends(albums: GivenAlbums, options: FriendsOptions): Given
   const { friends, removed } = options;
   const settled = new Set([...removed, ...friends.map(({ identity }) => identity)]);
   const others = albums.friends.filter(({ identity }) => !settled.has(identity));
-  return { ...albums, friends: [...others, ...friends].slice(-MAX_KEPT_FRIENDS) };
+  const after = [...others, ...friends].slice(-MAX_KEPT_FRIENDS);
+  const isSame = JSON.stringify(after) === JSON.stringify(albums.friends);
+  return isSame ? albums : { ...albums, friends: after };
+}
+
+/** Without those who are friends again among the ones who are gone. */
+export function withFriendsBack(
+  albums: GivenAlbums,
+  options: Pick<FriendsOptions, "friends">,
+): GivenAlbums {
+  const now = new Set(options.friends.map(({ identity }) => identity));
+  const friendsGone = albums.friendsGone.filter((each) => !now.has(each));
+  return friendsGone.length === albums.friendsGone.length ? albums : { ...albums, friendsGone };
 }
 
 interface FriendOptions {

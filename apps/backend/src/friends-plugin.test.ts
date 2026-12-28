@@ -72,8 +72,15 @@ describe("justus.friends plugin", () => {
         return [null, { removed: at >= 0 }];
       },
     };
+    const removed: (string | undefined)[] = [];
     const { links, gone } = fakeLinks();
-    const plugin = createFriendsPlugin({ store, ownIdentity: () => B, crypto, links });
+    const plugin = createFriendsPlugin({
+      onChanged: (change) => removed.push(change.removed),
+      store,
+      ownIdentity: () => B,
+      crypto,
+      links,
+    });
     expect(await invoke(plugin, "friends.add", { identity: A, name: "Sam" })).toEqual([
       null,
       { friend: { identity: A, name: "Sam" } },
@@ -97,6 +104,8 @@ describe("justus.friends plugin", () => {
     ]);
     expect(await invoke(plugin, "friends.list", {})).toEqual([null, { friends: [] }]);
     expect(gone).toEqual([A]);
+    // Its person's computers hear who was taken off.
+    expect(removed.at(-1)).toBe(A);
   });
 
   describe("friend links", () => {
