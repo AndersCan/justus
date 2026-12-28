@@ -1,6 +1,7 @@
 /** Two members who were never on together meet once the Admin's phone is off for good. */
 import { afterEach, describe, it } from "vite-plus/test";
-import type { DriveStore } from "../src/ports/drive-store.ts";
+import { noAnswerWithin } from "../src/adapters/drive-range.ts";
+import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import { addPhoto, letIn } from "./p2p-old-drives.helpers.ts";
 import { albumIn, sharedAlbum, type Peer } from "./p2p-scenarios.ts";
 import { eventually } from "./real-peers.ts";
@@ -44,21 +45,30 @@ interface SmallFile {
 
 type IsHidden = (file: SmallFile) => boolean;
 
-/** `phone` finds nothing where `isHidden` says so. */
-function hideFrom(phone: Peer, isHidden: IsHidden): void {
+/**
+ * For the app on `phone`, what `isHidden` names has not arrived: a read that must have the newest version throws,
+ * as in the real drive. Returns the texts kept from the app so far.
+ */
+function hideFrom(phone: Peer, isHidden: IsHidden): Set<string> {
+  const kept = new Set<string>();
   const open = phone.drives.open.bind(phone.drives);
   phone.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
     const opened = await open(...args);
     const drive = opened[1];
     if (drive) {
       const readSmall = drive.readSmall.bind(drive);
-      drive.readSmall = async (path, ...rest) => {
-        const text = await readSmall(path, ...rest);
-        return isHidden({ path, text }) ? undefined : text;
+      drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
+        const [path, , options] = asked;
+        const text = await readSmall(...asked);
+        if (!isHidden({ path, text })) return text;
+        if (text !== undefined) kept.add(text);
+        if (options?.older === false) throw noAnswerWithin(options.timeoutMs);
+        return undefined;
       };
     }
     return opened;
   };
+  return kept;
 }
 
 const isCysDevice: IsHidden = ({ path, text = "" }) =>
@@ -72,9 +82,14 @@ interface MeetOptions {
 
 async function meetWithoutAda({ isUnread }: MeetOptions) {
   let isAdaOff = false;
+  let unread = new Set<string>();
   const net = await albumNet((peer) => {
-    if (peer.name === "Ben") hideFrom(peer, (file) => !isAdaOff && isUnread(file));
+    if (peer.name === "Ben") unread = hideFrom(peer, (file) => !isAdaOff && isUnread(file));
   });
+  /** Cy's phone was off when Ben came in, so only the Admin's can bring Ben the list with his name. */
+  function isBensListHere(): boolean {
+    return [...unread].some((text) => text.includes('"Ben"'));
+  }
   const {
     admin: ada,
     joiner: cy,
@@ -96,7 +111,7 @@ async function meetWithoutAda({ isUnread }: MeetOptions) {
     (album) =>
       album !== undefined &&
       !album.pending &&
-      (album.role === "member" || isUnread === isMemberList),
+      (isUnread === isMemberList ? isBensListHere() : album.role === "member"),
     "Ben in the album",
   );
   const folderId = joined?.id ?? "";
@@ -107,8 +122,9 @@ async function meetWithoutAda({ isUnread }: MeetOptions) {
   await addPhoto(cyAgain, joinerFolderId, "cy2.jpg", 41);
   await eventually(
     () => albumIn(ben.store, shareKey),
-    (album) => album?.role === "member",
-    "Ben a Collaborator",
+    // The app takes no photo before it knows the album's kind, which Cy's phone can bring too.
+    (album) => album?.role === "member" && album.kind !== "unread",
+    "Ben a Collaborator who can add",
   );
   await addPhoto(ben, folderId, "ben.jpg", 61);
   const photos = { ...before, "cy2.jpg": "41,42,43", "ben.jpg": "61,62,63" };
