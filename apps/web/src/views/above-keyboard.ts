@@ -1,5 +1,3 @@
-import { isPageZoomed } from "../utils/page-zoom";
-
 type VisibleArea = EventTarget & Pick<VisualViewport, "height" | "offsetTop" | "scale">;
 
 interface KeepAboveKeyboardOptions {
@@ -22,8 +20,9 @@ export function keepAboveKeyboard(
   if (area === undefined) return () => {};
   const visible = area;
 
+  /** A pinch zoom shows less of the page too, but by its scale. */
   function isKeyboardOpen(): boolean {
-    return !isPageZoomed(visible) && pageHeight() - visible.height > KEYBOARD_MIN_PX;
+    return pageHeight() - visible.height * visible.scale > KEYBOARD_MIN_PX;
   }
   function place(): void {
     const isOpen = isKeyboardOpen();

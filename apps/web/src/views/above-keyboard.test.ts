@@ -66,19 +66,34 @@ describe("keepAboveKeyboard", () => {
     expect(placed()).toEqual({ top: "", height: "" });
   });
 
-  it("scrolls the field in use into sight", () => {
+  it("stands above the keyboard on a zoomed page", () => {
+    const { placed, resize } = openSheet();
+    resize({ height: 225, offsetTop: 60, scale: 2 });
+    expect(placed()).toEqual({ top: "60px", height: "225px" });
+  });
+
+  it("scrolls the field in use into sight when the keyboard opens, not when it closes", () => {
     const { field, resize } = openSheet();
     const asked: unknown[] = [];
     field.scrollIntoView = (how) => asked.push(how);
     field.focus();
     resize({ height: 450 });
+    resize({ height: SCREEN_PX });
     expect(asked).toEqual([{ block: "nearest" }]);
   });
 
   it("stops when the sheet closes", () => {
-    const { placed, resize, stop } = openSheet();
+    const { moveTo, placed, resize, stop } = openSheet();
     stop();
     resize({ height: 450 });
+    moveTo(120);
     expect(placed()).toEqual({ top: "", height: "" });
+  });
+
+  it("does nothing in a browser that does not tell what is visible", () => {
+    const dialog = document.createElement("dialog");
+    const stop = keepAboveKeyboard(dialog, { area: undefined, pageHeight: () => SCREEN_PX });
+    stop();
+    expect({ top: dialog.style.top, height: dialog.style.height }).toEqual({ top: "", height: "" });
   });
 });
