@@ -5,12 +5,14 @@ import {
   codeWasEntered,
   COMPUTER_CODE_MS,
   computerCodeMachine,
+  hideNewPhoneCode,
   newPhoneCame,
   showCodeForNewPhone,
   showNewCode,
   shutOutHeard,
   startComputerOver,
 } from "./computer-code-machine";
+import { onOutput } from "@mantaq/sugar";
 import { watchWalk } from "../walk-end";
 
 const make = recordRuns(computerCodeMachine);
@@ -21,6 +23,7 @@ const phoneCode = "moss-bell";
 
 test("Anders adds Home Mac with its code, and it starts saving all his albums", () => {
   const actor = make.create({ clock: VirtualClock() });
+  actor.send(showNewCode.create({ code }));
   const end = watchWalk(actor);
   actor.send(codeWasEntered.create({ code, person }));
   expect(end()).toEqual({
@@ -33,6 +36,7 @@ test("Anders adds Home Mac with its code, and it starts saving all his albums", 
 test("The code on Home Mac ran out, and Anders uses a new one", () => {
   const clock = VirtualClock();
   const actor = make.create({ clock });
+  actor.send(showNewCode.create({ code }));
   const end = watchWalk(actor);
   clock.advance(COMPUTER_CODE_MS);
   expect(actor.state.name).toBe("codeRanOut");
@@ -48,6 +52,7 @@ test("The code on Home Mac ran out, and Anders uses a new one", () => {
 
 test("Somebody else used the code on Home Mac first, and Anders starts it over", () => {
   const actor = make.create({ clock: VirtualClock() });
+  actor.send(showNewCode.create({ code }));
   const end = watchWalk(actor);
   actor.send(codeWasEntered.create({ code, person: "Kim" }));
   actor.send(codeWasEntered.create({ code, person }));
@@ -68,6 +73,7 @@ test("Somebody else used the code on Home Mac first, and Anders starts it over",
 
 test("Anders's phone missed the answer, and the same code tells it again", () => {
   const actor = make.create({ clock: VirtualClock() });
+  actor.send(showNewCode.create({ code }));
   const end = watchWalk(actor);
   actor.send(codeWasEntered.create({ code, person }));
   actor.send(codeWasEntered.create({ code, person }));
@@ -80,6 +86,7 @@ test("Anders's phone missed the answer, and the same code tells it again", () =>
 
 test("Anders lost his phone, and a new one is Admin again through Home Mac", () => {
   const actor = make.create({ clock: VirtualClock() });
+  actor.send(showNewCode.create({ code }));
   const end = watchWalk(actor);
   actor.send(codeWasEntered.create({ code, person }));
   actor.send(showCodeForNewPhone.create({ code: phoneCode }));
@@ -93,6 +100,7 @@ test("Anders lost his phone, and a new one is Admin again through Home Mac", () 
 
 test("Home Mac is stolen, and Anders shuts it out from his phone", () => {
   const actor = make.create({ clock: VirtualClock() });
+  actor.send(showNewCode.create({ code }));
   const end = watchWalk(actor);
   actor.send(codeWasEntered.create({ code, person }));
   actor.send(shutOutHeard.create());
@@ -106,6 +114,7 @@ test("Home Mac is stolen, and Anders shuts it out from his phone", () => {
 test("A phone comes with a code for a new phone that no longer shows", () => {
   const clock = VirtualClock();
   const actor = make.create({ clock });
+  actor.send(showNewCode.create({ code }));
   const end = watchWalk(actor);
   actor.send(codeWasEntered.create({ code, person }));
   actor.send(showCodeForNewPhone.create({ code: phoneCode }));
@@ -120,6 +129,7 @@ test("A phone comes with a code for a new phone that no longer shows", () => {
 
 test("The new phone missed the answer, and the same code tells it again", () => {
   const actor = make.create({ clock: VirtualClock() });
+  actor.send(showNewCode.create({ code }));
   const end = watchWalk(actor);
   const phone = "new phone";
   actor.send(codeWasEntered.create({ code, person }));
@@ -135,6 +145,7 @@ test("The new phone missed the answer, and the same code tells it again", () => 
 
 test("Home Mac is started over, and the phone it brought in before is not told again", () => {
   const actor = make.create({ clock: VirtualClock() });
+  actor.send(showNewCode.create({ code }));
   const phone = "new phone";
   actor.send(codeWasEntered.create({ code, person }));
   actor.send(showCodeForNewPhone.create({ code: phoneCode }));
@@ -149,6 +160,7 @@ test("Home Mac is started over, and the phone it brought in before is not told a
 test("A new code on Home Mac gets its own full time", () => {
   const clock = VirtualClock();
   const actor = make.create({ clock });
+  actor.send(showNewCode.create({ code }));
   clock.advance(COMPUTER_CODE_MS - 1);
   actor.send(showNewCode.create({ code: nextCode }));
   clock.advance(COMPUTER_CODE_MS - 1);
@@ -159,6 +171,7 @@ test("A new code on Home Mac gets its own full time", () => {
 
 test("Anders starts Home Mac over while a code for a new phone shows", () => {
   const actor = make.create({ clock: VirtualClock() });
+  actor.send(showNewCode.create({ code }));
   const end = watchWalk(actor);
   actor.send(codeWasEntered.create({ code, person }));
   actor.send(showCodeForNewPhone.create({ code: phoneCode }));
@@ -168,4 +181,62 @@ test("Anders starts Home Mac over while a code for a new phone shows", () => {
     payload: { code: nextCode },
     told: ["saveEveryAlbum", "sayStartedOver", "deleteEverythingSaved"],
   });
+});
+
+test("A phone with a code that was replaced is told it is too old, and the new code still works", () => {
+  const actor = computerCodeMachine.create({ clock: VirtualClock() });
+  const told: unknown[] = [];
+  onOutput(actor, (output) => told.push(output));
+  actor.send(showNewCode.create({ code }));
+  actor.send(showNewCode.create({ code: nextCode }));
+  actor.send(codeWasEntered.create({ code, person }));
+  expect([actor.state.name, told]).toEqual([
+    "showingCode",
+    [expect.objectContaining({ type: "sayCodeTooOld", payload: { code } })],
+  ]);
+});
+
+test("Anders closes the code for a new phone before one comes, and the computer belongs to him", () => {
+  const actor = computerCodeMachine.create({ clock: VirtualClock() });
+  const end = watchWalk(actor);
+  actor.send(showNewCode.create({ code }));
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(showCodeForNewPhone.create({ code: phoneCode }));
+  actor.send(hideNewPhoneCode.create());
+  expect(end()).toEqual({
+    state: "belongsToPerson",
+    payload: { person },
+    told: ["saveEveryAlbum"],
+  });
+});
+
+test("A new phone with a code that was replaced is told it is too old, and the code for a new phone still works", () => {
+  const actor = computerCodeMachine.create({ clock: VirtualClock() });
+  const told: unknown[] = [];
+  onOutput(actor, (output) => told.push(output));
+  actor.send(showNewCode.create({ code }));
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(showCodeForNewPhone.create({ code: phoneCode }));
+  actor.send(newPhoneCame.create({ code: nextCode, phone: "new phone" }));
+  expect([actor.state.name, told]).toEqual([
+    "showingNewPhoneCode",
+    [
+      expect.objectContaining({ type: "saveEveryAlbum" }),
+      expect.objectContaining({ type: "sayCodeTooOld", payload: { code: nextCode } }),
+    ],
+  ]);
+});
+
+test("Home Mac is stolen while a code for a new phone shows, and Anders shuts it out", () => {
+  const actor = computerCodeMachine.create({ clock: VirtualClock() });
+  const told: unknown[] = [];
+  onOutput(actor, (output) => told.push(output));
+  actor.send(showNewCode.create({ code }));
+  actor.send(codeWasEntered.create({ code, person }));
+  actor.send(showCodeForNewPhone.create({ code: phoneCode }));
+  actor.send(shutOutHeard.create());
+  expect([actor.state.name, told.slice(-1)]).toEqual([
+    "shutOutByPerson",
+    [expect.objectContaining({ type: "deleteEverythingSaved" })],
+  ]);
 });

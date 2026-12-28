@@ -11,14 +11,14 @@ Home Mac is trusted: it can open the photos. How long its codes work isn't decid
 
 ## Add a computer
 
-| Moment                          | On Home Mac                                                                                                                                 | On Anders's phone                                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Home Mac starts                 | A code that works once, as a QR code and as text `computerCode.showingCode`                                                                 | Nothing                                                                                          |
-| Anders taps "Add a computer"    | The same                                                                                                                                    | A scanner, and Paste `addComputer.enteringComputerCode`                                          |
-| He scans the code               | "This is Anders's computer" `computerCode.belongsToPerson`                                                                                  | "42 photos left to save to Home Mac" `addComputer.savingAlbums`                                  |
-| Every album is there            | The same                                                                                                                                    | "Home Mac has everything" `addComputer.everyAlbumSaved`                                          |
-| The code ran out before he came | "The code ran out", and a button for a new one `computerCode.codeRanOut`                                                                    | "This code no longer works. Show a new one on the computer." `addComputer.codeTooOld`            |
-| Somebody else was first         | "This is Kim's computer", and "Delete and start over", which says first: "This computer loses Kim's albums." `computerCode.belongsToPerson` | "Somebody else used this code. Start over on the computer." `addComputer.codeUsedBySomebodyElse` |
+| Moment                          | On Home Mac                                                                                                                                                                           | On Anders's phone                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Home Mac starts                 | A code that works once, as a QR code and as text `computerCode.showingCode`                                                                                                           | Nothing                                                                                          |
+| Anders taps "Add a computer"    | The same                                                                                                                                                                              | A scanner, and Paste `addComputer.enteringComputerCode`                                          |
+| He scans the code               | "This is Anders's computer" `computerCode.belongsToPerson`                                                                                                                            | "42 photos left to save to Home Mac" `addComputer.savingAlbums`                                  |
+| Every album is there            | The same                                                                                                                                                                              | "Home Mac has everything" `addComputer.everyAlbumSaved`                                          |
+| The code ran out before he came | "The code ran out", and a button for a new one `computerCode.codeRanOut`                                                                                                              | "This code no longer works. Show a new one on the computer." `addComputer.codeTooOld`            |
+| Somebody else was first         | "This is Kim's computer", and a secondary "Start over" button. It asks first: "This computer loses Kim's albums.", with "Start over" and "Keep Kim's". `computerCode.belongsToPerson` | "Somebody else used this code. Start over on the computer." `addComputer.codeUsedBySomebodyElse` |
 
 "42 photos left to save to Home Mac" takes the place of "42 photos wait for Home Mac's phone" in the album.
 
@@ -44,7 +44,7 @@ Anders asks Home Mac for a code for a new phone `computerCode.showingNewPhoneCod
 
 ## A stolen computer
 
-Anders taps "Remove computer" on his phone. It asks "Remove Home Mac? It loses your albums when it connects.", with Remove and Keep `shutOutComputer.confirmingShutOut`. Each phone in his albums refuses it as soon as it has heard `shutOutComputer.tellingOtherPhones`. No album gets a new key, as after a Remove. Home Mac deletes the albums when it connects and hears it `computerAlbum.albumGoneAfterShutOut`. If it never connects, the photos it had saved stay on it.
+Anders taps "Remove computer" on his phone. It asks "Remove Home Mac? It loses your albums when it connects.", with two buttons under the question: "Remove Home Mac" and "Keep Home Mac" `shutOutComputer.confirmingShutOut`. Each phone in his albums refuses it as soon as it has heard `shutOutComputer.tellingOtherPhones`. No album gets a new key, as after a Remove. Home Mac deletes the albums when it connects and hears it `computerAlbum.albumGoneAfterShutOut`. If it never connects, the photos it had saved stay on it.
 
 A thief can also use Home Mac to bring in a phone of their own. Anders's phone then asks him, and one No shuts out both `shutOutComputer.askingAboutNewPhone`.
 

@@ -5,6 +5,13 @@
       "end": "codeRanOut",
       "steps": [
         {
+          "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
           "kind": "advance",
           "ms": 899999
         },
@@ -30,6 +37,13 @@
       "name": "A phone comes with a code for a new phone that no longer shows",
       "end": "belongsToPerson",
       "steps": [
+        {
+          "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
         {
           "kind": "event",
           "event": "codeWasEntered",
@@ -70,6 +84,13 @@
       "steps": [
         {
           "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
           "event": "codeWasEntered",
           "payload": {
             "code": "river-lamp",
@@ -82,6 +103,13 @@
       "name": "Anders lost his phone, and a new one is Admin again through Home Mac",
       "end": "belongsToPerson",
       "steps": [
+        {
+          "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
         {
           "kind": "event",
           "event": "codeWasEntered",
@@ -113,6 +141,13 @@
       "steps": [
         {
           "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
           "event": "codeWasEntered",
           "payload": {
             "code": "river-lamp",
@@ -141,6 +176,13 @@
       "steps": [
         {
           "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
           "event": "codeWasEntered",
           "payload": {
             "code": "river-lamp",
@@ -161,6 +203,13 @@
       "name": "Home Mac is started over, and the phone it brought in before is not told again",
       "end": "belongsToPerson",
       "steps": [
+        {
+          "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
         {
           "kind": "event",
           "event": "codeWasEntered",
@@ -215,6 +264,13 @@
       "steps": [
         {
           "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
           "event": "codeWasEntered",
           "payload": {
             "code": "river-lamp",
@@ -232,6 +288,13 @@
       "name": "Somebody else used the code on Home Mac first, and Anders starts it over",
       "end": "belongsToPerson",
       "steps": [
+        {
+          "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
         {
           "kind": "event",
           "event": "codeWasEntered",
@@ -270,6 +333,13 @@
       "end": "belongsToPerson",
       "steps": [
         {
+          "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
           "kind": "advance",
           "ms": 900000
         },
@@ -307,6 +377,13 @@
       "name": "The new phone missed the answer, and the same code tells it again",
       "end": "belongsToPerson",
       "steps": [
+        {
+          "kind": "event",
+          "event": "showNewCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
         {
           "kind": "event",
           "event": "codeWasEntered",

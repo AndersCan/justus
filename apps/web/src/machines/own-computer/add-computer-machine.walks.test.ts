@@ -117,3 +117,22 @@ test("Somebody starts Home Mac over, and it goes from Anders's list", () => {
   actor.send(computerIsGone.create());
   expect(actor.state.name).toBe("showingComputers");
 });
+
+test("A yes for a code Anders sent before the newest one doesn't add the computer", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  actor.send(openAddComputer.create());
+  actor.send(enterComputerCode.create({ code: "river-lamp" }));
+  actor.send(closeAddComputer.create());
+  actor.send(openAddComputer.create());
+  actor.send(enterComputerCode.create({ code: "cloud-stone" }));
+  actor.send(computerAdded.create({ code: "river-lamp", computer, photosLeft: 55 }));
+  expect(actor.state.name).toBe("reachingComputer");
+});
+
+test("Home Mac has nothing left to save when it is added, and every album is saved at once", () => {
+  const actor = make.create({ clock: VirtualClock() });
+  actor.send(openAddComputer.create());
+  actor.send(enterComputerCode.create({ code: "river-lamp" }));
+  actor.send(computerAdded.create({ code: "river-lamp", computer, photosLeft: 0 }));
+  expect(actor.state.name).toBe("everyAlbumSaved");
+});

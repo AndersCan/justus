@@ -28,7 +28,7 @@
       ]
     },
     {
-      "name": "Ben's phone is off when Anders adds Ben to Summer house, and the invite waits",
+      "name": "Ben's phone is off when Anders adds Ben to Summer house, and his join gives up after the wait",
       "end": "showingFriendOffers",
       "steps": [
         {
@@ -44,13 +44,13 @@
           }
         },
         {
+          "kind": "advance",
+          "ms": 30000
+        },
+        {
           "kind": "event",
-          "event": "askAnswered",
-          "payload": {
-            "code": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
-            "answer": "accepted",
-            "folderId": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
-          }
+          "event": "joinFailed",
+          "payload": {}
         }
       ]
     },

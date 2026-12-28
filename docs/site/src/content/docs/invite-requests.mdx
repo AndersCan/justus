@@ -48,12 +48,12 @@ Two people, two phones. Anders wants Ben as a friend, and they share no album ye
 
 A friend sees nothing until they are added to an album. The link holds a secret, not Anders's ID, so nobody can follow him with an old one.
 
-| What went wrong                         | What the person sees                                                                          | State                                  |
-| --------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Ben taps Decline                        | Ben: the sheet closes. Anders isn't told.                                                     | `answerFriendLink.declinedFriend`      |
-| Anders's phone is off when Ben accepts  | Ben: "Waiting for Anders. You both need Justus open."                                         | `answerFriendLink.waitingToTellFriend` |
-| Anders made a new link in the meantime  | Ben: "This friend link no longer works. Ask Anders for a new one."                            | `answerFriendLink.friendLinkTurnedOff` |
-| Ben's phone is off when Anders adds Ben | Anders: Ben's invite waits, as today. It goes out the next time both phones have Justus open. | `addFriend.showingWhoWasAsked`         |
+| What went wrong                         | What the person sees                                                                                                     | State                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Ben taps Decline                        | Ben: the sheet closes. Anders isn't told.                                                                                | `answerFriendLink.declinedFriend`      |
+| Anders's phone is off when Ben accepts  | Ben: "Waiting for Anders. You both need Justus open." It becomes "You and Anders are friends" once Anders's phone is on. | `answerFriendLink.waitingToTellFriend` |
+| Anders made a new link in the meantime  | Ben: "This friend link no longer works. Ask Anders for a new one."                                                       | `answerFriendLink.friendLinkTurnedOff` |
+| Ben's phone is off when Anders adds Ben | Anders: Ben's invite waits, as today. It goes out the next time both phones have Justus open.                            | `addFriend.showingWhoWasAsked`         |
 
 **Walks.** Each link opens every phone at the end of the walk.
 

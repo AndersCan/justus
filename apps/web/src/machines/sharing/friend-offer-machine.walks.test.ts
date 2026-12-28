@@ -2,7 +2,7 @@ import { VirtualClock } from "@mantaq/core";
 import { onOutput } from "@mantaq/sugar";
 import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
-import { askAnswered, friendOfferMachine, join } from "./friend-offer-machine";
+import { askAnswered, friendOfferMachine, join, JOIN_WAIT_MS } from "./friend-offer-machine";
 
 const NILS = "4e".repeat(32);
 const FOLDER = "f1".repeat(32);
@@ -56,6 +56,17 @@ test("Ben accepts Anders's friend link, and Anders adds Ben to Summer house", as
   expect(await joinSummerHouse()).toMatchObject(opened);
 });
 
-test("Ben's phone is off when Anders adds Ben to Summer house, and the invite waits", async () => {
-  expect(await joinSummerHouse()).toMatchObject(opened);
+test("Ben's phone is off when Anders adds Ben to Summer house, and his join gives up after the wait", async () => {
+  const clock = VirtualClock();
+  const actor = make.create({ clock });
+  const told: unknown[] = [];
+  onOutput(actor, (output) => told.push(output));
+  actor.send(join.create({ offer: summerHouse }));
+  await actor.settled();
+  clock.advance(JOIN_WAIT_MS);
+  await actor.settled();
+  expect(actor.state.name).toBe("showingFriendOffers");
+  expect(told).toMatchObject([
+    { type: "couldNotJoin", payload: { albumName: "Summer house", ownerName: "Anders" } },
+  ]);
 });

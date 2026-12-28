@@ -52,6 +52,50 @@
       ]
     },
     {
+      "name": "A yes for a code Anders sent before the newest one doesn't add the computer",
+      "end": "reachingComputer",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "cloud-stone"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "code": "river-lamp",
+            "computer": "Home Mac",
+            "photosLeft": 55
+          }
+        }
+      ]
+    },
+    {
       "name": "Anders adds Home Mac with its code, and it starts saving all his albums",
       "end": "savingAlbums",
       "steps": [
@@ -149,6 +193,33 @@
             "code": "river-lamp",
             "computer": "Home Mac",
             "photosLeft": 55
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac has nothing left to save when it is added, and every album is saved at once",
+      "end": "everyAlbumSaved",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "enterComputerCode",
+          "payload": {
+            "code": "river-lamp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computerAdded",
+          "payload": {
+            "code": "river-lamp",
+            "computer": "Home Mac",
+            "photosLeft": 0
           }
         }
       ]

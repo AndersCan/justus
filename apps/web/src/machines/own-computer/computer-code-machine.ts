@@ -24,6 +24,8 @@ function isLastNewPhone(known: ComputerCodeContext, options: NewPhoneClaim) {
   return known.lastNewPhone?.code === code && known.lastNewPhone.phone === phone;
 }
 
+/** The computer is new and has no code yet: the first code is shown at random, by the page, and never a fixed one. */
+const noCodeYet = state("noCodeYet")();
 /** The computer is nobody's yet. Placeholder, not decided: the code works for 15 minutes, and then a new one can be shown. */
 const showingCode = state("showingCode")<{ code: string }>();
 /** Nobody used the code in time. The computer is still nobody's. */
@@ -106,10 +108,23 @@ export const computerCodeMachine = machine("computerCode", {
         deleteEverythingSaved,
         bringInNewPhone,
       ],
-      states: [showingCode, codeRanOut, belongsToPerson, showingNewPhoneCode, shutOutByPerson],
-      initial: showingCode.create({ code: "river-lamp" }),
+      states: [
+        noCodeYet,
+        showingCode,
+        codeRanOut,
+        belongsToPerson,
+        showingNewPhoneCode,
+        shutOutByPerson,
+      ],
+      initial: noCodeYet,
       context: noNewPhoneYet,
       setup: (m) => {
+        m.state(noCodeYet)
+          /** The first code, made at random, is shown. It is the only way a computer gets a code. */
+          .on(showNewCode, {
+            to: [showingCode],
+            handler: (e) => ({ state: showingCode.create({ code: e.payload.code }) }),
+          });
         m.state(showingCode)
           /** The first phone with this code gets the computer, and the code is used up. An earlier code no longer works. */
           .on(codeWasEntered, {
