@@ -5055,7 +5055,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function endRemoval(rt: FolderRuntime, options: GoneOptions): Promise<string | undefined> {
     const unsigned = await writeOutNote(rt, options);
     if (unsigned) return unsigned;
-    const stillOwed = await signOutsOwed(rt);
+    // Whoever the Admin removes gets nothing new from anybody, also when that takes in somebody who stayed: they ask again.
+    const stillOwed = await signOutsOwed(rt, { areSuspectsOut: options.identity === undefined });
     if (stillOwed) return stillOwed;
     // Before the mark goes: a Remove still marked is finished without it, a finished one is never looked at again.
     keepRemoval(rt, options);
@@ -13151,11 +13152,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  interface SignOutsOptions {
+    /** Also of somebody who only might have held the drive that went. */
+    areSuspectsOut?: boolean;
+  }
+
   /**
    * Admin: signs each "out" still owed. Runs inside `oneChangePerAlbum`. Somebody only suspected stays owed while an
    * unnamed drive is listed, as it can be theirs. Resolves to why one failed; it stays owed.
    */
-  async function signOutsOwed(rt: FolderRuntime): Promise<string | undefined> {
+  async function signOutsOwed(
+    rt: FolderRuntime,
+    options: SignOutsOptions = {},
+  ): Promise<string | undefined> {
+    const { areSuspectsOut = false } = options;
     let isDriveUnnamed: boolean | undefined;
     for (const identity of rt.record.outOwed ?? []) {
       if (isOnlySuspected(rt, { identity })) isDriveUnnamed ??= await hasUnnamedDrive(rt);
@@ -13167,7 +13177,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (hasPlace(rt.record, { identity, holders, going })) {
         if (isSuspected) tell(rt, { identity, news: { type: "removeTakenBack" } });
       } else {
-        if (isSuspected && isDriveUnnamed) continue;
+        if (isSuspected && isDriveUnnamed && !areSuspectsOut) continue;
         dropWaysBackIn(rt, { identity });
         const [error] = await writeNote(rt, (album) =>
           claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),

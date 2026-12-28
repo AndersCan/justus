@@ -144,19 +144,14 @@ it("the leaver is signed out and the one who stays gets the album again once her
   await Promise.all([ada, dora, eveAgain].map((each) => each.store.close()));
 }, 60_000);
 
-it("removing somebody whose drive has no name puts out nobody else", async () => {
-  const { ada, dora, eve, id, doraKey, doraId, eveId, unnamed } = await bothUnnamed();
+it("whoever the Admin removes is signed out at once, also while another listed drive has no name", async () => {
+  const { ada, dora, eve, id, doraKey, doraId } = await bothUnnamed();
 
   expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
-  expect(noteOf(eveId, { on: ada })).toBe("in");
-  unnamed.clear();
-  const eveAgain = await turnOn(eve, { devices: true });
-
-  await expect.poll(() => isServed(eveId, { by: ada }), PATIENT).toBe(true);
+  // The other members go by this note: without it they go on giving Dora new photos.
   await expect.poll(() => noteOf(doraId, { on: ada }), PATIENT).toBe("out");
   expect(isServed(doraId, { by: ada })).toBe(false);
-  await expectInAlbum(eveAgain);
-  await Promise.all([ada, dora, eveAgain].map((each) => each.store.close()));
+  await Promise.all([ada, dora, eve].map((each) => each.store.close()));
 }, 60_000);
 
 it("somebody blocked since does not get the album again once their drive is named", async () => {

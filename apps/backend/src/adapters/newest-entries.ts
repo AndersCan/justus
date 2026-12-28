@@ -7,6 +7,9 @@ interface IndexEntry {
   value: any;
 }
 
+/** Far more than an album of one person has. A changed client can sign any length. */
+const MAX_BLOCKS_READ = 200_000;
+
 interface NewestEntriesOptions {
   /** A checkout of the drive: no entry after its version is given. */
   copy?: any;
@@ -32,7 +35,10 @@ export function createNewestEntries(raw: any, options: NewestEntriesOptions) {
   let known: Known | undefined;
 
   function start(): Known {
-    const unread = Array.from({ length: raw.core.length }, (_, block) => block);
+    const { length } = raw.core;
+    const count = Math.min(length, MAX_BLOCKS_READ);
+    // The newest ones, and the last is read first.
+    const unread = Array.from({ length: count }, (_, at) => length - count + at);
     function onDownload(block: number): void {
       unread.push(block);
     }
