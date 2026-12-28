@@ -49,12 +49,13 @@ function savedHolders(device: Device): string[] {
 interface InviteOptions {
   /** The identity of who is invited. */
   to: string;
+  album?: string;
 }
 
-/** Makes "Again" and invites `to`: how that ended for the sender. */
+/** Makes the album, "Again" unless it is named, and invites `to`: how that ended for the sender. */
 async function invite(from: Device, options: InviteOptions): Promise<string> {
   from.deps.offerReachMs = 3_000;
-  const [failed, made] = await from.store.createFolder("Again");
+  const [failed, made] = await from.store.createFolder(options.album ?? "Again");
   if (failed) throw failed;
   const [error, sent] = await from.store.offerAlbum(made.folder.id, options.to);
   if (error) return error.message;
@@ -129,6 +130,30 @@ it("waits while this phone has not read yet who is in the album", async () => {
   expect(await albumsOffered(again)).toEqual([]);
   open();
   await expect.poll(() => albumsOffered(again), WAIT).toEqual(["Again"]);
+}, 60_000);
+
+it("does not show one that was taken back while it waits", async () => {
+  const { ada, hub, ben } = await sharedAlbum();
+  const cy = await letIn(ada, { hub, name: "Cy" });
+  await expect.poll(() => savedHolders(cy), WAIT).toContain(identityOf(ben));
+  const cys = identityOf(cy);
+  const unsure: string[] = [];
+  const { open, opened } = gate();
+  await stop(cy);
+  const deps = readsLate(cy.deps, { paths: PEOPLE_LISTS, until: opened });
+  const again = await start({ ...deps, log: ({ event }: P2pEvent) => void unsure.push(event) });
+  expect(await invite(ben, { to: cys })).toBe("waiting");
+  await expect.poll(() => unsure, WAIT).toContain("offer.unsure");
+
+  const { folders } = await ben.store.folders();
+  const made = folders.find(({ name }) => name === "Again");
+  const [failed] = await ben.store.takeBackOffer(made?.id ?? "", cys);
+  expect(failed).toBeNull();
+  // Comes after the news that the first was taken back.
+  expect(await invite(ben, { to: cys, album: "Later" })).toBe("waiting");
+  open();
+  await expect.poll(() => albumsOffered(again), WAIT).toContain("Later");
+  expect(await albumsOffered(again)).toEqual(["Later"]);
 }, 60_000);
 
 const TURNED_DOWN = "The friend's phone turned the invite down";

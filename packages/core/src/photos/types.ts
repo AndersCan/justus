@@ -68,7 +68,7 @@ export type Photo = {
    * device). Its bytes are fetched from the member only when it is loaded. */
   url: string;
   /** Loopback-served URL of the thumbnail. Unset for photos added before
-   * thumbnails existed: show `url` instead. */
+   * thumbnails existed: show `url` instead, with `FOR_GRID` when somebody else added it. */
   thumbUrl?: string;
   /** File name, with the extension of the shared copy. */
   name: string;

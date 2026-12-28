@@ -15,7 +15,7 @@ export type JustusRuntimeOptions = WorkletRuntimeOptions & {
   seedSamples?: boolean;
   /** Dev-only: watched folder; a file dropped here is imported as a photo. */
   inbox?: string;
-  /** Hyperswarm DHT bootstrap servers (dev/test: point at a local DHT). */
+  /** Hyperswarm DHT bootstrap servers (dev/test: point at a local DHT). The desktop app never passes it. */
   bootstrap?: string[];
   /** Dev only (`protocol=<n>`): the peer protocol this device announces, to play an older or newer phone. */
   peerProtocol?: number;
@@ -52,6 +52,8 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
   }
   const unmetered = argv.includes("network=unmetered");
   const downloadsDir = label("downloads") || undefined;
+  const bootstrapArg = label("bootstrap");
+  const bootstrap = bootstrapArg ? [bootstrapArg] : undefined;
   // The desktop host launches us with `handoff=<fd>` plus labeled tokens
   // (`auth=on port=<n> storage=...`): production semantics, credentials over the
   // pipe instead of `handoff.json`.
@@ -60,7 +62,7 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
     const cli = resolveCliConfig(argv);
     const hasWindow = label("window") !== "off";
     const otherSocket = label("socket") || undefined;
-    const host = { handoffFd, hasWindow, downloadsDir, otherSocket };
+    const host = { handoffFd, hasWindow, downloadsDir, otherSocket, bootstrap };
     return { ...cli, ...host, handoffFile: false, dev: false, unmetered };
   }
   const config = resolveWorkletConfig();
@@ -69,7 +71,6 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
    * args) is production: the token is read the same way, and phones never pass it.
    */
   if (config.deviceMode !== false) return { ...config, dev: false, unmetered };
-  const bootstrapArg = label("bootstrap");
   const protocolArg = label("protocol");
   const protocol = Number(protocolArg);
   const peerProtocol = Number.isInteger(protocol) && protocol >= 1 ? protocol : undefined;
@@ -80,7 +81,7 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
     ...config,
     inbox: label("inbox"),
     seedSamples: label("seed") !== "off",
-    bootstrap: bootstrapArg ? [bootstrapArg] : undefined,
+    bootstrap,
     peerProtocol,
     isPhone: label("device") === "phone",
     dev: true,

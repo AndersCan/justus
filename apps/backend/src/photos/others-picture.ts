@@ -24,6 +24,11 @@ export const PICTURE_LIMITS = {
   full: { bytes: MOST_BYTES, side: 4_096, pixels: 4_096 ** 2, isJpeg: true },
   /** A photo without a grid picture is the camera's own file, as version 0.1 shared it. */
   camera: { bytes: MOST_BYTES, side: 30_000, pixels: 64_000_000, isJpeg: false },
+  /**
+   * The same file in a grid, where dozens are drawn at once. Most phones make 12 to 16 megapixels. A JPEG is decoded
+   * near the size it is drawn at; a PNG or WebP takes four bytes for each of its pixels.
+   */
+  cameraInGrid: { bytes: 16 * 1024 * 1024, side: 8_192, pixels: 4_096 ** 2, isJpeg: true },
 } satisfies Record<string, PictureLimit>;
 
 export interface CheckPictureOptions {

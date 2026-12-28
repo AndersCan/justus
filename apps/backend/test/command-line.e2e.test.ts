@@ -52,6 +52,8 @@ beforeAll(async () => {
     "auth=on",
     "port=0",
     "window=off",
+    // Nobody listens there: the test stays off the public network.
+    "bootstrap=127.0.0.1:1",
     `storage=${join(folder, "storage")}`,
     `cache=${join(folder, "cache")}`,
     "handoff=3",

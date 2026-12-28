@@ -100,15 +100,34 @@ export type UnsureOffer = {
 };
 /** Only while this phone reads who is in its albums; one that is pushed out is sent again. */
 export const MAX_UNSURE_OFFERS = 50;
+/** One sender cannot push out the invites of the others. */
+export const MAX_UNSURE_PER_SENDER = 10;
 
-/** `offers` with `incoming` last, in place of the same invite; past the cap the oldest go. */
+/** `offers` with `incoming` last, in place of the same invite; past a cap the oldest go, and nobody is told. */
 export function holdUnsure(
   offers: readonly UnsureOffer[],
   incoming: UnsureOffer,
 ): readonly UnsureOffer[] {
   const { sender, offer } = incoming;
-  const others = offers.filter((each) => each.sender !== sender || each.offer.code !== offer.code);
-  return [...others, incoming].slice(-MAX_UNSURE_OFFERS);
+  const held = [...withoutUnsure(offers, { sender, code: offer.code }), incoming];
+  const fromSender = held.filter((each) => each.sender === sender);
+  const kept = new Set(fromSender.slice(-MAX_UNSURE_PER_SENDER));
+  const fair = held.filter((each) => each.sender !== sender || kept.has(each));
+  return fair.slice(-MAX_UNSURE_OFFERS);
+}
+
+export interface UnsureOfferId {
+  sender: string;
+  code: string;
+}
+
+/** `offers` without the invite its sender took back. */
+export function withoutUnsure(
+  offers: readonly UnsureOffer[],
+  options: UnsureOfferId,
+): readonly UnsureOffer[] {
+  const { sender, code } = options;
+  return offers.filter((each) => each.sender !== sender || each.offer.code !== code);
 }
 
 /** A friend invite nobody answered waits this long on the Admin's phone. */

@@ -25,3 +25,23 @@ test("an empty album you were removed from has no plus sign on its card", async 
   expect(host.querySelector('[data-album-card="a"]')?.textContent).toContain("＋");
   expect(host.querySelector('[data-album-card="b"]')?.textContent).not.toContain("＋");
 });
+
+test("a cover never asks for the whole file of somebody else", async () => {
+  const photo = {
+    id: "p",
+    url: "/full/p",
+    name: "p.jpg",
+    mime: "image/jpeg",
+    size: 1,
+    addedAt: 0,
+    member: { key: "ben", name: "Ben" },
+    folderId: "a",
+  };
+  hoisted.gateway.list.mockResolvedValue([null, { photos: [photo] }]);
+  const host = document.createElement("div");
+  render(albumGridView(), host);
+  gallery.load();
+  await vi.waitFor(() => expect(host.querySelector("[data-album-cover]")).not.toBeNull());
+  const cover = host.querySelector("[data-album-cover]");
+  expect(cover?.getAttribute("src")).toBe("/full/p?for=grid");
+});
