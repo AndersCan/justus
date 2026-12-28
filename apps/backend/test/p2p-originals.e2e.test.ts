@@ -68,12 +68,13 @@ it("shares a photo byte for byte, with no second copy in the cache of either pho
   expect(told.map(({ original }) => original?.state)).toEqual(["fetching", undefined]);
 }, 60_000);
 
-it("does not store a photo that somebody in the album added already", async () => {
+it("does not store a photo that this phone has already from somebody else in the album", async () => {
   const { ada, join } = await newAlbum();
   const ben = await join("Ben");
   const bytes = photoOf(100, 2);
   const { photo } = await addTo(ada, { name: NAME, bytes });
-  await untilPhoto(ben, { name: NAME });
+  const { url } = await untilPhoto(ben, { name: NAME });
+  expect((await load(ben, url)).status).toBe(200);
 
   const again = await addTo(ben, { name: "same.jpg", bytes });
   expect(again).toMatchObject({ wasHere: true, photo: { id: photo.id, mine: false } });

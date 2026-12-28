@@ -10,6 +10,7 @@ export type Files = Pick<
   | "createReadStream"
   | "createWriteStream"
   | "existsSync"
+  | "fsyncSync"
   | "lstatSync"
   | "mkdirSync"
   | "openSync"

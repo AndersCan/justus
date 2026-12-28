@@ -389,6 +389,7 @@ import {
   isComputerCodeMessage,
 } from "./devices/computer-code";
 import { createDeletedPhotos } from "./deleted-photos/deleted-photos";
+import { countOn } from "./deleted-photos/end-date";
 import {
   keptPhotosFromJson,
   keptPhotosToJson,
@@ -905,6 +906,8 @@ type FolderRecord = {
   retiredDrive?: string;
   /** On a person's computer: when the album goes from it, as the person left or deleted it (ms epoch). */
   endsAt?: number;
+  /** With `endsAt`: when this computer looked last at how long is left (ms epoch). */
+  countedAt?: number;
   /** Absent: shown. `archived`: hidden on this phone, still synced. The other
    * two mark work that a restart must finish. */
   lifecycle?: "archived" | "leaving" | "deleting";
@@ -2093,6 +2096,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (typeof f.retiredDrive === "string") out.retiredDrive = f.retiredDrive;
     if (isTextJSON(f.wholeVersions)) out.wholeVersions = numbersIn(f.wholeVersions);
     if (typeof f.endsAt === "number") out.endsAt = f.endsAt;
+    if (typeof f.countedAt === "number") out.countedAt = f.countedAt;
     if (f.lifecycle === "archived" || f.lifecycle === "leaving" || f.lifecycle === "deleting") {
       out.lifecycle = f.lifecycle;
     }
@@ -10912,6 +10916,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       empty: NO_KEPT_PHOTOS,
       fromJson: keptPhotosFromJson,
       toJson: keptPhotosToJson,
+      isSynced: true,
     }),
     files: fs,
     paths: path,
@@ -11277,7 +11282,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isTheirs = ofPerson !== undefined && givenAs === album.id;
       if (!isTheirs || endsAt !== undefined) return true;
       await hearRemoved(runtime);
-      patchRecord(runtime, { endsAt: Date.now() + GIVEN_ALBUM_KEPT_MS });
+      const now = Date.now();
+      patchRecord(runtime, { endsAt: now + GIVEN_ALBUM_KEPT_MS, countedAt: now });
       log("computer.albumEnds", { folder: short(id) });
       deps.onChanged({ cause: "enroll", folderId: id });
       return true;
@@ -11537,9 +11543,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     endTimer = setTimeout(endGivenAlbums, END_ALBUMS_EVERY_MS);
     deletedPhotos.endOld();
     for (const rt of runtimes.values()) {
-      const { endsAt, ofPerson } = rt.record;
-      const isOver = ofPerson !== undefined && endsAt !== undefined && endsAt <= Date.now();
-      if (isOver) void changeLifecycle(rt, "leave").catch(answerErr("computer.end"));
+      const { endsAt, countedAt, ofPerson } = rt.record;
+      if (ofPerson === undefined || endsAt === undefined) continue;
+      const now = Date.now();
+      const counted = countOn({ endsAt, countedAt }, { now });
+      patchRecord(rt, counted);
+      if (counted.endsAt <= now) void changeLifecycle(rt, "leave").catch(answerErr("computer.end"));
     }
   }
 

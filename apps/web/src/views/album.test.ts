@@ -2219,7 +2219,7 @@ describe("leave and delete copy", () => {
   test("photos from others that nobody can get any more come first, on their own line", () => {
     const shown = { lastCopies: 2 };
     expect(leaveDetail({ role: "reader", adminName: "Ada", mine: undefined, people, shown })).toBe(
-      "2 photos from others are only on this phone, and no one can get them after you leave.\nIt disappears from this phone. To come back you need an invite link from Ada.",
+      "2 photos from others may be only on this phone, and gone for everyone after you leave.\nIt disappears from this phone. To come back you need an invite link from Ada.",
     );
   });
 
@@ -3118,6 +3118,34 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
     finish([null, { photos: [] }]);
     await vi.waitFor(() =>
       expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("showingPhotos"),
+    );
+  });
+
+  test("a friend's original that only phones not seen for 30 days have may be a last copy", async () => {
+    const theirs = { folderId: "f1", mine: false, holders: held };
+    vi.mocked(gateway.list).mockResolvedValue([
+      null,
+      {
+        photos: [
+          { ...theirs, id: "a", mark: "notSeenLately" },
+          { ...theirs, id: "b", mark: "onlyHere" },
+          { ...theirs, id: "c", mark: "elsewhere" },
+        ],
+      },
+    ] as never);
+    await gallery.load();
+    await vi.waitFor(() =>
+      expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("showingPhotos"),
+    );
+    openSheet();
+    await vi.waitFor(() => expect(confirmAction).toHaveBeenCalled());
+    expect(vi.mocked(confirmAction).mock.calls[0]?.[0].detail).toContain(
+      "2 photos from others may be only on this phone, and gone for everyone after you leave.",
+    );
+    vi.mocked(gateway.list).mockResolvedValue([null, { photos: [] }] as never);
+    await gallery.load();
+    await vi.waitFor(() =>
+      expect(galleryViewModel(galleryActor.snapshot(), null).photos).toEqual([]),
     );
   });
 });
