@@ -4,6 +4,10 @@ import { DRIVE_PATH_PHOTOS, DRIVE_PATH_THUMBS } from "./gallery";
 
 const THUMB_EXT = "thumb.jpg";
 
+interface PathsOptions {
+  paths: ReadonlySet<string>;
+}
+
 export type DropInput = {
   /** Drives other phones write, live, to sweep: never this phone's own, never a kept (`openAt`) copy. */
   others: ReadonlyArray<{ key: string; drive: Drive }>;
@@ -14,6 +18,8 @@ export type DropInput = {
   kept: ReadonlyArray<{ key: string; drive: Drive }>;
   /** Parsed `/removed.json` of the folder drive: "<driveKey>:<id>" -> entry. */
   removed: Readonly<Record<string, unknown>>;
+  /** Asked for each of `others` with every path it has now: true keeps all its bytes, also of deleted photos. */
+  keepsAll?: (driveKey: string, options: PathsOptions) => boolean;
   /** Base names in the album's spool dir; [] when it does not exist. */
   spoolNames: readonly string[];
   /** Drops a photo's spool files and routes. */
@@ -30,6 +36,10 @@ export type DropResult = {
   cleared: readonly string[];
   /** Keys of `others` whose latest version was read and whose deleted and tombstoned bytes this pass cleared without an error. */
   clearedDrives: ReadonlySet<string>;
+  /** The version of each of `others` that this pass left with all its bytes. */
+  versions: ReadonlyMap<string, number>;
+  /** Some drive was kept whole, as `keepsAll` said. */
+  isKept: boolean;
 };
 
 type AddDropIdOptions = { driveKey: string; id: string };
@@ -78,11 +88,19 @@ export async function dropDeleted(input: DropInput): Promise<DropResult> {
   const cleared = new Set<string>();
   const failed = new Set<string>();
   const have = new Map<string, ReadonlySet<string>>();
+  const versions = new Map<string, number>();
+  const keptWhole = new Set<string>();
   try {
     const byKey = new Map(others.map((o) => [o.key, o.drive]));
     for (const { key, drive } of others) {
       try {
-        const [e, r] = await drive.clearDeleted({ timeoutMs });
+        const [e, r] = await drive.clearDeleted({
+          timeoutMs,
+          keepsAll: (paths) => input.keepsAll?.(key, { paths }) === true,
+        });
+        if (r?.keptAll) keptWhole.add(key);
+        else if (r?.version !== undefined) versions.set(key, r.version);
+        if (r?.keptAll) continue;
         if (e) {
           failed.add(key);
           log("error", { where: "dropDeleted", drive: key.slice(0, 8), err: e.message });
@@ -189,5 +207,6 @@ export async function dropDeleted(input: DropInput): Promise<DropResult> {
     log("error", { where: "dropDeleted", err: message(thrown) });
   }
   const clearedDrives = new Set([...have.keys()].filter((key) => !failed.has(key)));
-  return { dropped, cleared: [...cleared], clearedDrives };
+  const isKept = keptWhole.size > 0;
+  return { dropped, cleared: [...cleared], clearedDrives, versions, isKept };
 }

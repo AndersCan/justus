@@ -1,0 +1,278 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import type { GivenAlbum } from "../membership/records";
+import type { KnownDevices } from "./known-devices";
+import {
+  type ComputerAlbumMessage,
+  type ComputerAlbums,
+  createComputerAlbums,
+  ROUND_SETTLE_MS,
+  TAKE_AGAIN_MS,
+} from "./computer-albums";
+import {
+  type GivenAlbums,
+  givenAlbumsFromJson,
+  givenAlbumsToJson,
+  NO_GIVEN_ALBUMS,
+} from "./given-albums";
+
+const PHONE = "a".repeat(64);
+const MAC = "b".repeat(64);
+const BEN = "c".repeat(64);
+const GARDEN: GivenAlbum = {
+  id: "garden",
+  name: "Garden",
+  shareKey: "1".repeat(64),
+  admin: PHONE,
+  keys: [],
+  ownDrive: "3".repeat(64),
+};
+const BEACH: GivenAlbum = {
+  id: "beach",
+  name: "Beach",
+  shareKey: "2".repeat(64),
+  admin: BEN,
+  keys: [],
+  ownDrive: "4".repeat(64),
+};
+
+/** The computer gave its word to the phone. */
+const knownOfMac: KnownDevices = {
+  [PHONE]: {
+    lists: [],
+    shutOut: [],
+    proofs: [],
+    words: {
+      [MAC]: {
+        signed: { text: "", publicKey: MAC, signature: "" },
+        said: { v: 1, person: PHONE, from: MAC, counter: 1 },
+      },
+    },
+  },
+};
+
+interface Device {
+  albums: ComputerAlbums;
+  sent: ComputerAlbumMessage[];
+  saved(): GivenAlbums;
+  taken: string[];
+  letGo: string[];
+}
+
+let devices: Map<string, Device>;
+let owned: Set<string>;
+let phoneAlbums: GivenAlbum[];
+let connected: string[];
+let opens: boolean;
+let isDiskFull: boolean;
+/** The phone's list with the computer on it reached the computer. */
+let isListed: boolean;
+/** An album that never opens. */
+let broken: string | undefined;
+
+function deviceOf(own: string): Device {
+  let kept: GivenAlbums = NO_GIVEN_ALBUMS;
+  const sent: ComputerAlbumMessage[] = [];
+  const taken: string[] = [];
+  const letGo: string[] = [];
+  const albums = createComputerAlbums({
+    ownIdentity: () => own,
+    devices: {
+      known: () => knownOfMac,
+      whose(identity) {
+        if (identity !== MAC || !isListed) return { person: identity, isShutOut: false };
+        return { person: PHONE, isShutOut: !owned.has(MAC) };
+      },
+    },
+    computers: () => [...owned],
+    connections: () => {
+      if (!connected.includes(own)) return [];
+      const others = connected.filter((each) => each !== own);
+      return others.map((identity) => ({ conn: connected.indexOf(identity), identity }));
+    },
+    provenIdentity: (conn) => Promise.resolve(connected[conn]),
+    send(conn, message) {
+      sent.push(message);
+      const to = connected[conn];
+      // As it arrives: only the text goes over.
+      const arrived: ComputerAlbumMessage = JSON.parse(JSON.stringify(message));
+      if (to) void devices.get(to)?.albums.hear(arrived, { sender: own });
+      return true;
+    },
+    kept: {
+      load: () => kept,
+      save(now) {
+        if (isDiskFull) throw new Error("no space left on device");
+        kept = now;
+      },
+    },
+    albums: () => (own === PHONE ? phoneAlbums : []),
+    take({ id }) {
+      taken.push(id);
+      return Promise.resolve(opens && id !== broken);
+    },
+    letGo({ id }) {
+      letGo.push(id);
+      return Promise.resolve(true);
+    },
+    changed() {},
+    log() {},
+  });
+  const device = { albums, sent, taken, letGo, saved: () => kept };
+  devices.set(own, device);
+  albums.start();
+  return device;
+}
+
+let phone: Device;
+let mac: Device;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  devices = new Map();
+  owned = new Set([MAC]);
+  phoneAlbums = [GARDEN, BEACH];
+  connected = [PHONE, MAC, BEN];
+  opens = true;
+  isDiskFull = false;
+  isListed = true;
+  broken = undefined;
+  phone = deviceOf(PHONE);
+  mac = deviceOf(MAC);
+});
+
+afterEach(() => {
+  for (const { albums } of devices.values()) albums.close();
+  vi.useRealTimers();
+});
+
+async function roundsPass(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ROUND_SETTLE_MS * 4);
+}
+
+describe("computer albums", () => {
+  it("gives the computer each album once, and a later one when it comes", async () => {
+    phoneAlbums = [GARDEN];
+    await roundsPass();
+    expect(mac.taken).toEqual(["garden"]);
+    phoneAlbums = [GARDEN, BEACH];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.taken).toEqual(["garden", "beach"]);
+    expect(phone.sent).toHaveLength(2);
+  });
+
+  it("gives nothing to somebody else, or to a computer that was shut out", async () => {
+    owned.delete(MAC);
+    const ben = deviceOf(BEN);
+    await roundsPass();
+    expect(phone.sent).toEqual([]);
+    expect([...mac.taken, ...ben.taken]).toEqual([]);
+  });
+
+  it("takes albums only from the phone of its person", async () => {
+    connected = [MAC, BEN];
+    await mac.albums.hear({ kind: "yourAlbum", album: GARDEN }, { sender: BEN });
+    await mac.albums.hear(
+      { kind: "yourAlbumGone", id: GARDEN.id, shareKey: GARDEN.shareKey },
+      { sender: BEN },
+    );
+    await roundsPass();
+    expect([...mac.taken, ...mac.letGo]).toEqual([]);
+  });
+
+  it("takes what the phone said before its list came, and nothing of anybody else", async () => {
+    isListed = false;
+    connected = [];
+    await mac.albums.hear({ kind: "yourAlbum", album: BEACH }, { sender: BEN });
+    await mac.albums.hear({ kind: "yourAlbum", album: GARDEN }, { sender: PHONE });
+    await roundsPass();
+    expect(mac.taken).toEqual([]);
+    isListed = true;
+    mac.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.taken).toEqual(["garden"]);
+  });
+
+  it("tries an album again that could not be opened", async () => {
+    phoneAlbums = [GARDEN];
+    opens = false;
+    await roundsPass();
+    expect(mac.taken).toEqual(["garden"]);
+    opens = true;
+    await vi.advanceTimersByTimeAsync(TAKE_AGAIN_MS);
+    expect(mac.taken).toEqual(["garden", "garden"]);
+    await vi.advanceTimersByTimeAsync(TAKE_AGAIN_MS * 2);
+    expect(mac.taken).toEqual(["garden", "garden"]);
+  });
+
+  it("goes on with the other albums when some cannot be opened", async () => {
+    const many = Array.from({ length: 6 }, (_none, index) => {
+      return { ...GARDEN, id: `album-${index}`, shareKey: String(index).repeat(64) };
+    });
+    phoneAlbums = many;
+    broken = "album-0";
+    await roundsPass();
+    expect(mac.taken).toEqual(many.map(({ id }) => id));
+  });
+
+  it("does not say that an album is gone which is there again under another id", async () => {
+    await roundsPass();
+    connected = [];
+    phoneAlbums = [{ ...GARDEN, id: "garden-again" }, BEACH];
+    phone.albums.albumGone(GARDEN);
+    await roundsPass();
+    connected = [PHONE, MAC];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.letGo).toEqual([]);
+    expect(mac.taken).toEqual(["garden", "beach", "garden-again"]);
+  });
+
+  it("tells the phone how much is left, also an album it said nothing about", async () => {
+    await roundsPass();
+    expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 0, albumsLeft: 2 });
+    mac.albums.counted(GARDEN.id, { photosLeft: 42 });
+    await roundsPass();
+    expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 42, albumsLeft: 1 });
+  });
+
+  it("keeps an album the phone does not name any more, until it says that it is gone", async () => {
+    await roundsPass();
+    phoneAlbums = [BEACH];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.letGo).toEqual([]);
+    connected = [];
+    phone.albums.albumGone(GARDEN);
+    await roundsPass();
+    expect(mac.letGo).toEqual([]);
+    connected = [PHONE, MAC];
+    phone.albums.mayTellMore();
+    await roundsPass();
+    expect(mac.letGo).toEqual(["garden"]);
+    expect(phone.saved().gone).toEqual([]);
+    expect(mac.saved().given.map(({ id }) => id)).toEqual(["beach"]);
+  });
+
+  it("goes on with a full disk, and saves with the next change", async () => {
+    await roundsPass();
+    isDiskFull = true;
+    expect(() => phone.albums.albumGone(GARDEN)).not.toThrow();
+    isDiskFull = false;
+    connected = [];
+    phone.albums.albumGone(BEACH);
+    expect(phone.saved().gone.map(({ id }) => id)).toEqual(["garden", "beach"]);
+  });
+
+  it("reads its file back as it was", async () => {
+    await roundsPass();
+    mac.albums.counted(GARDEN.id, { photosLeft: 3 });
+    phone.albums.albumGone(BEACH);
+    connected = [];
+    for (const { saved } of [phone, mac]) {
+      const file: unknown = JSON.parse(JSON.stringify(givenAlbumsToJson(saved())));
+      expect(givenAlbumsFromJson(file)).toEqual(saved());
+    }
+    expect(givenAlbumsFromJson({ version: 2 })).toBeUndefined();
+  });
+});

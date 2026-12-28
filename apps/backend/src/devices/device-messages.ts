@@ -50,6 +50,8 @@ export interface DeviceMessagePorts {
   mayHearAbout(identity: string, options: { person: string }): boolean;
   /** Somebody's computers changed. */
   changed(person: string): void;
+  /** Something was heard about somebody this device does not know yet. */
+  heardEarly?(): void;
   log: P2pLog;
 }
 
@@ -74,6 +76,8 @@ export interface DeviceMessages {
   start(): void;
   known(): KnownDevices;
   whose(identity: string): Whose;
+  /** Whose device it says it is, with their word for it, also when this device does not know that person yet. */
+  personOf(identity: string): string;
   /** Takes in what this device signed itself, and tells the others. False when it is not on the disk. */
   put(bundle: DeviceBundle, options?: PutOptions): boolean;
   /**
@@ -152,6 +156,17 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
       if (early.size >= MAX_EARLY) early.delete([...early.keys()][0] ?? "");
     }
     early.set(person, { sender: before?.sender ?? sender, devices });
+    ports.heardEarly?.();
+  }
+
+  function personOf(identity: string): string {
+    const { person, isShutOut } = whoseDevice(known(), { identity });
+    if (person !== identity || isShutOut) return person;
+    for (const { devices } of early.values()) {
+      const claimed = whoseDevice(devices, { identity });
+      if (claimed.person !== identity && !claimed.isShutOut) return claimed.person;
+    }
+    return identity;
   }
 
   async function tell(peer: Connected): Promise<void> {
@@ -249,6 +264,7 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     },
     known,
     whose: (identity) => whoseDevice(known(), { identity }),
+    personOf,
     put: take,
     signList,
     hear(message, options) {

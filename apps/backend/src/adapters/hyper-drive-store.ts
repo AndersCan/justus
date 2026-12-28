@@ -46,6 +46,8 @@ import {
 } from "./readable-version";
 import {
   type ReadRangeOptions,
+  type ClearDeletedOptions,
+  type ClearedDeleted,
   type Drive,
   type DownloadResult,
   type DriveEntry,
@@ -905,7 +907,8 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       }
       return result;
     },
-    async clearDeleted({ timeoutMs }): Promise<OpenResult<{ paths: ReadonlySet<string> }>> {
+    async clearDeleted(options: ClearDeletedOptions): Promise<OpenResult<ClearedDeleted>> {
+      const { timeoutMs, keepsAll } = options;
       try {
         if (readOnly) throw new Error("read-only copy");
         if (raw.core.writable) throw new Error("this device writes the drive");
@@ -914,6 +917,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
         const end: number = blobs ? blobs.core.length : 0;
         const paths = new Set<string>();
         const ranges: Array<[number, number]> = [];
+        const versionBefore: number = raw.version;
         for await (const e of eachWithin<any>(raw.list("/", { timeout: timeoutMs }), {
           ms: timeoutMs,
         })) {
@@ -921,6 +925,9 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
           const blob = e.value?.blob;
           if (blob) ranges.push([blob.blockOffset, blob.blockOffset + blob.blockLength]);
         }
+        const version = raw.version === versionBefore ? versionBefore : undefined;
+        const found: ClearedDeleted = { paths, version };
+        if (keepsAll?.(paths)) return [null, { ...found, keptAll: true }];
         if (blobs) {
           ranges.sort((x, y) => x[0] - y[0]);
           const cleared = await clearingBlobs(timeoutMs, async () => {
@@ -939,7 +946,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
           });
           wrapOpts.onCleared?.(cleared);
         }
-        return [null, { paths }];
+        return [null, found];
       } catch (e: unknown) {
         return [e instanceof Error ? e : new Error(String(e)), null];
       }

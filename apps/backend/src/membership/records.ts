@@ -765,7 +765,33 @@ export type FriendMessage =
       name: string;
     }
   /** The code ran out, or somebody else used it first. */
-  | { kind: "computerCodeOff"; topic: string; proof: string; why: "tooOld" | "used" };
+  | { kind: "computerCodeOff"; topic: string; proof: string; why: "tooOld" | "used" }
+  /** The phone gives its own computer an album, and again when something in it changed. Rules in devices/computer-albums.ts. */
+  | { kind: "yourAlbum"; album: GivenAlbum }
+  /** The person left the album or deleted it, says their phone. */
+  | { kind: "yourAlbumGone"; id: string; shareKey: string }
+  /** The computer has the album, and lacks this many of its photos. */
+  | { kind: "albumKept"; id: string; photosLeft: number }
+  /** The computer heard that the album is gone. */
+  | { kind: "albumGoneHeard"; id: string };
+
+/** What a computer needs to get one of its person's albums from everybody in it. */
+export type GivenAlbum = {
+  /** The album's id on the phone. It stays when the album goes on with new drives. */
+  id: string;
+  name: string;
+  shareKey: string;
+  /** The Admin's identity. */
+  admin: string;
+  /** Where the lists are, when the album was handed on: `shareKey` is the first Admin's. */
+  adminDrive?: string;
+  /** Newest first. Empty for a plain album. */
+  keys: readonly AlbumKey[];
+  /** The person's own drive in the album. */
+  ownDrive: string;
+  /** The text of the newest note about the person in this album. */
+  note?: string;
+};
 
 /** One person's newest list of computers, and the words of those computers. More than one list when two say different things under one counter. Texts in devices/device-texts.ts. */
 export type DeviceBundle = { person: string; lists: readonly Signed[]; words: readonly Signed[] };
@@ -943,6 +969,69 @@ function readFriendLinkMessage(kind: FriendLinkKind, entry: Entry): FriendMessag
   return isHexOf(meeting, 64) ? { kind, ...base, meeting: meeting.toLowerCase() } : undefined;
 }
 
+type ComputerAlbumKind = "yourAlbum" | "yourAlbumGone" | "albumKept" | "albumGoneHeard";
+
+function isComputerAlbumKind(kind: unknown): kind is ComputerAlbumKind {
+  const isPhones = kind === "yourAlbum" || kind === "yourAlbumGone";
+  return isPhones || kind === "albumKept" || kind === "albumGoneHeard";
+}
+
+/** A local id is short; the longest album name a phone sends is far below the wire's own limit. */
+const MAX_ALBUM_ID_CHARS = 64;
+
+function readAlbumId(value: unknown): string | undefined {
+  const isId = typeof value === "string" && value.length > 0 && value.length <= MAX_ALBUM_ID_CHARS;
+  return isId ? value : undefined;
+}
+
+/** An album for a computer, from the wire or from its own disk. Undefined when a needed part is not there. */
+export function readGivenAlbum(value: unknown): GivenAlbum | undefined {
+  if (!isTextJSON(value)) return undefined;
+  const { shareKey, admin, adminDrive, ownDrive, note } = value;
+  const id = readAlbumId(value.id);
+  if (id === undefined) return undefined;
+  const isWhole = isHexOf(shareKey, 64) && isHexOf(admin, 64) && isHexOf(ownDrive, 64);
+  if (!isWhole) return undefined;
+  return {
+    id,
+    name: peerName(value.name, "Album"),
+    shareKey: shareKey.toLowerCase(),
+    admin: admin.toLowerCase(),
+    ...(isHexOf(adminDrive, 64) ? { adminDrive: adminDrive.toLowerCase() } : {}),
+    keys: parseAlbumKeys(value.keys),
+    ownDrive: ownDrive.toLowerCase(),
+    ...(typeof note === "string" ? { note } : {}),
+  };
+}
+
+function readPhotosLeft(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+function readComputerAlbumMessage(
+  kind: ComputerAlbumKind,
+  entry: Entry,
+): FriendMessage | undefined {
+  if (kind === "yourAlbum") {
+    const album = readGivenAlbum(entry.album);
+    return album && { kind, album };
+  }
+  const id = readAlbumId(entry.id);
+  if (id === undefined) return undefined;
+  switch (kind) {
+    case "albumGoneHeard":
+      return { kind, id };
+    case "albumKept": {
+      const photosLeft = readPhotosLeft(entry.photosLeft);
+      return photosLeft === undefined ? undefined : { kind, id, photosLeft };
+    }
+    case "yourAlbumGone": {
+      const { shareKey } = entry;
+      return isHexOf(shareKey, 64) ? { kind, id, shareKey: shareKey.toLowerCase() } : undefined;
+    }
+  }
+}
+
 type ComputerCodeKind = "computerClaim" | "computerIsYours" | "computerCodeOff";
 
 function isComputerCodeKind(kind: unknown): kind is ComputerCodeKind {
@@ -1004,6 +1093,7 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   }
   if (isFriendLinkKind(kind)) return readFriendLinkMessage(kind, value);
   if (isComputerCodeKind(kind)) return readComputerCodeMessage(kind, value);
+  if (isComputerAlbumKind(kind)) return readComputerAlbumMessage(kind, value);
   if (kind === "devices") {
     const bundle = readDeviceBundle(value);
     return bundle && { kind, ...bundle };
