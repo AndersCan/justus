@@ -12,7 +12,7 @@ import { idOf } from "../photos/copy-own-photo";
 import { DRIVE_PATH_PHOTOS, DRIVE_PATH_THUMBS } from "../photos/gallery";
 import type { DeletedEntry, Drive, DriveEntry, RangeStream } from "../ports/drive-store";
 import type { Files, Paths } from "../ports/files";
-import type { DeletedList, KeptPhoto, KeptPhotos } from "./deleted-list";
+import type { DeletedList, KeptPhoto, KeptPhotos, LeftFile } from "./deleted-list";
 import { countOn } from "./end-date";
 
 export const DELETED_PHOTO_KEPT_MS = 30 * 24 * 60 * 60_000;
@@ -199,8 +199,8 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
       endsAt: ports.now() + DELETED_PHOTO_KEPT_MS,
       countedAt: ports.now(),
     };
-    const { photos, ended } = kept.load();
-    kept.save({ photos: [photo, ...photos], ended });
+    const before = kept.load();
+    kept.save({ ...before, photos: [photo, ...before.photos] });
   }
 
   interface KeepOneOptions {
@@ -286,14 +286,27 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     return { saved, failed: (ids ?? photos).length - saved };
   }
 
-  /** Files of a list that was damaged, or that Justus was closed on. */
-  function endLeftFiles(photos: KeptPhotos): void {
+  interface EndLeftFilesOptions {
+    /** The files that were left at the last look. */
+    before: readonly LeftFile[];
+  }
+
+  /** Deletes the files that are in no list and whose time is over; answers with those that stay. */
+  function endLeftFiles(photos: KeptPhotos, options: EndLeftFilesOptions): LeftFile[] {
+    if (!files.existsSync(dir)) return [];
+    const now = ports.now();
     const listed = new Set(photos.flatMap(filesOf));
-    const left = files.readdirSync(dir).filter((name) => !listed.has(name));
-    for (const file of left.map((name) => paths.join(dir, name))) {
-      const isOld = files.statSync(file).mtimeMs + DELETED_PHOTO_KEPT_MS <= ports.now();
-      if (isOld) files.rmSync(file, { force: true });
+    const dates = new Map(options.before.map((each) => [each.file, each]));
+    // Counted from the first look: when it was written says nothing under a clock that was wrong.
+    const fromNow = { endsAt: now + DELETED_PHOTO_KEPT_MS };
+    const stay: LeftFile[] = [];
+    for (const file of files.readdirSync(dir)) {
+      if (listed.has(file)) continue;
+      const date = countOn(dates.get(file) ?? fromNow, { now });
+      if (date.endsAt <= now) files.rmSync(paths.join(dir, file), { force: true });
+      else stay.push({ file, ...date });
     }
+    return stay;
   }
 
   let copying: Promise<unknown> = Promise.resolve();
@@ -316,7 +329,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     },
     endOld() {
       const now = ports.now();
-      const { photos: before, ended } = kept.load();
+      const { photos: before, ended, left: leftBefore } = kept.load();
       const photos = before.map((photo) => ({ ...photo, ...countOn(photo, { now }) }));
       const over = photos.filter(({ endsAt }) => endsAt <= now);
       const stay = photos.filter((photo) => !over.includes(photo));
@@ -324,13 +337,12 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
         for (const file of over.flatMap(filesOf)) {
           files.rmSync(paths.join(dir, file), { force: true });
         }
-        if (photos.length > 0) {
-          const allEnded = [...over.map(({ id }) => id), ...ended];
-          kept.save({ photos: stay, ended: allEnded.slice(0, MAX_ENDED) });
-          // Also for the days that the others have left.
-          ports.changed();
-        }
-        if (files.existsSync(dir)) endLeftFiles(stay);
+        const left = endLeftFiles(stay, { before: leftBefore });
+        if (photos.length + left.length + leftBefore.length === 0) return;
+        const allEnded = [...over.map(({ id }) => id), ...ended];
+        kept.save({ photos: stay, ended: allEnded.slice(0, MAX_ENDED), left });
+        // Also for the days that the others have left.
+        if (photos.length > 0) ports.changed();
       } catch (thrown: unknown) {
         log("error", { where: "computer.endDeleted", err: errText(thrown) });
       }
