@@ -845,6 +845,27 @@ describe("album join requests", () => {
     expect(coloured(host)).toEqual([]);
   });
 
+  test("the row of somebody just let in opens their sheet at once, before the album list knows who they are", async () => {
+    const host = await show([ask("nils", true)]);
+    const [admin] = status.members;
+    const nils = { ...admin!, key: "nils", name: "nils", admin: false, viewer: true };
+    const joined = { ...status, members: [admin!, { ...nils, identity: undefined }] };
+    let answer: (outcome: unknown) => void = () => {};
+    vi.mocked(gateway.respond).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)) as never,
+    );
+    heldReloads.push(() => answer([null, { ok: true }]));
+    const row = () => host.querySelector<HTMLElement>('[data-member-key="nils"]');
+    button(host, "Accept, can only look")!.click();
+    syncActor.send(statusSeen.create({ status: joined }));
+    await vi.waitFor(() => expect(row()).not.toBeNull());
+    expect(row()!.querySelectorAll("button")).toHaveLength(1);
+    expect(row()!.querySelector("[data-person-open]")).not.toBeNull();
+    answer([null, { ok: true }]);
+    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
+    expect(row()!.querySelectorAll("button")).toHaveLength(1);
+  });
+
   test("focus moves to See the album after Accept, and stays through a re-render", async () => {
     const host = await show([ask("nils", true)]);
     document.body.append(host);

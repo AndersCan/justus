@@ -1,3 +1,4 @@
+import { gateway } from "../gateway";
 import { folders, foldersActor } from "../machines/folders-machine";
 import { friendSheetOf, friends, friendsActor } from "../machines/friends-machine";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -151,15 +152,28 @@ onOutput(blocksActor, (e) => {
   }
 });
 
+/** What a block does. It also ends this phone's friend link when the person has it. */
+async function blockDetail(target: FriendTarget): Promise<string> {
+  const detail = copy("friend_sheet.block_confirm_detail");
+  const [, answer] = await gateway.friends.link();
+  if (!answer?.heldBy?.includes(target.identity)) return detail;
+  return `${detail}\n\n${copy("friend_sheet.block_ends_friend_link")}`;
+}
+
+let isAskingToBlock = false;
+
 /** Block asks first; Unblock acts at once. The block takes effect once the person confirms. */
 async function toggleBlock(target: FriendTarget, blockedNow: boolean) {
   if (blockedNow) {
     blocks.unblock(target.identity);
     return;
   }
+  if (isAskingToBlock) return;
+  isAskingToBlock = true;
+  const detail = await blockDetail(target).finally(() => (isAskingToBlock = false));
   const ok = await confirmAction({
     title: copy("friend_sheet.block_confirm_title", { name: target.name }),
-    detail: copy("friend_sheet.block_confirm_detail"),
+    detail,
     confirmLabel: copy("friend_sheet.block"),
     tone: "danger",
   });

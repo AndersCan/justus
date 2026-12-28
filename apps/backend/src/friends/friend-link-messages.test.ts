@@ -604,9 +604,11 @@ it.each(["still a friend", "removed before"])(
     }
     anders.links.peopleChanged();
     expect(linkOf(anders).secret).toBe(old.secret);
+    expect(anders.links.heldBy()).toEqual([ben.identity]);
     anders.blocked.add(ben.identity);
     anders.links.peopleChanged();
     expect(linkOf(anders).secret).not.toBe(old.secret);
+    expect(anders.links.heldBy()).toEqual([]);
     expect([...anders.topics]).toEqual([topicOf(linkOf(anders))]);
     expect(anders.saved().off).toEqual([]);
   },

@@ -6,6 +6,7 @@
 import type { Drive, DriveStore } from "../ports/drive-store";
 import type {
   AdminChange,
+  EndedInviteLink,
   FolderNotice,
   FolderSummary,
   InvitedFriend,
@@ -102,6 +103,9 @@ export type AlbumSummarySource = {
     shareKey: string;
     createdAt: number;
     invite?: { code: string; owner?: string; links?: readonly LinkTime[] };
+    /** Codes that were taken back, the last one at the end. */
+    retiredInvites?: readonly string[];
+    retiredWhy?: Readonly<Record<string, "turnedOff" | "replaced">>;
     offerOwed?: OwedOffers;
     invited?: string[];
     invitedRoles?: Record<string, "reader" | "member">;
@@ -142,6 +146,39 @@ function liveLinks(record: AlbumSummarySource["record"], now: number): InviteLin
       ...(l.by !== undefined ? { madeBy: l.by } : {}),
       ...(l.from <= lastRemoveAt ? { beforeRemove: true } : {}),
     }));
+}
+
+interface LastEndedOptions {
+  now: number;
+}
+
+/** When the link stopped working: turned off, else run out. */
+function stoppedAt(link: LinkTime): number {
+  return link.ended ?? link.to;
+}
+
+/** The link this phone made that stopped working last. One made by an earlier Admin does not count: this person did not send it. */
+function lastEndedLink(
+  record: AlbumSummarySource["record"],
+  options: LastEndedOptions,
+): EndedInviteLink | undefined {
+  const { now } = options;
+  const ended = (record.invite?.links ?? [])
+    .filter((link) => link.by === undefined && stoppedAt(link) <= now)
+    .sort((a, b) => stoppedAt(b) - stoppedAt(a));
+  const [last] = ended;
+  if (last) return { why: last.ended === undefined ? "ranOut" : "turnedOff", endsAt: last.to };
+  // Turning off all links gives the album a new code, which has no links yet.
+  const retired = record.retiredInvites?.at(-1);
+  const isAllOff = retired !== undefined && record.retiredWhy?.[retired] === "turnedOff";
+  return isAllOff ? { why: "turnedOff" } : undefined;
+}
+
+/** What only the Admin's phone gets about the album's links. */
+function adminLinks(record: AlbumSummarySource["record"], options: LastEndedOptions) {
+  const { now } = options;
+  const lastEnded = lastEndedLink(record, options);
+  return { links: liveLinks(record, now), ...(lastEnded ? { lastEnded } : {}) };
 }
 
 type AlbumSummaryOptions = {
@@ -239,7 +276,7 @@ export function albumSummary(
           invite: {
             code: record.invite.code,
             owner: record.invite.owner ?? options.ownIdentity,
-            ...(role === "creator" ? { links: liveLinks(record, Date.now()) } : {}),
+            ...(role === "creator" ? adminLinks(record, { now: Date.now() }) : {}),
           },
         }
       : {}),

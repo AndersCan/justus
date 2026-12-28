@@ -24,6 +24,7 @@ function fakeLinks() {
     full: () => undefined,
     met: () => [A],
     link: () => own,
+    heldBy: () => [A],
     renew: () => ({ ...own, secret: A }),
     accepted: () => accepted,
     newcomers: () => newcomers,
@@ -162,6 +163,11 @@ describe("justus.friends plugin", () => {
         const [error] = await invoke(replaced, name, {});
         expect(error?.code).toBe("justus.friends/not-their-phone");
       }
+    });
+
+    test("the link comes with who has it", async () => {
+      const [, answer] = await invoke(plugin, "friends.link", {});
+      expect(answer).toMatchObject({ heldBy: [A] });
     });
 
     test("a new link takes the place of the one before", async () => {

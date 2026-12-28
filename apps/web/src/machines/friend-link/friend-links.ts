@@ -96,7 +96,7 @@ export function openLinkFromOutside(text: string): void {
   } else if (computer !== undefined) {
     openBehindSheet("computers");
     addComputer.follow(computer);
-  } else join.openLink(text);
+  } else join.openLinkOnceListed(text);
 }
 
 /** The page the sheet is about shows behind it, unless the person is still being welcomed. */

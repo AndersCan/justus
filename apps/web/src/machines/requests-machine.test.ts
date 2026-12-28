@@ -958,6 +958,7 @@ describe("requestsViewModel", () => {
       error: null,
       fatal: false,
       accepted: null,
+      letIn: null,
       declined: [],
       heldDeclines: [],
     });

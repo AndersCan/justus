@@ -191,7 +191,12 @@ export type FolderSummary = {
   /** When this device joined/created the folder (ms epoch). */
   addedAt: number;
   /** The invite code: the creator's own, or the one a joiner asked through. */
-  invite?: { code: string; owner: string; links?: InviteLinkSummary[] };
+  invite?: {
+    code: string;
+    owner: string;
+    links?: InviteLinkSummary[];
+    lastEnded?: EndedInviteLink;
+  };
   /** Set on an album that moved to a new key. */
   notice?: FolderNotice;
   /** Admin only: names of people who left on their own, in the order they left, until the Admin dismisses the line. Unset when none. */
@@ -253,6 +258,13 @@ export type InviteLinkSummary = {
   madeBy?: string;
   /** Set when somebody was removed after the link was made: an ask from them through it is not shown, so the app sends a newer one. */
   beforeRemove?: boolean;
+};
+
+/** The link of this phone that stopped working last. Admin's phone only. */
+export type EndedInviteLink = {
+  why: "turnedOff" | "ranOut";
+  /** The end time the link was given (ms since the epoch); missing when all links were turned off at once. */
+  endsAt?: number;
 };
 
 /** A friend the Admin invited who has not joined yet. */

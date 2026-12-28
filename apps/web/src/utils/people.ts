@@ -165,6 +165,27 @@ export function addAsksOf(
   );
 }
 
+/** Who the Admin lets in, as the ask named them. */
+export type LetIn = { folderId: string; requesterKey: string; requesterIdentity?: string };
+
+interface WithLetInOptions {
+  letIn: LetIn | null;
+}
+
+/** The status, with the identity from the ask for somebody just let in: the member list has the person before it knows who they are. */
+export function withLetIn(status: SyncStatus | null, options: WithLetInOptions): SyncStatus | null {
+  const { letIn } = options;
+  if (status === null || letIn?.requesterIdentity === undefined) return status;
+  if (letIn.folderId !== status.folder.id) return status;
+  const key = letIn.requesterKey.toLowerCase();
+  const members = status.members.map((member) =>
+    member.identity === undefined && member.key.toLowerCase() === key
+      ? { ...member, identity: letIn.requesterIdentity }
+      : member,
+  );
+  return { ...status, members };
+}
+
 /** View-model for the People sheet. The first member the
  * backend reports is this device, which always counts as connected. */
 export function buildPeople(

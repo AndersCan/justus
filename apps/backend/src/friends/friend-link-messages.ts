@@ -109,6 +109,8 @@ export interface FriendLinkMessages {
   start(): void;
   /** This phone's link; made at the first call. None while the links rest. */
   link(): FriendLinkShown | undefined;
+  /** Who came by the link that works now, also those removed since: blocking one of them ends it. */
+  heldBy(): readonly string[];
   /** Ends the link and makes another. None while the links rest. */
   renew(): FriendLinkShown | undefined;
   accepted(): readonly AcceptedFriendLink[];
@@ -251,11 +253,16 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     offTimer = left === undefined ? undefined : setTimeout(serveTopics, left);
   }
 
+  function heldBy(): readonly string[] {
+    const { link } = ports.kept.load();
+    return link === undefined ? [] : [...link.cameBy, ...link.removed];
+  }
+
   /** Who came by the link and was blocked still has it, and could tell by its topic when this phone is on. */
   function endLinkOfBlocked(): void {
     const { link } = ports.kept.load();
     if (!isStarted || link === undefined || ports.isResting()) return;
-    if (![...link.cameBy, ...link.removed].some((each) => ports.isBlocked(each))) return;
+    if (!heldBy().some((each) => ports.isBlocked(each))) return;
     saveOrLog(replaceLink(ports.kept.load(), { secret: ports.random() }));
   }
 
@@ -475,6 +482,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     },
     full,
     link: shown,
+    heldBy,
     renew,
     accepted() {
       const blocked = [...fromBlocked.values()].map(({ secret, owner, name }) => {
