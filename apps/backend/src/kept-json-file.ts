@@ -139,6 +139,7 @@ export function createKeptJsonFile<Value>(
   /**
    * After the file, so one of the two is whole at every moment, and a failure here fails nothing. The
    * disk has the file by then, so nothing waits until it has the copy too: a slow phone waits once per save.
+   * An old copy goes when it cannot be replaced: it could bring back somebody who was blocked or removed since.
    */
   function saveCopy(text: string): void {
     try {
@@ -146,6 +147,15 @@ export function createKeptJsonFile<Value>(
       files.renameSync(`${copy}.tmp`, copy);
     } catch (error: unknown) {
       console.error(`[justus] the copy of ${name} was not saved: ${String(error)}`);
+      deleteCopy();
+    }
+  }
+
+  function deleteCopy(): void {
+    try {
+      files.rmSync(copy, { force: true });
+    } catch (error: unknown) {
+      console.error(`[justus] the old copy of ${name} was not deleted: ${String(error)}`);
     }
   }
 

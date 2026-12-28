@@ -112,16 +112,28 @@ test("a file that stays unreadable reads as its copy, and is put aside when a ne
   expect(aside.map(textOf)).toEqual(['["ada"]']);
 });
 
-test("a copy that cannot be saved fails nothing", () => {
-  const noCopies = {
+/** A disk that takes the files, but not their copies. */
+function withoutCopies(): Files {
+  return {
     ...files,
     renameSync(from: string, to: string) {
       if (to.endsWith(".last")) throw new Error("ENOSPC");
       files.renameSync(from, to);
     },
   } as unknown as Files;
-  open(noCopies).save(["ada"]);
+}
+
+test("a copy that cannot be saved fails nothing", () => {
+  open(withoutCopies()).save(["ada"]);
   expect(open().load()).toEqual(["ada"]);
+});
+
+test("an old copy that cannot be replaced is not used later as if it were the newest", () => {
+  open().save(["eve"]);
+  open(withoutCopies()).save(["mallory"]);
+  files.writeFileSync("/saved/users.json", "[");
+  const later = open();
+  expect([later.load(), later.damage()]).toEqual([[], "lost"]);
 });
 
 test("a file from a Justus that kept no copy gets one when it is read, before any change", () => {
