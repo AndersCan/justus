@@ -149,6 +149,8 @@ time-based; the app does not try to detect the network type.
 - **People** on the album page shows the faces of who is in it and opens the People
   page: requests to join first, then the members, then Advanced. A request also
   shows as a row above the photos and as a count on Sharing.
+- A button that opens a text field opens it in a sheet (`modalDialog()`), never in the page: the
+  sheet stays above the on-screen keyboard. Only a field that is always on the page stays in it.
 - Tapping a person opens one sheet with everything about them, in one list with a line
   between rows. The Admin's "This is my computer" switch comes right under "Can add photos
   and videos". It holds for all the Admin's albums where that person can add photos. On or
@@ -162,8 +164,9 @@ time-based; the app does not try to detect the network type.
 - **Invite people** opens one sheet that sends one link, the one that ends last. The top says
   what that link is doing: nothing sent yet (three steps), works until a time, or off. The time
   shown always belongs to the link the buttons send, copy or show as a QR code.
-  How long a link is valid is picked before it is sent; for another time, turn it off and send
-  a new one. That choice and the QR code swap in the same sheet; Close goes back one step.
+  How long a link is valid stands above the send button and is picked before sending; for another
+  time, turn it off and send a new one. That choice and the QR code swap in the same sheet; Close
+  goes back one step.
   Active links, each with Turn off, come last.
 - **Sharing** shows who waits for you, then the albums you want to join, then the albums
   you are Admin of, then joining with a link. A tap on one of your albums opens its People

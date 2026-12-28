@@ -276,3 +276,9 @@ test("inviteSheet says both need Justus open only without a helper computer", ()
   draw(inviteSheet(folderOf(), optionsOf({ part: "link" })));
   expect(host.textContent).toContain("You both need Justus open");
 });
+
+test("inviteSheet says how long the link is valid above the main button", () => {
+  draw(inviteSheet(folderOf(), optionsOf({ part: "link" })));
+  const labels = [...host.querySelectorAll("button")].map((button) => button.textContent?.trim());
+  expect(labels.slice(0, 2)).toEqual(["Change", "Copy invite link"]);
+});

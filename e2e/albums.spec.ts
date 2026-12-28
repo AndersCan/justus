@@ -88,6 +88,41 @@ test("New album in Photos names the album in place and opens it", async ({ page 
   await expect(page.getByRole("heading", { name: "Garden" })).toBeVisible({ timeout: 20_000 });
 });
 
+test("New album stays above the on-screen keyboard and goes back down when it closes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/albums");
+  await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
+  const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
+  const field = sheet.getByLabel(copyText("start_album.album_name"));
+  await expect(field).toBeFocused();
+
+  /** A browser on a computer has no such keyboard, so the page is told what a phone tells it. */
+  function setVisibleHeight(height: number) {
+    return page.evaluate((visible) => {
+      const area = window.visualViewport;
+      if (area === null) throw new Error("no visual viewport");
+      Object.defineProperty(area, "height", { configurable: true, value: visible });
+      area.dispatchEvent(new Event("resize"));
+    }, height);
+  }
+  async function bottomOf(locator: typeof field) {
+    const box = await locator.boundingBox();
+    if (box === null) throw new Error("not on screen");
+    return box.y + box.height;
+  }
+  const create = sheet.getByRole("button", { name: copyText("start_album.create_album") });
+
+  await setVisibleHeight(500);
+  expect(await bottomOf(field)).toBeLessThan(500);
+  expect(await bottomOf(create)).toBeLessThan(500);
+  await expect(field).toBeFocused();
+
+  await setVisibleHeight(844);
+  expect(await bottomOf(create)).toBeGreaterThan(700);
+});
+
 test("New album is a real dialog: focus stays inside, a drag out keeps it, Escape and an outside tap close it", async ({
   page,
 }) => {
