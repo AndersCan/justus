@@ -122,7 +122,10 @@ describe("an album whose Admin lost their phone", () => {
     expect(refused).toEqual({ fresh: before, mac: before });
     // It leads the album as before.
     const fay = await letIn(old, { hub, name: "Fay" });
-    await expectPhotos([fay], ["ada.jpg", "ben.jpg", "more.jpg"]);
+    await addPhoto(fay, "fay.jpg");
+    await expectPhotos([old, ben, fay], ["ada.jpg", "ben.jpg", "fay.jpg", "more.jpg"]);
+    await settle();
+    for (const device of [fresh, mac]) expect(await photosOn(device)).toEqual(before);
   }, 60_000);
 
   it("gets the photos only the old phone has once it is found, and that one gets nothing more after its yes", async () => {
@@ -233,23 +236,28 @@ describe("a new phone that says it leads the album", () => {
     await expectNobodyFollows(after);
   }, 90_000);
 
-  it("is not the Admin either for somebody it had let in", async () => {
-    const { ada, fresh, ben } = await lostPhone();
+  it("leaves somebody it had let in with their copy, and leads nobody else", async () => {
+    const scene = await lostPhone();
+    const { ada, fresh, ben, mac } = scene;
     const { shareKey } = albumOf(fresh);
-    const { key: drive } = await driveAsAdmin(fresh);
-    const old = identityOf(ada);
-    const word = await leadingWord(fresh, { shareKey, drive, old });
+    const { albumKeys } = albumOf(fresh) as unknown as { albumKeys: { id: string }[] };
+    const earlier = [{ key: shareKey, name: "Ada", keyId: albumKeys[0]?.id }];
+    const drive = await driveAsAdmin(fresh);
+    await putJson(drive, { path: "/earlier.json", value: { version: 1, earlier } });
     await stop(ben);
+    // As a test build saved it: nothing tells that the Admin was no Admin.
     changeSaved(ben, (album) => {
       const { invite } = album as { invite: object };
       const led = { ...invite, owner: identityOf(fresh) };
-      return { ...album, invite: led, adminChain: [shareKey, drive], adminWords: [word] };
+      return { ...album, invite: led, adminChain: [shareKey, drive.key], earlier };
     });
     const again = await startAgain(ben);
     await settle();
-    expect(savedAlbum(again)?.invite?.owner).toBe(old);
-    expect(savedAlbum(again)?.adminChain).toBeUndefined();
     expect(await photosOn(again)).toEqual(["ada.jpg", "ben.jpg"]);
+    expect(await refusedAsAdmin(fresh, { person: albumOf(ben).driveKey })).toBe(true);
+    for (const device of [fresh, mac]) {
+      expect(savedAlbum(device)?.invite?.owner).toBe(identityOf(ada));
+    }
   }, 60_000);
 });
 

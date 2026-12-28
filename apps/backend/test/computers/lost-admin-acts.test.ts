@@ -1,4 +1,5 @@
 /** The Admin's lost phone starts again, and acts before it knows that a new one took its place. On fake devices. */
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { fakeStoreDeps } from "../fakes/fake-store-deps.ts";
 import { createFakeHub, setFakeNodeConnected } from "../fakes/fake-world.ts";
@@ -301,3 +302,47 @@ describe("somebody the lost phone hands the album to", () => {
     expect(await leaders(scene)).toEqual([identityOf(ben), identityOf(ben)]);
   }, 60_000);
 });
+
+/** What the device keeps as somebody's helper. */
+function helpingOn({ deps }: Device): string {
+  const path = join(deps.storageDir, "helping.json");
+  return deps.fs.existsSync(path) ? String(deps.fs.readFileSync(path, "utf8")) : "";
+}
+
+it("the lost phone's helper takes no requests until its no", async () => {
+  let cy: Device | undefined;
+  let link = { code: "", owner: "" };
+  const scene = await lostPhone({
+    async beforeLost(ada, { hub }) {
+      cy = await letIn(ada, { hub, name: "Cy" });
+      expect((await ada.store.setHelper({ identity: identityOf(cy) }))[0]).toBeNull();
+      const helper = async () => (await ada.store.folders()).folders[0]?.helper?.state;
+      await expect.poll(helper, WAIT).toBe("ready");
+      const { folders } = await ada.store.folders();
+      link = { code: folders[0]?.invite?.code ?? "", owner: identityOf(ada) };
+    },
+  });
+  if (!cy) throw new Error("no Cy");
+  const early = cy;
+  /** Somebody asks through the link while the Admin is away, and goes off. */
+  async function ask(name: string): Promise<string> {
+    const asker = await start(fakeStoreDeps({ hub: scene.hub, deviceName: name }));
+    expect((await asker.store.ask(link))[0]).toBeNull();
+    return identityOf(asker);
+  }
+  const zoe = await ask("Zoe");
+  await expect.poll(() => helpingOn(early), WAIT).toContain(zoe);
+  await expect.poll(() => phonesHeardOf(early).length, WAIT).toBe(1);
+
+  const helper = await startNextDay(early);
+  await expect.poll(() => helpingOn(helper), WAIT).not.toContain(zoe);
+  const yan = await ask("Yan");
+  await settle();
+  expect(helpingOn(helper)).not.toContain(yan);
+
+  const old = await startAgain(scene.ada);
+  await saysNo(old, { ben: helper });
+  await stop(old);
+  const xia = await ask("Xia");
+  await expect.poll(() => helpingOn(helper), WAIT).toContain(xia);
+}, 90_000);

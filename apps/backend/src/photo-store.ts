@@ -330,7 +330,6 @@ import {
   parseFolderName,
   xwingKeyOf,
   parseRegistry,
-  type Signed,
 } from "./membership/records";
 import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover";
 import { clearSharedOut, copyOwnPhotoOut } from "./photos/copy-out.ts";
@@ -400,7 +399,6 @@ import { createStartOver } from "./start-over/start-over";
 import type { SavedAlbum, SavedAlbums } from "./command-line/saved-albums";
 import { createComputerAlbums, isComputerAlbumMessage } from "./devices/computer-albums";
 import { createDeviceMessages } from "./devices/device-messages";
-import { createNewsTeller, type News } from "./devices/news-teller";
 import { givenAlbumsFromJson, givenAlbumsToJson, NO_GIVEN_ALBUMS } from "./devices/given-albums";
 import { meetingsFromJson, meetingsToJson, NO_MEETINGS } from "./devices/meetings";
 import {
