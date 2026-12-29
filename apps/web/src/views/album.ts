@@ -98,12 +98,6 @@ function tellRemoved(key: string) {
   alertIfComputerUnreachable([albumId], { removed: { name, keys: [key] } });
 }
 
-/** The page says why Sharing did not change, so the sheet over it closes. */
-onOutput(peopleActor, (e) => {
-  const change = e.payload as PeopleChange;
-  if (e.type === "PEOPLE_NOT_CHANGED" && change.kind === "setSharing") friends.close();
-});
-
 onOutput(peopleActor, (e) => {
   if (e.type !== "PEOPLE_CHANGED") return;
   const change = e.payload as PeopleChange;
@@ -478,13 +472,15 @@ function memberControls(page: PeopleVm, person: Member) {
 
 interface SharingSwitchOptions {
   isOn: boolean;
+  /** Only an album of originals lets anybody save or share what others added. */
+  isOriginals: boolean;
   busy: boolean;
   onToggle: () => void;
 }
 
 /** The Admin's switch for one person: whether they may save and share what others added. */
 function sharingSwitch(options: SharingSwitchOptions): TemplateResult {
-  const { isOn, busy, onToggle } = options;
+  const { isOn, isOriginals, busy, onToggle } = options;
   const checked = isOn ? "true" : "false";
   return html`<button
     class=${SHEET_ROW}
@@ -495,9 +491,22 @@ function sharingSwitch(options: SharingSwitchOptions): TemplateResult {
     ?disabled=${busy}
     @click=${onToggle}
   >
-    <span>${t("sharing.can_share")}</span>
+    <span>${isOriginals ? t("sharing.can_share") : t("sharing.can_take_screenshots")}</span>
     ${switchTrack(isOn)}
   </button>`;
+}
+
+interface SharingFailureOptions {
+  memberKey: string;
+  onRetry: () => void;
+}
+
+/** Under the switch: this person's Sharing did not change. Nothing otherwise. */
+function sharingFailure(page: PeopleVm, options: SharingFailureOptions) {
+  const { sharingNotChanged: failed } = page;
+  if (failed?.memberKey !== options.memberKey) return nothing;
+  const whatFailed = copy("error.couldn_t_change_what_they_can_do");
+  return errorBanner(failed.message, { whatFailed, onRetry: options.onRetry });
 }
 
 /** What this album adds to the sheet of one of its people. */
@@ -531,11 +540,13 @@ function albumPartOf(page: PeopleVm, person: Member): AlbumPart {
     <span>${t("member.role_collaborator")}</span>
     ${switchTrack(canAdd)}
   </button>`;
-  const sharing = sharingSwitch({
+  const sharing = html`${sharingSwitch({
     isOn: person.isSharingOff !== true,
+    isOriginals: page.folder?.kind !== undefined,
     busy: page.busy,
     onToggle: actions.toggleSharing,
-  });
+  })}
+  ${sharingFailure(page, { memberKey, onRetry: actions.toggleSharing })}`;
   const remove = html`<button
     class="${SHEET_ROW} text-danger-fg"
     type="button"
@@ -665,7 +676,7 @@ function requestRow(
   busy = false,
   failure: string | null = null,
   askers = 1,
-  isOn = true,
+  sharing: Pick<SharingSwitchOptions, "isOn" | "isOriginals">,
 ) {
   const { folderId, requesterKey } = r;
   const accept = (role: "reader" | "member") => () =>
@@ -677,9 +688,9 @@ function requestRow(
     ${requestIdentity(r, t("album.wants_to_join", { folderName: r.folderName }))}
     ${checkSentence(r)}
     ${sharingSwitch({
-      isOn,
+      ...sharing,
       busy,
-      onToggle: () => requests.setSharing({ folderId, requesterKey, isOn: !isOn }),
+      onToggle: () => requests.setSharing({ folderId, requesterKey, isOn: !sharing.isOn }),
     })}
     ${
       r.viaInvite
@@ -795,7 +806,7 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
             ? reqVm.error
             : null,
           vm.requests.length,
-          isSharingOn(reqVm, r),
+          { isOn: isSharingOn(reqVm, r), isOriginals: vm.folder?.kind !== undefined },
         ),
       )}
     </ul>

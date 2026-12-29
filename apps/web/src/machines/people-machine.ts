@@ -135,6 +135,8 @@ export function peopleViewModel(
     uncopiedEndsAt: s.context.uncopiedEndsAt,
     error: fatalErrorOf(s)?.message ?? memberError ?? null,
     isRemoveFailed: failed?.kind === "remove",
+    /** The person whose Sharing was not changed, for their sheet. */
+    sharingNotChanged: failed?.kind === "setSharing" ? failed : undefined,
     takeBackError: isInvite ? failed.message : null,
     isAdmin: deps.status?.folder.role === "creator",
     folder: deps.status?.folder ?? null,

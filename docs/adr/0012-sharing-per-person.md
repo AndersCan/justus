@@ -23,7 +23,9 @@ phone can change the app. So this is a best effort against the easy ways, and no
    lent to the canvas of a secure text field while the field turns secure, and iOS then leaves the layer out. That canvas is private to iOS. When it is missing nothing
    is blocked, and the app goes on.
 5. **A computer blocks no screenshots**, and no text says it does.
-6. **Only the Admin and the person see it in the app.** The person has one line in the album's menu.
+6. **An album of smaller copies has the same switch.** Nobody saves or shares what others added there, so off blocks only
+   screenshots, and the switch and the person's line say just that.
+7. **Only the Admin and the person see it in the app.** The person has one line in the album's menu.
 
 ## Consequences
 

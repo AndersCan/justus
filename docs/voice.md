@@ -47,7 +47,7 @@ Use the word on the left, for that thing only. New words need the owner.
 | people                                    | everyone in an album; the screen that lists them is **People** | members, devices, peers, users                                 |
 | friend                                    | someone saved under Friends                                    | contact                                                        |
 | Admin                                     | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"                     |
-| can add photos and videos / can only look | what a person may do                                           | Collaborator, Viewer, role, access, permission                 |
+| can add photos and videos / can only look | what a person may do; "can look" by the switch for saving      | Collaborator, Viewer, role, access, permission                 |
 | invite link                               | what you send to let someone join                              | invite, share link, code, access code                          |
 | friend link                               | what you send to become friends, without an album              | invite, friend code                                            |
 | join / wants to join                      | what the person does with the link                             | ask to join, request, apply, enroll                            |

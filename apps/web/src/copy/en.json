@@ -1589,7 +1589,7 @@
     "screen": ""
   },
   "album.accept_as_viewer": {
-    "text": "Accept, can only look",
+    "text": "Accept, can look",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
@@ -3535,7 +3535,7 @@
     "screen": ""
   },
   "help.whoever_added_a_photo_can": {
-    "text": "The Admin and whoever added it can delete it. People who can add photos and videos can't delete other people's, and people who can only look can't delete anything.",
+    "text": "The Admin and whoever added it. People who can only look can't delete anything.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -6869,7 +6869,7 @@
   "share_photos.pick": {
     "text": "Share your photos",
     "status": "approved",
-    "where": "Album › •••, on a phone, in an album of smaller copies",
+    "where": "Album › •••, on a phone, in an album of smaller copies, or in an Originals album while the Admin has sharing off for you",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
@@ -6927,6 +6927,13 @@
     "status": "approved",
     "where": "Album › •••, on a phone, in an Originals album",
     "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.pick_save_own": {
+    "text": "Save your photos",
+    "status": "approved",
+    "where": "Album › •••, on a computer, in an Originals album, while the Admin has saving off for you",
+    "who": "Somebody in the album, about photos they added",
     "screen": ""
   },
   "share_photos.pick_save": {
@@ -7025,6 +7032,20 @@
     "status": "approved",
     "where": "Album › ••• › Share or save photos › toast, on an iPhone",
     "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "sharing.can_take_screenshots": {
+    "text": "Can take screenshots on phones",
+    "status": "approved",
+    "where": "People page of an album of smaller copies: the same switch as sharing.can_share. Nobody can save others' photos there, so off blocks only screenshots",
+    "who": "Admin",
+    "screen": ""
+  },
+  "sharing.no_screenshots": {
+    "text": "{name} turned off screenshots here for you.",
+    "status": "approved",
+    "where": "Album page › ••• menu, at the top, in an album of smaller copies, while the Admin has it off for you; {name} is the Admin",
+    "who": "Somebody in the album, on a phone",
     "screen": ""
   },
   "sharing.can_share": {

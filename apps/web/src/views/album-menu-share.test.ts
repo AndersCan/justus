@@ -186,7 +186,21 @@ describe("album menu while the Admin has Sharing off for this person", () => {
   test("the pick entry is missing with only others' photos, and there with one of your own", async () => {
     Object.assign(window, { BareShell: true });
     expect(shareItem(await menuWith([othersPhoto], off))).toBeNull();
-    expect(shareItem(await menuWith([ownPhoto, othersPhoto], off))).not.toBeNull();
+    const phone = await menuWith([ownPhoto, othersPhoto], off);
+    expect(shareItem(phone)?.textContent?.trim()).toBe("Share your photos");
+    Reflect.deleteProperty(window, "BareShell");
+    Object.assign(window, { __ekrooh: { bootstrap: "key" } });
+    const computer = await menuWith([ownPhoto, othersPhoto], off);
+    expect(shareItem(computer)?.textContent?.trim()).toBe("Save your photos");
+  });
+
+  test("in an album of smaller copies the line names only screenshots, and a computer has none", async () => {
+    const folder = { ...off.folder, kind: undefined };
+    const copies = { ...off, folder } as unknown as SyncStatus;
+    expect(lineOf(await menuWith([ownPhoto], copies))).toBeNull();
+    Object.assign(window, { BareShell: true });
+    const line = lineOf(await menuWith([ownPhoto], copies));
+    expect(line?.textContent).toBe("Ada turned off screenshots here for you.");
   });
 
   test("says so at the top, names the Admin, and mentions screenshots only in the phone app", async () => {

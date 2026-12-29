@@ -247,6 +247,23 @@ describe("backend -> web contract, from real backend output", () => {
       (r: any) => r.folders.some((f: any) => f.id === watcherFolder.id && f.askPutAway === true),
       "the Viewer's phone shows the ask put away",
     );
+    // The Admin turns Sharing off for the Viewer, and on again.
+    const viewer = { folderId: folder.id, memberKey: viewerKey };
+    await a("photos.setSharing", { ...viewer, isOn: false });
+    const shown = await a("photos.status");
+    expect(shown.members.find((m: any) => m.key === viewerKey).isSharingOff).toBe(true);
+    const viewersAlbum = (r: any) => r.folders.find((f: any) => f.id === watcherFolder.id);
+    await eventually(
+      () => w("photos.folders"),
+      (r: any) => viewersAlbum(r).isSharingOff === true,
+      "the Viewer's phone has Sharing off",
+    );
+    await a("photos.setSharing", { ...viewer, isOn: true });
+    await eventually(
+      () => w("photos.folders"),
+      (r: any) => viewersAlbum(r).isSharingOff === undefined,
+      "the Viewer's phone has Sharing on again",
+    );
 
     // A stranger asks, is declined, taps OK, and the same link asks again.
     const ask = {

@@ -145,7 +145,7 @@ function buttonNamed(host: ParentNode, name: RegExp) {
 }
 const ADMIN_SHEET = [
   "Can add photos and videos",
-  "Can save and share others' photos",
+  "Can take screenshots on phones",
   "Add to friends",
   "Remove from Trip",
   "Report",
@@ -222,16 +222,29 @@ describe("Stop adding photos and videos", () => {
     },
   );
 
-  test("a sharing change that fails closes the sheet, so the page can say so", async () => {
+  test("in an Originals album the sharing switch is about saving and sharing", async () => {
+    const folder = { ...viewerStatus.folder, kind: "originals" };
+    const host = open();
+    syncActor.send(statusSeen.create({ status: { ...viewerStatus, folder } as never }));
+    render(albumView("f1"), host);
+    const sheet = await openPersonSheet(host, { name: "Nils" });
+    const sharing = sheet.querySelector("[data-person-sharing]");
+    expect(sharing?.textContent?.trim()).toBe("Can save and share others' photos");
+  });
+
+  test("a sharing change that fails says so in the sheet, and Retry makes it again", async () => {
+    vi.mocked(gateway.setSharing).mockClear();
     vi.mocked(gateway.setSharing).mockResolvedValueOnce([new Error("offline"), null] as never);
     const host = open();
     const sheet = await openPersonSheet(host, { name: "Nils" });
     sheet.querySelector<HTMLButtonElement>("[data-person-sharing]")?.click();
-    await vi.waitFor(() => {
-      render(albumView("f1"), host);
-      expect(host.querySelector("dialog")).toBeNull();
-      expect(host.querySelector("[role=alert]")).not.toBeNull();
-    });
+    await vi.waitFor(() => expect(sheet.querySelector("[role=alert]")).not.toBeNull());
+    buttonNamed(sheet, /^Retry$/)?.click();
+    const again = { folderId: "f1", memberKey: "k1", isOn: false };
+    await vi.waitFor(() =>
+      expect(vi.mocked(gateway.setSharing).mock.calls).toEqual([[again], [again]]),
+    );
+    await vi.waitFor(() => expect(sheet.querySelector("[role=alert]")).toBeNull());
   });
 
   test("confirm copy names the person", async () => {
@@ -830,7 +843,7 @@ describe("album join requests", () => {
       [...host.querySelectorAll("button")].some((b) => name(b)?.startsWith("Accept all")),
     ).toBe(false);
     expect(
-      [...host.querySelectorAll("button")].filter((b) => name(b) === "Accept, can only look"),
+      [...host.querySelectorAll("button")].filter((b) => name(b) === "Accept, can look"),
     ).toHaveLength(2);
   });
 
@@ -879,15 +892,15 @@ describe("album join requests", () => {
     );
   });
 
-  test("an invite request offers Accept, can only look, Accept, can add photos and videos and Decline; Viewer sends reader", async () => {
+  test("an invite request offers Accept, can look, Accept, can add photos and videos and Decline; Viewer sends reader", async () => {
     const host = await show([ask("nils", true)]);
     expect(
       [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"] button')]
         .filter((b) => b.getAttribute("role") !== "switch")
         .map(name),
-    ).toEqual(["Accept, can only look", "Accept, can add photos and videos", "Decline"]);
+    ).toEqual(["Accept, can look", "Accept, can add photos and videos", "Decline"]);
     expect(button(host, "Accept")).toBeUndefined();
-    expect(button(host, "Accept, can only look")!.className).toContain("ui-btn-primary");
+    expect(button(host, "Accept, can look")!.className).toContain("ui-btn-primary");
     for (const n of ["Accept, can add photos and videos", "Decline"]) {
       expect(button(host, n)!.className).toContain("ui-btn-ghost");
       expect(button(host, n)!.className).not.toContain("ui-btn-primary");
@@ -895,7 +908,7 @@ describe("album join requests", () => {
     expect(host.querySelectorAll('li[data-motion-key^="request:"] .ui-btn-primary')).toHaveLength(
       1,
     );
-    button(host, "Accept, can only look")!.click();
+    button(host, "Accept, can look")!.click();
     await vi.waitFor(() =>
       expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader", "id-nils"),
     );
@@ -911,14 +924,14 @@ describe("album join requests", () => {
     const host = await onPeoplePage([ask("nils", true)]);
     const folder = { ...status.folder, invite: { code: "c1", owner: "o" } };
     syncActor.send(statusSeen.create({ status: { ...status, folder } }));
-    button(host, "Accept, can only look")!.click();
+    button(host, "Accept, can look")!.click();
     await saysIn("nils is in");
     await vi.waitFor(() => expect(host.textContent).not.toContain("wants to join"));
     expect(coloured(host)).toEqual([]);
   });
 
   test.each([
-    ["Accept, can only look", "1 person is in and can only look"],
+    ["Accept, can look", "1 person is in and can only look"],
     ["Accept, can add photos and videos", "1 person is in and can add photos and videos"],
   ])("%s for somebody without a name says one person is in", async (accept, text) => {
     const host = await onPeoplePage([{ ...ask("nils", true), requesterName: "" }]);
@@ -937,7 +950,7 @@ describe("album join requests", () => {
     );
     heldReloads.push(() => answer([null, { ok: true }]));
     const row = () => host.querySelector<HTMLElement>('[data-member-key="nils"]');
-    button(host, "Accept, can only look")!.click();
+    button(host, "Accept, can look")!.click();
     syncActor.send(statusSeen.create({ status: joined }));
     await vi.waitFor(() => expect(row()).not.toBeNull());
     expect(row()!.querySelectorAll("button")).toHaveLength(1);
@@ -997,8 +1010,8 @@ describe("album join requests", () => {
     return host;
   }
   function accept(host: HTMLElement) {
-    button(host, "Accept, can only look")!.focus();
-    button(host, "Accept, can only look")!.click();
+    button(host, "Accept, can look")!.focus();
+    button(host, "Accept, can look")!.click();
   }
 
   test("after Accept focus goes to those still asking, and after the last to the way back", async () => {
@@ -1031,7 +1044,7 @@ describe("album join requests", () => {
     const host = await onPeoplePage([
       { ...ask("a", true), requesterName: "Ben", requesterIdentity: "id-ben" },
     ]);
-    button(host, "Accept, can only look")!.click();
+    button(host, "Accept, can look")!.click();
     await saysIn("Dad is in");
   });
 
@@ -1061,9 +1074,9 @@ describe("album join requests", () => {
 
   test("while another request waits, its Accept is the only coloured button", async () => {
     const host = await show([ask("nils", true), ask("ola", true)]);
-    button(host, "Accept, can only look")!.click();
+    button(host, "Accept, can look")!.click();
     await vi.waitFor(() => expect(requests.state()).toBe("showingRequests"));
-    expect(coloured(host)).toEqual(["Accept, can only look"]);
+    expect(coloured(host)).toEqual(["Accept, can look"]);
   });
 
   test("Accept, can add photos and videos sends the member role", async () => {
@@ -1262,7 +1275,7 @@ describe("album join requests", () => {
     declineToast().onClose();
     await requestsActor.settled();
     expect(gateway.respond).not.toHaveBeenCalled();
-    button(host, "Accept, can only look")!.click();
+    button(host, "Accept, can look")!.click();
     await vi.waitFor(() =>
       expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader", "id-nils"),
     );
@@ -1323,7 +1336,7 @@ describe("album join requests", () => {
     const card = (k: string) =>
       [...host.querySelectorAll("li")].find((li) => flat(li).includes(`${k} wants`))!;
     [...card("nils").querySelectorAll("button")]
-      .find((b) => name(b) === "Accept, can only look")!
+      .find((b) => name(b) === "Accept, can look")!
       .click();
     await vi.waitFor(() =>
       expect(card("nils").textContent).toContain("Couldn't answer nils. Try again."),
@@ -1555,12 +1568,12 @@ describe("album join requests", () => {
 
   test("a tap on Accept while the list reloads lets in the person on that card", async () => {
     const host = await show([ask("nils", true), ask("ola", true)]);
-    const nils = button(host, "Accept, can only look")!;
+    const nils = button(host, "Accept, can look")!;
     const reload = holdReload();
     requests.refresh();
     reload.resolve([null, { requests: [ask("ola", true), ask("nils", true)] }]);
     await requestsActor.settled();
-    await vi.waitFor(() => expect(button(host, "Accept, can only look")).not.toBe(nils));
+    await vi.waitFor(() => expect(button(host, "Accept, can look")).not.toBe(nils));
     holdReload();
     requests.refresh();
     await vi.waitFor(() => expect(requests.state()).toBe("loadingRequests"));
@@ -1719,7 +1732,7 @@ describe("album join requests", () => {
   test("a plain request keeps a single Accept that sends the member role", async () => {
     const host = await show([ask("ola", false)]);
     expect(host.textContent).not.toContain("Sees every photo");
-    expect(button(host, "Accept, can only look")).toBeUndefined();
+    expect(button(host, "Accept, can look")).toBeUndefined();
     button(host, "Accept")!.click();
     await vi.waitFor(() =>
       expect(gateway.respond).toHaveBeenCalledWith("f1", "ola", true, "member", "id-ola"),

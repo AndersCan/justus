@@ -570,14 +570,23 @@ interface AlbumMenuOptions {
   saved: SavedCount | undefined;
 }
 
-/** Why saving and sharing are missing here. Only the person themselves sees it. */
-function sharingOffLine(status: Status) {
-  const { isSharingOff, notice } = status.folder;
-  if (!isSharingOff || notice) return nothing;
+/** Nothing in an album of smaller copies on a computer: nobody saves there, and a computer blocks no screenshots. */
+function sharingOffText(status: Status) {
+  const { isSharingOff, notice, kind } = status.folder;
+  if (!isSharingOff || notice) return undefined;
   const name = adminName(status);
-  const text = isStoreApp()
+  if (kind === undefined) {
+    return isStoreApp() ? t("sharing.no_screenshots", { name }) : undefined;
+  }
+  return isStoreApp()
     ? t("sharing.off_on_phone", { name })
     : t("sharing.off_on_computer", { name });
+}
+
+/** Why saving and sharing are missing here. Only the person themselves sees it. */
+function sharingOffLine(status: Status) {
+  const text = sharingOffText(status);
+  if (text === undefined) return nothing;
   return html`<p class="max-w-64 px-3 py-2 text-xs text-muted" data-sharing-off-line>${text}</p>`;
 }
 
@@ -661,8 +670,12 @@ function pickLabelOf(
   const album = albumOptionsOf(folder);
   const canShare = photos.some((photo) => canShareOut(photo, album));
   const canSave = photos.some((photo) => canSaveOut(photo, album));
-  if (canShare && canSave) return copy("share_photos.pick_both");
-  if (canSave) return copy("share_photos.pick_save");
+  if (canShare && canSave) {
+    return album.isSharingOff ? copy("share_photos.pick") : copy("share_photos.pick_both");
+  }
+  if (canSave) {
+    return album.isSharingOff ? copy("share_photos.pick_save_own") : copy("share_photos.pick_save");
+  }
   return canShare ? copy("share_photos.pick") : undefined;
 }
 

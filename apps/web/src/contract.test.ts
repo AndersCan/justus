@@ -35,6 +35,8 @@ vi.mock("./gateway", () => ({
     setActive: vi.fn(),
     setName: vi.fn(),
     pictures: () => Promise.resolve([null, { people: [] }]),
+    computers: { read: () => Promise.resolve([null, { computers: [] }]) },
+    newPhone: { read: () => Promise.resolve([null, {}]) },
     respond: vi.fn(),
     turnOffInvite: vi.fn(),
     remove: vi.fn(),
@@ -112,12 +114,12 @@ describe("machines on real backend payloads", () => {
     expect(noteShown).toHaveBeenCalledTimes(
       fixture.pushes.filter((p) => p.cause === "deleted").length,
     );
-    // A deleted push and one about an original do not refresh sync; only the rest but presence reload the gallery.
-    const quiet = (c: unknown) => c === "deleted" || c === "original";
-    expect(refresh).toHaveBeenCalledTimes(fixture.pushes.filter((p) => !quiet(p.cause)).length);
-    expect(load).toHaveBeenCalledTimes(
-      fixture.pushes.filter((p) => p.cause !== "presence" && p.cause !== "deleted").length,
-    );
+    // These do not refresh sync; only the rest but presence reload the gallery, and so does one about an original.
+    const quiet = ["deleted", "original", "pictures", "computers"];
+    const noReload = ["presence", "deleted", "pictures", "computers"];
+    const besides = (causes: string[]) => fixture.pushes.filter((p) => !causes.includes(p.cause));
+    expect(refresh).toHaveBeenCalledTimes(besides(quiet).length);
+    expect(load).toHaveBeenCalledTimes(besides(noReload).length);
   });
 
   test("folders: a fresh device (empty active id) and a populated one", async () => {
