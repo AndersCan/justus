@@ -447,7 +447,7 @@ it("a copy that fails after its poster was written leaves none of the poster's b
     });
     expect(copy).toEqual({ kind: "failed", reason: "photo: write failed" });
     // It deletes what is still here of any version of the photo, and says how much that was.
-    const left = await to.clearEveryVersion?.(["p2"], { timeoutMs: 5_000 });
+    const left = await to.clearEveryVersion(["p2"], { timeoutMs: 5_000 });
     expect(left).toEqual([null, { cleared: 0 }]);
   } finally {
     await drives.close();

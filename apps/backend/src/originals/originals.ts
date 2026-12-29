@@ -193,7 +193,7 @@ export function createOriginals(port: OriginalsPort): Originals {
     const photo = await findListed(ref);
     if (photo === undefined) return false;
     const { drive, path } = photo;
-    const said = await drive.heldByPeer?.(path, { timeoutMs: HOLDER_ANSWER_MS });
+    const said = await drive.heldByPeer(path, { timeoutMs: HOLDER_ANSWER_MS });
     if (said === "no") return false;
     const until = Date.now() + (said === "yes" ? HOLDER_ANSWER_MS : 0);
     while (port.connectedHolder(ref) !== "yes") {

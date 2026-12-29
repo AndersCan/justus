@@ -68,7 +68,7 @@ async function writeOut(photo: AlbumOriginal, options: OriginalOutOptions): Prom
   // One that is fetched is stored on the drive too.
   if (!hasRoom(whole === "here" ? bytes : bytes * 2)) return { kind: "no-room" };
   if (whole === "notHere") {
-    const said = await drive.heldByPeer?.(photo.path, { timeoutMs: HOLDER_ANSWER_MS });
+    const said = await drive.heldByPeer(photo.path, { timeoutMs: HOLDER_ANSWER_MS });
     if (said === "no") return { kind: "not-here" };
   }
   // The wait above can be long, and a photo of a stopped share stays cleared.

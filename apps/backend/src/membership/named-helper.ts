@@ -3,6 +3,7 @@
  * answers for people who asked through it, and hears what it can hand over. Rules in helper.ts;
  * photo-store keeps the connections, the albums and what was answered.
  */
+import { keepWhenFull } from "../keep-when-full";
 import type { KeptJsonFile } from "../kept-json-file";
 import type { P2pLog } from "../p2p-log";
 import { errText, short } from "../p2p-log";
@@ -226,7 +227,11 @@ function isSameLetter(signed: string, options: SameLetterOptions): boolean {
 }
 
 export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
-  const { kept, log } = ports;
+  const { log } = ports;
+  const kept = keepWhenFull(ports.kept, {
+    onRefused: (error) => log("error", { where: "helperChoice.save", err: errText(error) }),
+  });
+  const { load } = kept;
   /** By connection: the albums a helper there was told last. */
   const told = new Map<number, Told>();
   /** By connection: how often a helper there was told without an answer. */
@@ -249,25 +254,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
   let isStarted = false;
   let roundTimer: ReturnType<typeof setTimeout> | undefined;
   let isInRound = false;
-  /** The choice now, while the disk refuses it. */
-  let unsaved: HelperChoice | undefined;
   let yesTimer: ReturnType<typeof setTimeout> | undefined;
-
-  function load(): HelperChoice {
-    return unsaved ?? kept.load();
-  }
-
-  /** Saves the choice; an error when the disk refused, and then the old value stands. */
-  function save(next: HelperChoice): OpenResult<void> {
-    try {
-      if (next !== kept.load()) kept.save(next);
-      unsaved = undefined;
-      return [null, undefined];
-    } catch (error: unknown) {
-      log("error", { where: "helperChoice.save", err: errText(error) });
-      return [error instanceof Error ? error : new Error(errText(error)), null];
-    }
-  }
 
   /** Saves the choice and shows each album it changed something for. It holds also when the disk refuses: a yes that was taken back, or is over, must not go out again. */
   function keep(next: HelperChoice): void {
@@ -276,7 +263,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     for (const { folderId } of folders) {
       if (!shown.has(folderId)) shown.set(folderId, summaryText(folderId));
     }
-    if (save(next)[0]) unsaved = next;
+    kept.keep(next);
     for (const { folderId } of folders) show(folderId);
   }
 
@@ -308,8 +295,8 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     const before = load();
     const next = chooseHelper(before, { helper });
     if (next === before) return [null, undefined];
-    const saved = save(next);
-    if (saved[0]) return saved;
+    const error = kept.keep(next, { mustSave: true });
+    if (error) return [error, null];
     log("helper.named", { helper: helper === undefined ? "none" : short(helper) });
     // The device before may be the same one again: it has to hear of its albums once more.
     for (const conn of told.keys()) forgetTold(conn);
@@ -318,7 +305,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     ports.helperChanged();
     ports.summaryChanged();
     roundSoon();
-    return saved;
+    return [null, undefined];
   }
 
   function roundSoon(waitMs = SETTLE_MS): void {

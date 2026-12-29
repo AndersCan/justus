@@ -5,6 +5,7 @@
  * the asks. Rules in helping.ts and relayed-asks.ts;
  * photo-store keeps the connections, topics, drives and saved asks.
  */
+import { keepWhenFull } from "../keep-when-full";
 import type { KeptJsonFile } from "../kept-json-file";
 import type { P2pLog } from "../p2p-log";
 import { errText, short } from "../p2p-log";
@@ -217,10 +218,10 @@ function askName(ask: Pick<KeptAsk, "code" | "identity" | "askedAt">): string {
 }
 
 export function createHelperMessages(ports: HelperPorts): HelperMessages {
-  const { kept: file, log, verify } = ports;
-  /** What a helper keeps now, while the disk refuses it. */
-  let unsaved: Helping | undefined;
-  const kept = { load: () => unsaved ?? file.load() };
+  const { log, verify } = ports;
+  const kept = keepWhenFull(ports.kept, {
+    onRefused: (error) => log("error", { where: "helper.save", err: errText(error) }),
+  });
   const served = new Set<string>();
   /** By connection: the topics this phone asked it for a card with, by the time of the ask. */
   const wanted = new Map<number, Map<string, number>>();
@@ -235,20 +236,9 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
   let checkTimer: ReturnType<typeof setTimeout> | undefined;
   let isChecking = false;
 
-  function save(next: Helping): boolean {
-    try {
-      file.save(next);
-      unsaved = undefined;
-      return true;
-    } catch (error: unknown) {
-      log("error", { where: "helper.save", err: errText(error) });
-      return false;
-    }
-  }
-
   /** Saves what a helper keeps; false when nothing changed or the disk refused, and then the old value stands. */
   function keep(next: Helping): boolean {
-    if (next === kept.load() || !save(next)) return false;
+    if (next === kept.load() || kept.keep(next, { mustSave: true })) return false;
     syncTopics();
     return true;
   }
@@ -256,7 +246,7 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
   /** The same for what ended, or what this device has no longer. It holds also when the disk refuses: the old value would hand on a yes that is over. True when it is new. */
   function keepAnyway(next: Helping): boolean {
     const isNew = next !== kept.load();
-    if (next !== file.load() && !save(next)) unsaved = next;
+    kept.keep(next);
     if (isNew) syncTopics();
     return isNew;
   }

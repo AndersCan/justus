@@ -187,7 +187,7 @@ async function isInReach(path: string, options: IsInReachOptions): Promise<boole
   const { from, isNoted, mayGoOn, until } = options;
   while (mayGoOn()) {
     if (isNoted(idOfPath(path))) return true;
-    const said = await from.heldByPeer?.(path, { timeoutMs: HOLDER_ANSWER_MS });
+    const said = await from.heldByPeer(path, { timeoutMs: HOLDER_ANSWER_MS });
     if (said === "yes") return mayGoOn();
     if (Date.now() >= until) return false;
     await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
