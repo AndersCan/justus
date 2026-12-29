@@ -4865,7 +4865,7 @@
     "screen": ""
   },
   "settings.remove": {
-    "text": "Remove",
+    "text": "Remove picture",
     "status": "approved",
     "where": "Settings › button",
     "who": "Everyone who opens Settings",

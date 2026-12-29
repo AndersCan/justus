@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { hidesLoadFailure } from "./settings";
 
 const hoisted = vi.hoisted(() => ({
   gateway: {
@@ -92,6 +93,14 @@ test("a failed sharing check is not shown once the name is known", async () => {
   await vi.waitFor(() => expect(alerts(host)).toHaveLength(0));
 });
 
+test("a fatal error keeps the banner even with a known name", () => {
+  const input = { loadFailed: true, userName: "Ben", renameFailed: false };
+  expect({
+    fatal: hidesLoadFailure({ ...input, fatal: true }),
+    notFatal: hidesLoadFailure({ ...input, fatal: false }),
+  }).toEqual({ fatal: false, notFatal: true });
+});
+
 test("a failed rename is still shown", async () => {
   const { host, folders } = await mountSettings({ userName: "Ben" });
   await settled(host);
@@ -107,9 +116,9 @@ test("Remove is outside the group that holds Change picture", async () => {
   const { host, pictures } = await mountSettings({ userName: "Ben" });
   await settled(host);
   await pictures.load();
-  await vi.waitFor(() => expect(host.textContent).toContain("Remove"));
+  await vi.waitFor(() => expect(host.textContent).toContain("Remove picture"));
   const remove = [...host.querySelectorAll("button")].find(
-    (b) => b.textContent?.trim() === "Remove",
+    (b) => b.textContent?.trim() === "Remove picture",
   );
   const change = host.querySelector("label.ui-btn-ghost, button.ui-btn-ghost");
   if (!remove || !change) throw new Error("Remove or Change picture is not shown");

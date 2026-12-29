@@ -47,6 +47,12 @@ function pickPictureFile(e: Event) {
 }
 
 async function removePicture() {
+  const ok = await confirmAction({
+    title: copy("settings.remove"),
+    confirmLabel: copy("settings_friends.remove"),
+    tone: "danger",
+  });
+  if (!ok) return;
   if (!(await pictures.setOwn())) toast(copy("settings.couldn_t_remove_the_picture"));
 }
 
@@ -232,6 +238,18 @@ async function removeFriend(options: RemoveFriendOptions) {
   if (answer.ok) remove(identity, answer.checked ? albums : undefined);
 }
 
+/** A failed album load hides its banner once the name is known; a rename failure and a fatal error never hide. */
+interface LoadFailureInput {
+  loadFailed: boolean;
+  userName: string;
+  fatal: boolean;
+  renameFailed: boolean;
+}
+
+export function hidesLoadFailure(input: LoadFailureInput): boolean {
+  return input.loadFailed && input.userName !== "" && !input.fatal && !input.renameFailed;
+}
+
 /** People this phone has blocked, each with Unblock; hidden when nobody is blocked. */
 export function blockedSection(
   actor: typeof blocksActor = blocksActor,
@@ -404,10 +422,12 @@ function bindingsBody(options: SettingsBody) {
   const { state, error, fatal } = syncVm;
   /** A failed album load is not shown once the name is known: the page still works without the list. */
   const loadFailed = state === "couldNotCheckAlbum" || foldersVm.state === "couldNotLoadAlbums";
-  const renameFailed = foldersVm.state === "couldNotSaveName";
-  const hideLoadFailure =
-    loadFailed && foldersVm.userName !== "" && !fatal && !foldersVm.fatal && !renameFailed;
-  const banner = hideLoadFailure
+  const banner = hidesLoadFailure({
+    loadFailed,
+    userName: foldersVm.userName,
+    fatal: fatal || foldersVm.fatal,
+    renameFailed: foldersVm.state === "couldNotSaveName",
+  })
     ? nothing
     : errorBanner(error || foldersVm.error, {
         whatFailed: copy("error.couldn_t_load_your_albums"),
