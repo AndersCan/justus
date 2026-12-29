@@ -74,6 +74,19 @@ describe("album menu offers sharing photos out", () => {
     expect(shareItem(host)).toBeNull();
   });
 
+  test("offered in an album that can only be looked at, which nothing can be added to", async () => {
+    Object.assign(window, { BareShell: true });
+    const folder = { ...status.folder, role: "reader", notice: { kind: "oldVersion" } };
+    const ben = { key: "k1", name: "Ben", identity: "ben", connected: false, color: 1 };
+    const members = [...status.members, ben];
+    const old = { ...status, folder, members } as unknown as SyncStatus;
+    const host = await menuWith([ownPhoto, othersPhoto], old);
+    const items = [...host.querySelectorAll("wa-dropdown-item")];
+    const values = items.map((each) => each.getAttribute("value"));
+    expect(values).toContain("sharePhotos");
+    expect(values).toContain("newAlbum");
+  });
+
   describe("in an Originals album", () => {
     const originals = {
       ...status,

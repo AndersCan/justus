@@ -39,7 +39,6 @@ import { isPageZoomed, resetPageZoom, watchPageZoom } from "../utils/page-zoom";
 import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
 import { photoViewer } from "#design/components/photo-viewer.ts";
-import { knownAdminName } from "./invite";
 import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
 import { viewerDrag } from "./viewer-drag";
 import { neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
@@ -619,8 +618,6 @@ function detailsSheetFor(options: DetailsSheetOptions) {
     const who = {
       yourName: status?.name ?? "",
       friends: friendsActor.snapshot().context.friends,
-      album: album?.name ?? "",
-      admin: status?.folder.id === photo.folderId ? knownAdminName(status) : "",
       noDelete: whyNoDelete(photo, album),
     };
     return watch(ownComputersActor, () =>

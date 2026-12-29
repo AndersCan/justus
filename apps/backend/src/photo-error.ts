@@ -32,8 +32,10 @@ export const PhotoError = {
   INVALID_LINK_TIME: "justus.photos/invalid-link-time",
   LINK_NOT_FOUND: "justus.photos/link-not-found",
   REQUEST_CANCELLED: "justus.photos/request-cancelled",
+  /** The album is from Justus 0.6.0 or older and has no key of its own: it can only be looked at. */
+  OLD_ALBUM: "justus.photos/old-album",
   HANDOVER_REFUSED: "justus.photos/handover-refused",
-  HANDOVER_PHONE_UNPROVEN: "justus.photos/handover-phone-unproven",
+  ADMIN_UNPROVEN: "justus.photos/admin-unproven",
   FLAGS_UNREADABLE: "justus.photos/flags-unreadable",
   VIDEO_BAD_REQUEST: "justus.photos/video-bad-request",
   VIDEO_BAD_POSTER: "justus.photos/video-bad-poster",

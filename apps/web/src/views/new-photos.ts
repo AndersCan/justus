@@ -59,8 +59,7 @@ function markOpened() {
   }
   const albumId = page.params.id;
   if (seenReady(seenActor.snapshot()) !== "ready") return;
-  const folder = foldersActor.snapshot().context.folders.find((x) => x.id === albumId);
-  if (folder === undefined || folder.notice?.kind === "removed") return;
+  if (!foldersActor.snapshot().context.folders.some(({ id }) => id === albumId)) return;
   const isSettled = galleryViewModel(galleryActor.snapshot(), null).settled;
   const isCounted = opened?.albumId === albumId && (opened.isSettled || !isSettled);
   if (isCounted) return;

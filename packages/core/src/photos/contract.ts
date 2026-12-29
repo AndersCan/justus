@@ -222,7 +222,6 @@ export const syncMemberSchema = s.object({
   askedToAdd: s.optional(s.number),
   askPutAway: s.optional(s.boolean),
   color: s.optional(s.number),
-  handedBy: s.optional(s.string),
   joinedAs: s.optional(s.string),
   stillToDrop: s.optional(s.array(s.string)),
 });
@@ -253,18 +252,14 @@ export const folderSummarySchema = s.object({
   ),
   notice: s.optional(
     s.object({
-      kind: s.oneOf("newKey", "moved", "removed", "madeAdmin"),
-      ownerName: s.optional(s.string),
-      fromName: s.optional(s.string),
+      kind: s.oneOf("removed", "oldVersion"),
     }),
   ),
   askedToAdd: s.optional(s.number),
   askPutAway: s.optional(s.boolean),
   whoLeft: s.optional(s.array(s.string)),
   whoJoined: s.optional(s.array(s.string)),
-  adminChanged: s.optional(s.object({ fromName: s.string, toName: s.string })),
   photosLeftOut: s.optional(s.array(s.string)),
-  handingOver: s.optional(s.object({ key: s.string, name: s.string, final: s.boolean })),
   waitingFor: s.optional(s.array(s.string)),
   invitedFriends: s.optional(
     s.array(s.object({ identity: s.string, role: s.oneOf("reader", "member") })),
@@ -544,7 +539,6 @@ export const photoResultSchemas = {
   "photos.dismissWhoLeft": s.object({ ok: s.boolean }),
   "photos.askToAddPhotos": s.object({ askedAt: s.number }),
   "photos.putAskAway": s.object({ ok: s.boolean }),
-  "photos.dismissAdminChanged": s.object({ ok: s.boolean }),
   "photos.dismissWhoJoined": s.object({ ok: s.boolean }),
   "photos.dismissDeclinedAsk": s.object({ ok: s.boolean }),
   "photos.cancelAsk": s.object({ ok: s.boolean }),

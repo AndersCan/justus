@@ -34,7 +34,6 @@ import { keepProofs } from "./kept-proofs";
 import { INDEX_KEY_PREFIX, createNewestEntries } from "./newest-entries";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
-import { emptyPlainOwnDrive, forgetPlainCopy } from "./plain-drive";
 import { type CompactOptions, returnSpace } from "./space-returner";
 import { storedDrivesUnder } from "./stored-drives";
 import { keepUsedCoresOpen } from "./used-cores";
@@ -745,12 +744,13 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     if (node?.value?.blob) {
       if (wait === false && !(await areBytesHere(from, node.value.blob))) return undefined;
       const blobs = await blobsWithin(from, left({ timeoutMs, started }));
+      if (!blobs && wait === false) throw noAnswerWithin(timeoutMs);
       if (!blobs) return undefined;
     }
     /** A blob nobody can serve inside the timeout reads as missing, like an absent path. */
     const file = withinOrThrow<any>(from.get(path, { timeout: timeoutMs }), { ms: timeoutMs });
     const bytes = await file.catch((e: unknown) => {
-      if (isTimeout(e)) return undefined;
+      if (isTimeout(e) && wait !== false) return undefined;
       throw e;
     });
     if (bytes === null || bytes === undefined || bytes.byteLength > maxBytes) return undefined;
@@ -1472,13 +1472,6 @@ export function createHyperDriveStore(
     return [null, copy];
   }
 
-  /** Emptying a drive written without a key never stops the open: that one says itself what is wrong. */
-  async function logEmptied(key: string, emptying: Promise<boolean>): Promise<void> {
-    const [err, isEmptied] = await settled(emptying);
-    if (err) log("error", { where: "drive.plain", drive: short(key), err: errText(err) });
-    if (isEmptied) log("drive.plain.emptied", { drive: short(key) });
-  }
-
   function track(raw: any, options: TrackOptions): Entry {
     const { drive, closeReads } = wrap(raw, {
       activity: activityOf(toHex(raw.key)),
@@ -1590,12 +1583,6 @@ export function createHyperDriveStore(
 
       /** Closing a Hyperdrive closes the store it was built on: give it a session of its own, never the root. */
       async function makeOwn(): Promise<Entry> {
-        if (namespace && options?.albumKey) {
-          await logEmptied(
-            key,
-            emptyPlainOwnDrive(() => corestore.namespace(namespace)),
-          );
-        }
         const ownStore = namespace ? store : store.session();
         const raw = placedCores.openDrive(ownStore, {
           key,
@@ -1746,11 +1733,6 @@ export function createHyperDriveStore(
   };
 
   async function openRemote(key: string, options: OpenRemoteOptions): Promise<Entry> {
-    if (options.albumKey)
-      await logEmptied(
-        key,
-        forgetPlainCopy(() => corestore.session(), { key }),
-      );
     const session = corestore.session();
     const raw = placedCores.openDrive(session, {
       key,

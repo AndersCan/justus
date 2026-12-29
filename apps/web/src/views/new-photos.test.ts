@@ -96,8 +96,8 @@ describe("first listing of an album", () => {
 });
 
 describe("last album", () => {
-  it("remembers the album page on screen, once per visit, not a removed one", () => {
-    foldersA.state.context.folders = [{ id: "f1" }, { id: "f2", notice: { kind: "removed" } }];
+  it("remembers the album page on screen, once per visit, not one that is gone", () => {
+    foldersA.state.context.folders = [{ id: "f1" }];
     galleryA.state.context.photos = [
       { id: "a", folderId: "f1" },
       { id: "z", folderId: "f2" },
@@ -113,6 +113,14 @@ describe("last album", () => {
     galleryA.change();
     galleryA.state.settled = true;
     galleryA.change();
+    expect(h.opened.mock.calls).toEqual([["f1", ["a"]]]);
+  });
+
+  it.each(["removed", "oldVersion"])("counts photos of an album only looked at (%s)", (kind) => {
+    foldersA.state.context.folders = [{ id: "f1", notice: { kind } }];
+    galleryA.state.context.photos = [{ id: "a", folderId: "f1" }];
+    h.page = { route: "photoAlbum", params: { id: "f1" } };
+    for (const change of h.pageFns) change();
     expect(h.opened.mock.calls).toEqual([["f1", ["a"]]]);
   });
 

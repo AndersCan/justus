@@ -18,11 +18,12 @@ the album key, and removing someone must stop them reading later photos.
    drive key, and `/folder.json` names the keyring too.
 2. **Key ids.** A key's id is the first 8 bytes of BLAKE2b with the context
    `"justus-albumkey-id/v1"` over the key. `/earlier.json` entries and
-   `/folder.json` carry a `keyId`; no `keyId` means an old plain drive.
+   `/folder.json` carry a `keyId`; no `keyId` means an old plain drive. An album without a key is from before v0.6.0 and
+   can only be looked at, on every phone; nobody is given it any more.
 3. **Removing someone rotates the key.** (Replaced by [ADR 0006](0006-remove-by-list.md).) The Admin writes a new key into every
    remaining entry and deletes the removed person's entry. Photos from then on
    use the new key; earlier entries keep their old key id.
-4. **Handover makes a new keyring.** The new Admin writes its own keyring and
+4. **Handover makes a new keyring.** (Ended, see [ADR 0003](0003-admin-handover-by-drive-pointer.md).) The new Admin writes its own keyring and
    points to it from its `/folder.json`; existing members follow it from there.
 5. **Older askers.** `PEER_PROTOCOL` is raised to 6 for the new drive fields.
    The Admin never seals to a phone that does not speak protocol 6; such a phone
@@ -33,6 +34,5 @@ the album key, and removing someone must stop them reading later photos.
 
 ## Consequences
 
-Each album has one more drive, so handover and moving an album must keep the
-keyring reachable. Member phones read their key from any peer holding the
+Each album has one more drive, and it must stay reachable. Member phones read their key from any peer holding the
 keyring, not only from the Admin.

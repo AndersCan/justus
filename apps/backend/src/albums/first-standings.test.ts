@@ -70,11 +70,6 @@ describe("firstStandings, one rule per row", () => {
       { name: "inAlbum", counter: 0, wasListed: true },
     ],
     [
-      "4: moving to new drives",
-      { role: "member", moving: { [ANA]: { key: DRIVE } } },
-      { name: "inAlbum", counter: 0, wasListed: false },
-    ],
-    [
       "5: in note only",
       { role: "member", notes: { [ANA]: noteOf({ state: "in", counter: 2 }) } },
       { name: "inAlbum", counter: 2, wasListed: false },

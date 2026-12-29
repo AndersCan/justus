@@ -382,7 +382,7 @@ describe("notesToWrite", () => {
     expect(notesToWrite(album, startOf(ada, { listed: [ben.identity] }))).toEqual([]);
   });
 
-  it("after a handover writes again over the former Admin's notes, with a higher counter", async () => {
+  it("writes again over the notes of somebody who was the Admin before, with a higher counter", async () => {
     const { ada, ben, cy } = await world();
     const notes = saved(await noteBy(ada, { identity: ben.identity, counter: 4 }));
     const album = { shareKey: ALBUM, admin: cy.identity, notes };

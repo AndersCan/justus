@@ -119,7 +119,6 @@ export const KID_MODE_EVENTS = {
   "photos.dismissWhoLeft": "refused",
   "photos.askToAddPhotos": "refused",
   "photos.putAskAway": "refused",
-  "photos.dismissAdminChanged": "refused",
   "photos.dismissWhoJoined": "refused",
   "photos.dismissDeclinedAsk": "refused",
   "photos.cancelAsk": "refused",

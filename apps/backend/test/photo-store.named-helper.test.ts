@@ -157,6 +157,94 @@ it("lets somebody in who is never on together with the Admin", async () => {
   expect(await summaryOf(adaLast, folderId)).toMatchObject({ members: 3, helper: NAMED });
 }, 60_000);
 
+/** Mac's own drive in the album. */
+function driveOf(member: HelperPhone): Promise<string> {
+  const saved: { folders: { selfNs?: string; shareKey: string }[] } = JSON.parse(
+    savedFile(member, "justus.json"),
+  );
+  const [album] = saved.folders;
+  return member.deps.drives.keyOf(album?.selfNs ?? `member/${album?.shareKey}`);
+}
+
+interface AnswerOptions {
+  folderId: string;
+  mac: HelperPhone;
+}
+
+/** Ada says yes to Zoe, who is off, and Mac has it. */
+async function sayYes(ada: HelperPhone, { folderId, mac }: AnswerOptions): Promise<HelperPhone> {
+  const macAgain = await startAgain(mac);
+  await until(async () => (await helperIn(ada, folderId))?.answersOnTheWay === 0, "the helper");
+  await answer(ada, { folderId, approve: true });
+  await onTheWay(ada, { folderId, count: 0 });
+  return macAgain;
+}
+
+function albumOn(phone: HelperPhone, options: { shareKey: string }) {
+  const { shareKey } = options;
+  return until(async () => {
+    const { folders } = await phone.store.folders();
+    return folders.some((album) => album.shareKey === shareKey && album.role === "member");
+  }, "the album");
+}
+
+it("knows the helper who brought the yes from the first moment, before their drive came", async () => {
+  const { ada, mac, zoe, folderId, shareKey } = await askedWhileOff();
+  const macAgain = await sayYes(ada, { folderId, mac });
+  await ada.stop();
+  const macDrive = await driveOf(macAgain);
+  const deps = restarted(zoe.deps);
+  const open = deps.drives.open.bind(deps.drives);
+  deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
+    if (args[0] !== macDrive) return open(...args);
+    return [Object.assign(new Error("nothing of it came yet"), { code: "REQUEST_TIMEOUT" }), null];
+  };
+  const zoeAgain = await startPhone(deps);
+  await albumOn(zoeAgain, { shareKey });
+  await settled();
+  const discoveryKey = zoeAgain.drives.discoveryKeyOf(shareKey);
+  const toMac = { identity: identityOf(macAgain), discoveryKey };
+  expect(zoeAgain.deps.node.mayServe?.(toMac)).toBe(true);
+}, 60_000);
+
+it("lets somebody in who asked the helper while it is not known yet whose the listed drives are", async () => {
+  const { ada, mac, zoe, zoeId, folderId, shareKey } = await askedWhileOff();
+  await ada.stop();
+  const { fs, storageDir, path } = ada.deps;
+  const file = path.join(storageDir, "justus.json");
+  const saved: { folders: object[] } = JSON.parse(savedFile(ada, "justus.json"));
+  const folders = saved.folders.map((album) => ({ ...album, areHoldersKnown: undefined }));
+  fs.writeFileSync(file, JSON.stringify({ ...saved, folders }));
+  const deps = restarted(ada.deps);
+  const open = deps.drives.open.bind(deps.drives);
+  let isBroken = true;
+  deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
+    const opened = await open(...args);
+    const [, drive] = opened;
+    if (!drive) return opened;
+    const readSmall = drive.readSmall.bind(drive);
+    drive.readSmall = async (...asked: Parameters<typeof readSmall>) => {
+      if (isBroken && asked[0] === "/earlier.json") throw new Error("the disk is busy");
+      return readSmall(...asked);
+    };
+    return opened;
+  };
+  const adaAgain = await startPhone(deps);
+  await until(async () => (await requestsOn(adaAgain)).length === 1, "the ask on Ada");
+  const macAgain = await sayYes(adaAgain, { folderId, mac });
+  const zoeAgain = await startAgain(zoe);
+  await albumOn(zoeAgain, { shareKey });
+  await settled();
+  expect(savedFile(adaAgain, "justus.json")).not.toContain("areHoldersKnown");
+  const discoveryKey = adaAgain.drives.discoveryKeyOf(shareKey);
+  for (const identity of [zoeId, identityOf(macAgain)]) {
+    expect(adaAgain.deps.node.mayServe?.({ identity, discoveryKey })).toBe(true);
+  }
+  isBroken = false;
+  await until(() => savedFile(adaAgain, "justus.json").includes("areHoldersKnown"), "the look");
+  expect(await summaryOf(adaAgain, folderId)).toMatchObject({ members: 3 });
+}, 60_000);
+
 it("lets a friend in without a tap who took the invite while the Admin was off", async () => {
   const { hub, ada, mac, folderId, shareKey } = await world();
   const isFriend = (identity: string) => identity === identityOf(ada);
@@ -519,55 +607,6 @@ it("ends no ask for a note the Admin did not sign", async () => {
     await settled();
     expect(keptBy(mac).asks).toEqual(each === forged ? [zoeId] : []);
   }
-}, 60_000);
-
-interface PlainOptions {
-  folderId: string;
-}
-
-/** Makes the album one from before album keys, which moves to new drives at the next start. `admin` is still on. */
-async function makePlain(admin: HelperPhone, options: PlainOptions): Promise<void> {
-  const { driveKey = "", name: albumName = "" } = (await summaryOf(admin, options.folderId)) ?? {};
-  const albumKey = albumKeyFor(admin.deps, { driveKey });
-  const [error, drive] = await admin.deps.drives.open(driveKey, { albumKey, timeoutMs: 1_000 });
-  if (error) throw error;
-  await drive.put("/folder.json", Buffer.from(JSON.stringify({ name: albumName, version: 1 })));
-}
-
-/** While the phone is off: its album is without keys. */
-function forgetKeys({ deps }: HelperPhone): void {
-  const { fs, path, storageDir } = deps;
-  const file = path.join(storageDir, "justus.json");
-  const saved = JSON.parse(String(fs.readFileSync(file, "utf8"))) as { folders: object[] };
-  const keys = { albumKeys: undefined, keyEntries: undefined, keyring: undefined };
-  const folders = saved.folders.map((album) => ({ ...album, ...keys, pastKeyIds: undefined }));
-  fs.writeFileSync(file, JSON.stringify({ ...saved, folders }));
-}
-
-it("ends the wait for the helper when the album moves, and the Admin's own phone tells the asker", async () => {
-  const { ada, mac, zoe, folderId, shareKey } = await askedWhileOff();
-  mac.cut.drives.add(await ada.drives.keyOf(`keyring/${folderId}`));
-  await answer(ada, { folderId, approve: true });
-  await until(() => keptBy(mac).asks.length === 1, "the ask on the helper");
-  await settled();
-  await makePlain(ada, { folderId });
-  await mac.stop();
-  await ada.stop();
-  for (const phone of [ada, mac]) forgetKeys(phone);
-
-  const adaAgain = await startAgain(ada);
-  await until(async () => (await summaryOf(adaAgain, folderId))?.shareKey !== shareKey, "the move");
-  expect(await helperIn(adaAgain, folderId)).toMatchObject({ answersOnTheWay: 1 });
-  const macAgain = await startAgain(mac);
-  await onTheWay(adaAgain, { folderId, count: 0 });
-  expect(keptBy(macAgain).asks).toEqual([]);
-  await macAgain.stop();
-  const zoeAgain = await startAgain(zoe);
-  // The link changed with the album, and only Ada's phone can say so: she is not left waiting.
-  await until(async () => {
-    const { folders, asks } = await zoeAgain.store.folders();
-    return folders.length > 0 || asks.some(({ status }) => status === "linkOff");
-  }, "word from Ada's phone");
 }, 60_000);
 
 it("ends on the helper a yes that could not be written, also once it took in the asker's note", async () => {

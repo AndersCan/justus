@@ -428,9 +428,7 @@ describe("a video", () => {
   });
 
   it("only arrives on a phone that was removed", () => {
-    expect(videoElsewhere({ kind: "removed", here: false }, { now })).toBe(
-      "Arriving on your phone…",
-    );
+    expect(videoElsewhere({ kind: "removed", here: false }, { now })).toBe("Not on this phone");
   });
 
   it("is only on this phone until someone else plays it, when nobody else has it", () => {

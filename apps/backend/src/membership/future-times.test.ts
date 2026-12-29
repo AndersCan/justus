@@ -11,13 +11,11 @@ describe("withoutFutureTimes", () => {
     const saved = {
       invite: { code: "c", links: [old, ahead] },
       removals: { dora: DORA },
-      unknownRemovals: { key: DORA },
     };
     const settled = { name: "Dora", at: 999 };
     expect(withoutFutureTimes(saved, { now: NOW })).toEqual({
       invite: { code: "c", links: [old, { from: 998, to: 9_001 }] },
       removals: { dora: settled },
-      unknownRemovals: { key: settled },
     });
   });
 

@@ -37,7 +37,6 @@ const mock = vi.hoisted(() => ({
   setActive: vi.fn(),
   dismissWhoLeft: vi.fn(),
   dismissWhoJoined: vi.fn(),
-  dismissAdminChanged: vi.fn(),
   ask: vi.fn(),
   linkTurnedOff: vi.fn(),
 }));
@@ -60,7 +59,6 @@ vi.mock("../gateway", () => ({
     setActive: mock.setActive,
     dismissWhoLeft: mock.dismissWhoLeft,
     dismissWhoJoined: mock.dismissWhoJoined,
-    dismissAdminChanged: mock.dismissAdminChanged,
     logs: { view: vi.fn(), clear: vi.fn() },
     friends: {
       list: async () => [null, { friends: [] }],
@@ -1306,6 +1304,9 @@ describe("roleAndCount", () => {
   test("a removed album reads 'No longer in this album'", () => {
     expect(roleAndCount({ ...album("a", "reader"), notice: { kind: "removed" } } as never)).toBe(
       "No longer in this album",
+    );
+    expect(roleAndCount({ ...album("a", "reader"), notice: { kind: "oldVersion" } } as never)).toBe(
+      "From an old version",
     );
     expect(roleAndCount({ ...album("a", "reader"), members: 3 } as never)).toBe(
       "Can only look · 3 people",

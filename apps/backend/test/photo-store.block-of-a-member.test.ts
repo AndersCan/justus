@@ -5,7 +5,6 @@ import { restarted } from "./fakes/fake-store-deps.ts";
 import { setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
   block,
-  doraInAdasAlbum,
   eveAccepted,
   expectInAlbum,
   type Phone,
@@ -14,7 +13,6 @@ import {
   turnOn,
   unblock,
 } from "./fakes/limited-phone.ts";
-import { moveAlbum } from "./fakes/move-album.ts";
 
 const PATIENT = { timeout: 20_000 };
 const REQUESTS = "/requests.json";
@@ -30,44 +28,6 @@ function standingOf(identity: string, admin: Phone) {
 }
 
 const IN_IT = { answer: "accepted", state: "in", unsureYeses: undefined };
-
-it.each([{ isRestarted: false }, { isRestarted: true }])(
-  "a member who did not hear yet that they followed the album to its new place stays in it, restarted: $isRestarted",
-  async ({ isRestarted }) => {
-    const { ada, dora, id, doraId } = await doraInAdasAlbum();
-    await expect.poll(() => savedAlbum(dora.deps).notes?.[doraId]?.state, PATIENT).toBe("in");
-    await turnOff(dora);
-    const shareKey = await moveAlbum(ada, { folderId: id });
-    const { network } = ada.deps;
-    const send = network.sendAnswer.bind(network);
-    let isCut = false;
-    network.sendAnswer = (...args: Parameters<typeof send>) => {
-      if ((args[1] as { answer?: string }).answer !== "accepted") return send(...args);
-      isCut = true;
-      setFakeNodeConnected({ hub: dora.hub, node: dora.node, connected: false });
-      return Promise.resolve(false);
-    };
-    const back = await turnOn(dora, { devices: true });
-    await expect.poll(() => isCut, PATIENT).toBe(true);
-    await expect.poll(() => savedAlbum(ada.deps).moving?.[doraId], PATIENT).toBeUndefined();
-    let admin = ada;
-    if (isRestarted) {
-      await turnOff(ada);
-      admin = await turnOn(ada, { devices: true });
-    } else network.sendAnswer = send;
-    block(admin, { identity: doraId });
-    await wait(2_000);
-    await unblock(admin, { identity: doraId });
-    setFakeNodeConnected({ hub: back.hub, node: back.node, connected: true });
-    async function places() {
-      const { folders } = await back.store.folders();
-      return folders.map((album) => ({ shareKey: album.shareKey, notice: album.notice?.kind }));
-    }
-    await expect.poll(places, PATIENT).toEqual([{ shareKey, notice: undefined }]);
-    await Promise.all([admin.store.close(), back.store.close()]);
-  },
-  90_000,
-);
 
 /** Whether the Admin's phone gives them the album now. */
 function isServed(identity: string, admin: Phone): boolean | undefined {

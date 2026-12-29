@@ -487,7 +487,6 @@ describe("album lifecycle in the folders machine", () => {
       dismissAlbumNotice: ok(),
       dismissWhoLeft: ok(),
       dismissWhoJoined: ok(),
-      dismissAdminChanged: ok(),
       askToAddPhotos: ok(),
       setKeepAll: ok(),
       setHelper: ok(),
@@ -524,7 +523,6 @@ describe("album lifecycle in the folders machine", () => {
     ["dismiss", "dismissAlbumNotice"],
     ["dismissWhoLeft", "dismissWhoLeft"],
     ["dismissWhoJoined", "dismissWhoJoined"],
-    ["dismissAdminChanged", "dismissAdminChanged"],
     ["askToAdd", "askToAddPhotos"],
   ] as const)("%s is busy and calls %s", async (kind, call) => {
     const { actor, gw } = await loaded();
@@ -791,7 +789,6 @@ describe("actions sent while a known list reloads", () => {
     ["dismiss", "dismissAlbumNotice"],
     ["dismissWhoLeft", "dismissWhoLeft"],
     ["dismissWhoJoined", "dismissWhoJoined"],
-    ["dismissAdminChanged", "dismissAdminChanged"],
     ["askToAdd", "askToAddPhotos"],
   ])("%s sent while a known list reloads reaches the phone's storage", async (kind, call) => {
     const list = [null, { folders: [folder("f1", "Trip")], activeFolderId: "f1" }];

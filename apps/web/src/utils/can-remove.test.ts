@@ -36,6 +36,11 @@ describe("roleFor", () => {
 });
 
 describe("whyNoDelete", () => {
+  test("gives no reason in an album that is only looked at", () => {
+    const notice = { kind: "oldVersion" } as const;
+    expect(whyNoDelete({ mine: true }, { role: "reader", notice })).toBeUndefined();
+  });
+
   test("a viewer reads the viewer line", () => {
     expect(whyNoDelete({ mine: true }, { role: "reader" })).toBe("viewer");
   });

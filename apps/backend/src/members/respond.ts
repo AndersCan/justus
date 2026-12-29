@@ -30,6 +30,8 @@ export interface RespondPorts extends AnswerPorts {
   requester(requesterKey: string): { identity: string | undefined; viaInvite: boolean };
   /** The ask is from somebody removed, and not made through a link newer than the Remove. */
   isRefusedReturn(request: FoundJoinRequest): boolean;
+  /** Another album on this phone has the drive `requesterKey` (lowercase). */
+  isInAnotherAlbum(requesterKey: string): boolean;
   log: P2pLog;
 }
 
@@ -77,13 +79,18 @@ function refusalFor(facts: StandingFacts): WriteResult | undefined {
   return facts.isWaiting ? undefined : cancelled();
 }
 
+/** Their yes would not say whose drive it is: an ask is made with a drive of its own. */
+function notTheirDrive(): WriteResult {
+  return err(PhotoError.INVALID_KEY, "The request names a drive of another album");
+}
+
 function cancelled(): WriteResult {
   return err(PhotoError.REQUEST_CANCELLED, "The request was cancelled");
 }
 
 interface LetBackInOptions {
   key: string;
-  identity: string | undefined;
+  identity: string;
   /** Writes them on the list. */
   seat: () => Promise<WriteResult>;
 }
@@ -174,18 +181,22 @@ export async function respond(
     declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found });
     return ok({ ok: true });
   }
+  const identity = heldIdentities[0];
+  // Nobody is listed without it being known whose drive it is.
+  if (identity === undefined) return cancelled();
+  if (ports.isInAnotherAlbum(key)) return notTheirDrive();
   async function seat(): Promise<WriteResult> {
     await options.ownPlace?.takeOff();
     const answer = {
       requesterKey: key,
       identity: reply.kind === "accept" ? reply.identity : undefined,
-      learned: who.identity,
+      learned: identity,
       registry: options.ownPlace ? await ports.readRegistry() : registry,
       found,
     };
     return role === "reader" ? acceptAsViewer(ports, answer) : acceptAsCollaborator(ports, answer);
   }
-  return letBackIn(ports, { key, identity: who.identity, seat });
+  return letBackIn(ports, { key, identity, seat });
 }
 
 export interface FinishAcceptOptions {
@@ -200,6 +211,7 @@ export async function finishAccept(
 ): Promise<WriteResult> {
   const { identity, seat } = options;
   const { key, role, name: savedName } = seat;
+  if (ports.isInAnotherAlbum(key)) return notTheirDrive();
   const registry = await ports.readRegistry();
   if (key in registry.members || key in ports.viewers()) {
     await ports.forgetFormer(identity, { key });

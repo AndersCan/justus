@@ -164,7 +164,6 @@ const PLAIN_CALLS = {
   dismiss: "dismissAlbumNotice",
   dismissWhoLeft: "dismissWhoLeft",
   dismissWhoJoined: "dismissWhoJoined",
-  dismissAdminChanged: "dismissAdminChanged",
   askToAdd: "askToAddPhotos",
 } as const;
 /** One change: each kind carries exactly the data it needs. */
@@ -208,7 +207,6 @@ type FoldersPort = Pick<
   | "dismissAlbumNotice"
   | "dismissWhoLeft"
   | "dismissWhoJoined"
-  | "dismissAdminChanged"
   | "askToAddPhotos"
   | "setKeepAll"
   | "setHelper"
@@ -698,8 +696,6 @@ export const folders = {
     startChange({ kind: "dismissWhoLeft", folderId, name }),
   dismissWhoJoined: (folderId: string, name: string) =>
     startChange({ kind: "dismissWhoJoined", folderId, name }),
-  dismissAdminChanged: (folderId: string, name: string) =>
-    startChange({ kind: "dismissAdminChanged", folderId, name }),
   askToAddPhotos: (folderId: string, name: string) =>
     startChange({ kind: "askToAdd", folderId, name }),
   setKeepAll: (setting: KeepAllChange, name: string) =>

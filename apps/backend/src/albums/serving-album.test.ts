@@ -2,8 +2,6 @@ import type { Whose } from "../devices/known-devices";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world";
 import { describe, expect, it } from "vite-plus/test";
 import type { Drive } from "../ports/drive-store";
-import type { Standings } from "./album-standings";
-import { isGivenAlbum } from "./person-in-album-machine";
 import { decideServing } from "./serve-rule";
 import { removedPeopleIn } from "./removed-people";
 import {
@@ -63,13 +61,6 @@ function lists(overrides: Partial<ServingLists> = {}): ServingLists {
     isRemovedNewest: true,
     ...overrides,
   };
-}
-
-/** The identities that are given the album, in the order of the standings. */
-function given(standings: Standings): string[] {
-  return Object.entries(standings).flatMap(([identity, standing]) =>
-    isGivenAlbum(standing.name) ? [identity] : [],
-  );
 }
 
 /** A phone is its own person. */
@@ -163,17 +154,6 @@ describe("what this phone knows of an album", () => {
       removed: new Map(),
       isSomebodyUnknown: false,
     });
-  });
-
-  it("gives the album to who the Admin accepted or moves along, on the Admin's phone", () => {
-    const asked: Partial<ServingRecord> = {
-      answers: { [BEN]: "accepted", [ADMIN]: "declined" },
-      moving: { [CYRUS]: { key: CYS_DRIVE } },
-    };
-    const onAdmin = record({ role: "creator", ...asked });
-    expect(given(standingsIn(onAdmin))).toEqual([BEN, CYRUS]);
-    const onMember = record({ answers: asked.answers });
-    expect(given(standingsIn(onMember))).toEqual([]);
   });
 
   it("goes by the lists of an album that never had a Viewer, and by none before they are read", () => {
@@ -281,9 +261,115 @@ describe("drives that left the lists", () => {
   });
 });
 
+describe("people of an album from v0.6.0 whose drive nothing on the Admin's phone names", () => {
+  const DORA = "dd".repeat(32);
+  const inAlbum = { name: "inAlbum", counter: 1, wasListed: true } as const;
+
+  interface Served {
+    record?: Partial<ServingRecord>;
+    /** The Collaborators' drives still listed. */
+    members: string[];
+  }
+
+  /** Ben's drive is named by nothing, and neither is Cyrus's nor Dora's. */
+  function onAdminsPhone(options: Served) {
+    const asAdmin = known({
+      adminDrive: SHARE,
+      selfDrive: SHARE,
+      ownKeyring: KEYRING,
+      identityOf: () => undefined,
+      lists: lists({ members: options.members }),
+    });
+    const album = servingAlbumOf(
+      record({
+        role: "creator",
+        standings: { [BEN]: inAlbum, [CYRUS]: inAlbum },
+        ...options.record,
+      }),
+      asAdmin,
+    );
+    const isServed = (identity: string) => decideServing(identity, album.serving).isServed;
+    return { album, isServed };
+  }
+
+  it("serves each of them while every one can have one of those drives", () => {
+    const { isServed } = onAdminsPhone({ members: [BENS_DRIVE, CYS_DRIVE] });
+    expect([BEN, CYRUS, DORA].map(isServed)).toEqual([true, true, false]);
+  });
+
+  it.each([
+    { what: "a drive went off the lists", members: [CYS_DRIVE] },
+    {
+      what: "a Remove is taking a drive off",
+      members: [BENS_DRIVE, CYS_DRIVE],
+      record: { moveOwed: [BENS_DRIVE] },
+    },
+  ])("serves none of them once $what, and still takes the name of the drive left", (options) => {
+    const { album, isServed } = onAdminsPhone(options);
+    expect([BEN, CYRUS].map(isServed)).toEqual([false, false]);
+    for (const identity of [BEN, CYRUS]) {
+      expect(album.mayBringName?.(identity, { drive: CYS_DRIVE })).toBe(true);
+      // Their phone cannot open its own drive without the key sealed to it.
+      expect(album.mayBringName?.(identity, { drive: KEYRING })).toBe(true);
+      expect(album.mayBringName?.(identity, { drive: SHARE })).toBe(false);
+      expect(album.mayBringName?.(identity, { drive: BENS_DRIVE })).toBe(false);
+    }
+    for (const drive of [CYS_DRIVE, KEYRING]) {
+      expect(album.mayBringName?.(DORA, { drive })).toBe(false);
+    }
+  });
+
+  it.each(["unknown", "removing"] as const)(
+    "takes the names of those whose yes ended with the Remove of somebody unknown, and are %s since",
+    (name) => {
+      const ended = { name, counter: 0, wasListed: true } as const;
+      const never = { name: "unknown", counter: 0, wasListed: false } as const;
+      const standings = { [BEN]: ended, [CYRUS]: ended, [DORA]: never };
+      for (const members of [[CYS_DRIVE], [BENS_DRIVE, CYS_DRIVE]]) {
+        const { album, isServed } = onAdminsPhone({ members, record: { standings } });
+        const mayName = (identity: string) => album.mayBringName?.(identity, { drive: CYS_DRIVE });
+        expect([BEN, CYRUS, DORA].map(isServed)).toEqual([false, false, false]);
+        expect([BEN, CYRUS, DORA].map(mayName)).toEqual([true, true, false]);
+      }
+      const removals = { [BEN]: { at: 1 } };
+      const { album } = onAdminsPhone({ members: [CYS_DRIVE], record: { standings, removals } });
+      expect(album.mayBringName?.(BEN, { drive: CYS_DRIVE })).toBe(name === "unknown");
+    },
+  );
+
+  it("gives nothing for a name to somebody blocked whose yes is ending", () => {
+    const { album, isServed } = onAdminsPhone({
+      members: [CYS_DRIVE],
+      record: { unsureYeses: [BEN] },
+    });
+    expect(isServed(BEN)).toBe(false);
+    const mayName = (identity: string) => album.mayBringName?.(identity, { drive: CYS_DRIVE });
+    expect([BEN, CYRUS].map(mayName)).toEqual([false, true]);
+  });
+
+  it("serves whose drive is known by then, also before the lists name it, and goes on holding the other", () => {
+    const { isServed } = onAdminsPhone({
+      members: [CYS_DRIVE],
+      record: { holders: { [CYS_DRIVE]: CYRUS } },
+    });
+    expect([BEN, CYRUS].map(isServed)).toEqual([false, true]);
+    const accepted = onAdminsPhone({ members: [], record: { holders: { [CYS_DRIVE]: CYRUS } } });
+    expect(accepted.isServed(CYRUS)).toBe(true);
+  });
+
+  it.each([{ areHoldersKnown: true } as const, { role: "member" }])(
+    "holds nobody with %o",
+    (overrides) => {
+      const { isServed } = onAdminsPhone({ members: [CYS_DRIVE], record: overrides });
+      expect([BEN, CYRUS].map(isServed)).toEqual([true, true]);
+    },
+  );
+});
+
 describe("an album whose record changes in place", () => {
   it("has the drives and people of that moment, and leaves what was read before as it was", () => {
-    const saved = record({ holders: { [BENS_DRIVE]: BEN } });
+    const standings = { [BEN]: { name: "inAlbum", counter: 1, wasListed: true } } as const;
+    const saved = record({ holders: { [BENS_DRIVE]: BEN }, standings });
     const before = servingAlbumOf(saved, known());
     expect(servingAlbumOf(saved, known()).drives).toBe(before.drives);
     expect(decideServing(BEN, before.serving).isServed).toBe(true);

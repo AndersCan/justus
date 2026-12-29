@@ -120,8 +120,11 @@ export async function benAsksAda() {
     status(): string | undefined {
       return JSON.parse(deps.fs.readFileSync(file, "utf8")).asks[0]?.status;
     },
-    told: (answer: string) =>
-      changes.filter((change) => change.cause === "ask" && change.answer === answer).length,
+    /** How often the page heard that the ask got this answer. A yes is not named before the album is here. */
+    told: (answer: "accepted" | "declined") => {
+      const named = answer === "accepted" ? undefined : answer;
+      return changes.filter((change) => change.cause === "ask" && change.answer === named).length;
+    },
     logged: (event: string) => events.filter((each) => each.event === event).length,
   };
 }

@@ -51,20 +51,12 @@ export interface AnswerPorts {
   rememberDeclinedAsk(asked: FoundJoinRequest): void;
   /** For the rest of this session a request from `requesterKey` is not listed. */
   denyForSession(requesterKey: string): void;
-  /** The colour, first-joined time and the name they joined with for a new seat; a person moving from an earlier album key keeps theirs. */
-  seatFor(
-    identity: string | undefined,
-    options: SeatForOptions,
-  ): { color: number; addedAt?: number; joinedAs?: string };
-  /** Opens and watches a new Collaborator's drive; resolves to it, or undefined when it did not open. */
-  loadMemberDrive(
-    requesterKey: string,
-    options: LoadMemberDriveOptions,
-  ): Promise<Drive | undefined>;
-  /** The identity a drive's `/device.json` proves, or undefined. */
-  identityOfDrive(drive: Drive): Promise<string | undefined>;
+  /** The colour of a new seat. */
+  seatFor(identity: string | undefined, options: SeatForOptions): { color: number };
+  /** Opens and watches a new Collaborator's drive. */
+  loadMemberDrive(requesterKey: string, options: LoadMemberDriveOptions): Promise<void>;
   /** The person is back in the album with drive `key`: no longer listed as removed or former, and no unfinished Remove takes them off again. */
-  forgetFormer(identity: string | undefined, options: ForgetFormerOptions): Promise<void>;
+  forgetFormer(identity: string, options: ForgetFormerOptions): Promise<void>;
   changed(change: MemberChange): void;
   /** Sends what is owed to `identity`, in the background. */
   deliverAnswers(identity: string): void;
@@ -101,8 +93,8 @@ export interface AcceptOptions {
   requesterKey: string;
   /** The identity whose ask this Accept answers; it is recorded as accepted and told. Required for a Viewer; undefined for a Collaborator with no ask through a live link. */
   identity: string | undefined;
-  /** The identity this phone learned for `requesterKey` this session, even without an ask; undefined when none. */
-  learned: string | undefined;
+  /** Who asked, by whichever way. */
+  learned: string;
   /** The Collaborators list, read for this answer. */
   registry: RegistryFile;
   /** The requests found on the requesters' drives, read for this answer. */
@@ -130,7 +122,7 @@ export async function acceptAsViewer(
     answer: "accepted",
     seat: seatOf(options, { role: "reader" }),
   });
-  const { color, addedAt, joinedAs } = ports.seatFor(identity, { registry });
+  const { color } = ports.seatFor(identity, { registry });
   const [seatError, seated] = await seatViewer(ports.folderDrive, {
     viewers: { version: 1, viewers: ports.viewers() },
     registry,
@@ -138,8 +130,6 @@ export async function acceptAsViewer(
     requests: requestsOf(found),
     savedName,
     color,
-    addedAt,
-    joinedAs,
   });
   if (seatError) {
     undo();
@@ -170,15 +160,13 @@ export async function acceptAsCollaborator(
       seat: seatOf(options, { role: "member" }),
     });
   }
-  const { color, addedAt, joinedAs } = ports.seatFor(identity, { registry });
+  const { color } = ports.seatFor(identity, { registry });
   const [joinError, joined] = await acceptJoinRequest(ports.folderDrive, {
     registry,
     requesterKey,
     requests: requestsOf(found),
     savedName,
     color,
-    addedAt,
-    joinedAs,
   });
   if (joinError) {
     undo?.();
@@ -187,10 +175,8 @@ export async function acceptAsCollaborator(
     }
     return err(ErrorCode.HOST_ERROR, "Cannot enroll the member: " + joinError.message);
   }
-  const drive = await ports.loadMemberDrive(requesterKey, { name: joined.member.name });
-  const known = identity ?? learned;
-  const former = known ?? (drive ? await ports.identityOfDrive(drive) : undefined);
-  await ports.forgetFormer(former, { key: requesterKey });
+  await ports.loadMemberDrive(requesterKey, { name: joined.member.name });
+  await ports.forgetFormer(identity ?? learned, { key: requesterKey });
   ports.changed({ cause: "enroll", memberKey: requesterKey });
   if (identity !== undefined) ports.deliverAnswers(identity);
   return ok({ ok: true });

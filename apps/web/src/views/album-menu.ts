@@ -31,6 +31,7 @@ import { ownPhotosToCopy } from "./copy-photos-sheet";
 import { adminName } from "./invite";
 import { inNativeShell } from "./photo-picker";
 import { steadyEntries } from "./steady-menu";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
 
@@ -163,6 +164,15 @@ export function removedDeleteSheet(name: string, adminName: string) {
   };
 }
 
+/** What deleting an album from an old version takes with it. */
+function oldDeleteSheet(name: string) {
+  return {
+    title: copy("album.delete_from_this_phone_title", { name }),
+    detail: copy("album.old_version_delete"),
+    confirmLabel: copy("album.delete_2"),
+  };
+}
+
 interface MenuItem {
   value: string;
   label: string;
@@ -239,12 +249,15 @@ export function albumMenuItems(
     label: copy("album_from_album.menu"),
     danger: false,
   } as const;
-  const starts = others > 0 && !removed ? [archive, newAlbum] : [archive];
+  const starts = others > 0 ? [archive, newAlbum] : [archive];
   if (role === "creator") {
     return [...starts, { value: "delete", label: copy("album.delete_album"), danger: true }];
   }
   if (removed)
-    return [archive, { value: "leave", label: copy("album.delete_from_this_phone"), danger: true }];
+    return [
+      ...starts,
+      { value: "leave", label: copy("album.delete_from_this_phone"), danger: true },
+    ];
   return [...starts, { value: "leave", label: copy("album.leave_album"), danger: true }];
 }
 
@@ -456,9 +469,13 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
     return;
   }
-  if (value === "leave" && status.folder.notice?.kind === "removed") {
+  if (value === "leave" && isOnlyLookedAt(status.folder)) {
+    const sheet =
+      status.folder.notice?.kind === "removed"
+        ? removedDeleteSheet(name, adminName(status))
+        : oldDeleteSheet(name);
     const ok = await confirmAction({
-      ...removedDeleteSheet(name, adminName(status)),
+      ...sheet,
       tone: "danger",
     });
     if (ok) void folders.leave({ folderId: id, name, removed: true });
@@ -547,11 +564,11 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   };
   const all = albumMenuItems(
     status.folder.role,
-    // An album handed over in an earlier version is no longer this phone's to delete.
-    Boolean(status.folder.pending) || status.folder.handingOver !== undefined,
-    status.folder.notice?.kind === "removed",
+    Boolean(status.folder.pending),
+    isOnlyLookedAt(status.folder),
     status.folder.name,
-    peopleToAsk(people, { blocked }).length,
+    // Nobody hears from a phone that was removed.
+    status.folder.notice?.kind === "removed" ? 0 : peopleToAsk(people, { blocked }).length,
   );
   // The person archives, leaves and starts albums on their phone; a computer only has them.
   const others = status.folder.keptForPerson ? [] : all;
@@ -560,7 +577,7 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     ? [{ value: "sharePhotos", label: pickLabel, hint: undefined, danger: false }]
     : [];
   const actions: MenuItem[] = [...pickItems, ...(canCopy ? [copyItem] : []), ...others];
-  const isOut = Boolean(status.folder.pending) || status.folder.notice?.kind === "removed";
+  const isOut = Boolean(status.folder.pending) || isOnlyLookedAt(status.folder);
   // Somebody's computer saves everything, always.
   const canChooseKeep = !isOut && status.folder.keptForPerson === undefined;
   const keep = !canChooseKeep ? [] : keepItems(status.folder, { saved, isPhone: inNativeShell() });

@@ -34,9 +34,11 @@ export interface Reach {
   old?: Map<string, string>;
   /** These read as missing one time: each arrives right after. */
   unreadOnce?: Set<string>;
-  /** Only this drive does not say whose it is. */
+  /** Of this drive, the file that says whose it is did not come. */
   hidden?: string;
-  /** These drives do not say whose they are yet. */
+  /** Files whose read fails, on every drive, as with a disk that does not answer. */
+  broken?: Set<string>;
+  /** These drives have no file that says whose they are. */
   unnamed?: Set<string>;
   /** A drive whose file somebody else signed: what a changed app can put there. */
   signedFor?: { driveKey: string; text: string };
@@ -62,6 +64,7 @@ export interface Reach {
 
 /** The parts of a saved album these tests change. */
 export interface SavedAlbum {
+  areHoldersKnown?: true;
   id?: string;
   shareKey?: string;
   lifecycle?: string;
@@ -74,10 +77,10 @@ export interface SavedAlbum {
   >;
   invite?: { code: string; owner?: string };
   removals?: Record<string, unknown>;
-  unknownRemovals?: Record<string, unknown>;
+  unknownRemovals?: Record<string, { name: string; at: number }>;
+  moveOwed?: string[];
   outOwed?: string[];
   unsureYeses?: string[];
-  moving?: Record<string, unknown>;
   movingUnknown?: Record<string, unknown>;
   retiredInvites?: string[];
 }
@@ -127,6 +130,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   deps.drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {
     await reach.beforeOwnOpen?.(args[0]);
     const drive = await openOwn(...args);
+    breakReads(drive, reach);
     const copyTo = drive.copyTo.bind(drive);
     drive.copyTo = async (...asked: Parameters<Drive["copyTo"]>) => {
       const [path] = asked;
@@ -140,6 +144,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     const opened = await openDrive(...args);
     const [, drive] = opened;
     if (drive) {
+      breakReads(drive, reach);
       function isHidden(path: string): boolean {
         if (reach.unread?.has(path) || reach.unreadOnce?.delete(path)) return true;
         const isUnnamed = reach.hidden === drive.key || reach.unnamed?.has(drive.key);
@@ -160,6 +165,8 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
       drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
         const [path] = asked;
         await reach.beforeRead?.(path);
+        // This phone knows all of the drive, and there is no such file.
+        if (path === DEVICE && reach.unnamed?.has(drive.key)) return undefined;
         const isHere = !isHidden(path);
         const oldText = isHere ? reach.old?.get(path) : undefined;
         const isNewest = isHere && oldText === undefined;
@@ -178,6 +185,14 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
       };
     }
     return opened;
+  };
+}
+
+function breakReads(drive: Drive, options: Pick<Reach, "broken">): void {
+  const readSmall = drive.readSmall.bind(drive);
+  drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
+    if (options.broken?.has(asked[0])) throw new Error("the disk does not answer");
+    return readSmall(...asked);
   };
 }
 
@@ -241,7 +256,8 @@ export async function eveAccepted() {
 
 /** v0.6.0 saved no word about who stands where, signed nothing and did not keep whose drive is whose. */
 export function fromOldVersion(album: SavedAlbum): SavedAlbum {
-  const { standings: _standings, notes: _notes, holders: _holders, ...old } = album;
+  const { areHoldersKnown: _known, standings: _standings, notes: _notes, ...others } = album;
+  const { holders: _holders, ...old } = others;
   return old;
 }
 

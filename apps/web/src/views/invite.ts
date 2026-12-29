@@ -285,6 +285,8 @@ export function inviteSection(folder: FolderSummary, options: InviteSectionOptio
   const { memberIdentities, friends, busy, takeBackError } = options;
   // The Admin can be the person themselves, on the phone this device waits for or that they lost.
   if (folder.keptForPerson || folder.ledByLostPhone === "yours") return nothing;
+  // Nobody joins an album from an old version.
+  if (folder.notice?.kind === "oldVersion") return nothing;
   if (folder.ledByLostPhone) return nobodyJoinsCard(options);
   if (folder.role !== "creator" || !folder.invite) return askAdminCard(folder, options);
   const waiting = waitingLine(folder.waitingFor);
