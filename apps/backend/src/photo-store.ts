@@ -1707,6 +1707,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       greetedAt?: number;
       /** Rounds of looks that ended without a proof. */
       roundsUnproven?: number;
+      /** When the first of them ended. */
+      unprovenSince?: number;
       /** The next round is planned. */
       isProvedAgain?: boolean;
     }
@@ -3195,8 +3197,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!c || closed || c.refused || c.isProvedAgain) return;
     const rounds = (c.roundsUnproven ?? 0) + 1;
     c.roundsUnproven = rounds;
+    c.unprovenSince ??= Date.now();
     const isStranger = c.signedAs === undefined || !isSomebodyKnown(c.signedAs);
-    if (isStranger && Date.now() - c.openedAt >= MOST_UNPROVEN_MS) {
+    if (isStranger && Date.now() - c.unprovenSince >= MOST_UNPROVEN_MS) {
       if (c.waiting.texts.length > 0) closeUnheard(connId, "answer.unproven");
       return;
     }
@@ -9601,6 +9604,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     refreshUnreadKinds();
     bringAllLeftOutBack();
     if (keyHex !== ownDrive.key && setupDone) sendWaitingTo(keyHex);
+    // Only a proof ends the look for them, and nothing else may ask for it.
+    if (phonesLookedFor.has(keyHex)) void verifiedIdentity(connId).catch(answerErr("lookFor"));
     if (!isNew) return;
     peerIdentities.add(keyHex);
     announceRequestInbox();
@@ -11273,13 +11278,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  /** The Admins this phone looked for since its start, for a place in their albums. */
+  const adminsLookedFor = new Set<string>();
+
   /**
    * New phone: only the Admin's phone gives it a place. When both start at once they can miss each other, and a
    * computer that serves the album is enough for the look at its drives to end.
    */
   function askForPlaces(): void {
     for (const { admin } of placesWanted()) {
-      if (!phonesLookedFor.has(admin) && !isTheirsBlocked(admin)) lookFor(admin);
+      if (adminsLookedFor.has(admin) || isTheirsBlocked(admin)) continue;
+      adminsLookedFor.add(admin);
+      lookFor(admin);
     }
     albumPlaces.mayTellMore();
   }
