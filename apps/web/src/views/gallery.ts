@@ -1295,8 +1295,6 @@ function speedLeadText(lead: SpeedLead) {
   switch (lead.kind) {
     case "saved":
       return t("gallery.saved_count", { here: lead.saved.here, total: lead.saved.total });
-    case "allSaved":
-      return t("keep_all.all_saved");
     case "coming":
       return t("gallery.photos_coming", { count: lead.count });
     case "downloading":

@@ -82,7 +82,12 @@ describe("arrivalLine", () => {
       true,
       { kind: "saved", saved: { here: 3, total: 12 } },
     ],
-    ["says when all is saved", 12, true, { kind: "allSaved" }],
+    [
+      "counts to the total when all is saved",
+      12,
+      true,
+      { kind: "saved", saved: { here: 12, total: 12 } },
+    ],
   ] as const)("%s", (_name, here, isDone, lead) => {
     const saved = { here, total: 12 };
     const shown = arrivalLine({}, { speed: speed({ isDone }), albumId: "f1", saved });
@@ -92,5 +97,15 @@ describe("arrivalLine", () => {
     const saved = { here: 3, total: 12 };
     const shown = arrivalLine({ coming: 2 }, { speed: speed(), albumId: "f1", saved });
     expect(shown).toEqual(speedRow({ kind: "saved", saved }));
+  });
+  it("shows no saved count for an album with nothing in it", () => {
+    const saved = { here: 0, total: 0 };
+    const shown = arrivalLine({}, { speed: speed(), albumId: "f1", saved });
+    expect(shown).toEqual(speedRow({ kind: "downloading" }));
+  });
+  it("shows no saved count, when done, for an album with nothing in it", () => {
+    const saved = { here: 0, total: 0 };
+    const shown = arrivalLine({}, { speed: speed({ isDone: true }), albumId: "f1", saved });
+    expect(shown).toEqual(speedRow({ kind: "downloaded" }));
   });
 });
