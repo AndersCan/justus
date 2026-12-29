@@ -173,9 +173,13 @@ export async function listGallery(
   /** The newest version that is all here, which grows while the rest comes, or the drive as last read. */
   async function olderOrLastRead(source: GallerySource): Promise<DriveScan | null> {
     const last = lastRead(source);
+    const whole = lastEntries?.get(source.key);
     const older = await listPhotosInTime(source.drive, { wait: false, older: true }).catch(
       () => "timeout" as const,
     );
+    // Another list can have read the drive whole meanwhile, which is newer.
+    const wholeNow = lastEntries?.get(source.key);
+    if (wholeNow && wholeNow !== whole) return { key: source.key, entries: wholeNow };
     if (older === "timeout") return last;
     lastPart?.set(source.key, older);
     return { key: source.key, entries: older };

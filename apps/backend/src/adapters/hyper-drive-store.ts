@@ -1123,8 +1123,15 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       const from = await listFrom(dir, opts);
       if (isLocal || from !== raw) showFrom(from);
       const entries = from.list(dir, isLocal ? { wait: false } : {});
-      for await (const e of isLocal ? eachWithin<any>(entries, { ms: LOCAL_LOOKUP_MS }) : entries) {
-        yield toDriveEntry(e);
+      try {
+        for await (const e of isLocal
+          ? eachWithin<any>(entries, { ms: LOCAL_LOOKUP_MS })
+          : entries) {
+          yield toDriveEntry(e);
+        }
+      } finally {
+        // Another list went through a newer version meanwhile.
+        if (from !== raw && from !== lastListed) forgetEntries(from);
       }
     },
     async fetchIndex({ timeoutMs, onMore }) {

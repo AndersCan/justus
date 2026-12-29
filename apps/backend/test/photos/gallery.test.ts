@@ -238,6 +238,35 @@ describe("listGallery", () => {
     }
   });
 
+  it("keeps the whole list when an older part of it is read later", async () => {
+    const [a, b] = devices(2);
+    const da = await a.drives.openOwn("a");
+    const db = await b.drives.openOwn("b");
+    await photoAt(db, { id: "p1", addedAt: 1000 });
+    const lastEntries = new Map<string, DriveScan["entries"]>();
+    const lastPart = new Map<string, DriveScan["entries"]>();
+    const part = Promise.withResolvers<void>();
+    const filling: Drive = {
+      ...db,
+      async *list(_dir, options) {
+        if (!options?.older) throw new Error("BLOCK_NOT_AVAILABLE");
+        await part.promise;
+      },
+    };
+    async function shown(drive: Drive) {
+      const options = { removedFrom: da, memberName: () => "X", log: a.log, lastEntries, lastPart };
+      const { photos } = await listGallery([{ key: db.key, drive }], options);
+      return photos.map(({ id }) => id);
+    }
+
+    const early = shown(filling);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await shown(db)).toEqual(["p1"]);
+    part.resolve();
+    expect(await early).toEqual(["p1"]);
+    expect(lastPart.size).toBe(0);
+  });
+
   it("shows more of a drive while the rest of its list comes, and keeps that when a look takes too long", async () => {
     const [a, b] = devices(2);
     const da = await a.drives.openOwn("a");

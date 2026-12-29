@@ -63,7 +63,11 @@ it("goes on for as long as parts come, and a page can list more and more", async
     counts.push(await photosHere(copy));
     isListing = false;
   }
-  const got = await copy.fetchIndex({ timeoutMs, onMore: () => void listNow() });
+  function onMore(): boolean {
+    void listNow();
+    return true;
+  }
+  const got = await copy.fetchIndex({ timeoutMs, onMore });
   expect(got).toBe("fetched");
   expect(Date.now() - startedAt).toBeGreaterThan(timeoutMs);
   // Long before the last part came, a good part of the photos is there.
@@ -75,7 +79,7 @@ it("goes on for as long as parts come, and a page can list more and more", async
 it("ends when nothing comes any more", async () => {
   const { copy, link } = await copyOfLargeAlbum();
   let parts = 0;
-  const fetching = copy.fetchIndex({ timeoutMs: 8_000, onMore: () => parts++ });
+  const fetching = copy.fetchIndex({ timeoutMs: 8_000, onMore: () => ++parts > 0 });
   await expect.poll(() => parts, { timeout: 10_000 }).toBeGreaterThan(0);
   link.cut();
   expect(await fetching).toBe("timedOut");
