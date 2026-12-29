@@ -1463,7 +1463,7 @@ function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const coverUrl = card.cover && smallPictureUrl(card.cover);
   const cover = coverUrl === undefined ? undefined : card.cover;
   const isComing = isComingBack(card);
-  const albumItems = isComing ? copy("gallery.nothing_here_yet") : itemsText(card.count);
+  const albumItems = isComing ? copy("gallery.photos_may_come") : itemsText(card.count);
   // Nobody can add to an album they were removed from, or that is still coming back.
   const isKnownEmpty = hasList && !isComing && folder.notice?.kind !== "removed";
   const plus = isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;

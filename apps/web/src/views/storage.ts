@@ -3,7 +3,11 @@ import type { AlbumStorage, ClearResult, HolderMark, MarkTotal, StorageReport } 
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../copy/copy";
 import { currentPage, onPageChange } from "../machines/router-machine";
-import { isPersonsComputer, ownComputersActor } from "../machines/own-computer/own-computers";
+import {
+  hasOwnComputers,
+  isPersonsComputer,
+  ownComputersActor,
+} from "../machines/own-computer/own-computers";
 import { storage, storageActor } from "../machines/storage/storage";
 import type { StorageContext, StorageEnding } from "../machines/storage/storage-machine";
 import { videoSize } from "../utils/video-words";
@@ -87,8 +91,14 @@ const MARK_SHAPES: Record<HolderMark, string> = {
   elsewhere: "●",
 };
 
+/** Which originals the person's computer has is not known here. */
+function lossLine(): TemplateResult {
+  return hasOwnComputers() ? t("storage.only_here_computer") : t("storage.only_here_about");
+}
+
 function markRow(mark: HolderMark, total: MarkTotal) {
   const isLoss = mark === "onlyHere" && total.count > 0 && !isPersonsComputer();
+  const loss = isLoss ? html`<p class="text-sm text-fg">${lossLine()}</p>` : nothing;
   return html`<li class="flex gap-3 py-2" data-mark=${mark}>
     <span class="text-muted" aria-hidden="true">${MARK_SHAPES[mark]}</span>
     <div class="min-w-0">
@@ -96,7 +106,7 @@ function markRow(mark: HolderMark, total: MarkTotal) {
       <p class="text-sm text-muted">
         ${t("storage.photos_and_size", { n: total.count, size: sizeText(total.bytes) })}
       </p>
-      ${isLoss ? html`<p class="text-sm text-fg">${t("storage.only_here_about")}</p>` : nothing}
+      ${loss}
     </div>
   </li>`;
 }

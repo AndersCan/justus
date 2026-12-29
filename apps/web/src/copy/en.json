@@ -3275,8 +3275,8 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.nothing_here_yet": {
-    "text": "Nothing here yet",
+  "gallery.photos_may_come": {
+    "text": "Photos may still come",
     "status": "draft",
     "where": "Photos › Albums › an album's card, in place of “0 photos”",
     "who": "People who got their albums back on a new phone, until the album's first photos are here",
@@ -4403,7 +4403,7 @@
     "screen": ""
   },
   "lightbox.your_computer_keeps_it": {
-    "text": "If your computer has it, it keeps a copy for 30 days.",
+    "text": "Your computer may keep a copy for 30 days.",
     "status": "draft",
     "where": "Photo viewer › Delete › text",
     "who": "People who delete a photo they added, when they have a computer of their own",
@@ -6783,10 +6783,17 @@
     "screen": ""
   },
   "storage.only_here_about": {
-    "text": "If you lose this phone, these may be gone from the album.",
-    "status": "approved",
+    "text": "If you lose this phone, these may be gone.",
+    "status": "draft",
     "where": "Settings › Storage › text under Only on this phone",
     "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.only_here_computer": {
+    "text": "Keep this phone until your computer has them.",
+    "status": "draft",
+    "where": "Settings › Storage › text under May be only on your phone or computer",
+    "who": "People with a computer that saves their albums, on their phone",
     "screen": ""
   },
   "storage.not_seen_lately": {
