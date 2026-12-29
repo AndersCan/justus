@@ -50,7 +50,6 @@ function phone(hub: Hub, options: PhoneOptions) {
     node,
     deviceName: options.deviceName,
     server: new FakeLoopbackServer(),
-    videoSwitch: "on",
   });
   return { deps, store: createPhotoStore(deps) };
 }

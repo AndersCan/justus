@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import type { AcceptedFriendLink } from "@justus/core";
+import { type AcceptedFriendLink, friendLinkOwnerText } from "@justus/core";
 import { html, render } from "lit-html";
+import { createHash } from "node:crypto";
 import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 const LINK = { secret: "5e".repeat(32), owner: "0a".repeat(32), name: "Anders" };
@@ -9,6 +10,7 @@ const BEN = { identity: "62".repeat(32), name: "Ben" };
 
 /** The backend of one phone, as far as friend links go. */
 const backend = vi.hoisted(() => ({
+  met: [] as string[],
   accepted: [] as unknown[],
   came: [] as unknown[],
   full: undefined as string | undefined,
@@ -27,6 +29,7 @@ vi.mock("../gateway", () => ({
       link: () => Promise.resolve([null, { link: LINK, full: backend.full }]),
       words: (identity: string) =>
         Promise.resolve([null, { words: { theirs: `words of ${identity}`, yours: "" } }]),
+      met: () => Promise.resolve([null, { identities: backend.met }]),
       acceptLink: () => Promise.resolve([null, { accepted: backend.accepted }]),
       acceptedLinks: () => Promise.resolve([null, { accepted: backend.accepted }]),
       newcomers: () => Promise.resolve([null, { friends: backend.came, full: backend.full }]),
@@ -136,8 +139,31 @@ test("a link that was renewed says so and whom to ask", async () => {
 test("a link of somebody who is blocked says so", async () => {
   backend.accepted = acceptedAs("blocked");
   await readFriendLinks();
-  expect(title()).toBe("This link is from someone you blocked.");
+  expect(title()).toBe("You blocked Anders.");
   tap("Close");
+});
+
+test("each of several answers shows in its turn, with that friend's own ID", async () => {
+  const kari = { secret: "5f".repeat(32), owner: "0b".repeat(32), name: "Kari" };
+  const cyrus = { secret: "60".repeat(32), owner: "0c".repeat(32), name: "Cyrus" };
+  backend.accepted = [
+    ...acceptedAs("linkOff"),
+    { ...kari, state: "friends", identity: "k1" },
+    { ...cyrus, state: "friends", identity: "c1" },
+  ];
+  await readFriendLinks();
+  expect(title()).toBe("This friend link no longer works.");
+  for (const [name, identity] of [
+    ["Kari", "k1"],
+    ["Cyrus", "c1"],
+  ]) {
+    tap("Close");
+    await settled();
+    expect(title()).toBe(`You and ${name} are friends`);
+    expect(document.querySelector("[data-friend-words]")?.textContent).toBe(`words of ${identity}`);
+  }
+  tap("Close");
+  expect(title()).toBeUndefined();
 });
 
 test("a full link and a full friends list say so where the link was, and where somebody came", async () => {
@@ -162,4 +188,22 @@ test("a full link and a full friends list say so where the link was, and where s
   expect(document.querySelector("[data-new-friend-link]")).toBeNull();
   tap("Close");
   backend.full = undefined;
+});
+
+test("the link of somebody who is a friend already says so", async () => {
+  Object.assign(backend, { accepted: [], came: [], met: [BEN.identity] });
+  await readFriendLinks();
+  const { secret } = LINK;
+  const text = friendLinkOwnerText({ secret, identity: BEN.identity });
+  const owner = createHash("sha256").update(text).digest("hex");
+  openLinkFromOutside(buildFriendLink({ secret, owner, name: "Ben" }));
+  await vi.waitFor(() => expect(title()).toBe("You and Ben are friends"));
+  tap("Close");
+  await settled();
+  expect(title()).toBeUndefined();
+  expect(backend.calls, "their phone may still have to hear of it").toEqual([]);
+  openLinkFromOutside(buildFriendLink(LINK));
+  await settled();
+  expect(title(), "somebody else's link still asks").toBe("Anders wants to be friends");
+  tap("Decline");
 });

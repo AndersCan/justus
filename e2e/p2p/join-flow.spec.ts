@@ -20,6 +20,7 @@ import {
   closeDetails,
   confirmAskToJoin,
   openDetails,
+  namesWithIt,
   saveSecondLink,
 } from "./steps.ts";
 
@@ -79,15 +80,11 @@ function pattern(id: string): RegExp {
   );
 }
 
-// A removed phone hears nobody: its line and sheet name only its own copy.
+// A removed phone hears nobody: its sheet names only its own copy.
 async function expectOwnCopyOnly(page: Page) {
   const sheet = await openDetails(page);
-  await expect(sheet.locator(".justus-holders-text")).toHaveText(
-    words("holders.on_your_phone_removed"),
-    { timeout: 60_000 },
-  );
+  await expect(namesWithIt(sheet)).toHaveText([words("photo_holders.you")], { timeout: 60_000 });
   await expect(sheet.locator("li")).toHaveCount(1);
-  await expect(sheet.locator("li")).toContainText(words("photo_holders.you"));
   await expect(sheet.locator('[data-copy-id="photo_holders.no_longer_in_this_album"]')).toHaveCount(
     0,
   );
@@ -422,15 +419,9 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   // A phone.
   await a.setViewportSize({ width: 390, height: 844 });
   await card.getByRole("button", { name: copyText("error_banner.retry") }).click();
-  const isIn = a.locator(`[data-motion-key="section:accepted"]`);
-  await expect(isIn).toContainText(/\S is in/);
-  await expect(isIn).toBeVisible({ timeout: 15_000 });
+  await expect(a.getByText(/\S is in$/)).toBeVisible({ timeout: 15_000 });
   await expect(a.locator("[data-member-key]")).toHaveCount(2);
-  await expect(a.locator(".justus-toast")).toHaveCount(0);
-  await isIn.getByRole("link", { name: copyText("album.see_photos") }).click();
-  await expect(a).toHaveURL(/\/albums\/[^/]+$/);
-  await a.goBack();
-  await expect(a.locator(`[data-motion-key="section:accepted"]`)).toHaveCount(0);
+  await expect(card).toHaveCount(0);
 
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   const bImg = b
@@ -571,12 +562,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   // B gets A's full copy before the removal, so it is a photo B kept.
   await b.getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) }).click();
   const bHolders = await openDetails(b);
-  await expect(bHolders.locator(".justus-holders-text")).toContainText(
-    pattern("holders.on_and_your_phone"),
-    {
-      timeout: 60_000,
-    },
-  );
+  await expect(namesWithIt(bHolders)).toHaveCount(2, { timeout: 60_000 });
   await closeDetails(b);
   await b.getByRole("button", { name: copyText("add_friend_sheet.close") }).click();
 
@@ -596,7 +582,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
     .click();
   await expect(a.getByText(`is no longer in ${album}`)).toBeVisible({ timeout: 60_000 });
 
-  await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: album }))).toBeVisible({
+  await expect(b.getByText(copyText("gallery.you_re_no_longer_in"))).toBeVisible({
     timeout: 60_000,
   });
   await expect(b.getByText(/connected now/)).toHaveCount(0);
@@ -748,7 +734,7 @@ test("Back trip: A removes B while C waits on the same link; the link and C's as
     a.getByRole("status").filter({ hasText: `is no longer in ${album}.` }),
     "remove · Ada: the toast is said once",
   ).toHaveCount(1);
-  await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: album }))).toBeVisible({
+  await expect(b.getByText(copyText("gallery.you_re_no_longer_in"))).toBeVisible({
     timeout: 60_000,
   });
 

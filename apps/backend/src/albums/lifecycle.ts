@@ -11,6 +11,7 @@
  */
 import { DEFAULT_ASK_OWNER, isTextJSON, peerName } from "../membership/records";
 import type { Drive } from "../ports/drive-store";
+import { readNoteText } from "./note-text";
 
 /** A member's phone keeps and serves the Admin's delete note this long after hearing it. */
 export const PASS_ON_DELETE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -105,22 +106,24 @@ export function parseLeftNote(text: string | null): { leftAt: number } | undefin
   return { leftAt };
 }
 
-/** A member's left note from their drive, or undefined when there is none (or it cannot be read yet). */
+/** What a member's drive says of a leave. "unread": it could not be looked up in time, so it says neither. */
+export type LeftNoteRead =
+  | { kind: "left"; leftAt: number }
+  | { kind: "notLeft" }
+  | { kind: "unread" };
+
 export async function readLeftNote(
   drive: Drive,
-  options: { log: LifecycleLog; timeoutMs?: number },
-): Promise<{ leftAt: number } | undefined> {
-  try {
-    const text = await drive.readSmall(
-      DRIVE_PATH_LEFT,
-      MAX_NOTE_BYTES,
-      options.timeoutMs === undefined ? undefined : { timeoutMs: options.timeoutMs },
-    );
-    return parseLeftNote(text ?? null);
-  } catch (thrown: unknown) {
-    options.log("error", { where: "readLeftNote", err: reasonOf(thrown) });
-    return undefined;
+  options: { log: LifecycleLog; timeoutMs: number },
+): Promise<LeftNoteRead> {
+  const { log, timeoutMs } = options;
+  const [failed, text] = await readNoteText(drive, { path: DRIVE_PATH_LEFT, timeoutMs });
+  if (failed) {
+    log("error", { where: "readLeftNote", err: failed.reason });
+    return { kind: "unread" };
   }
+  const note = parseLeftNote(text ?? null);
+  return note ? { kind: "left", leftAt: note.leftAt } : { kind: "notLeft" };
 }
 
 /** Removes a leftover left note, as when the same drive joins the album again. Never rejects. */

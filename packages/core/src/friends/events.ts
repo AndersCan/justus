@@ -49,8 +49,14 @@ export const friendSpecs = {
     pluginId: "justus.friends",
     name: "friends.link",
     args: {} as Record<string, never>,
-    /** `heldBy`: who has the link, by identity. Blocking one of them ends it. */
-    result: {} as { link: FriendLink; full?: FriendsFull; heldBy?: readonly string[] },
+    result: {} as { link: FriendLink; full?: FriendsFull },
+  },
+  /** Who has this phone's link, by every identity of theirs: blocking one of them ends it. Nobody when there is no link, and none is made. */
+  linkHolders: {
+    pluginId: "justus.friends",
+    name: "friends.linkHolders",
+    args: {} as Record<string, never>,
+    result: {} as { heldBy: readonly string[] },
   },
   renewLink: {
     pluginId: "justus.friends",
@@ -120,6 +126,9 @@ export const friendEvents = {
   /** This phone's friend link; made at the first call. */
   link() {
     return invokeEvent(friendSpecs.link, {}, null, LINK_TIMEOUT_MS);
+  },
+  linkHolders() {
+    return invokeEvent(friendSpecs.linkHolders, {}, null, LINK_TIMEOUT_MS);
   },
   /** Ends this phone's friend link and makes another. */
   renewLink() {

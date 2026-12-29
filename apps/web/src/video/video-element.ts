@@ -164,7 +164,7 @@ function pauseWhenHidden(link: VideoLink): void {
   const page = link.video.ownerDocument;
   const { signal } = link.listening;
   function hide(): void {
-    link.actor.send(videoPlayerEvents.playerHidden.create());
+    link.actor.send(videoPlayerEvents.pausePressed.create());
   }
   function hideWithPage(): void {
     if (page.visibilityState === "hidden") {

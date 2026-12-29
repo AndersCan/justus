@@ -187,7 +187,7 @@ function shareSheet(): TemplateResult {
   return html`${watch(shareFriendLinkActor, ({ path, payload, context }) => {
     const [state] = path;
     const title = copy("friend_link.add_a_friend");
-    if (state === "readingFriendLink" || state === "renewingFriendLink") {
+    if (state === "readingFriendLink") {
       return sheet(title, { modal: shareModal, body: linkBody(undefined) });
     }
     if (state === "showingFriendLink") {
@@ -304,19 +304,30 @@ function answerSheet(): TemplateResult {
     if (state === "waitingToTellFriend") {
       return sheet(copy("friend_link.waiting_for", { name }), { modal, body: waitingBody(link) });
     }
-    if (state === "becameFriends") {
-      const body = html`${idToCheck(link.name, { words: context.words })} ${close}`;
-      return sheet(copy("friend_link.you_are_friends", { name }), { modal, body });
+    if (state === "alreadyFriends") {
+      return sheet(copy("friend_link.you_are_friends", { name }), { modal, body: close });
     }
-    if (state === "linkFromBlocked") {
-      const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.unblock_first")}</p>
-        ${close}`;
-      return sheet(copy("friend_link.from_somebody_blocked"), { modal, body });
-    }
-    const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.ask_for_a_new_one", { name })}</p>
-      ${close}`;
-    return sheet(copy("friend_link.no_longer_works"), { modal, body });
+    return answeredSheet(link as AcceptedFriendLink, { words: context.words });
   })}`;
+}
+
+/** What became of an accept: the two are friends, or why not. */
+function answeredSheet(link: AcceptedFriendLink, options: WordsOptions): TemplateResult {
+  const name = shownName(link.name);
+  const close = closeButton({ close: answerFriendLink.close, isMain: true });
+  const modal = answerModal;
+  if (link.state === "friends") {
+    const body = html`${idToCheck(link.name, options)} ${close}`;
+    return sheet(copy("friend_link.you_are_friends", { name }), { modal, body });
+  }
+  if (link.state === "blocked") {
+    const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.unblock_first")}</p>
+      ${close}`;
+    return sheet(copy("friend_link.from_somebody_blocked", { name }), { modal, body });
+  }
+  const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.ask_for_a_new_one", { name })}</p>
+    ${close}`;
+  return sheet(copy("friend_link.no_longer_works"), { modal, body });
 }
 
 export function friendLinkSheets(): TemplateResult {

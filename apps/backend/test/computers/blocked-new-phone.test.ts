@@ -90,6 +90,26 @@ it("the new phone becomes no friend, and its invites and asks do not show", asyn
   expect(await askedBy()).toEqual([identityOf(cy)]);
 }, 120_000);
 
+it("whoever has the friend link has it by each phone whose block ends it", async () => {
+  const { ada, fresh, ben } = await lostPhone();
+  const bens = friendsOf(ben);
+  friendsOf(fresh);
+  const blocked = new Set<string>();
+  ben.deps.isBlocked = (identity) => blocked.has(identity);
+  const links = await ben.store.friendLinks();
+  const link = links.link();
+  if (!link) throw new Error("Ben's phone has no friend link");
+  const { secret, owner, name } = link;
+  (await fresh.store.friendLinks()).accept({ secret, owner, name });
+  await expect.poll(() => [...bens.keys()], WAIT).toEqual([identityOf(fresh)]);
+
+  expect(new Set(links.heldBy())).toEqual(new Set([identityOf(ada), identityOf(fresh)]));
+  blocked.add(identityOf(ada));
+  ben.store.blocksChanged();
+  expect(links.link()?.secret).not.toBe(secret);
+  expect(links.heldBy()).toEqual([]);
+}, 120_000);
+
 it("a block of one of her phones covers the others and her computer, until it is taken back", async () => {
   const scene = await lostPhone();
   const { hub, ada, fresh } = scene;
@@ -114,6 +134,12 @@ it("a block of one of her phones covers the others and her computer, until it is
     ben.store.blocksChanged();
     expect(await photosOn(ben)).toEqual(all);
   }
+  const herPhones = [ada, fresh, next].map(identityOf).toSorted();
+  for (const phone of herPhones) {
+    const others = herPhones.filter((each) => each !== phone);
+    expect(ben.store.otherPhonesOf(phone).toSorted()).toEqual(others);
+  }
+  for (const other of [mac, cy]) expect(ben.store.otherPhonesOf(identityOf(other))).toEqual([]);
   blocked.add(identityOf(cy));
   expect(await photosOn(ben)).toEqual(all);
   blocked.clear();

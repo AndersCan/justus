@@ -31,8 +31,7 @@ function addByCode(event: SubmitEvent) {
   const form = event.currentTarget;
   if (!(form instanceof HTMLFormElement)) return;
   const code = form.querySelector<HTMLInputElement>("[data-k]")?.value.trim();
-  // No name to type: each person's own phone says it.
-  if (code) sync.enroll(code, "");
+  if (code) sync.enroll(code);
 }
 
 /** The form is the last thing on the page, so its answer would come up behind the tab bar. */

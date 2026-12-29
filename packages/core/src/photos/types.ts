@@ -340,6 +340,8 @@ export type OfferSummary = {
   albumName: string;
   ownerName: string;
   others?: OfferOthers;
+  /** This phone tapped Join, and the Admin's phone has not let it in yet. Worked out for the page, never saved. */
+  asked?: true;
 };
 
 /** This device's read view over the folder it is currently showing. */

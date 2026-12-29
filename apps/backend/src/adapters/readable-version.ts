@@ -99,6 +99,8 @@ function isBlockMissing(thrown: unknown): boolean {
 interface AtVersion {
   version: number;
   need: Need;
+  /** As in `ReadableVersionsOptions`. */
+  copy?: any;
 }
 
 /**
@@ -107,8 +109,9 @@ interface AtVersion {
  * waits for a peer keeps it.
  */
 async function missingAt(raw: any, options: AtVersion): Promise<Missing | undefined> {
-  const { version, need } = options;
-  if (version === raw.core.length && isIndexHere(raw, version)) return need(raw, { wait: false });
+  const { version, need, copy } = options;
+  const newest = copy ? copy.version : raw.core.length;
+  if (version === newest && isIndexHere(raw, version)) return need(copy ?? raw, { wait: false });
   const asked = new Set<number>();
   const from = raw.checkout(version);
   try {
@@ -141,6 +144,11 @@ interface Wanted {
 interface WantedBlocksOptions {
   /** Told when a block came that a read no longer waited for. */
   onLate: () => void;
+}
+
+interface ReadableVersionsOptions extends WantedBlocksOptions {
+  /** A checkout of the drive: no version after its own is looked at. */
+  copy?: any;
 }
 
 /**
@@ -203,7 +211,8 @@ interface FindOptions {
   from?: number;
 }
 
-export function createReadableVersions(raw: any, options: WantedBlocksOptions) {
+export function createReadableVersions(raw: any, options: ReadableVersionsOptions) {
+  const { copy } = options;
   const blocks = createWantedBlocks(raw, options);
 
   /** True when a connected peer sent what is missing within `ms`. */
@@ -212,24 +221,51 @@ export function createReadableVersions(raw: any, options: WantedBlocksOptions) {
     return bytes ? bytesCome(bytes, ms) : blocks.comes(block, ms);
   }
 
+  interface LackOptions {
+    version: number;
+    need: Need;
+    deadline: number;
+  }
+
+  /** What a version still lacks for `need` after connected peers were asked for it until `deadline`. */
+  async function lackAt({ version, need, deadline }: LackOptions): Promise<Missing | undefined> {
+    while (true) {
+      const isLastHere = await raw.core.has(version - 1);
+      const missing = isLastHere
+        ? await missingAt(raw, { version, need, copy })
+        : { block: version - 1 };
+      if (missing === undefined || !(await comes(missing, deadline - Date.now()))) return missing;
+    }
+  }
+
+  function newestVersion(): number {
+    return copy ? copy.version : raw.core.length;
+  }
+
+  /** Whether `need` finds everything here at the newest version, after asking connected peers for what is missing. */
+  async function isNewestHere({ need, waitMs }: FindOptions): Promise<boolean> {
+    const version = newestVersion();
+    if (version <= 1) return false;
+    const lack = await lackAt({ version, need, deadline: Date.now() + waitMs });
+    return lack === undefined;
+  }
+
   /**
    * The newest version at which `need` finds everything here, after asking connected peers for what is
    * missing; undefined when there is none. A part that a version lacks is in every version since it was
-   * written, so the search goes on just before it.
+   * written, so the search goes on just before it. It can pass by a version whose lookup does without that part.
    */
   async function find(options: FindOptions): Promise<number | undefined> {
-    const { need, waitMs, from = raw.core.length } = options;
+    const { need, waitMs, from = newestVersion() } = options;
     const deadline = Date.now() + waitMs;
-    let version: number = from;
+    let version = from;
     // Version 1 is the header alone: nothing was ever here.
     while (version > 1) {
-      const isLastHere = await raw.core.has(version - 1);
-      const missing = isLastHere ? await missingAt(raw, { version, need }) : { block: version - 1 };
-      if (missing === undefined) return version;
-      if (await comes(missing, deadline - Date.now())) continue;
-      version = missing.block;
+      const lack = await lackAt({ version, need, deadline });
+      if (lack === undefined) return version;
+      version = lack.block;
     }
     return undefined;
   }
-  return { find, forget: blocks.forget };
+  return { find, isNewestHere, forget: blocks.forget };
 }

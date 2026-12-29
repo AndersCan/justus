@@ -294,7 +294,7 @@ test("keeping the links leaves the invite panel as it was", async ({ page }) => 
   await expect(
     dialog.getByRole("heading", { name: copyText("invite.end_this_link_title") }),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: copyText("confirm.keep") }).click();
+  await dialog.getByRole("button", { name: copyText("invite.cancel") }).click();
   await expect(
     page.getByRole("heading", { name: copyText("invite.end_this_link_title") }),
   ).toHaveCount(0);
@@ -342,7 +342,7 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
 
 test.describe("holders", () => {
   test.use({ viewport: { width: 320, height: 568 } });
-  test("holders: a photo's line says who has it, and its sheet closes before the photo", async ({
+  test("holders: a photo's sheet says only you have it, and its sheet closes before the photo", async ({
     page,
   }) => {
     await page.goto("/");

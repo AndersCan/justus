@@ -104,7 +104,6 @@ export type Net = {
       friends?: string[];
       offerReachMs?: number;
       enrolmentWaitMs?: number;
-      videoSwitch?: "on" | "off";
       isUnmetered?: boolean;
       pictures?: boolean;
       /** The phone's own code that makes JPEGs; without it the phone converts nothing. */
@@ -482,10 +481,10 @@ export const scenarios: Scenario[] = [
       // The listing can show the photo before its blob has arrived, so wait for the bytes.
       const bytes = await eventually(
         () => adminDrive.readBytes(path),
-        (b) => b?.length === 3,
+        (b) => b?.length === smallPhoto(211, 2, 3).length,
         "the Member's copy of the photo's bytes",
       );
-      t.ok(bytes?.length === 3, "the Member holds the photo's bytes");
+      t.ok(bytes?.at(-1) === 3, "the Member holds the photo's bytes");
       const before = adminDrive.version();
       t.noErr(await admin.store.remove(photo.id), "remove");
       await eventually(

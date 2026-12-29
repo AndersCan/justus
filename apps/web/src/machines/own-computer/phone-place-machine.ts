@@ -1,6 +1,6 @@
 import type { NewPhoneQuestion, NewPhoneSummary } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
-import { gateway } from "../../gateway";
+import { gateway, type NewPhoneAnswer } from "../../gateway";
 import type { PhoneUnlock } from "../kid-mode-machine";
 
 /**
@@ -21,7 +21,11 @@ const withoutLock: PhonePlacePort = {
   askPhone: () => Promise.resolve("noScreenLock"),
 };
 
-type Stand = Pick<NewPhoneSummary, "questions" | "isMoved" | "cameBack" | "willStartOver">;
+/** `named`: on a computer, the phone that came with its code last. */
+type Stand = Pick<
+  NewPhoneSummary,
+  "questions" | "isMoved" | "cameBack" | "willStartOver" | "named"
+>;
 
 /** `stand`: what the backend said last. `asked`: the new phone the sheet is about. Here and not in the states: a new time in the same state has to be drawn. */
 type PhonePlaceContext = { stand: Stand; asked?: NewPhoneQuestion };
@@ -47,10 +51,10 @@ const refusedByOldPhone = state("refusedByOldPhone")();
 
 /** The backend says how this phone stands. */
 export const phonePlaceRead = event("phonePlaceRead")<{ stand: Stand }>();
-/** The person says whether the new phone is theirs. */
-export const answerNewPhone = event("answerNewPhone")<Answer>();
-/** The person closes the sheet without an answer. */
-export const answerLater = event("answerLater")();
+/** The person says whether the new phone is theirs. `phone`: the one on their screen. */
+export const answerNewPhone = event("answerNewPhone")<NewPhoneAnswer>();
+/** The person closes the sheet without an answer. `phone`: the one on their screen. */
+export const answerLater = event("answerLater")<Pick<NewPhoneAnswer, "phone">>();
 /** The person opens the question again. */
 export const openQuestion = event("openQuestion")();
 
@@ -173,10 +177,22 @@ export const phonePlaceMachine = machine("phonePlace", {
             /** Yes gives the albums to the new phone. No sends it away, with the computer that brought it. */
             .on(answerNewPhone, {
               to: [savingAnswer],
-              handler: (e) => ({ state: savingAnswer.create(e.payload) }),
+              handler: (e, { context }) => {
+                const { phone, isMine } = e.payload;
+                // The answer was about a phone that left the screen meanwhile.
+                if (phone !== context.get().asked?.phone) return {};
+                return { state: savingAnswer.create({ isMine }) };
+              },
             })
             /** The sheet closes. Silence is a yes once the time is over. */
-            .on(answerLater, { to: [answeringLater], handler: () => ({ state: answeringLater }) });
+            .on(answerLater, {
+              to: [answeringLater],
+              handler: (e, { context }) => {
+                return e.payload.phone === context.get().asked?.phone
+                  ? { state: answeringLater }
+                  : {};
+              },
+            });
         }
 
         m.state(savingAnswer)

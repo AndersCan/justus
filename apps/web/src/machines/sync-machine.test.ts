@@ -58,7 +58,7 @@ describe("sync factory", () => {
     expect(ctx(actor).status).toEqual(after);
   });
 
-  test("a failed refresh shows the error and retry clears it", async () => {
+  test("a failed refresh shows the error and the next refresh clears it", async () => {
     const status = vi
       .fn()
       .mockResolvedValueOnce([new Error("offline"), null])
@@ -67,7 +67,7 @@ describe("sync factory", () => {
     send(actor, "REFRESH");
     await vi.waitFor(() => expect(stateOf(actor)).toBe("couldNotCheckAlbum"));
     expect(ctx(actor).error).toBe("offline");
-    send(actor, "RETRY");
+    send(actor, "REFRESH");
     expect(stateOf(actor)).toBe("checkingAlbum");
     expect(ctx(actor).error).toBeNull();
     await vi.waitFor(() => expect(stateOf(actor)).toBe("showingAlbum"));
@@ -78,10 +78,10 @@ describe("sync factory", () => {
     const { actor, gateway } = build({ enroll: vi.fn().mockResolvedValue([null, enrolled]) });
     send(actor, "REFRESH");
     await vi.waitFor(() => expect(stateOf(actor)).toBe("showingAlbum"));
-    send(actor, "ENROLL", { key: "k2", name: "Trip" });
+    send(actor, "ENROLL", { key: "k2" });
     expect(stateOf(actor)).toBe("addingMemberByKey");
     await vi.waitFor(() => expect(ctx(actor).status).toEqual(enrolled));
-    expect(gateway.enroll).toHaveBeenCalledWith("k2", "Trip");
+    expect(gateway.enroll).toHaveBeenCalledWith("k2", "");
     expect(stateOf(actor)).toBe("showingAlbum");
   });
 
@@ -99,7 +99,7 @@ describe("sync factory", () => {
     actor.on("output", { fn: (event) => void told.push(event.payload) });
     send(actor, "REFRESH");
     await vi.waitFor(() => expect(stateOf(actor)).toBe("showingAlbum"));
-    send(actor, "ENROLL", { key: "k2", name: "" });
+    send(actor, "ENROLL", { key: "k2" });
     await vi.waitFor(() => expect(told).toEqual([{ isInvited }]));
   });
 
@@ -107,7 +107,7 @@ describe("sync factory", () => {
     const { actor } = build({ enroll: vi.fn().mockResolvedValue([new Error("denied"), null]) });
     send(actor, "REFRESH");
     await vi.waitFor(() => expect(stateOf(actor)).toBe("showingAlbum"));
-    send(actor, "ENROLL", { key: "k2", name: "Trip" });
+    send(actor, "ENROLL", { key: "k2" });
     await vi.waitFor(() => expect(stateOf(actor)).toBe("couldNotAddMember"));
     expect(ctx(actor).error).toBe("denied");
   });
@@ -117,43 +117,23 @@ describe("sync factory", () => {
     const { actor } = build({ enroll });
     send(actor, "REFRESH");
     await vi.waitFor(() => expect(stateOf(actor)).toBe("showingAlbum"));
-    send(actor, "ENROLL", { key: "k2", name: "Trip" });
+    send(actor, "ENROLL", { key: "k2" });
     await vi.waitFor(() => expect(stateOf(actor)).toBe("couldNotAddMember"));
     send(actor, "REFRESH");
     expect(stateOf(actor)).toBe("checkingAlbum");
     expect(ctx(actor).error).toBeNull();
     await vi.waitFor(() => expect(stateOf(actor)).toBe("showingAlbum"));
-    send(actor, "ENROLL", { key: "k2", name: "Trip" });
+    send(actor, "ENROLL", { key: "k2" });
     await vi.waitFor(() => expect(stateOf(actor)).toBe("couldNotAddMember"));
-    send(actor, "ENROLL", { key: "k2", name: "Trip" });
+    send(actor, "ENROLL", { key: "k2" });
     expect(stateOf(actor)).toBe("addingMemberByKey");
     expect(ctx(actor).error).toBeNull();
     await vi.waitFor(() => expect(stateOf(actor)).toBe("couldNotAddMember"));
   });
-
-  test("a pending status lands in waitingForAdminApproval, a settled one in ok", async () => {
-    const pending = build({ status: vi.fn().mockResolvedValue([null, statusOf(true)]) });
-    send(pending.actor, "REFRESH");
-    await vi.waitFor(() => expect(stateOf(pending.actor)).toBe("waitingForAdminApproval"));
-    const fine = build({});
-    send(fine.actor, "REFRESH");
-    await vi.waitFor(() => expect(stateOf(fine.actor)).toBe("showingAlbum"));
-  });
-
-  test("waitingForAdminApproval accepts REFRESH and ENROLL", async () => {
-    const { actor } = build({ status: vi.fn().mockResolvedValue([null, statusOf(true)]) });
-    send(actor, "REFRESH");
-    await vi.waitFor(() => expect(stateOf(actor)).toBe("waitingForAdminApproval"));
-    send(actor, "REFRESH");
-    expect(stateOf(actor)).toBe("checkingAlbum");
-    await vi.waitFor(() => expect(stateOf(actor)).toBe("waitingForAdminApproval"));
-    send(actor, "ENROLL", { key: "k", name: "T" });
-    expect(stateOf(actor)).toBe("addingMemberByKey");
-  });
 });
 
 describe("sync singleton", () => {
-  test("a failed refresh keeps the last status and sets the error; retry clears it", async () => {
+  test("a failed refresh keeps the last status and sets the error; the next one clears it", async () => {
     const first = statusOf(false, "first");
     const after = statusOf(false, "after-retry");
     vi.mocked(gateway.status)
@@ -165,7 +145,7 @@ describe("sync singleton", () => {
     sync.refresh();
     await vi.waitFor(() => expect(syncActor.snapshot().context.error).toBe("offline"));
     expect(syncActor.snapshot().context.status).toEqual(first);
-    sync.retry();
+    sync.refresh();
     await vi.waitFor(() => expect(syncActor.snapshot().context.status).toEqual(after));
     expect(syncActor.snapshot().context.error).toBeNull();
   });
@@ -180,18 +160,19 @@ describe("sync single owner", () => {
     expect(stateOf(actor)).toBe("albumNotChecked");
   });
 
-  test("STATUS_SEEN moves ok to waitingForAdminApproval and back", async () => {
-    const { actor } = build({});
+  test("an album whose Admin has not approved yet is shown, reloaded and added to like any other", async () => {
+    const { actor } = build({ status: vi.fn().mockResolvedValue([null, statusOf(true)]) });
     send(actor, "REFRESH");
     await vi.waitFor(() => expect(stateOf(actor)).toBe("showingAlbum"));
+    expect(ctx(actor).status?.folder.pending).toBe(true);
     send(actor, "STATUS_SEEN", { status: statusOf(false) });
     expect(stateOf(actor)).toBe("showingAlbum");
-    send(actor, "STATUS_SEEN", { status: statusOf(true) });
-    expect(stateOf(actor)).toBe("waitingForAdminApproval");
-    send(actor, "STATUS_SEEN", { status: statusOf(true) });
-    expect(stateOf(actor)).toBe("waitingForAdminApproval");
-    send(actor, "STATUS_SEEN", { status: statusOf(false) });
-    expect(stateOf(actor)).toBe("showingAlbum");
+    expect(ctx(actor).status?.folder.pending).toBe(false);
+    send(actor, "REFRESH");
+    expect(stateOf(actor)).toBe("checkingAlbum");
+    await vi.waitFor(() => expect(syncViewModel(actor.snapshot()).settled).toBe(true));
+    send(actor, "ENROLL", { key: "k" });
+    expect(stateOf(actor)).toBe("addingMemberByKey");
   });
 
   test("STATUS_SEEN while refreshing only stores the status", () => {
@@ -225,19 +206,15 @@ describe("sync single owner", () => {
     });
   });
 
-  test("syncViewModel: busy while enrolling, settled in ok and waitingForAdminApproval", async () => {
+  test("syncViewModel: busy while enrolling, settled once the album shows", async () => {
     const { actor } = build({ enroll: vi.fn(() => new Promise(() => {})) });
     send(actor, "REFRESH");
     await vi.waitFor(() => expect(stateOf(actor)).toBe("showingAlbum"));
     expect(syncViewModel(actor.snapshot())).toMatchObject({ busy: false, settled: true });
-    send(actor, "ENROLL", { key: "k", name: "T" });
+    send(actor, "ENROLL", { key: "k" });
     const vm = syncViewModel(actor.snapshot());
     expect(vm.state).toBe("addingMemberByKey");
     expect(vm).toMatchObject({ busy: true, settled: false });
-    const waiting = build({ status: vi.fn().mockResolvedValue([null, statusOf(true)]) });
-    send(waiting.actor, "REFRESH");
-    await vi.waitFor(() => expect(stateOf(waiting.actor)).toBe("waitingForAdminApproval"));
-    expect(syncViewModel(waiting.actor.snapshot())).toMatchObject({ busy: false, settled: true });
   });
 
   test("syncViewModel: a fatal error replaces the context error", () => {

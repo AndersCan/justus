@@ -37,7 +37,7 @@ test("Ben's phone app opens on the album with Ada's 2 new photos marked New", as
   });
   const albumPath = new URL(b.url()).pathname;
 
-  // Ben looks at the album (a tile counts as seen after 1 s on screen), then his page goes away.
+  // Ben has the album open, so its photo is saved as seen; then his page goes away.
   await b.waitForTimeout(2500);
   await b.close();
 

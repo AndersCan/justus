@@ -8,141 +8,56 @@ import type {
 } from "@justus/core";
 
 import { copy } from "../copy/copy";
-import { nameKey, nameList, shownName } from "./people";
-import { presenceOf } from "./presence";
+import { nameList, shownName } from "./people";
+import { type PresenceClock, presenceOf } from "./presence";
 import { formatDay } from "./time";
-/** Longest text the one-line "who has it" row shows before it falls back to a count. */
-const LIMIT = 36;
 
-export interface HoldersLine {
-  text: string;
-  tappable: boolean;
-}
-
-/** The one line on photo detail that says whose phones have a full copy, whose have the preview, and whose are still to get it. `now` ages friends' phones with the same rule Members uses. */
-export function holdersLine(h: PhotoHolders | undefined, now: number): HoldersLine {
-  const line = baseLine(h);
-  return h?.kind === "inAlbum" ? withClauses(line, h, now) : line;
-}
-
-/** The same line for a video. A video comes when a person plays it, so it is on its way to nobody by itself. */
-export function videoHoldersLine(h: PhotoHolders, now: number): HoldersLine {
-  if (h.kind === "removed") return baseLine(h);
-  if (isOnlyHere(h)) return { text: copy("holders.video_only_here"), tappable: true };
-  const line = h.here ? baseLine(h) : { text: videoElsewhere(h), tappable: true };
-  return withClauses(line, { ...h, waiting: [] }, now);
+/** What the sheet says over its lists where they can't: nobody is known yet, only this phone has it, or how a video gets to the others. */
+export function holdersNote(photo: Pick<Photo, "holders" | "video">): string | undefined {
+  const { holders, video } = photo;
+  if (holders === undefined) {
+    return video === undefined
+      ? copy("holders.can_t_tell_who_has")
+      : copy("holders.can_t_tell_who_has_video");
+  }
+  if (isOnlyYours(holders)) return copy("holders.only_on_your_phone");
+  return video !== undefined && isOnlyHere(holders) ? copy("holders.video_only_here") : undefined;
 }
 
 /** Whether every phone in the album said what it has, there is another one, and only this one has the video. */
-function isOnlyHere(holders: InAlbumHolders): boolean {
+function isOnlyHere(holders: PhotoHolders): boolean {
+  if (holders.kind === "removed") return false;
   const known = holders.others.length + holders.quiet.length + holders.former.length;
   const isSaid = known + holders.unsure.length === 0;
   return holders.here && isSaid && holders.waiting.length + holders.previews.length > 0;
 }
 
-/** Whose phones have a video this phone does not have. The row wraps, so names are not cut to a length. */
-function videoElsewhere(h: InAlbumHolders): string {
-  const count = h.others.length + h.former.length;
+/** Whose phones have a video this phone does not have, and whose had it last. The row wraps, so names are not cut to a length. */
+export function videoElsewhere(holders: PhotoHolders, clock: PresenceClock): string {
+  if (holders.kind === "removed") return copy("holders.arriving_on_your_phone");
+  const line = whereVideoIs(holders);
+  if (holders.quiet.length === 0) return line;
+  const lastHad = holders.quiet.map(({ name, lastSeenAt }) => {
+    const when = formatDay(lastSeenAt, clock.now);
+    return copy("holders.quiet_one_when", { name: `${name}'s`, when });
+  });
+  return copy("holders.line_and_quiet", { line, quiet: lastHad.join(", ") });
+}
+
+function whereVideoIs(holders: InAlbumHolders): string {
+  const { others, former } = holders;
+  const count = others.length + former.length;
   if (count === 0) return copy("holders.video_comes_when_played");
-  const isNamed = h.former.length === 0 && count <= 3;
-  const names = isNamed ? nameList(h.others.map((m) => `${m.name}'s`)) : String(count);
+  const isNamed = former.length === 0 && count <= 3;
+  const names = isNamed ? nameList(others.map(({ name }) => `${name}'s`)) : String(count);
   return copy("holders.video_on_names", { names, n: count });
 }
 
-/** Adds who is still to get it and who had it last. */
-function withClauses(line: HoldersLine, h: InAlbumHolders, now: number): HoldersLine {
-  const reached = h.here ? h.waiting.filter((m) => presenceOf(m, { now }) === "connected") : [];
-  const away = h.here ? h.waiting.filter((m) => presenceOf(m, { now }) !== "connected") : [];
-  const onItsWay = reached.length > 0 ? onItsWayClause(reached) : "";
-  const waitingFor = away.length > 0 ? waitingForClause(away) : "";
-  const unsaid = h.unsure.length > 0;
-  let text =
-    h.here &&
-    h.others.length + h.former.length === 0 &&
-    (h.quiet.length > 0 || ((onItsWay !== "" || waitingFor !== "") && !unsaid))
-      ? copy("holders.on_your_phone_removed")
-      : line.text;
-  if (onItsWay !== "") text = copy("holders.line_and_waiting", { line: text, waiting: onItsWay });
-  if (waitingFor !== "")
-    text = copy("holders.line_and_waiting", { line: text, waiting: waitingFor });
-  if (h.quiet.length > 0) {
-    const quiet = h.quiet
-      .map((m) =>
-        copy("holders.quiet_one_when", { name: `${m.name}'s`, when: formatDay(m.lastSeenAt, now) }),
-      )
-      .join(", ");
-    text = copy("holders.line_and_quiet", { line: text, quiet });
-  }
-  return { text, tappable: true };
-}
-
-/** `say` words the clause for some names and a count, such as "On its way to Ben's phone"; the names give way to a count when they are many, alike or long. */
-function phonesClause(
-  members: readonly PhotoMember[],
-  say: (names: string, n: number) => string,
-): string {
-  const names = members.map((m) => `${m.name}'s`);
-  const distinct = new Set(members.map((m) => nameKey(m.name))).size === members.length;
-  if (names.length <= 3 && distinct) {
-    const text = say(nameList(names), names.length);
-    if (text.length <= LIMIT) return text;
-  }
-  return say(String(members.length), members.length);
-}
-
-/** "On its way to Ben's phone", or "On its way to 4 phones". */
-function onItsWayClause(members: readonly PhotoMember[]): string {
-  return phonesClause(members, (names, n) => copy("holders.on_its_way_to_names", { names, n }));
-}
-
-/** "Waiting for Ben's phone", or "Waiting for 4 phones": friends whose phones are off. */
-function waitingForClause(members: readonly PhotoMember[]): string {
-  return phonesClause(members, (names, n) => copy("holders.waiting_for_names", { names, n }));
-}
-
-function baseLine(h: PhotoHolders | undefined): HoldersLine {
-  if (!h) return { text: copy("holders.can_t_tell_who_has"), tappable: false };
-  if (h.kind === "removed") {
-    return {
-      text: h.here ? copy("holders.on_your_phone_removed") : copy("holders.arriving_on_your_phone"),
-      tappable: true,
-    };
-  }
-  const k = h.others.length + h.former.length;
-  const names = h.others.map((m) => `${m.name}'s`);
-  const distinct = new Set(h.others.map((m) => nameKey(m.name))).size === h.others.length;
-  const named = h.former.length === 0 && names.length >= 1 && names.length <= 3 && distinct;
-  if (h.here) {
-    if (k === 0) {
-      return {
-        text:
-          h.unsure.length > 0
-            ? copy("holders.on_your_phone_others_haven")
-            : copy("holders.only_on_your_phone"),
-        tappable: true,
-      };
-    }
-    if (h.others.length === 0 && h.former.length === 1) {
-      return {
-        text: copy("holders.on_your_phone_name_removed", { name: h.former[0] }),
-        tappable: true,
-      };
-    }
-    if (named) {
-      const text = copy("holders.on_and_your_phone", { names: names.join(", ") });
-      if (text.length <= LIMIT) return { text, tappable: true };
-    }
-    return { text: copy("holders.on_your_phone_and", { k }), tappable: true };
-  }
-  if (k === 0) return { text: copy("holders.arriving_on_your_phone"), tappable: true };
-  if (named && names.length === 1) {
-    const text = copy("holders.on_phone_arriving_on_yours", { name: names[0] });
-    if (text.length <= LIMIT) return { text, tappable: true };
-  }
-  return {
-    text: copy("holders.on_arriving_on_yours", { k }),
-    tappable: true,
-  };
+/** Whether a photo goes from this phone to somebody's who doesn't have it: now, or once the two are connected. */
+export function sendingWords(waiting: HolderMember, clock: PresenceClock): string {
+  return presenceOf(waiting, clock) === "connected"
+    ? copy("holders.on_its_way")
+    : copy("holders.not_connected");
 }
 
 export type HoldersSheetRows = {
@@ -197,21 +112,6 @@ export function isOnlyYours(holders: PhotoHolders): boolean {
 /** What a sentence about copies is about. */
 export type SharedItem = "photo" | "video";
 
-/** "Ben has the full photo." / "Ben and Cy have the full photo."; "" for no names. */
-export function hasFullPhoto(names: readonly string[]): string {
-  if (names.length === 0) return "";
-  const list = nameList(names);
-  const n = names.length;
-  return copy("full_photo.names_have", { list, n });
-}
-
-/** "The photo no longer shows for Ben."; "" for no names. */
-export function previewOnly(names: readonly string[]): string {
-  if (names.length === 0) return "";
-  const list = nameList(names);
-  return copy("full_photo.names_preview", { list });
-}
-
 /** "Cy doesn't have the full photo." / "Cy and Dan don't have the full photo."; "" for no names. */
 export function lacksFullPhoto(names: readonly string[]): string {
   if (names.length === 0) return "";
@@ -265,31 +165,20 @@ function videoGone(video: Pick<Photo, "holders" | "mine">): string {
     : copy("lightbox.it_will_be_gone_from");
 }
 
-/** The toast after a delete: which photo, who has the full photo, who does not, and who finds out when connected. Who had a video says nothing about what was deleted, so a video's toast leaves it out. Reads only the photo's own people. */
+/** The toast after a delete: what was deleted, and who finds out when connected. */
 export function deletedMessage(
   name: string,
   holders: PhotoHolders | undefined,
   friends: Readonly<Record<string, string>>,
   now: number,
-  item: SharedItem = "photo",
 ): string {
-  const named = (m: HolderMember) => shownName(m, friends);
   const live = holders?.kind === "inAlbum" ? holders : undefined;
-  const have = [...(live?.others ?? []), ...(live?.quiet ?? [])].map(named);
-  const preview = (live?.previews ?? []).map(named);
-  const lack = (live?.waiting ?? []).map(named);
   const later = [...(live?.others ?? []), ...(live?.quiet ?? []), ...(live?.previews ?? [])]
     .filter((m) => presenceOf(m, { now }) !== "connected")
-    .map(named);
-  const who =
-    item === "video" ? [] : [hasFullPhoto(have), previewOnly(preview), lacksFullPhoto(lack)];
-  return [
-    copy("lightbox.deleted", { name }),
-    ...who,
-    later.length > 0 ? copy("lightbox.will_see_it_when_connected", { list: nameList(later) }) : "",
-  ]
-    .filter((x) => x !== "")
-    .join(" ");
+    .map((m) => shownName(m, friends));
+  const deleted = copy("lightbox.deleted", { name });
+  if (later.length === 0) return deleted;
+  return `${deleted} ${copy("lightbox.will_see_it_when_connected", { list: nameList(later) })}`;
 }
 
 /** The people whose phones have the photo or video, quiet ones too. A photo's preview counts, for it shows the photo; a video's is only its still picture. */

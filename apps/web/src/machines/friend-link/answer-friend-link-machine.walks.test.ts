@@ -48,7 +48,11 @@ async function accepted() {
 test("Ben accepts Anders's friend link, and Anders adds Ben to Summer house", async () => {
   const { actor, end } = await accepted();
   actor.send(acceptsRead.create({ accepted: [{ ...link, state: "friends" }] }));
-  expect(end()).toEqual({ state: "becameFriends", payload: { link }, told: [] });
+  expect(end()).toEqual({
+    state: "answered",
+    payload: { link: { ...link, state: "friends" } },
+    told: [],
+  });
 });
 
 test("Ben declines Anders's friend link, and Anders isn't told", () => {
@@ -65,13 +69,21 @@ test("Ben accepts while Anders's phone is off, and they're friends once both are
   actor.send(closeFriendRequest.create());
   expect(actor.state.name).toBe("noFriendLinkOpen");
   actor.send(acceptsRead.create({ accepted: [{ ...link, state: "friends" }] }));
-  expect(end()).toEqual({ state: "becameFriends", payload: { link }, told: [] });
+  expect(end()).toEqual({
+    state: "answered",
+    payload: { link: { ...link, state: "friends" } },
+    told: [],
+  });
 });
 
 test("Anders makes a new friend link, and the old one stops working for Ben", async () => {
   const { actor, end } = await accepted();
   actor.send(acceptsRead.create({ accepted: [{ ...link, state: "linkOff" }] }));
-  expect(end()).toEqual({ state: "friendLinkTurnedOff", payload: { link }, told: [] });
+  expect(end()).toEqual({
+    state: "answered",
+    payload: { link: { ...link, state: "linkOff" } },
+    told: [],
+  });
 });
 
 test("Ben takes the accept back before Anders's phone heard it", async () => {
@@ -95,11 +107,11 @@ test("Anders and Kari answer while Ben's app is closed, and Ben sees both", () =
     { ...fromKari, state: "linkOff" },
   ];
   actor.send(acceptsRead.create({ accepted: answers }));
-  expect(end().payload).toEqual({ link });
+  expect(end().payload).toEqual({ link: { ...link, state: "friends" } });
   actor.send(closeFriendRequest.create());
   expect(end()).toEqual({
-    state: "friendLinkTurnedOff",
-    payload: { link: fromKari },
+    state: "answered",
+    payload: { link: { ...fromKari, state: "linkOff" } },
     told: ["forgetAccept"],
   });
   actor.send(closeFriendRequest.create());
@@ -113,7 +125,11 @@ test("Anders answers while Ben reads Kari's link, and Ben sees it after", () => 
   actor.send(acceptsRead.create({ accepted: [{ ...link, state: "friends" }] }));
   expect(end().payload).toEqual({ link: fromKari });
   actor.send(closeFriendRequest.create());
-  expect(end()).toEqual({ state: "becameFriends", payload: { link }, told: [] });
+  expect(end()).toEqual({
+    state: "answered",
+    payload: { link: { ...link, state: "friends" } },
+    told: [],
+  });
 });
 
 test("Ben opens the friend link of Ben's own phone, and nothing is sent", async () => {
@@ -131,7 +147,11 @@ test("Ben opens the friend link of Ben's own phone, and nothing is sent", async 
 test("Ben opens the link of somebody Ben blocked, and hears why nothing happens", async () => {
   const { actor, end } = await accepted();
   actor.send(acceptsRead.create({ accepted: [{ ...link, state: "blocked" }] }));
-  expect(end()).toEqual({ state: "linkFromBlocked", payload: { link }, told: [] });
+  expect(end()).toEqual({
+    state: "answered",
+    payload: { link: { ...link, state: "blocked" } },
+    told: [],
+  });
   actor.send(closeFriendRequest.create());
   expect(end()).toEqual({ state: "noFriendLinkOpen", payload: undefined, told: ["forgetAccept"] });
 });
@@ -195,7 +215,7 @@ test("Ben sees Anders's real ID once they're friends, and none before", async ()
     }),
   );
   await actor.settled();
-  expect(end().payload).toEqual({ link, identity: anders });
+  expect(end().payload).toEqual({ link: { ...link, state: "friends", identity: anders } });
   expect(actor.snapshot().context.words).toBe(idOf(anders));
   actor.send(acceptsRead.create({ accepted: [{ ...link, state: "friends", identity: anders }] }));
   expect(actor.snapshot().context.words).toBe(idOf(anders));

@@ -50,7 +50,8 @@ export default defineConfig({
     "ui-sheet": `${sheetClass()} pb-[max(1.25rem,env(safe-area-inset-bottom))] mt-auto sm:mb-auto`,
     // The toast host ignores taps, so each toast takes them back; placing toasts is app code.
     "ui-toast": `${toastClass()} pointer-events-auto`,
-    "ui-toast-action": toastActionClass(),
+    // 44px to tap, in a toast that stays as high as its text needs.
+    "ui-toast-action": `${toastActionClass()} !-my-3 min-h-11 min-w-11`,
     "ui-error-banner": errorBannerClass(),
     "ui-error-banner-action": errorBannerActionClass(),
     // An avatar's or dot's background is the person's colour, set by the view.
@@ -64,7 +65,8 @@ export default defineConfig({
     "ui-presence-dot-none": presenceDotsItemClass("neutral"),
     // White card so the grey secondary buttons show.
     "ui-request-card": requestCardClass("classic"),
-    "ui-tabs": tabsClass(),
+    // Large text wraps the tabs, so none is cut.
+    "ui-tabs": `${tabsClass()} flex-wrap`,
     // justus animates its own tabs; motion is app code.
     "ui-tab": `${tabClass("unselected")} !min-h-11 transition`,
     "ui-tab-selected": `${tabClass("selected")} !min-h-11 transition`,

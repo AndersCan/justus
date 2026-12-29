@@ -74,7 +74,7 @@ async function createWorld(): Promise<VideoUploadWorld> {
     routes.get(`${req.method} ${route}`)?.(req as never, res as never);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const deps = fakeStoreDeps({ videoSwitch: "on", fs: fs as never, storageDir: root });
+  const deps = fakeStoreDeps({ fs: fs as never, storageDir: root });
   const store = createPhotoStore(deps);
   await store.ready();
   closers.push(async () => {

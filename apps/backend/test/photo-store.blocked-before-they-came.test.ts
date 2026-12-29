@@ -7,6 +7,7 @@ import { restarted } from "./fakes/fake-store-deps.ts";
 import {
   acceptAsk,
   askThroughNewLink,
+  block,
   changeSaved,
   doraInAdasAlbum,
   eveAccepted,
@@ -17,26 +18,11 @@ import {
   savedAlbum,
   turnOff,
   turnOn,
+  unblock,
 } from "./fakes/limited-phone.ts";
 import { setFakeNodeConnected } from "./fakes/fake-world.ts";
 
 const PATIENT = { timeout: 20_000 };
-
-interface BlockOptions {
-  identity: string;
-}
-
-/** Like the Block button: the page's list first, then the album store hears of it. */
-function block(admin: Phone, options: BlockOptions): void {
-  admin.deps.isBlocked = (identity) => identity === options.identity;
-  admin.store.blocksChanged();
-}
-
-async function unblock(admin: Phone, options: BlockOptions): Promise<void> {
-  await admin.store.blockEnding(options);
-  admin.deps.isBlocked = () => false;
-  admin.store.blocksChanged();
-}
 
 function answerTo(identity: string, admin: Phone): string | undefined {
   return savedAlbum(admin.deps).answers?.[identity];
@@ -149,19 +135,22 @@ async function eveBlocked() {
   const asks = async () => (await admin.store.requests()).requests;
   block(admin, { identity: eveId });
   expect(await asks()).toEqual([]);
-  await expect.poll(() => savedAlbum(admin.deps).notes?.[eveId]?.state, PATIENT).toBe("out");
+  // Only her own phone can tell that she did not come: the ask Ada's phone has can be an old copy.
+  await expect.poll(() => unsureOn(admin), PATIENT).toEqual([eveId]);
   expect(await asks()).toEqual([]);
   return { admin, eve, eveId, id, asks };
 }
 
-it("after an unblock the old yes counts no more, and the old ask can be answered again", async () => {
+it("after an unblock the old yes and the old ask are over, and a new ask can be answered", async () => {
   const { admin, eve, eveId, id, asks } = await eveBlocked();
+  const code = savedAlbum(admin.deps).invite?.code ?? "";
   await unblock(admin, { identity: eveId });
   const back = await turnOn(eve, { devices: true });
-  // The request is back, and nothing accepts or declines it by itself.
-  await expect.poll(async () => (await asks()).length, PATIENT).toBe(1);
-  expect(answerTo(eveId, admin)).toBeUndefined();
+  const askOnEve = async () => (await back.store.folders()).asks.map(({ status }) => status);
+  await expect.poll(askOnEve, PATIENT).toEqual(["declined"]);
+  expect(await asks()).toEqual([]);
   expect((await back.store.folders()).folders).toEqual([]);
+  await back.store.ask({ code, owner: admin.store.identity() ?? "" });
   await acceptAsk(admin, { albumId: id });
   await expectInAlbum(back);
   await Promise.all([admin.store.close(), back.store.close()]);
@@ -172,7 +161,7 @@ it("after an unblock they can ask through a new link", async () => {
   await unblock(admin, { identity: eveId });
   const back = await turnOn(eve, { devices: true });
   await askThroughNewLink(back, { admin, albumId: id });
-  expect(answerTo(eveId, admin)).not.toBe("accepted");
+  await expect.poll(() => answerTo(eveId, admin), PATIENT).not.toBe("accepted");
   expect((await back.store.folders()).folders).toEqual([]);
   await acceptAsk(admin, { albumId: id });
   await expectInAlbum(back);
@@ -209,13 +198,13 @@ it("a yes cut short before the block ends alone: another one that still waits st
     return { ...album, holders: others, standings: { ...standings, [eveId]: eves } };
   });
   ada.deps.isBlocked = (identity) => identity === eveId;
-  const admin = await turnOn(ada, { devices: false });
-  await expect.poll(() => savedAlbum(admin.deps).notes?.[eveId]?.state, PATIENT).toBe("out");
-  expect(savedAlbum(admin.deps).answers).toEqual({ [doraId]: "accepted" });
+  const admin = await turnOn(ada, { devices: true });
   const [back, stays] = [
     await turnOn(eve, { devices: true }),
     await turnOn(dora, { devices: true }),
   ];
+  await expect.poll(() => savedAlbum(admin.deps).notes?.[eveId]?.state, PATIENT).toBe("out");
+  expect(savedAlbum(admin.deps).answers).toEqual({ [doraId]: "accepted", [eveId]: "declined" });
   await expectInAlbum(stays);
   expect((await back.store.folders()).folders).toEqual([]);
   await Promise.all([admin, back, stays].map(({ store }) => store.close()));
@@ -359,12 +348,14 @@ it.each([{ isUnblocked: false }, { isUnblocked: true }])(
     unread.clear();
     back = await turnOn(back, { devices: true });
     await expect.poll(() => savedAlbum(admin.deps).notes?.[doraId]?.state, PATIENT).toBe("out");
-    expect([answerTo(doraId, admin), unsureOn(admin)]).toEqual([undefined, undefined]);
+    expect([answerTo(doraId, admin), unsureOn(admin)]).toEqual(["declined", undefined]);
     await expectRemoved(back);
     expect(await photosOn(back)).toEqual([]);
     expect(said).not.toContain(doraId);
     if (isUnblocked) {
-      // Her request waits for a new answer.
+      // The request that yes answered is over with it: she asks again.
+      expect((await admin.store.requests()).requests).toEqual([]);
+      await askThroughNewLink(back, { admin, albumId: id });
       await acceptAsk(admin, { albumId: id });
       await expectInAlbum(back);
     }
@@ -373,7 +364,7 @@ it.each([{ isUnblocked: false }, { isUnblocked: true }])(
   90_000,
 );
 
-it("a yes that is not collected ends when the drive opens after the unblock", async () => {
+it("a yes that is not collected gives nothing after the unblock, and ends when their phone is back", async () => {
   const { ada, dora, doraId } = await doraAcceptedAgain();
   const { holders = {} } = savedAlbum(ada.deps);
   const key = Object.keys(holders).find((each) => holders[each] === doraId) ?? "";
@@ -382,9 +373,66 @@ it("a yes that is not collected ends when the drive opens after the unblock", as
   await unblock(admin, { identity: doraId });
   expect([answerTo(doraId, admin), unsureOn(admin)]).toEqual(["accepted", [doraId]]);
   letOpen();
-  await expect.poll(() => savedAlbum(admin.deps).notes?.[doraId]?.state, PATIENT).toBe("out");
-  expect(answerTo(doraId, admin)).toBeUndefined();
+  // Her drive in the album is from before the Remove. Only her phone can tell that the ask is not an old copy.
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  expect(unsureOn(admin)).toEqual([doraId]);
   const back = await turnOn(dora, { devices: true });
+  await expect.poll(() => savedAlbum(admin.deps).notes?.[doraId]?.state, PATIENT).toBe("out");
+  await expect.poll(() => answerTo(doraId, admin), PATIENT).toBe("declined");
   await expectRemoved(back);
   await Promise.all([admin.store.close(), back.store.close()]);
 }, 60_000);
+
+it("somebody in the album is not put out by an old copy of their ask", async () => {
+  const REQUESTS = "/requests.json";
+  const { ada, eve, eveId } = await eveAccepted();
+  const oldCopy = ada.node.replicas.get(eveId)?.files.get(REQUESTS);
+  if (oldCopy === undefined) throw new Error("Ada's phone has no copy of the ask");
+  const kept = { ...oldCopy };
+  const first = await turnOn(ada, { devices: true });
+  const who = await turnOn(eve, { devices: true });
+  await expectInAlbum(who);
+  await expect.poll(() => savedAlbum(first.deps).notes?.[eveId]?.state, PATIENT).toBe("in");
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  await Promise.all([turnOff(who), turnOff(first)]);
+  first.node.replicas.get(eveId)?.files.set(REQUESTS, kept);
+
+  const admin = await turnOn(first, { devices: true });
+  block(admin, { identity: eveId });
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  expect(answerTo(eveId, admin)).toBe("accepted");
+  expect(savedAlbum(admin.deps).notes?.[eveId]?.state).toBe("in");
+  const back = await turnOn(who, { devices: true });
+  await expect.poll(() => unsureOn(admin), PATIENT).toBeUndefined();
+  expect(answerTo(eveId, admin)).toBe("accepted");
+  await expectInAlbum(back);
+  await Promise.all([admin.store.close(), back.store.close()]);
+}, 90_000);
+
+it("a yes in doubt gives nothing after the unblock when the ask was taken back meanwhile", async () => {
+  const { ada, dora, id, doraId } = await doraAcceptedAgain();
+  await turnOff(ada);
+  const unread = new Set(["/requests.json", "/holding.json"]);
+  const first = await turnOn(ada, { devices: true, unread });
+  block(first, { identity: doraId });
+  await expect.poll(() => unsureOn(first), PATIENT).toEqual([doraId]);
+  await turnOff(first);
+  const alone = await turnOn(dora, { devices: true });
+  const [{ code = "" } = {}] = (await alone.store.folders()).asks;
+  expect((await alone.store.cancelAsk(code))[0]).toBeNull();
+  await turnOff(alone);
+
+  const admin = await turnOn(first, { devices: true });
+  block(admin, { identity: doraId });
+  const back = await turnOn(alone, { devices: true });
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  await unblock(admin, { identity: doraId });
+  await addPhoto(admin, { albumId: id });
+  await turnOff(back);
+  const later = await turnOn(back, { devices: true });
+  await new Promise((resolve) => setTimeout(resolve, 5_000));
+  await expectRemoved(later);
+  expect(await photosOn(later)).toEqual([]);
+  expect(unsureOn(admin)).toEqual([doraId]);
+  await Promise.all([admin.store.close(), later.store.close()]);
+}, 90_000);

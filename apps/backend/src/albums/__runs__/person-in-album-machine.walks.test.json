@@ -1,25 +1,14 @@
 {
   "personInAlbum": [
     {
-      "name": "Ana asks, and gets no photo before Nils answers",
-      "end": "asked",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "askRead",
-          "payload": {}
-        }
-      ]
+      "name": "Ana asked, and gets no photo before Nils answers",
+      "end": "unknown",
+      "steps": []
     },
     {
       "name": "Ana leaves on her own",
       "end": "left",
       "steps": [
-        {
-          "kind": "event",
-          "event": "askRead",
-          "payload": {}
-        },
         {
           "kind": "event",
           "event": "acceptStarted",
@@ -117,11 +106,6 @@
       "steps": [
         {
           "kind": "event",
-          "event": "askRead",
-          "payload": {}
-        },
-        {
-          "kind": "event",
           "event": "acceptStarted",
           "payload": {
             "key": "abababababababababababababababababababababababababababababababab",
@@ -147,11 +131,6 @@
       "name": "Nils lets Ana in again after a Remove",
       "end": "inAlbum",
       "steps": [
-        {
-          "kind": "event",
-          "event": "askRead",
-          "payload": {}
-        },
         {
           "kind": "event",
           "event": "acceptStarted",
@@ -215,11 +194,6 @@
       "steps": [
         {
           "kind": "event",
-          "event": "askRead",
-          "payload": {}
-        },
-        {
-          "kind": "event",
           "event": "acceptStarted",
           "payload": {
             "key": "abababababababababababababababababababababababababababababababab",
@@ -260,11 +234,6 @@
       "steps": [
         {
           "kind": "event",
-          "event": "askRead",
-          "payload": {}
-        },
-        {
-          "kind": "event",
           "event": "acceptStarted",
           "payload": {
             "key": "abababababababababababababababababababababababababababababababab",
@@ -292,30 +261,9 @@
       ]
     },
     {
-      "name": "Nils says no to Ana",
-      "end": "unknown",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "askRead",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "askGone",
-          "payload": {}
-        }
-      ]
-    },
-    {
       "name": "Nils's Remove of Ana cannot be written, so she stays",
       "end": "inAlbum",
       "steps": [
-        {
-          "kind": "event",
-          "event": "askRead",
-          "payload": {}
-        },
         {
           "kind": "event",
           "event": "acceptStarted",
@@ -351,13 +299,8 @@
     },
     {
       "name": "Nils's yes to Ana cannot be written, so she waits again",
-      "end": "asked",
+      "end": "unknown",
       "steps": [
-        {
-          "kind": "event",
-          "event": "askRead",
-          "payload": {}
-        },
         {
           "kind": "event",
           "event": "acceptStarted",

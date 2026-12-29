@@ -320,7 +320,7 @@ export function friendsSection(
                 (f) => f.identity,
                 (f) => html`<li class="flex flex-wrap items-center justify-between gap-3 py-2">
                   <button
-                    class="ui-btn-ghost min-w-0 flex-1 justify-start gap-3 text-left [overflow-wrap:anywhere]"
+                    class="ui-btn-ghost min-w-0 flex-1 basis-[min-content] flex-wrap justify-start gap-3 text-left"
                     type="button"
                     data-friend-open
                     ?disabled=${removing}
@@ -330,7 +330,7 @@ export function friendsSection(
                     }}
                   >
                     ${personBadge({ name: f.name, identity: f.identity })}
-                    <span class="min-w-0">${f.name}</span>
+                    <span class="min-w-0 flex-1 basis-[min-content] break-words">${f.name}</span>
                   </button>
                   <button
                     class="ui-btn-ghost"
@@ -398,7 +398,7 @@ function bindingsBody(options: SettingsBody) {
           !fatal &&
           !foldersVm.fatal
             ? () => {
-                sync.retry();
+                if (sync.state() === "couldNotCheckAlbum") sync.refresh();
                 folders.retry();
               }
             : undefined,

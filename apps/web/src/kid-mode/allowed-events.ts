@@ -144,6 +144,7 @@ export const KID_MODE_EVENTS = {
   "friends.rename": "refused",
   "friends.remove": "refused",
   "friends.link": "refused",
+  "friends.linkHolders": "refused",
   "friends.renewLink": "refused",
   "friends.acceptLink": "refused",
   "friends.acceptedLinks": "refused",

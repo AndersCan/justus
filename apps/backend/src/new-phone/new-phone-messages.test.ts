@@ -438,6 +438,28 @@ it("knows a new phone that broke as the person's once another one came", async (
   expect(maya.messages.phonesThatBroke(old.identity)).toEqual([fresh.identity]);
 });
 
+it("takes a phone that nobody followed before the same computer named another one for nobody's", async () => {
+  const next = await deviceOf();
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS / 2);
+  maya.messages.put(await naming({ phone: next, counter: 2 }));
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(maya.messages.phonesFor(old.identity)).toEqual([next.identity]);
+  expect(maya.messages.phonesThatBroke(old.identity)).toEqual([]);
+});
+
+it("takes a phone it followed for nobody's once the old phone says yes to another", async () => {
+  const next = await deviceOf();
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  const text = { v: 1, from: old.identity, phone: next.identity, answer: "yes" } as const;
+  const [error, yes] = await writePhoneAnswer((m) => old.drives.signAsIdentity(m), text);
+  if (error) throw error;
+  maya.messages.put({ ...(await naming({ phone: next, counter: 2 })), answers: [yes] });
+  expect(maya.messages.phonesFor(old.identity)).toEqual([next.identity]);
+  expect(maya.messages.phonesThatBroke(old.identity)).toEqual([]);
+});
+
 it("ends when phones are named for each other", async () => {
   const laptop = await deviceOf();
   lists.set(fresh.identity, [mac.identity, laptop.identity]);

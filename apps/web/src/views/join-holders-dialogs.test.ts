@@ -16,7 +16,6 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 function actionsWith() {
   return {
-    dismissExpired: vi.fn(),
     closeStoppedLink: vi.fn(),
     notNow: vi.fn(),
     askToJoin: vi.fn(),
@@ -39,11 +38,10 @@ describe("join sheet: Escape and a tap outside press each state's button", () =>
     document.body.innerHTML = "";
   });
   const cases: [JoinView["state"], keyof ReturnType<typeof actionsWith>, string][] = [
-    ["linkExpired", "dismissExpired", "OK"],
     ["declinedByAdmin", "dismissDecline", "Not now"],
-    ["linkTurnedOffByAdmin", "closeStoppedLink", "Close"],
+    ["linkStopped", "closeStoppedLink", "Close"],
     ["decidingToAsk", "notNow", "Not now"],
-    ["waitingForAdminToAccept", "closeWaiting", "Close"],
+    ["waitingToJoin", "closeWaiting", "Close"],
   ];
   test.each(cases)("%s: Escape and outside tap call %s", (state, action) => {
     const actions = actionsWith();

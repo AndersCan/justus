@@ -17,7 +17,6 @@ const invite = {
 const owner = invite.ownerName;
 const nothing = () => {};
 const actions = {
-  dismissExpired: nothing,
   closeStoppedLink: nothing,
   notNow: nothing,
   askToJoin: nothing,
@@ -31,33 +30,55 @@ const noSheet: JoinView["state"][] = [
   "noInviteOpen",
   "showingLinkProblem",
   "showingHowToCopy",
-  "joinedAlbum",
   "showingWelcome",
   "holdingInviteUntilWelcomeEnds",
   "checkingPastedLink",
 ];
-const labels: [JoinView["state"], string][] = [
+const STOPPED = ["expired", "turnedOff", "ended", "replaced", "albumDeleted", "noReason"] as const;
+const WAITING = ["adminToAccept", "youToUpdate", "gettingAlbum", "cannotOpen"] as const;
+/** A state of the machine, or a stopped link with its reason, or a waiting request with its step. */
+type Screen =
+  | JoinView["state"]
+  | `stopped:${(typeof STOPPED)[number]}`
+  | `waiting:${(typeof WAITING)[number]}`;
+
+/** What the sheet gets for a screen. */
+function viewOf(screen: Screen, shown: NonNullable<JoinView["invite"]>): JoinView {
+  const step = WAITING.find((each) => screen === `waiting:${each}`);
+  if (step !== undefined) {
+    return { state: "waitingToJoin", invite: { ...shown, step }, error: "" };
+  }
+  const why = STOPPED.find((each) => screen === `stopped:${each}`);
+  if (why === undefined) return { state: screen as JoinView["state"], invite: shown, error: "" };
+  return {
+    state: "linkStopped",
+    invite: why === "noReason" ? shown : { ...shown, why },
+    error: "",
+  };
+}
+
+const labels: [Screen, string][] = [
   ["checkingLink", copy("join_request.checking_the_link")],
   ["decidingToAsk", copy("invite.ask_to_join", { album: invite.album })],
   ["sendingRequest", copy("invite.ask_to_join", { album: invite.album })],
-  ["waitingForAdminToAccept", copy("invite.waiting_to_join", { album: invite.album })],
-  ["waitingForYouToUpdate", copy("invite.update_justus_to_join", { album: invite.album })],
-  ["gettingAcceptedAlbum", copy("invite.accepted", { owner })],
-  ["acceptedButCannotOpen", copy("invite.couldn_t_join", { album: invite.album })],
+  ["waiting:adminToAccept", copy("invite.waiting_to_join", { album: invite.album })],
+  ["waiting:youToUpdate", copy("invite.update_justus_to_join", { album: invite.album })],
+  ["waiting:gettingAlbum", copy("invite.accepted", { owner })],
+  ["waiting:cannotOpen", copy("invite.couldn_t_join", { album: invite.album })],
   ["declinedByAdmin", copy("invite.didn_t_accept_your_request", { owner })],
   ["sendingRequestAgain", copy("invite.didn_t_accept_your_request", { owner })],
   ["declinedTwiceByAdmin", copy("invite.didn_t_accept_your_request_twice", { owner })],
-  ["linkExpired", EXPIRED_LINK],
-  ["linkTurnedOffByAdmin", copy("join_request.owner_turned_off_this_link", { owner })],
-  ["linkEndedByAdmin", copy("join_request.owner_turned_off_this_link", { owner })],
-  ["linkReplacedByAdmin", copy("join_request.owner_turned_off_this_link", { owner })],
-  ["albumDeletedByAdmin", copy("join_request.owner_deleted_this_album", { owner })],
-  ["linkStoppedForUnknownReason", copy("join_request.this_invite_link_no_longer")],
+  ["stopped:expired", EXPIRED_LINK],
+  ["stopped:turnedOff", copy("join_request.owner_turned_off_this_link", { owner })],
+  ["stopped:ended", copy("join_request.owner_turned_off_this_link", { owner })],
+  ["stopped:replaced", copy("join_request.owner_turned_off_this_link", { owner })],
+  ["stopped:albumDeleted", copy("join_request.owner_deleted_this_album", { owner })],
+  ["stopped:noReason", copy("join_request.this_invite_link_no_longer")],
 ];
 
-function draw(state: JoinView["state"]) {
+function draw(state: Screen) {
   const div = document.createElement("div");
-  render(renderJoinSheet({ state, invite, error: "" }, actions), div);
+  render(renderJoinSheet(viewOf(state, invite), actions), div);
   return div;
 }
 
@@ -74,10 +95,10 @@ describe("renderJoinSheet", () => {
 
   test("Not now is the dismiss button only while it is enabled", () => {
     const notNow = vi.fn();
-    const sheetFor = (state: JoinView["state"]) => {
+    const sheetFor = (state: Screen) => {
       const div = document.createElement("div");
       document.body.append(div);
-      render(renderJoinSheet({ state, invite, error: "" }, { ...actions, notNow }), div);
+      render(renderJoinSheet(viewOf(state, invite), { ...actions, notNow }), div);
       return div;
     };
     const deciding = sheetFor("decidingToAsk");
@@ -174,10 +195,11 @@ describe("renderJoinSheet", () => {
     const div = document.createElement("div");
     document.body.append(div);
     render(
-      renderJoinSheet(
-        { state: "waitingForAdminToAccept", invite, error: "" },
-        { ...actions, closeWaiting, cancelRequest },
-      ),
+      renderJoinSheet(viewOf("waiting:adminToAccept", invite), {
+        ...actions,
+        closeWaiting,
+        cancelRequest,
+      }),
       div,
     );
     div.querySelector("dialog")?.dispatchEvent(new Event("cancel", { cancelable: true }));
@@ -187,16 +209,16 @@ describe("renderJoinSheet", () => {
 
   describe("when the link named another album", () => {
     const mismatch = { ...invite, linkAlbum: "Grandma's photos" };
-    const drawWith = (state: JoinView["state"], inv: typeof mismatch | typeof invite) => {
+    const drawWith = (state: Screen, inv: typeof mismatch | typeof invite) => {
       const div = document.createElement("div");
-      render(renderJoinSheet({ state, invite: inv, error: "" }, actions), div);
+      render(renderJoinSheet(viewOf(state, inv), actions), div);
       return div;
     };
     const buttons = (div: HTMLElement) =>
       [...div.querySelectorAll("button")].map((b) => [b.textContent?.trim(), b.className]);
 
     test("the waiting screen shows the line and the help, and Cancel request is the main button", () => {
-      const div = drawWith("waitingForAdminToAccept", mismatch);
+      const div = drawWith("waiting:adminToAccept", mismatch);
       const block = div.querySelector("[data-link-named-other]");
       expect(block?.textContent).toContain(
         `The link named “Grandma's photos”. This album is “${invite.album}” by ${owner}.`,
@@ -211,7 +233,7 @@ describe("renderJoinSheet", () => {
     });
 
     test("the waiting title shows the Admin's name, and the warning still names the link's", () => {
-      const div = drawWith("waitingForAdminToAccept", mismatch);
+      const div = drawWith("waiting:adminToAccept", mismatch);
       expect(div.querySelector("h3")?.textContent).toBe(
         copy("invite.waiting_to_join", { album: invite.album }),
       );
@@ -222,7 +244,7 @@ describe("renderJoinSheet", () => {
 
     test("without a mismatch the buttons are as before, with Close focused", () => {
       for (const inv of [invite, { ...invite, linkAlbum: " spain 2026 " }]) {
-        const div = drawWith("waitingForAdminToAccept", inv);
+        const div = drawWith("waiting:adminToAccept", inv);
         expect(div.querySelector("[data-link-named-other]")).toBeNull();
         expect(buttons(div)).toEqual([
           ["Cancel request", "ui-btn-ghost"],
@@ -233,7 +255,7 @@ describe("renderJoinSheet", () => {
     });
 
     test("the other screens show no warning", () => {
-      for (const state of ["waitingForYouToUpdate", "decidingToAsk", "declinedByAdmin"] as const) {
+      for (const state of ["waiting:youToUpdate", "decidingToAsk", "declinedByAdmin"] as const) {
         expect(drawWith(state, mismatch).querySelector("[data-link-named-other]")).toBeNull();
       }
     });
@@ -241,7 +263,7 @@ describe("renderJoinSheet", () => {
     test("the warning arriving keeps the same buttons, so focus stays where it was", () => {
       const div = document.createElement("div");
       const view = (inv: typeof mismatch | typeof invite) =>
-        renderJoinSheet({ state: "waitingForAdminToAccept", invite: inv, error: "" }, actions);
+        renderJoinSheet(viewOf("waiting:adminToAccept", inv), actions);
       render(view({ ...mismatch, album: "", ownerName: "" }), div);
       const before = [...div.querySelectorAll("button")];
       render(view(mismatch), div);
@@ -253,7 +275,7 @@ describe("renderJoinSheet", () => {
     });
 
     test("an unknown owner reads as the person who invited you", () => {
-      const div = drawWith("waitingForAdminToAccept", { ...mismatch, ownerName: "" });
+      const div = drawWith("waiting:adminToAccept", { ...mismatch, ownerName: "" });
       expect(div.querySelector("[data-link-named-other]")?.textContent).toContain(
         "by the person who invited you.",
       );
@@ -268,7 +290,7 @@ describe("renderJoinSheet", () => {
   test("lines appear only where given", () => {
     const div = document.createElement("div");
     render(
-      renderJoinSheet({ state: "waitingForAdminToAccept", invite, error: "" }, actions, {
+      renderJoinSheet(viewOf("waiting:adminToAccept", invite), actions, {
         checkCode: "one-two-three",
       }),
       div,
@@ -277,24 +299,24 @@ describe("renderJoinSheet", () => {
   });
 
   test("the asked line sits under stopped-link titles only", () => {
-    const at = (state: JoinView["state"]) => {
+    const at = (state: Screen) => {
       const div = document.createElement("div");
-      render(renderJoinSheet({ state, invite, error: "" }, actions, { asked: "ASKED" }), div);
+      render(renderJoinSheet(viewOf(state, invite), actions, { asked: "ASKED" }), div);
       return div.textContent;
     };
-    expect(at("linkTurnedOffByAdmin")).toContain("ASKED");
-    expect(at("linkEndedByAdmin")).toContain("ASKED");
-    expect(at("linkReplacedByAdmin")).toContain("ASKED");
-    expect(at("albumDeletedByAdmin")).not.toContain("ASKED");
-    expect(at("linkStoppedForUnknownReason")).not.toContain("ASKED");
+    expect(at("stopped:turnedOff")).toContain("ASKED");
+    expect(at("stopped:ended")).toContain("ASKED");
+    expect(at("stopped:replaced")).toContain("ASKED");
+    expect(at("stopped:albumDeleted")).not.toContain("ASKED");
+    expect(at("stopped:noReason")).not.toContain("ASKED");
   });
 });
 
 describe("renderJoinSheet when the owner's name is not known", () => {
   const states = labels.map(([state]) => state);
-  const drawFor = (state: JoinView["state"], ownerName: string) => {
+  const drawFor = (state: Screen, ownerName: string) => {
     const div = document.createElement("div");
-    render(renderJoinSheet({ state, invite: { ...invite, ownerName }, error: "" }, actions), div);
+    render(renderJoinSheet(viewOf(state, { ...invite, ownerName }), actions), div);
     return div;
   };
 
@@ -315,7 +337,7 @@ describe("renderJoinSheet when the owner's name is not known", () => {
   });
 
   test("a stopped link starts its title with a capital", () => {
-    expect(drawFor("linkTurnedOffByAdmin", "").querySelector("h3")?.textContent).toBe(
+    expect(drawFor("stopped:turnedOff", "").querySelector("h3")?.textContent).toBe(
       "The person who invited you turned off this link.",
     );
   });
@@ -329,13 +351,7 @@ describe("renderJoinSheet when the owner's name is not known", () => {
   test("a mid-sentence line uses the lowercase form", () => {
     const div = document.createElement("div");
     const unnamedInvite = { ...invite, album: "", ownerName: "" };
-    render(
-      renderJoinSheet(
-        { state: "waitingForAdminToAccept", invite: unnamedInvite, error: "" },
-        actions,
-      ),
-      div,
-    );
+    render(renderJoinSheet(viewOf("waiting:adminToAccept", unnamedInvite), actions), div);
     expect(div.querySelector("h3")?.textContent).toBe(
       copy("invite.waiting_for_to_let_you_in", {
         owner: copy("invite_link.the_person_who_invited_you"),
@@ -347,27 +363,24 @@ describe("renderJoinSheet when the owner's name is not known", () => {
 describe("renderJoinSheet picks the start or mid form for every owner line", () => {
   const P = "the person who invited you";
   const C = "The person who invited you";
-  const textOf = (state: JoinView["state"]) => {
+  const textOf = (state: Screen) => {
     const div = document.createElement("div");
-    render(
-      renderJoinSheet({ state, invite: { ...invite, ownerName: "" }, error: "" }, actions),
-      div,
-    );
+    render(renderJoinSheet(viewOf(state, { ...invite, ownerName: "" }), actions), div);
     return (div.textContent ?? "").replace(/\s+/g, " ").trim();
   };
 
   test.each([
-    ["linkTurnedOffByAdmin", `${C} turned off this link.`, `Ask ${P} for a new link`],
-    ["linkEndedByAdmin", `${C} turned off this link.`, `Ask ${P} for a new link`],
-    ["linkReplacedByAdmin", `${C} turned off this link.`, `Ask ${P} for the new link.`],
-    ["albumDeletedByAdmin", `${C} deleted this album`, ""],
+    ["stopped:turnedOff", `${C} turned off this link.`, `Ask ${P} for a new link`],
+    ["stopped:ended", `${C} turned off this link.`, `Ask ${P} for a new link`],
+    ["stopped:replaced", `${C} turned off this link.`, `Ask ${P} for the new link.`],
+    ["stopped:albumDeleted", `${C} deleted this album`, ""],
     ["declinedByAdmin", `${C} didn't accept.`, ""],
     ["sendingRequestAgain", `${C} didn't accept.`, ""],
-    ["waitingForAdminToAccept", `Keep Justus open until ${P} accepts.`, ""],
-    ["waitingForYouToUpdate", `goes to ${P} after you update Justus`, ""],
-    ["gettingAcceptedAlbum", `${C} accepted.`, "until the album is here."],
-    ["acceptedButCannotOpen", "Couldn't join", `Ask ${P} to remove you from the album`],
-    ["linkExpired", `Ask ${P} for a new one.`, ""],
+    ["waiting:adminToAccept", `Keep Justus open until ${P} accepts.`, ""],
+    ["waiting:youToUpdate", `goes to ${P} after you update Justus`, ""],
+    ["waiting:gettingAlbum", `${C} accepted.`, "until the album is here."],
+    ["waiting:cannotOpen", "Couldn't join", `Ask ${P} to remove you from the album`],
+    ["stopped:expired", `Ask ${P} for a new one.`, ""],
   ] as const)("%s reads %j and %j", (state, first, second) => {
     const text = textOf(state);
     expect(text).toContain(first);
@@ -382,21 +395,21 @@ describe("renderJoinSheet names", () => {
   if (parsed.kind !== "invite") throw new Error("expected invite");
   /** What the screen holds for an edited link without a name, before the Admin's phone has answered. */
   const unnamed = { ...parsed.invite, album: "", ownerName: "", linkAlbum: undefined };
-  const drawUnnamed = (state: JoinView["state"]) => {
+  const drawUnnamed = (state: Screen) => {
     const div = document.createElement("div");
-    render(renderJoinSheet({ state, invite: unnamed, error: "" }, actions), div);
+    render(renderJoinSheet(viewOf(state, unnamed), actions), div);
     return div;
   };
 
   test("an edited link shows the album name from the link, never the inviter's name", () => {
     const named = { ...parsed.invite, album: "", ownerName: "" };
-    function titleAndText(state: JoinView["state"]) {
+    function titleAndText(state: Screen) {
       const div = document.createElement("div");
-      render(renderJoinSheet({ state, invite: named, error: "" }, actions), div);
+      render(renderJoinSheet(viewOf(state, named), actions), div);
       return { title: div.querySelector("h3")?.textContent, text: div.textContent ?? "" };
     }
     const ask = titleAndText("decidingToAsk");
-    const waiting = titleAndText("waitingForAdminToAccept");
+    const waiting = titleAndText("waiting:adminToAccept");
     expect({ ask: ask.title, waiting: waiting.title }).toEqual({
       ask: copy("invite.ask_to_join", { album: "Holiday" }),
       waiting: copy("invite.waiting_to_join", { album: "Holiday" }),
@@ -415,7 +428,7 @@ describe("renderJoinSheet names", () => {
   });
 
   test("the update title without an album name is unquoted and names no stand-in", () => {
-    const title = drawUnnamed("waitingForYouToUpdate").querySelector("h3")?.textContent ?? "";
+    const title = drawUnnamed("waiting:youToUpdate").querySelector("h3")?.textContent ?? "";
     const unnamedText = copy("invite.update_justus_to_join_unnamed");
     // Splitting on the curly quotes leaves one piece only when neither quote is present.
     expect(title.split(/[“”]/)).toEqual([unnamedText]);
@@ -423,7 +436,7 @@ describe("renderJoinSheet names", () => {
   });
 
   test("the update title with an album name keeps the quoted album name", () => {
-    expect(draw("waitingForYouToUpdate").querySelector("h3")?.textContent).toBe(
+    expect(draw("waiting:youToUpdate").querySelector("h3")?.textContent).toBe(
       copy("invite.update_justus_to_join", { album: invite.album }),
     );
   });
@@ -431,8 +444,8 @@ describe("renderJoinSheet names", () => {
   test("the waiting body is the keep-open line: answers when unnamed, accepts when named", () => {
     const body = (div: HTMLElement) =>
       div.querySelector("[data-copy-id]")?.getAttribute("data-copy-id");
-    expect(body(drawUnnamed("waitingForAdminToAccept"))).toBe("invite.keep_justus_open_until");
-    expect(body(draw("waitingForAdminToAccept"))).toBe("invite.keep_justus_open_until_accepts");
+    expect(body(drawUnnamed("waiting:adminToAccept"))).toBe("invite.keep_justus_open_until");
+    expect(body(draw("waiting:adminToAccept"))).toBe("invite.keep_justus_open_until_accepts");
   });
 
   test("the dialog is described by its one line", () => {
@@ -441,12 +454,12 @@ describe("renderJoinSheet names", () => {
       return id ? div.querySelector(`#${id}`) : null;
     };
     expect(
-      described(draw("waitingForAdminToAccept"))?.querySelector(
+      described(draw("waiting:adminToAccept"))?.querySelector(
         '[data-copy-id="invite.keep_justus_open_until_accepts"]',
       ),
     ).toBeTruthy();
     expect(
-      described(draw("waitingForYouToUpdate"))?.querySelector(
+      described(draw("waiting:youToUpdate"))?.querySelector(
         '[data-copy-id="invite.request_reaches_after_update"]',
       ),
     ).toBeTruthy();
@@ -462,22 +475,22 @@ describe("renderJoinSheet names", () => {
     expect(draw("decidingToAsk").querySelector("h3")?.textContent).toBe(
       copy("invite.ask_to_join", { album: "Spain 2026" }),
     );
-    expect(draw("waitingForYouToUpdate").querySelector("h3")?.textContent).toBe(
+    expect(draw("waiting:youToUpdate").querySelector("h3")?.textContent).toBe(
       copy("invite.update_justus_to_join", { album: "Spain 2026" }),
     );
   });
 });
 
 describe("renderJoinSheet update button", () => {
-  const draws = (state: JoinView["state"], lines: Parameters<typeof renderJoinSheet>[2]) => {
+  const draws = (state: Screen, lines: Parameters<typeof renderJoinSheet>[2]) => {
     const div = document.createElement("div");
-    render(renderJoinSheet({ state, invite, error: "" }, actions, lines), div);
+    render(renderJoinSheet(viewOf(state, invite), actions, lines), div);
     return div;
   };
   const url = "https://apps.apple.com/app/id6849627255";
 
   test("update state with a URL has one store link and a ghost Close", () => {
-    const div = draws("waitingForYouToUpdate", { storeUrl: url });
+    const div = draws("waiting:youToUpdate", { storeUrl: url });
     const links = div.querySelectorAll("a");
     expect(links).toHaveLength(1);
     expect(links[0]?.getAttribute("href")).toBe(url);
@@ -487,13 +500,13 @@ describe("renderJoinSheet update button", () => {
   });
 
   test("update state without a URL has no link and a primary Close", () => {
-    const div = draws("waitingForYouToUpdate", {});
+    const div = draws("waiting:youToUpdate", {});
     expect(div.querySelectorAll("a")).toHaveLength(0);
     expect(div.querySelector("[data-dismiss]")?.className).toBe("ui-btn-primary");
   });
 
-  test("waitingForAdminToAccept with a URL has no link and a primary Close", () => {
-    const div = draws("waitingForAdminToAccept", { storeUrl: url });
+  test("waiting for the Admin with a URL has no link and a primary Close", () => {
+    const div = draws("waiting:adminToAccept", { storeUrl: url });
     expect(div.querySelectorAll("a")).toHaveLength(0);
     expect(div.querySelector("[data-dismiss]")?.className).toBe("ui-btn-primary");
   });
@@ -501,16 +514,13 @@ describe("renderJoinSheet update button", () => {
 
 describe("after the Admin accepted", () => {
   test.each([
-    ["gettingAcceptedAlbum", copy("invite.close")],
-    ["acceptedButCannotOpen", copy("invite.cancel_request")],
+    ["waiting:gettingAlbum", copy("invite.close")],
+    ["waiting:cannotOpen", copy("invite.cancel_request")],
   ] as const)(
     "%s keeps Cancel request and Close with %s as the main one, and drops the six words",
     (state, main) => {
       const div = document.createElement("div");
-      render(
-        renderJoinSheet({ state, invite, error: "" }, actions, { checkCode: "six words" }),
-        div,
-      );
+      render(renderJoinSheet(viewOf(state, invite), actions, { checkCode: "six words" }), div);
       const buttons = [...div.querySelectorAll("button")].map((b) => b.textContent?.trim());
       expect(buttons).toEqual([copy("invite.cancel_request"), copy("invite.close")]);
       expect(div.querySelector(".ui-btn-primary")?.textContent?.trim()).toBe(main);

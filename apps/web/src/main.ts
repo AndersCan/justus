@@ -42,7 +42,8 @@ import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
 import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
-import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
+import { presenceClockActor, wirePresenceClockToPage } from "./machines/presence-clock-machine";
+import { reachHintOf } from "./utils/reach-hint";
 import {
   endWelcomeWithAlbums,
   hasSeenWelcome,
@@ -94,12 +95,6 @@ import { startTellingNetwork } from "./network/tell-network";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
-/**
- * Dev only: `pnpm dev:copy` (VITE_COPY_EDIT=1) loads the Alt+E copy editor; builds drop this
- * branch.
- */
-const copyEditOn = import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1";
-if (copyEditOn) void loadCopyEditor();
 // The Android/iOS shells serve the app from a path ending in index.html —
 // normalize to Albums so first load never lands on "Not found".
 const appStart = isAppStart(window.location.pathname);
@@ -313,6 +308,7 @@ const bottomTabs = (page: AppPage | undefined) => html`<nav
 </nav>`;
 
 startPresenceAnnouncements();
+wirePresenceClockToPage(presenceClockActor, document);
 wirePhotoAddToGallery(photoAddActor, galleryActor);
 readPhotosWhenAddEnds();
 const addVideo = startAddVideo({
@@ -360,8 +356,8 @@ render(
               ),
             ),
           )}
-        ${watch(reachActor, (s) => {
-          const hint = reachHintOf(s);
+        ${watch(presenceClockActor, ({ context }) => {
+          const hint = reachHintOf(context);
           return hint
             ? html`<p
                 class="mb-4 rounded-xl bg-subtle px-4 py-2.5 text-sm text-fg ring-1 ring-trust-amber/40"
@@ -427,15 +423,4 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "computers") return homeComputersView();
   if (page.route === "welcome") return welcomeView();
   return settingsView();
-}
-
-function loadCopyEditor(): Promise<void> {
-  return import("./copy/edit-mode").then(({ startEditMode }) => {
-    startEditMode({
-      fetch: window.fetch.bind(window),
-      later: (timer) => {
-        setTimeout(timer.run, timer.ms);
-      },
-    });
-  });
 }

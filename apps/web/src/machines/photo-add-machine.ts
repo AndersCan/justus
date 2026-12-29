@@ -2,6 +2,7 @@ import { Actor, event, machine, type Snapshot, state } from "@mantaq/core";
 import { onOutput } from "@mantaq/sugar";
 import type { Photo, PickedMedia } from "@justus/core";
 import { gateway } from "../gateway";
+import { codeOf } from "./actor-utils";
 import { galleryActor, type galleryMachine } from "./gallery-machine";
 
 /**
@@ -215,11 +216,6 @@ function isPhoto(value: unknown): value is Photo {
   );
 }
 
-function codeOf(error: unknown): string | undefined {
-  const hasCode = typeof error === "object" && error !== null && "code" in error;
-  return hasCode && typeof error.code === "string" ? error.code : undefined;
-}
-
 /** What a worklet call for one photo came back with. */
 interface AddAnswer {
   error: unknown;
@@ -275,7 +271,7 @@ async function tryAdd(port: PhotoAddPort, options: TryAddOptions): Promise<Photo
   if (err) {
     const code = codeOf(err);
     const message = err instanceof Error ? err.message : "unknown error";
-    return { ok: false, message, ...(code === undefined ? {} : { code }) };
+    return { ok: false, message, ...(code === "" ? {} : { code }) };
   }
   if (!isPhoto(value)) return { ok: false, message: "add returned no photo" };
   const photoRef = { id: value.id, folderId: value.folderId ?? folderId };

@@ -33,7 +33,6 @@ export * from "./seen/events";
 export * from "./prefs/types";
 export * from "./prefs/events";
 export * from "./video/profiles";
-export * from "./video/video-switch";
 export * from "./video/encode-target";
 export * from "./video/copy-size";
 export * from "./video/judge-encode";

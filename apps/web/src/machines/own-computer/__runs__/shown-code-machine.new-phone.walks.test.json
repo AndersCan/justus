@@ -1,0 +1,267 @@
+{
+  "shownCode": [
+    {
+      "name": "A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his",
+      "end": "noCode",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "isUsed": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "isUsed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders lost his phone, and a new one shows his albums through Home Mac",
+      "end": "noCode",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "isUsed": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anders's new phone breaks at once, and the code for the next one runs out",
+      "end": "codeRanOut",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "isUsed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac can't make a code for a new phone, and Anders tries again",
+      "end": "showingCode",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeFailed",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac sleeps while the code for the new phone shows, and the code is over when it wakes up",
+      "end": "codeRanOut",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 900000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "codeEnded",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Somebody at Home Mac puts the code for a new phone away, and it works no longer",
+      "end": "noCode",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "hideCode",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The code for the new phone ran out, and Anders uses a new one",
+      "end": "noCode",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "isUsed": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "The window of Home Mac opens again while the code for a new phone shows, and shows it",
+      "end": "showingCode",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -309,7 +309,9 @@ describe("an album being joined", () => {
   };
 
   it("has the drives the Admin named, for the Admin only", () => {
-    const { drives, serving } = joiningAlbumOf(ask, { saved: [], whose: ownPerson });
+    const joining = joiningAlbumOf(ask, { saved: [], whose: ownPerson });
+    const { drives, serving, isJoining } = joining;
+    expect(isJoining).toBe(true);
     expect([...drives]).toEqual([SHARE, KEYRING, SELF]);
     expect(decideServing(ADMIN, serving).isServed).toBe(true);
     expect(decideServing(BEN, serving).isServed).toBe(false);

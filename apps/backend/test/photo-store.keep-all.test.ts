@@ -89,8 +89,8 @@ interface Pair {
 /** Ada's album holds one photo and one video; Ben joins it as a member. */
 async function albumWithBen(): Promise<Pair> {
   const hub = createFakeHub();
-  const admin = fakeStoreDeps({ hub, deviceName: "Ada", videoSwitch: "on" });
-  const joiner = fakeStoreDeps({ hub, deviceName: "Ben", videoSwitch: "on" });
+  const admin = fakeStoreDeps({ hub, deviceName: "Ada" });
+  const joiner = fakeStoreDeps({ hub, deviceName: "Ben" });
   const adminStore = createPhotoStore(admin);
   const joinerStore = createPhotoStore(joiner);
   await adminStore.ready();

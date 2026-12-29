@@ -4,55 +4,56 @@ import { peopleMachine } from "./people-machine";
 
 const make = recordRuns(peopleMachine);
 
-test("Anna opens People, removes Nils, takes back invite to Kim", async () => {
+test("Anna removes Nils and takes back the invite to Kim", async () => {
   const actor = make.create();
-  actor.send({ type: "OPEN" });
-  await actor.settled();
-  actor.send({ type: "REMOVE_MEMBER", payload: { folderId: "trip", memberKey: "nils" } });
-  actor.inject({ type: "REMOVED" });
+  actor.send({
+    type: "CHANGE_PEOPLE",
+    payload: { kind: "remove", folderId: "trip", memberKey: "nils" },
+  });
+  actor.inject({ type: "CHANGE_SAVED", payload: { isGone: false } });
   await actor.settled();
   actor.send({
-    type: "TAKE_BACK_INVITE",
-    payload: { folderId: "trip", identity: "kim", name: "Kim" },
+    type: "CHANGE_PEOPLE",
+    payload: { kind: "takeBackInvite", folderId: "trip", identity: "kim", name: "Kim" },
   });
-  actor.inject({ type: "INVITE_TAKEN_BACK", payload: { gone: false } });
+  actor.inject({ type: "CHANGE_SAVED", payload: { isGone: false } });
   await actor.settled();
-  expect(actor.state.name).toBe("showingPeople");
+  expect(actor.state.name).toBe("resting");
+});
+
+test("Removing Nils fails, Anna sees why, and it is gone when she leaves the page", async () => {
+  const actor = make.create();
+  actor.send({
+    type: "CHANGE_PEOPLE",
+    payload: { kind: "remove", folderId: "trip", memberKey: "nils" },
+  });
+  actor.inject({ type: "PEOPLE_CHANGE_FAILED", payload: { message: "disk full" } });
+  await actor.settled();
+  expect(actor.state.name).toBe("changeNotSaved");
+  actor.send({ type: "FORGET_FAILURE", payload: { folderId: "trip" } });
+  await actor.settled();
+  expect(actor.state.name).toBe("resting");
 });
 
 test("Anna opens the invite, shows the time and the QR code, and goes back to the link", async () => {
   const actor = make.create();
-  actor.send({ type: "OPEN" });
-  await actor.settled();
   actor.send({ type: "OPEN_INVITE" });
   actor.send({ type: "SHOW_INVITE_PART", payload: { part: "time" } });
   actor.send({ type: "SHOW_INVITE_PART", payload: { part: "qr" } });
   actor.send({ type: "SHOW_INVITE_PART", payload: { part: "link" } });
-  actor.send({ type: "CLOSE_INVITE" });
-  await actor.settled();
-  expect(actor.state.name).toBe("showingPeople");
-});
-
-test("Anna picks her album on Sharing, and its People page opens with the invite sheet", async () => {
-  const actor = make.create();
-  actor.send({ type: "OPEN_TO_INVITE" });
-  actor.send({ type: "OPEN" });
-  await actor.settled();
   expect(actor.snapshot().context.invitePart).toBe("link");
   actor.send({ type: "CLOSE_INVITE" });
   await actor.settled();
-  expect(actor.state.name).toBe("showingPeople");
+  expect(actor.snapshot().context.invitePart).toBeUndefined();
 });
 
-test("The Admin lets a Viewer add photos from the album page", async () => {
-  const actor = make.create({
-    gateway: { makeMember: () => new Promise<never>(() => {}) } as never,
-  });
+test("The Admin lets a Viewer add photos", async () => {
+  const actor = make.create();
   actor.send({
-    type: "LET_VIEWER_ADD_PHOTOS",
-    payload: { folderId: "trip", memberKey: "ben", name: "Ben" },
+    type: "CHANGE_PEOPLE",
+    payload: { kind: "letAdd", folderId: "trip", memberKey: "ben", name: "Ben" },
   });
-  actor.inject({ type: "VIEWER_CAN_ADD_PHOTOS" });
+  actor.inject({ type: "CHANGE_SAVED", payload: { isGone: false } });
   await actor.settled();
-  expect(actor.state.name).toBe("peopleSheetClosed");
+  expect(actor.state.name).toBe("resting");
 });

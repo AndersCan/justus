@@ -127,7 +127,7 @@ const AskOptions = struct {
 
 fn connectTo(io: Io, a: std.mem.Allocator, storage: []const u8) !?posix.fd_t {
     if (try connectAt(try std.fs.path.join(a, &.{ storage, socket_name }))) |fd| return fd;
-    return connectAt(sidecar.otherSocket(io, a, storage) orelse return null);
+    return connectAt(sidecar.otherSocket(io, a, storage, .ask) orelse return null);
 }
 
 fn connectAt(path: []const u8) !?posix.fd_t {
@@ -405,14 +405,14 @@ test "a folder that cannot hold a socket is reached through the other one" {
     const long: [120]u8 = @splat('x');
     try tmp.dir.createDirPath(testing.io, &long);
     const storage = try tmp.dir.realPathFileAlloc(testing.io, &long, arena.allocator());
-    const path = sidecar.otherSocket(testing.io, arena.allocator(), storage).?;
+    const path = sidecar.otherSocket(testing.io, arena.allocator(), storage, .listen).?;
+    defer Io.Dir.cwd().deleteTree(testing.io, std.fs.path.dirname(path).?) catch {};
     var addr: std.c.sockaddr.un = .{ .path = undefined };
     @memset(&addr.path, 0);
     @memcpy(addr.path[0..path.len], path);
     const server = std.c.socket(std.c.AF.UNIX, std.c.SOCK.STREAM, 0);
     defer _ = std.c.close(server);
     try testing.expectEqual(0, std.c.bind(server, @ptrCast(&addr), @sizeOf(std.c.sockaddr.un)));
-    defer Io.Dir.cwd().deleteFile(testing.io, path) catch {};
     try testing.expectEqual(0, std.c.listen(server, 1));
     const fd = try connectTo(testing.io, arena.allocator(), storage);
     _ = std.c.close(fd orelse return error.NobodyAnswered);

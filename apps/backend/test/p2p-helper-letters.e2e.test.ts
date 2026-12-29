@@ -30,6 +30,33 @@ function albumDrivesServed(helper: Peer, identity: string): (string | undefined)
   });
 }
 
+interface SayOptions {
+  isHeard: () => boolean;
+  what: string;
+}
+
+/**
+ * Says it, and again on each new connection until `isHeard`, as the app does. A phone closes the
+ * connection when what it serves the other changes, and what was under way there is lost.
+ */
+async function sayUntil<T>(
+  say: (told: Set<number>) => Promise<T>,
+  options: SayOptions,
+): Promise<T> {
+  const { isHeard, what } = options;
+  const told = new Set<number>();
+  const said = await say(told);
+  await eventually(
+    async () => {
+      if (!isHeard()) await say(told);
+      return isHeard();
+    },
+    Boolean,
+    what,
+  );
+  return said;
+}
+
 /** Ada let Zoe in, whose phone is off, gave Mac the letter `change` makes, and went off. */
 async function letInThroughHelper(change: (yes: LetterText) => LetterText) {
   const { net, hasPhoto } = await netWithPhotos();
@@ -38,8 +65,10 @@ async function letInThroughHelper(change: (yes: LetterText) => LetterText) {
   await addPhoto(admin, folderId);
   await eventually(() => hasPhoto(helper), Boolean, "the photo on the helper");
   const macId = identityOf(helper);
-  await nameHelper(admin, { helper: macId });
-  await eventually(async () => isLogged(admin, "helper.askers"), Boolean, "the helper to answer");
+  await sayUntil((told) => nameHelper(admin, { helper: macId, told }), {
+    isHeard: () => isLogged(admin, "helper.askers"),
+    what: "the helper to answer",
+  });
 
   const zoe = await net.peer("Zoe");
   const zoeId = identityOf(zoe);
@@ -66,7 +95,11 @@ async function letInThroughHelper(change: (yes: LetterText) => LetterText) {
     "the Admin's notes",
   );
   if (yes === undefined) throw new Error("no letter");
-  const letter = await giveLetter(admin, { helper: macId, text: change(yes) });
+  const text = change(yes);
+  const letter = await sayUntil((told) => giveLetter(admin, { helper: macId, text, told }), {
+    isHeard: () => isLogged(helper, "helper.letter"),
+    what: "the letter",
+  });
   return { net, hasPhoto, admin, helper, zoe, shareKey, letter };
 }
 
@@ -102,7 +135,6 @@ it("without the asker's note the helper gives them neither the letter nor the al
   const scene = await letInThroughHelper(({ answer, ...yes }) => {
     return { ...yes, answer: { ...answer, note: undefined } as LetterText["answer"] };
   });
-  await eventually(async () => isLogged(scene.helper, "helper.letter"), Boolean, "the letter");
   await scene.admin.stop();
   expect(await getsIn(scene, LONG_ENOUGH_MS)).toEqual({ joined: false, isPhotoWhole: false });
   expect(hasTold(scene)).toBe(false);
@@ -111,7 +143,6 @@ it("without the asker's note the helper gives them neither the letter nor the al
 
 it("without the helper's note the helper keeps the letter to itself", async () => {
   const scene = await letInThroughHelper(({ helperNote: _note, ...yes }) => yes);
-  await eventually(async () => isLogged(scene.helper, "helper.letter"), Boolean, "the letter");
   await scene.admin.stop();
   expect(await getsIn(scene, LONG_ENOUGH_MS)).toEqual({ joined: false, isPhotoWhole: false });
   expect(hasTold(scene)).toBe(false);

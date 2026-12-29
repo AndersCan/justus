@@ -35,8 +35,9 @@ video does not allow.
    High never goes below the default's picture: past that, the default's plan takes over.
 3. **A quality switch per video.** Shrinking starts at once with the default. The
    video's progress row has one switch to High, with the size of each choice.
-   Switching restarts only that video and is possible until it is added. The choice
-   is never remembered. The switch shows only when the source has more detail than
+   Switching restarts only that video and is possible until it is added. The video
+   goes first in the queue again, so it is checked again and lets photos go before it.
+   The choice is never remembered. The switch shows only when the source has more detail than
    the default keeps, the device can encode High, and High is smaller than the
    source and within the limits. When the High copy alone would be over 250 MB, about six
    minutes, the switch is shown turned off and says why. High costs everyone who plays the video about twice

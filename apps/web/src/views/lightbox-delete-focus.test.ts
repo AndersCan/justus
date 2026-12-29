@@ -14,6 +14,7 @@ import { gallery, galleryActor, photoKey, shownPhotos } from "../machines/galler
 import { lightboxActor } from "../machines/lightbox-machine";
 import { scopePhotos } from "./gallery";
 import { deleteFromLightbox, lightboxView, openLightbox } from "./lightbox";
+import { toast } from "./toast";
 
 /** Newest first, as the grid shows them. */
 const [first, middle, last] = ["first", "middle", "last"].map(
@@ -82,6 +83,15 @@ test("after deleting the only photo, focus is on the empty grid", async () => {
   await vi.waitFor(() =>
     expect(document.activeElement).toBe(document.querySelector("[data-album-photos]")),
   );
+});
+
+test("Undo brings the photo back with focus on it", async () => {
+  await albumHolds([first, middle, last]);
+  openLightbox(middle, [first, middle, last]);
+  await deleteFromLightbox(middle);
+  await vi.waitFor(() => expect(focusedTile()).toBe(photoKey(last)));
+  vi.mocked(toast).mock.lastCall?.[1]?.action?.run();
+  await vi.waitFor(() => expect(focusedTile()).toBe(photoKey(middle)));
 });
 
 test("when somebody else deletes the open photo, focus is on the photo after it", async () => {

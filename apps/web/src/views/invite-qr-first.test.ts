@@ -64,7 +64,6 @@ beforeEach(async () => {
   mod = await import("./invite-sheet");
   ({ people, peopleActor } = await import("../machines/people-machine"));
   ({ inviteLink, inviteLinkActor } = await import("../machines/sharing/invite-link"));
-  people.open();
   people.openInvite();
 });
 
@@ -163,11 +162,10 @@ describe("the QR button on the invite sheet before a link exists", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(port.saves).toHaveLength(1);
 
-    people.close();
+    people.leavePage("f1");
     release(OK);
     await inviteLinkActor.settled();
 
-    people.open();
     people.openInvite();
     expect({
       part: peopleActor.snapshot().context.invitePart,

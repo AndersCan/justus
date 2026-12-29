@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { type DirEntry, machinesShownTwice } from "./flows/machine-pages.ts";
 
-const src = "apps/backend/src/members/admission-machine.ts";
+const src = "apps/backend/src/membership/membership-machine.ts";
 const docs = "/docs";
 
 /** An in-memory docs folder: keys are page paths under /docs, values their text. */

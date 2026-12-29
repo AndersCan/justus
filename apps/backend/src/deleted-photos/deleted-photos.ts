@@ -40,6 +40,8 @@ export interface DeletedPhotosPorts {
   >;
   paths: Pick<Paths, "join">;
   digest(text: string): string;
+  /** The digest of what is in a file. */
+  hashFile(path: string): Promise<string>;
   /** Whether the disk has room for a file this big. */
   hasRoom(bytes: number): boolean;
   /** Writes the stream to the path and answers with the byte count. */
@@ -249,16 +251,27 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     return [photo.file, ...(photo.thumb ? [photo.thumb] : [])];
   }
 
+  interface CopyOptions {
+    target: string;
+  }
+
+  /** One changed in place, as a photo that was turned, can still be as big as before. */
+  async function isCopyOf(source: string, options: CopyOptions): Promise<boolean> {
+    const { target } = options;
+    if (files.statSync(source).size !== files.statSync(target).size) return false;
+    return (await ports.hashFile(source)) === (await ports.hashFile(target));
+  }
+
   /** Never a file the person has: they can have changed it. Undefined when this photo is there already. */
-  function freeTarget(photo: KeptPhoto, options: SaveToOptions): string | undefined {
-    const { size } = files.statSync(paths.join(dir, photo.file));
+  async function freeTarget(photo: KeptPhoto, options: SaveToOptions): Promise<string | undefined> {
+    const source = paths.join(dir, photo.file);
     const end = photo.name.lastIndexOf(".");
     const [stem, extension] = [photo.name.slice(0, end), photo.name.slice(end)];
     for (let count = 1; ; count += 1) {
       const number = count === 1 ? "" : ` (${count})`;
       const target = paths.join(options.dir, `${stem}${number}${extension}`);
       if (!files.existsSync(target)) return target;
-      if (files.statSync(target).size === size) return undefined;
+      if (await isCopyOf(source, { target })) return undefined;
     }
   }
 
@@ -270,7 +283,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     for (const photo of photos) {
       const part = paths.join(options.dir, `${photo.name}.part`);
       try {
-        const target = freeTarget(photo, options);
+        const target = await freeTarget(photo, options);
         if (target === undefined) {
           saved += 1;
           continue;

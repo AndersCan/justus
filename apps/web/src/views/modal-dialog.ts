@@ -36,10 +36,11 @@ function keepFocusInSteps(dialog: HTMLDialogElement): StepCare {
   function onStep() {
     const isGone = focused !== undefined && !dialog.contains(focused);
     if (!dialog.open || !isGone) return;
-    focused = undefined;
     const { activeElement } = document;
     const isElsewhere = activeElement !== null && activeElement !== document.body;
+    // Such as in a dialog above: once that is gone, the next step still has to bring focus back.
     if (isElsewhere) return;
+    focused = undefined;
     const target = dialog.querySelector("h1, h2, h3") ?? dialog.querySelector("[data-dismiss]");
     if (!(target instanceof HTMLElement)) return;
     if (!(target instanceof HTMLButtonElement)) {

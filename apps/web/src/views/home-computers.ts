@@ -17,7 +17,7 @@ import {
   ownComputersActor,
 } from "../machines/own-computer/own-computers";
 import { settingsLink } from "./back-links";
-import { computerCodePart, startOverPart } from "./own-computers/computer-code-part";
+import { computerCodePart, ownerPart, startOverPart } from "./own-computers/computer-code-part";
 import { newPhoneCodePart } from "./own-computers/new-phone-code-part";
 import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
 import { namedProgress, progressWords } from "./own-computers/computer-sheet";
@@ -220,10 +220,12 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
 /** What the page shows on somebody's computer: whose it is. */
 function pageBody(summary: ComputersSummary | undefined, options: PageOptions) {
   if (summary?.owner !== undefined) {
-    const { isShutOut, willStartOver } = summary.owner;
+    const { owner } = summary;
+    const { isShutOut, willStartOver } = owner;
     // A computer that was removed, or is about to be empty, has no albums to give.
     const newPhone = isShutOut || willStartOver ? nothing : newPhoneCodePart();
-    return html`${computerCodePart()} ${newPhone} ${deletedPhotosPart()} ${startOverPart()}`;
+    const startOver = willStartOver ? nothing : startOverPart();
+    return html`${ownerPart(owner)} ${newPhone} ${deletedPhotosPart()} ${startOver}`;
   }
   return computerList(summary, options);
 }

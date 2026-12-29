@@ -336,25 +336,6 @@ describe("video player machine", () => {
     expect(stateOf(player)).toBe("fetchingVideo");
   });
 
-  test("hiding the player pauses playing, fetchingVideo and holderDropped", () => {
-    const playing = make({ held: true });
-    playing.send(ev.playPressed.create());
-    playing.send(ev.started.create());
-    playing.send(ev.playerHidden.create());
-    expect(stateOf(playing)).toBe("paused");
-
-    const fetchingVideo = make({ held: true });
-    fetchingVideo.send(ev.playPressed.create());
-    fetchingVideo.send(ev.playerHidden.create());
-    expect(stateOf(fetchingVideo)).toBe("paused");
-
-    const holderDropped = make({ holderConnected: true });
-    holderDropped.send(ev.playPressed.create());
-    holderDropped.send(ev.holdersChanged.create({ connected: false }));
-    holderDropped.send(ev.playerHidden.create());
-    expect(stateOf(holderDropped)).toBe("paused");
-  });
-
   test.each([
     ["fetchingVideo", []],
     ["playing", [ev.started.create()]],

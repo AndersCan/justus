@@ -16,25 +16,32 @@ import {
   requestStep,
   SEND_FAILED,
   type RequestStep,
+  openAlbum,
 } from "../machines/sharing/join-request-machine";
 import { requests } from "../machines/requests-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { invitePeopleLine } from "../utils/people";
 import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
-import { currentPage, onPageChange, open, type AppPage } from "../machines/router-machine";
+import {
+  currentPage,
+  isPeoplePage,
+  onPageChange,
+  open,
+  type AppPage,
+} from "../machines/router-machine";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { onStateChange } from "../machines/actor-utils";
 import { answerFriendLink } from "../machines/friend-link/friend-links";
 import { parseFriendLink } from "../utils/friend-link";
 import { albumShown, ownerShown, parseInviteLink } from "../utils/invite-link";
-import { deletedNoticeText, noticeRow, youLeftText } from "./notices";
+import { deletedNoticeText, noticeRow } from "./notices";
 import { toast } from "./toast";
 import { gateway } from "../gateway";
 
 import { copy, t } from "../copy/copy";
 // A friend's invite opens the album once the Admin's phone lets this phone in;
-// if it never does, the row goes back to Join and says why.
+// until then the row waits. When the join could not go out, it says why.
 onOutput(friendOfferActor, (e) => {
   if (e.type === "openAlbum") open(`/albums/${(e.payload as { folderId: string }).folderId}`);
   if (e.type === "couldNotJoin") {
@@ -106,20 +113,25 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
     );
     return;
   }
-  if (next !== "showingAlbums" || kind === "computer") return;
-  const { folderId } = change;
-  if (prev === "archivingAlbum") {
+  // The change stays in the context after it ended, so a plain reload must not say it again.
+  if (next !== "showingAlbums" || prev !== "changingAlbum") return;
+  if (change.kind === "archive") {
+    const { folderId } = change;
     open("/albums", { replace: true });
     toast(copy("albums.archived", { name }), {
       action: { label: copy("albums.undo"), run: () => folders.restore(folderId, name) },
     });
   }
-  if (prev === "restoringAlbum") toast(copy("albums.is_back_in_your_albums", { name }));
-  if (prev === "leavingAlbum") {
+  if (kind === "restore") toast(copy("albums.is_back_in_your_albums", { name }));
+  if (change.kind === "leave") {
     open("/albums", { replace: true });
-    if (change.removed) toast(copy("albums.deleted_from_this_phone", { name }));
+    toast(
+      change.removed
+        ? copy("albums.deleted_from_this_phone", { name })
+        : copy("notices.you_left", { albumName: name }),
+    );
   }
-  if (prev === "deletingAlbum") {
+  if (kind === "delete") {
     open("/albums", { replace: true });
     toast(copy("albums.deleted", { name }));
   }
@@ -166,15 +178,11 @@ function followRouteAlbum() {
 }
 onStateChange(foldersActor, FOLDERS_STATES, followRouteAlbum);
 
-// The album page is the people sheet's home: open/close its machine with the
-// route, and keep the join-request inbox fresh on the sharing pages. It also
-// runs for the page the app starts on (reload, opening an address).
+// Leaving an album's People page forgets its error and closes its invite sheet, so neither shows on
+// another album. The join-request inbox is kept fresh on the sharing pages, also when the app starts
+// on one (reload, opening an address).
 function followPagePeople(page: AppPage | undefined, old: AppPage | undefined) {
-  if (page?.route === "album" && old?.route === "album" && page.params.id !== old.params.id) {
-    people.close();
-  }
-  if (page?.route === "album") people.open();
-  else if (old?.route === "album") people.close();
+  if (old?.route === "album" && !isPeoplePage(old.params.id)) people.leavePage(old.params.id);
   if (page?.route === "album" || page?.route === "sharing") requests.refresh();
   followRouteAlbum();
 }
@@ -183,35 +191,17 @@ followPagePeople(currentPage(), undefined);
 
 type FoldersViewModel = ReturnType<typeof foldersViewModel>;
 
-/** The line saying the person left an album, until dismissed; none otherwise. */
-function youLeftNotice(view: FoldersViewModel) {
-  const left = view.youLeft;
-  if (!left) return null;
-  return noticeRow(
-    "left:" + left.folderId,
-    youLeftText(left.name),
-    left.name,
-    !view.canChange,
-    () => folders.dismissYouLeft(),
-  );
-}
-
 /** One notice per deleted album, newest first, until dismissed: the Admin deleted it, or you did and phones still have it. */
-function deletedNotices(view: FoldersViewModel) {
+export function deletedNotices(view: FoldersViewModel) {
   const newestFirst: DeletedAlbum[] = [...view.deleted].reverse();
-  return repeat(
+  return html`${repeat(
     newestFirst,
     (d) => d.id,
     (d) =>
       noticeRow("notice:" + d.id, deletedNoticeText(d), d.name, !view.canChange, () =>
         folders.dismissNotice(d.id, d.name),
       ),
-  );
-}
-
-/** What happened to albums that are gone from this phone: you left one, or someone deleted one. */
-export function goneAlbumNotices(view: FoldersViewModel) {
-  return html`${youLeftNotice(view)} ${deletedNotices(view)}`;
+  )}`;
 }
 
 function pendingAskLabel(ask: AskSummary): string {
@@ -255,6 +245,12 @@ function declineInvite(offer: OfferSummary) {
   void gateway.declineOffer(offer.code, offer.owner);
 }
 
+/** Takes the Join back: the card asks again. */
+function cancelJoin(offer: OfferSummary) {
+  document.querySelector<HTMLElement>("[data-sharing-title]")?.focus();
+  void gateway.cancelAsk(offer.code).then(() => folders.refresh());
+}
+
 export function offerRow(offer: OfferSummary) {
   return watch(friendsActor, (f) => {
     const owner = f.context.friends[offer.owner] ?? offer.ownerName;
@@ -271,15 +267,25 @@ export function offerRow(offer: OfferSummary) {
     function decline() {
       declineInvite(offer);
     }
+    function cancel() {
+      cancelJoin(offer);
+    }
     return watch(friendOfferActor, (s) => {
       const joining = s.path[0] === "joiningFriendsAlbum";
       const current = (s.payload as { offer?: OfferSummary } | undefined)?.offer;
       const busy = joining && current?.code === offer.code && current.owner === offer.owner;
-      const invitedText = busy
-        ? copy("albums.joining", { albumName: offer.albumName })
+      const isWaiting = offer.asked === true && !busy;
+      const restingText = isWaiting
+        ? copy("friend_link.waiting_for", { name: owner })
         : copy("albums.invited_you", { owner });
-      const subtitle = html`${invitedText}${peopleRow}`;
-      const trailing = html`<span class="flex flex-wrap justify-end gap-2">
+      const statusText = busy
+        ? copy("albums.joining", { albumName: offer.albumName })
+        : restingText;
+      const subtitle = html`${statusText}${peopleRow}`;
+      const cancelButton = html`<button class="ui-btn-ghost" @click=${cancel}>
+        ${t("invite.cancel_request")}
+      </button>`;
+      const answerButtons = html`<span class="flex flex-wrap justify-end gap-2">
         <button
           class="ui-btn-primary"
           ?disabled=${joining}
@@ -297,6 +303,7 @@ export function offerRow(offer: OfferSummary) {
           ${t("albums.decline_invite")}
         </button>
       </span>`;
+      const trailing = isWaiting ? cancelButton : answerButtons;
       const row = listRow({ title: offer.albumName, subtitle, trailing });
       const motionKey = "invite:" + offerKey(offer);
       return html`<li class="rounded-surface bg-surface" data-motion-key=${motionKey}>${row}</li>`;
@@ -482,20 +489,16 @@ export function clearPasteBoxes(root: ParentNode) {
   }
 }
 
-/** The link was used: its request is on this phone, or its album is open. */
-const LINK_USED_STATES: readonly string[] = [
-  "waitingForAdminToAccept",
-  "waitingForYouToUpdate",
-  "gettingAcceptedAlbum",
-  "acceptedButCannotOpen",
-  "joinedAlbum",
-  "alreadyInAlbum",
-];
-
 onStateChange(joinActor, JOIN_STATES, (next) => {
-  if (LINK_USED_STATES.includes(next)) clearPasteBoxes(document);
+  // The link was used: its request is on this phone.
+  if (next === "waitingToJoin") clearPasteBoxes(document);
   const { error } = joinViewOf(joinActor.snapshot());
   if (next === "showingLinkProblem" && error !== SEND_FAILED) markRefusedLinks(document);
+});
+
+/** The link was used, or a request was accepted: its album opens. */
+onOutput(joinActor, (output) => {
+  if (output.type === openAlbum.type) clearPasteBoxes(document);
 });
 
 /** Requests still waiting for an answer, shown on the start screen and on Photos. */

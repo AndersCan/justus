@@ -86,7 +86,7 @@ async function phones(options: PhonesOptions = {}) {
   const slowNet: Net = {
     ...net,
     async peer(name, storageDir) {
-      const peer = await net.peer(name, storageDir, { ...options, videoSwitch: "on" });
+      const peer = await net.peer(name, storageDir, options);
       slows.set(name, slowWrites(peer));
       return peer;
     },

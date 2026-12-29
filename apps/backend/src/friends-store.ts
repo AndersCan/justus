@@ -8,7 +8,7 @@ import type { Files, Paths } from "./ports/files";
 type FriendsStoreOpts = { dir: string; files: Files; paths: Paths };
 
 export type FriendsStore = {
-  /** How the file was found damaged since the app started. */
+  /** How the file was found damaged since the app started. Reads it when nothing has yet. */
   damage(): SavedDamage | undefined;
   list(): [null, Friend[]] | [CoreError, null];
   add(identity: string, name: string): Promise<[null, Friend] | [CoreError, null]>;
@@ -42,7 +42,7 @@ function friendsToJson(friends: Map<string, string>) {
  * are renamed over the real one, so a crash keeps the old file. A damaged file is
  * kept beside the new one. */
 export function createFriendsStore(opts: FriendsStoreOpts): FriendsStore {
-  const { load, save, damage } = createKeptJsonFile<Map<string, string>>({
+  const { load, save, damageToTell } = createKeptJsonFile<Map<string, string>>({
     ...opts,
     name: "friends.json",
     empty: new Map(),
@@ -51,7 +51,7 @@ export function createFriendsStore(opts: FriendsStoreOpts): FriendsStore {
   });
 
   return {
-    damage,
+    damage: damageToTell,
     list() {
       return ok([...load()].map(([identity, name]) => ({ identity, name })));
     },

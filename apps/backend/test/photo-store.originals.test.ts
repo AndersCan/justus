@@ -118,7 +118,7 @@ async function inAlbumThatSays(text: string) {
     ["Ada", "Ben"].map((deviceName) => {
       const node = addFakeNode(hub);
       setFakeNodeConnected({ hub, node, connected: true });
-      return start(fakeStoreDeps({ hub, node, deviceName, videoSwitch: "on" }));
+      return start(fakeStoreDeps({ hub, node, deviceName }));
     }),
   );
   if (!ada || !ben) throw new Error("two phones start");

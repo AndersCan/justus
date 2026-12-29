@@ -409,7 +409,9 @@ describe("ask", () => {
       s.admin.deps.fs.readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"),
     );
     expect(saved.folders[0].answers).toEqual({ [s.outboxKey]: "accepted" });
-    expect(saved.folders[0].declinedAsks ?? {}).toEqual({});
+    // Only the end of this yes goes by it: a newer ask is a request again.
+    const { requestedAt } = file.requests[`invite:${s.invite.code}`];
+    expect(saved.folders[0].declinedAsks).toEqual({ [s.outboxKey]: requestedAt });
     expect(saved.folders[0].declines).toBeUndefined();
     await s.close();
   });

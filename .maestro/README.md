@@ -73,8 +73,8 @@ intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` on
      tile `View justus-share-a.jpg` shows.
   4. Install this build over it: `adb -s <serial> install -r <this-build.apk>`.
   5. Run the flow, with the copy words from `apps/web/src/copy/en.json` (`app.sharing`,
-     `album.see_photos_in_this_album`, and `gallery.view` with the photo's file name):
-     `maestro --device <serial> test -e SHARING=Sharing -e ALBUM=Walk -e "SEE_PHOTOS=See the album" -e "TILE=View justus-share-a.jpg" .maestro/walk/update-opens.yaml`
+     `app.photos`, and `gallery.view` with the photo's file name):
+     `maestro --device <serial> test -e SHARING=Sharing -e PHOTOS=Photos -e ALBUM=Walk -e "TILE=View justus-share-a.jpg" .maestro/walk/update-opens.yaml`
 - `ios/ipad-share.yaml`: iOS share sheet on an iPad Simulator, not a real device
   (`node scripts/maestro-ios.ts --ipad`). `node scripts/maestro-ios.ts` runs iOS first-run, also
   on a Simulator.

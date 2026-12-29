@@ -457,7 +457,7 @@ describe("respond", () => {
     });
   });
 
-  describe("start in the admission machine", () => {
+  describe("where the requester stands", () => {
     it("answers a Yes for a key both listed and in the removed note as ALREADY_ENROLLED, since listed comes first", async () => {
       const { world, ports } = await fakePorts();
       world.registry = enrolledMember(KEY);
