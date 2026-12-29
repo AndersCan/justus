@@ -13,7 +13,7 @@
       {
         "folders": [
           {
-            "id": "my9adv7j-f8734287",
+            "id": "my0ehrgo-27b9d990",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -25,12 +25,15 @@
               "code": "0202020202020202020202020202020202020202020202020202020202020202",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303",
               "links": []
+            },
+            "keepAll": {
+              "mobileData": false
             }
           }
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adv7j-f8734287",
+        "activeFolderId": "my0ehrgo-27b9d990",
         "userName": "Phone",
         "asks": [],
         "offers": []
@@ -38,7 +41,7 @@
       {
         "folders": [
           {
-            "id": "my9adv7j-f8734287",
+            "id": "my0ehrgo-27b9d990",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -55,7 +58,7 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adv7j-f8734287",
+        "activeFolderId": "my0ehrgo-27b9d990",
         "userName": "Phone",
         "asks": [],
         "offers": []
@@ -65,7 +68,7 @@
         "archived": [],
         "deleted": [],
         "activeFolderId": "",
-        "userName": "Desktop",
+        "userName": "Phone",
         "asks": [
           {
             "code": "0202020202020202020202020202020202020202020202020202020202020202",
@@ -74,7 +77,7 @@
             "ownerName": "",
             "askedAt": 1700000000000,
             "status": "waiting",
-            "checkCode": "board tumble drive recall cube own"
+            "checkCode": "paper solution bronze maple river stone"
           }
         ],
         "offers": []
@@ -84,42 +87,7 @@
         "archived": [],
         "deleted": [],
         "activeFolderId": "",
-        "userName": "Desktop",
-        "asks": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "askedAt": 1700000000000,
-            "status": "waiting",
-            "checkCode": "board tumble drive recall cube own"
-          }
-        ],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adviz-244643cb",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            },
-            "kind": "unread"
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adviz-244643cb",
-        "userName": "Desktop",
+        "userName": "Phone",
         "asks": [
           {
             "code": "0202020202020202020202020202020202020202020202020202020202020202",
@@ -129,7 +97,7 @@
             "askedAt": 1700000000000,
             "status": "waiting",
             "accepted": "gettingAlbum",
-            "checkCode": "board tumble drive recall cube own"
+            "checkCode": "paper solution bronze maple river stone"
           }
         ],
         "offers": []
@@ -137,7 +105,7 @@
       {
         "folders": [
           {
-            "id": "my9adviz-244643cb",
+            "id": "my0ehrnz-9a7c9cea",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -154,31 +122,21 @@
             "invite": {
               "code": "0202020202020202020202020202020202020202020202020202020202020202",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
+            },
+            "kind": "unread"
           }
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adviz-244643cb",
-        "userName": "Desktop",
-        "asks": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "askedAt": 1700000000000,
-            "status": "waiting",
-            "accepted": "gettingAlbum",
-            "checkCode": "board tumble drive recall cube own"
-          }
-        ],
+        "activeFolderId": "my0ehrnz-9a7c9cea",
+        "userName": "Phone",
+        "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adviz-244643cb",
+            "id": "my0ehrnz-9a7c9cea",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -203,15 +161,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adviz-244643cb",
-        "userName": "Desktop",
+        "activeFolderId": "my0ehrnz-9a7c9cea",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adv7j-f8734287",
+            "id": "my0ehrgo-27b9d990",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -228,7 +186,7 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adv7j-f8734287",
+        "activeFolderId": "my0ehrgo-27b9d990",
         "userName": "Phone",
         "asks": [],
         "offers": []
@@ -236,7 +194,7 @@
       {
         "folders": [
           {
-            "id": "my9adv7j-f8734287",
+            "id": "my0ehrgo-27b9d990",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -258,7 +216,7 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adv7j-f8734287",
+        "activeFolderId": "my0ehrgo-27b9d990",
         "userName": "Phone",
         "asks": [],
         "offers": []
@@ -268,7 +226,7 @@
         "archived": [],
         "deleted": [],
         "activeFolderId": "",
-        "userName": "Watcher",
+        "userName": "Phone",
         "asks": [
           {
             "code": "0202020202020202020202020202020202020202020202020202020202020202",
@@ -278,7 +236,7 @@
             "askedAt": 1700000000000,
             "status": "waiting",
             "linkEnd": 1700000000000,
-            "checkCode": "knife laundry fault smooth arch biology"
+            "checkCode": "lounge speed arrow maple river stone"
           }
         ],
         "offers": []
@@ -286,7 +244,7 @@
       {
         "folders": [
           {
-            "id": "my9adw0q-cff85706",
+            "id": "my0ehrx8-48169ba9",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -308,27 +266,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "askedAt": 1700000000000,
-            "status": "waiting",
-            "accepted": "gettingAlbum",
-            "linkEnd": 1700000000000,
-            "checkCode": "knife laundry fault smooth arch biology"
-          }
-        ],
+        "activeFolderId": "my0ehrx8-48169ba9",
+        "userName": "Phone",
+        "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adw0q-cff85706",
+            "id": "my0ehrx8-48169ba9",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -351,15 +297,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
+        "activeFolderId": "my0ehrx8-48169ba9",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adw0q-cff85706",
+            "id": "my0ehrx8-48169ba9",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -382,15 +328,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
+        "activeFolderId": "my0ehrx8-48169ba9",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adw0q-cff85706",
+            "id": "my0ehrx8-48169ba9",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -413,15 +359,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
+        "activeFolderId": "my0ehrx8-48169ba9",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adw0q-cff85706",
+            "id": "my0ehrx8-48169ba9",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -444,15 +390,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
+        "activeFolderId": "my0ehrx8-48169ba9",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adw0q-cff85706",
+            "id": "my0ehrx8-48169ba9",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -475,449 +421,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
+        "activeFolderId": "my0ehrx8-48169ba9",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
+            "id": "my0ehrx8-48169ba9",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -941,333 +453,8 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            },
-            "isSharingOff": true
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            },
-            "isSharingOff": true
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            },
-            "isSharingOff": true
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            },
-            "isSharingOff": true
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            },
-            "isSharingOff": true
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adw0q-cff85706",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "askPutAway": true,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adw0q-cff85706",
-        "userName": "Watcher",
+        "activeFolderId": "my0ehrx8-48169ba9",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
@@ -1276,7 +463,7 @@
         "archived": [],
         "deleted": [],
         "activeFolderId": "",
-        "userName": "Tablet",
+        "userName": "Phone",
         "asks": [
           {
             "code": "0202020202020202020202020202020202020202020202020202020202020202",
@@ -1285,7 +472,7 @@
             "ownerName": "Phone",
             "askedAt": 1700000000000,
             "status": "waiting",
-            "checkCode": "chalk animal reason hold quick hurt"
+            "checkCode": "conduct use frown maple river stone"
           }
         ],
         "offers": []
@@ -1295,7 +482,7 @@
         "archived": [],
         "deleted": [],
         "activeFolderId": "",
-        "userName": "Tablet",
+        "userName": "Phone",
         "asks": [
           {
             "code": "0202020202020202020202020202020202020202020202020202020202020202",
@@ -1304,7 +491,7 @@
             "ownerName": "Phone",
             "askedAt": 1700000000000,
             "status": "declined",
-            "checkCode": "chalk animal reason hold quick hurt"
+            "checkCode": "conduct use frown maple river stone"
           }
         ],
         "offers": []
@@ -1314,7 +501,7 @@
         "archived": [],
         "deleted": [],
         "activeFolderId": "",
-        "userName": "Tablet",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
@@ -1323,7 +510,7 @@
         "archived": [],
         "deleted": [],
         "activeFolderId": "",
-        "userName": "Tablet",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
@@ -1332,7 +519,7 @@
         "archived": [],
         "deleted": [],
         "activeFolderId": "",
-        "userName": "Tablet",
+        "userName": "Phone",
         "asks": [
           {
             "code": "0202020202020202020202020202020202020202020202020202020202020202",
@@ -1341,7 +528,7 @@
             "ownerName": "",
             "askedAt": 1700000000000,
             "status": "waiting",
-            "checkCode": "chalk animal reason hold quick hurt"
+            "checkCode": "conduct use frown maple river stone"
           }
         ],
         "offers": []
@@ -1351,520 +538,305 @@
         "archived": [],
         "deleted": [],
         "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            },
-            "asked": true
-          }
-        ]
-      },
-      {
-        "folders": [],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adzpo-e8146e80",
-            "name": "Contract",
-            "role": "member",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "0606060606060606060606060606060606060606060606060606060606060606",
-            "members": 3,
-            "addedAt": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": [
-          {
-            "code": "0202020202020202020202020202020202020202020202020202020202020202",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "albumName": "Contract",
-            "ownerName": "Phone",
-            "others": {
-              "count": 1,
-              "people": [
-                {
-                  "name": "Watcher",
-                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-                }
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adv7j-f8734287",
-            "name": "Contract",
-            "role": "creator",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "members": 3,
-            "addedAt": 1700000000000,
-            "identities": [
-              {
-                "key": "0707070707070707070707070707070707070707070707070707070707070707",
-                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": [
-                {
-                  "madeAt": 1700000000000,
-                  "endsAt": 1700000000000
-                }
-              ]
-            },
-            "helper": {
-              "connected": false,
-              "identity": "0808080808080808080808080808080808080808080808080808080808080808",
-              "state": "waiting",
-              "answersOnTheWay": 0,
-              "key": "0606060606060606060606060606060606060606060606060606060606060606",
-              "name": "Tablet"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adv7j-f8734287",
         "userName": "Phone",
         "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
+        "offers": [
           {
-            "id": "my9adv7j-f8734287",
-            "name": "Contract",
-            "role": "creator",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "members": 3,
-            "addedAt": 1700000000000,
-            "identities": [
-              {
-                "key": "0707070707070707070707070707070707070707070707070707070707070707",
-                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": [
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
                 {
-                  "madeAt": 1700000000000,
-                  "endsAt": 1700000000000
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
                 }
               ]
-            },
-            "helper": {
-              "connected": false,
-              "identity": "0808080808080808080808080808080808080808080808080808080808080808",
-              "state": "waiting",
-              "answersOnTheWay": 0,
-              "key": "0606060606060606060606060606060606060606060606060606060606060606",
-              "name": "Tablet"
             }
           }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adv7j-f8734287",
-        "userName": "Phone",
-        "asks": [],
-        "offers": []
+        ]
       },
       {
-        "folders": [
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
           {
-            "id": "my9adv7j-f8734287",
-            "name": "Contract",
-            "role": "creator",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "members": 3,
-            "addedAt": 1700000000000,
-            "identities": [
-              {
-                "key": "0707070707070707070707070707070707070707070707070707070707070707",
-                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": [
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
                 {
-                  "madeAt": 1700000000000,
-                  "endsAt": 1700000000000
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
                 }
               ]
-            },
-            "helper": {
-              "connected": false,
-              "identity": "0808080808080808080808080808080808080808080808080808080808080808",
-              "state": "ready",
-              "answersOnTheWay": 0,
-              "key": "0606060606060606060606060606060606060606060606060606060606060606",
-              "name": "Tablet"
             }
           }
-        ],
+        ]
+      },
+      {
+        "folders": [],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adv7j-f8734287",
+        "activeFolderId": "",
         "userName": "Phone",
         "asks": [],
-        "offers": []
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+                }
+              ]
+            }
+          }
+        ]
       },
       {
         "folders": [
           {
-            "id": "my9adzpo-e8146e80",
+            "id": "my0ehu5m-0139c496",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -1890,12 +862,46 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
+        "asks": [],
+        "offers": []
+      },
+      {
+        "folders": [
+          {
+            "id": "my0ehu5m-0139c496",
+            "name": "Contract",
+            "role": "member",
+            "pending": false,
+            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+            "driveKey": "0606060606060606060606060606060606060606060606060606060606060606",
+            "members": 3,
+            "addedAt": 1700000000000,
+            "identities": [
+              {
+                "key": "0101010101010101010101010101010101010101010101010101010101010101",
+                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
+              },
+              {
+                "key": "0707070707070707070707070707070707070707070707070707070707070707",
+                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+              }
+            ],
+            "invite": {
+              "code": "0202020202020202020202020202020202020202020202020202020202020202",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
+            }
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
         "asks": [],
         "offers": [
           {
-            "code": "0909090909090909090909090909090909090909090909090909090909090909",
+            "code": "0808080808080808080808080808080808080808080808080808080808080808",
             "owner": "0303030303030303030303030303030303030303030303030303030303030303",
             "albumName": "Declined",
             "ownerName": "Phone"
@@ -1905,132 +911,7 @@
       {
         "folders": [
           {
-            "id": "my9adv7j-f8734287",
-            "name": "Contract",
-            "role": "creator",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "members": 3,
-            "addedAt": 1700000000000,
-            "identities": [
-              {
-                "key": "0707070707070707070707070707070707070707070707070707070707070707",
-                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": [
-                {
-                  "madeAt": 1700000000000,
-                  "endsAt": 1700000000000
-                }
-              ]
-            },
-            "helper": {
-              "connected": false,
-              "identity": "0808080808080808080808080808080808080808080808080808080808080808",
-              "state": "ready",
-              "answersOnTheWay": 0,
-              "key": "0606060606060606060606060606060606060606060606060606060606060606",
-              "name": "Tablet"
-            }
-          },
-          {
-            "id": "my9adzy5-37bc4aab",
-            "name": "Declined",
-            "role": "creator",
-            "pending": false,
-            "shareKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-            "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-            "members": 1,
-            "addedAt": 1700000000000,
-            "invitedFriends": [
-              {
-                "identity": "0808080808080808080808080808080808080808080808080808080808080808",
-                "role": "member"
-              }
-            ],
-            "invite": {
-              "code": "0909090909090909090909090909090909090909090909090909090909090909",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": []
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adzy5-37bc4aab",
-        "userName": "Phone",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adv7j-f8734287",
-            "name": "Contract",
-            "role": "creator",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "members": 3,
-            "addedAt": 1700000000000,
-            "identities": [
-              {
-                "key": "0707070707070707070707070707070707070707070707070707070707070707",
-                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": [
-                {
-                  "madeAt": 1700000000000,
-                  "endsAt": 1700000000000
-                }
-              ]
-            },
-            "helper": {
-              "connected": false,
-              "identity": "0808080808080808080808080808080808080808080808080808080808080808",
-              "state": "ready",
-              "answersOnTheWay": 0,
-              "key": "0606060606060606060606060606060606060606060606060606060606060606",
-              "name": "Tablet"
-            }
-          },
-          {
-            "id": "my9adzy5-37bc4aab",
-            "name": "Declined",
-            "role": "creator",
-            "pending": false,
-            "shareKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-            "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-            "members": 1,
-            "addedAt": 1700000000000,
-            "declinedFriends": ["0808080808080808080808080808080808080808080808080808080808080808"],
-            "invite": {
-              "code": "0909090909090909090909090909090909090909090909090909090909090909",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": []
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adzy5-37bc4aab",
-        "userName": "Phone",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adzpo-e8146e80",
+            "id": "my0ehu5m-0139c496",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -2056,15 +937,23 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
         "asks": [],
-        "offers": []
+        "offers": [
+          {
+            "code": "0808080808080808080808080808080808080808080808080808080808080808",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Declined",
+            "ownerName": "Phone",
+            "asked": true
+          }
+        ]
       },
       {
         "folders": [
           {
-            "id": "my9adv7j-f8734287",
+            "id": "my0ehrgo-27b9d990",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -2076,35 +965,36 @@
               {
                 "key": "0707070707070707070707070707070707070707070707070707070707070707",
                 "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-              },
-              {
-                "key": "0606060606060606060606060606060606060606060606060606060606060606",
-                "identity": "0808080808080808080808080808080808080808080808080808080808080808"
               }
             ],
             "invite": {
-              "code": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+              "code": "0202020202020202020202020202020202020202020202020202020202020202",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": [],
-              "lastEnded": {
-                "why": "turnedOff"
-              }
-            },
-            "keepAll": {
-              "mobileData": false
+              "links": [
+                {
+                  "madeAt": 1700000000000,
+                  "endsAt": 1700000000000
+                }
+              ]
             }
           },
           {
-            "id": "my9adzy5-37bc4aab",
+            "id": "my0ehu7u-ca0dab41",
             "name": "Declined",
             "role": "creator",
             "pending": false,
-            "shareKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-            "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "shareKey": "0909090909090909090909090909090909090909090909090909090909090909",
+            "driveKey": "0909090909090909090909090909090909090909090909090909090909090909",
             "members": 1,
             "addedAt": 1700000000000,
+            "invitedFriends": [
+              {
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "role": "member"
+              }
+            ],
             "invite": {
-              "code": "0909090909090909090909090909090909090909090909090909090909090909",
+              "code": "0808080808080808080808080808080808080808080808080808080808080808",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303",
               "links": []
             }
@@ -2112,7 +1002,7 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adzy5-37bc4aab",
+        "activeFolderId": "my0ehu7u-ca0dab41",
         "userName": "Phone",
         "asks": [],
         "offers": []
@@ -2120,24 +1010,113 @@
       {
         "folders": [
           {
-            "id": "my9adzy5-37bc4aab",
+            "id": "my0ehrgo-27b9d990",
+            "name": "Contract",
+            "role": "creator",
+            "pending": false,
+            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+            "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+            "members": 3,
+            "addedAt": 1700000000000,
+            "identities": [
+              {
+                "key": "0707070707070707070707070707070707070707070707070707070707070707",
+                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+              }
+            ],
+            "invite": {
+              "code": "0202020202020202020202020202020202020202020202020202020202020202",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+              "links": [
+                {
+                  "madeAt": 1700000000000,
+                  "endsAt": 1700000000000
+                }
+              ]
+            }
+          },
+          {
+            "id": "my0ehu7u-ca0dab41",
             "name": "Declined",
             "role": "creator",
             "pending": false,
-            "shareKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-            "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "shareKey": "0909090909090909090909090909090909090909090909090909090909090909",
+            "driveKey": "0909090909090909090909090909090909090909090909090909090909090909",
+            "members": 1,
+            "addedAt": 1700000000000,
+            "declinedFriends": ["0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"],
+            "invite": {
+              "code": "0808080808080808080808080808080808080808080808080808080808080808",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+              "links": []
+            }
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "my0ehu7u-ca0dab41",
+        "userName": "Phone",
+        "asks": [],
+        "offers": []
+      },
+      {
+        "folders": [
+          {
+            "id": "my0ehu5m-0139c496",
+            "name": "Contract",
+            "role": "member",
+            "pending": false,
+            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+            "driveKey": "0606060606060606060606060606060606060606060606060606060606060606",
+            "members": 3,
+            "addedAt": 1700000000000,
+            "identities": [
+              {
+                "key": "0101010101010101010101010101010101010101010101010101010101010101",
+                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
+              },
+              {
+                "key": "0707070707070707070707070707070707070707070707070707070707070707",
+                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+              }
+            ],
+            "invite": {
+              "code": "0202020202020202020202020202020202020202020202020202020202020202",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
+            }
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
+        "asks": [],
+        "offers": []
+      },
+      {
+        "folders": [
+          {
+            "id": "my0ehu7u-ca0dab41",
+            "name": "Declined",
+            "role": "creator",
+            "pending": false,
+            "shareKey": "0909090909090909090909090909090909090909090909090909090909090909",
+            "driveKey": "0909090909090909090909090909090909090909090909090909090909090909",
             "members": 1,
             "addedAt": 1700000000000,
             "invite": {
-              "code": "0909090909090909090909090909090909090909090909090909090909090909",
+              "code": "0808080808080808080808080808080808080808080808080808080808080808",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": []
+              "links": [],
+              "lastEnded": {
+                "why": "turnedOff"
+              }
             }
           }
         ],
         "archived": [
           {
-            "id": "my9adv7j-f8734287",
+            "id": "my0ehrgo-27b9d990",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -2152,7 +1131,7 @@
               },
               {
                 "key": "0606060606060606060606060606060606060606060606060606060606060606",
-                "identity": "0808080808080808080808080808080808080808080808080808080808080808"
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
               }
             ],
             "invite": {
@@ -2169,7 +1148,7 @@
           }
         ],
         "deleted": [],
-        "activeFolderId": "my9adzy5-37bc4aab",
+        "activeFolderId": "my0ehu7u-ca0dab41",
         "userName": "Phone",
         "asks": [],
         "offers": []
@@ -2177,7 +1156,7 @@
       {
         "folders": [
           {
-            "id": "my9adzpo-e8146e80",
+            "id": "my0ehu5m-0139c496",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -2203,15 +1182,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adzpo-e8146e80",
+            "id": "my0ehu5m-0139c496",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -2237,15 +1216,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adzpo-e8146e80",
+            "id": "my0ehu5m-0139c496",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -2271,15 +1250,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adzpo-e8146e80",
+            "id": "my0ehu5m-0139c496",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -2305,15 +1284,15 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "my9adzpo-e8146e80",
+            "id": "my0ehu5m-0139c496",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -2339,110 +1318,8 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adzpo-e8146e80",
-            "name": "Contract",
-            "role": "member",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "0606060606060606060606060606060606060606060606060606060606060606",
-            "members": 3,
-            "addedAt": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              },
-              {
-                "key": "0707070707070707070707070707070707070707070707070707070707070707",
-                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adzpo-e8146e80",
-            "name": "Contract",
-            "role": "member",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "0606060606060606060606060606060606060606060606060606060606060606",
-            "members": 3,
-            "addedAt": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              },
-              {
-                "key": "0707070707070707070707070707070707070707070707070707070707070707",
-                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "my9adzpo-e8146e80",
-            "name": "Contract",
-            "role": "member",
-            "pending": false,
-            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
-            "driveKey": "0606060606060606060606060606060606060606060606060606060606060606",
-            "members": 3,
-            "addedAt": 1700000000000,
-            "identities": [
-              {
-                "key": "0101010101010101010101010101010101010101010101010101010101010101",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              },
-              {
-                "key": "0707070707070707070707070707070707070707070707070707070707070707",
-                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
-              }
-            ],
-            "invite": {
-              "code": "0202020202020202020202020202020202020202020202020202020202020202",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "my9adzpo-e8146e80",
-        "userName": "Tablet",
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
         "asks": [],
         "offers": []
       },
@@ -2451,13 +1328,90 @@
         "archived": [],
         "deleted": [
           {
-            "id": "my9adzpo-e8146e80",
+            "id": "my0ehu5m-0139c496",
             "name": "Contract",
             "adminName": "Phone"
           }
         ],
         "activeFolderId": "",
-        "userName": "Tablet",
+        "userName": "Phone",
+        "asks": [],
+        "offers": []
+      },
+      {
+        "folders": [
+          {
+            "id": "my5zq2st-5cd6789d",
+            "name": "Contract",
+            "role": "creator",
+            "pending": false,
+            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+            "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+            "members": 3,
+            "addedAt": 1700000000000,
+            "identities": [
+              {
+                "key": "0707070707070707070707070707070707070707070707070707070707070707",
+                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+              }
+            ],
+            "invite": {
+              "code": "0202020202020202020202020202020202020202020202020202020202020202",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+              "links": [
+                {
+                  "madeAt": 1700000000000,
+                  "endsAt": 1700000000000
+                }
+              ]
+            },
+            "helper": {
+              "identity": "0808080808080808080808080808080808080808080808080808080808080808",
+              "connected": true,
+              "state": "ready",
+              "answersOnTheWay": 0,
+              "key": "0606060606060606060606060606060606060606060606060606060606060606",
+              "name": "Tablet"
+            }
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "my5zq2st-5cd6789d",
+        "userName": "Phone",
+        "asks": [],
+        "offers": []
+      },
+      {
+        "folders": [
+          {
+            "id": "my9adw0q-cff85706",
+            "name": "Contract",
+            "role": "reader",
+            "pending": false,
+            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+            "driveKey": "",
+            "members": 2,
+            "addedAt": 1700000000000,
+            "askedToAdd": 1700000000000,
+            "askPutAway": true,
+            "identities": [
+              {
+                "key": "0101010101010101010101010101010101010101010101010101010101010101",
+                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
+              }
+            ],
+            "invite": {
+              "code": "0202020202020202020202020202020202020202020202020202020202020202",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
+            },
+            "isSharingOff": true
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "my9adw0q-cff85706",
+        "userName": "Watcher",
         "asks": [],
         "offers": []
       }
@@ -2465,7 +1419,7 @@
     "photos.createFolder": [
       {
         "folder": {
-          "id": "my9adv7j-f8734287",
+          "id": "my0ehrgo-27b9d990",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -2482,26 +1436,44 @@
       },
       {
         "folder": {
-          "id": "my9adzy5-37bc4aab",
+          "id": "my0ehu7u-ca0dab41",
           "name": "Declined",
           "role": "creator",
           "pending": false,
-          "shareKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-          "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+          "shareKey": "0909090909090909090909090909090909090909090909090909090909090909",
+          "driveKey": "0909090909090909090909090909090909090909090909090909090909090909",
           "members": 1,
           "addedAt": 1700000000000,
           "invite": {
-            "code": "0909090909090909090909090909090909090909090909090909090909090909",
+            "code": "0808080808080808080808080808080808080808080808080808080808080808",
             "owner": "0303030303030303030303030303030303030303030303030303030303030303",
             "links": []
           }
+        }
+      },
+      {
+        "folder": {
+          "id": "my0ehrgo-27b9d990",
+          "name": "Contract",
+          "role": "creator",
+          "pending": false,
+          "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "members": 1,
+          "addedAt": 1700000000000,
+          "invite": {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "links": []
+          },
+          "kind": "originals"
         }
       }
     ],
     "photos.setActive": [
       {
         "folder": {
-          "id": "my9adv7j-f8734287",
+          "id": "my0ehrgo-27b9d990",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -2535,7 +1507,7 @@
       },
       {
         "folder": {
-          "id": "my9adw0q-cff85706",
+          "id": "my0ehrx8-48169ba9",
           "name": "Contract",
           "role": "reader",
           "pending": false,
@@ -2599,9 +1571,9 @@
     "photos.setPicture": [{}],
     "photos.add": [
       {
-        "id": "my9adv8m-42b91872",
-        "url": "http://localhost:0/photos/my9adv7j-f8734287/ZTUxY2I5YjAyOGU2NGMyZWNhMzBiZDJlZTNjZWNjZDQxZGFlOTcxMzlkNjY5MWQwY2ZiZjFiZDhjZDk0NDE0NjpteTlhZHY4bS00MmI5MTg3MjouanBn",
-        "thumbUrl": "http://localhost:0/photos/my9adv7j-f8734287/ZTUxY2I5YjAyOGU2NGMyZWNhMzBiZDJlZTNjZWNjZDQxZGFlOTcxMzlkNjY5MWQwY2ZiZjFiZDhjZDk0NDE0NjpteTlhZHY4bS00MmI5MTg3Mjp0aHVtYi5qcGc",
+        "id": "my0ehrh3-2ea786ad",
+        "url": "http://localhost:0/photos/my0ehrgo-27b9d990/MGUyZWUzZjE2MTlkMzUyZmRmYWRjNWU2ZGY0NzA4ZmZlOTYzNmYxMDdhNzdiODJlNzk5YTVkN2QxMTJkYTNmZjpteTBlaHJoMy0yZWE3ODZhZDouanBn",
+        "thumbUrl": "http://localhost:0/photos/my0ehrgo-27b9d990/MGUyZWUzZjE2MTlkMzUyZmRmYWRjNWU2ZGY0NzA4ZmZlOTYzNmYxMDdhNzdiODJlNzk5YTVkN2QxMTJkYTNmZjpteTBlaHJoMy0yZWE3ODZhZDp0aHVtYi5qcGc",
         "name": "a.jpg",
         "mime": "image/jpeg",
         "size": 3,
@@ -2610,7 +1582,7 @@
           "key": "0101010101010101010101010101010101010101010101010101010101010101",
           "name": "Phone"
         },
-        "folderId": "my9adv7j-f8734287",
+        "folderId": "my0ehrgo-27b9d990",
         "mine": true
       }
     ],
@@ -2624,9 +1596,9 @@
       {
         "photos": [
           {
-            "id": "my9adv8m-42b91872",
-            "url": "http://localhost:0/photos/my9adv7j-f8734287/ZTUxY2I5YjAyOGU2NGMyZWNhMzBiZDJlZTNjZWNjZDQxZGFlOTcxMzlkNjY5MWQwY2ZiZjFiZDhjZDk0NDE0NjpteTlhZHY4bS00MmI5MTg3MjouanBn",
-            "thumbUrl": "http://localhost:0/photos/my9adv7j-f8734287/ZTUxY2I5YjAyOGU2NGMyZWNhMzBiZDJlZTNjZWNjZDQxZGFlOTcxMzlkNjY5MWQwY2ZiZjFiZDhjZDk0NDE0NjpteTlhZHY4bS00MmI5MTg3Mjp0aHVtYi5qcGc",
+            "id": "my0ehrh3-2ea786ad",
+            "url": "http://localhost:0/photos/my0ehrgo-27b9d990/MGUyZWUzZjE2MTlkMzUyZmRmYWRjNWU2ZGY0NzA4ZmZlOTYzNmYxMDdhNzdiODJlNzk5YTVkN2QxMTJkYTNmZjpteTBlaHJoMy0yZWE3ODZhZDouanBn",
+            "thumbUrl": "http://localhost:0/photos/my0ehrgo-27b9d990/MGUyZWUzZjE2MTlkMzUyZmRmYWRjNWU2ZGY0NzA4ZmZlOTYzNmYxMDdhNzdiODJlNzk5YTVkN2QxMTJkYTNmZjpteTBlaHJoMy0yZWE3ODZhZDp0aHVtYi5qcGc",
             "name": "a.jpg",
             "mime": "image/jpeg",
             "size": 3,
@@ -2636,7 +1608,7 @@
               "name": "Phone"
             },
             "sha256": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
-            "folderId": "my9adv7j-f8734287",
+            "folderId": "my0ehrgo-27b9d990",
             "mine": true,
             "holders": {
               "kind": "inAlbum",
@@ -2657,9 +1629,9 @@
       {
         "photos": [
           {
-            "id": "my9adv8m-42b91872",
-            "url": "http://localhost:0/photos/my9adviz-244643cb/ZTUxY2I5YjAyOGU2NGMyZWNhMzBiZDJlZTNjZWNjZDQxZGFlOTcxMzlkNjY5MWQwY2ZiZjFiZDhjZDk0NDE0NjpteTlhZHY4bS00MmI5MTg3MjouanBn",
-            "thumbUrl": "http://localhost:0/photos/my9adviz-244643cb/ZTUxY2I5YjAyOGU2NGMyZWNhMzBiZDJlZTNjZWNjZDQxZGFlOTcxMzlkNjY5MWQwY2ZiZjFiZDhjZDk0NDE0NjpteTlhZHY4bS00MmI5MTg3Mjp0aHVtYi5qcGc",
+            "id": "my0ehrh3-2ea786ad",
+            "url": "http://localhost:0/photos/my0ehrnz-9a7c9cea/MGUyZWUzZjE2MTlkMzUyZmRmYWRjNWU2ZGY0NzA4ZmZlOTYzNmYxMDdhNzdiODJlNzk5YTVkN2QxMTJkYTNmZjpteTBlaHJoMy0yZWE3ODZhZDouanBn",
+            "thumbUrl": "http://localhost:0/photos/my0ehrnz-9a7c9cea/MGUyZWUzZjE2MTlkMzUyZmRmYWRjNWU2ZGY0NzA4ZmZlOTYzNmYxMDdhNzdiODJlNzk5YTVkN2QxMTJkYTNmZjpteTBlaHJoMy0yZWE3ODZhZDp0aHVtYi5qcGc",
             "name": "a.jpg",
             "mime": "image/jpeg",
             "size": 3,
@@ -2669,17 +1641,18 @@
               "name": "Phone"
             },
             "sha256": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
-            "folderId": "my9adviz-244643cb",
+            "folderId": "my0ehrnz-9a7c9cea",
             "mine": false,
             "holders": {
               "kind": "inAlbum",
               "here": false,
-              "previewHere": false,
+              "previewHere": true,
               "others": [
                 {
                   "key": "0101010101010101010101010101010101010101010101010101010101010101",
                   "name": "Phone",
                   "connected": true,
+                  "lastSeenAt": 1700000000000,
                   "identity": "0303030303030303030303030303030303030303030303030303030303030303",
                   "color": 0
                 }
@@ -2699,7 +1672,7 @@
     "photos.status": [
       {
         "folder": {
-          "id": "my9adv7j-f8734287",
+          "id": "my0ehrgo-27b9d990",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -2752,7 +1725,7 @@
       },
       {
         "folder": {
-          "id": "my9adv7j-f8734287",
+          "id": "my0ehrgo-27b9d990",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -2785,8 +1758,8 @@
             "name": "Desktop",
             "admin": false,
             "connected": false,
-            "joinedAs": "Desktop",
-            "color": 1
+            "color": 1,
+            "joinedAs": "Desktop"
           }
         ],
         "updateNeeded": false,
@@ -2794,7 +1767,7 @@
       },
       {
         "folder": {
-          "id": "my9adw0q-cff85706",
+          "id": "my0ehrx8-48169ba9",
           "name": "Contract",
           "role": "reader",
           "pending": false,
@@ -2842,7 +1815,62 @@
       },
       {
         "folder": {
-          "id": "my9adv7j-f8734287",
+          "id": "my0ehrgo-27b9d990",
+          "name": "Contract",
+          "role": "creator",
+          "pending": false,
+          "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "members": 2,
+          "addedAt": 1700000000000,
+          "identities": [
+            {
+              "key": "0707070707070707070707070707070707070707070707070707070707070707",
+              "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+            }
+          ],
+          "invite": {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "links": [
+              {
+                "madeAt": 1700000000000,
+                "endsAt": 1700000000000
+              }
+            ]
+          }
+        },
+        "name": "Phone",
+        "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "discoveryKey": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+        "peers": 2,
+        "photos": 0,
+        "members": [
+          {
+            "key": "0101010101010101010101010101010101010101010101010101010101010101",
+            "name": "Phone",
+            "admin": true,
+            "connected": true,
+            "identity": "0303030303030303030303030303030303030303030303030303030303030303",
+            "color": 0
+          },
+          {
+            "key": "0707070707070707070707070707070707070707070707070707070707070707",
+            "name": "Watcher",
+            "admin": false,
+            "connected": true,
+            "identity": "0505050505050505050505050505050505050505050505050505050505050505",
+            "viewer": true,
+            "color": 1,
+            "joinedAs": "Watcher"
+          }
+        ],
+        "updateNeeded": false,
+        "peersBehind": []
+      },
+      {
+        "folder": {
+          "id": "my0ehrgo-27b9d990",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -2888,8 +1916,8 @@
             "connected": true,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "joinedAs": "Watcher",
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -2897,7 +1925,7 @@
       },
       {
         "folder": {
-          "id": "my9adv7j-f8734287",
+          "id": "my0ehrgo-27b9d990",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -2943,8 +1971,8 @@
             "connected": true,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "joinedAs": "Watcher",
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -2952,7 +1980,7 @@
       },
       {
         "folder": {
-          "id": "my9adv7j-f8734287",
+          "id": "my0ehrgo-27b9d990",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -2980,7 +2008,7 @@
         "name": "Phone",
         "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
         "discoveryKey": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
-        "peers": 1,
+        "peers": 0,
         "photos": 0,
         "members": [
           {
@@ -2995,11 +2023,12 @@
             "key": "0707070707070707070707070707070707070707070707070707070707070707",
             "name": "Watcher",
             "admin": false,
-            "connected": true,
+            "connected": false,
+            "lastSeenAt": 1700000000000,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "joinedAs": "Watcher",
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -3007,7 +2036,7 @@
       },
       {
         "folder": {
-          "id": "my9adv7j-f8734287",
+          "id": "my0ehrgo-27b9d990",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -3035,7 +2064,7 @@
         "name": "Phone",
         "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
         "discoveryKey": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
-        "peers": 1,
+        "peers": 0,
         "photos": 0,
         "members": [
           {
@@ -3050,11 +2079,12 @@
             "key": "0707070707070707070707070707070707070707070707070707070707070707",
             "name": "Watcher",
             "admin": false,
-            "connected": true,
+            "connected": false,
+            "lastSeenAt": 1700000000000,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "joinedAs": "Watcher",
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -3062,7 +2092,7 @@
       },
       {
         "folder": {
-          "id": "my9adv7j-f8734287",
+          "id": "my0ehrgo-27b9d990",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -3106,11 +2136,266 @@
             "name": "Watcher",
             "admin": false,
             "connected": true,
+            "lastSeenAt": 1700000000000,
+            "identity": "0505050505050505050505050505050505050505050505050505050505050505",
+            "viewer": true,
+            "color": 1,
+            "joinedAs": "Watcher"
+          }
+        ],
+        "updateNeeded": false,
+        "peersBehind": []
+      },
+      {
+        "folder": {
+          "id": "my0ehrgo-27b9d990",
+          "name": "Contract",
+          "role": "creator",
+          "pending": false,
+          "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "members": 2,
+          "addedAt": 1700000000000,
+          "identities": [
+            {
+              "key": "0707070707070707070707070707070707070707070707070707070707070707",
+              "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+            }
+          ],
+          "invite": {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "links": [
+              {
+                "madeAt": 1700000000000,
+                "endsAt": 1700000000000
+              }
+            ]
+          }
+        },
+        "name": "Phone",
+        "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "discoveryKey": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+        "peers": 1,
+        "photos": 0,
+        "members": [
+          {
+            "key": "0101010101010101010101010101010101010101010101010101010101010101",
+            "name": "Phone",
+            "admin": true,
+            "connected": true,
+            "identity": "0303030303030303030303030303030303030303030303030303030303030303",
+            "color": 0
+          },
+          {
+            "key": "0707070707070707070707070707070707070707070707070707070707070707",
+            "name": "Watcher",
+            "admin": false,
+            "connected": true,
+            "lastSeenAt": 1700000000000,
+            "identity": "0505050505050505050505050505050505050505050505050505050505050505",
+            "viewer": true,
+            "color": 1
+          }
+        ],
+        "updateNeeded": false,
+        "peersBehind": []
+      },
+      {
+        "folder": {
+          "id": "my0ehrgo-27b9d990",
+          "name": "Contract",
+          "role": "creator",
+          "pending": false,
+          "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "members": 2,
+          "addedAt": 1700000000000,
+          "identities": [
+            {
+              "key": "0707070707070707070707070707070707070707070707070707070707070707",
+              "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+            }
+          ],
+          "invite": {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "links": [
+              {
+                "madeAt": 1700000000000,
+                "endsAt": 1700000000000
+              }
+            ]
+          }
+        },
+        "name": "Phone",
+        "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "discoveryKey": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+        "peers": 1,
+        "photos": 0,
+        "members": [
+          {
+            "key": "0101010101010101010101010101010101010101010101010101010101010101",
+            "name": "Phone",
+            "admin": true,
+            "connected": true,
+            "identity": "0303030303030303030303030303030303030303030303030303030303030303",
+            "color": 0
+          },
+          {
+            "key": "0707070707070707070707070707070707070707070707070707070707070707",
+            "name": "Watcher",
+            "admin": false,
+            "connected": true,
+            "lastSeenAt": 1700000000000,
+            "identity": "0505050505050505050505050505050505050505050505050505050505050505",
+            "viewer": true,
+            "color": 1
+          }
+        ],
+        "updateNeeded": false,
+        "peersBehind": []
+      },
+      {
+        "folder": {
+          "id": "my0ehrgo-27b9d990",
+          "name": "Contract",
+          "role": "creator",
+          "pending": false,
+          "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "members": 2,
+          "addedAt": 1700000000000,
+          "identities": [
+            {
+              "key": "0707070707070707070707070707070707070707070707070707070707070707",
+              "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+            }
+          ],
+          "invite": {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "links": [
+              {
+                "madeAt": 1700000000000,
+                "endsAt": 1700000000000
+              }
+            ]
+          }
+        },
+        "name": "Phone",
+        "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "discoveryKey": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+        "peers": 1,
+        "photos": 0,
+        "members": [
+          {
+            "key": "0101010101010101010101010101010101010101010101010101010101010101",
+            "name": "Phone",
+            "admin": true,
+            "connected": true,
+            "identity": "0303030303030303030303030303030303030303030303030303030303030303",
+            "color": 0
+          },
+          {
+            "key": "0707070707070707070707070707070707070707070707070707070707070707",
+            "name": "Watcher",
+            "admin": false,
+            "connected": true,
+            "lastSeenAt": 1700000000000,
+            "identity": "0505050505050505050505050505050505050505050505050505050505050505",
+            "viewer": true,
+            "color": 1
+          }
+        ],
+        "updateNeeded": false,
+        "peersBehind": []
+      },
+      {
+        "folder": {
+          "id": "my0ehrgo-27b9d990",
+          "name": "Contract",
+          "role": "creator",
+          "pending": false,
+          "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+          "members": 2,
+          "addedAt": 1700000000000,
+          "identities": [
+            {
+              "key": "0707070707070707070707070707070707070707070707070707070707070707",
+              "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+            }
+          ],
+          "invite": {
+            "code": "0202020202020202020202020202020202020202020202020202020202020202",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "links": [
+              {
+                "madeAt": 1700000000000,
+                "endsAt": 1700000000000
+              }
+            ]
+          }
+        },
+        "name": "Phone",
+        "driveKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "discoveryKey": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+        "peers": 1,
+        "photos": 0,
+        "members": [
+          {
+            "key": "0101010101010101010101010101010101010101010101010101010101010101",
+            "name": "Phone",
+            "admin": true,
+            "connected": true,
+            "identity": "0303030303030303030303030303030303030303030303030303030303030303",
+            "color": 0
+          },
+          {
+            "key": "0707070707070707070707070707070707070707070707070707070707070707",
+            "name": "Watcher",
+            "admin": false,
+            "connected": true,
+            "lastSeenAt": 1700000000000,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
             "askedToAdd": 1700000000000,
-            "joinedAs": "Watcher",
             "color": 1
+          }
+        ],
+        "updateNeeded": false,
+        "peersBehind": []
+      },
+      {
+        "folder": {
+          "id": "my0ehu7u-ca0dab41",
+          "name": "Declined",
+          "role": "creator",
+          "pending": false,
+          "shareKey": "0909090909090909090909090909090909090909090909090909090909090909",
+          "driveKey": "0909090909090909090909090909090909090909090909090909090909090909",
+          "members": 1,
+          "addedAt": 1700000000000,
+          "invite": {
+            "code": "0808080808080808080808080808080808080808080808080808080808080808",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "links": []
+          }
+        },
+        "name": "Phone",
+        "driveKey": "0909090909090909090909090909090909090909090909090909090909090909",
+        "discoveryKey": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+        "peers": 3,
+        "photos": 0,
+        "members": [
+          {
+            "key": "0909090909090909090909090909090909090909090909090909090909090909",
+            "name": "Phone",
+            "admin": true,
+            "connected": true,
+            "identity": "0303030303030303030303030303030303030303030303030303030303030303",
+            "color": 0
           }
         ],
         "updateNeeded": false,
@@ -3173,40 +2458,6 @@
         ],
         "updateNeeded": false,
         "peersBehind": []
-      },
-      {
-        "folder": {
-          "id": "my9adzy5-37bc4aab",
-          "name": "Declined",
-          "role": "creator",
-          "pending": false,
-          "shareKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-          "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-          "members": 1,
-          "addedAt": 1700000000000,
-          "invite": {
-            "code": "0909090909090909090909090909090909090909090909090909090909090909",
-            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-            "links": []
-          }
-        },
-        "name": "Phone",
-        "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-        "discoveryKey": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
-        "peers": 3,
-        "photos": 0,
-        "members": [
-          {
-            "key": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-            "name": "Phone",
-            "admin": true,
-            "connected": true,
-            "identity": "0303030303030303030303030303030303030303030303030303030303030303",
-            "color": 0
-          }
-        ],
-        "updateNeeded": false,
-        "peersBehind": []
       }
     ],
     "photos.ask": [
@@ -3218,7 +2469,7 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "board tumble drive recall cube own"
+          "checkCode": "paper solution bronze maple river stone"
         }
       },
       {
@@ -3230,7 +2481,7 @@
           "askedAt": 1700000000000,
           "status": "waiting",
           "linkEnd": 1700000000000,
-          "checkCode": "knife laundry fault smooth arch biology"
+          "checkCode": "lounge speed arrow maple river stone"
         }
       },
       {
@@ -3241,7 +2492,7 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "chalk animal reason hold quick hurt"
+          "checkCode": "conduct use frown maple river stone"
         }
       },
       {
@@ -3252,7 +2503,7 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "chalk animal reason hold quick hurt"
+          "checkCode": "conduct use frown maple river stone"
         }
       },
       {
@@ -3263,7 +2514,7 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "chalk animal reason hold quick hurt"
+          "checkCode": "conduct use frown maple river stone"
         }
       }
     ],
@@ -3281,13 +2532,13 @@
           {
             "requesterKey": "0404040404040404040404040404040404040404040404040404040404040404",
             "requesterName": "Desktop",
-            "folderId": "my9adv7j-f8734287",
+            "folderId": "my0ehrgo-27b9d990",
             "folderName": "Contract",
             "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
             "requestedAt": 1700000000000,
             "requesterIdentity": "1010101010101010101010101010101010101010101010101010101010101010",
             "viaInvite": true,
-            "checkCode": "board tumble drive recall cube own"
+            "checkCode": "paper solution bronze maple river stone"
           }
         ],
         "declined": []
@@ -3305,7 +2556,7 @@
           {
             "requesterKey": "0707070707070707070707070707070707070707070707070707070707070707",
             "requesterName": "Watcher",
-            "folderId": "my9adv7j-f8734287",
+            "folderId": "my0ehrgo-27b9d990",
             "folderName": "Contract",
             "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
             "requestedAt": 1700000000000,
@@ -3315,7 +2566,7 @@
               "madeAt": 1700000000000,
               "endsAt": 1700000000000
             },
-            "checkCode": "knife laundry fault smooth arch biology"
+            "checkCode": "lounge speed arrow maple river stone"
           }
         ],
         "declined": []
@@ -3333,13 +2584,13 @@
           {
             "requesterKey": "0606060606060606060606060606060606060606060606060606060606060606",
             "requesterName": "Tablet",
-            "folderId": "my9adv7j-f8734287",
+            "folderId": "my0ehrgo-27b9d990",
             "folderName": "Contract",
             "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
             "requestedAt": 1700000000000,
-            "requesterIdentity": "0808080808080808080808080808080808080808080808080808080808080808",
+            "requesterIdentity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
             "viaInvite": true,
-            "checkCode": "chalk animal reason hold quick hurt"
+            "checkCode": "conduct use frown maple river stone"
           }
         ],
         "declined": []
@@ -3358,7 +2609,7 @@
     ],
     "photos.remove": [
       {
-        "id": "my9adv8m-42b91872"
+        "id": "my0ehrh3-2ea786ad"
       }
     ],
     "photos.removeMember": [
@@ -3392,20 +2643,17 @@
         "ok": true
       }
     ],
+    "photos.setSharing": [
+      {
+        "ok": true
+      }
+    ],
     "photos.askToAddPhotos": [
       {
         "askedAt": 1700000000000
       }
     ],
     "photos.putAskAway": [
-      {
-        "ok": true
-      }
-    ],
-    "photos.setSharing": [
-      {
-        "ok": true
-      },
       {
         "ok": true
       }
@@ -3446,16 +2694,8 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "chalk animal reason hold quick hurt"
+          "checkCode": "conduct use frown maple river stone"
         }
-      }
-    ],
-    "photos.setHelper": [
-      {
-        "ok": true
-      },
-      {
-        "ok": true
       }
     ],
     "photos.declineOffer": [
@@ -3498,7 +2738,7 @@
     ],
     "photos.report": [
       {
-        "id": "ee971571-3c3b-4bfa-924d-b60f0442e5fb"
+        "id": "1e1a20bd-942e-4734-95b3-9f76392c0de8"
       }
     ],
     "photos.flags": [
@@ -3508,13 +2748,13 @@
       {
         "flags": [
           {
-            "id": "ee971571-3c3b-4bfa-924d-b60f0442e5fb",
+            "id": "1e1a20bd-942e-4734-95b3-9f76392c0de8",
             "from": {
               "driveKey": "0606060606060606060606060606060606060606060606060606060606060606",
               "name": "Tablet"
             },
             "about": {
-              "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "driveKey": "0909090909090909090909090909090909090909090909090909090909090909",
               "name": ""
             },
             "reason": "spam",
@@ -3532,7 +2772,7 @@
     "photos.join": [
       {
         "folder": {
-          "id": "my9adw0q-cff85706",
+          "id": "my0ehrx8-48169ba9",
           "name": "Contract",
           "role": "reader",
           "pending": false,
@@ -3550,7 +2790,7 @@
             },
             {
               "key": "0606060606060606060606060606060606060606060606060606060606060606",
-              "identity": "0808080808080808080808080808080808080808080808080808080808080808"
+              "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
             }
           ],
           "invite": {
@@ -3588,9 +2828,9 @@
             "admin": false,
             "connected": true,
             "lastSeenAt": 1700000000000,
-            "identity": "0808080808080808080808080808080808080808080808080808080808080808",
-            "joinedAs": "Tablet",
-            "color": 2
+            "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "color": 2,
+            "joinedAs": "Tablet"
           }
         ],
         "updateNeeded": false,
@@ -3629,9 +2869,9 @@
     ],
     "photos.addVideo": [
       {
-        "id": "my9aeobn-574e92cb",
-        "url": "http://localhost:0/photos/my9aeob3-b796e11f/MDc5OTkzYzQxODg1NjRlNGY3ZWJmNTNhYTdhYjMyN2QzNjI5OGI0ODZmYzM2NjQzOTVlMDFmMGIyYTllMGY0MTpteTlhZW9ibi01NzRlOTJjYjoubXA0",
-        "thumbUrl": "http://localhost:0/photos/my9aeob3-b796e11f/MDc5OTkzYzQxODg1NjRlNGY3ZWJmNTNhYTdhYjMyN2QzNjI5OGI0ODZmYzM2NjQzOTVlMDFmMGIyYTllMGY0MTpteTlhZW9ibi01NzRlOTJjYjp0aHVtYi5qcGc",
+        "id": "my0eii0u-a567fd97",
+        "url": "http://localhost:0/photos/my0eii0c-109b4782/MmUxZDA2ZDA5Y2EwZDBmMWMxZTVjNTEwM2QwY2VmZmE1OWI1OWMxNmI5ZmVmMTQ1MzQ5YjRjMTk5MTZlYzI4YTpteTBlaWkwdS1hNTY3ZmQ5NzoubXA0",
+        "thumbUrl": "http://localhost:0/photos/my0eii0c-109b4782/MmUxZDA2ZDA5Y2EwZDBmMWMxZTVjNTEwM2QwY2VmZmE1OWI1OWMxNmI5ZmVmMTQ1MzQ5YjRjMTk5MTZlYzI4YTpteTBlaWkwdS1hNTY3ZmQ5Nzp0aHVtYi5qcGc",
         "addedAt": 1700000000000,
         "name": "Beach.mov",
         "mime": "video/mp4",
@@ -3648,7 +2888,7 @@
           "key": "1212121212121212121212121212121212121212121212121212121212121212",
           "name": "Watcher"
         },
-        "folderId": "my9aeob3-b796e11f",
+        "folderId": "my0eii0c-109b4782",
         "mine": true
       }
     ],
@@ -3659,7 +2899,7 @@
     ],
     "photos.copyOut": [
       {
-        "name": "justus-2026-12-29-223805-4e92cb.mp4"
+        "name": "justus-2024-07-01-120000-a1b2c3.mp4"
       }
     ],
     "photos.saveOut": [
@@ -3670,7 +2910,7 @@
     ],
     "photos.cancelCopyOut": [
       {
-        "cancelled": true
+        "cancelled": false
       }
     ],
     "photos.cancelAddVideo": [
@@ -3681,9 +2921,9 @@
     "photos.addOriginal": [
       {
         "photo": {
-          "id": "my9aeodh-e68d75e8",
-          "url": "http://localhost:0/photos/my9aeod1-eaa9bd1f/MjVlZDc5ZTEzNjAzYzhlZmZiOTlmMjNlNTQ5ZThhNjU3MDIxZjUyNTg2Y2M0YTQ3OGIwZTUzMTFlZmQyZGNjNDpteTlhZW9kaC1lNjhkNzVlODouanBn",
-          "thumbUrl": "http://localhost:0/photos/my9aeod1-eaa9bd1f/MjVlZDc5ZTEzNjAzYzhlZmZiOTlmMjNlNTQ5ZThhNjU3MDIxZjUyNTg2Y2M0YTQ3OGIwZTUzMTFlZmQyZGNjNDpteTlhZW9kaC1lNjhkNzVlODp0aHVtYi5qcGc",
+          "id": "my5lj58j-8413d6ed",
+          "url": "http://localhost:0/photos/my5lj586-bb6966e1/N2QyOWExOWVhMzEyNTM5OTJlMjIwMDMwNmQ5NzU0MDlmYjcyZDE4YjM3NzNhNzE3N2FlNTJlZmQxMWU4NWU5ZjpteTVsajU4ai04NDEzZDZlZDouanBn",
+          "thumbUrl": "http://localhost:0/photos/my5lj586-bb6966e1/N2QyOWExOWVhMzEyNTM5OTJlMjIwMDMwNmQ5NzU0MDlmYjcyZDE4YjM3NzNhNzE3N2FlNTJlZmQxMWU4NWU5ZjpteTVsajU4ai04NDEzZDZlZDp0aHVtYi5qcGc",
           "name": "Beach.jpg",
           "mime": "image/jpeg",
           "size": 61513,
@@ -3693,7 +2933,7 @@
             "name": "Watcher"
           },
           "sha256": "1414141414141414141414141414141414141414141414141414141414141414",
-          "folderId": "my9aeod1-eaa9bd1f",
+          "folderId": "my5lj586-bb6966e1",
           "mine": true,
           "holders": {
             "kind": "inAlbum",
@@ -3720,104 +2960,121 @@
         }
       }
     ],
+    "photos.setShownFormats": [
+      {
+        "ok": true
+      }
+    ],
     "photos.storage": [
       {
-        "totalBytes": 909779,
-        "freeBytes": 50385813504,
+        "totalBytes": 9000000,
+        "freeBytes": 64000000000,
         "albums": [
           {
-            "folderId": "my9aeod1-eaa9bd1f",
+            "folderId": "my0ehrgo-0a1b2c3d",
             "name": "Trip",
             "kind": "originals",
             "isArchived": false,
-            "bytes": 61546,
+            "bytes": 7200000,
             "marks": {
               "elsewhere": {
-                "count": 0,
-                "bytes": 0
+                "count": 1,
+                "bytes": 2400000
               },
               "notSeenLately": {
-                "count": 0,
-                "bytes": 0
+                "count": 1,
+                "bytes": 2400000
               },
               "onlyHere": {
                 "count": 1,
-                "bytes": 61513
+                "bytes": 2400000
               }
             }
           },
           {
-            "folderId": "my9aeobr-a0948367",
-            "name": "Second",
+            "folderId": "my0ehrgo-27b9d990",
+            "name": "Phone",
             "kind": "copies",
-            "isArchived": false,
-            "bytes": 16670
-          },
-          {
-            "folderId": "my9aeob3-b796e11f",
-            "name": "Videos",
-            "kind": "copies",
-            "isArchived": false,
-            "bytes": 0
+            "isArchived": true,
+            "bytes": 800000
           }
-        ]
+        ],
+        "clearing": {
+          "folderId": "my0ehrgo-0a1b2c3d",
+          "done": 1,
+          "total": 2
+        },
+        "isSpaceOwed": true,
+        "needsRestart": true
       }
     ],
     "photos.clearSpace": [
       {
-        "cleared": 0,
-        "freedBytes": 0,
-        "kept": []
+        "cleared": 2,
+        "freedBytes": 4800000,
+        "kept": [
+          {
+            "why": "nobodyConfirmed",
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "photos.setHelper": [
+      {
+        "ok": true
       }
     ]
   },
   "pushes": [
     {
       "cause": "enroll",
-      "folderId": "my9adviz-244643cb",
+      "folderId": "my0ehrnz-9a7c9cea",
       "memberKey": "0404040404040404040404040404040404040404040404040404040404040404"
     },
     {
-      "cause": "pictures"
-    },
-    {
       "cause": "add",
-      "folderId": "my9adv7j-f8734287",
+      "folderId": "my0ehrgo-27b9d990",
       "memberKey": "0606060606060606060606060606060606060606060606060606060606060606"
     },
     {
       "cause": "presence",
-      "folderId": "my9adviz-244643cb"
+      "folderId": "my0ehrnz-9a7c9cea"
     },
     {
       "cause": "holders",
-      "folderId": "my9adviz-244643cb"
-    },
-    {
-      "cause": "computers"
+      "folderId": "my0ehrnz-9a7c9cea"
     },
     {
       "cause": "request",
-      "folderId": "my9adviz-244643cb"
+      "folderId": "my0ehrnz-9a7c9cea"
     },
     {
       "cause": "remove",
-      "folderId": "my9adv7j-f8734287",
+      "folderId": "my0ehrgo-27b9d990",
       "memberKey": "0101010101010101010101010101010101010101010101010101010101010101"
     },
     {
-      "cause": "flags",
-      "folderId": "my9adv7j-f8734287"
+      "cause": "offer",
+      "folderId": "my0ehrgo-27b9d990"
     },
     {
-      "cause": "offer",
-      "folderId": "my9adv7j-f8734287"
+      "cause": "flags",
+      "folderId": "my0ehrgo-27b9d990"
     },
     {
       "cause": "ask",
       "code": "0202020202020202020202020202020202020202020202020202020202020202",
       "answer": "accepted",
-      "folderId": "my9adviz-244643cb"
+      "folderId": "my0ehrnz-9a7c9cea"
+    },
+    {
+      "cause": "original",
+      "folderId": "my0ehrgo-0a1b2c3d",
+      "original": {
+        "id": "my0ehrh3-0a1b2c3d",
+        "state": "cannotShow"
+      }
     }
   ]
 }
