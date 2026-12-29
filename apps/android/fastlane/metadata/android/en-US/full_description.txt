@@ -1,4 +1,4 @@
-The birthday cake, the first steps, the trip to the coast. Share them only with those who love them.
+The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.
 
 Justus is private photo sharing for family and friends. Photos and videos go straight from your phone to theirs.
 
@@ -14,7 +14,7 @@ You stay in charge
 
 What you share stays yours
 • Connections are encrypted. No server receives your photos or videos.
-• They stay on the phones, not in a cloud.
+• They stay on the phones in your album, not in a cloud.
 • Only what you add is shared, not your gallery.
 • You pick Originals or Smaller copies per album. Originals keep each photo as picked, up to 100 MB.
 • Everyone in the album can save or share those photos, which can include where they were taken.
@@ -26,4 +26,4 @@ Good to know
 • Photos arrive while both phones have Justus open and online. A phone that's off gets them once it's on.
 • Videos are made smaller for the album. Your original stays as is.
 • On joining, choose “Download all” for everything on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.
-• Justus is not a backup. If you lose your phone, others keep the photos. If every phone loses one, it is gone. Keep your own copy.
+• Justus is not a backup. If every phone loses a photo, it is gone. Keep your own copy.
