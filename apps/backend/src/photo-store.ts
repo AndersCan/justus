@@ -111,7 +111,6 @@ import { parseSpoolName, spoolNameFor } from "./spool-name";
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import { CoreError, ErrorCode, err, ok } from "@ekrooh/bare/core";
 import { Either } from "@mantaq/utils";
-import { membershipMachine, type MembershipPort } from "./membership/membership-machine";
 import {
   albumLifecycleMachine,
   lifecycleStart,
@@ -3879,20 +3878,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     else await dropMemberWhoLeft(rt, driveKey).catch(answerErr("leaveNote"));
   }
 
-  /** Admin: a member whose drive says they left (after they joined) goes through the members machine, which takes them off the people list. */
+  /** Admin: a member whose drive says they left (after they joined) is taken off the people list. */
   async function dropMemberWhoLeft(rt: FolderRuntime, memberKey: string): Promise<void> {
     if (isReplaced()) return;
     const drive = rt.memberDrives.get(memberKey);
     if (!drive) return;
     const note = await lookForLeave(rt, drive);
     if (note.kind !== "left" || mayNotLeaveYet(rt, { key: memberKey })) return;
-    const actor = await sendToMember(rt, memberKey, drive, (a) =>
-      a.send({ type: "leftNoteRead", payload: { leftAt: note.leftAt } }),
-    );
-    await actor?.settled();
+    await takeLeaverOff(rt, { key: memberKey, drive, leftAt: note.leftAt });
   }
 
-  /** Admin: a Viewer whose own drive says they left (after they were listed) goes through the members machine, which takes them off the Viewers list. */
+  /** Admin: a Viewer whose own drive says they left (after they were listed) is taken off the Viewers list. */
   async function dropViewerWhoLeft(
     rt: FolderRuntime,
     viewerKey: string,
@@ -3901,10 +3897,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (rt.record.role !== "creator" || isReplaced()) return;
     const note = await lookForLeave(rt, drive);
     if (note.kind !== "left" || mayNotLeaveYet(rt, { key: viewerKey })) return;
-    const actor = await sendToMember(rt, viewerKey, drive, (a) =>
-      a.send({ type: "leftNoteRead", payload: { leftAt: note.leftAt } }),
-    );
-    await actor?.settled();
+    await takeLeaverOff(rt, { key: viewerKey, drive, leftAt: note.leftAt });
   }
 
   function dropViewersWhoLeft(keyHex: string, drive: Drive) {
@@ -5040,13 +5033,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     };
   }
 
-  // --- Members machine: one person already in an album, on the Admin's phone. ---
+  // --- One person already in an album, on the Admin's phone. ---
 
-  type MembershipActor = ReturnType<typeof membershipMachine.create>;
-  /** One actor per album and person, kept only while a change for them is being saved. */
-  const memberships = new Map<string, MembershipActor>();
-  /** Why the last Make Collaborator for a person failed, so the caller gets the same refusal as before. */
-  const lastRefusal = new Map<string, EitherResult<{ ok: boolean }>>();
+  /** Make Collaborator while it is being saved, by album and person: a second tap gets the answer of the first. */
+  const promoting = new Map<string, Promise<EitherResult<{ ok: boolean }>>>();
+  /** The same for a leaver being taken off the lists: whether they are off. */
+  const leaving = new Map<string, Promise<boolean>>();
 
   /** Admin: gives a colour seat to everyone the lists hold without one (albums from before seats
    * existed). Reads both lists again inside the one-change-at-a-time lock and writes a file only
@@ -5069,7 +5061,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Admin: a Viewer becomes a Collaborator. */
-  async function makeCollaboratorNow(rt: FolderRuntime, key: string) {
+  async function makeCollaboratorNow(
+    rt: FolderRuntime,
+    key: string,
+  ): Promise<EitherResult<{ ok: boolean }>> {
     await refreshViewers(rt);
     const registry = await readRegistryIn(rt.folderDrive);
     const [upErr] = await makeViewerMember(rt.folderDrive, {
@@ -5077,22 +5072,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       registry,
       memberKey: key,
     });
-    const id = `${rt.record.id}/${key}`;
-    if (upErr) {
-      lastRefusal.set(
-        id,
-        upErr.kind === "no-such-viewer"
-          ? err(PhotoError.NOT_FOUND, "No such Viewer")
-          : upErr.kind === "already-enrolled"
-            ? err(PhotoError.ALREADY_ENROLLED, upErr.message)
-            : err(ErrorCode.HOST_ERROR, `Cannot let the Viewer add photos: ${upErr.message}`),
-      );
-      return Either.left({ reason: upErr.message });
+    if (upErr?.kind === "no-such-viewer") return err(PhotoError.NOT_FOUND, "No such Viewer");
+    if (upErr?.kind === "already-enrolled") {
+      return err(PhotoError.ALREADY_ENROLLED, upErr.message);
     }
-    lastRefusal.delete(id);
+    if (upErr) {
+      return err(ErrorCode.HOST_ERROR, `Cannot let the Viewer add photos: ${upErr.message}`);
+    }
     await refreshMembersFor(rt);
     deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
-    return Either.right();
+    return ok({ ok: true });
   }
 
   interface DropInvitationOptions {
@@ -5218,18 +5207,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  /** Admin: a person whose drive says they left is taken off whichever list holds them and noted as left. */
-  async function markLeftNow(rt: FolderRuntime, options: MarkLeftOptions) {
+  /** Admin: a person whose drive says they left is taken off whichever list holds them and noted as left. False when that failed. */
+  async function markLeftNow(rt: FolderRuntime, options: MarkLeftOptions): Promise<boolean> {
     const { key, drive, isToldAlready } = options;
     // Somebody else's turn took it off meanwhile.
-    if (!(await listedKeys(rt)).has(key)) return Either.right();
+    if (!(await listedKeys(rt)).has(key)) return true;
     const leaver = (await albumPeople(rt)).find((p) => p.key === key)?.name;
     const registry = await readRegistryIn(rt.folderDrive);
     const holders = holdersOf(rt.record, servingOptionsOf(rt));
     const identity = (await identityOfDrive(drive)) ?? holders[key];
     // Before the lists: a leave cut short here is found again while they are still listed.
     const unfinished = await finishRemove(rt, { key, identity });
-    if (unfinished) return Either.left({ reason: unfinished });
+    if (unfinished) return false;
     // Before the lists too: a phone stopped in between still knows whose "out" to sign.
     if (identity !== undefined) {
       const news = { type: "leaveRead" } as const;
@@ -5240,14 +5229,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const [unlisted] = isStillIn
         ? [null]
         : await addRemovedPerson(rt.folderDrive, { key, identity, log });
-      if (unlisted) return Either.left({ reason: unlisted.reason });
+      if (unlisted) return false;
     }
     if (registry.members[key]) {
       await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
       const [removeErr] = await removeAlbumMember(rt.folderDrive, { memberKey: key, log });
       if (removeErr) {
         log("error", { where: "dropMemberWhoLeft", err: removeErr.message });
-        return Either.left({ reason: removeErr.message });
+        return false;
       }
       if (identity !== undefined) dropWaysBackIn(rt, { identity });
     } else {
@@ -5261,7 +5250,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
       if (removeErr) {
         log("error", { where: "dropViewerWhoLeft", err: removeErr.message });
-        return Either.left({ reason: removeErr.message });
+        return false;
       }
       await noteFormer(rt, markLeft(snapshot), identity);
       rt.viewers = next.viewers;
@@ -5282,76 +5271,41 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
     // Who that was can be known now, by whose drives are left.
     if (identity === undefined) void learnRemoved().catch(answerErr("notes"));
-    return Either.right();
+    return true;
   }
 
-  const onePerPerson = oneAtATime();
   /** Filing an ask and pruning the outbox take turns, so a prune cannot drop a
    * just-filed ask and filing cannot bring back a cancelled one. */
   const outboxTurn = oneAtATime();
 
-  /** Finds the person's actor and sends it one event, one caller at a time per person, so a second caller finds the change the first started. */
-  function sendToMember(
-    rt: FolderRuntime,
-    key: string,
-    drive: Drive | undefined,
-    send: (actor: MembershipActor) => void,
-  ) {
-    return onePerPerson(`${rt.record.id}/${key}`, async () => {
-      const actor = await membershipOf(rt, key, drive);
-      if (actor) send(actor);
-      return actor;
-    });
+  interface TakeLeaverOffOptions extends MarkLeftOptions {
+    leftAt: number;
   }
 
-  /** What a caller hears when the machine did not take Make Collaborator. */
-  function membershipRefusal(actor: MembershipActor): EitherResult<{ ok: boolean }> {
-    const name = actor.state.name;
-    if (name === "markingAsLeft" || name === "leftAlbum")
-      return err(PhotoError.NOT_FOUND, "They left the album");
-    return err(ErrorCode.HOST_ERROR, "Another change for them is still being saved");
-  }
-
-  function membershipPort(
-    rt: FolderRuntime,
-    key: string,
-    drive: Drive | undefined,
-  ): MembershipPort {
-    return {
-      makeCollaborator: () => oneChangePerAlbum(rt.record.id, () => makeCollaboratorNow(rt, key)),
-      markLeft: () =>
-        oneChangePerAlbum(rt.record.id, async () => {
-          if (!drive) return Either.left({ reason: "No drive to read" });
-          const others = otherDrivesOf(rt, { key });
-          const left = await markLeftNow(rt, { key, drive });
-          // The drives of the phone it replaced say nothing by themselves.
-          for (const other of others) await markOtherLeft(rt, { key: other });
-          return left;
-        }),
-    };
-  }
-
-  /** The person's actor, started from the Admin's lists (the registry wins); undefined when neither lists them. A change in flight keeps its actor; otherwise the lists are read again, since Make Viewer and Remove change them outside the machine. */
-  async function membershipOf(
-    rt: FolderRuntime,
-    key: string,
-    drive?: Drive,
-  ): Promise<MembershipActor | undefined> {
-    const id = `${rt.record.id}/${key}`;
-    const existing = memberships.get(id);
-    const name = String(existing?.state.name);
-    if (name === "makingCollaborator" || name === "markingAsLeft") return existing;
+  /** Admin: a person whose left note is newer than their join goes, with the drives of the phone theirs replaced. */
+  async function takeLeaverOff(rt: FolderRuntime, options: TakeLeaverOffOptions): Promise<void> {
+    const { key, leftAt } = options;
     await refreshViewers(rt);
-    const registry = await readRegistryIn(rt.folderDrive);
-    memberships.delete(id);
-    const listed = registry.members[key] ?? rt.viewers[key];
-    if (!listed) return undefined;
-    const actor = membershipMachine.create({
-      port: membershipPort(rt, key, drive ?? rt.memberDrives.get(key)),
-      start: { role: registry.members[key] ? "member" : "reader", joinedAt: listed.addedAt },
-    });
-    memberships.set(id, actor);
-    return actor;
+    const { members } = await readRegistryIn(rt.folderDrive);
+    const listed = members[key] ?? rt.viewers[key];
+    if (!listed || leftAt <= listed.addedAt) return;
+    const id = `${rt.record.id}/${key}`;
+    const running =
+      leaving.get(id) ??
+      oneChangePerAlbum(rt.record.id, async () => {
+        const others = otherDrivesOf(rt, { key });
+        const isOff = await markLeftNow(rt, options);
+        // The drives of the phone it replaced say nothing by themselves.
+        for (const other of others) await markOtherLeft(rt, { key: other });
+        return isOff;
+      })
+        .catch((thrown) => {
+          log("error", { where: "takeLeaverOff", err: errText(thrown) });
+          return false;
+        })
+        .finally(() => leaving.delete(id));
+    leaving.set(id, running);
+    await running;
   }
 
   // --- Archive, delete for everyone (#186). ---------------------------------
@@ -13519,28 +13473,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return ok({ ok: true });
   }
 
-  /** Admin: lets the Viewer `key` add photos, through the membership actor. */
+  /** Admin: lets the Viewer `key` add photos. */
   async function makeMemberNow(
     rt: FolderRuntime,
-    folderId: string,
     key: string,
   ): Promise<EitherResult<{ ok: boolean }>> {
-    let alreadyCollaborator = false;
-    const actor = await sendToMember(rt, key, undefined, (a) => {
-      if (String(a.state.name) === "collaboratorInAlbum") alreadyCollaborator = true;
-      else a.send({ type: "makeCollaborator" });
-    });
-    if (!actor) return err(PhotoError.NOT_FOUND, "No such Viewer");
-    if (alreadyCollaborator) {
-      // Listed in both files after a half-finished change: already enrolled; only in the registry: no longer a Viewer.
-      return rt.viewers[key]
-        ? err(PhotoError.ALREADY_ENROLLED, "Member already enrolled")
-        : err(PhotoError.NOT_FOUND, "No such Viewer");
-    }
-    if (String(actor.state.name) !== "makingCollaborator") return membershipRefusal(actor);
-    await actor.settled();
-    if (String(actor.state.name) === "collaboratorInAlbum") return ok({ ok: true });
-    return lastRefusal.get(`${folderId}/${key}`) ?? membershipRefusal(actor);
+    const id = `${rt.record.id}/${key}`;
+    const running =
+      promoting.get(id) ??
+      oneChangePerAlbum(rt.record.id, () => makeCollaboratorNow(rt, key))
+        .catch((thrown) =>
+          err(ErrorCode.HOST_ERROR, `Cannot let the Viewer add photos: ${errText(thrown)}`),
+        )
+        .finally(() => promoting.delete(id));
+    promoting.set(id, running);
+    const result = await running;
+    // Their left note was read while this was being saved: leaving wins.
+    return (await leaving.get(id)) ? err(PhotoError.NOT_FOUND, "They left the album") : result;
   }
 
   /** Admin: a Collaborator becomes a Viewer, whose photos so far stay. */
@@ -16011,11 +15960,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const others = otherDrivesOf(rt, { key }).filter((each) => rt.viewers[each] !== undefined);
       // The one on the sheet last: until all are done it shows a Viewer, to try again.
       for (const other of others) {
-        const [error] = await makeMemberNow(rt, folderId, other);
+        const [error] = await makeMemberNow(rt, other);
         // A change that stopped halfway put this one on the list of members already.
         if (error && error.code !== PhotoError.ALREADY_ENROLLED) return [error, null];
       }
-      return makeMemberNow(rt, folderId, key);
+      return makeMemberNow(rt, key);
     },
 
     async makeViewer(folderId, memberKey) {

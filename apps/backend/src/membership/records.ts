@@ -10,6 +10,9 @@ import type { IdentityProof, IdentitySignature } from "../ports/drive-store";
 import type { NewPhoneText } from "../new-phone/new-phone-texts";
 import { parseColor } from "./colors";
 
+/** What a member may do: readers only look, members also add photos. */
+export type Role = "reader" | "member";
+
 export type RegistryFile = {
   version: 1;
   members: Record<
