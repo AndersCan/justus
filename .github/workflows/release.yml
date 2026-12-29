@@ -108,6 +108,40 @@ jobs:
           fi
           echo "passed=$passed" >> "$GITHUB_OUTPUT"
 
+  testflight-status:
+    # A passed `mac/testflight` commit status on this commit, for this version, means its build is already
+    # on TestFlight, so the hosted `ios` below is skipped. Any doubt leaves the upload to `ios`.
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+      build_number: ${{ steps.check.outputs.build_number }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+
+      - name: Read the newest mac/testflight status for this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          TEST_BUILD: ${{ inputs.test_build }}
+        run: node scripts/release-testflight/testflight-status.ts
+
   mac:
     # Before the uploads: a failed test, or no free Mac, stops the release with nothing uploaded.
     # Skipped when mac-status found a passed simulator status for this commit.
@@ -129,9 +163,9 @@ jobs:
     secrets: inherit
 
   ios:
-    # Same gate as `android` above.
-    needs: [preflight, mac-status, mac]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.mac-status.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
+    # Same gate as `android` above. Skipped when this commit's build is already on TestFlight.
+    needs: [preflight, mac-status, testflight-status, mac]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.mac-status.result == 'success' && needs.testflight-status.result == 'success' && needs.testflight-status.outputs.passed != 'true' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
     uses: ./.github/workflows/release-ios.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
@@ -141,8 +175,8 @@ jobs:
   android-production:
     # Last: Play goes live fast, and Apple is the likelier of the two to refuse a submission.
     # Each condition below names its needs: a bare `if:` also requires every ancestor to succeed, and a skipped `mac` makes that false.
-    needs: [android, ios, ios-production]
-    if: ${{ !cancelled() && needs.android.result == 'success' && needs.ios.result == 'success' && needs.ios-production.result == 'success' && inputs.production }}
+    needs: [testflight-status, android, ios, ios-production]
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && needs.ios-production.result == 'success' && inputs.production }}
     uses: ./.github/workflows/promote-android.yml
     with:
       action: promote
@@ -152,20 +186,20 @@ jobs:
 
   ios-production:
     # Only when both uploads succeeded. Submits to App Review; a person releases the build once Apple approves it.
-    needs: [preflight, android, ios]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' && inputs.production }}
+    needs: [preflight, testflight-status, android, ios]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && inputs.production }}
     uses: ./.github/workflows/submit-ios.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
-      build_number: ${{ needs.ios.outputs.build_number }}
+      build_number: ${{ needs.ios.outputs.build_number || needs.testflight-status.outputs.build_number }}
     secrets: inherit
 
   tag:
     # Runs after both uploads, with or without production. A tag pushed with GITHUB_TOKEN
     # does not start workflows, so the tag triggers of release-android and release-ios do not run again.
     # A test build gets no tag, so the next one can have the same version.
-    needs: [preflight, android, ios]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' && !inputs.test_build }}
+    needs: [preflight, testflight-status, android, ios]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && !inputs.test_build }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

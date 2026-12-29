@@ -31,6 +31,8 @@ The run does this, in order:
 - `mac` otherwise builds the iOS app and runs its tests on a simulator, on one Mac. Pull requests and `main` do not run these.
   The other Mac tests (a video plays in the iOS app, the macOS app, Chrome on macOS) run by hand only:
   `gh workflow run mac.yml --ref <branch>`, after a change to playback, the macOS app or the browser's video encoder.
+- `testflight-status` looks for a passed `mac/testflight` commit status on this commit, for this version and test flag.
+  If there is one, that build is already on TestFlight: `ios` is skipped, and `ios-production` submits that build.
 - `android` and `ios` upload to Play internal and TestFlight, only if the simulator tests passed: on `mac`, or on a passed `mac/simulator` status for this commit.
 - `ios-production` submits to App Review, only if both uploads succeeded.
 - `android-production` promotes on Play, only once Apple has accepted the submission.
