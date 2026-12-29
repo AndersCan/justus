@@ -30,7 +30,7 @@ import { currentPage, onPageChange, open, type AppPage } from "../machines/route
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { onStateChange } from "../machines/actor-utils";
 import { answerFriendLink } from "../machines/friend-link/friend-links";
-import { parseFriendLink } from "../utils/friend-link";
+import { parseFriendLink, withoutFriendLink } from "../utils/friend-link";
 import { albumShown, ownerShown, parseInviteLink } from "../utils/invite-link";
 import { deletedNoticeText, noticeRow, youLeftText } from "./notices";
 import { toast } from "./toast";
@@ -56,7 +56,8 @@ async function pasteKey(input: HTMLInputElement) {
       join.pasteFoundNothing();
       return;
     }
-    input.value = text;
+    // The box holds one line: without a space, two links on two lines would become one.
+    input.value = text.replace(/\s+/g, " ");
     input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste" }));
     // Paste is hidden now: the next step gets the focus, and starts by itself.
     if (hasInviteLink(text)) {
@@ -451,7 +452,9 @@ function markRefusedLinks(root: ParentNode) {
 function askWithBox(input: HTMLInputElement) {
   const friendLink = parseFriendLink(input.value);
   if (friendLink !== undefined) {
-    input.value = "";
+    // An invite link beside it stays, for the next tap.
+    const rest = withoutFriendLink(input.value);
+    input.value = hasInviteLink(rest) ? rest : "";
     applyBoxButtons(input);
     answerFriendLink.follow(friendLink);
     return;

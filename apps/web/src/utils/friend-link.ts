@@ -3,9 +3,12 @@ import { cleanPeerText, type FriendLink, JOIN_PAGE } from "@justus/core";
 /** Same cap as the backend's MAX_PEER_NAME: longest name read from a link or another phone. */
 const MAX_LINK_NAME = 80;
 const HEX64 = /^[0-9a-f]{64}$/i;
-/** The page link and the `justus://join?` form the hosts open. An invite link has neither `f=`. */
-const FRIEND_LINK =
-  /(?:https:\/\/anderscan\.github\.io\/justus\/join\/?(?:\?[^\s#]*)?#|justus:\/\/join\?)([^\s]*)/i;
+/**
+ * The page link and the `justus://join?` form the hosts open. An invite link looks the same, but has no `f=`.
+ * The query has a limit, so that a long text full of half links is not read to its end for each of them.
+ */
+const LINKS =
+  /(?:https:\/\/anderscan\.github\.io\/justus\/join\/?(?:\?[^\s#]{0,1000})?#|justus:\/\/join\?)([^\s]*)/gi;
 
 function linkOf(params: URLSearchParams): FriendLink | undefined {
   const secret = params.get("f");
@@ -23,10 +26,29 @@ export function buildFriendLink(link: FriendLink): string {
   return `${JOIN_PAGE}#${params.toString()}`;
 }
 
-/** The friend link somewhere in the text; undefined when there is none. */
+interface FoundLink {
+  link: FriendLink;
+  /** The link as it stands in the text. */
+  written: string;
+}
+
+function findFriendLink(text: string): FoundLink | undefined {
+  for (const [written, params] of text.matchAll(LINKS)) {
+    const link = linkOf(new URLSearchParams(params));
+    if (link !== undefined) return { link, written };
+  }
+  return undefined;
+}
+
+/** The first friend link in the text, also behind an invite link; undefined when there is none. */
 export function parseFriendLink(text: string): FriendLink | undefined {
-  const match = FRIEND_LINK.exec(text);
-  return match?.[1] === undefined ? undefined : linkOf(new URLSearchParams(match[1]));
+  return findFriendLink(text)?.link;
+}
+
+/** The text without its first friend link. */
+export function withoutFriendLink(text: string): string {
+  const found = findFriendLink(text);
+  return found === undefined ? text : text.replace(found.written, () => "").trim();
 }
 
 /** The friend link a web address carries: `/join?f=…&o=…&a=…`. */

@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
-import { buildFriendLink, friendLinkFromAddress, parseFriendLink } from "./friend-link";
-import { parseInviteLink } from "./invite-link";
+import {
+  buildFriendLink,
+  friendLinkFromAddress,
+  parseFriendLink,
+  withoutFriendLink,
+} from "./friend-link";
+import { buildInviteLink, parseInviteLink } from "./invite-link";
 
 const link = { secret: "a".repeat(64), owner: "b".repeat(64), name: "Åse & co" };
 
@@ -20,6 +25,20 @@ it("takes no invite link, no damaged one and no other text", () => {
   const invite = `justus://join?i=${link.secret}&o=${link.owner}&n=Garden&a=Tom`;
   const cut = buildFriendLink(link).slice(0, 90);
   expect([invite, cut, "hello"].map(parseFriendLink)).toEqual([undefined, undefined, undefined]);
+});
+
+it("finds the friend link behind an invite link, and gives the text without it", () => {
+  const code = "c".repeat(64);
+  const invite = buildInviteLink({ code, owner: link.owner, album: "Garden", ownerName: "Tom" });
+  const text = `${invite}\n${buildFriendLink(link)}`;
+  expect(parseFriendLink(text)).toEqual(link);
+  expect(withoutFriendLink(text)).toBe(invite);
+});
+
+it("reads a long text full of half links in time", () => {
+  const text = "https://anderscan.github.io/justus/join?".repeat(20_000);
+  expect(parseFriendLink(text)).toBeUndefined();
+  expect(parseFriendLink(`${text} ${buildFriendLink(link)}`)).toEqual(link);
 });
 
 it("is no invite link to the invite reader, so the two are never mixed up", () => {
