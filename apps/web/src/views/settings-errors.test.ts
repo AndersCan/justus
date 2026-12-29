@@ -36,7 +36,8 @@ async function mountSettings(options: MountOptions) {
   hoisted.gateway.setName.mockResolvedValue(failed);
   hoisted.gateway.status.mockResolvedValue(options.status ?? [null, {}]);
   hoisted.gateway.pictures.mockResolvedValue([undefined, { own: "pic.png", people: [] }]);
-  if (options.userName !== undefined) foldersActor.send(nameSeen.create({ name: options.userName }));
+  if (options.userName !== undefined)
+    foldersActor.send(nameSeen.create({ name: options.userName }));
   const host = document.createElement("div");
   document.body.append(host);
   mounted.push(host);
