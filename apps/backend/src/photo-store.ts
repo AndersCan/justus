@@ -52,6 +52,7 @@ import {
   type CopyOutArgs,
   type SavedOut,
   type SaveOutArgs,
+  SHARED_IN_DIR,
   SHARED_OUT_DIR,
   type CopyToArgs,
   type Flag,
@@ -8058,6 +8059,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const originals = createOriginals({
     fs,
     stagingFolder,
+    sharedInFolder: path.resolve(path.join(deps.cacheDir, SHARED_IN_DIR)),
     clearedFile: path.join(deps.storageDir, "cleared.json"),
     createHash: () => crypto.createHash("sha-256"),
     freeBytes: () => freeBytesIn(fs, deps.storageDir) ?? Infinity,

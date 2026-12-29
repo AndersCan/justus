@@ -165,9 +165,9 @@ test("a yes to adding originals counts for later adds to that album, and a no do
   expect(hoisted.confirmAction).toHaveBeenCalledTimes(3);
 });
 
-test("shared and copied photos are offered only albums of smaller copies", () => {
+test("shared photos are offered albums of originals too, but none of a kind this phone cannot tell", () => {
   const home: FolderSummary = { ...album, id: "home", name: "Home" };
-  expect(addableAlbums([trip, later, early, home])).toEqual([home]);
+  expect(addableAlbums([trip, later, early, home])).toEqual([trip, home]);
 });
 
 test("the camera in the app adds nothing to an Originals album", async () => {

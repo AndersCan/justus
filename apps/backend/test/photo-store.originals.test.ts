@@ -65,6 +65,17 @@ it("keeps a photo as it was picked, under the type its bytes say, also after a r
   expect(photo?.originalState).toBeUndefined();
 });
 
+it("takes a photo shared from another app out of its share, as it was shared", async () => {
+  const phone = await start(fakeStoreDeps());
+  const folderId = await newAlbum(phone, "originals");
+  const bytes = photoOf(1, 1);
+  const staged = stage(phone, { bytes, folder: "shared-in/batch-1" });
+  const [error, added] = await phone.store.addOriginal({ ...staged, folderId });
+  expect(error).toBeNull();
+  expect(added?.photo.original).toMatchObject({ format: "jpeg", bytes: bytes.length });
+  expect(phone.deps.fs.existsSync(staged.path)).toBe(false);
+});
+
 it("refuses with a fixed code and keeps the staged file for another try", async () => {
   const phone = await start(fakeStoreDeps());
   const folderId = await newAlbum(phone, "originals");

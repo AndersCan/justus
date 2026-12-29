@@ -34,6 +34,7 @@ async function phoneWithMals(bytes: Buffer) {
   const originals = createOriginals({
     fs,
     stagingFolder: "/staging",
+    sharedInFolder: "/shared-in",
     clearedFile: "/cleared.json",
     createHash: () => createHash("sha256"),
     freeBytes: () => 2 ** 40,

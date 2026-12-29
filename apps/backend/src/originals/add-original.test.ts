@@ -13,6 +13,7 @@ import {
 import type { ClearedList, ClearedRef } from "./cleared-list.ts";
 
 const STAGING = "/cache/imports/originals";
+const SHARED_IN = "/cache/shared-in";
 const PICKED = `${STAGING}/pick.jpg`;
 const THUMB = `${STAGING}/pick-thumb.jpg`;
 const FILE = { path: PICKED, name: "Beach.HEIC", thumb: THUMB, takenAt: "2026-05-01T10:00:00" };
@@ -64,6 +65,7 @@ async function album(over: Partial<AddOriginalDeps> = {}) {
     drive,
     fs,
     stagingFolder: STAGING,
+    sharedInFolder: SHARED_IN,
     cleared: fakeClearedList(),
     inspect: () => Promise.resolve(accept("jpeg")),
     hashFile: (path) =>
@@ -145,6 +147,38 @@ describe("adding an original", () => {
   ] as const)("a %s file gets the extension %s, whatever it was called", async (format, ext) => {
     const { deps } = await album({ inspect: () => Promise.resolve(accept(format)) });
     expect(await addOriginal(FILE, deps)).toMatchObject({ path: `/photos/p1${ext}` });
+  });
+});
+
+describe("a photo shared from another app", () => {
+  async function share(batch: string) {
+    const made = await album();
+    const folder = `${SHARED_IN}/${batch}`;
+    made.fs.mkdirSync(folder, { recursive: true });
+    made.fs.writeFileSync(`${folder}/0.heic`, BYTES);
+    made.fs.writeFileSync(`${folder}/copy-0-thumb.jpg`, "small");
+    const file = { path: `${folder}/0.heic`, name: "a.heic", thumb: `${folder}/copy-0-thumb.jpg` };
+    return { ...made, folder, file };
+  }
+
+  it("is stored byte for byte, and leaves the inbox", async () => {
+    const { drive, fs, deps, folder, file } = await share("batch-1");
+    expect(await addOriginal(file, deps)).toMatchObject({ kind: "added" });
+    expect(Buffer.from((await drive.readBytes("/photos/p1.jpg")) ?? []).equals(BYTES)).toBe(true);
+    expect(fs.readdirSync(folder)).toEqual([]);
+  });
+
+  it("is refused from a share still being copied, deeper in a share, or beside the shares", async () => {
+    const { drive, fs, deps, file } = await share(".tmp-batch-1");
+    fs.mkdirSync(`${SHARED_IN}/batch-2/deep`, { recursive: true });
+    const strays = [`${SHARED_IN}/loose.jpg`, `${SHARED_IN}/batch-2/deep/0.jpg`];
+    for (const path of strays) fs.writeFileSync(path, BYTES);
+    fs.symlinkSync(PICKED, `${SHARED_IN}/batch-2/link.jpg`);
+    for (const path of [file.path, ...strays, `${SHARED_IN}/batch-2/link.jpg`]) {
+      const refused = { kind: "refused", why: "wrongFolder" };
+      expect(await addOriginal({ path, name: "a" }, deps)).toEqual(refused);
+    }
+    expect(await pathsOn(drive)).toEqual([]);
   });
 });
 

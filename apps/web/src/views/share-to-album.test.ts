@@ -10,12 +10,18 @@ const mocks = vi.hoisted(() => ({
   open: vi.fn(),
   addStarted: vi.fn(),
   notNow: vi.fn(),
+  originals: false,
+  agree: vi.fn(),
   batches: [] as SharedBatch[],
 }));
 vi.mock("./photo-picker", () => ({
   addableAlbum: mocks.addableAlbum,
   addPicked: mocks.addPicked,
   addSharedVideos: vi.fn(),
+}));
+vi.mock("./originals", () => ({
+  holdsOriginals: () => mocks.originals,
+  agreeToAddOriginals: mocks.agree,
 }));
 vi.mock("./start-album", () => ({ startAlbum: mocks.startAlbum }));
 vi.mock("../machines/router-machine", async (importOriginal) => ({
@@ -30,7 +36,10 @@ vi.mock("../machines/shared-photos-machine", () => ({
 
 import { addableAlbums, addToAlbum, createAndAdd, shareSheetPanel } from "./share-to-album";
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  mocks.originals = false;
+  vi.clearAllMocks();
+});
 
 function folder(id: string, over: Partial<FolderSummary> = {}): FolderSummary {
   return {
@@ -176,12 +185,45 @@ describe("the live sheet's actions", () => {
     expect(mocks.open).toHaveBeenCalledWith("/albums/f1");
   });
 
+  test("an Originals album takes the files the other app shared, once the person agreed", async () => {
+    mocks.originals = true;
+    mocks.addableAlbum.mockReturnValue("f1");
+    mocks.agree.mockResolvedValue(true);
+    const adding = addToAlbum("f1");
+    expect(mocks.addPicked).not.toHaveBeenCalled();
+    await adding;
+    expect(mocks.agree).toHaveBeenCalledExactlyOnceWith("f1");
+    const [, sources, via] = mocks.addPicked.mock.calls[0]!;
+    expect(via).toBe("shared");
+    expect(sources).toHaveLength(3);
+    expect(sources[0]).toEqual({
+      kind: "path",
+      path: "/o/a.jpg",
+      name: "a.jpg",
+      thumb: "/t/a.jpg",
+      takenAt: "2026-01-05",
+      untouched: true,
+    });
+    expect(mocks.addStarted).toHaveBeenCalledWith("f1", 1);
+  });
+
+  test("a no to originals adds nothing, and the photos stay on the sheet", async () => {
+    mocks.originals = true;
+    mocks.addableAlbum.mockReturnValue("f1");
+    mocks.agree.mockResolvedValue(false);
+    await addToAlbum("f1");
+    for (const started of [mocks.addPicked, mocks.addStarted, mocks.open, mocks.notNow]) {
+      expect(started).not.toHaveBeenCalled();
+    }
+  });
+
   test("a new album takes the photos; a cancelled name adds nothing", async () => {
     mocks.addableAlbum.mockReturnValue("new-id");
     mocks.addPicked.mockReturnValue(true);
     mocks.startAlbum.mockResolvedValueOnce("new-id");
     await createAndAdd();
-    expect(mocks.startAlbum).toHaveBeenCalledTimes(1);
+    const asked = expect.objectContaining({ mayHoldOriginals: true });
+    expect(mocks.startAlbum).toHaveBeenCalledExactlyOnceWith(expect.any(String), asked);
     expect(mocks.addStarted).toHaveBeenCalledWith("new-id", 1);
     vi.clearAllMocks();
     mocks.startAlbum.mockResolvedValueOnce(null);

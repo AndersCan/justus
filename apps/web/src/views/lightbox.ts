@@ -19,6 +19,7 @@ import { formatFullDate, formatRelative } from "../utils/time";
 import { memberColor } from "../utils/palette";
 import { confirmAction } from "./confirm";
 import { openReportSheet } from "./report-sheet";
+import { viewerInfo } from "./share-photos-view";
 import {
   canSaveOut,
   canShareOut,
@@ -509,7 +510,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
   const actions = isKidMode ? nothing : viewerActions(photo);
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
   const adderEdge = adderFill === undefined ? "border border-muted bg-surface" : "";
-  const info = html`
+  const info = viewerInfo(html`
     <div class="flex items-center justify-between gap-3">
       <div class="min-w-0">
         <div class="flex items-center gap-1.5 text-xs text-fg">
@@ -526,7 +527,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
       </div>
       ${actions}
     </div>
-  `;
+  `);
   const player = isVideoPhoto(photo)
     ? videoPlayer(photo, {
         open: videos.openVideoFor(photo),

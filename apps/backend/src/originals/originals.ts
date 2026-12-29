@@ -36,6 +36,8 @@ export interface OriginalsPort {
   fs: Files;
   /** Resolved path of the folder originals are staged in. */
   stagingFolder: string;
+  /** Resolved path of the folder where files shared from other apps wait. */
+  sharedInFolder: string;
   /** Full path of `cleared.json`. */
   clearedFile: string;
   createHash: HashFileDeps["createHash"];
@@ -218,6 +220,7 @@ export function createOriginals(port: OriginalsPort): Originals {
         drive,
         fs,
         stagingFolder: port.stagingFolder,
+        sharedInFolder: port.sharedInFolder,
         cleared,
         inspect: (picked) =>
           inspectPhoto(readerOfFile(fs, { path: picked }), { size: fs.statSync(picked).size }),

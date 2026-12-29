@@ -120,7 +120,10 @@ function chooseAlbum(options: ChooseAlbumOptions) {
   const { count, fromFolderId } = options;
   return watch(foldersActor, (snapshot) => {
     const all = albumsOf(snapshot);
-    const albums = Array.isArray(all) ? all.filter((album) => album.id !== fromFolderId) : all;
+    // What is copied is the smaller copy, so no album of originals takes it.
+    const albums = Array.isArray(all)
+      ? all.filter(({ id, kind }) => id !== fromFolderId && kind !== "originals")
+      : all;
     const view: ShareSheetView = { count: count.photos, albums, title: sheetTitle(count) };
     return shareSheetPanel(view, {
       add(folderId) {

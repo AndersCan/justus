@@ -63,8 +63,10 @@ large, not every phone can open every format, and there is no server to hold the
 
 - Nothing here has been judged on a phone's screen yet: not how HDR looks, not how long a JPEG takes,
   not how much space comes back.
-- An album made where copies go straight into it (photos copied from another album, or shared to Justus from
-  another app) holds smaller copies, and nothing is asked.
+- An album made while copying photos from another album holds smaller copies, and nothing is asked.
+- A photo shared to Justus from another app goes into an Originals album as the file that app gave, after the same
+  notice as a pick. On Android such a file may be 50 MB at most, and one the phone cannot open is left out; the picker
+  takes both. Justus is not in the share menu of an iPhone.
 - Place and camera details reach everybody who is let in later as well, and whoever they pass the photo on to.
   It cannot be taken back.
 - Clearing needs another phone that is on. Somebody alone in an album can never clear.

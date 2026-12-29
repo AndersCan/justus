@@ -171,7 +171,7 @@ function sendCreate({ name, kind }: NewAlbum): Promise<string | null> {
 }
 
 interface StartAlbumOptions {
-  /** Asks what the album holds. Not set where copies go into the new album: one of originals takes none. */
+  /** Asks what the album holds. Not set where photos of another album are copied into the new one: an album of originals takes no copies. */
   mayHoldOriginals?: true;
 }
 

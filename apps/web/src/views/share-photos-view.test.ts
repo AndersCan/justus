@@ -9,8 +9,9 @@ import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor } from "../machines/gallery-machine";
 import { open as openPage } from "../machines/router-machine";
 import { photoTile } from "./gallery";
-import { albumToolsClass, tapTile } from "./share-photos-view";
-import { closeLightbox, lightboxView, openLightbox } from "./lightbox";
+import { albumToolsClass, sharePhotosBar, tapTile } from "./share-photos-view";
+import { LONG_AFTER_MS } from "../machines/share-photos/share-photos-machine";
+import { closeLightbox, lightboxView, openLightbox, step as stepPhoto } from "./lightbox";
 
 vi.mock("../gateway", () => ({
   gateway: {
@@ -54,6 +55,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, "BareShell");
   Reflect.deleteProperty(window, "__ekrooh");
   closeLightbox();
+  vi.useRealTimers();
   document.body.innerHTML = "";
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -191,6 +193,96 @@ describe("the tile on the album page", () => {
     expect(tile?.getAttribute("aria-pressed")).toBe("true");
     sharePhotos.cancel();
     expect(tile?.hasAttribute("aria-pressed")).toBe(false);
+  });
+});
+
+describe("sharing an open photo that has to be fetched first", () => {
+  let endCopy: (answer: unknown) => void = () => {};
+
+  /** Two photos that can be shared, the first one open, and its Share pressed. */
+  async function shareOpenPhoto() {
+    vi.useFakeTimers();
+    Object.assign(window, { BareShell: true });
+    vi.spyOn(gateway, "copyOut").mockReturnValue(
+      new Promise((resolve) => (endCopy = resolve)) as never,
+    );
+    vi.spyOn(gateway.share, "sendFiles").mockResolvedValue([null, { shown: true }] as never);
+    const next = photo({ id: "c", name: "c" });
+    openLightbox(own, [own, next]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(html`${lightboxView()}${sharePhotosBar()}`, host);
+    // An opened photo first gives focus to Close.
+    await vi.advanceTimersByTimeAsync(0);
+    const share = host.querySelector<HTMLElement>("button[aria-label='Share']");
+    share?.focus();
+    share?.click();
+    function bar() {
+      return host.querySelector("[data-viewer-share]");
+    }
+    return {
+      host,
+      share,
+      status: () => bar()?.querySelector("[role=status]")?.textContent?.trim(),
+      cancel: () => bar()?.querySelector("button"),
+      isInfoUnseen: () => share?.closest(".invisible") !== null,
+    };
+  }
+
+  function step() {
+    return sharePhotosActor.snapshot().path[0];
+  }
+
+  function waitLong() {
+    return vi.advanceTimersByTimeAsync(LONG_AFTER_MS);
+  }
+
+  test("says so and offers Cancel after a moment, once, in place of the photo's buttons", async () => {
+    const { host, share, status, cancel, isInfoUnseen } = await shareOpenPhoto();
+    await vi.advanceTimersByTimeAsync(LONG_AFTER_MS - 1);
+    expect([status(), cancel(), isInfoUnseen()]).toEqual(["", null, false]);
+    await waitLong();
+    expect([status(), isInfoUnseen()]).toEqual(["Getting 0 of 1 ready", true]);
+    expect(document.activeElement).toBe(cancel());
+    expect(host.querySelector("[data-share-bar]")).toBeNull();
+
+    cancel()?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([step(), status(), cancel(), isInfoUnseen()]).toEqual(["notSharing", "", null, false]);
+    expect(gateway.cancelCopyOut).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(share);
+  });
+
+  test("shows nothing when the file is here", async () => {
+    const { status } = await shareOpenPhoto();
+    endCopy([null, { name: "a.jpg" }]);
+    await waitLong();
+    expect(gateway.share.sendFiles).toHaveBeenCalledOnce();
+    expect([step(), status()]).toEqual(["notSharing", ""]);
+  });
+
+  test("goes on, with its words, over the next photo", async () => {
+    const { status, cancel } = await shareOpenPhoto();
+    await waitLong();
+    stepPhoto(1);
+    expect([step(), status()]).toEqual(["preparingFiles", "Getting 0 of 1 ready"]);
+    endCopy([null, { name: "a.jpg" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gateway.share.sendFiles).toHaveBeenCalledOnce();
+    expect([status(), cancel()]).toEqual(["", null]);
+  });
+
+  test("Escape closes the photo and stops it, and nothing is shared later", async () => {
+    const { host } = await shareOpenPhoto();
+    await waitLong();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(host.querySelector("[data-lightbox]")).toBeNull();
+    expect(step()).toBe("notSharing");
+    expect(gateway.cancelCopyOut).toHaveBeenCalledOnce();
+    endCopy([null, { name: "a.jpg" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gateway.share.sendFiles).not.toHaveBeenCalled();
   });
 });
 

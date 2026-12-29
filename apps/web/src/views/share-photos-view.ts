@@ -1,8 +1,10 @@
 /** Connects sharing photos to the album page: the bar, the marks on the tiles and the taps. */
 import { onOutput } from "@mantaq/sugar";
 import { watch } from "@mantaq/lit";
+import { html, nothing, type TemplateResult } from "lit-html";
 import type { Photo } from "@justus/core";
 import { galleryActor, shownPhotos } from "../machines/gallery-machine";
+import { lightboxActor } from "../machines/lightbox-machine";
 import { type AppPage, onPageChange } from "../machines/router-machine";
 import { pickOf, sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
 import {
@@ -16,6 +18,7 @@ import {
   pickMark,
   sayHowSharingEnded,
   tileTap,
+  viewerBar,
   type SharingNow,
 } from "./share-photos-bar";
 
@@ -35,8 +38,32 @@ function sharingIn(snapshot: Snapshot): SharingNow {
   return { step: stepOf(snapshot.path[0]), folderId, kind, photos, tried };
 }
 
+/** Whether the files are of a photo shared or saved from its own page, not of picks in the album. */
+function isFromViewer(snapshot: Snapshot): boolean {
+  return snapshot.path[0] === "preparingFiles" && !snapshot.context.fromPicks;
+}
+
+/** The bar of the album page. An open photo has {@link viewerInfo}. */
 export function sharePhotosBar() {
-  return watch(sharePhotosActor, (snapshot) => pickBar(sharingIn(snapshot)));
+  return watch(sharePhotosActor, (snapshot) =>
+    isFromViewer(snapshot) ? nothing : pickBar(sharingIn(snapshot)),
+  );
+}
+
+/**
+ * An open photo's name and buttons. While the file of a shared or saved photo takes long, how far it is and Cancel
+ * stand over them, with their room kept. That goes on over the next photo, whose buttons would do nothing until it ends.
+ */
+export function viewerInfo(info: TemplateResult): TemplateResult {
+  const isShown = (snapshot: Snapshot) => isFromViewer(snapshot) && snapshot.context.isLong;
+  const look = watch(sharePhotosActor, (snapshot) => (isShown(snapshot) ? "invisible" : ""));
+  const bar = watch(sharePhotosActor, (snapshot) =>
+    viewerBar(isShown(snapshot) ? sharingIn(snapshot) : undefined),
+  );
+  return html`<div class="relative">
+    <div class=${look}>${info}</div>
+    ${bar}
+  </div>`;
 }
 
 export function tileMark(photo: Photo) {
@@ -91,12 +118,18 @@ function dropGonePicks(): void {
   if (gone.length > 0) sharePhotos.gone(gone);
 }
 
-/** Sharing ends with the album page, where its bar is: no sheet opens later over another page. */
+/** Sharing ends with the page its Cancel is on, the album or the open photo: no sheet opens later over another page. */
 function watchSharingEnds(): void {
   onPageChange((page) => {
     const sharing = sharingIn(sharePhotosActor.snapshot());
     if (sharing.step === "notSharing" || isPageOf(page, sharing)) return;
     sharePhotos.cancel();
+  });
+  lightboxActor.on("change", {
+    fn: ({ context }) => {
+      if (context.photo === undefined && isFromViewer(sharePhotosActor.snapshot()))
+        sharePhotos.cancel();
+    },
   });
   galleryActor.on("change", { fn: dropGonePicks });
 }

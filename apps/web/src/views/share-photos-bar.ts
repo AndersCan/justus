@@ -12,6 +12,7 @@ import {
   type ShareTally,
 } from "../machines/share-photos/share-photos-machine";
 import { isStoreApp } from "../utils/is-store-app";
+import { closeButton } from "../video/player-focus";
 import { copyDetailsAction } from "./error-details";
 import { toast } from "./toast";
 
@@ -24,6 +25,10 @@ export interface SharingNow {
   photos: readonly PickedPhoto[];
   /** Photos that are files already, or could not be. */
   tried: number;
+}
+
+function preparingText(sharing: SharingNow) {
+  return t("share_photos.preparing", { tried: sharing.tried, count: sharing.photos.length });
 }
 
 interface SendButtonOptions {
@@ -55,9 +60,7 @@ export function pickBar(sharing: SharingNow): TemplateResult | typeof nothing {
   if (sharing.step === "notSharing") return nothing;
   const count = sharing.photos.length;
   const picking = sharing.step === "pickingPhotos";
-  const status = picking
-    ? t("share_photos.picked", { count })
-    : t("share_photos.preparing", { tried: sharing.tried, count });
+  const status = picking ? t("share_photos.picked", { count }) : preparingText(sharing);
   const noneLeft = count === 0;
   const aims = picking ? aimsFor(sharing.kind) : [];
   const buttons = aims.map((aim) =>
@@ -76,6 +79,54 @@ export function pickBar(sharing: SharingNow): TemplateResult | typeof nothing {
       ${buttons}
     </div>
   </div>`;
+}
+
+/**
+ * What an open photo shows over its name and buttons while its file takes long: the words and the Cancel of
+ * {@link pickBar}. Undefined: nothing. The empty status line is there already, or a screen reader would miss
+ * the first words in it.
+ */
+export function viewerBar(sharing: SharingNow | undefined): TemplateResult {
+  const cancelButton = html`<button
+    class="ui-btn-ghost pointer-events-auto shrink-0"
+    type="button"
+    @click=${sendCancel}
+    ${ref(focusInViewer)}
+  >
+    ${t("share_photos.cancel")}
+  </button>`;
+  return html`<div
+    class="pointer-events-none absolute inset-0 flex items-center justify-between gap-3"
+    data-viewer-share
+  >
+    <p class="min-w-0 truncate text-sm font-medium" role="status">
+      ${sharing ? preparingText(sharing) : nothing}
+    </p>
+    ${sharing ? cancelButton : nothing}
+  </div>`;
+}
+
+/** The button that had focus when Cancel came over it. */
+let focusedBefore: HTMLElement | undefined;
+
+/** Cancel takes the focus from the button it covers, and gives it back; Close gets it when that button is gone. */
+function focusInViewer(button: Element | undefined): void {
+  const { activeElement } = document;
+  if (button instanceof HTMLElement) {
+    if (!(activeElement instanceof HTMLElement)) return;
+    if (activeElement.closest("[data-part=info]") === null) return;
+    focusedBefore = activeElement;
+    // lit hands over the button before it is in the page.
+    queueMicrotask(() => button.focus());
+    return;
+  }
+  const back = focusedBefore;
+  focusedBefore = undefined;
+  if (back === undefined) return;
+  queueMicrotask(() => {
+    if (document.activeElement !== document.body) return;
+    (back.isConnected ? back : closeButton(document))?.focus();
+  });
 }
 
 let barSize: ResizeObserver | undefined;

@@ -73,7 +73,7 @@ appId: no.cankode.justus
 - extendedWaitUntil:
     visible: "Start sharing"
     timeout: 20000
-# share-in.yaml shares photos into this album, and an album of originals takes none from other apps.
+# Smaller copies: an album of originals would ask before the first add, here and in share-in.yaml.
 - tapOn:
     text: "Smaller copies.*"
     waitToSettleTimeoutMs: 500

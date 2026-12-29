@@ -3916,6 +3916,40 @@
       ]
     },
     {
+      "name": "The original Ben saves has to come from another phone: that shows after half a second, and Ben cancels it",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "trip",
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 500
+        },
+        {
+          "kind": "event",
+          "event": "TOOK_LONG",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The phone does not let Justus add to Photos: nothing is saved, no file stays, and Ben's photos are still picked",
       "end": "pickingPhotos",
       "steps": [

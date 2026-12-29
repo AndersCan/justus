@@ -6904,14 +6904,14 @@
   "share_photos.cancel": {
     "text": "Cancel",
     "status": "approved",
-    "where": "Album › ••• › Share or save photos",
+    "where": "Album › ••• › Share or save photos; Photo viewer, while a photo is fetched to share or save",
     "who": "Everyone, about photos they can share or save",
     "screen": ""
   },
   "share_photos.preparing": {
     "text": "Getting {tried} of {count} ready",
     "status": "approved",
-    "where": "Album › ••• › Share or save photos",
+    "where": "Album › ••• › Share or save photos; Photo viewer, while a photo is fetched to share or save",
     "who": "Everyone, about photos they can share or save",
     "screen": ""
   },

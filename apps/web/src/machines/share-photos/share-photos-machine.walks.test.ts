@@ -1,7 +1,13 @@
 import { MAX_PICK } from "@justus/core";
+import { VirtualClock } from "@mantaq/core";
 import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
-import { type PickedPhoto, sharePhotosMachine, type SharePhotosPort } from "./share-photos-machine";
+import {
+  LONG_AFTER_MS,
+  type PickedPhoto,
+  sharePhotosMachine,
+  type SharePhotosPort,
+} from "./share-photos-machine";
 
 const make = recordRuns(sharePhotosMachine);
 
@@ -82,10 +88,11 @@ function setup(scene: PortScene = {}) {
       return `batch-${made}`;
     },
   };
-  const actor = make.create({ port });
+  const clock = VirtualClock();
+  const actor = make.create({ clock, port });
   const said: unknown[] = [];
   actor.on("output", { fn: (output) => "payload" in output && said.push(output.payload) });
-  return { actor, copied, owners, batches, sheets, saves, cleared, said, port };
+  return { actor, clock, copied, owners, batches, sheets, saves, cleared, said, port };
 }
 
 test("Maya's share writes her photos as files one at a time, in the order she picked them", async () => {
@@ -394,4 +401,20 @@ test("Two people's photos have the same id, and Ben picks both and takes one bac
   actor.send(save);
   await actor.settled();
   expect({ copied, owners }).toEqual({ copied: ["lake"], owners: ["nils"] });
+});
+
+test("The original Ben saves has to come from another phone: that shows after half a second, and Ben cancels it", async () => {
+  const { actor, clock, cleared, said } = setup({ copyOut: () => new Promise(() => {}) });
+  actor.send(shareNow("trip", [lake]));
+  clock.advance(LONG_AFTER_MS - 1);
+  expect(actor.snapshot().context.isLong).toBe(false);
+  clock.advance(1);
+  expect(actor.snapshot().context.isLong).toBe(true);
+  actor.send({ type: "CANCEL" });
+  await actor.settled();
+  expect({ isLong: actor.snapshot().context.isLong, cleared, said }).toEqual({
+    isLong: false,
+    cleared: ["batch-1"],
+    said: [],
+  });
 });

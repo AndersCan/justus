@@ -1,5 +1,5 @@
 import { type FolderSummary, MAX_PICK } from "@justus/core";
-import { Actor, event, machine, state } from "@mantaq/core";
+import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { codeOf } from "../actor-utils";
 
 /**
@@ -51,14 +51,18 @@ type HeldKind = FolderSummary["kind"];
 
 /**
  * `kind`: of the album the photos are picked in. `failures`: why each photo without a file has none.
- * `fromPicks`: the photos were picked in the album.
+ * `fromPicks`: the photos were picked in the album. `isLong`: writing the files is no flash.
  */
 type SharePhotosContext = PhotosToShare & {
   kind: HeldKind;
   names: string[];
   failures: Failure[];
   fromPicks: boolean;
+  isLong: boolean;
 };
+
+/** Files that are here are written within this time, and nothing needs to be shown. */
+export const LONG_AFTER_MS = 500;
 
 /** How it ended, once the sheet is open, the files are saved, or neither could be done. */
 export type ShareTally = {
@@ -97,6 +101,8 @@ export const photosGone = event("PHOTOS_GONE")<{ photos: PickedPhoto[] }>();
 const fileReady = event("FILE_READY")<{ name: string }>();
 /** One photo could not be made a file; the rest still are. */
 const fileFailed = event("FILE_FAILED")<Failure>();
+/** The files are still being written. */
+const tookLong = event("TOOK_LONG")();
 /** The sheet is open or the files are saved; or there were no files, or it failed. */
 const filesSent = event("FILES_SENT")<{ sent: number; error?: Failure }>();
 
@@ -111,6 +117,7 @@ export const nothingShared: SharePhotosContext = {
   names: [],
   failures: [],
   fromPicks: false,
+  isLong: false,
 };
 
 interface SendOptions {
@@ -126,17 +133,18 @@ async function sendFiles(files: ShareFiles, options: SendOptions): Promise<numbe
   return files.names.length;
 }
 
-/** The port is injected so tests and the flow page can drive the machine. */
+/** The port and the clock are injected so tests and the flow page can drive the machine. */
 export const sharePhotosMachine = machine("sharePhotos", {
-  create: (options: { port?: SharePhotosPort }) => {
-    const { port = examplePort } = options;
+  create: (options: { clock: Clock; port?: SharePhotosPort }) => {
+    const { clock, port = examplePort } = options;
     return Actor({
       inputs: [startPicking, togglePhoto, sharePicked, shareNow, cancel, photosGone],
-      internal: [fileReady, fileFailed, filesSent],
+      internal: [fileReady, fileFailed, tookLong, filesSent],
       outputs: [photosShared],
       states: [notSharing, pickingPhotos, preparingFiles],
       initial: notSharing,
       context: nothingShared,
+      clock,
       setup: (m) => {
         /** The album is opened, with nothing picked yet. */
         m.state(notSharing)
@@ -248,6 +256,20 @@ export const sharePhotosMachine = machine("sharePhotos", {
               isOver = true;
               if (aim === "save") port.clear(batch);
               emit(ended);
+            },
+          })
+          /** A photo that has to be fetched first can take long, and then the person sees that it is on its way. */
+          .effect({
+            name: "waitingLong",
+            sends: [tookLong],
+            fn: ({ signal, emit }) => {
+              clock.setTimeout(LONG_AFTER_MS, { cb: () => emit(tookLong.create()), signal });
+            },
+          })
+          .on(tookLong, {
+            handler: (_e, { context }) => {
+              context.set({ ...context.get(), isLong: true });
+              return {};
             },
           })
           /** The photo is a file now, and its name is kept for the end. */
