@@ -8436,9 +8436,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       fs,
       path,
     };
-    const isOwn = isMine || isOfOldPhone(rt, { key: memberKey });
+    const isOwn = () => isMine || isOfOldPhone(rt, { key: memberKey });
     if (!isOriginals && isMine) return copyOwnPhotoOut({ ...target, from: rt.selfDrive, id });
-    if (!isOriginals && !isOwn) return { kind: "not-found" };
+    if (!isOriginals && !isOwn()) return { kind: "not-found" };
     let folder: string;
     // Before the first wait, as in `copyOwnPhotoOut`.
     try {
@@ -8456,7 +8456,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (run.isCancelled()) return { kind: "failed", reason: "cancelled" };
     const { ext, size, hasThumb: thumb, takenAt, addedAt } = photo;
     if (photo.video !== undefined || !isOriginals) {
-      if (!isOwn) return { kind: "not-found" };
+      // Asked again after the waits above: the old phone can have said no meanwhile.
+      if (!isOwn()) return { kind: "not-found" };
       const entry = {
         path: `${DRIVE_PATH_PHOTOS}/${id}${ext}`,
         size,
