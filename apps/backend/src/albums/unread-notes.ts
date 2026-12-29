@@ -10,7 +10,7 @@ export interface NotePlace {
 
 export interface UnreadNotesDeps {
   clock: Clock;
-  look(place: NotePlace): void;
+  look(place: NotePlace): Promise<void>;
 }
 
 /** The notes that could not be read. Each is looked at again after a pause, for as long as it takes. */
@@ -31,9 +31,14 @@ export function createUnreadNotes(deps: UnreadNotesDeps): UnreadNotes {
   const places = new Map<string, NotePlace>();
   const pauses = createGrowingPauses({ clock: deps.clock, onOver: lookAt });
 
+  const looking = new Set<string>();
+
   function lookAt(key: string): void {
     const place = places.get(key);
-    if (place) deps.look(place);
+    // One look can take longer than the time between two connections.
+    if (!place || looking.has(key)) return;
+    looking.add(key);
+    void deps.look(place).finally(() => looking.delete(key));
   }
 
   return {
@@ -49,10 +54,7 @@ export function createUnreadNotes(deps: UnreadNotesDeps): UnreadNotes {
       pauses.forget(key);
     },
     lookNow() {
-      for (const key of [...places.keys()]) {
-        pauses.forget(key);
-        lookAt(key);
-      }
+      for (const key of [...places.keys()]) lookAt(key);
     },
     close() {
       places.clear();

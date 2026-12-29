@@ -1159,8 +1159,53 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     async update() {
       await raw.update();
     },
+    async updateFrom(peerKey, { timeoutMs }) {
+      const until = Date.now() + timeoutMs;
+      const before = bytesReadFrom(raw, peerKey);
+      // A connection starts to share its drives a moment after it opens. One that was cut off stays open for a
+      // while and is silent: both sides of a live one send something every 5 s, and it arrives in order.
+      while (!hasReadSince(raw, { peerKey, before })) {
+        if (raw.closing || Date.now() >= until) return false;
+        await sleep(SHARED_POLL_MS);
+      }
+      const updating = raw.update({ wait: true }).then(
+        () => true,
+        () => false,
+      );
+      return Promise.race([updating, sleep(Math.max(0, until - Date.now())).then(() => false)]);
+    },
   };
   return { drive, closeReads };
+}
+
+const SHARED_POLL_MS = 50;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+interface PeerStream {
+  rawBytesRead: number;
+}
+
+/** The connections to that phone that share this drive now, with what has arrived on each. */
+function bytesReadFrom(raw: any, peerKey: string): Map<PeerStream, number> {
+  const peers: { remotePublicKey?: Uint8Array; stream: PeerStream }[] = raw.core.peers ?? [];
+  const theirs = peers.filter(
+    ({ remotePublicKey }) => remotePublicKey && toHex(remotePublicKey) === peerKey,
+  );
+  return new Map(theirs.map(({ stream }) => [stream, stream.rawBytesRead]));
+}
+
+interface ReadSinceOptions {
+  peerKey: string;
+  before: ReadonlyMap<PeerStream, number>;
+}
+
+/** Whether a connection to that phone that shares this drive is new, or something arrived on it since. */
+function hasReadSince(raw: any, options: ReadSinceOptions): boolean {
+  const now = bytesReadFrom(raw, options.peerKey);
+  return [...now].some(([stream, read]) => read > (options.before.get(stream) ?? 0));
 }
 
 export interface HyperDriveStoreOptions {

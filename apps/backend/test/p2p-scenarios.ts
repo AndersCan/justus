@@ -111,6 +111,8 @@ export type Net = {
       convert?: HostConvert;
       /** Told each swarm connection of this device. Node only. */
       onLine?: (line: Line) => void;
+      /** Whom this phone has blocked. */
+      isBlocked?: (identity: string) => boolean;
     },
   ): Promise<Peer>;
   /** Writes a file as the phone's own code does, and makes its folder. */
