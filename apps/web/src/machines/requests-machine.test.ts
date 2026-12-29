@@ -1,4 +1,4 @@
-import { acceptAllKeys, requestsMachine, requestsViewModel } from "./requests-machine";
+import { acceptAllKeys, isSharingOn, requestsMachine, requestsViewModel } from "./requests-machine";
 import { describe, expect, test, vi } from "vite-plus/test";
 import type { JoinRequest } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
@@ -909,6 +909,7 @@ describe("requestsViewModel", () => {
     const { actor } = setup();
     expect(requestsViewModel(actor.snapshot())).toEqual({
       requests: [],
+      sharing: {},
       state: "requestsNotLoaded",
       responding: false,
       acceptAllSheet: null,
@@ -1174,5 +1175,97 @@ describe("held decline", () => {
     actor.send({ type: "UNDO_DECLINE", payload: { folderId: "f1", requesterKey: "k1" } } as never);
     expect(actor.state.name).toBe("showingRequests");
     expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toEqual(["k1", "k2"]);
+  });
+});
+
+describe("Sharing switch on a card", () => {
+  const asked = (requesterKey: string, requestedAt: number, extra: Partial<JoinRequest> = {}) =>
+    ({ ...request("f1", requesterKey), requestedAt, ...extra }) as JoinRequest;
+  const setSharing = (requesterKey: string, isOn: boolean) =>
+    ({ type: "SET_SHARING", payload: { folderId: "f1", requesterKey, isOn } }) as never;
+
+  test("is on by default, and off for a request with isSharingOff", async () => {
+    const { actor } = setup({
+      requests: async () => [
+        null,
+        { requests: [asked("k1", 1), asked("k2", 1, { isSharingOff: true })] },
+      ],
+    });
+    actor.send(refresh());
+    await actor.settled();
+    const { context } = actor.snapshot();
+    expect(isSharingOn(context, asked("k1", 1))).toBe(true);
+    expect(isSharingOn(context, asked("k2", 1, { isSharingOff: true }))).toBe(false);
+  });
+
+  test("SET_SHARING moves the switch", async () => {
+    const { actor } = setup();
+    actor.send(refresh());
+    await actor.settled();
+    actor.send(setSharing("k1", false));
+    expect(isSharingOn(actor.snapshot().context, asked("k1", 1))).toBe(false);
+    actor.send(setSharing("k1", true));
+    expect(isSharingOn(actor.snapshot().context, asked("k1", 1))).toBe(true);
+  });
+
+  test("Accept sends the switch as the 6th argument only when it was moved, true for off", async () => {
+    const { actor, port } = setup();
+    actor.send(refresh());
+    await actor.settled();
+    actor.send(respond("f1", "k1"));
+    await actor.settled();
+    expect(port.respond.mock.calls[0]).toHaveLength(5);
+    actor.send(refresh());
+    await actor.settled();
+    actor.send(setSharing("k2", false));
+    actor.send(respond("f1", "k2"));
+    await actor.settled();
+    expect(port.respond).toHaveBeenLastCalledWith(
+      "f1",
+      "k2",
+      true,
+      "member",
+      identityOf("k2"),
+      true,
+    );
+  });
+
+  test("Accept all passes each card's switch", async () => {
+    const { actor, port } = setup({
+      requests: async () => [null, { requests: [asked("k1", 1), asked("k2", 1)] }],
+    });
+    actor.send(refresh());
+    await actor.settled();
+    actor.send(setSharing("k1", false));
+    actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2"] }));
+    actor.send(confirm());
+    await actor.settled();
+    expect(port.respond.mock.calls.map((call) => call.slice(1))).toEqual([
+      ["k1", true, "reader", identityOf("k1"), true],
+      ["k2", true, "reader", identityOf("k2")],
+    ]);
+  });
+
+  test("a newer ask of the same person starts with a new switch", async () => {
+    let lists: JoinRequest[] = [asked("k1", 1)];
+    const { actor } = setup({ requests: async () => [null, { requests: lists }] });
+    actor.send(refresh());
+    await actor.settled();
+    actor.send(setSharing("k1", false));
+    expect(isSharingOn(actor.snapshot().context, asked("k1", 1))).toBe(false);
+    lists = [asked("k1", 2)];
+    actor.send(refresh());
+    await actor.settled();
+    expect(isSharingOn(actor.snapshot().context, asked("k1", 2))).toBe(true);
+  });
+
+  test("a reload keeps the switch of an ask that still waits", async () => {
+    const { actor } = setup({ requests: async () => [null, { requests: [asked("k1", 1)] }] });
+    actor.send(refresh());
+    await actor.settled();
+    actor.send(setSharing("k1", false));
+    actor.send(refresh());
+    await actor.settled();
+    expect(isSharingOn(actor.snapshot().context, asked("k1", 1))).toBe(false);
   });
 });

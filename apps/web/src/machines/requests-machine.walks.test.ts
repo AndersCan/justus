@@ -205,3 +205,22 @@ test("Maya cancels before Nils accepts, and Nils is told", async () => {
   expect(view.state).toBe("showingRequests");
   expect(view.requests).toEqual([]);
 });
+
+test("Ada lets Ben in with Sharing off", async () => {
+  const actor = make.create();
+  actor.send({ type: "REFRESH" });
+  actor.inject({
+    type: "REQUESTS_LOADED",
+    payload: { requests: [ask("Trip", "k1", "Ben")], declined: [] },
+  });
+  actor.send({ type: "SET_SHARING", payload: { folderId: "f1", requesterKey: "k1", isOn: false } });
+  actor.send({
+    type: "RESPOND",
+    payload: { folderId: "f1", requesterKey: "k1", role: "member" },
+  });
+  actor.inject({ type: "RESPONDED" });
+  await actor.settled();
+  const view = requestsViewModel(actor.snapshot());
+  expect(view.state).toBe("showingRequests");
+  expect(view.requests).toEqual([]);
+});

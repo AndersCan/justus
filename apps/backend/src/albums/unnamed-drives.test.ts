@@ -78,3 +78,29 @@ it.each([1, 2, 3, 4, 5])(
     expect(read("/viewers.json")).toEqual({ version: 1, viewers: {} });
   },
 );
+
+it("keeps isSharingOff of a Collaborator and a Viewer who stay on the lists", async () => {
+  const { drive, read } = folder();
+  const lists: AlbumLists = {
+    members: {
+      [BEN]: { ...person(BEN, "Ben"), isSharingOff: true },
+      [CY]: person(CY, "Cy"),
+    },
+    viewers: { [DORA]: { ...person(DORA, "Dora"), keptVersion: 7, isSharingOff: true } },
+    earlier: [],
+  };
+  const options = { lists, unnamed: [CY], keyIdOf: () => KEY_ID, log: () => {} };
+  const result = await takeOffUnnamed(drive, options);
+  expect(result[0]).toBeNull();
+  expect(result[1]).toEqual([{ key: CY, name: "Cy", keyId: KEY_ID }]);
+  expect(read("/members.json")).toEqual({
+    version: 1,
+    members: { [BEN]: { key: BEN, name: "Ben", addedAt: 1, isSharingOff: true } },
+  });
+  expect(read("/viewers.json")).toEqual({
+    version: 1,
+    viewers: {
+      [DORA]: { key: DORA, name: "Dora", addedAt: 1, keptVersion: 7, isSharingOff: true },
+    },
+  });
+});

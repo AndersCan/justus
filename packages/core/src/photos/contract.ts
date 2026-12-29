@@ -205,6 +205,7 @@ export const photoSchema = s.object({
   folderId: s.optional(s.string),
   mine: s.optional(s.boolean),
   fromOldPhone: s.optional(s.true),
+  isOfPerson: s.optional(s.true),
   holders: s.optional(photoHoldersSchema),
   video: s.optional(videoRecordSchema),
   original: s.optional(originalFactsSchema),
@@ -223,6 +224,7 @@ export const syncMemberSchema = s.object({
   askedToAdd: s.optional(s.number),
   askPutAway: s.optional(s.boolean),
   color: s.optional(s.number),
+  isSharingOff: s.optional(s.true),
   joinedAs: s.optional(s.string),
   stillToDrop: s.optional(s.array(s.string)),
 });
@@ -285,6 +287,7 @@ export const folderSummarySchema = s.object({
     }),
   ),
   hasNoHelper: s.optional(s.true),
+  isSharingOff: s.optional(s.true),
   ledByLostPhone: s.optional(s.oneOf("yours", "theirs")),
   leaveHeldUntil: s.optional(s.number),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
@@ -354,6 +357,7 @@ export const joinRequestSchema = s.object({
   requesterIdentity: s.optional(s.string),
   declinedEarlier: s.optional(s.boolean),
   removedEarlier: s.optional(s.object({ name: s.string, at: s.number, by: s.optional(s.string) })),
+  isSharingOff: s.optional(s.true),
   link: s.optional(inviteLinkSchema),
 });
 
@@ -514,6 +518,7 @@ export const photoResultSchemas = {
   }),
   "photos.makeMember": s.object({ ok: s.boolean }),
   "photos.makeViewer": s.object({ ok: s.boolean }),
+  "photos.setSharing": s.object({ ok: s.boolean }),
   "photos.removeMember": s.object({ ok: s.boolean }),
   "photos.report": s.object({ id: s.string }),
   "photos.flags": s.object({ flags: s.array(flagSchema) }),

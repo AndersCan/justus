@@ -104,6 +104,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pickLauncher: ActivityResultLauncher<PickVisualMediaRequest>
     private lateinit var imageCaptureLauncher: ActivityResultLauncher<Uri>
     private lateinit var videoCaptureLauncher: ActivityResultLauncher<Uri>
+    /** The page shows an album in which Sharing is off for this person. The page says so again when it loads. */
+    private var screenshotsBlocked = false
     @Volatile
     private var pendingMedia: ((HostPluginRegistry.HostInvokeOutcome) -> Unit)? = null
     @Volatile
@@ -326,8 +328,8 @@ class MainActivity : AppCompatActivity() {
         stoppedAt?.let { outState.putLong(K_STOPPED, it) }
     }
 
-    private fun applySecure(window: android.view.Window, lockEnabled: Boolean) {
-        if (lockEnabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    private fun applySecure(window: android.view.Window, isSecure: Boolean) {
+        if (isSecure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
@@ -341,7 +343,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyRecentsScreenshot() {
         // Recents opened straight from the app shows a task snapshot that setRecentsScreenshotEnabled
         // does not cover; a secure window is blank there on every API level.
-        applySecure(window, lockEnabled(this))
+        applySecure(window, windowIsSecure(lockEnabled(this), screenshotsBlocked))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(!lockEnabled(this))
         }
@@ -453,6 +455,13 @@ class MainActivity : AppCompatActivity() {
 
     /** justus.share host handlers: open the system share sheet and answer once it is shown, or save files to the phone. */
     private fun registerShareHostPlugins(registry: HostPluginRegistry) {
+        registry.register("justus.share", "share.block_screenshots") { args, _, respond ->
+            mainHandler.post {
+                screenshotsBlocked = args?.optBoolean("isBlocked") == true
+                applyRecentsScreenshot()
+                respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("isBlocked", screenshotsBlocked)))
+            }
+        }
         registry.register("justus.share", "share.send") { args, _, respond ->
             mainHandler.post {
                 val text = args?.opt("text") as? String

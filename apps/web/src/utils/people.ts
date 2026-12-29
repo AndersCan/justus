@@ -25,6 +25,8 @@ export type Person = {
   admin: boolean;
   /** Accepted as a Viewer: sees every photo, adds no photos. */
   viewer: boolean;
+  /** On the Admin's phone only: Sharing is off for them. */
+  isSharingOff?: true;
   /** What the row's line says this person can do. The own row follows the
    * album; "waiting" is the own row before the Admin accepts, and shows the waiting line. */
   role: "admin" | "collaborator" | "viewer" | "waiting";
@@ -214,6 +216,7 @@ export function buildPeople(
         ...(m.color !== undefined && { color: m.color }),
         admin: m.admin,
         viewer: m.viewer === true,
+        ...(m.isSharingOff && { isSharingOff: true as const }),
         role: you ? ownRole(status?.folder) : otherRole(m),
         you,
         connected: you || presenceOf(m, clock) === "connected",

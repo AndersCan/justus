@@ -372,7 +372,7 @@ test("a refused original says why, once for each reason", () => {
   ]);
 });
 
-test("the choice and the question before the first add both say that everybody can save the original, with its place", async () => {
+test("the choice says everybody can save or share the original; the question before the first add says they get it, with its place", async () => {
   const canSave = /can save or share/;
   const place = /can include where they were taken/;
   void startAlbum("Create", { mayHoldOriginals: true });
@@ -383,7 +383,7 @@ test("the choice and the question before the first add both say that everybody c
   hoisted.confirmAction.mockResolvedValueOnce(false);
   await agreeToAddOriginals("trip");
   const { detail } = hoisted.confirmAction.mock.calls[0][0];
-  expect(detail).toMatch(canSave);
+  expect(detail).not.toMatch(canSave);
   expect(detail).toMatch(place);
 });
 

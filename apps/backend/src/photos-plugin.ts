@@ -138,6 +138,9 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       },
       makeMember: async (args) => deps.store.makeMember(args.folderId, args.memberKey),
       makeViewer: async (args) => deps.store.makeViewer(args.folderId, args.memberKey),
+      setSharing: async ({ folderId, memberKey, isOn }) =>
+        // Only a plain yes turns it on.
+        deps.store.setSharing({ folderId, memberKey, isOn: isOn === true }),
       removeMember: async (args) => deps.store.removeMember(args.folderId, args.memberKey),
       report: async (args) => deps.store.report(args),
       flags: async (args) => deps.store.flags(args),
@@ -146,6 +149,7 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
         // `shown` is always passed: an answer from the app without an identity is checked, not trusted.
         deps.store.respond(args.folderId, args.requesterKey, args.approve, args.role, {
           askedBy: args.askedBy,
+          isSharingOff: args.isSharingOff,
         }),
       turnOffInvite: async (args) => deps.store.turnOffInvite(args.folderId),
       setHelper: (args) => deps.store.setHelper({ identity: args.identity }),

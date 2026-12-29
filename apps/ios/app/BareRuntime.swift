@@ -152,7 +152,7 @@ final class BareRuntime {
     registerDefaultHostPlugins(hostPlugins)
     registerMediaHostPlugins(hostPlugins)
     registerLockHostPlugins(hostPlugins, lock: lock)
-    registerShareHostPlugins(hostPlugins, cache: cacheURL)
+    registerShareHostPlugins(hostPlugins, cache: cacheURL) { [weak self] in self?.webView }
     registerVideos(hostPlugins)
     let convert = MainActor.assumeIsolated { ConvertHost(cache: cacheURL) }
     registerConvertHostPlugin(hostPlugins, host: convert)

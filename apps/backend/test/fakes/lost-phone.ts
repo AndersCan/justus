@@ -147,6 +147,8 @@ export async function addPhotoWithSmallCopy(
 
 interface PutOwnPhotoOptions {
   name: string;
+  /** A real picture, for a test that takes it out of the app again. */
+  picture?: Buffer;
   extra?: Record<string, unknown>;
 }
 
@@ -167,9 +169,9 @@ function addInAlbum(options: AddInAlbumOptions): Promise<void> {
 
 /** The photo as an Originals album keeps it, written to the device's own drive, since the album takes no copy from the app. */
 export async function putOwnPhoto(device: Device, options: PutOwnPhotoOptions): Promise<void> {
-  const { name, extra = {} } = options;
+  const { name, picture, extra = {} } = options;
   const drive = await ownAlbumDrive(device);
-  const bytes = Buffer.from(name);
+  const bytes = picture ?? Buffer.from(name);
   const original = {
     v: 1,
     format: "jpeg",

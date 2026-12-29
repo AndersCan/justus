@@ -91,6 +91,8 @@ export type Photo = {
   mine?: boolean;
   /** Set when the same person added it on the phone that this one replaced. */
   fromOldPhone?: true;
+  /** Set while Sharing is off for this device's person, on what they added with any of their devices. */
+  isOfPerson?: true;
   /** Unset when this phone cannot tell yet. */
   holders?: PhotoHolders;
   /** Set for a video: its codec, length, size and quality as the adding phone describes them. `url` then serves the mp4. */
@@ -125,6 +127,8 @@ export type SyncMember = {
   /** The person's colour seat in the album, the same on every phone: 0 for the Admin, then 1, 2, … in
    * the order people were let in. Unset until the Admin's phone has given one. */
   color?: number;
+  /** On the Admin's phone only: Sharing is off for this person, see `FolderSummary.isSharingOff`. Unset while it is on. */
+  isSharingOff?: true;
   /** The name this person joined the album with; `name` is what they call themselves now. Unset for
    * this phone and for the Admin, who never joined. */
   joinedAs?: string;
@@ -221,6 +225,8 @@ export type FolderSummary = {
   helper?: AlbumHelper;
   /** Admin only: no device is the helper since a phone was lost, and the Admin did not say yet whether they want one. `photos.setHelper` ends it. */
   hasNoHelper?: true;
+  /** The Admin turned Sharing off for this device's person: they save and share only their own photos of the album, and their phone blocks screenshots there. Unset while it is on. */
+  isSharingOff?: true;
   /** Everyone else in the album whose identity this phone has read: their key in the album and their identity key, the one friends are saved under. This phone and people not read yet are left out. Unset when none. */
   identities?: { key: string; identity: string }[];
 };
@@ -381,6 +387,8 @@ export type JoinRequest = {
   declinedEarlier?: boolean;
   /** This phone was removed from the album and not let back in since: the name it had, when (ms since the epoch), and who removed it when that was not this phone (an earlier Admin). */
   removedEarlier?: { name: string; at: number; by?: string };
+  /** Somebody who is in the album already asks again, and Sharing is off for them. */
+  isSharingOff?: true;
   /** The album's link this ask came through, made by the Admin or an earlier one. Absent when the phone cannot tell. */
   link?: InviteLinkSummary;
 };

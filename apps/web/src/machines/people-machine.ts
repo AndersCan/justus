@@ -3,7 +3,7 @@ import { gateway } from "../gateway";
 import { buildPeople } from "../utils/people";
 import type { PresenceClock } from "../utils/presence";
 import { askBackend, fatalErrorOf, type Reply, type Why } from "./actor-utils";
-import type { JoinRequest, SyncStatus } from "@justus/core";
+import type { JoinRequest, SetSharingArgs, SyncStatus } from "@justus/core";
 
 /**
  * The Admin's changes to the people of an album, one at a time, and which part of the invite
@@ -19,13 +19,14 @@ export type PeopleChange =
   | (AboutMember & { kind: "remove" })
   | (AboutMember & { kind: "makeViewer" })
   | (AboutMember & { kind: "letAdd"; name?: string })
+  | (AboutMember & { kind: "setSharing"; isOn: boolean })
   | (AskToPutAway & { kind: "putAskAway"; folderId: string })
   | { kind: "takeBackInvite"; folderId: string; identity: string; name: string };
 type FailedChange = PeopleChange & { message: string };
 
 /** Nothing is being saved. */
 const resting = state("resting")();
-/** One change is being saved: a member is removed, made a Viewer or let add photos, an invite is taken back, or an ask to add photos is put away. The buttons that change people wait. */
+/** One change is being saved: a member is removed, made a Viewer or let add photos, Sharing is turned on or off for them, an invite is taken back, or an ask to add photos is put away. The buttons that change people wait. */
 const savingChange = state("savingChange")<PeopleChange>();
 /** The change was not saved: the album's people stay as they were, and its People page says why. */
 const changeNotSaved = state("changeNotSaved")<FailedChange>();
@@ -67,7 +68,7 @@ type PeopleContext = {
 
 type PeoplePort = Pick<
   typeof gateway,
-  "removeMember" | "makeMember" | "makeViewer" | "takeBackOffer" | "putAskAway"
+  "removeMember" | "makeMember" | "makeViewer" | "setSharing" | "takeBackOffer" | "putAskAway"
 >;
 
 /** Makes one change. */
@@ -78,6 +79,9 @@ function callFor(port: PeoplePort, change: PeopleChange): Promise<Reply<unknown>
   if (change.kind === "remove") return port.removeMember(folderId, memberKey);
   if (change.kind === "makeViewer") return port.makeViewer(folderId, memberKey);
   if (change.kind === "letAdd") return port.makeMember(folderId, memberKey);
+  if (change.kind === "setSharing") {
+    return port.setSharing({ folderId, memberKey, isOn: change.isOn });
+  }
   return port.putAskAway(folderId, { memberKey, askedAt: change.askedAt });
 }
 
@@ -258,6 +262,7 @@ function change(what: PeopleChange) {
 export const people = {
   makeViewer: (folderId: string, memberKey: string) =>
     change({ kind: "makeViewer", folderId, memberKey }),
+  setSharing: (args: SetSharingArgs) => change({ kind: "setSharing", ...args }),
   /** The People page is left: its error and its invite sheet are not there on the next visit. */
   leavePage: (folderId: string) => {
     peopleActor.send(forgetFailure.create({ folderId }));

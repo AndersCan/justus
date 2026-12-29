@@ -1120,7 +1120,7 @@
     "screen": ""
   },
   "album.the_album_and_its_including": {
-    "text": "The album and its {count}, including the ones other people added, will be deleted for everyone.{now}{later} This can't be undone. Copies saved outside Justus stay.",
+    "text": "The album and its {count}, including what others added, will be deleted for everyone.{now}{later} This can't be undone. Copies saved outside Justus stay.",
     "status": "approved",
     "where": "Album › Delete dialog",
     "who": "Admins deleting an album for everyone",
@@ -3423,7 +3423,7 @@
     "screen": ""
   },
   "help.your_photos_are_stored_on": {
-    "text": "What was only on the lost phone is gone. A photo is safe once another phone in the album or your own computer has it, a video once someone else has played all of it or your computer has saved it.",
+    "text": "What was only on the lost phone is gone. A photo is safe once another phone in the album or your computer has it, a video once someone else has played all of it or your computer has saved it.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3451,7 +3451,7 @@
     "screen": ""
   },
   "help.no_justus_shares_photos_between": {
-    "text": "No. Justus shares photos and videos between phones. It isn't made to hold your whole library. Keep your own backup too.",
+    "text": "No. It isn't made to hold your whole library. Keep your own backup.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3542,7 +3542,7 @@
     "screen": ""
   },
   "help.deleting_a_photo_takes_it": {
-    "text": "Deleting a photo or video takes it out of the album for everyone. It's removed from their phones the next time they open Justus. Copies saved outside Justus stay.",
+    "text": "It's gone from the album for everyone, and from their phones when they next open Justus. Copies saved outside Justus stay.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3626,7 +3626,7 @@
     "screen": ""
   },
   "help.can_i_save_out_originals": {
-    "text": "From an album that holds originals, yes: open a photo and tap •••. Of videos, only the ones you added.",
+    "text": "From an album of originals, unless its Admin turned it off: open a photo and tap •••. Of videos, only the ones you added.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3962,7 +3962,7 @@
     "screen": ""
   },
   "invite.link_names_help": {
-    "text": "Names can change after a link is shared. If this is the album you expected, tap {close}; if not, tap {cancel}.",
+    "text": "Names can change after a link is shared. If you expected this album, tap {close}; if not, tap {cancel}.",
     "status": "approved",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -4102,7 +4102,7 @@
     "screen": ""
   },
   "invite.request_reaches_after_update": {
-    "text": "Your request isn't sent yet. It's saved on this phone and goes to {owner} after you update Justus and open it.",
+    "text": "Your request isn't sent yet. It's saved here and goes to {owner} once you update and open Justus.",
     "status": "approved",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -6489,7 +6489,7 @@
     "screen": ""
   },
   "originals.add_detail": {
-    "text": "Everyone here, now and later, gets the original photos and can save or share them. They can include where they were taken.",
+    "text": "Everyone here, now and later, gets the original photos, which can include where they were taken.",
     "status": "approved",
     "where": "Album › question before the first add on this phone",
     "who": "People in an Originals album",
@@ -7025,6 +7025,27 @@
     "status": "approved",
     "where": "Album › ••• › Share or save photos › toast, on an iPhone",
     "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "sharing.can_share": {
+    "text": "Can save and share others' photos",
+    "status": "approved",
+    "where": "People page: the card of somebody who asks to join, and the page of a person › a switch, on by default. Off also blocks screenshots on their phone",
+    "who": "Admin",
+    "screen": ""
+  },
+  "sharing.off_on_phone": {
+    "text": "{name} turned off saving and sharing others' photos for you, and screenshots here.",
+    "status": "approved",
+    "where": "Album page › ••• menu, at the top, while the Admin has it off for you; {name} is the Admin",
+    "who": "Somebody in the album, on a phone",
+    "screen": ""
+  },
+  "sharing.off_on_computer": {
+    "text": "{name} turned off saving others' photos for you.",
+    "status": "approved",
+    "where": "Album page › ••• menu, at the top, while the Admin has it off for you; {name} is the Admin",
+    "who": "Somebody in the album, on a computer",
     "screen": ""
   },
   "computer.is_mine": {

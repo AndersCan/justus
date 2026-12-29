@@ -125,6 +125,15 @@ describe("parseRegistry", () => {
     expect(Object.keys(parseViewers(viewers).viewers)).toEqual([key]);
     expect(parseViewers(viewers).viewers[key]?.key).toBe(key);
   });
+  test("keeps isSharingOff true and drops any other value", () => {
+    const entry = { key: KEY_A, name: "A", addedAt: 1 };
+    const text = (isSharingOff: unknown) =>
+      JSON.stringify({ version: 1, members: { [KEY_A]: { ...entry, isSharingOff } } });
+    expect(parseRegistry(text(true)).members[KEY_A]).toEqual({ ...entry, isSharingOff: true });
+    for (const bad of [false, "true", 1, {}]) {
+      expect(parseRegistry(text(bad)).members[KEY_A]).toEqual(entry);
+    }
+  });
   test("returns an empty registry when missing, malformed, wrong-version or non-object", () => {
     expect(parseRegistry(null)).toEqual(empty);
     expect(parseRegistry("{nope")).toEqual(empty);
@@ -640,6 +649,15 @@ describe("parseViewers", () => {
     expect(read(12)?.keptVersion).toBe(12);
     for (const bad of [-1, 1.5, "3", null]) {
       expect(read(bad)).toEqual(entry);
+    }
+  });
+
+  test("keeps isSharingOff true and drops any other value", () => {
+    const text = (isSharingOff: unknown) =>
+      JSON.stringify({ version: 1, viewers: { [KEY_A]: { ...entry, isSharingOff } } });
+    expect(parseViewers(text(true)).viewers[KEY_A]).toEqual({ ...entry, isSharingOff: true });
+    for (const bad of [false, "true", 1, {}]) {
+      expect(parseViewers(text(bad)).viewers[KEY_A]).toEqual(entry);
     }
   });
 

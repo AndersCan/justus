@@ -10,7 +10,8 @@ const STANDINGS = ["unknown", "lettingIn", "inAlbum", "removing", "removed", "le
 export type StandingName = (typeof STANDINGS)[number];
 
 /** What a yes still has to write: which drive they asked with, as what, and the name in their ask. */
-export type Seat = { key: string; role: Role; name?: string };
+/** `isSharingOff`: the Admin lets them in with Sharing off. */
+export type Seat = { key: string; role: Role; name?: string; isSharingOff?: boolean };
 
 /** What is saved per person. */
 export type Standing = {
@@ -262,11 +263,16 @@ function isStandingName(value: unknown): value is StandingName {
 
 function parseSeat(raw: unknown): Seat | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
-  const { key, role, name }: { [Key in keyof Seat]?: unknown } = raw;
+  const { key, role, name, isSharingOff }: { [Key in keyof Seat]?: unknown } = raw;
   const isRole = role === "reader" || role === "member";
   const isDriveKey = typeof key === "string" && isHexKey(key);
   if (!isDriveKey || !isRole) return undefined;
-  return { key, role, ...(typeof name === "string" && { name }) };
+  return {
+    key,
+    role,
+    ...(typeof name === "string" && { name }),
+    ...(isSharingOff === true && { isSharingOff }),
+  };
 }
 
 export function standingOf(actor: PersonActor): Standing {

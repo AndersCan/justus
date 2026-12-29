@@ -8,7 +8,7 @@ import { galleryActor, photoKey, shownPhotos } from "../machines/gallery-machine
 import { lightboxActor } from "../machines/lightbox-machine";
 import { type AppPage, onPageChange } from "../machines/router-machine";
 import {
-  hasLeft,
+  albumOptionsOf,
   mayLeave,
   pickOf,
   sharePhotos,
@@ -44,9 +44,10 @@ function stepOf(name: string | undefined): SharingNow["step"] {
 function sharingIn(snapshot: Snapshot): SharingNow {
   const { folderId, kind, photos, names, failures } = snapshot.context;
   const tried = names.length + failures.length;
-  // Read each time: the person can be removed while they pick.
-  const isLeft = hasLeft(foldersActor.snapshot().context.folders.find(({ id }) => id === folderId));
-  return { step: stepOf(snapshot.path[0]), folderId, kind, isLeft, photos, tried };
+  // Read each time: the person can be removed while they pick, or Sharing turned off for them.
+  const album = foldersActor.snapshot().context.folders.find(({ id }) => id === folderId);
+  const step = stepOf(snapshot.path[0]);
+  return { ...albumOptionsOf(album), step, folderId, kind, photos, tried };
 }
 
 /** Whether the files are of a photo shared or saved from its own page, not of picks in the album. */
@@ -130,13 +131,16 @@ function isPageOf(page: AppPage | undefined, options: AlbumOptions): boolean {
 /** A picked photo that is deleted meanwhile, or may not go out any more, is not shared. */
 function dropGonePicks(): void {
   const sharing = sharingIn(sharePhotosActor.snapshot());
-  if (sharing.step !== "pickingPhotos" || sharing.photos.length === 0) return;
+  if (sharing.step === "notSharing" || sharing.photos.length === 0) return;
   // Ids are unique only within an album.
   const shown = shownPhotos(galleryActor.snapshot().context);
   const inAlbum = shown.filter((p) => p.folderId === sharing.folderId);
   const there = inAlbum.filter((photo) => mayLeave(photo, sharing)).map(pickOf);
   const gone = sharing.photos.filter((picked) => !there.some((p) => isSamePick(p, picked)));
-  if (gone.length > 0) sharePhotos.gone(gone);
+  // One that is deleted while the files are made is left out by itself.
+  if (sharing.step === "pickingPhotos" && gone.length > 0) sharePhotos.gone(gone);
+  const isKeptIn = inAlbum.some((photo) => gone.some((pick) => isSamePick(pick, pickOf(photo))));
+  if (sharing.step === "preparingFiles" && sharing.isSharingOff && isKeptIn) sharePhotos.cancel();
 }
 
 /** Sharing ends with the page its Cancel is on, the album or the open photo: no sheet opens later over another page. */

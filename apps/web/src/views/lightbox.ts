@@ -23,7 +23,7 @@ import { viewerInfo } from "./share-photos-view";
 import {
   canSaveOut,
   canShareOut,
-  hasLeft,
+  albumOptionsOf,
   type AlbumOptions,
   pickOf,
   sharePhotos,
@@ -494,12 +494,15 @@ function moreItem(value: MoreValue, deleting: boolean) {
 }
 
 interface AlbumsOptions {
-  folders: readonly Pick<FolderSummary, "id" | "kind" | "notice" | "keptForPerson">[];
+  folders: readonly Pick<
+    FolderSummary,
+    "id" | "kind" | "notice" | "keptForPerson" | "isSharingOff"
+  >[];
 }
 
 function sharingOptionsOf(photo: Photo, options: AlbumsOptions): AlbumOptions {
   const album = options.folders.find(({ id }) => id === photo.folderId);
-  return { kind: album?.kind, isLeft: hasLeft(album) };
+  return albumOptionsOf(album);
 }
 
 /** Share, then the ⋮ menu with details, the rest, and delete. */

@@ -162,6 +162,56 @@ describe("album menu offers sharing photos out", () => {
   });
 });
 
+describe("album menu while the Admin has Sharing off for this person", () => {
+  const off = {
+    ...status,
+    members: [{ key: "k0", name: "Ada", admin: true, connected: true, color: 0 }],
+    folder: { ...status.folder, kind: "originals", isSharingOff: true },
+  } as unknown as SyncStatus;
+  function lineOf(host: HTMLElement) {
+    return host.querySelector("[data-sharing-off-line]");
+  }
+
+  beforeEach(() => {
+    vi.mocked(gateway.requests).mockResolvedValue([null, { requests: [] }] as never);
+  });
+
+  afterEach(() => {
+    sharePhotos.cancel();
+    Reflect.deleteProperty(window, "BareShell");
+    Reflect.deleteProperty(window, "__ekrooh");
+    vi.restoreAllMocks();
+  });
+
+  test("the pick entry is missing with only others' photos, and there with one of your own", async () => {
+    Object.assign(window, { BareShell: true });
+    expect(shareItem(await menuWith([othersPhoto], off))).toBeNull();
+    expect(shareItem(await menuWith([ownPhoto, othersPhoto], off))).not.toBeNull();
+  });
+
+  test("says so at the top, names the Admin, and mentions screenshots only in the phone app", async () => {
+    Object.assign(window, { BareShell: true });
+    const phone = lineOf(await menuWith([ownPhoto], off));
+    expect(phone?.textContent).toContain("Ada");
+    expect(phone?.textContent).toContain("screenshots");
+    Reflect.deleteProperty(window, "BareShell");
+    const browser = lineOf(await menuWith([ownPhoto], off));
+    expect(browser?.textContent).toContain("Ada");
+    expect(browser?.textContent).not.toContain("screenshots");
+  });
+
+  test("the line is not there with Sharing on, or with a notice of kind removed", async () => {
+    Object.assign(window, { BareShell: true });
+    const on = { ...off, folder: { ...off.folder, isSharingOff: false } } as unknown as SyncStatus;
+    expect(lineOf(await menuWith([ownPhoto], on))).toBeNull();
+    const removed = {
+      ...off,
+      folder: { ...off.folder, role: "reader", notice: { kind: "removed" } },
+    } as unknown as SyncStatus;
+    expect(lineOf(await menuWith([ownPhoto], removed))).toBeNull();
+  });
+});
+
 describe("album menu on somebody's own computer", () => {
   const kept = {
     ...status,

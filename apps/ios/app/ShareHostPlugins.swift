@@ -5,7 +5,17 @@ import UIKit
 /// justus.share host handlers: open the system share sheet and answer once it
 /// is on screen. Closing the sheet is not reported. `share.save_files` adds
 /// files to Photos instead, and answers once they are there.
-func registerShareHostPlugins(_ registry: HostPluginRegistry, cache: URL) {
+/// `share.block_screenshots` keeps the page out of screenshots and recordings.
+func registerShareHostPlugins(
+  _ registry: HostPluginRegistry, cache: URL, webView: @escaping @MainActor () -> UIView?
+) {
+  registry.register(pluginId: "justus.share", event: "share.block_screenshots") { args, _, respond in
+    Task { @MainActor in
+      let wanted = args?["isBlocked"] as? Bool ?? false
+      let layer = webView()?.layer
+      respond(.ok(["isBlocked": layer.map { ScreenshotBlock.set($0, blocked: wanted) } ?? false]))
+    }
+  }
   registry.register(pluginId: "justus.share", event: "share.send") { args, _, respond in
     Task { @MainActor in
       guard let text = args?["text"] as? String, !text.isEmpty else {

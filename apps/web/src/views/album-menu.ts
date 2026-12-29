@@ -8,12 +8,13 @@ import {
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
-import { copy } from "../copy/copy";
+import { copy, t } from "../copy/copy";
+import { isStoreApp } from "../utils/is-store-app";
 import { blocksActor } from "../machines/blocks-machine";
 import {
   canSaveOut,
   canShareOut,
-  hasLeft,
+  albumOptionsOf,
   sharePhotos,
 } from "../machines/share-photos/share-photos";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
@@ -569,6 +570,17 @@ interface AlbumMenuOptions {
   saved: SavedCount | undefined;
 }
 
+/** Why saving and sharing are missing here. Only the person themselves sees it. */
+function sharingOffLine(status: Status) {
+  const { isSharingOff, notice } = status.folder;
+  if (!isSharingOff || notice) return nothing;
+  const name = adminName(status);
+  const text = isStoreApp()
+    ? t("sharing.off_on_phone", { name })
+    : t("sharing.off_on_computer", { name });
+  return html`<p class="max-w-64 px-3 py-2 text-xs text-muted" data-sharing-off-line>${text}</p>`;
+}
+
 function menuButton(status: Status, options: AlbumMenuOptions) {
   const { people, blocked, busy, own, pickLabel, sort, saved } = options;
   const isLeaveHeld = leaveHeld(status.folder);
@@ -637,16 +649,16 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
         <circle cx="12" cy="19" r="2" />
       </svg>
     </button>
-    ${steadyEntries(entries, (entry) => menuEntry(entry, { busy }))}
+    ${sharingOffLine(status)} ${steadyEntries(entries, (entry) => menuEntry(entry, { busy }))}
   </wa-dropdown>`;
 }
 
 /** Says what can be done with the photos of an album once they are picked. */
 function pickLabelOf(
   photos: readonly Photo[],
-  folder: Pick<FolderSummary, "kind" | "notice" | "keptForPerson">,
+  folder: Pick<FolderSummary, "kind" | "notice" | "keptForPerson" | "isSharingOff">,
 ): string | undefined {
-  const album = { kind: folder.kind, isLeft: hasLeft(folder) };
+  const album = albumOptionsOf(folder);
   const canShare = photos.some((photo) => canShareOut(photo, album));
   const canSave = photos.some((photo) => canSaveOut(photo, album));
   if (canShare && canSave) return copy("share_photos.pick_both");

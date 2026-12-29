@@ -153,10 +153,19 @@ test("the switch is right under the one for adding, and Remove, Report and Block
   await show(albumOf());
   await openSheet("Home");
   const last = ["Add to friends", "Remove from Trip", "Report", "Block"];
-  expect(rows()).toEqual(["Can add photos and videos", "This is my computer", ...last]);
+  expect(rows()).toEqual([
+    "Can add photos and videos",
+    "Can save and share others' photos",
+    "This is my computer",
+    ...last,
+  ]);
   friends.close();
   await openSheet("Oda");
-  expect(rows()).toEqual(["Can add photos and videos", ...last]);
+  expect(rows()).toEqual([
+    "Can add photos and videos",
+    "Can save and share others' photos",
+    ...last,
+  ]);
   expect(host.querySelectorAll("dialog .divide-y")).toHaveLength(1);
 });
 
