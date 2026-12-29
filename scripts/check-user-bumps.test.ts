@@ -4,7 +4,8 @@ import {
   checkBumps,
   report,
   userBumpGaps,
-  webVisibilityGap,
+  bumpDiffArgs,
+  webVisibilityGaps,
 } from "./check-user-bumps.ts";
 
 function web(text: string) {
@@ -84,42 +85,62 @@ test("no gap passes with exit 0 and prints ok", () => {
   expect(errs).toEqual([]);
 });
 
-test("a web bump with no [user] line and no Not visible line is a web gap", () => {
-  expect(webVisibilityGap([web("Internal refactor.")])).toBe(true);
-});
-
-test("a web bump with a [user] line passes the web check", () => {
-  expect(webVisibilityGap([web("[user]: Hello.")])).toBe(false);
-});
-
-test("a web bump with a Not visible line passes the web check", () => {
-  expect(webVisibilityGap([web("Not visible: only the build script changed.")])).toBe(false);
-});
-
-test("a Not visible line with no reason is not accepted", () => {
-  expect(webVisibilityGap([web("Not visible:")])).toBe(true);
-});
-
-test("a Not visible line whose reason is on the next line is not accepted", () => {
-  expect(webVisibilityGap([web("Not visible:\nInternal refactor.")])).toBe(true);
-  expect(webVisibilityGap([web("Not visible:\n\nInternal refactor.")])).toBe(true);
-});
-
-test("a PR with no web bump is not a web gap", () => {
-  expect(webVisibilityGap([android("Plain note.")])).toBe(false);
-  expect(webVisibilityGap([])).toBe(false);
-});
-
 const quiet = { log: () => {}, err: () => {} };
 
-test("web alone fails the combined check with exit 1", () => {
+function failures(bumps: ReturnType<typeof web>[]) {
+  const errs: string[] = [];
+  const code = checkBumps(bumps, { log: () => {}, err: (line) => errs.push(line) });
+  return { code, errs };
+}
+
+test("the bump diff reads renamed bumps as added", () => {
+  expect(bumpDiffArgs("origin/main")).toContain("--no-renames");
+});
+
+test("the web failure names the bump file and the exact line to add", () => {
+  const { code, errs } = failures([web("Internal refactor.")]);
+  expect(code).toBe(1);
+  expect(errs[0]).toContain(".bumpy/a.md");
+  expect(errs[1]).toContain("Not visible: <reason");
+});
+
+test("a Not visible line in a bump that does not name @justus/web does not count", () => {
+  const { code } = failures([
+    web("Internal refactor."),
+    android("Not visible: only the app changed."),
+  ]);
+  expect(code).toBe(1);
+});
+
+test("a single-quoted @justus/web bump is a web bump", () => {
+  const single = {
+    name: ".bumpy/s.md",
+    text: "---\n'@justus/web': patch\n---\n\nInternal refactor.\n",
+  };
+  expect(webVisibilityGaps([single])).toEqual([".bumpy/s.md"]);
+});
+
+test("a @justus/web bump of type none is not a web bump", () => {
+  const none = {
+    name: ".bumpy/n.md",
+    text: '---\n"@justus/web": none\n---\n\nInternal refactor.\n',
+  };
+  expect(checkBumps([none], quiet)).toBe(0);
+});
+
+test("CRLF bump files: a Not visible line with a reason passes, a bare one fails", () => {
+  const crlf = (body: string) => ({
+    name: ".bumpy/c.md",
+    text: `---\r\n"@justus/web": patch\r\n---\r\n\r\n${body}\r\n`,
+  });
+  expect(checkBumps([crlf("Not visible: only the build script changed.")], quiet)).toBe(0);
+  expect(checkBumps([crlf("Not visible:")], quiet)).toBe(1);
+});
+
+test("web alone fails; a [user] line or a Not visible line with a reason passes", () => {
   expect(checkBumps([web("Internal refactor.")], quiet)).toBe(1);
-});
-
-test("a web bump with a [user] line passes the combined check", () => {
   expect(checkBumps([web("[user]: Hello."), android("Plain note.")], quiet)).toBe(0);
-});
-
-test("a web bump with a Not visible line passes the combined check", () => {
   expect(checkBumps([web("Not visible: only the build script changed.")], quiet)).toBe(0);
+  expect(checkBumps([web("Not visible:\nInternal refactor.")], quiet)).toBe(1);
+  expect(checkBumps([android("Plain note.")], quiet)).toBe(0);
 });

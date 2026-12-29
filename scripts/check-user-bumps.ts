@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 export const ANDROID = "@justus/android";
 const USER_LINE = /^\[user\]:/m;
 const ANDROID_BUMP = /^"@justus\/android"\s*:/m;
-const WEB_BUMP = /^"@justus\/web"\s*:/m;
+const WEB_BUMP = /^["']@justus\/web["']\s*:\s*(?:patch|minor|major)\b/m;
 const NOT_VISIBLE = /^Not visible:[ \t]*\S/m;
 
 export interface BumpFile {
@@ -30,10 +30,29 @@ export function userBumpGaps(bumps: BumpFile[]): string[] {
   return gaps;
 }
 
-/** True when a bump names @justus/web and no bump has a `[user]:` or `Not visible: <why>` line. */
-export function webVisibilityGap(bumps: BumpFile[]): boolean {
-  if (!bumps.some((b) => WEB_BUMP.test(b.text))) return false;
-  return !bumps.some((b) => USER_LINE.test(b.text) || NOT_VISIBLE.test(b.text));
+/**
+ * Names of the bumps that bump @justus/web, when the PR has no `[user]:` line
+ * and no web bump has a `Not visible: <why>` line. Empty when there is no gap.
+ */
+export function webVisibilityGaps(bumps: BumpFile[]): string[] {
+  const web = bumps.filter((b) => WEB_BUMP.test(b.text));
+  if (web.length === 0) return [];
+  if (bumps.some((b) => USER_LINE.test(b.text))) return [];
+  if (web.some((b) => NOT_VISIBLE.test(b.text))) return [];
+  return web.map((b) => b.name);
+}
+
+/** The `git diff` arguments that list the bump files this PR adds or changes. */
+export function bumpDiffArgs(base: string): string[] {
+  return [
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "--diff-filter=AM",
+    `${base}...HEAD`,
+    "--",
+    ".bumpy/",
+  ];
 }
 
 /** Bump file names from `git diff --name-only` output, without the README. */
@@ -44,11 +63,7 @@ export function bumpNamesIn(diffNames: string): string[] {
 }
 
 function changedBumps(base: string): BumpFile[] {
-  const out = execFileSync(
-    "git",
-    ["diff", "--name-only", "--diff-filter=AM", `${base}...HEAD`, "--", ".bumpy/"],
-    { encoding: "utf8" },
-  );
+  const out = execFileSync("git", bumpDiffArgs(base), { encoding: "utf8" });
   return bumpNamesIn(out).map((name) => ({ name, text: readFileSync(name, "utf8") }));
 }
 
@@ -77,9 +92,15 @@ export interface CheckBumpsOptions {
 /** Runs both checks over the PR's bumps and returns the exit code: 0 when neither has a gap. */
 export function checkBumps(bumps: BumpFile[], options: CheckBumpsOptions): number {
   const userCode = report(userBumpGaps(bumps), options.log, options.err);
-  if (!webVisibilityGap(bumps)) return userCode;
+  const names = webVisibilityGaps(bumps);
+  if (names.length === 0) return userCode;
+  const list = names.join(", ");
+  const where = names.join(" or ");
   options.err(
-    `FAIL  a bump names @justus/web, but no bump has a [user]: line or a "Not visible: <why>" line.`,
+    `FAIL  ${list} names @justus/web, but the PR has no [user]: line and no web bump has a "Not visible:" line.`,
+  );
+  options.err(
+    `Add this line to the body of ${where}: Not visible: <reason, e.g. only the build script changed>`,
   );
   return 1;
 }
