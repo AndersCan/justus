@@ -46,20 +46,32 @@ const port: SharePhotosPort = {
 
 export const sharePhotosActor = sharePhotosMachine.create({ port });
 
-interface AlbumOptions {
-  /** What the photo's album holds. */
+/** What decides which photos of an album go out. */
+export interface AlbumOptions {
+  /** What the album holds. */
   kind: FolderSummary["kind"];
+  /** The person is not in the album any more: its Admin removed them, or this is a computer of theirs that still has it. */
+  isLeft?: boolean;
+}
+
+type AlbumLeft = Pick<FolderSummary, "notice" | "keptForPerson">;
+
+/** Whether the person is out of the album, though this device still shows it. */
+export function hasLeft(album: AlbumLeft | undefined): boolean {
+  return album?.notice?.kind === "removed" || album?.keptForPerson?.endsAt !== undefined;
 }
 
 /**
- * Your own photos and videos go out of any album. Another person's go out only of an Originals album,
- * and no videos: anywhere else they were shared with that album alone.
+ * Your own photos and videos go out of any album, also those from the phone this one replaced. Another person's go
+ * out only of an Originals album, and no videos: anywhere else they were shared with that album alone. They also
+ * stay in once the person is not in the album any more.
  */
-function mayLeave(photo: Photo, options: AlbumOptions): boolean {
-  const { kind } = options;
+export function mayLeave(photo: Photo, options: AlbumOptions): boolean {
+  const { kind, isLeft } = options;
   if (photo.folderId === undefined) return false;
-  if (kind === "originals") return photo.mine === true || photo.video === undefined;
-  return kind === undefined && photo.mine === true;
+  const isOwn = photo.mine === true || photo.fromOldPhone === true;
+  if (kind === "originals") return isOwn || (!isLeft && photo.video === undefined);
+  return kind === undefined && isOwn;
 }
 
 /**

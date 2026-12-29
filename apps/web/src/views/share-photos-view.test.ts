@@ -5,7 +5,7 @@ import type { FolderSummary, Photo } from "@justus/core";
 import { pickOf, sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
 import { gateway } from "../gateway";
 import { kidModeActor } from "../kid-mode/kid-mode";
-import { foldersActor } from "../machines/folders-machine";
+import { folders, foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor } from "../machines/gallery-machine";
 import { open as openPage } from "../machines/router-machine";
 import { photoTile } from "./gallery";
@@ -63,9 +63,12 @@ afterEach(() => {
 });
 
 /** The album `f1` holds originals, or smaller copies. */
-function albumHolds(kind: FolderSummary["kind"]): void {
+function albumHolds(
+  kind: FolderSummary["kind"],
+  options: Pick<FolderSummary, "notice"> = {},
+): void {
   const { context, ...rest } = foldersActor.snapshot();
-  const folders = [{ id: "f1", role: "creator", kind }];
+  const folders = [{ id: "f1", role: "creator", kind, ...options }];
   vi.spyOn(foldersActor, "snapshot").mockReturnValue({
     ...rest,
     context: { ...context, folders },
@@ -80,6 +83,33 @@ describe("tapping a tile while photos are picked", () => {
     tapTile(own, { open });
     expect(picks()).toEqual(["a"]);
     expect(open).not.toHaveBeenCalled();
+  });
+
+  test("in an Originals album the person was removed from, only their own can be picked", () => {
+    Object.assign(window, { BareShell: true });
+    albumHolds("originals", { notice: { kind: "removed" } });
+    sharePhotos.pick({ id: "f1", kind: "originals" });
+    const open = vi.fn();
+    tapTile(others, { open });
+    expect(picks()).toEqual([]);
+    tapTile(own, { open });
+    expect(picks()).toEqual(["a"]);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  test("a person who is removed while they pick keeps only their own picks", () => {
+    Object.assign(window, { BareShell: true });
+    gallery.photoAdded({ id: "a", folderId: "f1" }, own);
+    gallery.photoAdded({ id: "b", folderId: "f1" }, others);
+    sharePhotos.pick({ id: "f1", kind: "originals" });
+    const open = vi.fn();
+    tapTile(others, { open });
+    tapTile(own, { open });
+    expect(picks()).toEqual(["b", "a"]);
+    albumHolds("originals", { notice: { kind: "removed" } });
+    vi.mocked(gateway.folders).mockResolvedValue([new Error("offline"), null] as never);
+    folders.refresh();
+    expect(picks()).toEqual(["a"]);
   });
 
   test("a second tap on the same photo puts it back", () => {
@@ -346,8 +376,12 @@ describe("the open photo shows Share", () => {
     expect(host.querySelector("button[aria-label='Share']")).toBeNull();
   });
 
-  function openIn(kind: FolderSummary["kind"], p: Photo) {
-    albumHolds(kind);
+  function openIn(
+    kind: FolderSummary["kind"],
+    p: Photo,
+    options: Pick<FolderSummary, "notice"> = {},
+  ) {
+    albumHolds(kind, options);
     const info = mountWith(p).querySelector("[data-part=info]");
     const items = [...(info?.querySelectorAll("wa-dropdown-item") ?? [])];
     return {
@@ -365,6 +399,16 @@ describe("the open photo shows Share", () => {
     closeLightbox();
     const theirs = openIn("originals", others);
     expect(theirs).toMatchObject({ hasShare: true, menu: ["Save to Photos", "Report"] });
+  });
+
+  test("in an Originals album the person was removed from, only their own go out", () => {
+    Object.assign(window, { BareShell: true });
+    const removed = { notice: { kind: "removed" as const } };
+    const mine = openIn("originals", own, removed);
+    expect(mine).toMatchObject({ hasShare: true, menu: ["Save to Photos"] });
+    closeLightbox();
+    const theirs = openIn("originals", others, removed);
+    expect(theirs).toMatchObject({ hasShare: false, menu: ["Report"] });
   });
 
   test("in an Originals album a computer saves to Downloads and does not share", () => {

@@ -6390,6 +6390,13 @@
     "who": "Everyone, about photos they added",
     "screen": ""
   },
+  "copy_photos.only_to_smaller_copies": {
+    "text": "You can copy only to albums of smaller copies.",
+    "status": "draft",
+    "where": "Copy to another album › text",
+    "who": "Someone whose other albums all hold originals",
+    "screen": ""
+  },
   "copy_photos.still_copying": {
     "text": "Still copying to {album}. Try again soon.",
     "status": "approved",

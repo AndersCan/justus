@@ -127,6 +127,68 @@ export async function addPhoto(device: Device, name: string): Promise<void> {
   if (error) throw error;
 }
 
+interface AddPhotoWithSmallCopyOptions {
+  name: string;
+}
+
+/** The same as a phone's app adds it: with the small picture that a photo needs to go out of the app. */
+export async function addPhotoWithSmallCopy(
+  device: Device,
+  options: AddPhotoWithSmallCopyOptions,
+): Promise<void> {
+  const { name } = options;
+  const { fs, cacheDir } = device.deps;
+  const [shared, thumb] = [join(cacheDir, name), join(cacheDir, `small-${name}`)];
+  fs.writeFileSync(shared, smallPhoto(...Buffer.from(name)));
+  fs.writeFileSync(thumb, smallPhoto(1));
+  const [error] = await device.store.add(shared, name, albumOf(device).id, { thumb });
+  if (error) throw error;
+}
+
+interface PutOwnPhotoOptions {
+  name: string;
+  extra?: Record<string, unknown>;
+}
+
+interface AddInAlbumOptions {
+  device: Device;
+  name: string;
+  kind?: "originals";
+  haveSmallCopies?: boolean;
+}
+
+/** Adds a photo as the app does, or as an Originals album keeps it when it takes no copy from the app. */
+function addInAlbum(options: AddInAlbumOptions): Promise<void> {
+  const { device, name, kind, haveSmallCopies } = options;
+  if (kind) return putOwnPhoto(device, { name });
+  if (haveSmallCopies) return addPhotoWithSmallCopy(device, { name });
+  return addPhoto(device, name);
+}
+
+/** The photo as an Originals album keeps it, written to the device's own drive, since the album takes no copy from the app. */
+export async function putOwnPhoto(device: Device, options: PutOwnPhotoOptions): Promise<void> {
+  const { name, extra = {} } = options;
+  const drive = await ownAlbumDrive(device);
+  const bytes = Buffer.from(name);
+  const original = {
+    v: 1,
+    format: "jpeg",
+    bytes: bytes.length,
+    width: 400,
+    height: 300,
+    hdr: "no",
+  };
+  const metadata = {
+    addedAt: 5,
+    name,
+    mime: "image/jpeg",
+    takenAt: "2024-07-01T12:00:00",
+    original,
+    ...extra,
+  };
+  await drive.put(`/photos/${name}`, bytes, { metadata });
+}
+
 export async function photosOn({ store }: Device): Promise<string[]> {
   const photos = await store.list({ all: true });
   const names = photos.map(({ name }) => name);
@@ -231,9 +293,16 @@ export interface LostPhone {
 
 interface LostPhoneOptions {
   /** What happens in the album before the phone is lost, when the computer has everything. */
-  beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<void>;
+  /** Returns the names of the photos it adds to the album, which the others must list too. */
+  beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<string[] | undefined>;
+  /** Both photos have a small copy, as those a phone's app adds. */
+  haveSmallCopies?: boolean;
+  /** What the new phone does while nobody decided yet that it is the person's. */
+  whileWaiting?(fresh: Device): Promise<void>;
   /** Ben has heard of the new phone, and is off since. */
   benIsOff?: boolean;
+  /** The kind the album is made as; "originals" keeps every photo as it was picked. */
+  kind?: "originals";
 }
 
 /** Everybody follows the new phone, and nobody leads the album any more. Everybody has "ada.jpg" and "ben.jpg". */
@@ -242,11 +311,11 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
   const hub = createFakeHub({ keepsOlderVersions: true });
   const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
   let mac = await start(fakeStoreDeps({ hub, deviceName: "Mac", isComputer: true }));
-  const [failed] = await ada.store.createFolder("Shared");
+  const [failed] = await ada.store.createFolder("Shared", { kind: options.kind });
   if (failed) throw failed;
   let ben = await letIn(ada, { hub, name: "Ben" });
-  await addPhoto(ada, "ada.jpg");
-  await addPhoto(ben, "ben.jpg");
+  await addInAlbum({ device: ada, name: "ada.jpg", ...options });
+  await addInAlbum({ device: ben, name: "ben.jpg", ...options });
   await addComputer(ada, { computer: mac });
   await expectPhotos([ada, ben], ["ada.jpg", "ben.jpg"]);
   const computer = mac;
@@ -256,13 +325,14 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
     return photosOn(computer);
   }
   await expect.poll(photosOnMac, WAIT).toEqual(["ada.jpg", "ben.jpg"]);
-  await beforeLost?.(ada, { hub });
+  const addedBeforeLost = (await beforeLost?.(ada, { hub })) ?? [];
   await stop(ada);
 
   let fresh = await start(fakeStoreDeps({ hub, deviceName: "Fresh" }));
   await bring(fresh, { computer: mac });
   await expect.poll(() => savedAlbum(fresh)?.shareKey, WAIT).toBe(albumOf(ben).shareKey);
   await expect.poll(() => phonesHeardOf(ben).length, WAIT).toBe(1);
+  await options.whileWaiting?.(fresh);
   fresh = await startNextDay(fresh);
   mac = await startNextDay(mac);
   if (options.benIsOff) {
@@ -271,7 +341,8 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
   } else ben = await startNextDay(ben);
   const newPhone = fresh;
   await expect.poll(() => isLedByLostPhone(newPhone), WAIT).toBe(true);
-  await expectPhotos([fresh, mac, ...(options.benIsOff ? [] : [ben])], ["ada.jpg", "ben.jpg"]);
+  const names = ["ada.jpg", "ben.jpg", ...addedBeforeLost];
+  await expectPhotos([fresh, mac, ...(options.benIsOff ? [] : [ben])], names);
   return { hub, ada, fresh, ben, mac };
 }
 
