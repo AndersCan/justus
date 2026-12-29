@@ -1,4 +1,6 @@
 ---
+"@justus/web": patch
+"@justus/backend": patch
 "@justus/android": patch
 ---
 
