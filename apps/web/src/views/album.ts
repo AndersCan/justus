@@ -161,9 +161,10 @@ onOutput(requestsActor, (e) => {
     return;
   }
   if (e.type === declineHeld.type) {
-    const { folderId, requesterKey, requesterName } = e.payload as {
+    const { folderId, requesterKey, requestedAt, requesterName } = e.payload as {
       folderId: string;
       requesterKey: string;
+      requestedAt: number;
       requesterName: string;
     };
     toast(declinedToast(requesterName), {
@@ -171,7 +172,7 @@ onOutput(requestsActor, (e) => {
         label: copy("albums.undo"),
         run: () => requests.undoDecline(folderId, requesterKey),
       },
-      onClose: () => void requests.sendDecline(folderId, requesterKey),
+      onClose: () => void requests.sendDecline(folderId, requesterKey, requestedAt),
     });
     return;
   }

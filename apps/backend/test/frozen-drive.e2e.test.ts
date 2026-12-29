@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Transform } from "node:stream";
 import { afterEach, expect, it } from "vite-plus/test";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { clearDeletedAlbum, writeDeleteNote } from "../src/albums/lifecycle.ts";
@@ -21,10 +22,19 @@ function newStore(): HyperDriveStore {
   return store;
 }
 
-function connect(one: any, other: any): () => void {
+interface ConnectOptions {
+  /** How long each message from `one` waits for its turn. */
+  slowMs?: number;
+}
+
+function connect(one: any, other: any, { slowMs = 0 }: ConnectOptions = {}): () => void {
   const near = one.replicate(true);
   const far = other.replicate(false);
-  near.pipe(far).pipe(near);
+  const slow = new Transform({
+    transform: (chunk, _encoding, done) => void setTimeout(() => done(null, chunk), slowMs),
+  });
+  if (slowMs > 0) near.pipe(slow).pipe(far).pipe(near);
+  else near.pipe(far).pipe(near);
   const disconnect = () => {
     near.destroy();
     far.destroy();
@@ -157,8 +167,10 @@ it("reads what is here until the rest of the version it knew comes, and nothing 
   expect(state.frozenAt).toBe(known);
 }, 40_000);
 
-it("tells when the rest comes, also from a phone that knows nothing newer, and not of what the lost phone writes", async () => {
-  const { lostPhone, ben, own, live, drive, mayHaveChanged, state, disconnect } = await bensCopy();
+/** With new lists and 40 more photos, written while Ben was away: his computer has them, and nothing newer. */
+async function bensCopyBehind() {
+  const bens = await bensCopy();
+  const { lostPhone, own, disconnect } = bens;
   disconnect();
   await own.put("/members.json", Buffer.from("{}"));
   const others = Array.from({ length: 40 }, (_, at) => `/photos/q${at + 10}.jpg`);
@@ -171,6 +183,11 @@ it("tells when the rest comes, also from a phone that knows nothing newer, and n
   await macs.fetchIndex({ timeoutMs: 10_000 });
   expect(await macs.readSmall("/members.json", 100_000, { timeoutMs: 5_000 })).toBe("{}");
   leaveMac();
+  return { ...bens, mac };
+}
+
+it("tells when the rest comes, also from a phone that knows nothing newer, and not of what the lost phone writes", async () => {
+  const { lostPhone, ben, own, live, drive, mayHaveChanged, state, mac } = await bensCopyBehind();
   const hearing = hearsOfNewer(live);
   const leave = connect(lostPhone, ben);
   await hearing;
@@ -218,3 +235,80 @@ it("reads the list as it was before when the bytes of the newest one never came"
   connect(lostPhone, ben);
   await expect.poll(read, { timeout: 10_000 }).toBe("{}");
 }, 40_000);
+
+/** Frozen behind, and the lost phone wrote 20 more photos: of all that Ben heard only the length. */
+async function bensCopyWrittenOn() {
+  const bens = await bensCopyBehind();
+  const { lostPhone, ben, own, live, mayHaveChanged, state } = bens;
+  async function hear(): Promise<void> {
+    const hearing = hearsOfNewer(live);
+    const leave = connect(lostPhone, ben);
+    await hearing;
+    leave();
+  }
+  await hear();
+  state.frozenAt = 0;
+  mayHaveChanged();
+  const known = own.version();
+  for (let i = 0; i < 20; i += 1) await own.put(`/photos/later${i}.jpg`, Buffer.from("later"));
+  await hear();
+  expect(live.version()).toBe(own.version());
+  await expect.poll(() => live.stats().peers).toBe(0);
+  return { ...bens, known };
+}
+
+it("has the whole list from a slow phone, though the lost phone wrote on and only that was heard", async () => {
+  const { ben, live, drive, mac, known } = await bensCopyWrittenOn();
+  expect(drive.stats().length).toBe(known);
+
+  connect(mac, ben, { slowMs: 20 });
+  await expect.poll(() => live.stats().peers, { timeout: 5_000 }).toBeGreaterThan(0);
+  expect(await drive.fetchIndex({ timeoutMs: 20_000 })).toBe("fetched");
+  expect(await pathsIn(drive, "/photos", { wait: false })).toHaveLength(41);
+  // Nothing of it is missing, so nothing is waited for.
+  expect(await drive.fetchIndex({ timeoutMs: 20_000 })).toBe("nothing");
+  expect(await pathsIn(drive, "/photos")).toHaveLength(41);
+}, 60_000);
+
+it("after a yes says that the kept list came, and then still fetches what the lost phone wrote later", async () => {
+  const { lostPhone, ben, own, live, drive, state, mac, known } = await bensCopyWrittenOn();
+  state.isAgreed = true;
+  connect(mac, ben, { slowMs: 20 });
+  await expect.poll(() => live.stats().peers, { timeout: 5_000 }).toBeGreaterThan(0);
+  expect(drive.stats().length).toBe(known);
+  expect(await drive.fetchIndex({ timeoutMs: 5_000 })).toBe("fetched");
+  const onlyHere = { wait: false, older: true } as const;
+  expect(await pathsIn(drive, "/photos", onlyHere)).toHaveLength(41);
+
+  // Another length than the one just fetched: the album fetches each length once.
+  expect(drive.stats().length).toBe(own.version());
+  expect(await drive.fetchIndex({ timeoutMs: 300 })).toBe("timedOut");
+  connect(lostPhone, ben);
+  expect(await drive.fetchIndex({ timeoutMs: 10_000 })).toBe("fetched");
+  expect(await pathsIn(drive, "/photos", { wait: false })).toHaveLength(61);
+}, 60_000);
+
+it("tells when a slow phone sends the bytes of the list after the read gave up", async () => {
+  const { lostPhone, ben, own, live, drive, mayHaveChanged, state, disconnect } = await bensCopy();
+  disconnect();
+  await own.put("/members.json", Buffer.from("{}"));
+  const leave = connect(lostPhone, ben);
+  await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
+  await live.fetchIndex({ timeoutMs: 5_000 });
+  leave();
+  await expect.poll(() => live.stats().peers).toBe(0);
+  state.frozenAt = 0;
+  mayHaveChanged();
+
+  let told = 0;
+  drive.onChange(() => (told += 1));
+  connect(lostPhone, ben, { slowMs: 400 });
+  await expect.poll(() => live.stats().peers, { timeout: 10_000 }).toBe(1);
+  const read = (older?: false) =>
+    drive.readSmall("/members.json", 100_000, { timeoutMs: 100, older });
+  await expect(read(false)).rejects.toThrow("no answer");
+  expect(await read()).toBe(MEMBERS);
+  expect(told).toBe(0);
+  await expect.poll(() => told, { timeout: 15_000 }).toBe(1);
+  expect(await read(false)).toBe("{}");
+}, 60_000);

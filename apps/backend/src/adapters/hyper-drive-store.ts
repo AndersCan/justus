@@ -6,6 +6,7 @@ import {
   blobsWithin,
   countBytesHere,
   eachWithin,
+  forgetEntries,
   hasFile,
   listenBlocks,
   localBytes,
@@ -235,6 +236,15 @@ interface ReadFromOptions {
   need: Need;
   /** How long the read may wait for peers. */
   waitMs?: number;
+  /** As in `FindOptions`. */
+  keepsAsking?: () => boolean;
+}
+
+interface ReadSmallFromOptions {
+  /** What the read needs of the version it goes through. */
+  need: Need;
+  /** How long to wait for peers. */
+  waitMs: number;
 }
 
 interface OpenFromOptions {
@@ -279,8 +289,6 @@ interface WrapOptions {
 /** Folders a photo's files and thumbnails are stored in. */
 const DRIVE_DIR_PHOTOS = "/photos";
 const DRIVE_DIR_THUMBS = "/thumbs";
-/** JPEGs made of a photo for phones that cannot show it. */
-const DRIVE_DIR_MADE = "/made";
 
 /** A phone sent part of a file this lately can still be waiting for the rest. */
 const RECEIVING_MS = 10_000;
@@ -337,6 +345,9 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   /** The live download of the file index that `keepOnly` runs, and the block it starts from. */
   let liveIndex: { from: number; range: { destroy(): void } } | undefined;
   let growthWatched = false;
+  /** Off once `keepOnly` keeps one file here, or the drive closes: what a read lacked is not wanted any more. */
+  let mayKeepAsking = true;
+  const keepsAsking = () => mayKeepAsking;
   /** Reads under way, and the clear of stored bytes that holds new reads back. A clear that overlaps a read can leave the read waiting for a block for good. */
   const reading = new Set<Promise<unknown>>();
   let clearing: Promise<unknown> | undefined;
@@ -370,9 +381,9 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     }
     return { files, complete };
   }
-  /** True when an entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`, `/made/<id>/1.jpg`) belongs to one of the ids. */
+  /** True when an entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`) belongs to one of the ids. */
   function namesId(key: string, options: NamesIdOptions): boolean {
-    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS, DRIVE_DIR_MADE]) {
+    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS]) {
       if (!key.startsWith(`${dir}/`)) continue;
       const base = key.slice(dir.length + 1);
       if (
@@ -466,17 +477,17 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
    * when a peer returns or the missing part comes. With no such version it is the newest, which waits.
    */
   async function readFrom(options: ReadFromOptions): Promise<any> {
-    const { need, waitMs = NEWEST_WAIT_MS } = options;
+    const { need, waitMs = NEWEST_WAIT_MS, keepsAsking } = options;
     if (live.core.writable || live.core.length === 0) return raw;
     const newest: number = raw.version;
-    const version = await versions.find({ need, waitMs });
+    const version = await versions.find({ need, waitMs, keepsAsking });
     if (version === undefined || version >= newest) return raw;
     return checkoutAt(version);
   }
 
   /** `readFrom` for a small file with a time limit: an older version without the file does not mean that there is none. */
-  async function readSmallFrom(path: string, options: Required<ReadFromOptions>): Promise<any> {
-    const from = await readFrom(options);
+  async function readSmallFrom(path: string, options: ReadSmallFromOptions): Promise<any> {
+    const from = await readFrom({ ...options, keepsAsking });
     return from === raw || (await from.entry(path, { wait: false })) ? from : raw;
   }
 
@@ -514,13 +525,26 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     return isKnown ? listed : openFrom(path, options);
   }
 
+  /** Remembers what the screen lists. A copy that fills up is listed at one version after the other, and each keeps every entry it read in memory. */
+  function showFrom(from: any): void {
+    if (from === lastListed) return;
+    if (lastListed !== raw) forgetEntries(lastListed);
+    lastListed = from;
+  }
+
   /** What a listing goes through. One that waits for no peer, or is of a copy, goes through an older version only when told to. */
   function listFrom(dir: string, options: ListOptions | undefined): Promise<any> | any {
     if (options?.older) return readFrom({ need: wholeFolder(live, dir), waitMs: 0 });
     return options?.wait === false || readOnly ? raw : readFrom({ need: lastBlock(raw) });
   }
 
+  /** The blocks of the index that this drive is made of: those of an `openAt` copy end at its version. */
+  function indexEnd(): number {
+    return readOnly ? raw.version : live.core.length;
+  }
+
   async function closeReads(): Promise<void> {
+    mayKeepAsking = false;
     versions.forget();
     entries.forget();
     const old = [...behind.values()];
@@ -668,7 +692,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     if (live.core.writable) return true;
     const newest: number = raw.version;
     const need = smallFile(live, { path, maxBytes });
-    const version = await versions.find({ need, waitMs: timeoutMs });
+    const version = await versions.find({ need, waitMs: timeoutMs, keepsAsking });
     return version !== undefined && version >= newest;
   }
 
@@ -879,6 +903,8 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       const blobs = await raw.getBlobs();
       const { blockOffset, blockLength } = blob;
       if (!(await blobs.core.has(blockOffset, blockOffset + blockLength))) return missing;
+      mayKeepAsking = false;
+      versions.forgetBytesBut(new Set([blockOffset]));
       if (blockOffset > 0) await blobs.core.clear(0, blockOffset);
       const end = blobs.core.length;
       if (end > blockOffset + blockLength) await blobs.core.clear(blockOffset + blockLength, end);
@@ -1008,6 +1034,8 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
         if (blobs) {
           ranges.sort((x, y) => x[0] - y[0]);
           const cleared = await clearingBlobs(timeoutMs, async () => {
+            // Only now: a read this waited for can have asked as it gave up.
+            versions.forgetBytesBut(new Set(ranges.map(([from]) => from)));
             let at = 0;
             let bytes = 0;
             const clearGap = async (to: number) => {
@@ -1100,23 +1128,43 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     async *list(dir, opts): AsyncGenerator<DriveEntry> {
       const isLocal = opts?.wait === false;
       const from = await listFrom(dir, opts);
-      if (isLocal || from !== raw) lastListed = from;
+      if (isLocal || from !== raw) showFrom(from);
       const entries = from.list(dir, isLocal ? { wait: false } : {});
-      for await (const e of isLocal ? eachWithin<any>(entries, { ms: LOCAL_LOOKUP_MS }) : entries) {
-        yield toDriveEntry(e);
+      try {
+        for await (const e of isLocal
+          ? eachWithin<any>(entries, { ms: LOCAL_LOOKUP_MS })
+          : entries) {
+          yield toDriveEntry(e);
+        }
+      } finally {
+        // Another list went through a newer version meanwhile.
+        if (from !== raw && from !== lastListed) forgetEntries(from);
       }
     },
-    async fetchIndex({ timeoutMs }) {
-      const core = raw.core;
-      if (readOnly || core.contiguousLength === core.length) return "nothing";
-      const range = core.download({ start: core.contiguousLength, end: core.length });
+    async fetchIndex({ timeoutMs, onMore }) {
+      const { core } = live;
+      const end = indexEnd();
+      if (core.contiguousLength >= end) return "nothing";
+      // In order: a version can be listed once all before it is here, and in random order that is only at the end.
+      const range = core.download({ start: core.contiguousLength, end, linear: true });
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let hearBlock = () => {};
       const timedOut = new Promise<"timedOut">((resolve) => {
-        timer = setTimeout(() => resolve("timedOut"), timeoutMs);
+        function startTime(): void {
+          clearTimeout(timer);
+          timer = setTimeout(() => resolve("timedOut"), timeoutMs);
+        }
+        startTime();
+        hearBlock = () => {
+          startTime();
+          if (onMore?.() === false) resolve("timedOut");
+        };
       });
+      if (onMore) core.on("download", hearBlock);
       try {
         return await Promise.race([range.done().then(() => "fetched" as const), timedOut]);
       } finally {
+        core.off("download", hearBlock);
         clearTimeout(timer);
         range.destroy();
       }
@@ -1133,9 +1181,9 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
      */
     onChange(cb) {
       const { core } = live;
-      const onPeer = () => {
-        if (behind.size > 0 && core.contiguousLength < (readOnly ? raw.version : core.length)) cb();
-      };
+      function onPeer(): void {
+        if (behind.size > 0 && core.contiguousLength < indexEnd()) cb();
+      }
       const growth = readOnly ? [] : ["append", "truncate"];
       for (const event of growth) core.on(event, cb);
       core.on("peer-add", onPeer);

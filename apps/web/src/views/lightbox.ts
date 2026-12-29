@@ -19,7 +19,14 @@ import { formatFullDate, formatRelative } from "../utils/time";
 import { memberColor } from "../utils/palette";
 import { confirmAction } from "./confirm";
 import { openReportSheet } from "./report-sheet";
-import { canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
+import { viewerInfo } from "./share-photos-view";
+import {
+  canSaveOut,
+  canShareOut,
+  pickOf,
+  sharePhotos,
+} from "../machines/share-photos/share-photos";
+import { isStoreApp } from "../utils/is-store-app";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
 import { hasOwnComputers, ownComputersActor } from "../machines/own-computer/own-computers";
@@ -391,14 +398,19 @@ const shareIcon = svg`<path d="M12 15V3" /><path d="M8 7l4-4 4 4" />
 const deleteIcon = svg`<path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M10 11v6" /><path d="M14 11v6" />`;
 
-/** Sends the open photo or video to another app. Only for your own, on a phone. */
-function shareButton(photo: Photo) {
+interface AlbumKindOptions {
+  /** What the photo's album holds. */
+  kind: FolderSummary["kind"];
+}
+
+/** Sends the open photo or video to another app. */
+function shareButton(photo: Photo, options: AlbumKindOptions) {
   const { folderId } = photo;
-  if (!canShareOut(photo) || folderId === undefined) return nothing;
+  if (!canShareOut(photo, options) || folderId === undefined) return nothing;
   return viewerButton({
     label: copy("share_photos.share"),
     icon: shareIcon,
-    onClick: () => sharePhotos.now({ folderId, ids: [photo.id] }),
+    onClick: () => sharePhotos.now({ folderId, photos: [pickOf(photo)], aim: "share" }),
   });
 }
 
@@ -418,17 +430,34 @@ interface ChosenAction {
   detail: { item: { value: string } };
 }
 
-/** What is used less: copying your own photo, or reporting someone else's. */
-function moreMenu(photo: Photo) {
-  if (photo.folderId === undefined) return nothing;
-  const from = { folderId: photo.folderId };
+/** What is used less: saving a photo, copying your own, or reporting someone else's. */
+function moreMenu(photo: Photo, options: AlbumKindOptions) {
+  const { folderId } = photo;
+  if (folderId === undefined) return nothing;
+  const from = { folderId };
+  // Nothing is copied from an Originals album to another album.
+  const canCopy = photo.mine === true && options.kind === undefined;
+  const canSave = canSaveOut(photo, options);
+  const isEmpty = photo.mine === true && !canCopy && !canSave;
+  if (isEmpty) return nothing;
   function chosen(event: ChosenAction): void {
     const { value } = event.detail.item;
     if (value === "report") reportPhoto(photo);
     if (value === "copy") copyPhotos.start(photosToCopy([photo], from));
+    if (value === "save")
+      sharePhotos.now({ folderId: from.folderId, photos: [pickOf(photo)], aim: "save" });
   }
-  const lastAction = photo.mine
+  const saveLabel = isStoreApp()
+    ? copy("share_photos.save_to_photos")
+    : copy("share_photos.save_to_downloads");
+  const saveItem = canSave
+    ? html`<wa-dropdown-item value="save">${saveLabel}</wa-dropdown-item>`
+    : nothing;
+  const copyItem = canCopy
     ? html`<wa-dropdown-item value="copy">${copy("copy_photos.one_photo")}</wa-dropdown-item>`
+    : nothing;
+  const reportItem = photo.mine
+    ? nothing
     : html`<wa-dropdown-item value="report">${copy("lightbox.report")}</wa-dropdown-item>`;
   return html`<wa-dropdown placement="top-end" @wa-select=${chosen}>
     <button class="ui-icon-btn" slot="trigger" aria-label=${copy("lightbox.more_options")}>
@@ -444,30 +473,25 @@ function moreMenu(photo: Photo) {
         <circle cx="12" cy="19" r="2" />
       </svg>
     </button>
-    ${lastAction}
+    ${saveItem} ${copyItem} ${reportItem}
   </wa-dropdown>`;
 }
 
-interface MayLeaveAlbumOptions {
+interface AlbumsOptions {
   folders: readonly Pick<FolderSummary, "id" | "kind">[];
 }
 
-/** Photos of an Originals album are not shared or copied out of it. */
-function mayLeaveAlbum(photo: Photo, options: MayLeaveAlbumOptions): boolean {
-  return !options.folders.find(({ id }) => id === photo.folderId)?.kind;
+function albumKindOf(photo: Photo, options: AlbumsOptions): AlbumKindOptions {
+  return { kind: options.folders.find(({ id }) => id === photo.folderId)?.kind };
 }
 
 /** What a person can do with the open photo, in the order of the phone's own photo app: share, details, delete. The rest is behind the dots. */
 function viewerActions(photo: Photo) {
-  const share = watch(foldersActor, (f) =>
-    mayLeaveAlbum(photo, f.context) ? shareButton(photo) : nothing,
-  );
+  const share = watch(foldersActor, (f) => shareButton(photo, albumKindOf(photo, f.context)));
   const remove = watch(foldersActor, (f) =>
     canRemove(photo, roleFor(photo, f.context.folders)) ? deleteButton(photo) : nothing,
   );
-  const more = watch(foldersActor, (f) =>
-    !photo.mine || mayLeaveAlbum(photo, f.context) ? moreMenu(photo) : nothing,
-  );
+  const more = watch(foldersActor, (f) => moreMenu(photo, albumKindOf(photo, f.context)));
   return html`<div class="flex shrink-0 items-center gap-1">
     ${share} ${detailsButton()} ${remove} ${more}
   </div>`;
@@ -478,7 +502,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
   const actions = isKidMode ? nothing : viewerActions(photo);
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
   const adderEdge = adderFill === undefined ? "border border-muted bg-surface" : "";
-  const info = html`
+  const info = viewerInfo(html`
     <div class="flex items-center justify-between gap-3">
       <div class="min-w-0">
         <div class="flex items-center gap-1.5 text-xs text-fg">
@@ -495,7 +519,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
       </div>
       ${actions}
     </div>
-  `;
+  `);
   const player = isVideoPhoto(photo)
     ? videoPlayer(photo, {
         open: videos.openVideoFor(photo),

@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { PhotoError } from "../src/photo-error.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { type OldState, type OldVersion, startOld } from "./old-data.helpers.ts";
 import { addPhoto, letIn, ok } from "./p2p-old-drives.helpers.ts";
@@ -79,6 +80,18 @@ describe("an album from an old version", { timeout: 120_000 }, () => {
     );
     const old: Drive = await ok(ben.drives.open(shareKey, { timeoutMs: 5_000 }));
     expect(old.stats().peers).toBe(0);
+  });
+
+  it("gives the person their own photos to share or save, and nobody else's", async () => {
+    const ben = await startOld(net, { version: "v0.5.0", state: "plain", name: "Ben" });
+    const { id: folderId } = await albumOf(ben);
+    const photos = await ben.store.list({ all: true });
+    const idOf = (name: string) => photos.find((photo) => photo.name === name)?.id ?? "";
+    const share = { folderId, batch: "0a".repeat(8) };
+    expect(await ok(ben.store.copyOut(idOf("ben.jpg"), share))).toMatchObject({
+      name: expect.stringMatching(/\.jpg$/),
+    });
+    expect((await ben.store.copyOut(idOf("ada.jpg"), share))[0]?.code).toBe(PhotoError.NOT_FOUND);
   });
 
   it("can be archived and brought back", async () => {

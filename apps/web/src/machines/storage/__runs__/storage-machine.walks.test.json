@@ -1,56 +1,6 @@
 {
   "storage": [
     {
-      "name": "Ada empties the JPEGs of originals",
-      "end": "showingStorage",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "PAGE_OPENED",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "STORAGE_READ",
-          "payload": {
-            "report": {
-              "totalBytes": 9,
-              "freeBytes": 5,
-              "cacheBytes": 3,
-              "albums": []
-            }
-          }
-        },
-        {
-          "kind": "event",
-          "event": "EMPTY_ASKED",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "ENDED",
-          "payload": {
-            "ending": {
-              "kind": "emptied",
-              "freedBytes": 3
-            }
-          }
-        },
-        {
-          "kind": "event",
-          "event": "STORAGE_READ",
-          "payload": {
-            "report": {
-              "totalBytes": 9,
-              "freeBytes": 5,
-              "cacheBytes": 3,
-              "albums": []
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "Ada opens Storage and clears two photos of Trip",
       "end": "showingStorage",
       "steps": [
@@ -66,7 +16,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -108,7 +57,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -131,7 +79,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": [],
               "clearing": {
                 "folderId": "trip",
@@ -166,7 +113,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -189,7 +135,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -217,7 +162,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -250,7 +194,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -273,7 +216,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": [],
               "clearing": {
                 "folderId": "trip",
@@ -290,7 +232,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": [],
               "clearing": {
                 "folderId": "trip",
@@ -307,7 +248,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -330,7 +270,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": [],
               "clearing": {
                 "folderId": "trip",
@@ -356,7 +295,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": [],
               "clearing": {
                 "folderId": "trip",

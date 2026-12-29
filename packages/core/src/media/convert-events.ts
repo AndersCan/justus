@@ -4,13 +4,11 @@ import type { EventSpec } from "@ekrooh/bare/core";
 export type ConvertArgs = {
   path: string;
   out: string;
-  /** The JPEG must keep an HDR layer; when it cannot, the answer is `cannot`. */
-  hdr: boolean;
 };
 
 /**
- * `cannot`: this phone never can. `later`: not now, as it saves battery, is nearly empty and not charging, is short
- * of space or memory, or Justus is not in front.
+ * `cannot`: this phone never can. `later`: not now, as it is short of space or memory, or took too long. The JPEG
+ * has no HDR.
  */
 export type ConvertResult = { result: "made" | "cannot" | "later" };
 

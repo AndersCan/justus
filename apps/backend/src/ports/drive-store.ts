@@ -237,7 +237,7 @@ export type Drive = {
   clearDeleted(opts: ClearDeletedOptions): Promise<OpenResult<ClearedDeleted>>;
   /**
    * Optional. Deletes this device's copy of the bytes of every version of the photos `ids` name
-   * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs` and `/made`), except bytes a live entry
+   * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs`), except bytes a live entry
    * of another id uses. When part of the drive's index is on no phone that answers it clears what
    * it can find, and the next call looks for the rest. Returns bytes cleared.
    */
@@ -257,10 +257,15 @@ export type Drive = {
   list(dir: string, opts?: ListOptions): AsyncIterable<DriveEntry>;
   /**
    * Fetches the parts of the file index that peers have and this device lacks, up to the length
-   * known now. "nothing": none were missing, or this is an `openAt` copy. "fetched": all arrived.
+   * known now, or the version of an `openAt` copy. "nothing": none were missing. "fetched": all arrived.
    * "timedOut": not all came within `timeoutMs`; what came is kept.
+   * With `onMore`, called for each part that came, the time starts again at each. When it answers
+   * false the fetch ends, as if the time were over.
    */
-  fetchIndex(opts: { timeoutMs: number }): Promise<"nothing" | "fetched" | "timedOut">;
+  fetchIndex(opts: {
+    timeoutMs: number;
+    onMore?: () => boolean;
+  }): Promise<"nothing" | "fetched" | "timedOut">;
   createReadStream(path: string): ByteStream;
   /**
    * Fires on a local write, on a replicated append, and when a part that a read lacked can be here now. An `openAt`

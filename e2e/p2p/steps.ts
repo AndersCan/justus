@@ -24,11 +24,13 @@ export interface CreateAlbumOptions {
   file: string;
   colour: number;
   picture?: Buffer;
+  /** See `startAlbum`. */
+  opener?: Locator;
 }
 
 export async function createAlbum(a: Page, options: CreateAlbumOptions) {
   const picture = options.picture ?? pngOf(...runColour(options.colour));
-  await startAlbum(a, { name: options.name });
+  await startAlbum(a, { name: options.name, opener: options.opener, holdsCopies: true });
   await a.setInputFiles("input[type=file]", {
     name: options.file,
     mimeType: "image/png",

@@ -32,6 +32,7 @@ import {
   type AddVideoArgs,
   type PickMediaArgs,
   type CopyOutArgs,
+  type SaveOutArgs,
   type CopyToArgs,
   type SendFilesArgs,
   type KeepAllChange,
@@ -190,6 +191,9 @@ export const gateway = {
   remove: (id: string, folderId?: string) => invoke(photoEvents.photos.remove(id, folderId)),
   copyTo: (args: CopyToArgs) => invoke(photoEvents.photos.copyTo(args)),
   copyOut: (args: CopyOutArgs) => invoke(photoEvents.photos.copyOut(args)),
+  cancelCopyOut: (batch: string) => invoke(photoEvents.photos.cancelCopyOut(batch)),
+  /** Computers only; a phone saves with `share.saveFiles`. */
+  saveOut: (args: SaveOutArgs) => invoke(photoEvents.photos.saveOut(args)),
   enroll: (key: string, name: string) => invoke(photoEvents.photos.enroll(key, name)),
   status: () => invoke(photoEvents.photos.status()),
   folders: () => invoke(photoEvents.photos.folders()),
@@ -258,7 +262,6 @@ export const gateway = {
   storage: () => invoke(photoEvents.photos.storage()),
   /** Takes originals off this phone that another phone says it has. */
   clearSpace: (request: ClearRequest) => invoke(photoEvents.photos.clearSpace(request)),
-  emptyCache: () => invoke(photoEvents.photos.emptyCache()),
   /** Takes the album and the photos this phone added off the phone; the Admin cannot leave. */
   leaveAlbum: (folderId: string, shown?: LastCopiesShown) =>
     invoke(photoEvents.photos.leaveAlbum(folderId, shown)),
@@ -299,6 +302,7 @@ export const gateway = {
     send: (text: string) => invoke(justusShareEvents.share.send(text)),
     sendLogs: (name: string) => invoke(justusShareEvents.share.sendLogs(name)),
     sendFiles: (files: SendFilesArgs) => invoke(justusShareEvents.share.sendFiles(files)),
+    saveFiles: (files: SendFilesArgs) => invoke(justusShareEvents.share.saveFiles(files)),
   },
   lock: {
     status: () => invoke(justusLockEvents.lock.status()),

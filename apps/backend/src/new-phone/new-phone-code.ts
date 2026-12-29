@@ -67,8 +67,8 @@ export interface NewPhoneCodePorts {
   ownName(): string;
   /** Computer: the phone it gave its word, and what its person calls themselves; undefined on a phone, and when it was shut out. */
   owner(): { person: string; name: string } | undefined;
-  /** Justus runs on a computer: that one starts over as somebody's computer (devices/computer-code.ts), and not here. */
-  isComputer: boolean;
+  /** Whether this is somebody's computer, also after they removed it: that starts over in devices/computer-code.ts, and not here. */
+  isOfPerson(): boolean;
   startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
   /** Whether this device was used before: in an album, or with a computer. Then it is nobody's new phone. */
   isUsed(): boolean;
@@ -472,18 +472,13 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     return newPhones.phoneNow(own) !== own;
   }
 
-  /** A computer with a person starts over as their computer. One that somebody used as their phone does it as a phone. */
-  function isOfPerson(): boolean {
-    return ports.isComputer && ports.owner() !== undefined;
-  }
-
   /** Whether nobody counts on this phone any more: another one took its place, or the old phone refused it. */
   function mayStartOver(): boolean {
     return isMoved() || newPhones.stateOf(ports.ownIdentity())?.state === "out";
   }
 
   function isStartingOver(): boolean {
-    return !isOfPerson() && ports.startOver.isAsked();
+    return !ports.isOfPerson() && ports.startOver.isAsked();
   }
 
   /** False when what is saved here can still go at the next start. */
@@ -585,7 +580,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
       return refused === "notSaved" ? "notSaved" : undefined;
     },
     startOver({ isWanted }) {
-      if (isOfPerson() || (isWanted && !mayStartOver())) return "notReplaced";
+      if (ports.isOfPerson() || (isWanted && !mayStartOver())) return "notReplaced";
       if (isWanted) {
         try {
           ports.startOver.ask();

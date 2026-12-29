@@ -215,6 +215,16 @@ describe("detailsSheet waiting", () => {
     expect(details({ ...photo(h({ waiting })), video })).toEqual([]);
     expect(details(photo(h({ here: false, waiting })))).toEqual(["Arriving…"]);
   });
+  it("does not say this phone gets a photo it cannot show, only that somebody else's can", () => {
+    function smallLines(waiting: ReturnType<typeof w>[]) {
+      const away = photo(h({ here: false, others: [m("Ada")], waiting }));
+      const sheet = draw(detailsSheet({ ...away, originalState: "cannotShow" }, nobody));
+      const lines = sheet.querySelectorAll("li .min-w-0, p.text-xs");
+      return [...lines].map((line) => line.textContent?.replace(/\s+/g, " ").trim());
+    }
+    expect(smallLines([])).toEqual(["Ada", "You"]);
+    expect(smallLines([w("Cy")])).toEqual(["Ada", "Can still get it from Ada", "You", "Cy"]);
+  });
   it("names the phones a waiting friend gets the photo from, above Hasn't said yet", () => {
     const el = draw(detailsSheet(photo(h({ waiting: [w("Maya")], unsure: [m("Jo")] })), nobody));
     const text = el.textContent ?? "";

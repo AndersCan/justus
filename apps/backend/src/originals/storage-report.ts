@@ -26,7 +26,6 @@ export interface StorageReportDeps {
   albums(): StoredAlbum[];
   totalBytes(): number;
   freeBytes(): number;
-  cacheBytes(): number;
   clearing(): ClearProgress | undefined;
   cleared: Pick<ClearedList, "isCleanupOwed">;
   /** As `DriveStore.isLocked`. */
@@ -67,7 +66,6 @@ export async function readStorage(deps: StorageReportDeps): Promise<StorageRepor
   return {
     totalBytes: deps.totalBytes(),
     freeBytes: deps.freeBytes(),
-    cacheBytes: deps.cacheBytes(),
     albums,
     ...(clearing === undefined ? {} : { clearing }),
     ...(deps.cleared.isCleanupOwed() ? { isSpaceOwed: true } : {}),

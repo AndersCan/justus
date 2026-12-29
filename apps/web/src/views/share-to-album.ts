@@ -2,7 +2,7 @@ import { listRow } from "#design/components/list-row.ts";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { watch } from "@mantaq/lit";
-import { type FolderSummary, MAX_PICK } from "@justus/core";
+import { type FolderSummary, MAX_PICK, type SharedPhoto } from "@justus/core";
 import { copy } from "../copy/copy";
 import { foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { open } from "../machines/router-machine";
@@ -11,21 +11,19 @@ import {
   sharedPhotosActor,
   sharedPhotosViewOf,
 } from "../machines/shared-photos-machine";
+import type { AddSource } from "../machines/photo-add-machine";
 import { planAdd } from "../utils/add-photos";
 import { roleLabel } from "./album-rows";
 import { modalDialog } from "./modal-dialog";
+import { agreeToAddOriginals, holdsOriginals } from "./originals";
 import { addableAlbum, addPicked, addSharedVideos } from "./photo-picker";
 import { startAlbum } from "./start-album";
 import { isOnlyLookedAt } from "../utils/only-looked-at";
 
-/** The albums shared photos can go into: the same rule as Add photos, minus albums she was removed from. */
+/** The albums photos can go into: the same rule as Add photos, minus albums she was removed from. */
 export function addableAlbums(folders: FolderSummary[]): FolderSummary[] {
   return folders.filter(
-    (f) =>
-      !isOnlyLookedAt(f) &&
-      // What was shared to Justus, or copied, is the smaller copy: no album of originals takes it.
-      f.kind !== "originals" &&
-      planAdd(f.id, folders, null).kind === "direct",
+    (f) => !isOnlyLookedAt(f) && planAdd(f.id, folders, null).kind === "direct",
   );
 }
 
@@ -137,12 +135,31 @@ export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): Templ
   </dialog>`;
 }
 
-/** Every photo and video of every shown batch goes into the album; she lands in it to watch the add. */
-export function addToAlbum(albumId: string) {
+function sharedNow() {
+  const { batches, videos } = sharedPhotosViewOf(sharedPhotosActor.snapshot());
+  return { batches, videos, photos: batches.flatMap((b) => b.photos) };
+}
+
+/** The file as the other app shared it, for an Originals album. `path` is that file itself when no copies came with it. */
+function untouched(photo: SharedPhoto): AddSource {
+  const { path, original = path, name, thumb, takenAt } = photo;
+  return { kind: "path", path: original, name, thumb, takenAt, untouched: true };
+}
+
+/**
+ * Every photo and video of every shown batch goes into the album; she lands in it to watch the add.
+ * An Originals album first says who gets the photos; after a no the sheet is still open. Videos are never originals.
+ */
+export async function addToAlbum(albumId: string): Promise<void> {
   const folderId = addableAlbum(albumId);
   if (!folderId) return;
-  const { batches, videos } = sharedPhotosViewOf(sharedPhotosActor.snapshot());
-  const sources = batches.flatMap((b) => b.photos).map((p) => ({ kind: "path" as const, ...p }));
+  const isOriginals = holdsOriginals(folderId);
+  const mustAgree = isOriginals && sharedNow().photos.length > 0;
+  if (mustAgree && !(await agreeToAddOriginals(folderId))) return;
+  const { batches, videos, photos } = sharedNow();
+  const sources = photos.map(
+    (photo): AddSource => (isOriginals ? untouched(photo) : { kind: "path", ...photo }),
+  );
   const hasPhotos = sources.length > 0;
   if (hasPhotos) addPicked(folderId, sources, "shared");
   sharedPhotos.addStarted(folderId, hasPhotos && videos > 0 ? 2 : 1);
@@ -155,12 +172,12 @@ export function addToAlbum(albumId: string) {
 }
 
 export async function createAndAdd() {
-  const id = await startAlbum(copy("start_album.create_album"));
-  if (id) addToAlbum(id);
+  const id = await startAlbum(copy("start_album.create_album"), { mayHoldOriginals: true });
+  if (id) await addToAlbum(id);
 }
 
 const actions: ShareSheetActions = {
-  add: addToAlbum,
+  add: (albumId) => void addToAlbum(albumId),
   create: () => void createAndAdd(),
   notNow: sharedPhotos.notNow,
 };

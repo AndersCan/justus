@@ -4,7 +4,7 @@ import { Actor, event, machine, state } from "@mantaq/core";
 /**
  * The one photo open in the viewer. Its full copy may be on another phone: until it draws, the small copy
  * stays under a label, and a failed request is asked for again when a phone that has the full copy connects.
- * An original can also wait for a format this phone shows, or be one that cannot be shown.
+ * An original can also be on no connected phone, or be one that cannot be shown.
  */
 
 /** What the viewer knows about the photo it has open: its id, and how many times the full copy was asked for again. */
@@ -42,28 +42,24 @@ const gettingFull = state("gettingFull")();
 const showingSmallCopy = state("showingSmallCopy")();
 /** The full copy could not be loaded; the label says whose phone it waits for. */
 const requestFailed = state("requestFailed")();
-/** This phone cannot show the original, and another phone is asked for a JPEG. */
-const waitingForFormat = state("waitingForFormat")();
-/** No connected phone can make a JPEG of the original; the next one that connects is asked. */
-const nobodyCanOpen = state("nobodyCanOpen")();
 /** No connected phone has the original. */
 const nobodyHasIt = state("nobodyHasIt")();
+/** The original is here, but this phone cannot show this kind of photo. */
+const cannotShow = state("cannotShow")();
 /** The original is damaged, refused or of a kind Justus never opens. */
 const cannotOpen = state("cannotOpen")();
 
 const startingContext: FullPhotoContext = { id: undefined, retries: 0 };
-const stuckStates = [waitingForFormat, nobodyCanOpen, nobodyHasIt, cannotOpen];
+const stuckStates = [nobodyHasIt, cannotShow, cannotOpen];
 const allStates = [nothingOpen, full, gettingFull, showingSmallCopy, requestFailed, ...stuckStates];
 
 /** The state an original is stuck in, or undefined for one that can be loaded or is on its way. */
 function stuckStateOf(original: OriginalState | undefined) {
   switch (original) {
-    case "waitingForFormat":
-      return waitingForFormat;
-    case "nobodyCanOpen":
-      return nobodyCanOpen;
     case "nobodyHasIt":
       return nobodyHasIt;
+    case "cannotShow":
+      return cannotShow;
     case "cannotOpen":
       return cannotOpen;
     default:
@@ -78,9 +74,8 @@ export type FullPhotoState =
   | "gettingFull"
   | "showingSmallCopy"
   | "requestFailed"
-  | "waitingForFormat"
-  | "nobodyCanOpen"
   | "nobodyHasIt"
+  | "cannotShow"
   | "cannotOpen";
 const stateNames: readonly string[] = [
   "nothingOpen",
@@ -88,9 +83,8 @@ const stateNames: readonly string[] = [
   "gettingFull",
   "showingSmallCopy",
   "requestFailed",
-  "waitingForFormat",
-  "nobodyCanOpen",
   "nobodyHasIt",
+  "cannotShow",
   "cannotOpen",
 ];
 

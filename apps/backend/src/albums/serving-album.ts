@@ -491,6 +491,8 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
       return unknownHoldersOf(record, options);
     },
     mayBringName(identity, { drive }) {
+      // The yes of somebody blocked is ending.
+      if (record.unsureYeses?.includes(identity)) return false;
       const unnamed = unnamedOf(record, options);
       if (!unnamed?.people.has(options.whose(identity).person)) return false;
       // Each entry on the keyring is sealed to one person, who cannot open the drive of their own without it.

@@ -22,7 +22,7 @@ test("a new album opens ready for photos; All shows every photo; Albums narrows 
   await expect(seed).toContainText(copyText("gallery.only_you"));
   const seedName = (await seed.locator("p").first().innerText()).trim();
 
-  await startAlbum(page, { name: "Trip 2026" });
+  await startAlbum(page, { name: "Trip 2026", holdsCopies: true });
   await expect(
     page.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
   ).toBeVisible();

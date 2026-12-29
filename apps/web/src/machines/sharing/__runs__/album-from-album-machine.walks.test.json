@@ -27,7 +27,8 @@
           "kind": "event",
           "event": "CREATE_ALBUM",
           "payload": {
-            "name": "Hytta 2027"
+            "name": "Hytta 2027",
+            "kind": "originals"
           }
         },
         {
@@ -121,7 +122,8 @@
           "kind": "event",
           "event": "CREATE_ALBUM",
           "payload": {
-            "name": "Hytta 2027"
+            "name": "Hytta 2027",
+            "kind": "originals"
           }
         },
         {
@@ -173,7 +175,8 @@
           "kind": "event",
           "event": "CREATE_ALBUM",
           "payload": {
-            "name": "Hytta 2027"
+            "name": "Hytta 2027",
+            "kind": "originals"
           }
         },
         {
@@ -230,7 +233,8 @@
           "kind": "event",
           "event": "CREATE_ALBUM",
           "payload": {
-            "name": "Hytta 2027"
+            "name": "Hytta 2027",
+            "kind": "originals"
           }
         },
         {
@@ -244,7 +248,8 @@
           "kind": "event",
           "event": "CREATE_ALBUM",
           "payload": {
-            "name": "Hytta 2027"
+            "name": "Hytta 2027",
+            "kind": "originals"
           }
         },
         {

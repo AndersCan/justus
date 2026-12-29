@@ -19,6 +19,7 @@ import { logsMachine } from "./logs-machine";
 import { onboardingMachine, wireOnboardingToFolders } from "./onboarding-machine";
 import { peopleMachine } from "./people-machine";
 import { picturesMachine } from "./pictures-machine";
+import { newAlbumKindMachine } from "./new-album-kind-machine";
 import { prefsMachine } from "./prefs-machine";
 import { presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
 import { reportMachine } from "./report-machine";
@@ -82,6 +83,7 @@ export const justusMachine = machine("justus", {
       people: peopleMachine.create(),
       pictures: picturesMachine.create(),
       prefs: prefsMachine.create(),
+      newAlbumKind: newAlbumKindMachine.create(),
       presenceClock,
       downloadSpeed: downloadSpeedMachine.create({ clock }),
       seen: seenMachine.create({}),
@@ -106,7 +108,7 @@ export const justusMachine = machine("justus", {
       join,
       addVideo,
       copyPhotos: copyPhotosMachine.create({}),
-      sharePhotos: sharePhotosMachine.create({}),
+      sharePhotos: sharePhotosMachine.create({ clock }),
       comparePhoto: comparePhotoMachine.create(),
       storage: storageMachine.create({}),
     };

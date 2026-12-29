@@ -16,11 +16,11 @@ vi.mock("../gateway", () => ({
   },
 }));
 
-const { logsPanel, logsController } = await import("./logs");
+const { logsPage, logsController } = await import("./logs");
 
 test("a log source chip wears ui-chip off and ui-chip-on when pressed", async () => {
   const host = document.createElement("div");
-  render(logsPanel(), host);
+  render(logsPage(), host);
   const chips = () =>
     Object.fromEntries(
       [...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].map((b) => [

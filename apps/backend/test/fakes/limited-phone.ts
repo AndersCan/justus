@@ -56,6 +56,8 @@ export interface Reach {
   updateAfter?: Promise<void>;
   /** Runs before a file of a drive this phone opened is read. */
   beforeRead?: (path: string) => Promise<void>;
+  /** Runs before this phone writes a file of an album. */
+  beforeWrite?: (path: string) => Promise<void>;
   /** Each file waits for this before it is copied to another drive. One that never ends is an app killed meanwhile. */
   beforeCopy?: (path: string) => Promise<void>;
 }
@@ -148,6 +150,11 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
         const isUnnamed = reach.hidden === drive.key || reach.unnamed?.has(drive.key);
         return path === DEVICE && (!reach.devices || isUnnamed === true);
       }
+      const put = drive.put.bind(drive);
+      drive.put = async (...asked: Parameters<Drive["put"]>) => {
+        await reach.beforeWrite?.(asked[0]);
+        return put(...asked);
+      };
       const updateFrom = drive.updateFrom.bind(drive);
       drive.updateFrom = async (...asked: Parameters<Drive["updateFrom"]>) => {
         await reach.updateAfter;

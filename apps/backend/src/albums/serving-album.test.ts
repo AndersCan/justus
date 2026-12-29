@@ -337,6 +337,16 @@ describe("people of an album from v0.6.0 whose drive nothing on the Admin's phon
     },
   );
 
+  it("gives nothing for a name to somebody blocked whose yes is ending", () => {
+    const { album, isServed } = onAdminsPhone({
+      members: [CYS_DRIVE],
+      record: { unsureYeses: [BEN] },
+    });
+    expect(isServed(BEN)).toBe(false);
+    const mayName = (identity: string) => album.mayBringName?.(identity, { drive: CYS_DRIVE });
+    expect([BEN, CYRUS].map(mayName)).toEqual([false, true]);
+  });
+
   it("serves whose drive is known by then, also before the lists name it, and goes on holding the other", () => {
     const { isServed } = onAdminsPhone({
       members: [CYS_DRIVE],

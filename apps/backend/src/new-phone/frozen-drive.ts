@@ -67,6 +67,8 @@ interface FrozenCopy {
   version: number;
   opening: Promise<Drive>;
   opened?: Drive;
+  /** Its whole index is here. */
+  isWhole?: boolean;
   /** Ends listening for the parts that still come. */
   stop?: () => void;
   /** The photos in it, asked for once the lost phone said yes. */
@@ -142,13 +144,24 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
     return photo !== undefined && copy?.photos !== undefined && !copy.photos.has(photo);
   }
 
+  /** What the lost phone wrote later can be on no phone that is here: only after its yes that is asked for too. */
+  async function fetchIndex(options: Parameters<Drive["fetchIndex"]>[0]) {
+    const from = await source();
+    const kept = await from.fetchIndex(options);
+    if (from === live || kept === "timedOut") return kept;
+    if (copy?.opened === from) copy.isWhole = true;
+    // Told at once: what was written later may never come. `stats` then gives another length, so that is fetched next.
+    if (!ports.isAgreed() || kept === "fetched") return kept;
+    return live.fetchIndex(options);
+  }
+
   async function* list(...asked: Parameters<Drive["list"]>): ReturnType<Drive["list"]> {
     const from = await source();
     const [dir, options] = asked;
     if (from === live || options?.wait === false) yield* from.list(...asked);
     else {
       // The rest of the copy can be on no phone that ever comes again: a list that waits for it would not end.
-      if (live.stats().peers > 0) await live.fetchIndex({ timeoutMs: INDEX_WAIT_MS });
+      if (live.stats().peers > 0) await fetchIndex({ timeoutMs: INDEX_WAIT_MS });
       yield* from.list(dir, { wait: false, older: true });
     }
     if (from === live || !ports.isAgreed()) return;
@@ -166,7 +179,13 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
   const whileLost: Partial<Drive> = {
     ...Object.fromEntries(reads),
     list,
+    fetchIndex,
     version: () => ports.frozenAt() || live.version(),
+    stats() {
+      const { length, peers } = live.stats();
+      const isLiveNext = ports.isAgreed() && copy?.isWhole;
+      return { length: isLiveNext ? length : ports.frozenAt() || length, peers };
+    },
     deletedSince: async () => [],
     /** The reads before it opened the copy. */
     createReadStream(path) {
