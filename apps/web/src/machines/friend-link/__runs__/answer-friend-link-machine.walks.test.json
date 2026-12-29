@@ -295,6 +295,33 @@
       ]
     },
     {
+      "name": "Ben opens a new link of somebody Ben blocked, and is told before an Accept",
+      "end": "noFriendLinkOpen",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "blockedRecognised",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendRequest",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Ben opens Kari's link while the accept of Anders's is being saved, and it shows after",
       "end": "showingFriendRequest",
       "steps": [

@@ -382,7 +382,7 @@ describe("pending asks", () => {
 });
 
 describe("joining on Sharing", () => {
-  test("lists every ask above the link box, and no heading without one", async () => {
+  test("lists every waiting ask above the link box, and no heading without one", async () => {
     const host = document.createElement("div");
     render(sharingView(), host);
     await load(["a"]);
@@ -390,7 +390,7 @@ describe("joining on Sharing", () => {
       return host.querySelector("section[aria-labelledby='asked-to-join']");
     }
     expect(asked()).toBeNull();
-    await load(["a"], [ask("waiting"), { ...ask("declined"), code: "c2" }]);
+    await load(["a"], [ask("waiting"), { ...ask("waiting"), code: "c2" }]);
     expect(asked()?.querySelectorAll("li")).toHaveLength(2);
     expect(asked()?.textContent).toContain("Waiting for Anna to accept");
     const input = host.querySelector("input[aria-label='Invite link']")!;

@@ -238,7 +238,7 @@ export function blockedSection(
     if (snapshot.path[0] === "loadingBlocks") return null;
     const rows = blockedPeople(snapshot.context.blocked);
     if (rows.length === 0) return nothing;
-    return html`<section class="ui-card p-5">
+    return html`<section class="ui-card p-5" data-blocked-people>
       <h2 class="ui-label mb-1">${t("settings_blocked.heading")}</h2>
       <ul class="divide-y divide-line">
         ${rows.map(

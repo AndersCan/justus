@@ -12,6 +12,8 @@ import { askBackend } from "../actor-utils";
 export type AnswerFriendLinkPort = Pick<typeof gateway.friends, "acceptLink" | "words"> & {
   /** Whether a friend made the link whom this phone finds already. */
   isFriendsLink?: (link: FriendLink) => Promise<boolean>;
+  /** Whether somebody blocked on this phone made the link. */
+  isBlockedPersonsLink?: (link: FriendLink) => Promise<boolean>;
 };
 
 /** Why an accept could not be kept. */
@@ -46,6 +48,8 @@ const waitingToTellFriend = state("waitingToTellFriend")<{ link: FriendLink }>()
 const answered = state("answered")<{ link: AcceptedFriendLink }>();
 /** Whoever made the link is a friend already: there is nothing to accept. */
 const alreadyFriends = state("alreadyFriends")<{ link: FriendLink }>();
+/** Somebody this person blocked made the link: it can only be accepted after they are unblocked. */
+const madeByBlocked = state("madeByBlocked")<{ link: FriendLink }>();
 /** The person opens a friend link or scans the QR code. */
 export const followFriendLink = event("followFriendLink")<{ link: FriendLink }>();
 /** The person taps Accept, or Try again. */
@@ -61,6 +65,8 @@ export const acceptsRead = event("acceptsRead")<{ accepted: readonly AcceptedFri
 const acceptSaved = event("acceptSaved")<{ accepted: readonly AcceptedFriendLink[] }>();
 /** The link is of a friend. */
 const friendRecognised = event("friendRecognised")();
+/** The link is of somebody blocked. */
+const blockedRecognised = event("blockedRecognised")();
 /** The ID of the new friend was read. */
 const wordsRead = event("wordsRead")<{ secret: string; words: string }>();
 /** The accept was not taken. */
@@ -112,7 +118,7 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
     const { port = gateway.friends }: { port?: AnswerFriendLinkPort } = options;
     return Actor({
       inputs: [followFriendLink, acceptFriend, closeFriendRequest, takeBackAccept, acceptsRead],
-      internal: [acceptSaved, acceptRefused, wordsRead, friendRecognised],
+      internal: [acceptSaved, acceptRefused, wordsRead, friendRecognised, blockedRecognised],
       outputs: [forgetAccept],
       states: [
         noFriendLinkOpen,
@@ -122,6 +128,7 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
         waitingToTellFriend,
         answered,
         alreadyFriends,
+        madeByBlocked,
       ],
       initial: noFriendLinkOpen,
       context: nothingAccepted,
@@ -132,6 +139,7 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
           acceptNotSaved,
           waitingToTellFriend,
           alreadyFriends,
+          madeByBlocked,
           answered,
         ]) {
           m.state(from)
@@ -154,27 +162,37 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
             fn: async ({ state: current }) => {
               await port.acceptLink(current.payload.link).catch(() => undefined);
             },
-          })
-          /** The friends list goes on showing which accepts wait. */
-          .on(acceptsRead, {
-            handler: (e, { context }) => {
-              context.set({ ...context.get(), accepted: e.payload.accepted });
-              return {};
-            },
-          })
-          /** The sheet closes. The next answer shows, if there is one. */
-          .on(closeFriendRequest, {
-            to: [noFriendLinkOpen, answered],
-            handler: (_e, { context }) => ({ state: nextAnswer(context.get().accepted) }),
           });
 
+        for (const from of [alreadyFriends, madeByBlocked]) {
+          m.state(from)
+            /** The friends list goes on showing which accepts wait. */
+            .on(acceptsRead, {
+              handler: (e, { context }) => {
+                context.set({ ...context.get(), accepted: e.payload.accepted });
+                return {};
+              },
+            })
+            /** The sheet closes. The next answer shows, if there is one. */
+            .on(closeFriendRequest, {
+              to: [noFriendLinkOpen, answered],
+              handler: (_e, { context }) => ({ state: nextAnswer(context.get().accepted) }),
+            });
+        }
+
         m.state(showingFriendRequest)
-          /** Looks whether a friend made the link. When that cannot be told, the sheet goes on asking. */
+          /** Looks whether a friend, or somebody blocked, made the link. When that cannot be told, the sheet goes on asking. */
           .effect({
             name: "lookingWhoMadeIt",
-            sends: [friendRecognised],
+            sends: [friendRecognised, blockedRecognised],
             fn: async ({ signal, emit, state: current }) => {
-              const isFriends = await port.isFriendsLink?.(current.payload.link).catch(() => false);
+              const { link } = current.payload;
+              const isBlocked = await port.isBlockedPersonsLink?.(link).catch(() => false);
+              if (isBlocked === true) {
+                if (!signal.aborted) emit(blockedRecognised.create());
+                return;
+              }
+              const isFriends = await port.isFriendsLink?.(link).catch(() => false);
               if (isFriends === true && !signal.aborted) emit(friendRecognised.create());
             },
           })
@@ -184,6 +202,11 @@ export const answerFriendLinkMachine = machine("answerFriendLink", {
             handler: (_e, { state: current }) => ({
               state: alreadyFriends.create(current.payload),
             }),
+          })
+          /** The sheet says that they are blocked, instead of an Accept that would be refused. */
+          .on(blockedRecognised, {
+            to: [madeByBlocked],
+            handler: (_e, { state: current }) => ({ state: madeByBlocked.create(current.payload) }),
           })
           /** This link was accepted before, and that was not read yet: the sheet says how it stands. Another link's answer waits. */
           .on(acceptsRead, {
