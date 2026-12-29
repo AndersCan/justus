@@ -156,7 +156,7 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   async function clear(): Promise<boolean> {
     const [err] = await deps.clearLogs();
     if (err) {
-      send(logsEvents.loadFailed.create({ message: errorMessage(err) }));
+      console.error("[logs]", errorMessage(err));
       return false;
     }
     send(logsEvents.cleared.create({ at: Date.now() }));
@@ -283,7 +283,7 @@ function logsBody(ctx: {
   const technicalCount = groups.length - plain.length;
   const rows = shown.length === 0 ? emptyText(technicalCount) : logGroups(shown);
   const errorLine = error
-    ? html`<p class="text-xs text-danger-fg">${t("logs.couldn_t_load_logs")}</p>`
+    ? html`<p class="text-sm text-danger-fg">${t("logs.couldn_t_load_logs")}</p>`
     : nothing;
   return html`
     <div class="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-2xl flex-col gap-3">
@@ -355,9 +355,10 @@ function logsBody(ctx: {
         </span>
       </div>
 
-      <div class="flex justify-end">
+      <details class="flex justify-end text-xs text-muted">
+        <summary class="ui-btn-ghost cursor-pointer select-none">${t("logs.more")}</summary>
         <button
-          class="ui-btn-ghost text-danger-fg"
+          class="ui-btn-ghost mt-2 text-danger-fg"
           @click=${() =>
             void c
               .clear()
@@ -367,7 +368,7 @@ function logsBody(ctx: {
         >
           ${t("logs.clear")}
         </button>
-      </div>
+      </details>
 
       ${errorLine}
 

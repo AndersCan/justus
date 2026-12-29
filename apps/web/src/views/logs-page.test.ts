@@ -44,17 +44,33 @@ test("the Settings row opens /settings/log and Back returns to Settings", () => 
 test("a failed load shows plain words and no raw error text", async () => {
   view.mockResolvedValue([new Error("secret worker detail"), null]);
   render(logsPage(), host);
-  await vi.waitFor(() => expect(host.textContent).toContain("Couldn't load the logs"));
-  expect(host.textContent).toContain("tries again by itself");
+  await vi.waitFor(() => expect(host.textContent).toContain("Couldn't load logs"));
+  expect(host.textContent).toContain("Retrying by itself");
   expect(host.textContent).not.toContain("secret worker detail");
 });
 
 test("Clear sits outside the Copy and Download group", () => {
   render(logsPage(), host);
-  const clearButton = button("Clear");
+  const clearButton = button("Clear log");
   expect(clearButton.parentElement).not.toBe(button("Copy").parentElement);
   expect(clearButton.parentElement).not.toBe(button("Download").parentElement);
   expect(clearButton.className).toContain("text-danger-fg");
+});
+
+test("a failed Clear does not show the failed-load text", async () => {
+  clear.mockResolvedValue([new Error("disk full"), null]);
+  render(logsPage(), host);
+  button("Clear log").click();
+  await vi.waitFor(() => expect(clear).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 0));
+  expect(host.textContent).not.toContain("Couldn't load logs");
+});
+
+test("Clear log is behind More, not in the open row", () => {
+  render(logsPage(), host);
+  const clearButton = button("Clear log");
+  expect(clearButton.closest("details")).not.toBeNull();
+  expect(clearButton.closest("details")?.hasAttribute("open")).toBe(false);
 });
 
 test("the log box fills the page instead of a fixed height", () => {
