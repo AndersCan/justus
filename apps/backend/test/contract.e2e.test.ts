@@ -49,6 +49,13 @@ function canonicalise(value: unknown, seen: Map<string, string>): unknown {
   return value;
 }
 
+/** The staged route is named by a digest of the picked file's temp path, and Downloads is a temp folder: fixed here, so the fixture is stable. */
+function withoutTempPath(name: string, result: any): unknown {
+  if (name === "photos.saveOut") return { ...result, folder: "/home/ada/Downloads" };
+  if (name !== "photos.readStaged") return result;
+  return { picture: result.picture.replace(/[0-9a-f]{32}\.jpg$/, "0".repeat(32) + ".jpg") };
+}
+
 /** `path:type` lines; array indices collapse so list length is irrelevant. */
 function shapeOf(value: unknown, path = "$", out = new Set<string>()): Set<string> {
   if (Array.isArray(value)) {
@@ -97,17 +104,7 @@ describe("backend -> web contract, from real backend output", () => {
         // The plugin already asserts (checkContract): surface its message.
         expect(err?.message ?? null, name).toBeNull();
         expect(checkPhotoResult(name, result), name).toBeNull();
-        // The staged route is named by a digest of the picked file's temp path: fixed here, so the fixture is stable.
-        const stable =
-          name === "photos.readStaged"
-            ? {
-                picture: (result as { picture: string }).picture.replace(
-                  /[0-9a-f]{32}\.jpg$/,
-                  "0".repeat(32) + ".jpg",
-                ),
-              }
-            : result;
-        (captured[name] ??= []).push(stable);
+        (captured[name] ??= []).push(withoutTempPath(name, result));
         return result as any;
       };
     };
@@ -415,7 +412,10 @@ describe("backend -> web contract, from real backend output", () => {
       fromFolderId: own?.folder.id,
       toFolderId: other?.folder.id,
     });
-    await w("photos.copyOut", { id: video.id, folderId: own?.folder.id, batch: "one" });
+    const clip = { id: video.id, folderId: own?.folder.id };
+    const file = await w("photos.copyOut", { ...clip, batch: "one" });
+    await w("photos.saveOut", { batch: "one", names: [file.name] });
+    await w("photos.cancelCopyOut", { batch: "two" });
     await w("photos.cancelAddVideo", { jobId: "clip" });
 
     const [, trip] = await watcher.store.createFolder("Trip", { kind: "originals" });

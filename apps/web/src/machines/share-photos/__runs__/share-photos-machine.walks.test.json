@@ -3565,16 +3565,28 @@
           "kind": "event",
           "event": "FILE_FAILED",
           "payload": {
-            "code": "FULL",
-            "message": "no space left"
+            "photo": {
+              "id": "lake",
+              "memberKey": "maya"
+            },
+            "why": {
+              "code": "FULL",
+              "message": "no space left"
+            }
           }
         },
         {
           "kind": "event",
           "event": "FILE_FAILED",
           "payload": {
-            "code": "FULL",
-            "message": "no space left"
+            "photo": {
+              "id": "fire",
+              "memberKey": "maya"
+            },
+            "why": {
+              "code": "FULL",
+              "message": "no space left"
+            }
           }
         },
         {
@@ -3788,7 +3800,7 @@
       ]
     },
     {
-      "name": "No phone with one of the originals is connected, so Ben saves the other and is told",
+      "name": "No phone with one of the originals is connected, so Ben saves the other, is told, and saves that one later",
       "end": "notSharing",
       "steps": [
         {
@@ -3826,8 +3838,14 @@
           "kind": "event",
           "event": "FILE_FAILED",
           "payload": {
-            "code": "justus.photos/original-not-here",
-            "message": "not here"
+            "photo": {
+              "id": "fire",
+              "memberKey": "maya"
+            },
+            "why": {
+              "code": "justus.photos/original-not-here",
+              "message": "not here"
+            }
           }
         },
         {
@@ -3835,6 +3853,27 @@
           "event": "FILE_READY",
           "payload": {
             "name": "lake.heic"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 1
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {
+            "aim": "save"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "fire.heic"
           }
         },
         {
@@ -3876,8 +3915,14 @@
           "kind": "event",
           "event": "FILE_FAILED",
           "payload": {
-            "code": "FULL",
-            "message": "no space left"
+            "photo": {
+              "id": "lake",
+              "memberKey": "maya"
+            },
+            "why": {
+              "code": "FULL",
+              "message": "no space left"
+            }
           }
         },
         {
@@ -3890,8 +3935,8 @@
       ]
     },
     {
-      "name": "One of Maya's picked photos cannot be written, so the rest are shared and the picking is over",
-      "end": "notSharing",
+      "name": "One of Maya's picked photos cannot be written, so the rest are shared and that one is still picked",
+      "end": "pickingPhotos",
       "steps": [
         {
           "kind": "event",
@@ -3934,8 +3979,14 @@
           "kind": "event",
           "event": "FILE_FAILED",
           "payload": {
-            "code": "",
-            "message": "timed out"
+            "photo": {
+              "id": "fire",
+              "memberKey": "maya"
+            },
+            "why": {
+              "code": "",
+              "message": "timed out"
+            }
           }
         },
         {

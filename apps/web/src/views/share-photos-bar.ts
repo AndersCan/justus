@@ -231,7 +231,8 @@ export function pickMark(
   ></span>`;
 }
 
-const NOT_HERE = "justus.photos/original-not-here";
+/** No connected phone has the photo. */
+export const NOT_HERE = "justus.photos/original-not-here";
 const DAMAGED = "justus.photos/original-damaged";
 const PHONE_FULL = "justus.photos/video-no-space";
 

@@ -51,12 +51,14 @@ type HeldKind = FolderSummary["kind"];
 
 /**
  * `kind`: of the album the photos are picked in. `failures`: why each photo without a file has none.
+ * `leftOut`: those photos.
  * `fromPicks`: the photos were picked in the album. `isLong`: writing the files is no flash.
  */
 type SharePhotosContext = PhotosToShare & {
   kind: HeldKind;
   names: string[];
   failures: Failure[];
+  leftOut: PickedPhoto[];
   fromPicks: boolean;
   isLong: boolean;
 };
@@ -70,6 +72,8 @@ export type ShareTally = {
   /** How many files the sheet got, or were saved. */
   sent: number;
   failures: Failure[];
+  /** The photos of `failures`, when they were shared or saved from their own page. */
+  fromOwnPage?: { folderId: string; photos: PickedPhoto[] };
   /** Files that were ready, and that Photos has no place for. Absent when it took all. */
   refused?: number;
   /** Why the sheet did not open, or nothing was saved. */
@@ -102,7 +106,7 @@ export const photosGone = event("PHOTOS_GONE")<{ photos: PickedPhoto[] }>();
 /** One photo is a file now. */
 const fileReady = event("FILE_READY")<{ name: string }>();
 /** One photo could not be made a file; the rest still are. */
-const fileFailed = event("FILE_FAILED")<Failure>();
+const fileFailed = event("FILE_FAILED")<{ photo: PickedPhoto; why: Failure }>();
 /** The files are still being written. */
 const tookLong = event("TOOK_LONG")();
 /** The sheet is open or the files are saved; or there were no files, or it failed. */
@@ -118,6 +122,7 @@ export const nothingShared: SharePhotosContext = {
   aim: "share",
   names: [],
   failures: [],
+  leftOut: [],
   fromPicks: false,
   isLong: false,
 };
@@ -242,7 +247,7 @@ export const sharePhotosMachine = machine("sharePhotos", {
                     names.push(name);
                     return fileReady.create({ name });
                   },
-                  (error: unknown) => fileFailed.create(failureOf(error)),
+                  (error: unknown) => fileFailed.create({ photo, why: failureOf(error) }),
                 );
                 if (signal.aborted) return;
                 emit(written);
@@ -285,26 +290,33 @@ export const sharePhotosMachine = machine("sharePhotos", {
               return {};
             },
           })
-          /** The photo is left out, and the reason is kept for the end. */
+          /** The photo is left out, and it and the reason are kept for the end. */
           .on(fileFailed, {
             handler: (e, { context }) => {
               const now = context.get();
-              context.set({ ...now, failures: [...now.failures, e.payload] });
+              const { photo, why } = e.payload;
+              const leftOut = [...now.leftOut, photo];
+              context.set({ ...now, failures: [...now.failures, why], leftOut });
               return {};
             },
           })
           /**
-           * The app is told how many files were shared or saved, and why any were left out. When none were,
-           * the photos picked in the album are still picked, so the person can try again.
+           * The app is told how many files were shared or saved, and why any were left out. Of photos picked in
+           * the album, those left out are still picked, so the person sees which they are and can try again.
            */
           .on(filesSent, {
             to: [notSharing, pickingPhotos],
             handler: (e, { context }) => {
-              const { folderId, kind, photos, aim, names, failures, fromPicks } = context.get();
+              const now = context.get();
+              const { folderId, kind, aim, names, failures } = now;
               const { sent, error } = e.payload;
-              const pickAgain = sent === 0 && fromPicks;
+              const photos = sent === 0 ? now.photos : now.leftOut;
+              const pickAgain = now.fromPicks && photos.length > 0;
               context.set(pickAgain ? { ...nothingShared, folderId, kind, photos } : nothingShared);
               const tally: ShareTally = { aim, sent, failures };
+              if (!now.fromPicks && failures.length > 0) {
+                tally.fromOwnPage = { folderId, photos: now.leftOut };
+              }
               if (error !== undefined) tally.lastError = error;
               else if (sent < names.length) tally.refused = names.length - sent;
               return {

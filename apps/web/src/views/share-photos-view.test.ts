@@ -10,6 +10,7 @@ import { gallery, galleryActor } from "../machines/gallery-machine";
 import { open as openPage } from "../machines/router-machine";
 import { photoTile } from "./gallery";
 import { albumToolsClass, sharePhotosBar, tapTile } from "./share-photos-view";
+import { NOT_HERE } from "./share-photos-bar";
 import { LONG_AFTER_MS } from "../machines/share-photos/share-photos-machine";
 import { closeLightbox, lightboxView, openLightbox, step as stepPhoto } from "./lightbox";
 
@@ -60,6 +61,16 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
+
+/** The album `f1` holds originals, or smaller copies. */
+function albumHolds(kind: FolderSummary["kind"]): void {
+  const { context, ...rest } = foldersActor.snapshot();
+  const folders = [{ id: "f1", role: "creator", kind }];
+  vi.spyOn(foldersActor, "snapshot").mockReturnValue({
+    ...rest,
+    context: { ...context, folders },
+  } as never);
+}
 
 describe("tapping a tile while photos are picked", () => {
   test("a tap on an own photo picks it and does not open it", () => {
@@ -200,7 +211,7 @@ describe("sharing an open photo that has to be fetched first", () => {
   let endCopy: (answer: unknown) => void = () => {};
 
   /** Two photos that can be shared, the first one open, and its Share pressed. */
-  async function shareOpenPhoto() {
+  async function shareOpenPhoto(first = own) {
     vi.useFakeTimers();
     Object.assign(window, { BareShell: true });
     vi.spyOn(gateway, "copyOut").mockReturnValue(
@@ -208,7 +219,7 @@ describe("sharing an open photo that has to be fetched first", () => {
     );
     vi.spyOn(gateway.share, "sendFiles").mockResolvedValue([null, { shown: true }] as never);
     const next = photo({ id: "c", name: "c" });
-    openLightbox(own, [own, next]);
+    openLightbox(first, [first, next]);
     const host = document.createElement("div");
     document.body.append(host);
     render(html`${lightboxView()}${sharePhotosBar()}`, host);
@@ -272,6 +283,30 @@ describe("sharing an open photo that has to be fetched first", () => {
     expect([status(), cancel()]).toEqual(["", null]);
   });
 
+  test("no phone could give it: the line over the photo stops saying it is on its way", async () => {
+    const ada = { key: "ada", name: "Ada", connected: true };
+    const nobody = { quiet: [], unsure: [], waiting: [], previews: [], former: [], left: [] };
+    const holders = { kind: "inAlbum", here: false, previewHere: true, others: [ada], ...nobody };
+    albumHolds("originals");
+    const { host } = await shareOpenPhoto({
+      ...others,
+      thumbUrl: "/small/b",
+      holders: holders as Photo["holders"],
+    });
+    function line() {
+      return host.querySelector("[data-small-copy]")?.textContent?.trim();
+    }
+    await waitLong();
+    const lines = [line()];
+    endCopy([Object.assign(new Error("not here"), { code: NOT_HERE }), null]);
+    await vi.advanceTimersByTimeAsync(0);
+    lines.push(line());
+    expect(lines).toEqual([
+      "Small copy. Getting the full photo…",
+      "Small copy. Couldn't get the full photo.",
+    ]);
+  });
+
   test("Escape closes the photo and stops it, and nothing is shared later", async () => {
     const { host } = await shareOpenPhoto();
     await waitLong();
@@ -312,12 +347,7 @@ describe("the open photo shows Share", () => {
   });
 
   function openIn(kind: FolderSummary["kind"], p: Photo) {
-    const { context, ...rest } = foldersActor.snapshot();
-    const folders = [{ id: "f1", role: "creator", kind }];
-    vi.spyOn(foldersActor, "snapshot").mockReturnValue({
-      ...rest,
-      context: { ...context, folders },
-    } as never);
+    albumHolds(kind);
     const info = mountWith(p).querySelector("[data-part=info]");
     const items = [...(info?.querySelectorAll("wa-dropdown-item") ?? [])];
     return {

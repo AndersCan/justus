@@ -132,7 +132,8 @@ test("Maya's photos all fail to be written, so no share sheet opens and she is t
   actor.send(shareNow("hytta", mayas("lake", "fire")));
   await actor.settled();
   expect(sheets).toEqual([]);
-  expect(said).toEqual([{ aim: "share", sent: 0, failures: [noSpace, noSpace] }]);
+  const fromOwnPage = { folderId: "hytta", photos: mayas("lake", "fire") };
+  expect(said).toEqual([{ aim: "share", sent: 0, failures: [noSpace, noSpace], fromOwnPage }]);
   expect(actor.state.name).toBe("notSharing");
 });
 
@@ -232,7 +233,7 @@ test("None of Maya's picked photos can be written, so they are still picked", as
   });
 });
 
-test("One of Maya's picked photos cannot be written, so the rest are shared and the picking is over", async () => {
+test("One of Maya's picked photos cannot be written, so the rest are shared and that one is still picked", async () => {
   const { actor, said } = setup({
     copyOut: (id) =>
       id === "fire" ? Promise.reject(new Error("timed out")) : Promise.resolve(`justus-${id}.jpg`),
@@ -241,8 +242,10 @@ test("One of Maya's picked photos cannot be written, so the rest are shared and 
   for (const payload of mayas("lake", "fire")) actor.send({ type: "TOGGLE_PHOTO", payload });
   actor.send(share);
   await actor.settled();
-  expect({ state: actor.state.name, said }).toEqual({
-    state: "notSharing",
+  const { photos } = actor.snapshot().context;
+  expect({ state: actor.state.name, photos, said }).toEqual({
+    state: "pickingPhotos",
+    photos: mayas("fire"),
     said: [{ aim: "share", sent: 1, failures: [{ code: "", message: "timed out" }] }],
   });
 });
@@ -393,11 +396,14 @@ test("Ben saves two of Maya's originals: no share sheet opens, and the files mad
   });
 });
 
-test("No phone with one of the originals is connected, so Ben saves the other and is told", async () => {
+test("No phone with one of the originals is connected, so Ben saves the other, is told, and saves that one later", async () => {
   const notHere = "justus.photos/original-not-here";
+  let isConnected = false;
   const { actor, saves, said } = setup({
     copyOut: (id) =>
-      id === "fire" ? Promise.reject(coded(notHere, "not here")) : Promise.resolve(`${id}.heic`),
+      id === "fire" && !isConnected
+        ? Promise.reject(coded(notHere, "not here"))
+        : Promise.resolve(`${id}.heic`),
   });
   actor.send({ type: "START_PICKING", payload: trip });
   for (const payload of mayas("fire", "lake")) actor.send({ type: "TOGGLE_PHOTO", payload });
@@ -407,6 +413,11 @@ test("No phone with one of the originals is connected, so Ben saves the other an
   expect(said).toEqual([
     { aim: "save", sent: 1, failures: [{ code: notHere, message: "not here" }] },
   ]);
+  isConnected = true;
+  actor.send(save);
+  await actor.settled();
+  expect(saves[1]).toEqual({ batch: "batch-2", names: ["fire.heic"] });
+  expect(actor.state.name).toBe("notSharing");
 });
 
 test("The phone does not let Justus add to Photos: nothing is saved, no file stays, and Ben's photos are still picked", async () => {

@@ -3,7 +3,7 @@ import { onOutput } from "@mantaq/sugar";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
 import type { Photo } from "@justus/core";
-import { galleryActor, shownPhotos } from "../machines/gallery-machine";
+import { galleryActor, photoKey, shownPhotos } from "../machines/gallery-machine";
 import { lightboxActor } from "../machines/lightbox-machine";
 import { type AppPage, onPageChange } from "../machines/router-machine";
 import { pickOf, sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
@@ -14,6 +14,7 @@ import {
 } from "../machines/share-photos/share-photos-machine";
 import {
   isPicked,
+  NOT_HERE,
   pickBar,
   pickMark,
   sayHowSharingEnded,
@@ -21,6 +22,7 @@ import {
   viewerBar,
   type SharingNow,
 } from "./share-photos-bar";
+import { openFullPhoto } from "./full-photo";
 
 /** A page's buttons at the end of its top line. */
 export const ALBUM_TOOLS = "ml-auto flex shrink-0 items-center gap-1";
@@ -82,9 +84,19 @@ export function tapTile(photo: Photo, options: { open: () => void }): void {
   if (tap === "pick" || tap === "putBack") sharePhotos.toggle(photo);
 }
 
+/** The label over the open photo no longer says that the full photo is on its way, once no phone could give it. */
+function tellOpenPhoto(tally: ShareTally): void {
+  const { fromOwnPage, failures } = tally;
+  if (fromOwnPage === undefined || failures.some(({ code }) => code !== NOT_HERE)) return;
+  const { folderId, photos } = fromOwnPage;
+  for (const { id } of photos) openFullPhoto.failed(photoKey({ id, folderId }));
+}
+
 onOutput(sharePhotosActor, (output) => {
   if (output.type !== photosShared.type) return;
-  sayHowSharingEnded(output.payload as ShareTally);
+  const tally = output.payload as ShareTally;
+  sayHowSharingEnded(tally);
+  tellOpenPhoto(tally);
   // The picks may be back, and a photo deleted while the files were made is not one of them.
   dropGonePicks();
 });
