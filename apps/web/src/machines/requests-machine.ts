@@ -124,7 +124,7 @@ const undoDecline = event("UNDO_DECLINE")<{ folderId: string; requesterKey: stri
 const declineSent = event("DECLINE_SENT")<{ folderId: string; requesterKey: string }>();
 /** The held No could not be sent; the card comes back so the Admin can answer again. */
 const declineFailed = event("DECLINE_FAILED")<{ folderId: string; requesterKey: string }>();
-/** A No held before this page loaded (kept on this device): its card stays hidden until it is sent. */
+/** A No held before this page loaded (kept in the tab's storage): its card stays hidden until it is sent. */
 export const heldBeforeLoad = event("HELD_BEFORE_LOAD")<{ request: JoinRequest }>();
 /** A held No could not be sent and the card is back; the view says so. */
 export const declineNotSent = event("DECLINE_NOT_SENT")<{ requesterName: string }>();
@@ -132,6 +132,8 @@ export const declineNotSent = event("DECLINE_NOT_SENT")<{ requesterName: string 
 export const declineHeld = event("DECLINE_HELD")<{
   folderId: string;
   requesterKey: string;
+  /** Which of their asks it is. */
+  requestedAt: number;
   requesterName: string;
 }>();
 /** The page changed: who was let in from it is forgotten. */
@@ -330,6 +332,7 @@ export const requestsMachine = machine("requests", {
                   emit: [
                     declineHeld.create({
                       ...e.payload,
+                      requestedAt: request.requestedAt,
                       requesterName: request.requesterName,
                     }),
                   ],
@@ -712,12 +715,13 @@ export const requests = {
     requestsActor.send(holdDecline.create({ folderId, requesterKey })),
   undoDecline: (folderId: string, requesterKey: string) =>
     requestsActor.send(undoDecline.create({ folderId, requesterKey })),
-  /** Sends a held No, then reloads so the kept line shows; if it cannot be sent the card comes back. */
-  sendDecline: async (folderId: string, requesterKey: string) => {
+  /** Sends a held No, then reloads so the kept line shows; if it cannot be sent the card comes back. With `requestedAt`, only the No to that ask: a No to a newer one has its own Undo. */
+  sendDecline: async (folderId: string, requesterKey: string, requestedAt?: number) => {
     const held = requestsActor
       .snapshot()
       .context.heldDeclines.find((h) => sameKey(h.request, { folderId, requesterKey }));
     if (!held) return;
+    if (requestedAt !== undefined && held.request.requestedAt !== requestedAt) return;
     const [error] = await gateway.respond(
       folderId,
       requesterKey,

@@ -18,8 +18,8 @@ const request = (folderId: string, requesterKey: string, requestedAt = 100) =>
     viaInvite: true,
   }) as unknown as JoinRequest;
 
-/** This device's storage, as a plain map. */
-function deviceStore() {
+/** One tab's storage, as a plain map. */
+function tabStore() {
   const items = new Map<string, string>();
   const store: DeclineStore = {
     getItem: (key) => items.get(key) ?? null,
@@ -61,7 +61,7 @@ const shownKeys = (actor: RequestsActor) =>
 
 describe("a No held when the page reloads", () => {
   test("declined is sent once and no card shows", async () => {
-    const { store } = deviceStore();
+    const { store } = tabStore();
     const list = [request("f1", "k1"), request("f1", "k2")];
     const before = pageLoad(list, store);
     await before.open();
@@ -76,7 +76,7 @@ describe("a No held when the page reloads", () => {
   });
 
   test("decline, Undo, reload: the card shows", async () => {
-    const { store } = deviceStore();
+    const { store } = tabStore();
     const list = [request("f1", "k1"), request("f1", "k2")];
     const before = pageLoad(list, store);
     await before.open();
@@ -90,7 +90,7 @@ describe("a No held when the page reloads", () => {
   });
 
   test("decline, newer ask, reload: the new card shows and the old No is dropped", async () => {
-    const { store, items } = deviceStore();
+    const { store, items } = tabStore();
     const before = pageLoad([request("f1", "k1", 100)], store);
     await before.open();
     before.actor.send(ev("HOLD_DECLINE", { folderId: "f1", requesterKey: "k1" }));
@@ -104,7 +104,7 @@ describe("a No held when the page reloads", () => {
   });
 
   test("a newer ask after a reload: declining it waits for Undo, and Undo brings the card back", async () => {
-    const { store } = deviceStore();
+    const { store } = tabStore();
     const before = pageLoad([request("f1", "k1", 100)], store);
     await before.open();
     before.actor.send(ev("HOLD_DECLINE", { folderId: "f1", requesterKey: "k1" }));
@@ -124,7 +124,7 @@ describe("a No held when the page reloads", () => {
   });
 
   test("a stored entry that is not a list of requests is ignored", async () => {
-    const { store, items } = deviceStore();
+    const { store, items } = tabStore();
     items.set("justus:held-declines", '{"not":"a list"}');
     const after = pageLoad([request("f1", "k1")], store);
     await after.open();

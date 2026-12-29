@@ -159,7 +159,7 @@ sync.refresh();
 folders.refresh();
 // A No tapped before the reload is sent on this load, once the inbox has loaded.
 keepHeldDeclines(requestsActor, {
-  store: globalThis.localStorage,
+  store: sessionStorage,
   send: (request) => requests.sendDecline(request.folderId, request.requesterKey),
 });
 requests.refresh();

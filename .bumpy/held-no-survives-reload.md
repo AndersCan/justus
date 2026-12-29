@@ -2,4 +2,4 @@
 "@justus/android": patch
 ---
 
-[user]: A No you tap is still sent if the page reloads before Undo closes, so the card does not come back.
+[user]: When you decline somebody and the page reloads while Undo still shows, your No is sent. They show again only if they ask again.

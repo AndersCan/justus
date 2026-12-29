@@ -1,10 +1,10 @@
 import type { JoinRequest } from "@justus/core";
 import { heldBeforeLoad, type RequestsActor } from "../requests-machine";
 
-/** This device's held Nos, so a reload inside the Undo window does not drop them. */
+/** This tab's held Nos. Another tab must not send one whose Undo is still on this screen. */
 const KEY = "justus:held-declines";
 
-/** Where the list is kept: this device's localStorage in the app, a fake in tests. */
+/** Where the list is kept: the tab's sessionStorage in the app, a fake in tests. */
 export type DeclineStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /** What `keepHeldDeclines` reads besides the actor. */
@@ -32,7 +32,7 @@ function isHeld(value: unknown): value is JoinRequest {
   );
 }
 
-/** The held Nos a previous load of this device left; none when the store is empty, unreadable or not a list. */
+/** The held Nos a previous load of this tab left; none when the store is empty, unreadable or not a list. */
 function readHeld(store: DeclineStore): JoinRequest[] {
   try {
     const parsed: unknown = JSON.parse(store.getItem(KEY) ?? "[]");
@@ -62,7 +62,7 @@ function sameAsk(a: JoinRequest, b: JoinRequest): boolean {
 }
 
 /**
- * Keeps the Nos the Admin tapped in this device's storage. A reload inside the Undo window does not
+ * Keeps the Nos the Admin tapped in the tab's storage. A reload inside the Undo window does not
  * undo them: on this load each one is sent once the inbox has loaded, unless its person has asked
  * again since, and then the old No is dropped and the new ask shows.
  */
