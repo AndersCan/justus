@@ -729,6 +729,10 @@ const DRIVE_PATH_EARLIER = "/earlier.json";
 const CLEAR_UNREAD_MAX_MS = 5 * 60_000;
 /** Fallback wake-up of the follow-clear when the new drive writes nothing. */
 const CLEAR_UNREAD_RETRY_MS = 15_000;
+/** Longest an add waits for the album's kind. */
+const KIND_TO_ADD_MS = 2_000;
+/** How often it looks for the kind meanwhile, when nothing tells of a change. */
+const KIND_LOOK_MS = 250;
 /** Pause before each retry of the follow-clear, so a burst of writes is one retry. */
 const CLEAR_UNREAD_GAP_MS = 1_000;
 
@@ -1358,6 +1362,8 @@ type FolderRuntime = {
   servingLists?: ServingLists;
   /** The one look at the album's kind that an add waits for, see `readKindToAdd`. */
   kindLook?: Promise<boolean>;
+  /** The `peersGreeted` at which an add began to wait for the kind in vain, see `awaitKind`. */
+  kindAwaitedAt?: number;
   servingReads?: number;
   /** Admin: this phone's last write to the album's lists, and the drive it was on. */
   listsWritten?: { drive: Drive; version: number };
@@ -3673,7 +3679,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * Reads the album's kind until it is one this app knows. True when it changed for the page. An album without a
    * kind counts as one of smaller copies, and is read too: a version from before the kinds does not save it.
    */
-  async function readKind(rt: FolderRuntime, options = { timeoutMs: 2_000 }): Promise<boolean> {
+  async function readKind(
+    rt: FolderRuntime,
+    options = { timeoutMs: KIND_TO_ADD_MS },
+  ): Promise<boolean> {
     const before = rt.record.kind;
     if (before === "copies" || before === "originals") return false;
     const waited = { timeout: options.timeoutMs };
@@ -3684,13 +3693,40 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return before !== undefined || read !== "copies";
   }
 
+  /** Counts the phones that said who they are, so that a wait in vain is not repeated until the next one. */
+  let peersGreeted = 0;
+
+  /**
+   * Reads a kind that has not arrived until it is here, 2 seconds at most. A drive of which nothing has arrived
+   * says at once that it has no such file, as just after a phone connects. In vain once, it is only read until
+   * somebody connects: many photos added in turn would each wait, and hold up the album.
+   */
+  async function awaitKind(rt: FolderRuntime): Promise<void> {
+    const until = Date.now() + KIND_TO_ADD_MS;
+    const begunAt = peersGreeted;
+    let isNew = await readKind(rt);
+    while (rt.record.kind === "unread" && rt.kindAwaitedAt !== peersGreeted && !closed) {
+      const leftMs = until - Date.now();
+      if (leftMs <= 0) break;
+      // The file can come between the read and the wait, so it is read again without a change too.
+      const fallbackMs = Math.min(leftMs, KIND_LOOK_MS);
+      await nextDriveChange(rt.folderDrive, { fallbackMs, wakers: new Set() });
+      isNew = await readKind(rt, { timeoutMs: Math.max(until - Date.now(), 1) });
+    }
+    if (rt.record.kind === "unread") rt.kindAwaitedAt = begunAt;
+    // Another look that waits for it now finds it known, and tells nobody.
+    if (isNew && runtimes.get(rt.record.id) === rt) {
+      deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+    }
+  }
+
   /**
    * What an add waits for. An album without a saved kind is looked at once per start, 2 seconds at most: it holds
    * smaller copies, unless a version from before the kinds dropped the kind. After that it takes copies.
    */
   async function readKindToAdd(rt: FolderRuntime): Promise<void> {
     if (isKindUnknown(rt.record)) {
-      await readKind(rt);
+      await awaitKind(rt);
       return;
     }
     rt.kindLook ??= readKind(rt);
@@ -9652,6 +9688,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       c.identityKey = keyHex;
       c.greetedAt = Date.now();
     }
+    peersGreeted += 1;
     refreshUnreadKinds();
     bringAllLeftOutBack();
     if (keyHex !== ownDrive.key && setupDone) sendWaitingTo(keyHex);
@@ -9974,7 +10011,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (isCreator) await refreshKind(rt);
       else {
         // Its 2 seconds start now, so that an add later on does not wait at all.
-        void readKindToAdd(rt).catch(nameErr(rt));
+        if (!isKindUnknown(rt.record)) void readKindToAdd(rt).catch(nameErr(rt));
         void refreshAlbumName(rt).catch(nameErr(rt));
       }
       if (isCreator) {
