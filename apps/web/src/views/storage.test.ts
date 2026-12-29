@@ -178,7 +178,9 @@ test("on a person's computer the page and its question say this computer", async
   hoisted.confirmAction.mockResolvedValueOnce(false);
   host.querySelector("button")?.click();
   const [question] = hoisted.confirmAction.mock.calls[0] ?? [];
-  expect(question.detail).toContain("leave this computer,");
+  expect(question.detail).toBe(
+    "Up to 3 originals (5.0 MB) leave this computer, if a connected phone has them. Open one while connected to get it back, if this computer can show it.",
+  );
   expect(clearedText({ cleared: 1, freedBytes: 0, kept: [] })).toBe(
     "1 photo is off this computer.",
   );

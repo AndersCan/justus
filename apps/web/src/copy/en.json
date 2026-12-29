@@ -6783,7 +6783,7 @@
     "screen": ""
   },
   "storage.clear_detail": {
-    "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} {device}, if a connected phone has {n?it:them}. Open one while connected to get it back.",
+    "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} {device}, if a connected phone has {n?it:them}. Open one while connected to get it back, if {device} can show it.",
     "status": "draft",
     "where": "Settings › Storage › question",
     "who": "People who open Storage from Settings",
