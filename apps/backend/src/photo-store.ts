@@ -1448,8 +1448,10 @@ const LISTS_AGAIN_MS = 5_000;
 /** How long after a round of looks at whose a connection is, without a proof, the next one starts. Twice as long after each. */
 const PROVE_AGAIN_MS = 5_000;
 const PROVE_AGAIN_AT_MOST_MS = 60_000;
-/** So many rounds a stranger gets, about three minutes. */
-const MOST_PROVE_ROUNDS = 6;
+/** So long a stranger gets. A round that runs by then still ends. */
+const MOST_UNPROVEN_MS = 3 * 60_000;
+/** A proof that took longer came too late for who sent something at the greeting: they wait two seconds for it. */
+const LATE_PROOF_MS = 1_500;
 /** How long until an album kept in full tries the files whose bytes stopped coming. */
 const KEEP_AGAIN_MS = 60_000;
 /** How long a computer waits for the Admin's phone to say something of a drive it knows nothing of. */
@@ -1701,6 +1703,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       signedAs?: string;
       /** What it said before its proof: heard after it, in the same order. */
       waiting: WaitingMessages;
+      /** When it said who it is. */
+      greetedAt?: number;
       /** Rounds of looks that ended without a proof. */
       roundsUnproven?: number;
       /** The next round is planned. */
@@ -3110,7 +3114,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       onChannelMessage(e.conn, e.value);
     } else if (e.type === "disconnected") {
       pictureSharing?.closed(e.conn);
-      const identity = conns.get(e.conn)?.identityKey;
+      const gone = conns.get(e.conn);
+      const identity = gone?.identityKey;
+      // A look that still runs keeps the connection, and what it said would no longer count as held.
+      if (gone) gone.waiting = noneWaiting();
       conns.delete(e.conn);
       helper.forget(e.conn);
       named.forget(e.conn);
@@ -3189,14 +3196,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const rounds = (c.roundsUnproven ?? 0) + 1;
     c.roundsUnproven = rounds;
     const isStranger = c.signedAs === undefined || !isSomebodyKnown(c.signedAs);
-    if (isStranger && rounds >= MOST_PROVE_ROUNDS) {
+    if (isStranger && Date.now() - c.openedAt >= MOST_UNPROVEN_MS) {
       if (c.waiting.texts.length > 0) closeUnheard(connId, "answer.unproven");
       return;
     }
     c.isProvedAgain = true;
     later(Math.min(PROVE_AGAIN_MS * 2 ** (rounds - 1), PROVE_AGAIN_AT_MOST_MS), () => {
-      c.isProvedAgain = false;
-      if (conns.get(connId) === c && !isProvenConn(c)) hearAfterProof(connId);
+      const now = conns.get(connId);
+      if (!now) return;
+      now.isProvedAgain = false;
+      if (!isProvenConn(now)) hearAfterProof(connId);
     });
   }
 
@@ -9437,11 +9446,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return relayed === undefined ? own : mergeOutboxes(own, { relayed });
   }
 
+  /** Whose own phone {@link lookFor} looks for. */
+  const phonesLookedFor = new Set<string>();
+
   function openPeerOutbox(keyHex: string): Promise<Drive> {
     let opening = peerOutboxes.get(keyHex);
     if (!opening) {
       opening = openDriveWithTopic(keyHex, { server: false }).then((drive) => {
         peerOutboxDrives.set(keyHex, drive);
+        // Opening it looks for anybody who serves it, and a computer can. Here only the phone itself counts.
+        if (phonesLookedFor.has(keyHex)) findPhone(keyHex);
         // It can open long after the look at a yes gave up on it.
         lookAtBlockedYes(keyHex);
         drive.onChange(() => {
@@ -9580,7 +9594,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
     }
     if (keyHex !== ownDrive.key) noteVersionGap(keyHex, false);
-    if (c) c.identityKey = keyHex;
+    if (c) {
+      c.identityKey = keyHex;
+      c.greetedAt = Date.now();
+    }
     refreshUnreadKinds();
     bringAllLeftOutBack();
     if (keyHex !== ownDrive.key && setupDone) sendWaitingTo(keyHex);
@@ -11256,18 +11273,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
-  /** The Admins this phone looked for since its start. */
-  const adminsLookedFor = new Set<string>();
-
   /**
    * New phone: only the Admin's phone gives it a place. When both start at once they can miss each other, and a
    * computer that serves the album is enough for the look at its drives to end.
    */
   function askForPlaces(): void {
     for (const { admin } of placesWanted()) {
-      if (adminsLookedFor.has(admin)) continue;
-      adminsLookedFor.add(admin);
-      lookFor(admin);
+      if (!phonesLookedFor.has(admin) && !isTheirsBlocked(admin)) lookFor(admin);
     }
     albumPlaces.mayTellMore();
   }
@@ -11726,8 +11738,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isNews && proven === c.identityKey) {
       c.verifiedAs = proven;
       computers.presenceChanged(proven);
-      // Whatever was for them waited for this proof, and gave up after a round.
-      if (c.roundsUnproven !== undefined && setupDone) sendWaitingTo(proven);
+      const isLate = Date.now() - (c.greetedAt ?? c.openedAt) > LATE_PROOF_MS;
+      if (isLate && setupDone) sendWaitingTo(proven);
       if (isOwnComputer(proven)) for (const rt of runtimes.values()) keepSoon(rt);
     }
     return proven;
@@ -13916,6 +13928,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deps.onChanged({ cause: "offer", folderId: changed });
   }
 
+  /** The next send of the waiting invites, by friend: one row of sends each, also when the proof came late. */
+  const offersAgain = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function offerAgainLater(identity: string, run: () => void): void {
+    const planned = offersAgain.get(identity);
+    if (planned !== undefined) {
+      clearTimeout(planned);
+      retryTimers.delete(planned);
+    }
+    offersAgain.set(identity, later(OFFER_RESEND_MS, run));
+  }
+
   /** Sends the waiting friend invites to `identity` on every connection proven to be them. */
   async function deliverOwedOffers(identity: string, attempt = 0): Promise<void> {
     const isBlocked = isTheirsBlocked(identity);
@@ -13949,7 +13973,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("offer.owed.sent", { friend: short(identity), n: attempt + 1 });
     }
     if (waiting && attempt < 5) {
-      later(OFFER_RESEND_MS, () => {
+      offerAgainLater(identity, () => {
         void deliverOwedOffers(identity, attempt + 1).catch(answerErr("owedOffer"));
       });
     }
@@ -13957,18 +13981,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Looks for `identity`'s phone on its identity topic, so a waiting invite finds it. */
   function lookFor(identity: string) {
-    function look(): void {
-      whenClean(() =>
-        network.findPeers(
-          deps.drives.discoveryKeyOf(identity),
-          () => [...conns.values()].some((c) => c.identityKey === identity && !c.refused),
-          { drive: identity },
-        ),
-      );
-    }
-    // Opening the drive looks for anybody who serves it, and a computer can. Only the phone itself counts here.
-    openPeerOutbox(identity).then(look, () => undefined);
-    look();
+    phonesLookedFor.add(identity);
+    openPeerOutbox(identity).catch(() => undefined);
+    findPhone(identity);
+  }
+
+  function findPhone(identity: string): void {
+    whenClean(() =>
+      network.findPeers(
+        deps.drives.discoveryKeyOf(identity),
+        // Anybody can say that they are this phone: only its proof ends the look.
+        () => [...conns.values()].some((c) => isProvenConn(c) && c.verifiedAs === identity),
+        { drive: identity },
+      ),
+    );
   }
 
   /** Drops expired waiting invites and starts looking for the friends of the rest. */

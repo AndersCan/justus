@@ -56,7 +56,7 @@ async function benHasANewPhone() {
   await bring(fresh, { computer: mac });
   await expect.poll(() => savedAlbum(fresh)?.shareKey, WAIT).toBe(albumOf(ada).shareKey);
   await expect.poll(() => phonesHeardOf(ada).length, WAIT).toBe(1);
-  return { ada, mac, fresh, person };
+  return { hub, ada, mac, fresh, person };
 }
 
 it.each(["the Admin's phone", "the new phone"])(
@@ -91,9 +91,11 @@ it.each(["the Admin's phone", "the new phone"])(
 );
 
 it("a new phone looks for the Admin's phone until that one is here, also when a computer serves the album", async () => {
-  const { ada, mac, fresh, person } = await benHasANewPhone();
+  const { hub, ada, mac, fresh, person } = await benHasANewPhone();
   const admin = identityOf(ada);
   await stop(ada);
+  // Only Mac serves her drives now.
+  setFakeNodeConnected({ hub, node: ada.deps.node, connected: false });
   await startNextDay(mac);
   // The last one asked for counts, as in the real network.
   const looks = new Map<string, () => boolean>();
@@ -111,6 +113,7 @@ it("a new phone looks for the Admin's phone until that one is here, also when a 
   await settle();
   expect(looks.get(topic)?.()).toBe(false);
   await startNextDay(ada);
+  setFakeNodeConnected({ hub, node: ada.deps.node, connected: true });
   await expect.poll(() => looks.get(topic)?.(), WAIT).toBe(true);
   await expect.poll(() => personSaved(freshNow), WAIT).toBe(person);
 }, 60_000);

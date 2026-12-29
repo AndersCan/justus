@@ -30,7 +30,7 @@ it("closes the connection of a stranger who never proves whose phone it is, and 
   expect(phone.say(DECLINED)).toBe(true);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(phone.isClosed()).toBe(false);
-  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
   expect(phone.isClosed()).toBe(true);
   vi.useRealTimers();
   expect(scene.logged("answer.unproven")).toBe(1);
