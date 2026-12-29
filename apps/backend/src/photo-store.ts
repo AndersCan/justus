@@ -13487,9 +13487,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         )
         .finally(() => promoting.delete(id));
     promoting.set(id, running);
+    const leavingBefore = leaving.get(id);
     const result = await running;
-    // Their left note was read while this was being saved: leaving wins.
-    return (await leaving.get(id)) ? err(PhotoError.NOT_FOUND, "They left the album") : result;
+    // Their left note was read before this was saved, or meanwhile: leaving wins.
+    return (await (leaving.get(id) ?? leavingBefore))
+      ? err(PhotoError.NOT_FOUND, "They left the album")
+      : result;
   }
 
   /** Admin: a Collaborator becomes a Viewer, whose photos so far stay. */
