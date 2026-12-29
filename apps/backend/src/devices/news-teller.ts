@@ -3,8 +3,6 @@ import type { P2pLog } from "../p2p-log";
 
 /** A burst of changes ends in one round of telling. */
 export const TELL_SETTLE_MS = 300;
-/** How long after a proof did not come it is looked for again. */
-const PROVE_AGAIN_MS = 5_000;
 
 export interface Connected {
   conn: number;
@@ -47,32 +45,18 @@ export function createNewsTeller<Message>(ports: NewsTellerPorts<Message>): News
   /** By connection and what it is about, the version sent last. */
   const told = new Map<number, Map<string, string>>();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let again: ReturnType<typeof setTimeout> | undefined;
   let isClosed = false;
 
   async function tell(peer: Connected): Promise<void> {
     const { conn, identity } = peer;
     if (ports.newsFor({ identity }).length === 0) return;
-    const proven = await ports.provenIdentity(conn);
-    if (isClosed) return;
-    // While the connection stays open, nothing else may ask for another round.
-    if (proven === undefined) again ??= setTimeout(tellAgain, PROVE_AGAIN_MS);
-    if (proven !== identity) return;
+    if ((await ports.provenIdentity(conn)) !== identity || isClosed) return;
     // The proof can take seconds: they can be removed by now.
     for (const { about, version, message } of ports.newsFor({ identity })) {
       const before = told.get(conn) ?? new Map<string, string>();
       if (before.get(about) === version) continue;
       if (ports.send(conn, message)) told.set(conn, before.set(about, version));
     }
-  }
-
-  function tellAgain(): void {
-    again = undefined;
-    mayTellMore();
-  }
-
-  function mayTellMore(): void {
-    if (!isClosed) timer ??= setTimeout(tellAll, TELL_SETTLE_MS);
   }
 
   function tellAll(): void {
@@ -92,11 +76,12 @@ export function createNewsTeller<Message>(ports: NewsTellerPorts<Message>): News
   }
 
   return {
-    mayTellMore,
+    mayTellMore() {
+      if (!isClosed) timer ??= setTimeout(tellAll, TELL_SETTLE_MS);
+    },
     close() {
       isClosed = true;
       clearTimeout(timer);
-      clearTimeout(again);
     },
   };
 }

@@ -136,7 +136,7 @@ async function deviceOf(name: string): Promise<Device> {
   let isAsked = false;
   const codes = createNewPhoneCodes({
     ...shared,
-    isOfPerson() {
+    startsOverAsComputer() {
       const isComputer = COMPUTERS.includes(name) || desktops.has(identity);
       return isComputer && devices.whose(identity).person !== identity;
     },

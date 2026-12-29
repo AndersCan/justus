@@ -68,8 +68,8 @@ export interface NewPhoneCodePorts extends TopicPorts {
   ownName(): string;
   /** Computer: the phone it gave its word, and what its person calls themselves; undefined on a phone, and when it was shut out. */
   owner(): { person: string; name: string } | undefined;
-  /** Whether this is somebody's computer, also after they removed it or their new phone left it out: that starts over in devices/computer-code.ts, and not here. */
-  isOfPerson(): boolean;
+  /** Whether this is a computer, also one that is nobody's now, and never a phone: that starts over in devices/computer-code.ts, and not here. */
+  startsOverAsComputer(): boolean;
   startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
   /** Whether this device was used before: in an album, or with a computer. Then it is nobody's new phone. */
   isUsed(): boolean;
@@ -464,7 +464,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
   }
 
   function isStartingOver(): boolean {
-    return !ports.isOfPerson() && ports.startOver.isAsked();
+    return !ports.startsOverAsComputer() && ports.startOver.isAsked();
   }
 
   /** False when what is saved here can still go at the next start. */
@@ -566,7 +566,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
       return refused === "notSaved" ? "notSaved" : undefined;
     },
     startOver({ isWanted }) {
-      if (ports.isOfPerson() || (isWanted && !mayStartOver())) return "notReplaced";
+      if (ports.startsOverAsComputer() || (isWanted && !mayStartOver())) return "notReplaced";
       if (isWanted) {
         try {
           ports.startOver.ask();
