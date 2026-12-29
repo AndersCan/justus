@@ -47,16 +47,14 @@ export interface CopiedLists {
 
 interface PathOptions {
   path: string;
-  maxBytes?: number;
 }
 
 /** The newest text, or undefined when the drive has none. Throws when it is not on a phone that is on. */
 function newest(drive: Drive, options: PathOptions): Promise<string | undefined> {
-  const { path, maxBytes = MAX_PEER_JSON_BYTES } = options;
+  const { path } = options;
+  const maxBytes = path === DRIVE_PATH_REMOVED_PHOTOS ? MAX_REMOVED_BYTES : MAX_PEER_JSON_BYTES;
   return drive.readSmall(path, maxBytes, { timeoutMs: READ_MS, older: false });
 }
-
-const DELETED_PHOTOS = { path: DRIVE_PATH_REMOVED_PHOTOS, maxBytes: MAX_REMOVED_BYTES };
 
 function errorOf(thrown: unknown): Error {
   return thrown instanceof Error ? thrown : new Error(String(thrown));
@@ -172,7 +170,7 @@ export async function takeMissed(
     const [old, own, photos] = await Promise.all([
       listsOn(from),
       listsOn(to),
-      newest(from, DELETED_PHOTOS),
+      newest(from, { path: DRIVE_PATH_REMOVED_PHOTOS }),
     ]);
     const known = new Set(seen);
     /** Whether the old lists still say what the place of that drive is. */
@@ -213,7 +211,7 @@ interface HideOptions {
 
 async function hideDeleted(to: Drive, options: HideOptions): Promise<void> {
   const theirs = parseRemoved(options.text);
-  const own = parseRemoved((await newest(to, DELETED_PHOTOS)) ?? null);
+  const own = parseRemoved((await newest(to, { path: DRIVE_PATH_REMOVED_PHOTOS })) ?? null);
   if (Object.keys(theirs).every((photo) => own[photo] !== undefined)) return;
   await to.put(DRIVE_PATH_REMOVED_PHOTOS, bytesOf({ version: 1, removed: { ...theirs, ...own } }));
 }

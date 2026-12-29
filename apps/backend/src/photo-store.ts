@@ -6694,6 +6694,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (key === selfKey || !drive) continue;
         const { kind } = await readLeftNote(drive, { log, timeoutMs: 2_000 });
         if (kind !== "notLeft") ctx.left.add(key);
+        if (kind === "unread") keepListed(rt, { from: prev, driveKey: key });
       }
       const goneIds = goneSince(prev, now, ctx);
       if (goneIds.length === 0) return;
@@ -15664,7 +15665,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Gets the asks of `identity` as their phone has them now. False when it is not here, or told nothing in time: what this phone has can then be old. */
   async function isOutboxNew(identity: string): Promise<boolean> {
-    const phone = [...conns.values()].find((c) => c.identityKey === identity && !c.refused);
+    // The newest: after a restart their phone has a new key, and the connection of before closes only later.
+    const phone = [...conns.values()].findLast((c) => c.identityKey === identity && !c.refused);
     const peerKey = phone?.noiseKey;
     if (peerKey === undefined) return false;
     const updating = openPeerOutbox(identity).then((drive) =>

@@ -74,6 +74,19 @@ describe("copyAdminLists", () => {
     expect(await peopleOf(own, "/viewers.json")).toEqual([VERA]);
   });
 
+  it("copies the list of deleted photos also after thousands of deletes", async () => {
+    const deletes = Array.from({ length: 8_000 }, (_, i) => [
+      `${BEN}:${i.toString(16).padStart(64, "0")}`,
+      { memberKey: BEN, removedAt: i },
+    ]);
+    const removed = { version: 1, removed: Object.fromEntries(deletes) };
+    await write(lost, { ...listsOf({ members: [BEN] }), "/removed.json": removed });
+    const [error] = await copy();
+    expect(error).toBeNull();
+    const copied = await own.readSmall("/removed.json", 16 * 1024 * 1024);
+    expect(JSON.parse(copied ?? "null")).toEqual(removed);
+  });
+
   it("leaves out whom the lost phone took out", async () => {
     await write(lost, listsOf({ members: [BEN, CAROL], viewers: [VERA] }));
     const [, copied] = await copy({ out: [CAROL, VERA] });
