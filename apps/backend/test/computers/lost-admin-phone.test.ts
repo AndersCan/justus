@@ -101,6 +101,28 @@ async function sendOut(device: Device): Promise<SentOut> {
   return { marked, out: Object.fromEntries(await Promise.all(tried)) };
 }
 
+interface HeldReads {
+  path: string;
+  /** Reads of the file wait for it, once it is set. */
+  until?: Promise<void>;
+}
+
+/** For the album as it was when the phone was lost: the new phone reads it at that version. */
+function holdReads(deps: FakeStoreDeps, held: HeldReads): void {
+  const openAt = deps.drives.openAt.bind(deps.drives);
+  deps.drives.openAt = async (...args: Parameters<DriveStore["openAt"]>) => {
+    const opened = await openAt(...args);
+    const [, drive] = opened;
+    if (!drive) return opened;
+    const readSmall = drive.readSmall.bind(drive);
+    drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
+      if (asked[0] === held.path) await held.until;
+      return readSmall(...asked);
+    };
+    return opened;
+  };
+}
+
 describe("an album whose Admin lost their phone", () => {
   it("goes on without an Admin: the new phone looks, the others add", async () => {
     const { ada, fresh, ben, mac } = await lostPhone();
@@ -155,6 +177,26 @@ describe("an album whose Admin lost their phone", () => {
       marked: [],
       out: refused,
     });
+  }, 60_000);
+
+  it("sends out no photo of the lost phone whose no comes while it is copied", async () => {
+    const { ada, fresh } = await lostPhone({ haveSmallCopies: true });
+    const deletes: HeldReads = { path: "/removed.json" };
+    const phone = await startAgain(fresh, { limit: (deps) => holdReads(deps, deletes) });
+    await expect.poll(() => isLedByLostPhone(phone), WAIT).toBe(true);
+    const photo = (await phone.store.list({ all: true })).find(({ name }) => name === "ada.jpg");
+    if (!photo) throw new Error("the photo is not there");
+
+    const held = Promise.withResolvers<void>();
+    deletes.until = held.promise;
+    const { id: folderId } = albumOf(phone);
+    const share = { folderId, batch: "one", memberKey: photo.member.key };
+    const sending = phone.store.copyOut(photo.id, share);
+    await answer(await startAgain(ada), { isMine: false });
+    await expect.poll(() => isLedByLostPhone(phone), WAIT).toBe(false);
+    held.resolve();
+    const [error] = await sending;
+    expect(error?.code).toBe(PhotoError.NOT_FOUND);
   }, 60_000);
 
   it("is the old phone's again after its no", async () => {
