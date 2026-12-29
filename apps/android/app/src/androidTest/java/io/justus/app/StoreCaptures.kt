@@ -258,7 +258,22 @@ class StoreCaptures {
     Thread.sleep(1000)
     cleanBars()
 
+    // The three steps that have failed before go first, so a fault shows early in the run.
+    step("settings") {
+      openAlbum()
+      settings()
+    }
+    step("help") {
+      openAlbum()
+      find("Settings", 10).click()
+      help()
+    }
+    step("originals") {
+      openAlbum()
+      originals()
+    }
     step("album") {
+      openAlbum()
       capture("album")
     }
     step("photo") {
@@ -272,19 +287,6 @@ class StoreCaptures {
     step("invite") {
       openAlbum()
       invite()
-    }
-    step("settings") {
-      openAlbum()
-      settings()
-    }
-    step("help") {
-      openAlbum()
-      find("Settings", 10).click()
-      help()
-    }
-    step("originals") {
-      openAlbum()
-      originals()
     }
     step("keep") {
       openAlbum()
@@ -341,8 +343,24 @@ class StoreCaptures {
     device.executeShellCommand("locksettings clear --old 1234")
   }
 
+  private val appLockText = Pattern.compile("Require unlock to open Justus.*")
+
+  // The page opens at the top, and on a phone (and the smaller large screens) App lock sits below the fold: the UI tree
+  // lists only what is on screen, so scroll in small steps until the switch is in it.
+  private fun scrollToAppLock(): Boolean {
+    val x = device.displayWidth / 2
+    val from = device.displayHeight * 2 / 3
+    val to = device.displayHeight / 2
+    repeat(20) {
+      if (device.hasObject(By.text(appLockText))) return true
+      device.swipe(x, from, x, to, 40)
+      Thread.sleep(700)
+    }
+    return device.hasObject(By.text(appLockText))
+  }
+
   private fun settingsCapture() {
-    // The App lock card appears after a status read, which can take a while: wait up to 40 s on the Settings page.
+    // The App lock card appears after a status read, which takes a few seconds: wait, then scroll down to it.
     // On a miss go to Photos and back to Settings, so the page reads its status again.
     var locked = false
     for (attempt in 1..3) {
@@ -351,7 +369,8 @@ class StoreCaptures {
       } catch (e: StaleObjectException) {
         continue
       }
-      locked = device.wait(Until.hasObject(By.text(Pattern.compile("Require unlock to open Justus.*"))), 40000)
+      Thread.sleep(4000)
+      locked = scrollToAppLock()
       if (locked) break
       logScreen("settings attempt $attempt: App lock not shown")
       try {
@@ -362,6 +381,8 @@ class StoreCaptures {
       Thread.sleep(1000)
     }
     if (!locked) fail("settings did not show App lock", "Require unlock")
+    // Back to the top: the framing below starts from where the page opens.
+    repeat(8) { swipeDown() }
     // Scroll once so the whole App lock card is on screen, then assert the switch right before the capture:
     // the card can disappear while the status reloads, so retry the assert, not the test.
     // The drag ends with a stationary segment so the page does not fling past the App lock card.
@@ -414,14 +435,21 @@ class StoreCaptures {
   }
 
   private fun help() {
-    // Help is a row below App lock, possibly under the fold.
-    repeat(4) {
-      if (device.findObject(By.text("Help")) == null) swipeUp()
-    }
-    find("Help", 10).click()
+    // Help is a row below App lock, possibly under the fold. A tap can miss, so tap again until the FAQ shows.
     // The FAQ opens scrolled down: swipe back to its top, where the first question is.
-    repeat(3) { swipeDown() }
-    find(Pattern.compile("What is Justus\\?.*"), 10).click()
+    val firstQuestion = Pattern.compile("What is Justus\\?.*")
+    for (attempt in 1..4) {
+      repeat(4) {
+        if (device.findObject(By.text("Help")) == null) swipeUp()
+      }
+      device.wait(Until.findObject(By.text("Help")), 5000)?.click()
+      Thread.sleep(1000)
+      repeat(3) { swipeDown() }
+      if (device.wait(Until.hasObject(By.text(firstQuestion)), 3000)) break
+      logScreen("help attempt $attempt: Help page not shown")
+    }
+    if (!device.hasObject(By.text(firstQuestion))) fail("help page did not show", "What is Justus?")
+    find(firstQuestion, 10).click()
     Thread.sleep(1000)
     capture("help")
   }
@@ -443,10 +471,16 @@ class StoreCaptures {
   }
 
   private fun originals() {
-    // New album from Photos: the sheet asks for a name and what the album holds. Hide the keyboard that the name field opens.
-    find("Photos", 10).click()
-    find("New album", 20).click()
-    find(Pattern.compile("Originals( .*)?"), 20)
+    // New album from Photos: the sheet asks for a name and what the album holds. A tap can miss, so tap Photos and
+    // New album again until the sheet shows its Originals option. Hide the keyboard that the name field opens.
+    val originalsOption = Pattern.compile("Originals( .*)?")
+    for (attempt in 1..4) {
+      device.wait(Until.findObject(By.text("Photos")), 10000)?.click()
+      device.wait(Until.findObject(By.text("New album")), 5000)?.click()
+      if (device.wait(Until.hasObject(By.text(originalsOption)), 5000)) break
+      logScreen("originals attempt $attempt: New album sheet not shown")
+    }
+    if (!device.hasObject(By.text(originalsOption))) fail("New album sheet did not show", "Originals")
     // Escape hides the keyboard. Escape again would close the sheet, so only repeat it while the keyboard is still up.
     hideKeyboard()
     // Choose Originals, so the picture shows the album that holds the originals.
