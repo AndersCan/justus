@@ -215,6 +215,8 @@ export type FolderSummary = {
   keptForPerson?: { endsAt?: number };
   /** Set for an album whose Admin's phone was replaced by a new one: nobody is Admin there any more. "yours" on the new phone itself: it can only look, and a new album takes its place. "theirs" for the others, who go on adding. */
   ledByLostPhone?: "yours" | "theirs";
+  /** Set on a new phone while this album cannot be left yet, as the lost phone can still say no: the time (ms) until which it cannot. Unset once that time has passed or it may be left. */
+  leaveHeldUntil?: number;
   /** Admin only: the device this phone named its helper, when it is a Collaborator in the album or a computer of this person. */
   helper?: AlbumHelper;
   /** Admin only: no device is the helper since a phone was lost, and the Admin did not say yet whether they want one. `photos.setHelper` ends it. */

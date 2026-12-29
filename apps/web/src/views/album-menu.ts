@@ -33,11 +33,13 @@ import { photosInScope, type PhotoSort } from "../utils/photo-scope";
 import { isHeldHere } from "../utils/video-words";
 import { peopleToAsk } from "./album-from-album-sheet";
 import { confirmAction } from "./confirm";
+import { toast } from "./toast";
 import { ownPhotosToCopy } from "./copy-photos-sheet";
 import { adminName } from "./invite";
 import { inNativeShell } from "./photo-picker";
 import { steadyEntries } from "./steady-menu";
 import { isOnlyLookedAt } from "../utils/only-looked-at";
+import { leaveHeld } from "../utils/leave-held";
 
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
 
@@ -192,6 +194,8 @@ interface MenuItem {
   heading?: string;
   /** The first after a group, below a line. */
   isApart?: boolean;
+  /** Grey: a tap only says why it cannot be done yet. */
+  isHeld?: boolean;
 }
 
 interface MenuEntryOptions {
@@ -211,8 +215,12 @@ function menuEntry(item: MenuItem, options: MenuEntryOptions) {
     variant=${variant}
     ?disabled=${options.busy}
     .checked=${isTicked}
-    >${item.label}${hintBelow(item)}</wa-dropdown-item
+    >${labelOf(item)}${hintBelow(item)}</wa-dropdown-item
   >`;
+}
+
+function labelOf(item: MenuItem) {
+  return item.isHeld ? html`<span class="text-muted">${item.label}</span>` : item.label;
 }
 
 function lineAbove(item: MenuItem) {
@@ -475,6 +483,11 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
     return;
   }
+  // The lost phone can still say no: nothing is left here yet, so no sheet promises it is.
+  if (value === "leave" && leaveHeld(status.folder)) {
+    toast(copy("new_phone.cannot_yet", { name }));
+    return;
+  }
   if (value === "leave" && isOnlyLookedAt(status.folder)) {
     const sheet =
       status.folder.notice?.kind === "removed"
@@ -558,6 +571,11 @@ interface AlbumMenuOptions {
 
 function menuButton(status: Status, options: AlbumMenuOptions) {
   const { people, blocked, busy, own, pickLabel, sort, saved } = options;
+  const isLeaveHeld = leaveHeld(status.folder);
+  function heldBack(item: MenuItem): MenuItem {
+    if (item.value !== "leave" || !isLeaveHeld) return item;
+    return { ...item, danger: false, isApart: true, isHeld: true };
+  }
   // Nothing is copied from an Originals album to another album.
   const canCopy = own.ids.length > 0 && !status.folder.pending && !status.folder.kind;
   const copyItem = {
@@ -577,7 +595,7 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     status.folder.notice?.kind === "removed" ? 0 : peopleToAsk(people, { blocked }).length,
   );
   // The person archives, leaves and starts albums on their phone; a computer only has them.
-  const others = status.folder.keptForPerson ? [] : all;
+  const others = status.folder.keptForPerson ? [] : all.map(heldBack);
   const canPick = pickLabel !== undefined && !status.folder.pending;
   const pickItems: MenuItem[] = canPick
     ? [{ value: "sharePhotos", label: pickLabel, hint: undefined, danger: false }]
