@@ -5,11 +5,21 @@ import { VirtualClock } from "@mantaq/core";
 import { inspectFile } from "@mantaq/inspect";
 import { createDriver } from "@mantaq/inspect/drive";
 import { recordRuns } from "@mantaq/inspect/record";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { justusMachine } from "./app";
 import { reopenRequest } from "./sharing/join-request-machine";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+// Fuzzing makes the app's requests fail, and some say so half a minute later. A line that comes while the worker closes fails the whole run.
+function sayNothing() {}
+vi.stubGlobal("console", {
+  ...console,
+  log: sayNothing,
+  info: sayNothing,
+  warn: sayNothing,
+  error: sayNothing,
+});
 
 /** Drawn before the app uses them (docs/adr/0005); the change that wires them in removes this. */
 const notWiredYet = [
