@@ -69,23 +69,6 @@ export function report(
   return 1;
 }
 
-export interface WebReportOptions {
-  log: (line: string) => void;
-  err: (line: string) => void;
-}
-
-/** Prints the web verdict and returns the exit code: 0 when no gap, 1 when there is one. */
-export function reportWeb(gap: boolean, options: WebReportOptions): number {
-  if (!gap) return 0;
-  options.err(
-    `FAIL  a bump names @justus/web, but no bump has a [user]: line or a "Not visible: <why>" line.`,
-  );
-  options.err(
-    `Add one: a [user]: line for the phone, or "Not visible: <why>" saying why people will not notice.`,
-  );
-  return 1;
-}
-
 export interface CheckBumpsOptions {
   log: (line: string) => void;
   err: (line: string) => void;
@@ -94,8 +77,11 @@ export interface CheckBumpsOptions {
 /** Runs both checks over the PR's bumps and returns the exit code: 0 when neither has a gap. */
 export function checkBumps(bumps: BumpFile[], options: CheckBumpsOptions): number {
   const userCode = report(userBumpGaps(bumps), options.log, options.err);
-  const webCode = reportWeb(webVisibilityGap(bumps), options);
-  return userCode || webCode;
+  if (!webVisibilityGap(bumps)) return userCode;
+  options.err(
+    `FAIL  a bump names @justus/web, but no bump has a [user]: line or a "Not visible: <why>" line.`,
+  );
+  return 1;
 }
 
 function main(): void {

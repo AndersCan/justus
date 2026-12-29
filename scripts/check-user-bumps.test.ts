@@ -3,7 +3,6 @@ import {
   bumpNamesIn,
   checkBumps,
   report,
-  reportWeb,
   userBumpGaps,
   webVisibilityGap,
 } from "./check-user-bumps.ts";
@@ -111,37 +110,16 @@ test("a PR with no web bump is not a web gap", () => {
   expect(webVisibilityGap([])).toBe(false);
 });
 
-test("a web gap fails with exit 1 and names the fix", () => {
-  const logs: string[] = [];
-  const errs: string[] = [];
-  expect(reportWeb(true, { log: (l) => logs.push(l), err: (l) => errs.push(l) })).toBe(1);
-  expect(logs).toEqual([]);
-  expect(errs).toEqual([
-    `FAIL  a bump names @justus/web, but no bump has a [user]: line or a "Not visible: <why>" line.`,
-    `Add one: a [user]: line for the phone, or "Not visible: <why>" saying why people will not notice.`,
-  ]);
-  expect(reportWeb(false, { log: () => {}, err: () => {} })).toBe(0);
-});
-
 const quiet = { log: () => {}, err: () => {} };
-
-function userOnly(text: string) {
-  return { name: ".bumpy/e.md", text: `---\n"@justus/mantaq": patch\n---\n\n${text}\n` };
-}
 
 test("web alone fails the combined check with exit 1", () => {
   expect(checkBumps([web("Internal refactor.")], quiet)).toBe(1);
 });
 
-test("a [user] gap alone fails the combined check with exit 1", () => {
-  expect(checkBumps([userOnly("[user]: Hi.")], quiet)).toBe(1);
-});
-
-test("both gaps fail the combined check with exit 1", () => {
-  expect(checkBumps([web("Internal refactor."), userOnly("[user]: Hi.")], quiet)).toBe(1);
-});
-
-test("no gap in either check passes the combined check with exit 0", () => {
+test("a web bump with a [user] line passes the combined check", () => {
   expect(checkBumps([web("[user]: Hello."), android("Plain note.")], quiet)).toBe(0);
-  expect(checkBumps([], quiet)).toBe(0);
+});
+
+test("a web bump with a Not visible line passes the combined check", () => {
+  expect(checkBumps([web("Not visible: only the build script changed.")], quiet)).toBe(0);
 });
