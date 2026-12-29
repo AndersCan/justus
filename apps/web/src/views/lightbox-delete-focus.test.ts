@@ -17,17 +17,15 @@ import { deleteFromLightbox, lightboxView, openLightbox } from "./lightbox";
 import { toast } from "./toast";
 
 /** Newest first, as the grid shows them. */
-const [first, middle, last] = ["first", "middle", "last"].map(
-  (id, at): Photo => ({
-    id,
-    url: `blob:${id}`,
-    name: id,
-    mime: "image/jpeg",
-    size: 1,
-    addedAt: 1000 - at,
-    member: { key: "m", name: "M" },
-  }),
-);
+const [first, middle, last] = ["first", "middle", "last"].map((id, at): Photo => ({
+  id,
+  url: `blob:${id}`,
+  name: id,
+  mime: "image/jpeg",
+  size: 1,
+  addedAt: 1000 - at,
+  member: { key: "m", name: "M" },
+}));
 
 async function albumHolds(photos: Photo[]) {
   hoisted.gateway.list.mockResolvedValueOnce([null, { photos }]);
