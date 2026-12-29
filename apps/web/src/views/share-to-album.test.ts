@@ -13,11 +13,13 @@ const mocks = vi.hoisted(() => ({
   originals: false,
   agree: vi.fn(),
   batches: [] as SharedBatch[],
+  videos: 0,
+  addSharedVideos: vi.fn(),
 }));
 vi.mock("./photo-picker", () => ({
   addableAlbum: mocks.addableAlbum,
   addPicked: mocks.addPicked,
-  addSharedVideos: vi.fn(),
+  addSharedVideos: mocks.addSharedVideos,
 }));
 vi.mock("./originals", () => ({
   holdsOriginals: () => mocks.originals,
@@ -29,15 +31,21 @@ vi.mock("../machines/router-machine", async (importOriginal) => ({
   open: mocks.open,
 }));
 vi.mock("../machines/shared-photos-machine", () => ({
-  sharedPhotos: { addStarted: mocks.addStarted, notNow: mocks.notNow },
+  sharedPhotos: { addStarted: mocks.addStarted, addEnded: vi.fn(), notNow: mocks.notNow },
   sharedPhotosActor: { snapshot: () => ({}) },
-  sharedPhotosViewOf: () => ({ asking: true, batches: mocks.batches, count: 3, videos: 0 }),
+  sharedPhotosViewOf: () => ({
+    asking: true,
+    batches: mocks.batches,
+    count: 3,
+    videos: mocks.videos,
+  }),
 }));
 
 import { addableAlbums, addToAlbum, createAndAdd, shareSheetPanel } from "./share-to-album";
 
 afterEach(() => {
   mocks.originals = false;
+  mocks.videos = 0;
   vi.clearAllMocks();
 });
 
@@ -215,6 +223,22 @@ describe("the live sheet's actions", () => {
     for (const started of [mocks.addPicked, mocks.addStarted, mocks.open, mocks.notNow]) {
       expect(started).not.toHaveBeenCalled();
     }
+  });
+
+  test("only a video goes into an Originals album without the question about originals", async () => {
+    const { batches } = mocks;
+    mocks.originals = true;
+    mocks.videos = 1;
+    mocks.batches = [{ id: "v", receivedAt: "2026-01-05", photos: [] }];
+    mocks.addableAlbum.mockReturnValue("f1");
+    mocks.addSharedVideos.mockResolvedValue(true);
+    await addToAlbum("f1");
+    mocks.batches = batches;
+    expect(mocks.agree).not.toHaveBeenCalled();
+    expect(mocks.addSharedVideos).toHaveBeenCalledExactlyOnceWith("f1", {
+      batchIds: ["v"],
+      count: 1,
+    });
   });
 
   test("a new album takes the photos; a cancelled name adds nothing", async () => {
