@@ -101,6 +101,19 @@ test("the log box scrolls inside a page of the screen's height", () => {
   expect(box?.parentElement?.className).toMatch(/(^| )h-\[calc\(100dvh/);
 });
 
+test("a scroll down holds the log still, a jump to its top does not", () => {
+  render(logsPage(), host);
+  const box = host.querySelector(".overflow-auto");
+  if (box === null) throw new Error("no log box");
+  const held = [0, 40].map((scrollTop) => {
+    box.scrollTop = scrollTop;
+    box.dispatchEvent(new Event("scroll"));
+    return logsController.actor.snapshot().context.paused;
+  });
+  logsController.setPaused(false);
+  expect(held).toEqual([false, true]);
+});
+
 test("loads that go on failing are written to the console once", async () => {
   vi.useFakeTimers();
   const written = vi.spyOn(console, "error").mockImplementation(() => {});

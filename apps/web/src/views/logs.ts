@@ -236,6 +236,12 @@ function logsBody(context: LogsContext & { c: LogsController }) {
   const errorLine = error
     ? html`<p class="text-sm text-danger-fg">${t("logs.couldn_t_load_logs")}</p>`
     : nothing;
+  /** Clearing a log that was scrolled down jumps to its top, which is a scroll too. */
+  function holdStill(event: Event): void {
+    const { currentTarget } = event;
+    if (!(currentTarget instanceof HTMLElement) || currentTarget.scrollTop <= 0) return;
+    if (!c.actor.snapshot().context.paused) c.setPaused(true);
+  }
   const isEmpty = shown.length === 0;
   const whyEmpty = error && technicalCount === 0 ? errorLine : emptyText(technicalCount);
   return html`
@@ -281,9 +287,7 @@ function logsBody(context: LogsContext & { c: LogsController }) {
 
       <div
         class="min-h-0 flex-1 overflow-auto rounded-2xl border border-line p-3"
-        @scroll=${() => {
-          if (!c.actor.snapshot().context.paused) c.setPaused(true);
-        }}
+        @scroll=${holdStill}
       >
         ${isEmpty ? whyEmpty : logGroups(shown)}
       </div>
