@@ -101,9 +101,15 @@ class StoreCaptures {
     return found ?: fail("not found: $text", text)
   }
 
-  private fun fail(message: String, text: String): Nothing {
+  // Logs the foreground package and the window hierarchy, so a failure shows what was on screen.
+  private fun logScreen(why: String) {
+    Log.e("StoreCaptures", "$why; foreground=${device.currentPackageName}")
     val hierarchy = java.io.ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }
     hierarchy.toString().chunked(3000).forEach { Log.e("StoreCaptures", it) }
+  }
+
+  private fun fail(message: String, text: String): Nothing {
+    logScreen(message)
     throw AssertionError(message + " [" + text + "]")
   }
 
@@ -167,7 +173,9 @@ class StoreCaptures {
       thumbs = device.wait(Until.findObjects(By.res(Pattern.compile(".*:id/icon_thumbnail"))), 10000)
         ?: device.wait(Until.findObjects(By.desc(Pattern.compile("Photo taken on .*"))), 10000)
       if (thumbs != null && thumbs.size >= 3) break
-      device.pressBack()
+      logScreen("no picker thumbnails on attempt $attempt, ${thumbs?.size ?: 0} found")
+      // Back closes the system picker. With no picker open, Back closes Justus, so press it only when another app is in front.
+      if (device.currentPackageName != target.packageName) device.pressBack()
       Thread.sleep(2000)
     }
     if (thumbs == null || thumbs.size < 3) {

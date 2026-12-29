@@ -23,7 +23,12 @@ if [ -n "$size" ]; then
 fi
 $adb shell am instrument -w -e class io.justus.app.StoreCaptures -e profile "$profile" \
   no.cankode.justus.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/store-captures.log
-grep -q "^OK" /tmp/store-captures.log || { $adb logcat -d -s StoreCaptures TestRunner AndroidRuntime; exit 1; }
+# On failure, every level and buffer for the tags that show what the app and the system did (grep: no match is not an error).
+grep -q "^OK" /tmp/store-captures.log || {
+  $adb logcat -d -b all -v threadtime | grep -E " (ActivityManager|ActivityTaskManager|AndroidRuntime|DEBUG|libc|StoreCaptures)( |:)" || true
+  $adb logcat -d -s StoreCaptures TestRunner AndroidRuntime || true
+  exit 1
+}
 rm -rf store-captures
 $adb pull /sdcard/Android/data/no.cankode.justus/files/store-captures store-captures
 if [ -n "$dir" ]; then
