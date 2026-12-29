@@ -273,6 +273,11 @@ export type Drive = {
   writtenAt(path: string): Promise<number | undefined>;
   /** Asks peers for newer data. Resolves quietly when there is none or nobody to ask. */
   update(): Promise<void>;
+  /**
+   * Waits until this phone told what it has of the drive, and takes the newest version it has. False when that
+   * took longer than `timeoutMs`: a newer version can then be there without anybody here knowing.
+   */
+  updateFrom(peerKey: string, options: { timeoutMs: number }): Promise<boolean>;
 };
 
 export type OpenResult<T> = [Error, null] | [null, T];

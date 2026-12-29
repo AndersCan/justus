@@ -41,5 +41,6 @@ export function lockedDrive(options: { key: string; discoveryKey: string }): Dri
     wholeVersion: async () => undefined,
     writtenAt: async () => undefined,
     update: async () => {},
+    updateFrom: () => Promise.resolve(false),
   };
 }

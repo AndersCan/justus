@@ -5,7 +5,7 @@
  */
 import type { Drive, DriveStore } from "../ports/drive-store";
 import { type EarlierEntry, parseRemoved } from "../membership/records";
-import { readRecord } from "../membership/join.ts";
+import { MAX_REMOVED_BYTES, readRecord } from "../membership/join.ts";
 import { errText, type P2pLog } from "../p2p-log.ts";
 import { copyFormer, copyHeld } from "../photos/holders";
 import { copyListed, entriesIn } from "../rotate-album";
@@ -69,7 +69,9 @@ async function carryPhotos(from: Drive, to: Drive): Promise<number> {
 async function carryRemoved(ports: CarryPorts, options: CarryOverOptions): Promise<number> {
   const { drives, log } = ports;
   const { from, to, earlier, copies, albumKey } = options;
-  const all = parseRemoved(await readRecord(from, { path: REMOVED_PATH, log }));
+  const all = parseRemoved(
+    await readRecord(from, { path: REMOVED_PATH, log, maxBytes: MAX_REMOVED_BYTES }),
+  );
   let changed = 0;
   for (const copy of copies) {
     const removedIds = removedOn(all, copy.from);
@@ -89,7 +91,9 @@ async function carryRemoved(ports: CarryPorts, options: CarryOverOptions): Promi
     }
   }
   const listed = new Set(earlier.map((entry) => entry.key));
-  const known = parseRemoved(await readRecord(to, { path: REMOVED_PATH, log }));
+  const known = parseRemoved(
+    await readRecord(to, { path: REMOVED_PATH, log, maxBytes: MAX_REMOVED_BYTES }),
+  );
   const added = Object.entries(all).filter(
     ([id]) => listed.has(id.split(":")[0]) && known[id] === undefined,
   );
