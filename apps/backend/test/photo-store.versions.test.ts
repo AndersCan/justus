@@ -199,6 +199,44 @@ describe("peer versions", () => {
     await peer.store.close();
   });
 
+  it("asking again through a link without a version keeps the link's version", async () => {
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-versions-");
+    const code = "e".repeat(64);
+    const owner = "f".repeat(64);
+    const otherCode = "9".repeat(64);
+    files.writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({
+        version: 2,
+        name: "Me",
+        folders: [],
+        activeFolderId: null,
+        asks: [
+          {
+            code,
+            owner,
+            albumName: "Trip",
+            ownerName: "Nils",
+            askedAt: 1,
+            status: "declined",
+            linkProtocol: PEER_PROTOCOL + 1,
+          },
+        ],
+        offers: [],
+        gone: [],
+      }),
+    );
+    const me = build("Me", createFakeHub(), { storageDir, fs: files });
+    await me.store.ready();
+    expect((await me.store.ask({ code, owner }))[0]).toBeNull();
+    expect((await me.store.ask({ code: otherCode, owner }))[0]).toBeNull();
+    const asks = (await me.store.folders()).asks;
+    expect(asks.find((a) => a.code === code)?.whoMustUpdate).toBe("you");
+    expect(asks.find((a) => a.code === otherCode)?.whoMustUpdate).toBeUndefined();
+    await me.store.close();
+  });
+
   it("only a waiting ask is marked, a declined one is not", async () => {
     const { me, peer } = await savedAsks(["waiting", "declined"]);
     await until(async () => (await me.store.folders()).asks.some((a) => a.whoMustUpdate));
