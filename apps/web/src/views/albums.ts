@@ -60,7 +60,7 @@ async function pasteKey(input: HTMLInputElement) {
     input.value = text.replace(/[\r\n](?=https:\/\/|justus:\/\/)/gi, " ");
     input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste" }));
     // Paste is hidden now: the next step gets the focus, and starts by itself.
-    if (hasInviteLink(text)) {
+    if (hasInviteLink(input.value)) {
       const next = input.form?.querySelector<HTMLButtonElement>("[data-join-continue]");
       next?.focus();
       if (next?.disabled === false) askWithBox(input);

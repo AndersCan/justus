@@ -614,6 +614,8 @@ describe("joining on Sharing", () => {
     host.querySelector<HTMLButtonElement>("[data-paste]")!.click();
     const box = host.querySelector<HTMLInputElement>("[data-join-input]")!;
     await vi.waitFor(() => expect(box.value).toBe(goodLink));
+    // It goes on to the question by itself.
+    await vi.waitFor(() => expect(box.dataset.asked).toBe(goodLink));
     vi.unstubAllGlobals();
     host.remove();
   });
