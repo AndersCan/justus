@@ -2240,8 +2240,8 @@
     "screen": ""
   },
   "app_lock.uses_your_phone_s_fingerprint": {
-    "text": "Unlock Justus the way you unlock your phone. Applies after you've been away for 30 seconds.",
-    "status": "approved",
+    "text": "Unlock Justus the way you unlock your phone. Applies after 30 seconds away, longer while adding photos.",
+    "status": "draft",
     "where": "Settings › App lock › text; Welcome › text",
     "who": "People turning on App lock; new people, once, at first launch",
     "screen": ""
