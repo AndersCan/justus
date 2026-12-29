@@ -133,6 +133,15 @@ function described(device: Peer): string {
   return `${device.name}: phones ${JSON.stringify(phones)}, albums ${JSON.stringify(albums)}`;
 }
 
+/** Whom the device is connected with, for a failed poll: the two phones may never have met. */
+async function whoIsConnected(device: Peer): Promise<string> {
+  const { peers, members } = await device.store.status();
+  const shown = members.map((each: { name?: string; connected?: boolean }) => {
+    return `${each.name} ${each.connected ? "on" : "off"}`;
+  });
+  return `${peers} connected, people ${shown.join(", ")}`;
+}
+
 interface LostPhoneOptions {
   /** What Ada lets Ben do. */
   role?: "member" | "reader";
@@ -175,10 +184,10 @@ async function newPhoneInPlace(options: LostPhoneOptions = {}) {
   await expect
     .poll(() => savedAlbums(freshNow)[0]?.asPerson, SLOW)
     .toBe(person)
-    .catch((error: unknown) => {
-      throw new Error(`asPerson never set. ${described(adaNow)}; ${described(freshNow)}`, {
-        cause: error,
-      });
+    .catch(async (error: unknown) => {
+      const seen = await Promise.all([adaNow, freshNow].map(whoIsConnected));
+      const devices = [adaNow, freshNow].map((device, at) => `${described(device)}, ${seen[at]}`);
+      throw new Error(`asPerson never set. ${devices.join("; ")}`, { cause: error });
     });
   return { net, ada: adaNow, ben, fresh: freshNow, mac: macNow, folderId, person };
 }

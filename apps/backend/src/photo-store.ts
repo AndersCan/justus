@@ -1445,6 +1445,8 @@ function withoutHeld(
 
 /** How long until the lists of an album are read again when not all of them was here. */
 const LISTS_AGAIN_MS = 5_000;
+/** How long after a round of looks at whose a connection is, without a proof, the next one starts. */
+const PROVE_AGAIN_MS = 5_000;
 /** How long until an album kept in full tries the files whose bytes stopped coming. */
 const KEEP_AGAIN_MS = 60_000;
 /** How long a computer waits for the Admin's phone to say something of a drive it knows nothing of. */
@@ -3131,7 +3133,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     addWaiting(c.waiting, value);
     const flooding = overWaitingLimit(conns, { isKnown: isSomebodyKnown });
     if (flooding !== undefined) closeFlooding(flooding);
-    if (c.waiting.texts.length !== 1) return;
+    if (c.waiting.texts.length === 1) hearAfterProof(connId);
+  }
+
+  function hearAfterProof(connId: number): void {
     void verifiedIdentity(connId)
       .catch(answerErr("waiting"))
       .then(() => hearWaiting(connId))
@@ -3158,13 +3163,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   function hearWaiting(connId: number): void {
     const c = conns.get(connId);
-    if (!c) return;
+    if (!c || closed || c.waiting.texts.length === 0) return;
     if (isProvenConn(c)) {
       for (const message of takeWaiting(c.waiting)) hearMessage(connId, message);
       return;
     }
-    log("answer.ignored", { conn: connId, reason: "unverified", n: c.waiting.texts.length });
-    c.waiting = noneWaiting();
+    log("answer.waits", { conn: connId, reason: "unverified", n: c.waiting.texts.length });
+    // The sender told it once for this connection, and does not say it again while that stays open.
+    later(PROVE_AGAIN_MS, () => hearAfterProof(connId));
   }
 
   function closeFlooding(connId: number): void {
