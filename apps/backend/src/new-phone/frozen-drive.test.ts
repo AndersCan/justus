@@ -6,17 +6,28 @@ import { freezableDrive } from "./frozen-drive";
 const PATH = "/members.json";
 
 /** A drive with one file, whose text is its version. */
-function driveAt(version: () => number): Drive {
+function driveAt(version: () => number, state = { lists: 0 }): Drive {
   return {
     ...lockedDrive({ key: "ab".repeat(32), discoveryKey: "cd".repeat(32) }),
     version,
+    wholeVersion: async () => version() || undefined,
     has: async () => true,
     readSmall: async () => `v${version()}`,
+    async *list() {
+      state.lists += 1;
+      yield* [];
+    },
   };
 }
 
 function setup() {
-  const state = { version: 0, frozenAt: undefined as number | undefined, opens: true };
+  const state = {
+    version: 0,
+    frozenAt: undefined as number | undefined,
+    opens: true,
+    isAgreed: false,
+    lists: 0,
+  };
   const opened: number[] = [];
   const saved: number[] = [];
   const { drive, mayHaveChanged } = freezableDrive(
@@ -27,11 +38,11 @@ function setup() {
         state.frozenAt = version;
         saved.push(version);
       },
-      isAgreed: () => false,
+      isAgreed: () => state.isAgreed,
       async openAt(version) {
         opened.push(version);
         if (!state.opens) throw new Error("nobody has it");
-        return driveAt(() => version);
+        return driveAt(() => version, state);
       },
       release: () => {},
     },
@@ -76,9 +87,16 @@ it("never reads the newest version when the saved one does not open, and tries a
   expect(opened).toEqual([3, 3]);
 });
 
-it("opens the saved version once for all reads", async () => {
+it("opens and lists the saved version once for all reads", async () => {
   const { drive, state, opened } = setup();
-  Object.assign(state, { version: 9, frozenAt: 3 });
+  Object.assign(state, { version: 9, frozenAt: 3, isAgreed: true });
   await Promise.all(Array.from({ length: 20 }, () => drive.has(PATH)));
   expect(opened).toEqual([3]);
+  expect(state.lists).toBe(1);
+});
+
+it("streams nothing of the newest version before the saved one is open", () => {
+  const { drive, state } = setup();
+  Object.assign(state, { version: 9, frozenAt: 3 });
+  expect(() => drive.createReadStream("/photos/a.jpg")).toThrow("is not open");
 });

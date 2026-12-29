@@ -38,6 +38,7 @@ export function lockedDrive(options: { key: string; discoveryKey: string }): Dri
     onChange: () => () => {},
     stats: () => ({ length: 0, peers: 0 }),
     version: () => 0,
+    wholeVersion: async () => undefined,
     writtenAt: async () => undefined,
     update: async () => {},
   };

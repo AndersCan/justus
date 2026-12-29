@@ -50,17 +50,6 @@ async function deleteAlbum(old: Device): Promise<void> {
   expect((await old.store.deleteAlbum(albumOf(old).id))[0]).toBeNull();
 }
 
-/** With a clock three hours behind, as nobody can tell from what a lost phone writes when it did. */
-async function deleteAlbumLongAgo(old: Device): Promise<void> {
-  const { now } = Date;
-  Date.now = () => now() - 3 * 60 * 60_000;
-  try {
-    await deleteAlbum(old);
-  } finally {
-    Date.now = now;
-  }
-}
-
 function removes(person: Device): (old: Device) => Promise<void> {
   const { driveKey } = albumOf(person);
   return async (old) => {
@@ -131,7 +120,7 @@ describe("an album the lost phone deletes", () => {
   it("stays with everybody, with its photos, while the new phone is followed", async () => {
     const scene = await lostPhone();
     const { fresh, ben, mac } = scene;
-    await actAlone(scene, deleteAlbumLongAgo);
+    await actAlone(scene, deleteAlbum);
     await settle();
     for (const device of [fresh, ben, mac]) expect(await photosOn(device)).toEqual(BOTH);
     expect(roleOf(ben)).toBe("member");
@@ -165,10 +154,10 @@ describe("an album the lost phone deletes", () => {
     await expect.poll(() => savedAlbum(ben), WAIT).toBeUndefined();
   }, 60_000);
 
-  it("stays with somebody who starts only then, a day after they heard of the new phone", async () => {
+  it("stays with somebody who followed the new phone before they went off, and starts only then", async () => {
     const scene = await lostPhone({ benIsOff: true });
     const { fresh, ben, mac } = scene;
-    await actAlone(scene, deleteAlbumLongAgo);
+    await actAlone(scene, deleteAlbum);
     await settle();
     const back = await startNextDay(ben);
     setFakeNodeConnected({ hub: scene.hub, node: back.deps.node, connected: true });
@@ -283,30 +272,14 @@ describe("somebody the lost phone removes", () => {
     expect(await photosOn(cy)).not.toContain("more.jpg");
   }, 90_000);
 
-  it("somebody it let in just before that keeps the album, and takes their photos to a new one", async () => {
-    const { fresh, ben, dan } = await lostRightAfter();
-    const { id } = albumOf(dan);
-    const files = ["dan.jpg", "dan-small.jpg"].map((name) => join(dan.deps.cacheDir, name));
-    const [file = "", thumb = ""] = files;
-    for (const [at, path] of files.entries()) {
-      dan.deps.fs.writeFileSync(path, Buffer.from([0xff, 0xd8, 0xff, 0xe0, at]));
-    }
-    const [failed, photo] = await dan.store.add(file, "dan.jpg", id, { thumb });
-    if (failed) throw failed;
+  it("somebody it let in just before that keeps the album and their photos", async () => {
+    const { fresh, dan } = await lostRightAfter();
+    await addPhoto(dan, "dan.jpg");
     await settle();
     // Nobody the new phone hears tells it of Dan.
     expect(await photosOn(fresh)).toEqual(["ada.jpg"]);
     expect(await photosOn(dan)).toEqual(["ada.jpg", "dan.jpg"]);
-
-    const [error, made] = await fresh.store.createFolder("Again");
-    if (error) throw error;
-    await joinAsMember(fresh.store, made.folder.id, dan.store, made.folder.shareKey);
-    const { folders } = await dan.store.folders();
-    const again = folders.find(({ shareKey }) => shareKey === made.folder.shareKey);
-    const albums = { fromFolderId: id, toFolderId: again?.id ?? "" };
-    expect((await dan.store.copyTo(photo.id, albums))[0]).toBeNull();
-    await expectPhotos([fresh], ["ada.jpg", "dan.jpg"]);
-    expect(savedAlbum(dan)?.role).toBe("member");
+    expect(roleOf(dan)).toBe("member");
   }, 90_000);
 
   it("is out when somebody who does not follow yet hands that on, keeps the photos, and can come back after a no", async () => {

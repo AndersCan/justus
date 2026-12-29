@@ -81,6 +81,17 @@ export function smallFile(raw: any, file: SmallFile): Need {
   };
 }
 
+/** All of `needs`. */
+export function allOf(needs: readonly Need[]): Need {
+  return async (from, lookup) => {
+    for (const need of needs) {
+      const missing = await need(from, lookup);
+      if (missing) return missing;
+    }
+    return undefined;
+  };
+}
+
 function isBlockMissing(thrown: unknown): boolean {
   return thrown instanceof Error && "code" in thrown && thrown.code === "BLOCK_NOT_AVAILABLE";
 }
@@ -188,6 +199,8 @@ interface FindOptions {
   need: Need;
   /** How long this read waits at most for connected peers. */
   waitMs: number;
+  /** The version to start at, instead of the newest. */
+  from?: number;
 }
 
 export function createReadableVersions(raw: any, options: WantedBlocksOptions) {
@@ -204,9 +217,10 @@ export function createReadableVersions(raw: any, options: WantedBlocksOptions) {
    * missing; undefined when there is none. A part that a version lacks is in every version since it was
    * written, so the search goes on just before it.
    */
-  async function find({ need, waitMs }: FindOptions): Promise<number | undefined> {
+  async function find(options: FindOptions): Promise<number | undefined> {
+    const { need, waitMs, from = raw.core.length } = options;
     const deadline = Date.now() + waitMs;
-    let version: number = raw.core.length;
+    let version: number = from;
     // Version 1 is the header alone: nothing was ever here.
     while (version > 1) {
       const isLastHere = await raw.core.has(version - 1);
