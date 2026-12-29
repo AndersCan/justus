@@ -501,6 +501,13 @@ import {
   keysSealedFor,
   withoutYesFor,
 } from "./membership/answers";
+import {
+  addWaiting,
+  noneWaiting,
+  overWaitingLimit,
+  takeWaiting,
+  type WaitingMessages,
+} from "./membership/before-proof.ts";
 import { holderOfPhoneCode } from "./membership/phone-code";
 import {
   albumNameUpdate,
@@ -1709,6 +1716,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       noted?: boolean;
       /** `code` of each answer already sent on this connection. */
       sent: Set<string>;
+      /** What it said before its proof: heard after it, in the same order. */
+      waiting: WaitingMessages;
     }
   >();
   /** Self drives opened by namespace; Hyperdrive takes its core exclusively,
@@ -3250,6 +3259,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         openedAt: Date.now(),
         initiator: e.initiator,
         sent: new Set(),
+        waiting: noneWaiting(),
       });
       onPeerUp(e.peerKey);
     } else if (e.type === "version") {
@@ -3257,11 +3267,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     } else if (e.type === "identified") {
       onPeerIdentity(e.identityKey, e.conn);
     } else if (e.type === "answer") {
-      if (isFriendMessageShape(e.value)) {
-        void onFriendMessage(e.conn, e.value).catch(answerErr("friend"));
-      } else {
-        void onAnswerMessage(e.conn, e.value).catch(answerErr("answer"));
-      }
+      onChannelMessage(e.conn, e.value);
     } else if (e.type === "disconnected") {
       pictureSharing?.closed(e.conn);
       const identity = conns.get(e.conn)?.identityKey;
@@ -3276,6 +3282,57 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       onPeerDown(e.peerKey);
     }
+  }
+
+  /**
+   * Nothing is acted on before the proof. What is lost with a closed connection comes again on the next one, which
+   * the swarm opens by itself: a sender goes by connection in what it told, and starts anew at each greeting.
+   */
+  function onChannelMessage(connId: number, value: unknown): void {
+    const c = conns.get(connId);
+    if (!c) return;
+    if (c.refused || isProvenConn(c)) {
+      hearMessage(connId, value);
+      return;
+    }
+    addWaiting(c.waiting, value);
+    const flooding = overWaitingLimit(conns);
+    if (flooding !== undefined) closeFlooding(flooding);
+    if (c.waiting.texts.length !== 1) return;
+    void verifiedIdentity(connId)
+      .then(() => hearWaiting(connId))
+      .catch(answerErr("waiting"));
+  }
+
+  function isProvenConn(c: { identityKey?: string; verifiedAs?: string }): boolean {
+    return c.verifiedAs !== undefined && c.verifiedAs === c.identityKey;
+  }
+
+  function hearMessage(connId: number, value: unknown): void {
+    if (isFriendMessageShape(value)) {
+      void onFriendMessage(connId, value).catch(answerErr("friend"));
+    } else {
+      void onAnswerMessage(connId, value).catch(answerErr("answer"));
+    }
+  }
+
+  function hearWaiting(connId: number): void {
+    const c = conns.get(connId);
+    if (!c) return;
+    if (isProvenConn(c)) {
+      for (const message of takeWaiting(c.waiting)) hearMessage(connId, message);
+      return;
+    }
+    log("answer.ignored", { conn: connId, reason: "unverified", n: c.waiting.texts.length });
+    c.waiting = noneWaiting();
+  }
+
+  function closeFlooding(connId: number): void {
+    const c = conns.get(connId);
+    if (!c) return;
+    log("answer.flood", { conn: connId, n: c.waiting.texts.length });
+    c.waiting = noneWaiting();
+    network.drop(connId);
   }
 
   function onPeerUp(peerKey: string) {
@@ -12308,7 +12365,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log("answer.ignored", { conn: connId, reason: arrival.reason });
       return;
     }
-    const ask = state.asks.find((a) => a.code === arrival.code);
+    // Still waiting: the same answer can arrive twice before the first one counts.
+    const ask = state.asks.find((a) => a.code === arrival.code && a.status === "waiting");
     if (!ask) return;
     if (arrival.kind === "handedOver") {
       followNewAdmin(ask, arrival.owner);
