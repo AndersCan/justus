@@ -129,12 +129,12 @@ function withoutTooLarge(images: File[]): File[] {
   return fitting;
 }
 
-/** Files dropped or pasted, which no picker asked for: an Originals album first says who gets them. */
+/** Files dropped or pasted, which no picker asked for: an Originals album first says who gets the photos. Videos are never originals. */
 export async function addDroppedFiles(
   folderId: string,
   files: { images: File[]; videos: File[] },
 ): Promise<void> {
-  if (!(await agreeToAddOriginals(folderId))) return;
+  if (files.images.length > 0 && !(await agreeToAddOriginals(folderId))) return;
   addFiles(folderId, files);
 }
 

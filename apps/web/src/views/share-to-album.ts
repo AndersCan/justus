@@ -134,6 +134,11 @@ export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): Templ
   </dialog>`;
 }
 
+function sharedNow() {
+  const { batches, videos } = sharedPhotosViewOf(sharedPhotosActor.snapshot());
+  return { batches, videos, photos: batches.flatMap((b) => b.photos) };
+}
+
 /** The file as the other app shared it, for an Originals album. `path` is that file itself when no copies came with it. */
 function untouched(photo: SharedPhoto): AddSource {
   const { path, original = path, name, thumb, takenAt } = photo;
@@ -142,15 +147,15 @@ function untouched(photo: SharedPhoto): AddSource {
 
 /**
  * Every photo and video of every shown batch goes into the album; she lands in it to watch the add.
- * An Originals album first says who gets them; after a no the sheet is still open.
+ * An Originals album first says who gets the photos; after a no the sheet is still open. Videos are never originals.
  */
 export async function addToAlbum(albumId: string): Promise<void> {
   const folderId = addableAlbum(albumId);
   if (!folderId) return;
   const isOriginals = holdsOriginals(folderId);
-  if (isOriginals && !(await agreeToAddOriginals(folderId))) return;
-  const { batches, videos } = sharedPhotosViewOf(sharedPhotosActor.snapshot());
-  const photos = batches.flatMap((b) => b.photos);
+  const mustAgree = isOriginals && sharedNow().photos.length > 0;
+  if (mustAgree && !(await agreeToAddOriginals(folderId))) return;
+  const { batches, videos, photos } = sharedNow();
   const sources = photos.map(
     (photo): AddSource => (isOriginals ? untouched(photo) : { kind: "path", ...photo }),
   );

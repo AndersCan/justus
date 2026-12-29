@@ -43,7 +43,8 @@ class SaveOutPhoneTest {
 
     @After
     fun cleanUp() {
-        for (row in rows) resolver.delete(row, null, null)
+        // Android refuses to delete a row that is gone.
+        for (row in rows) if (about(row) != null) resolver.delete(row, null, null)
         dir.deleteRecursively()
     }
 
