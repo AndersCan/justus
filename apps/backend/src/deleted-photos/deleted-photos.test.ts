@@ -2,7 +2,13 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { beforeEach, expect, test } from "vite-plus/test";
 import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files.ts";
-import type { Drive, DriveEntry, WholeHere } from "../ports/drive-store.ts";
+import type {
+  Drive,
+  DriveEntry,
+  ReadRangeOptions,
+  WholeHere,
+  WholeHereOptions,
+} from "../ports/drive-store.ts";
 import type { KeptPhotos, LeftFile } from "./deleted-list.ts";
 import {
   createDeletedPhotos,
@@ -316,6 +322,21 @@ test("nothing may be cleared while a photo that is here is not read in time", as
   expect(await deletedPhotos().keep(deleted({ before: isSlow as unknown as Drive }))).toBe(false);
   expect(await deletedPhotos().keep(deleted({ before }))).toBe(true);
   expect(list).toHaveLength(1);
+});
+
+test("nothing may be cleared while a photo that may be here cannot be read, and the others are kept", async () => {
+  const before = driveWith([BEACH, CLIP, DUCK]);
+  const isUnreadable = {
+    ...before,
+    wholeHere: (path: string, options: WholeHereOptions) =>
+      path === BEACH ? Promise.resolve("unknown") : before.wholeHere(path, options),
+    readRange: (path: string, options: ReadRangeOptions) =>
+      path === BEACH ? Promise.resolve({ kind: "timedOut" }) : before.readRange(path, options),
+  } as Drive;
+  expect(await deletedPhotos().keep(deleted({ before: isUnreadable }))).toBe(false);
+  expect(list).toMatchObject([{ isVideo: true }]);
+  expect(await deletedPhotos().keep(deleted({ before }))).toBe(true);
+  expect(list).toMatchObject([{ isVideo: false }, { isVideo: true }]);
 });
 
 test("a photo is safe on the disk before it gets its name, and then its name is", async () => {

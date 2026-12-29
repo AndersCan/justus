@@ -6621,12 +6621,19 @@
     "who": "People in an Originals album",
     "screen": ""
   },
-  "originals.hdr_line": {
-    "text": "HDR photo. It may look less bright here than in your phone's own Photos app.",
+  "originals.file": {
+    "text": "Original · {facts}",
     "status": "approved",
-    "where": "Photo › line under who added it",
+    "where": "Photo viewer › Details › instead of the size",
     "who": "People in an Originals album",
-    "screen": ""
+    "screen": "lightbox"
+  },
+  "originals.hdr": {
+    "text": "HDR",
+    "status": "approved",
+    "where": "Photo viewer › Details › after the size of an original",
+    "who": "People in an Originals album",
+    "screen": "lightbox"
   },
   "originals.leave_last_copies": {
     "text": " {count} from others may be only on this phone, and gone for everyone after you leave.",
