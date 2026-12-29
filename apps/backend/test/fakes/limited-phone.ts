@@ -34,11 +34,11 @@ export interface Reach {
   old?: Map<string, string>;
   /** These read as missing one time: each arrives right after. */
   unreadOnce?: Set<string>;
-  /** Only this drive does not say whose it is. */
+  /** Of this drive, the file that says whose it is did not come. */
   hidden?: string;
   /** Files whose read fails, on every drive, as with a disk that does not answer. */
   broken?: Set<string>;
-  /** These drives do not say whose they are yet. */
+  /** These drives have no file that says whose they are. */
   unnamed?: Set<string>;
   /** A drive whose file somebody else signed: what a changed app can put there. */
   signedFor?: { driveKey: string; text: string };
@@ -153,17 +153,13 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
         await reach.updateAfter;
         return updateFrom(...asked);
       };
-      const version = drive.version.bind(drive);
-      // Something of the drive came, only not that file.
-      drive.version = () => Math.max(version(), reach.unnamed?.has(drive.key) ? 2 : 0);
-      const wholeHere = drive.wholeHere.bind(drive);
-      drive.wholeHere = async (...asked: Parameters<Drive["wholeHere"]>) =>
-        isHidden(asked[0]) ? "notHere" : wholeHere(...asked);
       const readSmall = drive.readSmall.bind(drive);
       const readBytes = drive.readBytes.bind(drive);
       drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
         const [path] = asked;
         await reach.beforeRead?.(path);
+        // This phone knows all of the drive, and there is no such file.
+        if (path === DEVICE && reach.unnamed?.has(drive.key)) return undefined;
         const isHere = !isHidden(path);
         const oldText = isHere ? reach.old?.get(path) : undefined;
         const isNewest = isHere && oldText === undefined;

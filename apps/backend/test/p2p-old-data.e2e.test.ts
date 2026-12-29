@@ -93,9 +93,11 @@ async function photosHere(peer: Peer, driveKeys: readonly string[]): Promise<num
 
 interface ForgetHolderOptions {
   drive: string;
+  /** The storage of the phone that made it. */
+  theirDir: string;
 }
 
-/** As v0.6.0 left the Admin's phone when it let somebody in who was off: nothing on it says whose the drive is. */
+/** As v0.6.0 left the Admin's phone, with a drive that has no file that says whose it is. */
 async function forgetHolder(storageDir: string, options: ForgetHolderOptions): Promise<void> {
   const file = join(storageDir, "justus.json");
   const saved = JSON.parse(readFileSync(file, "utf8"));
@@ -103,20 +105,21 @@ async function forgetHolder(storageDir: string, options: ForgetHolderOptions): P
     delete saved.folders[0][field];
   }
   writeFileSync(file, JSON.stringify(saved));
-  const store = new Corestore(join(storageDir, "corestore"));
-  const drive: any = new Hyperdrive(store, Buffer.from(options.drive, "hex"), {
-    encryptionKey: Buffer.from(saved.folders[0].albumKeys[0].key, "hex"),
+  const encryptionKey = Buffer.from(saved.folders[0].albumKeys[0].key, "hex");
+  const [theirs, own] = [options.theirDir, storageDir].map((dir) => {
+    const store = new Corestore(join(dir, "corestore"));
+    const drive: any = new Hyperdrive(store, Buffer.from(options.drive, "hex"), { encryptionKey });
+    return { store, drive };
   });
-  await drive.ready();
-  const { core } = await drive.getBlobs();
-  // Also what older versions of the drive say: a read goes through one of those when the newest is not here.
-  for (let version = drive.version; version > 1; version -= 1) {
-    // A version that is not all here says nothing.
-    const lookup = drive.checkout(version).entry("/device.json", { wait: false });
-    const blob = (await lookup.catch(() => null))?.value.blob;
-    if (blob) await core.clear(blob.blockOffset, blob.blockOffset + blob.blockLength);
-  }
-  await store.close();
+  await Promise.all([theirs!.drive.ready(), own!.drive.ready()]);
+  await theirs!.drive.del("/device.json");
+  const stream = theirs!.store.replicate(true);
+  stream.pipe(own!.store.replicate(false)).pipe(stream);
+  const { length } = theirs!.drive.core;
+  await own!.drive.core.download({ start: 0, end: length }).done();
+  expect(own!.drive.version).toBe(theirs!.drive.version);
+  stream.destroy();
+  await Promise.all([theirs!.store.close(), own!.store.close()]);
 }
 
 async function newLink(admin: Peer, albumId: string): Promise<string> {
@@ -236,7 +239,7 @@ describe("an album from v0.6.0", { timeout: 120_000 }, () => {
       );
     }
     for (const peer of met) await peer.stop();
-    await forgetHolder(met[0].storageDir, { drive: cyDrive });
+    await forgetHolder(met[0].storageDir, { drive: cyDrive, theirDir: met[2].storageDir });
 
     const ada = await net.peer("Ada", met[0].storageDir);
     await eventually(

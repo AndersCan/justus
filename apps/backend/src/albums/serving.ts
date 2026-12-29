@@ -26,8 +26,9 @@ export type ServingAlbum = {
   unknownHolders: ReadonlySet<string>;
   serving: AlbumServing;
   /**
-   * Whether they get this drive though they may be out of the album: it can be theirs, and then its first bytes from
-   * their phone tell so, or their phone needs it to open theirs. Neither gives them a photo added since.
+   * Whether they get this drive though they are not served: it can be theirs, and then its first bytes from their
+   * phone tell so, or their phone needs it to open theirs. When it is somebody else's after all, whoever left or was
+   * removed can get what this phone has of that drive, until its owner's phone names it.
    */
   mayBringName?(identity: string, options: HolderOptions): boolean;
 };

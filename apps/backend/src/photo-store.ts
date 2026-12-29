@@ -268,7 +268,13 @@ import type {
   ShownFormat,
   StorageReport,
 } from "@justus/core";
-import type { Drive, DriveStore, IdentityProof, OpenResult } from "./ports/drive-store";
+import type {
+  Drive,
+  DriveStore,
+  IdentityProof,
+  OpenResult,
+  ReadSmallOptions,
+} from "./ports/drive-store";
 import type { DriveEntry } from "./ports/drive-store";
 import { isOtherKey, isTimeout } from "./ports/drive-timeout";
 import {
@@ -12900,25 +12906,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /**
-   * The identity that a drive's `/device.json` proves; undefined when nothing on this phone says it, for certain. Throws
-   * when that cannot be told: a read that took too long says nothing about the file, as after an app that was frozen.
+   * The identity that a drive's `/device.json` proves; undefined when the drive as this phone knows it has no such
+   * file, or one that proves nobody. Throws when the file is not all here: their phone can still bring it.
    */
   async function nameOnDrive(drive: Drive): Promise<string | undefined> {
-    const read = (wait?: false) =>
-      drive.readSmall(DRIVE_PATH_DEVICE, MAX_PEER_JSON_BYTES, { timeoutMs: 5_000, wait });
-    // From a phone that is on first, then what is on this one.
-    const text = (await read().catch(ignoreTimeout)) ?? (await read(false));
-    if (text !== undefined) {
-      const verify = (proof: IdentityProof) => deps.drives.verifyIdentity(proof);
-      const device = verifiedDeviceIdentity(text, { driveKey: drive.key, verify });
-      return device.status === "verified" ? device.identityKey : undefined;
-    }
-    // Version 1 is a drive of which nothing came yet: the file can still come with the rest.
-    const isEmpty = drive.version() <= 1;
-    // The size only tells "here" from "unknown", and neither is "notHere".
-    const found = isEmpty ? "unknown" : await drive.wholeHere(DRIVE_PATH_DEVICE, { bytes: 0 });
-    if (found === "notHere") return undefined;
-    throw new Error("whose drive it is cannot be told now");
+    const read = (options?: Pick<ReadSmallOptions, "wait" | "older">) =>
+      drive.readSmall(DRIVE_PATH_DEVICE, MAX_PEER_JSON_BYTES, { timeoutMs: 5_000, ...options });
+    // From a phone that is on first, then what is on this one, and then whether there is one at all.
+    const text =
+      (await read().catch(ignoreTimeout)) ??
+      (await read({ wait: false }).catch(ignoreTimeout)) ??
+      (await read({ wait: false, older: false }));
+    if (text === undefined) return undefined;
+    const verify = (proof: IdentityProof) => deps.drives.verifyIdentity(proof);
+    const device = verifiedDeviceIdentity(text, { driveKey: drive.key, verify });
+    return device.status === "verified" ? device.identityKey : undefined;
   }
 
   function ignoreTimeout(thrown: unknown): undefined {

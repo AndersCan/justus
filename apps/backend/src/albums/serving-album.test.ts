@@ -319,6 +319,24 @@ describe("people of an album from v0.6.0 whose drive nothing on the Admin's phon
     }
   });
 
+  it.each(["unknown", "removing"] as const)(
+    "takes the names of those whose yes ended with the Remove of somebody unknown, and are %s since",
+    (name) => {
+      const ended = { name, counter: 0, wasListed: true } as const;
+      const never = { name: "unknown", counter: 0, wasListed: false } as const;
+      const standings = { [BEN]: ended, [CYRUS]: ended, [DORA]: never };
+      for (const members of [[CYS_DRIVE], [BENS_DRIVE, CYS_DRIVE]]) {
+        const { album, isServed } = onAdminsPhone({ members, record: { standings } });
+        const mayName = (identity: string) => album.mayBringName?.(identity, { drive: CYS_DRIVE });
+        expect([BEN, CYRUS, DORA].map(isServed)).toEqual([false, false, false]);
+        expect([BEN, CYRUS, DORA].map(mayName)).toEqual([true, true, false]);
+      }
+      const removals = { [BEN]: { at: 1 } };
+      const { album } = onAdminsPhone({ members: [CYS_DRIVE], record: { standings, removals } });
+      expect(album.mayBringName?.(BEN, { drive: CYS_DRIVE })).toBe(name === "unknown");
+    },
+  );
+
   it("serves whose drive is known by then, also before the lists name it, and goes on holding the other", () => {
     const { isServed } = onAdminsPhone({
       members: [CYS_DRIVE],

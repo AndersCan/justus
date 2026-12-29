@@ -213,7 +213,7 @@ it("somebody whose drive nobody could name stays in after they were let in again
     invite: { ...album.invite, code: "c7".repeat(32) },
   }));
 
-  const reach: Reach = { devices: true, hidden: doraKey };
+  const reach: Reach = { devices: true, unnamed: new Set([doraKey]) };
   const adaAgain = await turnOn(ada, reach);
   const cyrusAgain = await turnOn(cyrus, { devices: true });
   const cyrusSays = () => savedAlbum(cyrusAgain.deps).standings?.[doraId]?.name;

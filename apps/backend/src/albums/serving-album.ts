@@ -415,11 +415,45 @@ function sureStandingsIn(record: ServingRecord, options: ServingAlbumOptions): S
   return Object.fromEntries(sure);
 }
 
+/** Of an album from v0.6.0, on the Admin's phone: what nothing ties together yet. */
+interface Unnamed {
+  /** Each was let in, and no drive is known to be theirs. */
+  people: ReadonlySet<string>;
+  /** The listed drives of which nothing tells whose they are. */
+  drives: ReadonlySet<string>;
+}
+
+/**
+ * Undefined when there is nobody like that, as in each album where the accepts saved whose drive it is (v1.1.0 on).
+ * A Remove of somebody the phone could not name ends every yes to somebody it could not name either, as it could have
+ * been theirs: those are `unknown` since, but were listed, or `removing` when their "out" is owed for an "in".
+ */
+function unnamedOf(record: ServingRecord, options: ServingAlbumOptions): Unnamed | undefined {
+  if (record.areHoldersKnown || record.role !== "creator" || record.isPutAway) return undefined;
+  // The lists read last do not name the drive of an accept that was just saved.
+  const holders = { ...record.holders, ...holdersOf(record, options) };
+  const named = new Set(Object.values(holders).map((each) => options.whose(each).person));
+  const people = new Set(
+    Object.entries(standingsIn(record)).flatMap(([identity, { name, wasListed }]) => {
+      const { person } = options.whose(identity);
+      const isSuspected =
+        (name === "unknown" && wasListed) ||
+        (name === "removing" && record.removals?.[identity] === undefined);
+      const wasLetIn = name === "inAlbum" || isSuspected;
+      return wasLetIn && !named.has(person) ? [person] : [];
+    }),
+  );
+  if (people.size === 0) return undefined;
+  const going = new Set(record.moveOwed);
+  const drives = new Set(
+    listedDrives(record, options).filter((key) => holders[key] === undefined && !going.has(key)),
+  );
+  return { people, drives };
+}
+
 /** People who may be the ones that left or were removed, as nothing tells whose drive went. */
 export interface MaybeOut {
   has(identity: string): boolean;
-  /** The listed drives of which nothing tells whose they are. */
-  unnamed: ReadonlySet<string>;
 }
 
 /**
@@ -427,28 +461,15 @@ export interface MaybeOut {
  * in the album whose drive nothing names is served as anybody, for as long as each such person can have one of the
  * listed drives that nothing names. Once there are more of them than of those drives, one of them is out: a drive was
  * taken off by a Leave or a Remove, and it names nobody. Which of them that was is not known, so none of them is
- * served. Undefined when all is clear, as in each album where the accepts saved whose drive it is (v1.1.0 on).
+ * served. Undefined when all is clear.
  */
 export function maybeOutOf(
   record: ServingRecord,
   options: ServingAlbumOptions,
 ): MaybeOut | undefined {
-  if (record.areHoldersKnown || record.role !== "creator" || record.isPutAway) return undefined;
-  // The lists read last do not name the drive of an accept that was just saved.
-  const holders = { ...record.holders, ...holdersOf(record, options) };
-  const named = new Set(Object.values(holders).map((each) => options.whose(each).person));
-  const people = new Set(
-    Object.entries(standingsIn(record)).flatMap(([identity, { name }]) => {
-      const { person } = options.whose(identity);
-      return name === "inAlbum" && !named.has(person) ? [person] : [];
-    }),
-  );
-  const going = new Set(record.moveOwed);
-  const unnamed = new Set(
-    listedDrives(record, options).filter((key) => holders[key] === undefined && !going.has(key)),
-  );
-  if (people.size <= unnamed.size) return undefined;
-  return { has: (identity) => people.has(options.whose(identity).person), unnamed };
+  const unnamed = unnamedOf(record, options);
+  if (unnamed === undefined || unnamed.people.size <= unnamed.drives.size) return undefined;
+  return { has: (identity) => unnamed.people.has(options.whose(identity).person) };
 }
 
 /**
@@ -470,10 +491,10 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
       return unknownHoldersOf(record, options);
     },
     mayBringName(identity, { drive }) {
-      const maybeOut = maybeOutOf(record, options);
+      const unnamed = unnamedOf(record, options);
+      if (!unnamed?.people.has(options.whose(identity).person)) return false;
       // Each entry on the keyring is sealed to one person, who cannot open the drive of their own without it.
-      const isForNaming = maybeOut?.unnamed.has(drive) || drive === options.ownKeyring;
-      return maybeOut !== undefined && maybeOut.has(identity) && isForNaming;
+      return unnamed.drives.has(drive) || drive === options.ownKeyring;
     },
     get serving() {
       serving ??= {

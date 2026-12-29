@@ -37,7 +37,7 @@ async function identityDriveOf(who: Phone, options: { on: Phone }) {
 
 /** Dora's and Wim's drives are on Ada's lists. A changed app makes Dora's ask name Wim's. */
 async function doraNamesWimsDrive() {
-  const { hub, ada, dora, id, shareKey, doraId } = await doraInAdasAlbum();
+  const { hub, ada, dora, id, shareKey, doraKey, doraId } = await doraInAdasAlbum();
   const wim = phone(hub, "Wim");
   await wim.store.ready();
   const wimKey = await joinAsMember(ada.store, id, wim.store, shareKey);
@@ -56,12 +56,13 @@ async function doraNamesWimsDrive() {
   const ownDrive = await identityDriveOf(dora, { on: dora });
   await ownDrive.put(DRIVE_PATH_REQUESTS, Buffer.from(outbox));
   changeSaved(ada.deps, fromOldVersion);
-  return { ada, dora, shareKey, doraId };
+  return { ada, dora, shareKey, doraId, doraKey, wimKey };
 }
 
 it("their accept ends and they get nothing, also when their ask names the drive of somebody else", async () => {
-  const { ada, dora, shareKey, doraId } = await doraNamesWimsDrive();
-  const adaAgain = await turnOn(ada, { devices: false });
+  const { ada, dora, shareKey, doraId, doraKey, wimKey } = await doraNamesWimsDrive();
+  const unnamed = new Set([doraKey, wimKey]);
+  const adaAgain = await turnOn(ada, { devices: false, unnamed });
   const noteOnAda = () => savedAlbum(adaAgain.deps).notes?.[doraId]?.state;
   await expect.poll(noteOnAda, { timeout: 15_000 }).toBe("out");
   const { answers, holders } = savedAlbum(adaAgain.deps);
@@ -79,7 +80,7 @@ it("the phones of the others stop too, though they have the note that let the pe
   await expect.poll(holderOnCyrus, { timeout: 8_000 }).toBe(doraId);
   await Promise.all([ada, dora, cyrus].map(turnOff));
   for (const each of [ada, dora, cyrus]) changeSaved(each.deps, fromOldVersion);
-  const adaAgain = await turnOn(ada, { devices: true, hidden: doraKey });
+  const adaAgain = await turnOn(ada, { devices: true, unnamed: new Set([doraKey]) });
   const doraAgain = await turnOn(dora, { devices: true });
   const cyrusAgain = await turnOn(cyrus, { devices: true });
   const noteOnCyrus = () => savedAlbum(cyrusAgain.deps).notes?.[doraId]?.state;

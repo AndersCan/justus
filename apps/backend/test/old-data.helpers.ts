@@ -6,7 +6,15 @@ import { join } from "node:path";
 import type { Net, Peer } from "./p2p-scenarios.ts";
 import { trackTmpPath } from "./tmp-dirs.ts";
 
-export type OldState = "normal" | "deleted" | "removed" | "left" | "plain" | "handed" | "moved";
+export type OldState =
+  | "normal"
+  | "deleted"
+  | "removed"
+  | "left"
+  | "plain"
+  | "handed"
+  | "moved"
+  | "stranger";
 export type OldVersion = "v0.5.0" | "v0.6.0" | "v1.4.0";
 
 /** A delete note is passed on for some days only: without this the tests would fail once the data is older. */

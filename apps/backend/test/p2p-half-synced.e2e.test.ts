@@ -1,6 +1,6 @@
 /**
- * An album from v0.6.0 in which the Admin's phone has heard of somebody's drive and has nothing of its index, so it
- * cannot tell whose the drive is. It waits for their phone to come, for as long as that takes.
+ * An album from v0.6.0 in which the Admin's phone has heard of somebody's drive, and the file on it that says whose it
+ * is never came. It waits for their phone to come, for as long as that takes.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,8 +37,27 @@ async function onDisk(storageDir: string, run: (open: (key: string) => any) => P
   await store.close();
 }
 
-/** Ada's phone, off, which has nothing of the drives of these people. Resolves to the listed drive of each by name. */
-async function adaWithout(names: readonly string[]) {
+/** Clears the bytes of `/device.json`, in each version of the drive. */
+async function clearNameFile(drive: any): Promise<void> {
+  const { core } = await drive.getBlobs();
+  for (let version = drive.version; version > 1; version -= 1) {
+    const lookup = drive.checkout(version).entry("/device.json", { wait: false });
+    // A version that is not all here says nothing.
+    const blob = (await lookup.catch(() => null))?.value.blob;
+    if (blob) await core.clear(blob.blockOffset, blob.blockOffset + blob.blockLength);
+  }
+}
+
+type Missing = "everything" | "the name file";
+
+interface AdaWithoutOptions {
+  names: readonly string[];
+  missing?: Missing;
+}
+
+/** Ada's phone, off, which lacks this of the drives of these people. Resolves to the listed drive of each by name. */
+async function adaWithout(options: AdaWithoutOptions) {
+  const { names, missing = "everything" } = options;
   const storageDir = unpackOld({ state: "normal", name: "Ada" });
   const driveOf = new Map<string, string>();
   await onDisk(storageDir, async (open) => {
@@ -51,7 +70,8 @@ async function adaWithout(names: readonly string[]) {
     for (const name of names) {
       const drive = open(driveOf.get(name) ?? "");
       await drive.ready();
-      await drive.core.clear(0, drive.core.length);
+      if (missing === "the name file") await clearNameFile(drive);
+      else await drive.core.clear(0, drive.core.length);
     }
   });
   return { storageDir, driveOf };
@@ -74,10 +94,14 @@ async function albumIdOn(peer: Peer): Promise<string> {
   return (await peer.store.folders()).folders[0]?.id ?? "";
 }
 
-it.each([{ half: ["Cy"] }, { half: ["Ben", "Cy"] }])(
-  "everybody stays while the Admin's phone cannot tell whose the drives of $half are, and goes on once they come",
-  async ({ half }) => {
-    const { storageDir } = await adaWithout(half);
+it.each<{ names: string[]; missing: Missing }>([
+  { names: ["Cy"], missing: "everything" },
+  { names: ["Ben", "Cy"], missing: "everything" },
+  { names: ["Cy"], missing: "the name file" },
+])(
+  "everybody stays while the Admin's phone lacks $missing of the drives of $names, and goes on once they come",
+  async ({ names, missing }) => {
+    const { storageDir } = await adaWithout({ names, missing });
     const ada = await net.peer("Ada", storageDir);
     await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
     expect(await peopleOn(ada)).toEqual(["Ada", "Ben", "Cy"]);
@@ -102,7 +126,7 @@ it.each([{ half: ["Cy"] }, { half: ["Ben", "Cy"] }])(
 it.each(["Ben", "Cy"])(
   "the Admin removes Cy while neither his drive nor Ben's can be named, and %s comes first: Ben stays and Cy is out",
   async (first) => {
-    const { storageDir, driveOf } = await adaWithout(["Ben", "Cy"]);
+    const { storageDir, driveOf } = await adaWithout({ names: ["Ben", "Cy"] });
     const ada = await net.peer("Ada", storageDir);
     const albumId = await albumIdOn(ada);
     expect((await ada.store.removeMember(albumId, driveOf.get("Cy") ?? ""))[0]).toBeNull();
@@ -124,6 +148,33 @@ it.each(["Ben", "Cy"])(
     );
     expect(await hasPhoto(cy, "new.jpg")).toBe(false);
     expect(await peopleOn(ada)).toEqual(["Ada", "Ben"]);
+  },
+  200_000,
+);
+
+it.each(["Ben", "Cy"])(
+  "after v1.4.0 removed Ben without knowing who that was, %s comes first: Cy goes on, and Ben gets nothing",
+  async (first) => {
+    const storageDir = unpackOld({ state: "stranger", name: "Ada", version: "v1.4.0" });
+    const ada = await net.peer("Ada", storageDir);
+    expect(await peopleOn(ada)).toEqual(["Ada", "Cy"]);
+    await addPhoto(ada, await albumIdOn(ada), "new.jpg", 90);
+    const early = await startOld(net, { state: "normal", name: first });
+    if (first === "Ben") {
+      await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
+      expect(await hasPhoto(early, "new.jpg")).toBe(false);
+    }
+    const late = await startOld(net, { state: "normal", name: first === "Ben" ? "Cy" : "Ben" });
+    const [ben, cy] = first === "Ben" ? [early, late] : [late, early];
+    await getsPhoto(cy, "new.jpg");
+    await eventually(
+      async () => (await ben.store.folders()).folders[0]?.notice?.kind,
+      (kind) => kind === "removed",
+      "Ben hears that he is out",
+      WAIT_MS,
+    );
+    expect(await hasPhoto(ben, "new.jpg")).toBe(false);
+    expect(await peopleOn(ada)).toEqual(["Ada", "Cy"]);
   },
   200_000,
 );

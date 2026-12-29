@@ -165,8 +165,8 @@ export interface WorldOptions {
   /** Every phone was just updated from v0.6.0, which saved nothing about who stands where and who holds which drive. */
   isFromOldVersion?: boolean;
   /**
-   * With `isFromOldVersion`: Ada's phone cannot read whose drive the one Ben had then is, as the file that says so
-   * never came. It is off at first, so anything can happen before it looks.
+   * With `isFromOldVersion`: Ada's phone cannot read whose drive the one Ben had then is, as it has no file that
+   * says so. It is off at first, so anything can happen before it looks.
    */
   isBenUnknown?: boolean;
 }
@@ -179,10 +179,7 @@ function cannotName(driveKey: string, deps: FakeStoreDeps): FakeStoreDeps {
     const opened = await open(...args);
     const [, drive] = opened;
     if (drive?.key !== driveKey) return opened;
-    const { readSmall, readBytes, wholeHere } = drive;
-    drive.wholeHere = (...asked: Parameters<Drive["wholeHere"]>) => {
-      return asked[0] === DEVICE ? Promise.resolve("notHere") : wholeHere.call(drive, ...asked);
-    };
+    const { readSmall, readBytes } = drive;
     drive.readSmall = (...asked: Parameters<Drive["readSmall"]>) => {
       return asked[0] === DEVICE ? Promise.resolve(undefined) : readSmall.call(drive, ...asked);
     };
