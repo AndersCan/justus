@@ -59,16 +59,14 @@ export function videoRowsOf(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
   return [
     ...outcomes.map(endedRow),
     ...runningRows(snapshot),
-    ...waiting.map(
-      (video, place): VideoRow => ({
-        ...emptyRow(video),
-        state: place === 0 ? firstState : "waiting",
-        canChooseHigh: video.highTooLarge === undefined,
-        highTooLarge: video.highTooLarge,
-        quality: qualityOf(video),
-        canCancel: true,
-      }),
-    ),
+    ...waiting.map((video, place): VideoRow => ({
+      ...emptyRow(video),
+      state: place === 0 ? firstState : "waiting",
+      canChooseHigh: video.highTooLarge === undefined,
+      highTooLarge: video.highTooLarge,
+      quality: qualityOf(video),
+      canCancel: true,
+    })),
   ];
 }
 

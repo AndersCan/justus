@@ -264,9 +264,10 @@ async function addOne(port: PhotoAddPort, options: AddOneOptions): Promise<AddAn
  * duplicate if the album held it before the call. */
 async function tryAdd(port: PhotoAddPort, options: TryAddOptions): Promise<PhotoOutcome> {
   const { source, folderId, before } = options;
-  const answer = await addOne(port, { source, folderId }).catch(
-    (e: unknown): AddAnswer => ({ error: e, photo: undefined }),
-  );
+  const answer = await addOne(port, { source, folderId }).catch((e: unknown): AddAnswer => ({
+    error: e,
+    photo: undefined,
+  }));
   const { error: err, photo: value } = answer;
   if (err) {
     const code = codeOf(err);

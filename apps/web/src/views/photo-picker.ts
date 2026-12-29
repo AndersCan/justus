@@ -113,8 +113,8 @@ export async function addSharedVideos(folderId: string, videos: SharedVideos): P
 export function addFiles(folderId: string, files: { images: File[]; videos: File[] }): boolean {
   const isOriginal = holdsOriginals(folderId);
   const images = isOriginal ? withoutTooLarge(files.images) : files.images;
-  const sources = images.map(
-    (file): AddSource => (isOriginal ? { kind: "file", file, isOriginal } : { kind: "file", file }),
+  const sources = images.map((file): AddSource =>
+    isOriginal ? { kind: "file", file, isOriginal } : { kind: "file", file },
   );
   const isAddingPhotos = addPicked(folderId, sources, "library");
   if (files.videos.length === 0) return isAddingPhotos;

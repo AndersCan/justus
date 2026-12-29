@@ -159,8 +159,8 @@ export async function addToAlbum(albumId: string): Promise<void> {
   const mustAgree = isOriginals && sharedNow().photos.length > 0;
   if (mustAgree && !(await agreeToAddOriginals(folderId))) return;
   const { batches, videos, photos } = sharedNow();
-  const sources = photos.map(
-    (photo): AddSource => (isOriginals ? untouched(photo) : { kind: "path", ...photo }),
+  const sources = photos.map((photo): AddSource =>
+    isOriginals ? untouched(photo) : { kind: "path", ...photo },
   );
   const hasPhotos = sources.length > 0;
   if (hasPhotos) addPicked(folderId, sources, "shared");

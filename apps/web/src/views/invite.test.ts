@@ -51,6 +51,21 @@ vi.mock("../machines/sharing/join-request", async (orig) => ({
     error: "",
   }),
 }));
+const { takeBack, openInvite, closeInvite } = vi.hoisted(() => ({
+  takeBack: vi.fn(),
+  openInvite: vi.fn(),
+  closeInvite: vi.fn(),
+}));
+vi.mock("../machines/people-machine", async (orig) => ({
+  ...(await orig<object>()),
+  people: {
+    takeBackInvite: takeBack,
+    openInvite,
+    closeInvite,
+    showQr: vi.fn(),
+    linkCopied: vi.fn(),
+  },
+}));
 
 const folder = (role: string) =>
   ({
@@ -260,21 +275,6 @@ describe("waiting invites line", () => {
 
 describe("invited friends list", () => {
   afterEach(() => document.body.replaceChildren());
-  const { takeBack, openInvite, closeInvite } = vi.hoisted(() => ({
-    takeBack: vi.fn(),
-    openInvite: vi.fn(),
-    closeInvite: vi.fn(),
-  }));
-  vi.mock("../machines/people-machine", async (orig) => ({
-    ...(await orig<object>()),
-    people: {
-      takeBackInvite: takeBack,
-      openInvite,
-      closeInvite,
-      showQr: vi.fn(),
-      linkCopied: vi.fn(),
-    },
-  }));
 
   const mountInvited = (
     role: string,

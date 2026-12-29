@@ -55,9 +55,9 @@ export function createBrowserHost(options: BrowserHostOptions): VideoHost {
         .then(toImageAddress)
         .catch(() => undefined),
     save: (request) =>
-      upload(options, request).catch(
-        (): LandedSave => ({ reason: request.signal.aborted ? "cancelled" : "writeFailed" }),
-      ),
+      upload(options, request).catch((): LandedSave => ({
+        reason: request.signal.aborted ? "cancelled" : "writeFailed",
+      })),
   };
 }
 

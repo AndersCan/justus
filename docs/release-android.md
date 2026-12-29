@@ -166,7 +166,7 @@ every release build waits for a click.
    `apps/android/fastlane/metadata/android/en-US/` (`title.txt` max 30 chars,
    `short_description.txt` max 80, `full_description.txt` max 4000, each
    release note max 500). CI fails a PR that goes over these (`pnpm
-check:play-listing`). Edit it
+   check:play-listing`). Edit it
    there; once the version it describes is public on Play, run the `play-listing` workflow from `main`. It publishes the text with
    `fastlane listing` (needs A6 and A7). The committed
    phone and tablet screenshots go up with it. Every
