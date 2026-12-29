@@ -100,7 +100,7 @@ import { deletedNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
 import { answersLine } from "./answers-line";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
-import { ledByLostPhonePart } from "./own-computers/led-by-lost-phone";
+import { ledByLostPhonePart, newAlbumInstead } from "./own-computers/led-by-lost-phone";
 import { albumMenu, countSaved } from "./album-menu";
 import { peopleLink } from "./album-people-link";
 import { avatarBadge } from "./avatar";
@@ -809,10 +809,22 @@ export function albumAddButtons(page: PhotosPage, album: FolderSummary) {
 export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   // The status region is the same element in every state, so the removed line is announced as it arrives.
   const ended = endedLine(album);
+  const body = ended ? newAlbumFromOld(page, album) : albumAddBody(page, album);
   // Visually hidden while empty, so it takes no room in the spaced column.
   return html`<div class=${ended ? "text-sm text-muted" : "sr-only"} role="status">
       ${ended ?? nothing}
-    </div>${ended ? nothing : albumAddBody(page, album)}`;
+    </div>${body}`;
+}
+
+function newAlbumOptions(page: PhotosPage, album: FolderSummary) {
+  const status = page.status?.folder.id === album.id ? page.status : undefined;
+  return { status, isKidMode: page.isKidMode === true, newAlbum: () => void newAlbum() };
+}
+
+function newAlbumFromOld(page: PhotosPage, album: FolderSummary) {
+  return album.notice?.kind === "oldVersion"
+    ? newAlbumInstead(newAlbumOptions(page, album))
+    : nothing;
 }
 
 /** Why nothing is added to an album that is only looked at; undefined for one that goes on. */
@@ -832,9 +844,7 @@ function keptUntilLine(kept: NonNullable<FolderSummary["keptForPerson"]>) {
 function albumAddBody(page: PhotosPage, album: FolderSummary) {
   if (album.keptForPerson) return keptUntilLine(album.keptForPerson);
   if (album.ledByLostPhone === "yours") {
-    const status = page.status?.folder.id === album.id ? page.status : undefined;
-    const isKidMode = page.isKidMode === true;
-    return ledByLostPhonePart({ status, isKidMode, newAlbum: () => void newAlbum() });
+    return ledByLostPhonePart(newAlbumOptions(page, album));
   }
   const plan = planAdd(album.id, page.folders, page.status);
   if (plan.kind === "unknown") {
@@ -926,7 +936,7 @@ function startAlbumState(): TemplateResult {
 export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: FolderSummary | null) {
   if (album?.notice?.kind === "removed") {
     return emptyState(copy("gallery.removed_empty_title"), {
-      body: copy("gallery.removed_empty_body", { name: album.name }),
+      body: copy("gallery.removed_empty_body"),
       actions: nothing,
     });
   }

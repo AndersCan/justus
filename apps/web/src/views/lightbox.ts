@@ -618,8 +618,6 @@ function detailsSheetFor(options: DetailsSheetOptions) {
     const who = {
       yourName: status?.name ?? "",
       friends: friendsActor.snapshot().context.friends,
-      // The note about a Remove names the album; one from an old version has nothing to say there.
-      album: album?.notice?.kind === "oldVersion" ? "" : (album?.name ?? ""),
       noDelete: whyNoDelete(photo, album),
     };
     return watch(ownComputersActor, () =>

@@ -456,7 +456,8 @@ describe("invited friends list", () => {
 
   test("an album that is only to look at says nothing about inviting", () => {
     const host = document.createElement("div");
-    for (const why of [{ keptForPerson: {} }, { ledByLostPhone: "yours" }] as const) {
+    const old = { notice: { kind: "oldVersion" } } as const;
+    for (const why of [{ keptForPerson: {} }, { ledByLostPhone: "yours" }, old] as const) {
       const shown: FolderSummary = { ...folder("reader"), ...why };
       render(
         inviteSection(shown, { admin: "Nils", memberIdentities: [], friends: {}, busy: false }),

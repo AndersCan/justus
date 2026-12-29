@@ -90,18 +90,16 @@ function personRow(name: string, badge: TemplateResult, detail?: string) {
 interface DetailsSheetViewer {
   yourName: string;
   friends: Readonly<Record<string, string>>;
-  /** The album's name on this phone; "" leaves the removed note out. */
-  album: string;
   /** Why this phone can't delete it; undefined when it can. */
   noDelete?: ReturnType<typeof whyNoDelete>;
   /** They have a computer of their own, which can have it too. */
   hasComputer?: boolean;
 }
 
-/** Why a phone that is out of the album lists only itself. It can't tell a Remove from other ways out, so the words fit each. */
-function removedNote(photo: Photo, who: DetailsSheetViewer) {
-  if (photo.holders?.kind !== "removed" || who.album === "") return undefined;
-  const note = t("photo_holders.removed_only_yours", { album: who.album });
+/** A phone that is out of the album, or has one from an old version, lists only itself. */
+function removedNote(photo: Photo) {
+  if (photo.holders?.kind !== "removed") return undefined;
+  const note = t("photo_holders.removed_only_yours");
   return html`<p class="mt-2 break-words text-xs text-muted">${note}</p>`;
 }
 
@@ -288,7 +286,7 @@ export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.n
         <h3 class="mt-4 text-sm font-semibold text-fg">${words.title}</h3>
         ${noteOverLists(photo, who.hasComputer)}
         ${holdersLists(photo, who, now)}
-        ${removedNote(photo, who)}
+        ${removedNote(photo)}
         ${whoDeletes(who.noDelete)}
       </div>
       <p class="mt-3 text-sm text-muted">

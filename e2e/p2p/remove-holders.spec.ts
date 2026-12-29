@@ -204,7 +204,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     await expect(
       holders.locator(`[data-copy-id="photo_holders.removed_only_yours"]`),
       `after remove · Ben: ${file} note`,
-    ).toHaveText(words("photo_holders.removed_only_yours", { album: ALBUM }));
+    ).toHaveText(words("photo_holders.removed_only_yours"));
     await closeDetails(b);
     await closePhoto(b);
   }

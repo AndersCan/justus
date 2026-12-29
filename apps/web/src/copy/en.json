@@ -1260,7 +1260,7 @@
     "screen": ""
   },
   "album.old_version_delete": {
-    "text": "Its photos and videos are deleted from this phone. This can't be undone.",
+    "text": "Its photos and videos are deleted from this phone. Other people keep theirs. This can't be undone.",
     "status": "approved",
     "where": "Album › dialog",
     "who": "People with an album from version 0.5.0 or older, or one that was handed over",
@@ -3136,7 +3136,7 @@
     "screen": ""
   },
   "gallery.removed_empty_body": {
-    "text": "You're no longer in {name}. Nothing new will arrive. To come back you need a new invite link from the Admin.",
+    "text": "Nothing new will arrive. To come back you need a new invite link from the Admin.",
     "status": "draft",
     "where": "Photos › text",
     "who": "People removed from an album",
@@ -5775,10 +5775,10 @@
     "screen": ""
   },
   "photo_holders.removed_only_yours": {
-    "text": "You're no longer in “{album}”. This list shows only your phone now.",
+    "text": "This list shows only your phone now.",
     "status": "draft",
     "where": "Photo or video viewer › Details › under the list",
-    "who": "People who are no longer in an album and open a photo or video they kept",
+    "who": "People who open a photo or video in an album that is only looked at",
     "screen": ""
   },
   "full_photo.names_lack": {

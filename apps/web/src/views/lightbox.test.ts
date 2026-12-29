@@ -722,10 +722,9 @@ describe("a removed phone's details", () => {
   };
   interface SheetOptions {
     open?: string;
-    folderName?: string;
   }
   function openSheet(options: SheetOptions) {
-    const { open, folderName = "Summer" } = options;
+    const { open } = options;
     setPhotos([removed]);
     vi.spyOn(syncActor, "snapshot").mockReturnValue({
       context: {
@@ -740,7 +739,7 @@ describe("a removed phone's details", () => {
       context: {
         folders: [
           { id: "winter", name: "Winter" },
-          ...(folderName ? [{ id: "summer", name: folderName }] : []),
+          { id: "summer", name: "Summer" },
         ],
       },
     } as never);
@@ -750,21 +749,10 @@ describe("a removed phone's details", () => {
     render(lightboxView(), host);
     return host;
   }
-  function note(host: Element) {
-    return host.querySelector('[data-copy-id^="photo_holders.removed_"]')?.textContent;
-  }
   function yourInitials(host: Element) {
     return host.querySelector('dialog[aria-label="Details"] li span')?.textContent?.trim();
   }
 
-  it.each(["summer", "winter"])("names the photo's album when %s is open", (open) => {
-    expect(note(openSheet({ open }))).toBe(
-      "You're no longer in “Summer”. This list shows only your phone now.",
-    );
-  });
-  it("leaves the note out when the photo's album is not on the list", () => {
-    expect(note(openSheet({ open: "summer", folderName: "" }))).toBeUndefined();
-  });
   it("draws your badge from your name, or from You before any status", () => {
     expect(yourInitials(openSheet({ open: "summer" }))).toBe("BE");
     closeLightbox();

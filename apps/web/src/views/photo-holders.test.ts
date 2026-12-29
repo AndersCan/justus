@@ -32,8 +32,8 @@ const h = (p: Partial<PhotoHolders>): PhotoHolders => ({
   left: [],
   ...p,
 });
-const nobody = { yourName: "", friends: {}, album: "" };
-const removedBen = { yourName: "Ben", friends: {}, album: "Summer" };
+const nobody = { yourName: "", friends: {} };
+const removedBen = { yourName: "Ben", friends: {} };
 const draw = (t: unknown) => {
   const el = document.createElement("div");
   render(t as never, el);
@@ -149,15 +149,8 @@ describe("a removed phone's sheet", () => {
     { what: "someone else's photo", mine: false },
   ])("on $what says that the list shows only this phone, and blames nobody", ({ mine }) => {
     const el = draw(detailsSheet({ ...photo(removed), mine }, removedBen));
-    expect(note(el)).toBe("You're no longer in “Summer”. This list shows only your phone now.");
+    expect(note(el)).toBe("This list shows only your phone now.");
     expect([...el.querySelectorAll("li .text-fg")].map((n) => n.textContent)).toEqual(["You"]);
-  });
-  it("leaves the note out when the album's name is unknown", () => {
-    const el = draw(detailsSheet({ ...photo(removed), mine: true }, { ...removedBen, album: "" }));
-    expect(note(el)).toBeUndefined();
-    expect(
-      [...el.querySelectorAll("p")].map((p) => p.textContent?.replace(/\s+/g, " ").trim()),
-    ).toEqual(["Size: 0.1 MB", "Copies someone saved or sent outside Justus aren't shown here."]);
   });
   it("leaves the note out on a phone still in the album", () => {
     const el = draw(detailsSheet({ ...photo(h({})), mine: true }, removedBen));
@@ -263,7 +256,7 @@ describe("detailsSheet waiting", () => {
   });
 });
 
-const ben = { yourName: "Ben", friends: { "id-1": "Mum" }, album: "" };
+const ben = { yourName: "Ben", friends: { "id-1": "Mum" } };
 const fillOf = (li: Element) => li.querySelector("span[style]")?.getAttribute("style");
 const initialsOfRow = (li: Element) => li.querySelector("span[aria-hidden]")?.textContent;
 const ours = (p: Partial<PhotoHolders>) => h({ yourColor: 0, ...p });
@@ -440,7 +433,7 @@ describe("detailsSheet quiet phones", () => {
     const el = draw(
       detailsSheet(
         photo(h({ quiet: [{ ...q("Ben", friday), identity: "id-ben" }, q("Cy", friday)] })),
-        { yourName: "", friends, album: "" },
+        { yourName: "", friends },
         now,
       ),
     );

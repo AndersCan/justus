@@ -296,6 +296,16 @@ describe("an album from an old version", () => {
     expect(host.querySelector("button, input")).toBeNull();
   });
 
+  test("has a button that starts a new album, not in kid mode", () => {
+    const host = document.createElement("div");
+    function labels(isKidMode: boolean) {
+      const status = { folder: album, members: [], online: [], peers: 0 };
+      render(albumAddRow({ ...page, status, isKidMode } as never, album as never), host);
+      return [...host.querySelectorAll("button")].map((button) => button.textContent?.trim());
+    }
+    expect([labels(false), labels(true)]).toEqual([["New album"], []]);
+  });
+
   test("says when it has no photos here", () => {
     const host = document.createElement("div");
     render(scopeEmptyState(page as never, {} as never, album as never), host);
@@ -313,9 +323,7 @@ describe("scopeEmptyState for an album", () => {
   test("a removed album says how to come back, with no button", () => {
     const host = draw({ id: "f1", name: "Trip", role: "reader", notice: { kind: "removed" } });
     expect(host.querySelector("h2")?.textContent).toBe("No photos or videos on this phone");
-    expect(host.querySelector("p")?.textContent).toBe(
-      copy("gallery.removed_empty_body", { name: "Trip" }),
-    );
+    expect(host.querySelector("p")?.textContent).toBe(copy("gallery.removed_empty_body"));
     expect(host.querySelector("button, a")).toBeNull();
   });
   test("a reader who was not removed keeps the usual text", () => {

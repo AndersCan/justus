@@ -7,6 +7,7 @@ import { foldersActor } from "../machines/folders-machine";
 import { toast } from "./toast";
 import { modalDialog } from "./modal-dialog";
 import { copy } from "../copy/copy";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 
 const REASONS = ["sexual", "violence", "harassment", "spam", "other"] as const;
 type Reason = (typeof REASONS)[number];
@@ -84,7 +85,9 @@ export function openReportSheet(input: ReportSheetInput): void {
   const { folderId, about, name, identity } = input;
   const { folders } = foldersActor.snapshot().context;
   // Nobody would get the report: only Justus support is left.
-  const hasNoAdmin = folders.some(({ id, ledByLostPhone }) => id === folderId && ledByLostPhone);
+  const hasNoAdmin = folders.some(
+    (album) => album.id === folderId && (album.ledByLostPhone || isOnlyLookedAt(album)),
+  );
   const host = document.createElement("div");
   document.body.append(host);
   const state: SheetState = { note: "", alsoBlock: true };

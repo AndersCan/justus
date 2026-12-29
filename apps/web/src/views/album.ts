@@ -899,19 +899,25 @@ function phoneCodePart(code: string) {
 
 function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Status) {
   const driveKey = status.folder.driveKey || status.driveKey;
+  // No phone connects in an album from an old version, and nobody is let in.
+  const isOld = status.folder.notice?.kind === "oldVersion";
+  const connected = isOld
+    ? nothing
+    : html`<dt class="text-muted">${t("album.peers_reachable")}</dt>
+        <dd>${status.peers}</dd>`;
+  const phoneCode = isOld ? nothing : phoneCodePart(driveKey);
   // Somebody's own computer is not one of the people.
   const memberCount = status.members.length - (status.folder.keptForPerson ? 1 : 0);
   return html`<details class="text-xs text-muted" data-motion-key="section:advanced">
     <summary class="ui-label ui-fold">${t("album.advanced")}</summary>
     <dl class="mt-3 grid grid-cols-2 gap-y-2 text-sm">
-      <dt class="text-muted">${t("album.peers_reachable")}</dt>
-      <dd>${status.peers}</dd>
+      ${connected}
       <dt class="text-muted">${t("album.photos_2")}</dt>
       <dd>${status.photos}</dd>
       <dt class="text-muted">${t("gallery.invite_members")}</dt>
       <dd>${memberCount}</dd>
     </dl>
-    ${phoneCodePart(driveKey)}
+    ${phoneCode}
     <h3 class="mt-6 text-sm font-semibold text-fg">
       ${t("album.technical_keys_for_troubleshooting_do")}
     </h3>
