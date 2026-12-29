@@ -256,8 +256,13 @@ export type Drive = {
    * Fetches the parts of the file index that peers have and this device lacks, up to the length
    * known now, or the version of an `openAt` copy. "nothing": none were missing. "fetched": all arrived.
    * "timedOut": not all came within `timeoutMs`; what came is kept.
+   * With `onMore`, called for each part that came, the time starts again at each. When it answers
+   * false the fetch ends, as if the time were over.
    */
-  fetchIndex(opts: { timeoutMs: number }): Promise<"nothing" | "fetched" | "timedOut">;
+  fetchIndex(opts: {
+    timeoutMs: number;
+    onMore?: () => boolean;
+  }): Promise<"nothing" | "fetched" | "timedOut">;
   createReadStream(path: string): ByteStream;
   /**
    * Fires on a local write, on a replicated append, and when a part that a read lacked can be here now. An `openAt`
