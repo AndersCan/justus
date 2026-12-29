@@ -11,6 +11,7 @@ import {
   videoElsewhere,
 } from "../utils/holders";
 import { nameList, shownName } from "../utils/people";
+import { type PresenceClock, presenceOf } from "../utils/presence";
 import type { whyNoDelete } from "../utils/can-remove";
 import { takenTime } from "../utils/photo-scope";
 import { formatDay, formatFullDate } from "../utils/time";
@@ -77,8 +78,39 @@ function removedNote(photo: Photo) {
   return html`<p class="mt-2 break-words text-xs text-muted">${note}</p>`;
 }
 
+interface EveryHolderOffOptions {
+  quietCount: number;
+  clock: PresenceClock;
+}
+
+/** Whether the photo has holders and every one of them is off now, so nothing can arrive from them yet. Quiet holders are off by definition; people not known to have it do not count. */
+function everyHolderOff(others: HolderMember[], options: EveryHolderOffOptions): boolean {
+  const { quietCount, clock } = options;
+  return (
+    others.length + quietCount > 0 && others.every((m) => presenceOf(m, clock) !== "connected")
+  );
+}
+
+interface AllHoldersOffOptions {
+  now: number;
+}
+
+/** Whether the photo's holders are all off now: none of its others is connected, and it has at least one holder. */
+function allHoldersOff(photo: Photo, options: AllHoldersOffOptions): boolean {
+  const holders = photo.holders;
+  if (holders?.kind !== "inAlbum") return false;
+  const clock = { now: options.now };
+  return everyHolderOff(holders.others, { quietCount: holders.quiet.length, clock });
+}
+
+interface SheetWordsOptions {
+  /** Every holder of the photo is off, so nothing arrives from them yet. */
+  allOff: boolean;
+}
+
 /** The sheet's words that name what it lists. */
-function sheetWords(photo: Photo) {
+function sheetWords(photo: Photo, options: SheetWordsOptions) {
+  const { allOff } = options;
   if (photo.video) {
     return {
       title: t("photo_holders.who_has_this_video"),
@@ -95,9 +127,9 @@ function sheetWords(photo: Photo) {
     has: t("full_photo.has"),
     lacks: t("full_photo.lacks"),
     stillOnly: t("full_photo.only_preview"),
-    // Nothing arrives in an album that is only looked at, nor one that this phone cannot show, once its space was cleared.
+    // Nothing arrives in an album that is only looked at, nor one that this phone cannot show, once its space was cleared, nor when every holder is off.
     yours:
-      photo.holders?.kind === "removed" || photo.originalState === "cannotShow"
+      photo.holders?.kind === "removed" || photo.originalState === "cannotShow" || allOff
         ? ""
         : copy("photo_holders.arriving"),
     lastHad: t("photo_holders.last_had_full_photo"),
@@ -141,7 +173,7 @@ function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
     return nothing;
   }
   const rows = holdersSheetRows(photo.holders);
-  const words = sheetWords(photo);
+  const words = sheetWords(photo, { allOff: allHoldersOff(photo, { now }) });
   const resolve = (m: HolderMember) => {
     const name = shownName(m, who.friends);
     return { name, badge: personBadge({ name, color: m.color, memberKey: m.key }) };
@@ -247,7 +279,7 @@ function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
 }
 
 export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.now()) {
-  const words = sheetWords(photo);
+  const words = sheetWords(photo, { allOff: allHoldersOff(photo, { now }) });
   return html`<dialog
     class="ui-sheet-dialog"
     aria-label=${copy("lightbox.details")}
