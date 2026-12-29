@@ -1084,6 +1084,13 @@
     "who": "Person whose phone was lost, in an album they were the Admin of",
     "screen": ""
   },
+  "album.leave_last_copies_lost_phone": {
+    "text": "{count} may be only on your phone or computer, and gone for everyone after you leave.",
+    "status": "draft",
+    "where": "Album › Leave dialog, on a new phone, first line",
+    "who": "Person whose phone was lost, in an album they were the Admin of, when no other person's phone has some of the photos",
+    "screen": ""
+  },
   "album.and": {
     "text": "{others} and {last}",
     "status": "approved",

@@ -20,7 +20,7 @@ import { prefs } from "../machines/prefs-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { albumFromAlbum } from "../machines/sharing/album-from-album";
 import type { syncViewModel } from "../machines/sync-machine";
-import { leaverHolders } from "../utils/holders";
+import { leaverHolders, onNoOtherPhone } from "../utils/holders";
 import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { buildPeople, nameList, type Person } from "../utils/people";
 import { photosInScope, type PhotoSort } from "../utils/photo-scope";
@@ -34,11 +34,18 @@ import { steadyEntries } from "./steady-menu";
 
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
 
-function lastCopiesText({ lastCopies = 0, isUnchecked }: LastCopiesShown): string {
+function lastCopiesText(options: LeaveDetailOptions): string {
+  const { shown = {}, ledByLostPhone, onlyYours = [] } = options;
+  const { lastCopies = 0, isUnchecked } = shown;
   if (isUnchecked) return copy("originals.leave_unchecked");
   if (lastCopies === 0) return "";
-  const count = itemsText({ photos: lastCopies, videos: 0 });
-  return copy("originals.leave_last_copies", { count });
+  // The phone can have found more meanwhile, and does not say which.
+  const hasFoundMore = lastCopies > onlyYours.length;
+  const lost = hasFoundMore ? { photos: lastCopies, videos: 0 } : countItems(onlyYours);
+  const count = itemsText(lost);
+  return ledByLostPhone === "yours"
+    ? copy("album.leave_last_copies_lost_phone", { count })
+    : copy("originals.leave_last_copies", { count });
 }
 
 /** As the phone counts them when somebody leaves: also those of which the other phones were not seen for 30 days. */
@@ -57,12 +64,14 @@ interface LeaveDetailOptions {
   ledByLostPhone?: FolderSummary["ledByLostPhone"];
   /** How many originals others added may be on no other phone any more, or that this could not be checked. */
   shown?: LastCopiesShown;
+  /** On a new phone, in an album led on the lost one: what no other person's phone may have, the person's own from the lost phone too. */
+  onlyYours?: readonly Photo[];
 }
 
 /** What the Leave sheet says. Photos from others that are lost come first, on a line of their own. */
 export function leaveDetail(options: LeaveDetailOptions): string {
   const own = leaveOwnDetail(options);
-  const lost = lastCopiesText(options.shown ?? {}).trim();
+  const lost = lastCopiesText(options).trim();
   return lost === "" ? own : `${lost}\n${own}`;
 }
 
@@ -341,6 +350,11 @@ export function keepItems(folder: FolderSummary, options: KeepItemsOptions): Men
   return [everything, bigVideos, mobileData];
 }
 
+/** Whether every photo is known. A reload keeps the list already shown, so its count stays. */
+function isListShown(gallery: ReturnType<typeof galleryViewModel>): boolean {
+  return gallery.settled || (gallery.state === "loadingPhotos" && gallery.photos.length > 0);
+}
+
 async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
   const { id, name, role } = status.folder;
   if (value === SORT_ADDED || value === SORT_TAKEN) {
@@ -397,9 +411,14 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     const g = galleryViewModel(galleryActor.snapshot(), null);
     const inAlbum = photosInScope(g.photos, { kind: "album", id });
     const mine = g.settled ? inAlbum.filter((p) => p.mine) : undefined;
-    let shown: LastCopiesShown | undefined = {
-      lastCopies: inAlbum.filter(isLastCopyOfOthers).length,
-    };
+    const { ledByLostPhone } = status.folder;
+    // Nobody can let the person back in, so what they added on the lost phone counts too, and what they never opened here.
+    const onlyYours =
+      ledByLostPhone === "yours" ? onNoOtherPhone(inAlbum, { now: Date.now() }) : undefined;
+    const lastCopies = (onlyYours ?? inAlbum.filter(isLastCopyOfOthers)).length;
+    // The phone counts what it has. Of what it never opened only this list tells.
+    const isUnchecked = onlyYours !== undefined && !isListShown(g);
+    let shown: LastCopiesShown | undefined = isUnchecked ? { isUnchecked } : { lastCopies };
     while (shown !== undefined) {
       const ok = await confirmAction({
         title: copy("album.leave", { name }),
@@ -409,7 +428,8 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
           mine,
           people,
           shown,
-          ledByLostPhone: status.folder.ledByLostPhone,
+          ledByLostPhone,
+          ...(onlyYours && { onlyYours }),
         }),
         confirmLabel: copy("album.leave_2"),
         tone: "danger",
@@ -427,10 +447,7 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     const others = people.filter((p) => !p.you);
     const gallery = galleryViewModel(galleryActor.snapshot(), null);
     // The status knows one total for both kinds; only the list tells them apart.
-    // A reload keeps the list already shown, so its count stays.
-    const listShown =
-      gallery.settled || (gallery.state === "loadingPhotos" && gallery.photos.length > 0);
-    const items = listShown
+    const items = isListShown(gallery)
       ? countItems(photosInScope(gallery.photos, { kind: "album", id }))
       : undefined;
     const sheet = deleteSheet({ name, items, others });

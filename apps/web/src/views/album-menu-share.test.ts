@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 import { render } from "lit-html";
 import type { SyncStatus } from "@justus/core";
 import { gateway } from "../gateway";
+import { folders, foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { statusSeen, syncActor } from "../machines/sync-machine";
 import { sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
 import { albumMenu } from "./album-menu";
+import { confirmAction } from "./confirm";
 
 vi.mock("../gateway", () => ({
-  gateway: { list: vi.fn(), requests: vi.fn(), folders: vi.fn() },
+  gateway: { list: vi.fn(), requests: vi.fn(), folders: vi.fn(), leaveAlbum: vi.fn() },
 }));
 vi.mock("./toast", () => ({ toast: vi.fn() }));
 vi.mock("./confirm", () => ({ confirmAction: vi.fn(async () => true) }));
@@ -130,5 +132,59 @@ describe("album menu on somebody's own computer", () => {
   test("is not there while the album has no photos", async () => {
     const host = await menuWith([], kept);
     expect(host.querySelector("wa-dropdown")).toBeNull();
+  });
+});
+
+describe("leaving an album the person led on a lost phone", () => {
+  const led = {
+    ...status,
+    folder: { ...status.folder, role: "reader", kind: "originals", ledByLostPhone: "yours" },
+  } as unknown as SyncStatus;
+  const nobody = { quiet: [], unsure: [], waiting: [], previews: [], former: [], left: [] };
+  const holds = { kind: "inAlbum", here: false, previewHere: false, others: [], ...nobody };
+
+  test("tells of photos never opened here that no other phone has, and asks once", async () => {
+    vi.mocked(gateway.requests).mockResolvedValue([null, { requests: [] }] as never);
+    vi.mocked(gateway.folders).mockResolvedValue([
+      null,
+      { folders: [led.folder], asks: [] },
+    ] as never);
+    folders.refresh();
+    await foldersActor.settled();
+    vi.mocked(confirmAction).mockClear().mockResolvedValue(true);
+    vi.mocked(gateway.leaveAlbum).mockResolvedValue([null, { ok: true }] as never);
+    const ben = { key: "ben", name: "Ben", connected: true };
+    const photos = [
+      { ...othersPhoto, holders: holds },
+      { ...othersPhoto, id: "c", holders: { ...holds, here: true }, mark: "onlyHere" },
+      { ...othersPhoto, id: "d", holders: { ...holds, others: [ben] } },
+    ];
+    const host = await menuWith(photos, led);
+    const chosen = { detail: { item: { value: "leave" } } };
+    host.querySelector("wa-dropdown")!.dispatchEvent(new CustomEvent("wa-select", chosen));
+    await vi.waitFor(() => expect(gateway.leaveAlbum).toHaveBeenCalledOnce());
+    expect(vi.mocked(gateway.leaveAlbum).mock.calls).toEqual([["f1", { lastCopies: 2 }]]);
+    expect(vi.mocked(confirmAction).mock.calls.map(([{ detail }]) => detail)).toEqual([
+      "2 photos may be only on your phone or computer, and gone for everyone after you leave.\nIt disappears from this phone, and from your computer after 30 days. You can't get it back.",
+    ]);
+  });
+  test("says it could not check while the photos are not read yet", async () => {
+    vi.mocked(gateway.folders).mockResolvedValue([
+      null,
+      { folders: [led.folder], asks: [] },
+    ] as never);
+    folders.refresh();
+    await foldersActor.settled();
+    vi.mocked(confirmAction).mockClear().mockResolvedValue(false);
+    const host = await menuWith([othersPhoto], led);
+    vi.mocked(gateway.list).mockResolvedValue([new Error("no answer"), null] as never);
+    gallery.load();
+    await vi.waitFor(() =>
+      expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("couldNotLoadPhotos"),
+    );
+    const chosen = { detail: { item: { value: "leave" } } };
+    host.querySelector("wa-dropdown")!.dispatchEvent(new CustomEvent("wa-select", chosen));
+    await vi.waitFor(() => expect(confirmAction).toHaveBeenCalledOnce());
+    expect(vi.mocked(confirmAction).mock.calls[0]?.[0].detail).toMatch(/^Photos from others that/);
   });
 });

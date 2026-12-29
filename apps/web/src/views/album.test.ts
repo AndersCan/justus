@@ -2219,6 +2219,18 @@ describe("leave and delete copy", () => {
     );
   });
 
+  test("in an album led on a lost phone, photos and videos nobody else has are not called theirs", () => {
+    const video = photo({});
+    Object.assign(video, { video: { durationMs: 1000 } });
+    const asked = { role: "reader", adminName: "Ada", mine: [], people } as const;
+    const led = { ...asked, ledByLostPhone: "yours", onlyYours: [photo({}), video] } as const;
+    // The third is one the phone found meanwhile.
+    const said = [2, 3].map((lastCopies) => leaveDetail({ ...led, shown: { lastCopies } }));
+    const rest =
+      "may be only on your phone or computer, and gone for everyone after you leave.\nIt disappears from this phone, and from your computer after 30 days. You can't get it back.";
+    expect(said).toEqual([`1 photo and 1 video ${rest}`, `3 photos ${rest}`]);
+  });
+
   test("E: a photo no one else has is named as only on this phone", () => {
     const mine = [adaHas, adaHas, { waiting: [ada] }].map(photo);
     expect(sheet(mine)).toBe(
