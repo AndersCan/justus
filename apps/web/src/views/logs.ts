@@ -302,7 +302,7 @@ function logsBody(ctx: {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("logs.live_logs")}</h1>
         <div class="flex items-center gap-2 text-xs text-muted">
-          ${updatedAt ? html`<span>${t("logs.updated", { time: new Date(updatedAt).toLocaleTimeString() })}</span>` : null}
+          ${updatedAt && !paused ? html`<span>${t("logs.updated", { time: new Date(updatedAt).toLocaleTimeString() })}</span>` : null}
           ${loading ? html`<span class="h-2 w-2 animate-pulse rounded-full bg-warn"></span>` : null}
           ${
             paused
