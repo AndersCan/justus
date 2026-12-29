@@ -1274,20 +1274,23 @@ function albumStatusBlock(input: AlbumStatusInput) {
   const { seen, page, album, status, speed } = input;
   const photos = photosInScope(page.photos, { kind: "album", id: album.id });
   const saved = album.keepAll ? countSaved(photos, album.keepAll) : undefined;
-  const wait =
+  const arrival =
     album.notice === undefined && status
-      ? arrivalRow(
-          arrivalLine(photoWait(photos, status.members), {
-            speed,
-            albumId: album.id,
-            ...(saved ? { saved } : {}),
-          }),
-        )
+      ? arrivalLine(photoWait(photos, status.members), {
+          speed,
+          albumId: album.id,
+          ...(saved ? { saved } : {}),
+        })
       : undefined;
+  const newLine = newPhotosLine({ seen, photos: page.photos, albumId: album.id });
+  const row = arrival === undefined ? undefined : arrivalRow(arrival);
+  // While photos arrive, the speed row takes the new-photos line's place, so no gap shows above it.
+  const speedTakesLine =
+    arrival?.kind === "speed" && speed?.isDone === false && newLine !== undefined;
   return photoStatus({
     albumId: album.id,
-    line: newPhotosLine({ seen, photos: page.photos, albumId: album.id }),
-    wait,
+    line: speedTakesLine ? row : newLine,
+    wait: speedTakesLine ? undefined : row,
   });
 }
 

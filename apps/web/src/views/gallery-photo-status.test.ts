@@ -17,6 +17,7 @@ vi.mock("../gateway", () => ({
 
 const { albumHeader } = await import("./gallery");
 const { seenActor, seenReady } = await import("../machines/seen-machine");
+const { downloadSpeed } = await import("../machines/download-speed-machine");
 
 const ada = { key: "ka", name: "Ada" };
 const waiting = { key: "kb", name: "Ben", connected: true };
@@ -131,5 +132,42 @@ describe("the album's status block", () => {
     expect(ask).not.toBeNull();
     expect(block).not.toBeNull();
     expect(ask!.compareDocumentPosition(block!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("the speed row while photos arrive", () => {
+  it("takes the new-photos line's place when there are new photos", async () => {
+    await ready();
+    const root = host();
+    downloadSpeed.seen({ folderId: "f1", bytesPerSecond: 500_000, isDone: false });
+    draw(root, [photo("n1", false)]);
+    const block = root.querySelector("[data-photo-status]");
+    expect(block?.querySelector("[data-speed]")).not.toBeNull();
+    expect(block?.querySelector("[data-new-photos-line]")).toBeNull();
+    expect(block?.querySelector("[data-photo-status-gap]")).toBeNull();
+    expect(block?.children).toHaveLength(1);
+  });
+
+  it("brings the new-photos line back once the arrival is done", async () => {
+    await ready();
+    const root = host();
+    downloadSpeed.seen({ folderId: "f1", bytesPerSecond: 500_000, isDone: false });
+    draw(root, [photo("n1", false)]);
+    downloadSpeed.seen({ folderId: "f1", bytesPerSecond: 500_000, isDone: true });
+    draw(root, [photo("n1", false)]);
+    const block = root.querySelector("[data-photo-status]");
+    expect(block?.children[0]).toBe(root.querySelector("[data-new-photos-line]"));
+    expect(block?.querySelector("[data-speed]")).not.toBeNull();
+  });
+
+  it("takes the wait slot when there is no new-photos line", async () => {
+    await ready();
+    const root = host();
+    downloadSpeed.seen({ folderId: "f1", bytesPerSecond: 500_000, isDone: false });
+    draw(root, [photo("a", true)]);
+    const block = root.querySelector("[data-photo-status]");
+    expect(block?.querySelector("[data-new-photos-line]")).toBeNull();
+    expect(block?.querySelector("[data-photo-wait][data-speed]")).not.toBeNull();
+    expect(block?.children).toHaveLength(1);
   });
 });
