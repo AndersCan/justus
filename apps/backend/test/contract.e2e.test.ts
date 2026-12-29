@@ -56,7 +56,10 @@ function shapeOf(value: unknown, path = "$", out = new Set<string>()): Set<strin
     for (const v of value) shapeOf(v, `${path}[]`, out);
   } else if (value && typeof value === "object") {
     out.add(`${path}:object`);
-    for (const [k, v] of Object.entries(value)) shapeOf(v, `${path}.${k}`, out);
+    for (const [k, v] of Object.entries(value)) {
+      // A field without a value is not sent, as in JSON.
+      if (v !== undefined) shapeOf(v, `${path}.${k}`, out);
+    }
   } else out.add(`${path}:${value === null ? "null" : typeof value}`);
   return out;
 }
