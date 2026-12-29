@@ -63,6 +63,12 @@ describe("album menu offers sharing photos out", () => {
     expect(shareItem(host)).not.toBeNull();
   });
 
+  test("offered for photos the person added on the phone this one replaced", async () => {
+    Object.assign(window, { BareShell: true });
+    const host = await menuWith([{ ...othersPhoto, fromOldPhone: true }]);
+    expect(shareItem(host)).not.toBeNull();
+  });
+
   test("not offered in a browser", async () => {
     const host = await menuWith([ownPhoto]);
     expect(shareItem(host)).toBeNull();
@@ -94,6 +100,12 @@ describe("album menu offers sharing photos out", () => {
       expect(shareItem(await menuWith([ownPhoto], originals))).toBeNull();
       Object.assign(window, { __ekrooh: { bootstrap: "key" } });
       expect(labelOf(await menuWith([othersPhoto], originals))).toBe("Save photos");
+    });
+
+    test("offered with a video from the person's old phone", async () => {
+      Object.assign(window, { BareShell: true });
+      const video = { ...othersPhoto, video: {}, fromOldPhone: true };
+      expect(shareItem(await menuWith([video], originals))).not.toBeNull();
     });
 
     test("not offered with only videos of others", async () => {

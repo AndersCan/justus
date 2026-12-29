@@ -1,4 +1,5 @@
 /** The Admin's lost phone, the new one that gets the albums back, and who leads them then: nobody. On fake devices. */
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { identityMessage } from "../../src/membership/records.ts";
 import { PhotoError } from "../../src/photo-error.ts";
@@ -110,6 +111,27 @@ describe("an album whose Admin lost their phone", () => {
     const [failed] = await scene.fresh.store.addBytes("next.jpg", new Uint8Array([1, 2]), id);
     expect(failed).toBeNull();
     await expectPhotos([scene.ben, scene.mac], ["ada.jpg", "ben.jpg", "next.jpg"]);
+  }, 60_000);
+
+  it("lets the person's own photos from the lost phone out of the app, and nobody else's", async () => {
+    const { fresh, ben, mac } = await lostPhone({ haveSmallCopies: true });
+    async function fromOldPhoneOn(device: Device): Promise<string[]> {
+      const photos = await device.store.list({ all: true });
+      return photos.filter((photo) => photo.fromOldPhone).map(({ name }) => name);
+    }
+    expect(await Promise.all([fresh, ben, mac].map(fromOldPhoneOn))).toEqual([["ada.jpg"], [], []]);
+
+    const { id: folderId } = albumOf(fresh);
+    const photos = await fresh.store.list({ all: true });
+    const refused: Record<string, string | undefined> = {};
+    for (const { id, name, member } of photos) {
+      const share = { folderId, batch: "one", memberKey: member.key };
+      const [error] = await fresh.store.copyOut(id, share);
+      refused[name] = error?.code;
+    }
+    expect(refused).toEqual({ "ada.jpg": undefined, "ben.jpg": PhotoError.NOT_FOUND });
+    const files = fresh.deps.fs.readdirSync(join(fresh.deps.cacheDir, "shared-out", "one"));
+    expect(files).toEqual([expect.stringMatching(/^justus-.*\.jpg$/)]);
   }, 60_000);
 
   it("is the old phone's again after its no", async () => {

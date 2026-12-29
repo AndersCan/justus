@@ -127,6 +127,16 @@ export async function addPhoto(device: Device, name: string): Promise<void> {
   if (error) throw error;
 }
 
+/** The same as a phone's app adds it: with the small picture that a photo needs to go out of the app. */
+async function addPhotoWithSmallCopy(device: Device, name: string): Promise<void> {
+  const { fs, cacheDir } = device.deps;
+  const [shared, thumb] = [join(cacheDir, name), join(cacheDir, `small-${name}`)];
+  fs.writeFileSync(shared, smallPhoto(...Buffer.from(name)));
+  fs.writeFileSync(thumb, smallPhoto(1));
+  const [error] = await device.store.add(shared, name, albumOf(device).id, { thumb });
+  if (error) throw error;
+}
+
 export async function photosOn({ store }: Device): Promise<string[]> {
   const photos = await store.list({ all: true });
   const names = photos.map(({ name }) => name);
@@ -232,6 +242,8 @@ export interface LostPhone {
 interface LostPhoneOptions {
   /** What happens in the album before the phone is lost, when the computer has everything. */
   beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<void>;
+  /** Both photos have a small copy, as those a phone's app adds. */
+  haveSmallCopies?: boolean;
   /** Ben has heard of the new phone, and is off since. */
   benIsOff?: boolean;
 }
@@ -245,8 +257,9 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
   const [failed] = await ada.store.createFolder("Shared");
   if (failed) throw failed;
   let ben = await letIn(ada, { hub, name: "Ben" });
-  await addPhoto(ada, "ada.jpg");
-  await addPhoto(ben, "ben.jpg");
+  const add = options.haveSmallCopies ? addPhotoWithSmallCopy : addPhoto;
+  await add(ada, "ada.jpg");
+  await add(ben, "ben.jpg");
   await addComputer(ada, { computer: mac });
   await expectPhotos([ada, ben], ["ada.jpg", "ben.jpg"]);
   const computer = mac;

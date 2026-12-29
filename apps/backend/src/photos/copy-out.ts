@@ -10,7 +10,7 @@ import { refuseThrown } from "../video/video-refusal.ts";
 import { findPhoto, idOf } from "./copy-own-photo.ts";
 import { isBatchName } from "./share-batches.ts";
 
-/** The longest wait for a next part of the file. The drive is on this phone. */
+/** The longest wait for a next part of the file. An own photo is on this phone; one from the person's old phone can still have to come. */
 export const OUT_WAIT_MS = 10_000;
 
 export interface CopyOutOptions {

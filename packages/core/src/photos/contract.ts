@@ -204,6 +204,7 @@ export const photoSchema = s.object({
   sha256: s.optional(s.string),
   folderId: s.optional(s.string),
   mine: s.optional(s.boolean),
+  fromOldPhone: s.optional(s.true),
   holders: s.optional(photoHoldersSchema),
   video: s.optional(videoRecordSchema),
   original: s.optional(originalFactsSchema),

@@ -52,14 +52,15 @@ interface AlbumOptions {
 }
 
 /**
- * Your own photos and videos go out of any album. Another person's go out only of an Originals album,
- * and no videos: anywhere else they were shared with that album alone.
+ * Your own photos and videos go out of any album, also those from the phone this one replaced. Another person's go
+ * out only of an Originals album, and no videos: anywhere else they were shared with that album alone.
  */
 function mayLeave(photo: Photo, options: AlbumOptions): boolean {
   const { kind } = options;
   if (photo.folderId === undefined) return false;
-  if (kind === "originals") return photo.mine === true || photo.video === undefined;
-  return kind === undefined && photo.mine === true;
+  const isOwn = photo.mine === true || photo.fromOldPhone === true;
+  if (kind === "originals") return isOwn || photo.video === undefined;
+  return kind === undefined && isOwn;
 }
 
 /**
