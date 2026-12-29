@@ -2195,7 +2195,7 @@ describe("leave and delete copy", () => {
   test("nobody is sent to an Admin whose phone was replaced", () => {
     const asked = { adminName: "Ada", mine: [], people } as const;
     expect(leaveDetail({ ...asked, role: "reader", ledByLostPhone: "yours" })).toBe(
-      "It disappears from this phone, and from your computer after 30 days. You can't get it back.",
+      "The album disappears from this phone now, and from your computer after 30 days. You can't get it back.",
     );
     for (const role of ["reader", "member"] as const) {
       expect(leaveDetail({ ...asked, role, ledByLostPhone: "theirs" })).toBe(
@@ -2228,10 +2228,10 @@ describe("leave and delete copy", () => {
       leaveDetail({ ...led, shown: { lastCopies: 0 }, onlyYours: { photos: 0, videos: 0 } }),
     ];
     const rest =
-      "It disappears from this phone, and from your computer after 30 days. You can't get it back.";
+      "The album disappears from this phone now, and from your computer after 30 days. You can't get it back.";
     expect(said).toEqual([
-      `1 photo and 1 video may be only on your phone or computer, and gone for everyone after you leave.\n${rest}`,
-      `Justus couldn't check which photos are only on your phone or computer. Try again in a minute.\n${rest}`,
+      `1 photo and 1 video may be only on this phone or your computer, and gone for everyone after you leave.\n${rest}`,
+      `Justus couldn't check which photos are only on this phone or your computer. Try again in a minute.\n${rest}`,
       rest,
     ]);
   });
