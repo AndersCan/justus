@@ -68,7 +68,7 @@ export interface NewPhoneCodePorts extends TopicPorts {
   ownName(): string;
   /** Computer: the phone it gave its word, and what its person calls themselves; undefined on a phone, and when it was shut out. */
   owner(): { person: string; name: string } | undefined;
-  /** Whether this is somebody's computer, also after they removed it: that starts over in devices/computer-code.ts, and not here. */
+  /** Whether this is somebody's computer, also after they removed it or their new phone left it out: that starts over in devices/computer-code.ts, and not here. */
   isOfPerson(): boolean;
   startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
   /** Whether this device was used before: in an album, or with a computer. Then it is nobody's new phone. */
