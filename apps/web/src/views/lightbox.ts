@@ -475,12 +475,6 @@ function viewerActions(photo: Photo) {
   </div>`;
 }
 
-/** The page draws HDR darker than the phone's own viewer does. Not said of a photo that is not on screen. */
-function hdrLine(photo: Photo) {
-  if (photo.original?.hdr !== "yes" || photo.originalState !== undefined) return nothing;
-  return html`<p class="mt-1 text-xs text-muted" data-hdr-line>${t("originals.hdr_line")}</p>`;
-}
-
 function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
   const { people, sequence, isHidden, isKidMode, now } = options;
   const actions = isKidMode ? nothing : viewerActions(photo);
@@ -499,7 +493,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         <p class="mt-0.5 truncate text-xs text-muted" title=${formatFullDate(photo.addedAt)}>
           ${t("lightbox.added", { when: formatRelative(photo.addedAt) })}
         </p>
-        ${notHereYet(photo, now)} ${hdrLine(photo)}
+        ${notHereYet(photo, now)}
       </div>
       ${actions}
     </div>

@@ -12,6 +12,7 @@ import { isHeldHere, videoSize } from "../utils/video-words";
 import { memberBadge } from "./avatar";
 import { personBadge } from "./person-badge";
 import { modalDialog } from "./modal-dialog";
+import { originalLine } from "./original-line";
 
 import { copy, t } from "../copy/copy";
 /** The details button of the open photo or video, and the sheet it opens: its date, its size and who has it. */
@@ -168,9 +169,12 @@ function facts(photo: Photo): TemplateResult {
   const size = videoSize(photo.size);
   const isHigh = photo.video?.quality === "high";
   const sizeLine = isHigh ? t("lightbox.size_high", { size }) : t("lightbox.size", { size });
+  const fileLine = photo.original
+    ? originalLine(photo.original)
+    : html`<p data-size>${sizeLine}</p>`;
   return html`<div class="mt-2 text-sm text-muted">
     ${taken}
-    <p data-size>${sizeLine}</p>
+    ${fileLine}
   </div>`;
 }
 
