@@ -124,6 +124,8 @@ const undoDecline = event("UNDO_DECLINE")<{ folderId: string; requesterKey: stri
 const declineSent = event("DECLINE_SENT")<{ folderId: string; requesterKey: string }>();
 /** The held No could not be sent; the card comes back so the Admin can answer again. */
 const declineFailed = event("DECLINE_FAILED")<{ folderId: string; requesterKey: string }>();
+/** A No held before this page loaded (kept on this device): its card stays hidden until it is sent. */
+export const heldBeforeLoad = event("HELD_BEFORE_LOAD")<{ request: JoinRequest }>();
 /** A held No could not be sent and the card is back; the view says so. */
 export const declineNotSent = event("DECLINE_NOT_SENT")<{ requesterName: string }>();
 /** A Decline is held; the view says who with an Undo on the toast. */
@@ -272,6 +274,7 @@ export const requestsMachine = machine("requests", {
         undoDecline,
         declineSent,
         declineFailed,
+        heldBeforeLoad,
         forgetLetIn,
       ],
       internal: [loaded, loadFailed, responded, respondFailed, requestWasCancelled],
@@ -369,6 +372,27 @@ export const requestsMachine = machine("requests", {
                 opts.context.set({
                   ...ctx,
                   heldDeclines: ctx.heldDeclines.filter((h) => !sameKey(h.request, e.payload)),
+                });
+                return {};
+              },
+            });
+        }
+        for (const at of [requestsNotLoaded, ...askedStates]) {
+          m.state(at)
+            /** A No from before this page loaded is held again, its card hidden, until the load says whether it is still wanted. */
+            .on(heldBeforeLoad, {
+              to: [],
+              handler: (arrived, handlerOptions) => {
+                const current = handlerOptions.context.get();
+                if (current.heldDeclines.some((h) => sameKey(h.request, arrived.payload.request))) {
+                  return {};
+                }
+                handlerOptions.context.set({
+                  ...current,
+                  heldDeclines: [
+                    ...current.heldDeclines,
+                    { request: arrived.payload.request, index: current.requests.length },
+                  ],
                 });
                 return {};
               },
@@ -553,12 +577,20 @@ export const requestsMachine = machine("requests", {
             to: [showingRequests, loadingRequests],
             handler: (e, opts) => {
               const ctx = opts.context.get();
+              // A held No stays held unless its person has asked again since: then the No is dropped and the new ask shows.
+              const heldNow = ctx.heldDeclines.filter(
+                (h) =>
+                  !e.payload.requests.some(
+                    (r) => sameKey(h.request, r) && r.requestedAt > h.request.requestedAt,
+                  ),
+              );
               const listed = e.payload.requests.filter(
-                (r) => !ctx.heldDeclines.some((h) => sameKey(h.request, r)),
+                (r) => !heldNow.some((h) => sameKey(h.request, r)),
               );
               const fresh = listed.filter((r) => !ctx.requests.some((q) => sameAsk(q, r)));
               opts.context.set({
                 ...ctx,
+                heldDeclines: heldNow,
                 requests: listed,
                 declined: e.payload.declined,
                 error: null,
