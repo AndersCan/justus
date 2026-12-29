@@ -23,6 +23,7 @@ import {
   peopleOn,
   phonesHeardOf,
   photosOn,
+  putOwnPhoto,
   savedAlbum,
   savedText,
   settle,
@@ -176,6 +177,28 @@ describe("an album whose Admin lost their phone", () => {
       marked: [],
       out: refused,
     });
+  }, 60_000);
+
+  it("sends out the old phone's own video from an Originals album, once it is the person's phone", async () => {
+    const video = { codec: "h264", durationMs: 1_000, width: 640, height: 480, quality: "default" };
+    const { fresh } = await lostPhone({
+      kind: "originals",
+      async beforeLost(old) {
+        await putOwnPhoto(old, { name: "film.mp4", extra: { thumb: true, video } });
+        return ["film.mp4"];
+      },
+    });
+    await expect
+      .poll(async () => (await fresh.store.list({ all: true })).some(({ id }) => id === "film"), WAIT)
+      .toBe(true);
+    const photos = await fresh.store.list({ all: true });
+    const film = photos.find(({ id }) => id === "film");
+    if (!film) throw new Error("the video is not there");
+    const { id: folderId } = albumOf(fresh);
+    const share = { folderId, batch: "one", memberKey: film.member.key };
+    const [error, file] = await fresh.store.copyOut(film.id, share);
+    expect(error?.code).toBeUndefined();
+    expect(file?.name.endsWith(".mp4")).toBe(true);
   }, 60_000);
 
   it("sends out no photo of the lost phone whose no comes while it is copied", async () => {
