@@ -220,7 +220,7 @@ describe("pending asks", () => {
     render(pendingAsks(), host);
     await load(["a"], [ask("waiting")]);
     function line() {
-      return host.querySelector("section[aria-label='Waiting to join'] span.text-xs");
+      return host.querySelector("section span.text-xs");
     }
     expect(line()?.classList.contains("text-warn-fg")).toBe(true);
     await load(["a"], [ask("linkOff")]);
@@ -231,7 +231,7 @@ describe("pending asks", () => {
     const host = document.createElement("div");
     render(pendingAsks(), host);
     await load(["a"], [ask("linkOff")]);
-    const section = host.querySelector("section[aria-label='Waiting to join']");
+    const section = host.querySelector("section[aria-labelledby='couldn-t-join']");
     expect(section?.textContent).toContain("Link no longer works");
     expect(
       section?.querySelector("button[aria-label='Link no longer works: Summer trip']"),

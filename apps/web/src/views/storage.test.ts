@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { EmptyResult, StorageReport } from "@justus/core";
+import type { ComputersSummary, EmptyResult, StorageReport } from "@justus/core";
 import { render } from "lit-html";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 
@@ -12,6 +12,8 @@ const hoisted = vi.hoisted(() => ({
 vi.mock("../gateway", () => ({ gateway: hoisted }));
 vi.mock("./confirm", () => ({ confirmAction: hoisted.confirmAction }));
 
+import { ownComputersActor } from "../machines/own-computer/own-computers";
+import { computersRead } from "../machines/own-computer/own-computers-machine";
 import { storage, storageActor } from "../machines/storage/storage";
 import { clearedText, storageView } from "./storage";
 
@@ -152,5 +154,64 @@ test("the result says what stayed and why", () => {
   });
   expect(text).toBe(
     "2 photos are off this phone. 4.8 MB is free again. 3 stayed: no connected phone said it has them. 1 stayed: it was being sent or opened.",
+  );
+});
+
+const MAC = { identity: "mac", name: "Home Mac", isOnline: false };
+const SAVED_ALL = { ...MAC, saves: { photosLeft: 0, albumsLeft: 0 } };
+const LOSS = "If you lose this phone, these may be gone.";
+const LOSS_WITH_COMPUTER = "Keep this phone until your computer has them.";
+
+function computersAre(summary: Partial<ComputersSummary>): void {
+  const all = { isComputer: false, computers: [], ...summary };
+  ownComputersActor.send(computersRead.create({ summary: all }));
+}
+
+afterEach(() => computersAre({}));
+
+test.each([
+  { who: "no computer", summary: {}, on: "this phone", warning: [LOSS] },
+  {
+    who: "a computer that did not save all yet",
+    summary: { computers: [MAC] },
+    on: "your phone or computer",
+    warning: [LOSS_WITH_COMPUTER],
+  },
+  {
+    // It can have been off since, or have cleared them off.
+    who: "a computer that said it saved all",
+    summary: { computers: [SAVED_ALL] },
+    on: "your phone or computer",
+    warning: [LOSS_WITH_COMPUTER],
+  },
+  {
+    who: "the computer itself",
+    summary: { isComputer: true, owner: { identity: "a", name: "Ada", isShutOut: false } },
+    on: "your phone or computer",
+    warning: [],
+  },
+])("originals nobody else has, with $who", async ({ summary, on, warning }) => {
+  const host = await shown(report);
+  computersAre(summary);
+  await ownComputersActor.settled();
+  const row = host.querySelector("[data-mark=onlyHere]")?.textContent ?? "";
+  expect(row).toContain(`May be only on ${on}`);
+  const said = [LOSS, LOSS_WITH_COMPUTER].filter((each) => row.includes(each));
+  expect(said).toEqual(warning);
+  expect(host.querySelector("[data-album=trip]")?.textContent).toContain(`1 may be only on ${on}`);
+  // What can be cleared is the same for all.
+  expect(host.querySelectorAll("button")).toHaveLength(1);
+});
+
+test("on a person's computer the page and its question say this computer", async () => {
+  computersAre({ isComputer: true, owner: { identity: "a", name: "Ada", isShutOut: false } });
+  const host = await shown(report);
+  expect(host.textContent).toContain("free on this computer");
+  hoisted.confirmAction.mockResolvedValueOnce(false);
+  host.querySelector("button")?.click();
+  const [question] = hoisted.confirmAction.mock.calls[0] ?? [];
+  expect(question.detail).toContain("leave this computer,");
+  expect(clearedText({ cleared: 1, freedBytes: 0, kept: [] })).toBe(
+    "1 photo is off this computer.",
   );
 });

@@ -217,8 +217,8 @@ describe("Delete", () => {
     });
   });
 
-  it("says that the person's own computer keeps what they added, and only then", async () => {
-    const hasEverything = vi.spyOn(ownComputers, "hasComputerWithEverything").mockReturnValue(true);
+  it("says that the person's own computer can keep what they added, and only then", async () => {
+    const hasComputers = vi.spyOn(ownComputers, "hasOwnComputers").mockReturnValue(true);
     vi.mocked(confirmAction).mockResolvedValue(false);
     const [mine, theirs] = [
       { ...a, mine: true },
@@ -226,12 +226,12 @@ describe("Delete", () => {
     ];
     const video = { ...mine, mime: "video/mp4", video: { durationMs: 1 } } as unknown as Photo;
     for (const each of [mine, video, theirs]) await deleteFromLightbox(each);
-    hasEverything.mockReturnValue(false);
+    hasComputers.mockReturnValue(false);
     await deleteFromLightbox(mine);
     vi.mocked(confirmAction).mockResolvedValue(true);
-    hasEverything.mockRestore();
+    hasComputers.mockRestore();
     const details = vi.mocked(confirmAction).mock.calls.map(([{ detail }]) => String(detail));
-    const kept = "Your computer keeps a copy for 30 days. Copies saved outside Justus stay.";
+    const kept = "Your computer may keep a copy for 30 days. Copies saved outside Justus stay.";
     expect(details.map((detail) => detail.endsWith(kept))).toEqual([true, true, false, false]);
   });
 

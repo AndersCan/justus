@@ -148,7 +148,7 @@ describe("renderJoinSheet", () => {
     expect(buttons.map((button) => button.textContent?.trim())).toEqual(["Close"]);
     expect(buttons[0]?.hasAttribute("data-dismiss")).toBe(true);
     expect(buttons[0]?.hasAttribute("autofocus")).toBe(true);
-    expect(buttons[0]?.classList.contains("ui-btn-primary")).toBe(true);
+    expect(buttons[0]?.classList.contains("ui-btn-ghost")).toBe(true);
     buttons[0]?.click();
     expect(dismissDecline).toHaveBeenCalledTimes(1);
     expect(askAgain).not.toHaveBeenCalled();
@@ -201,12 +201,12 @@ describe("renderJoinSheet", () => {
       expect(block?.textContent).toContain(
         `The link named “Grandma's photos”. This album is “${invite.album}” by ${owner}.`,
       );
-      expect(block?.textContent).toContain("tap Close; if not, tap Cancel request.");
+      expect(block?.textContent).toContain("tap OK; if not, tap Cancel request.");
       expect(buttons(div)).toEqual([
         ["Cancel request", "ui-btn-primary"],
-        ["Close", "ui-btn-ghost"],
+        ["OK", "ui-btn-ghost"],
       ]);
-      expect(div.querySelector("[data-dismiss]")?.textContent?.trim()).toBe("Close");
+      expect(div.querySelector("[data-dismiss]")?.textContent?.trim()).toBe("OK");
       expect(div.querySelector("[autofocus]")?.textContent?.trim()).toBe("Cancel request");
     });
 
@@ -226,9 +226,9 @@ describe("renderJoinSheet", () => {
         expect(div.querySelector("[data-link-named-other]")).toBeNull();
         expect(buttons(div)).toEqual([
           ["Cancel request", "ui-btn-ghost"],
-          ["Close", "ui-btn-primary"],
+          ["OK", "ui-btn-primary"],
         ]);
-        expect(div.querySelector("[autofocus]")?.textContent?.trim()).toBe("Close");
+        expect(div.querySelector("[autofocus]")?.textContent?.trim()).toBe("OK");
       }
     });
 
@@ -486,13 +486,13 @@ describe("renderJoinSheet update button", () => {
     expect(div.querySelector("[data-dismiss]")?.className).toBe("ui-btn-ghost");
   });
 
-  test("update state without a URL has no link and a primary Close", () => {
+  test("update state without a URL has no link and a primary OK", () => {
     const div = draws("waitingForYouToUpdate", {});
     expect(div.querySelectorAll("a")).toHaveLength(0);
     expect(div.querySelector("[data-dismiss]")?.className).toBe("ui-btn-primary");
   });
 
-  test("waitingForAdminToAccept with a URL has no link and a primary Close", () => {
+  test("waitingForAdminToAccept with a URL has no link and a primary OK", () => {
     const div = draws("waitingForAdminToAccept", { storeUrl: url });
     expect(div.querySelectorAll("a")).toHaveLength(0);
     expect(div.querySelector("[data-dismiss]")?.className).toBe("ui-btn-primary");
@@ -501,7 +501,7 @@ describe("renderJoinSheet update button", () => {
 
 describe("after the Admin accepted", () => {
   test.each([
-    ["gettingAcceptedAlbum", copy("invite.close")],
+    ["gettingAcceptedAlbum", copy("invite.ok")],
     ["acceptedButCannotOpen", copy("invite.cancel_request")],
   ] as const)(
     "%s keeps Cancel request and Close with %s as the main one, and drops the six words",
@@ -512,7 +512,8 @@ describe("after the Admin accepted", () => {
         div,
       );
       const buttons = [...div.querySelectorAll("button")].map((b) => b.textContent?.trim());
-      expect(buttons).toEqual([copy("invite.cancel_request"), copy("invite.close")]);
+      const wayOut = state === "gettingAcceptedAlbum" ? copy("invite.ok") : copy("invite.close");
+      expect(buttons).toEqual([copy("invite.cancel_request"), wayOut]);
       expect(div.querySelector(".ui-btn-primary")?.textContent?.trim()).toBe(main);
       expect(div.textContent).not.toContain("six words");
     },

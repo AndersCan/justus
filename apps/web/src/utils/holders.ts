@@ -19,17 +19,38 @@ export interface HoldersLine {
   tappable: boolean;
 }
 
+interface HoldersLineOptions {
+  /** The person has a computer of their own. Whether it has this one is not known. */
+  hasComputer?: boolean;
+}
+
 /** The one line on photo detail that says whose phones have a full copy, whose have the preview, and whose are still to get it. `now` ages friends' phones with the same rule Members uses. */
-export function holdersLine(h: PhotoHolders | undefined, now: number): HoldersLine {
-  const line = baseLine(h);
+export function holdersLine(
+  h: PhotoHolders | undefined,
+  now: number,
+  options: HoldersLineOptions = {},
+): HoldersLine {
+  const { hasComputer = false } = options;
+  const line = baseLine(h, hasComputer);
   return h?.kind === "inAlbum" ? withClauses(line, h, now) : line;
 }
 
+/** Where it is when nobody else has it. "Only on your phone" would be false once a computer of theirs can have it. */
+function onlyYoursText(hasComputer: boolean): string {
+  return hasComputer ? copy("holders.on_your_phone_removed") : copy("holders.only_on_your_phone");
+}
+
 /** The same line for a video. A video comes when a person plays it, so it is on its way to nobody by itself. */
-export function videoHoldersLine(h: PhotoHolders, now: number): HoldersLine {
-  if (h.kind === "removed") return baseLine(h);
-  if (isOnlyHere(h)) return { text: copy("holders.video_only_here"), tappable: true };
-  const line = h.here ? baseLine(h) : { text: videoElsewhere(h), tappable: true };
+export function videoHoldersLine(
+  h: PhotoHolders,
+  now: number,
+  options: HoldersLineOptions = {},
+): HoldersLine {
+  const { hasComputer = false } = options;
+  if (h.kind === "removed") return baseLine(h, hasComputer);
+  if (!hasComputer && isOnlyHere(h))
+    return { text: copy("holders.video_only_here"), tappable: true };
+  const line = h.here ? baseLine(h, hasComputer) : { text: videoElsewhere(h), tappable: true };
   return withClauses(line, { ...h, waiting: [] }, now);
 }
 
@@ -100,7 +121,7 @@ function waitingForClause(members: readonly PhotoMember[]): string {
   return phonesClause(members, (names, n) => copy("holders.waiting_for_names", { names, n }));
 }
 
-function baseLine(h: PhotoHolders | undefined): HoldersLine {
+function baseLine(h: PhotoHolders | undefined, hasComputer: boolean): HoldersLine {
   if (!h) return { text: copy("holders.can_t_tell_who_has"), tappable: false };
   if (h.kind === "removed") {
     return {
@@ -118,7 +139,7 @@ function baseLine(h: PhotoHolders | undefined): HoldersLine {
         text:
           h.unsure.length > 0
             ? copy("holders.on_your_phone_others_haven")
-            : copy("holders.only_on_your_phone"),
+            : onlyYoursText(hasComputer),
         tappable: true,
       };
     }
@@ -211,12 +232,12 @@ function removedKeeps(names: readonly string[]): string {
 }
 
 interface DeleteDetailOptions {
-  /** The person added it, and a computer of theirs has it. */
-  isOnOwnComputer: boolean;
+  /** The person added it and has a computer of their own. */
+  canBeOnComputer: boolean;
 }
 
 function computerKeeps(options?: DeleteDetailOptions): string {
-  return options?.isOnOwnComputer ? copy("lightbox.your_computer_keeps_it") : "";
+  return options?.canBeOnComputer ? copy("lightbox.your_computer_keeps_it") : "";
 }
 
 /** The delete dialog's text for a photo: it leaves everyone's album, who was removed but keeps a copy, and who has no full photo. */

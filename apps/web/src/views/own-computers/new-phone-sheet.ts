@@ -48,7 +48,7 @@ function whyNot(why: NotBackWhy): TemplateResult {
 function notBackBody(why: NotBackWhy): TemplateResult {
   const { close, agree } = bringBack;
   const line = html`<p class="mt-3 text-sm text-fg" role="alert">${whyNot(why)}</p>`;
-  if (why !== "failed") return html`${line} ${closeButton({ close, isMain: true })}`;
+  if (why !== "failed") return html`${line} ${closeButton({ close })}`;
   return html`${line}
     <div class="mt-4 flex justify-end gap-2">
       <button class="ui-btn-ghost" type="button" data-dismiss @click=${close}>
@@ -66,7 +66,11 @@ export function newPhoneSheet(): TemplateResult {
     const [state] = path;
     const isWrong = state === "linkIsNotForNewPhone";
     if (isWrong || state === "enteringNewPhoneCode") {
-      return sheet(copy("new_phone.get_back"), { modal, body: enterBody(isWrong) });
+      return sheet(copy("new_phone.get_back"), {
+        modal,
+        body: enterBody(isWrong),
+        startsOnTitle: true,
+      });
     }
     if (state === "noNewPhoneSheet" || context.asked === undefined) return nothing;
     const name = computerNameIn(context.asked);
@@ -83,7 +87,7 @@ export function newPhoneSheet(): TemplateResult {
     }
     if (state === "albumsAreBack") {
       const body = html`<p class="mt-3 text-sm text-fg">${t("own_computers.keep_both_open")}</p>
-        ${closeButton({ close: bringBack.close, isMain: true })}`;
+        ${closeButton({ close: bringBack.close })}`;
       return sheet(copy("new_phone.coming_back"), { modal, body });
     }
     if (state !== "albumsNotBack") return nothing;

@@ -503,3 +503,32 @@ describe("a video's holders", () => {
     }
   });
 });
+
+describe("a photo that a computer of the person can have too", () => {
+  function lineOf(shown: Photo, hasComputer: boolean) {
+    const sheet = draw(detailsSheet(shown, { ...nobody, hasComputer }, 0));
+    return sheet.querySelector(".justus-holders-text")?.textContent;
+  }
+  const onlyYours = photo(h({}));
+  const unplayed = { ...photo(h({ waiting: [w("Ben")] })), video };
+
+  it.each([
+    // Not that the computer has it: this phone cannot know.
+    { hasComputer: true, line: "On your phone" },
+    { hasComputer: false, line: "Only on your phone" },
+  ])("a photo, with a computer: $hasComputer", ({ hasComputer, line }) => {
+    expect(lineOf(onlyYours, hasComputer)).toBe(line);
+  });
+
+  it.each([
+    // The list under it says the same.
+    { hasComputer: true, line: undefined },
+    { hasComputer: false, line: "Only on your phone until someone else plays all of it." },
+  ])("a video nobody else played, with a computer: $hasComputer", ({ hasComputer, line }) => {
+    expect(lineOf(unplayed, hasComputer)).toBe(line);
+  });
+
+  it("leaves the line out over a list that says the same", () => {
+    expect(lineOf(photo(h({ previews: [m("Ben")] })), true)).toBeUndefined();
+  });
+});

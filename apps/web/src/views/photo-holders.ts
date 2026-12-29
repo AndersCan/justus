@@ -29,20 +29,27 @@ export function closeDetails(): void {
   lightboxActor.send(lightboxEvents.detailsClosed.create());
 }
 
+interface WhoHasItOptions {
+  now: number;
+  hasComputer?: boolean;
+}
+
 /** Who has it, in one line. A video whose holders are not known yet is not called a photo. */
-function whoHasIt(photo: Photo, now: number): string {
+function whoHasIt(photo: Photo, options: WhoHasItOptions): string {
+  const { now, hasComputer } = options;
   if (photo.video === undefined) {
-    return holdersLine(photo.holders, now).text;
+    return holdersLine(photo.holders, now, { hasComputer }).text;
   }
   return photo.holders === undefined
     ? copy("holders.can_t_tell_who_has_video")
-    : videoHoldersLine(photo.holders, now).text;
+    : videoHoldersLine(photo.holders, now, { hasComputer }).text;
 }
 
-function holdersText(photo: Photo, now: number) {
-  const text = whoHasIt(photo, now);
-  const listsOthers = photo.holders !== undefined && !isOnlyYours(photo.holders);
-  const saysOnlyHere = text === copy("holders.only_on_your_phone");
+function holdersText(photo: Photo, options: WhoHasItOptions) {
+  const text = whoHasIt(photo, options);
+  const listsOthers = photo.holders?.kind === "inAlbum" && !isOnlyYours(photo.holders);
+  const saysOnlyHere =
+    text === copy("holders.only_on_your_phone") || text === copy("holders.on_your_phone_removed");
   const hideLine = listsOthers && saysOnlyHere;
   if (hideLine) {
     return nothing;
@@ -56,7 +63,7 @@ export function notHereYet(photo: Photo, now: number) {
   if (photo.video === undefined || photo.holders === undefined || isHeldHere(photo)) {
     return nothing;
   }
-  return html`<p class="mt-0.5 text-xs text-fg" data-not-here>${whoHasIt(photo, now)}</p>`;
+  return html`<p class="mt-0.5 text-xs text-fg" data-not-here>${whoHasIt(photo, { now })}</p>`;
 }
 
 export function detailsButton(): TemplateResult {
@@ -103,6 +110,8 @@ interface DetailsSheetViewer {
   admin: string;
   /** Why this phone can't delete it; undefined when it can. */
   noDelete?: ReturnType<typeof whyNoDelete>;
+  /** They have a computer of their own, which can have it too. */
+  hasComputer?: boolean;
 }
 
 /**
@@ -292,7 +301,7 @@ export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.n
       <div class="max-h-[60vh] overflow-y-auto">
         ${facts(photo)}
         <h3 class="mt-4 text-sm font-semibold text-fg">${words.title}</h3>
-        ${holdersText(photo, now)}
+        ${holdersText(photo, { now, hasComputer: who.hasComputer })}
         ${holdersLists(photo, who, now)}
         ${removedNote(photo, who)}
         ${whoDeletes(who.noDelete)}

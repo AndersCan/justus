@@ -44,7 +44,7 @@ test("B reads Ada's name while waiting, and Ada reads how to check B's six words
   await expect(sixWords).toBeVisible({ timeout: 20_000 });
   const code = (await sixWords.innerText()).trim();
 
-  await dialog.getByRole("button", { name: words("invite.close"), exact: true }).click();
+  await dialog.getByRole("button", { name: words("invite.ok"), exact: true }).click();
   const row = b.getByRole("button", {
     name: `${words("albums.waiting_for_to_accept", { owner: "Ada" })}: ${album}`,
   });

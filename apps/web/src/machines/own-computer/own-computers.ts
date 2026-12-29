@@ -154,15 +154,6 @@ export async function shutOutComputer(computer: NamedComputer): Promise<void> {
   );
 }
 
-/** Whether a computer of this person surely has every photo of their albums. One that is off can lack the last ones. */
-export function hasComputerWithEverything(): boolean {
-  const { summary } = ownComputersActor.snapshot().context;
-  const computers = summary?.computers ?? [];
-  return computers.some(({ isOnline, saves }) => {
-    return isOnline && saves?.photosLeft === 0 && saves.albumsLeft === 0;
-  });
-}
-
 /** Whether this is a person's computer: what happens in their albums, their phone tells them. */
 export function isPersonsComputer(): boolean {
   return ownComputersActor.snapshot().context.summary?.owner !== undefined;

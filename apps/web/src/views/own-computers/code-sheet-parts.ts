@@ -60,7 +60,7 @@ export function linkBody(options: LinkBodyOptions): TemplateResult {
         @input=${linkTyped}
         @change=${linkEntered}
       />
-      <button class="ui-btn-primary" type="button" data-paste-computer @click=${pasteLink}>
+      <button class="ui-btn-ghost" type="button" data-paste-computer @click=${pasteLink}>
         ${t("albums.paste")}
       </button>
     </div>

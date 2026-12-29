@@ -49,3 +49,23 @@ test("Settings name field: a re-render keeps the name the user typed", async () 
   render(settingsView(), host);
   expect(input.value).toBe("Ben");
 });
+
+test("Settings name field: Save shows only while the name differs from the saved one", async () => {
+  const { host, field } = mountSettings();
+  foldersActor.send(nameSeen.create({ name: "Eva" }));
+  await vi.waitFor(() => expect(field()?.value).toBe("Eva"));
+  const input = field();
+  if (input === undefined) throw new Error("settings name field not rendered");
+  function isSaveHidden() {
+    return host.querySelector("[data-save-name]")?.classList.contains("hidden");
+  }
+  expect(isSaveHidden()).toBe(true);
+  input.value = "Eve";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(isSaveHidden()).toBe(false);
+  host.querySelector<HTMLElement>("[data-save-name]")?.focus();
+  foldersActor.send(nameSeen.create({ name: "Eve" }));
+  await vi.waitFor(() => expect(isSaveHidden()).toBe(true));
+  // The button that had the focus is gone.
+  expect(document.activeElement).toBe(field());
+});
