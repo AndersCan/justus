@@ -1650,6 +1650,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const memberKeyrings = new Map<string, Promise<Drive>>();
   /** Timers of answer deliveries waiting to retry. */
   const retryTimers = new Set<ReturnType<typeof setTimeout>>();
+  /** Runs `run` after `waitMs`, unless the store closes first. */
+  function later(waitMs: number, run: () => void): ReturnType<typeof setTimeout> {
+    const timer = setTimeout(() => {
+      retryTimers.delete(timer);
+      run();
+    }, waitMs);
+    retryTimers.add(timer);
+    return timer;
+  }
   const log = createP2pLog(deps.log);
   const joinPorts: JoinPorts = {
     drives: deps.drives,
@@ -6949,15 +6958,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       clearTimeout(pending.timer);
       retryTimers.delete(pending.timer);
     }
-    const timer = setTimeout(() => {
-      retryTimers.delete(timer);
+    const timer = later(waitMs, () => {
       keepTimers.delete(id);
       if (whyStopKeeping(rt) === "ended") return;
       deps.onChanged({ cause: "holders", folderId: id });
       keepSoon(rt);
-    }, waitMs);
+    });
     keepTimers.set(id, { timer, at });
-    retryTimers.add(timer);
   }
 
   /**
@@ -6991,7 +6998,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         maxBytes: PICTURE_LIMITS.grid.bytes,
         landed: (photoId) =>
           runtimes.get(id) === rt && !freezesAlbum(rt.record)
-            ? notePreviewed(rt, photoId)
+            ? noteHeld(rt, photoId, "previews")
             : Promise.resolve(),
         log,
       });
@@ -7054,7 +7061,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
                 log("error", { where: "noteHeld", err: errText(e) }),
               );
             } else {
-              void notePreviewed(rt, p.id).catch((e) =>
+              void noteHeld(rt, p.id, "previews").catch((e) =>
                 log("error", { where: "notePreviewed", err: errText(e) }),
               );
             }
@@ -8992,47 +8999,46 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   const heldPending = new Set<string>();
 
-  /** A full copy of the photo is now on this phone: record it. */
-  async function noteHeld(rt: FolderRuntime, id: string) {
-    if (rt.unheld.has(id)) {
-      log("holding.skip", { folder: short(rt.record.id), why: "unheld" });
-      return;
-    }
+  /** The photo, or with `previews` only its preview, is now on this phone: record it. */
+  async function noteHeld(rt: FolderRuntime, id: string, what: "ids" | "previews" = "ids") {
+    const isWhole = what === "ids";
+    // Not for previews: a whole album of them is noted while somebody scrolls.
+    const logWhole = (event: string, fields: Record<string, unknown>) => {
+      if (isWhole) log(event, { folder: short(rt.record.id), ...fields });
+    };
+    if (rt.unheld.has(id)) return logWhole("holding.skip", { why: "unheld" });
     const drive = rt.selfDrive;
     const mine = rt.held.get(drive.key);
-    if (mine?.kind === "reports" && mine.ids.has(id)) {
-      log("holding.skip", { folder: short(rt.record.id), why: "held" });
-      return;
+    if (mine?.kind === "reports" && (mine.ids.has(id) || mine[what].has(id))) {
+      return logWhole("holding.skip", { why: "held" });
     }
-    const slot = `${rt.record.id}:${id}`;
-    if (heldPending.has(slot)) {
-      log("holding.skip", { folder: short(rt.record.id), why: "pending" });
-      return;
-    }
+    const slot = `${rt.record.id}:${what}:${id}`;
+    if (heldPending.has(slot)) return logWhole("holding.skip", { why: "pending" });
     heldPending.add(slot);
     try {
-      const [writeErr, wrote] = await markHeld(drive, id, {
-        isCleared: () => holding.isNoteRefused({ folderId: rt.record.id, id }),
-      });
+      if (!isWhole) await ensureHoldingMarker(drive);
+      const [writeErr, wrote] = isWhole
+        ? await markHeld(drive, id, {
+            isCleared: () => holding.isNoteRefused({ folderId: rt.record.id, id }),
+          })
+        : await markPreviewed(drive, id);
       if (writeErr) {
-        log("error", { where: "holding.mark", err: writeErr.message });
+        const where = isWhole ? "holding.mark" : "holding.preview";
+        log("error", { where, err: writeErr.message });
         return;
       }
-      log("holding.marked", { folder: short(rt.record.id), photo: short(id), wrote });
+      logWhole("holding.marked", { photo: short(id), wrote });
       if (!wrote) return;
       if (rt.unheld.has(id)) {
         // The hold was written and is dropped again: say so, or the log reads as if it stayed.
-        log("holding.skip", { folder: short(rt.record.id), why: "unheld" });
+        logWhole("holding.skip", { why: "unheld" });
         return await forgetHeld(rt, [id]);
       }
       const now = rt.held.get(drive.key);
-      const ids = new Set(now?.kind === "reports" ? now.ids : []);
-      ids.add(id);
-      rt.held.set(drive.key, {
-        kind: "reports",
-        ids,
-        previews: now?.kind === "reports" ? now.previews : new Set(),
-      });
+      const { ids, previews } =
+        now?.kind === "reports" ? now : { ids: new Set<string>(), previews: new Set<string>() };
+      const noted = new Set([...(isWhole ? ids : previews), id]);
+      rt.held.set(drive.key, { kind: "reports", ids, previews, [what]: noted });
       deps.onChanged({ cause: "holders", folderId: rt.record.id });
     } finally {
       heldPending.delete(slot);
@@ -9082,8 +9088,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isGone || rt.heldRetry?.isWaiting) return;
     const attempt = rt.heldRetry?.attempt ?? 0;
     rt.heldRetry = { attempt: attempt + 1, isWaiting: true };
-    const timer = setTimeout(() => {
-      retryTimers.delete(timer);
+    later(heldRetryDelay(attempt), () => {
       rt.heldRetry = { attempt: attempt + 1, isWaiting: false };
       check.retryOwed();
       // An album that was left or archived is not on the screen: its next listing looks again.
@@ -9093,8 +9098,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log("error", { where: "retryHeldCheck", err: errText(e) });
         retryHeldCheck(rt, check);
       });
-    }, heldRetryDelay(attempt));
-    retryTimers.add(timer);
+    });
   }
 
   /** False when the mark could not be deleted. */
@@ -9113,38 +9117,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     log("holding.dropped", { folder: short(rt.record.id), photo: short(id) });
     deps.onChanged({ cause: "holders", folderId: rt.record.id });
     return true;
-  }
-
-  /** The preview of the photo is now on this phone: record it. */
-  async function notePreviewed(rt: FolderRuntime, id: string) {
-    if (rt.unheld.has(id)) return;
-    const drive = rt.selfDrive;
-    const mine = rt.held.get(drive.key);
-    if (mine?.kind === "reports" && (mine.ids.has(id) || mine.previews.has(id))) return;
-    const slot = `${rt.record.id}:preview:${id}`;
-    if (heldPending.has(slot)) return;
-    heldPending.add(slot);
-    try {
-      await ensureHoldingMarker(drive);
-      const [writeErr, wrote] = await markPreviewed(drive, id);
-      if (writeErr) {
-        log("error", { where: "holding.preview", err: writeErr.message });
-        return;
-      }
-      if (!wrote) return;
-      if (rt.unheld.has(id)) return await forgetHeld(rt, [id]);
-      const now = rt.held.get(drive.key);
-      const previews = new Set(now?.kind === "reports" ? now.previews : []);
-      previews.add(id);
-      rt.held.set(drive.key, {
-        kind: "reports",
-        ids: now?.kind === "reports" ? now.ids : new Set(),
-        previews,
-      });
-      deps.onChanged({ cause: "holders", folderId: rt.record.id });
-    } finally {
-      heldPending.delete(slot);
-    }
   }
 
   /** Photos dropped from this phone's record: ones its screen stopped listing, or ones the drop sweep cleared. */
@@ -9760,14 +9732,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (closed) return;
     const delay = settleBackoffMs;
     settleBackoffMs = Math.min(delay * 2, 5 * 60_000);
-    const timer = setTimeout(() => {
-      retryTimers.delete(timer);
+    later(delay, () => {
       if (closed) return;
       void settleIdentityAndStart().catch((e) => {
         log("error", { where: "identity.settle.retry", err: errText(e) });
       });
-    }, delay);
-    retryTimers.add(timer);
+    });
   }
 
   async function setup(): Promise<void> {
@@ -11981,11 +11951,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     await answerThroughHelper(identity, owed);
     if (retry && attempt < 5) {
-      const timer = setTimeout(() => {
-        retryTimers.delete(timer);
+      later(1_000, () => {
         void deliverAnswers(identity, attempt + 1).catch(answerErr("deliver"));
-      }, 1_000);
-      retryTimers.add(timer);
+      });
     }
   }
 
@@ -12065,9 +12033,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       deps.onChanged({ cause: "ask", code: ask.code });
       return;
     }
-    if (arrival.kind === "linkOff") {
-      ask.status = "linkOff";
-      if (arrival.why) ask.why = arrival.why;
+    if (arrival.kind === "linkOff" || arrival.kind === "declined") {
+      // Somebody invited needs no yes: their Join waits, as it does while the Admin's phone is off.
+      if (arrival.kind === "declined" && offerBehind(ask) !== undefined) {
+        log("answer.ignored", { code: short(ask.code), reason: "invited" });
+        return;
+      }
+      const why = arrival.kind === "linkOff" ? arrival.why : undefined;
+      ask.status = arrival.kind;
+      if (why) ask.why = why;
       saveState();
       endAtHelper(ask.code);
       leaveAskTopic(ask.code);
@@ -12075,23 +12049,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       deps.onChanged({
         cause: "ask",
         code: ask.code,
-        answer: "linkOff",
-        ...(arrival.why ? { why: arrival.why } : {}),
+        answer: arrival.kind,
+        ...(why ? { why } : {}),
       });
-      return;
-    }
-    if (arrival.kind === "declined") {
-      // Somebody invited needs no yes: their Join waits, as it does while the Admin's phone is off.
-      if (offerBehind(ask) !== undefined) {
-        log("answer.ignored", { code: short(ask.code), reason: "invited" });
-        return;
-      }
-      ask.status = "declined";
-      saveState();
-      endAtHelper(ask.code);
-      leaveAskTopic(ask.code);
-      await pruneJoinRequests();
-      deps.onChanged({ cause: "ask", code: ask.code, answer: "declined" });
       return;
     }
     if (!ask.replaces) {
@@ -13141,12 +13101,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isLookWaiting = true;
     const wait = Math.min(30 * 60_000, (deps.owedRetryMs ?? 5_000) * 2 ** looksFailed);
     looksFailed += 1;
-    const timer = setTimeout(() => {
-      retryTimers.delete(timer);
+    later(wait, () => {
       isLookWaiting = false;
       void learnRemoved().catch(answerErr("notes"));
-    }, wait);
-    retryTimers.add(timer);
+    });
   }
 
   /** Admin: signs the "out" notes still owed, and finds out who was removed while their phone had never said who they are, and signs theirs. */
@@ -13817,12 +13775,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (closed || owedWaiting.has(id)) return;
     owedWaiting.add(id);
     const wait = Math.min(30 * 60_000, (deps.owedRetryMs ?? 60_000) * 2 ** attempt);
-    const timer = setTimeout(() => {
-      retryTimers.delete(timer);
+    later(wait, () => {
       owedWaiting.delete(id);
       void moveOwedAlbum(runtime, attempt).catch(answerErr("owedMove"));
-    }, wait);
-    retryTimers.add(timer);
+    });
   }
 
   /** Retries an album's owed move under its lock; a failure schedules the next try. */
@@ -13971,11 +13927,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("offer.owed.sent", { friend: short(identity), n: attempt + 1 });
     }
     if (waiting && attempt < 5) {
-      const timer = setTimeout(() => {
-        retryTimers.delete(timer);
+      later(OFFER_RESEND_MS, () => {
         void deliverOwedOffers(identity, attempt + 1).catch(answerErr("owedOffer"));
-      }, OFFER_RESEND_MS);
-      retryTimers.add(timer);
+      });
     }
   }
 
