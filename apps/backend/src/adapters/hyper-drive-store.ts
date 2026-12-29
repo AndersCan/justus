@@ -1119,17 +1119,33 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
         yield toDriveEntry(e);
       }
     },
-    async fetchIndex({ timeoutMs }) {
+    async fetchIndex({ timeoutMs, onMore }) {
       const core = raw.core;
       if (readOnly || core.contiguousLength === core.length) return "nothing";
-      const range = core.download({ start: core.contiguousLength, end: core.length });
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = new Promise<"timedOut">((resolve) => {
-        timer = setTimeout(() => resolve("timedOut"), timeoutMs);
+      // In order: a version can be listed once all before it is here, and in random order that is only at the end.
+      const range = core.download({
+        start: core.contiguousLength,
+        end: core.length,
+        linear: true,
       });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let hearBlock = () => {};
+      const timedOut = new Promise<"timedOut">((resolve) => {
+        function startTime(): void {
+          clearTimeout(timer);
+          timer = setTimeout(() => resolve("timedOut"), timeoutMs);
+        }
+        startTime();
+        hearBlock = () => {
+          startTime();
+          onMore?.();
+        };
+      });
+      if (onMore) core.on("download", hearBlock);
       try {
         return await Promise.race([range.done().then(() => "fetched" as const), timedOut]);
       } finally {
+        core.off("download", hearBlock);
         clearTimeout(timer);
         range.destroy();
       }

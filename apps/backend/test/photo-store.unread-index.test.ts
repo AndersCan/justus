@@ -72,6 +72,8 @@ async function benSawOnePhoto() {
     cut: false,
     heals: true,
     calls: [] as { timeoutMs: number }[],
+    /** Tells the last fetch that a part came. */
+    onMore: () => {},
     /** What each fetch answers; a test replaces it to hold or fail one. */
     answer: async (): Promise<Answer> => "fetched",
     /** Runs inside a cut list before it throws. */
@@ -84,8 +86,9 @@ async function benSawOnePhoto() {
       throw new Error("BLOCK_NOT_AVAILABLE");
     })();
   };
-  adaDrive.fetchIndex = async (opts: { timeoutMs: number }) => {
-    index.calls.push(opts);
+  adaDrive.fetchIndex = async (opts: Parameters<Drive["fetchIndex"]>[0]) => {
+    index.calls.push({ timeoutMs: opts.timeoutMs });
+    index.onMore = opts.onMore ?? (() => {});
     const got = await index.answer();
     if (got === "fetched" && index.heals) index.cut = false;
     return got;
@@ -173,6 +176,36 @@ describe("a drive whose file index is not all on this phone", () => {
 
     expect({ pushes, calls: t.index.calls.length }).toEqual({ pushes: 0, calls: 2 });
   });
+
+  it("tells the screen every few seconds while more comes, and at the end of a fetch that got only a part", async () => {
+    const t = await benSawOnePhoto();
+    await t.adaAddsUnseen("two.jpg");
+    let finish = (_: Answer) => {};
+    t.index.answer = () => new Promise<Answer>((resolve) => (finish = resolve));
+    await t.names();
+    await until(() => t.index.calls.length === 1);
+
+    t.index.onMore();
+    const early = t.adds().length;
+    await sleep(5_100);
+    const silent = t.adds().length;
+    t.index.onMore();
+    t.index.onMore();
+    const later = t.adds().length;
+    finish("timedOut");
+    await until(() => t.adds().length > 1);
+    // The page lists again, and that goes on fetching.
+    await t.names();
+    await until(() => t.index.calls.length > 1);
+
+    expect({ early, silent, later, end: t.adds().length, calls: t.index.calls.length }).toEqual({
+      early: 0,
+      silent: 0,
+      later: 1,
+      end: 2,
+      calls: 2,
+    });
+  }, 20_000);
 
   it("tells the screen once when the index came by itself after the list failed, while another drive was still being listed", async () => {
     const t = await benSawOnePhoto();

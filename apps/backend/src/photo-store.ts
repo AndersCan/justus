@@ -1511,8 +1511,10 @@ const FULL_DISK_AGAIN_MS = 10 * 60_000;
 const MAX_TIMES_GIVEN_WAY = 2;
 /** How long one join of a moved album may keep a newer one waiting. */
 const FOLLOW_TURN_MS = 120_000;
-/** How long one fetch of a drive's file index may take. */
+/** How long a fetch of a drive's file index waits for the next part. */
 const INDEX_FETCH_MS = 30_000;
+/** How often the screen hears that more of a drive's file index came: it lists the whole album each time. */
+const INDEX_NEWS_MS = 5_000;
 /** Helper: the longest one look waits for one part of what an asker needs. It looks again while the Admin is here. */
 const HANDED_ON_READ_MS = 5_000;
 
@@ -6767,15 +6769,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const handled = before === "running" || before === length;
       if (peers === 0 || handled) return;
       rt.indexFetches.set(key, "running");
+      let toldAt = Date.now();
+      let isMoreUntold = false;
+      function tell(): void {
+        toldAt = Date.now();
+        isMoreUntold = false;
+        if (runtimes.get(id) === rt) deps.onChanged({ cause: "add", folderId: id, memberKey: key });
+      }
+      function onMore(): void {
+        isMoreUntold = true;
+        if (Date.now() - toldAt >= INDEX_NEWS_MS) tell();
+      }
       // "nothing" also tells: the index may have arrived since the list that failed.
-      if ((await drive.fetchIndex({ timeoutMs: INDEX_FETCH_MS })) === "timedOut") {
+      if ((await drive.fetchIndex({ timeoutMs: INDEX_FETCH_MS, onMore })) === "timedOut") {
         rt.indexFetches.delete(key);
+        if (isMoreUntold) tell();
         return;
       }
       rt.indexFetches.set(key, length);
-      if (runtimes.get(id) !== rt) return;
-      deps.onChanged({ cause: "add", folderId: id, memberKey: key });
-      keepSoon(rt);
+      tell();
+      if (runtimes.get(id) === rt) keepSoon(rt);
     } catch (thrown: unknown) {
       rt.indexFetches.delete(key);
       log("error", { where: "drive.fetchIndex", drive: short(key), err: errText(thrown) });
