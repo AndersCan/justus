@@ -225,11 +225,11 @@ describe("renderJoinSheet", () => {
       );
       expect(block?.textContent).toContain("tap OK; if not, tap Cancel request.");
       expect(buttons(div)).toEqual([
-        ["Cancel request", "ui-btn-ghost mr-auto"],
-        ["OK", "ui-btn-primary"],
+        ["Cancel request", "ui-btn-primary"],
+        ["OK", "ui-btn-ghost"],
       ]);
       expect(div.querySelector("[data-dismiss]")?.textContent?.trim()).toBe("OK");
-      expect(div.querySelector("[autofocus]")?.textContent?.trim()).toBe("OK");
+      expect(div.querySelector("[autofocus]")?.textContent?.trim()).toBe("Cancel request");
     });
 
     test("the waiting title shows the Admin's name, and the warning still names the link's", () => {
@@ -254,14 +254,14 @@ describe("renderJoinSheet", () => {
       }
     });
 
-    test("Cancel request sits at the start of the row, apart from the main button", () => {
+    test("Cancel request sits at the start of the row unless it is the main button", () => {
       function atStart(div: HTMLElement) {
         return div.querySelector("button")?.classList.contains("mr-auto");
       }
-      expect(atStart(drawWith("waiting:adminToAccept", mismatch))).toBe(true);
+      expect(atStart(drawWith("waiting:adminToAccept", mismatch))).toBe(false);
       expect(atStart(drawWith("waiting:adminToAccept", invite))).toBe(true);
       expect(atStart(drawWith("waiting:youToUpdate", invite))).toBe(true);
-      expect(atStart(drawWith("waiting:cannotOpen", invite))).toBe(true);
+      expect(atStart(drawWith("waiting:cannotOpen", invite))).toBe(false);
       expect(atStart(drawWith("waiting:gettingAlbum", invite))).toBe(true);
     });
 
@@ -526,9 +526,9 @@ describe("renderJoinSheet update button", () => {
 describe("after the Admin accepted", () => {
   test.each([
     ["waiting:gettingAlbum", copy("invite.ok")],
-    ["waiting:cannotOpen", copy("invite.close")],
+    ["waiting:cannotOpen", copy("invite.cancel_request")],
   ] as const)(
-    "%s keeps Cancel request and %s as the main one, and drops the six words",
+    "%s keeps Cancel request and Close with %s as the main one, and drops the six words",
     (state, main) => {
       const div = document.createElement("div");
       render(renderJoinSheet(viewOf(state, invite), actions, { checkCode: "six words" }), div);
@@ -537,7 +537,7 @@ describe("after the Admin accepted", () => {
       expect(buttons).toEqual([copy("invite.cancel_request"), wayOut]);
       expect(div.querySelector(".ui-btn-primary")?.textContent?.trim()).toBe(main);
       const cancel = [...div.querySelectorAll("button")][0];
-      expect(cancel?.classList.contains("mr-auto")).toBe(true);
+      expect(cancel?.classList.contains("mr-auto")).toBe(state === "waiting:gettingAlbum");
       expect(div.textContent).not.toContain("six words");
     },
   );
