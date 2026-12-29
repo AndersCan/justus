@@ -6,7 +6,6 @@ import type {
   ClearProgress,
   ClearRequest,
   ClearResult,
-  EmptyResult,
   LastCopiesShown,
   LeaveResult,
   ShownFormat,
@@ -493,13 +492,6 @@ export const photoSpecs = {
     args: {} as ClearRequest,
     result: {} as ClearResult,
   },
-  /** Deletes the converted photos; they are made again when needed. */
-  emptyCache: {
-    pluginId: "justus.photos",
-    name: "photos.emptyCache",
-    args: {} as Record<string, never>,
-    result: {} as EmptyResult,
-  },
   changed: {
     pluginId: "justus.photos",
     name: "photos.changed",
@@ -910,9 +902,6 @@ export const photoEvents = {
       request: ClearRequest,
     ): InvokeEnvelope<"photos.clearSpace", ClearRequest, ClearResult> {
       return invokeEvent(photoSpecs.clearSpace, request, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
-    },
-    emptyCache(): InvokeEnvelope<"photos.emptyCache", Record<string, never>, EmptyResult> {
-      return invokeEvent(photoSpecs.emptyCache, {}, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
     deleteAlbum(
       folderId: string,

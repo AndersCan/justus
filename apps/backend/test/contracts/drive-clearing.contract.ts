@@ -139,9 +139,9 @@ export const clearingCases: DriveCase[] = [
     },
   },
   {
-    name: "C7 clearEveryVersion also clears the JPEGs made of the photo, and no other photo's",
+    name: "C7 clearEveryVersion clears no photo whose id only starts the same",
     async run(world, t) {
-      const paths = ["/photos/p1.heic", "/made/p1/1.jpg", "/made/p10/1.jpg"];
+      const paths = ["/photos/p1.heic", "/thumbs/p1.jpg", "/photos/p10.heic"];
       const { b, remote } = await shared(world, { paths, t });
       const [err] = (await remote.clearEveryVersion?.(["p1"], WAIT)) ?? [new Error("not offered")];
       t.noErr([err], "clearEveryVersion");

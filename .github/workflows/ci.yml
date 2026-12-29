@@ -660,6 +660,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Generate test clips
         run: bash apps/android/scripts/video-clips.sh apps/android/app/src/androidTest/assets/video
+      - name: Generate HEIC photos
+        run: node apps/android/scripts/heic-files.mts apps/android/app/src/androidTest/assets/heic
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -691,6 +693,19 @@ jobs:
           disable-animations: true
           working-directory: apps/android
           script: bash scripts/photo-tests.sh
+      - name: iPhone photos on the oldest Android, which may fail but not crash
+        if: ${{ !cancelled() }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          disk-size: 8G
+          ram-size: 2048M
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: apps/android
+          script: bash scripts/photo-tests.sh io.justus.app.photo.HeicConvertTest
       - name: Upload video outputs
         if: ${{ always() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

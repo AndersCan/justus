@@ -14,7 +14,6 @@ import {
   webpCanvas,
 } from "./inspect/testing-photo";
 import { latinText } from "./inspect/latin-text";
-import { isCleanConverted } from "./is-clean-converted";
 import { parseOriginalFacts } from "./parse-original-facts";
 
 const SEED = 20261227;
@@ -122,15 +121,6 @@ describe("inspectPhoto with damaged files", () => {
       };
       await inspectPhoto(read, { size: large.length });
       expect(total).toBeLessThanOrEqual(readLimit(bytes, { size: large.length }));
-    }
-  });
-
-  it("isCleanConverted never rejects", async () => {
-    const random = createRandom(SEED + 2);
-    for (let round = 0; round < ROUNDS; round += 1) {
-      const bytes = damaged(BASES[round % 2] ?? layer, random);
-      const options = { size: bytes.length, ...PHOTO, hdr: "no" } as const;
-      expect(typeof (await isCleanConverted(countedFile(bytes).read, options))).toBe("boolean");
     }
   });
 });

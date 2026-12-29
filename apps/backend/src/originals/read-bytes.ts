@@ -1,26 +1,8 @@
-import { isCleanConverted, type OriginalFacts, type ReadBytes } from "@justus/core";
+import type { ReadBytes } from "@justus/core";
 import type { Drive } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
-import { MAX_MADE_BYTES } from "./format-messages.ts";
-
-export interface MadeCheck {
-  size: number;
-  original: Pick<OriginalFacts, "width" | "height" | "hdr">;
-}
 
 const LOCAL_READ_MS = 5_000;
-
-/**
- * Whether a converted file may be shown as the photo: a clean JPEG of the same size, with HDR when the original has
- * it. "unknown" is HDR by its brightness curve, so that asks for HDR too.
- */
-export function isGoodJpeg(read: ReadBytes, options: MadeCheck): Promise<boolean> {
-  const { size, original } = options;
-  const { width, height, hdr } = original;
-  const hasSides = width !== undefined && height !== undefined;
-  if (!hasSides || size > MAX_MADE_BYTES) return Promise.resolve(false);
-  return isCleanConverted(read, { size, width, height, hdr: hdr === "no" ? "no" : "yes" });
-}
 
 export interface FileAt {
   path: string;

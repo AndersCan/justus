@@ -236,6 +236,15 @@ interface ReadFromOptions {
   need: Need;
   /** How long the read may wait for peers. */
   waitMs?: number;
+  /** Told whether the newest version had all the read needs. */
+  onFound?: (isNewest: boolean) => void;
+}
+
+interface ReadSmallFromOptions {
+  /** What the read needs of the version it goes through. */
+  need: Need;
+  /** How long to wait for peers. */
+  waitMs: number;
 }
 
 interface OpenFromOptions {
@@ -280,8 +289,6 @@ interface WrapOptions {
 /** Folders a photo's files and thumbnails are stored in. */
 const DRIVE_DIR_PHOTOS = "/photos";
 const DRIVE_DIR_THUMBS = "/thumbs";
-/** JPEGs made of a photo for phones that cannot show it. */
-const DRIVE_DIR_MADE = "/made";
 
 /** A phone sent part of a file this lately can still be waiting for the rest. */
 const RECEIVING_MS = 10_000;
@@ -371,9 +378,9 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     }
     return { files, complete };
   }
-  /** True when an entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`, `/made/<id>/1.jpg`) belongs to one of the ids. */
+  /** True when an entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`) belongs to one of the ids. */
   function namesId(key: string, options: NamesIdOptions): boolean {
-    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS, DRIVE_DIR_MADE]) {
+    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS]) {
       if (!key.startsWith(`${dir}/`)) continue;
       const base = key.slice(dir.length + 1);
       if (
@@ -438,6 +445,8 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   /** What the last list for the screen went through; a page's pictures are read there too. */
   let lastListed: any = raw;
   const lateListeners = new Set<() => void>();
+  /** Small files whose newest bytes no phone sent in time: nothing tells when they can be had, so a new peer does. */
+  const readOlder = new Set<string>();
   const versions = createReadableVersions(live, {
     ...(readOnly ? { copy: raw } : {}),
     onLate() {
@@ -467,17 +476,21 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
    * when a peer returns or the missing part comes. With no such version it is the newest, which waits.
    */
   async function readFrom(options: ReadFromOptions): Promise<any> {
-    const { need, waitMs = NEWEST_WAIT_MS } = options;
+    const { need, waitMs = NEWEST_WAIT_MS, onFound } = options;
     if (live.core.writable || live.core.length === 0) return raw;
     const newest: number = raw.version;
     const version = await versions.find({ need, waitMs });
+    onFound?.(version !== undefined && version >= newest);
     if (version === undefined || version >= newest) return raw;
     return checkoutAt(version);
   }
 
   /** `readFrom` for a small file with a time limit: an older version without the file does not mean that there is none. */
-  async function readSmallFrom(path: string, options: Required<ReadFromOptions>): Promise<any> {
-    const from = await readFrom(options);
+  async function readSmallFrom(path: string, options: ReadSmallFromOptions): Promise<any> {
+    const from = await readFrom({
+      ...options,
+      onFound: (isNewest) => (isNewest ? readOlder.delete(path) : readOlder.add(path)),
+    });
     return from === raw || (await from.entry(path, { wait: false })) ? from : raw;
   }
 
@@ -1133,9 +1146,11 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
      */
     onChange(cb) {
       const { core } = live;
-      const onPeer = () => {
-        if (behind.size > 0 && core.contiguousLength < (readOnly ? raw.version : core.length)) cb();
-      };
+      function onPeer(): void {
+        const end = readOnly ? raw.version : core.length;
+        const isIndexBehind = behind.size > 0 && core.contiguousLength < end;
+        if (isIndexBehind || readOlder.size > 0) cb();
+      }
       const growth = readOnly ? [] : ["append", "truncate"];
       for (const event of growth) core.on(event, cb);
       core.on("peer-add", onPeer);

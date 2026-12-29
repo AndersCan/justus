@@ -1,32 +1,20 @@
-import type {
-  ClearProgress,
-  ClearRequest,
-  ClearResult,
-  EmptyResult,
-  StorageReport,
-} from "@justus/core";
+import type { ClearProgress, ClearRequest, ClearResult, StorageReport } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
 
-/** What Justus keeps on this phone, and the two ways to get space back: clear originals, and empty the JPEGs made of them. */
+/** What Justus keeps on this phone, and the way to get space back: clear originals. */
 
 export interface StoragePort {
   read(): Promise<StorageReport>;
   clear(request: ClearRequest): Promise<ClearResult>;
-  emptyCache(): Promise<EmptyResult>;
 }
 
 const examplePort: StoragePort = {
-  read: () => Promise.resolve({ totalBytes: 0, freeBytes: 1, cacheBytes: 0, albums: [] }),
+  read: () => Promise.resolve({ totalBytes: 0, freeBytes: 1, albums: [] }),
   clear: () => Promise.resolve({ cleared: 1, freedBytes: 1, kept: [] }),
-  emptyCache: () => Promise.resolve({ freedBytes: 1 }),
 };
 
 /** How the last thing the person asked for ended. */
-export type StorageEnding =
-  | { kind: "cleared"; result: ClearResult }
-  | ({ kind: "emptied" } & EmptyResult)
-  | { kind: "notCleared" }
-  | { kind: "notEmptied" };
+export type StorageEnding = { kind: "cleared"; result: ClearResult } | { kind: "notCleared" };
 
 export interface StorageContext {
   /** Kept while it is read again, so the page does not go blank. */
@@ -51,22 +39,18 @@ const couldNotReadStorage = state("couldNotReadStorage")();
 const clearingSpace = state("clearingSpace")<ClearRequest>();
 /** Photos were already being cleared when the page was read, for example after a reload. */
 const followingClear = state("followingClear")();
-/** The JPEGs made of originals are deleted. */
-const emptyingCache = state("emptyingCache")();
 
 /** The person opens the Storage page, or taps Retry. */
 export const pageOpened = event("PAGE_OPENED")();
 /** The person confirms Clear space for an album. */
 export const clearAsked = event("CLEAR_ASKED")<ClearRequest>();
-/** The person taps Empty. */
-export const emptyAsked = event("EMPTY_ASKED")();
 /** The phone says how far the clearing is. */
 export const progressed = event("PROGRESSED")<ClearProgress>();
 /** The phone counted what it keeps. */
 const storageRead = event("STORAGE_READ")<{ report: StorageReport }>();
 /** The count did not come. */
 const readFailed = event("READ_FAILED")();
-/** The clearing or emptying ended, well or not. */
+/** The clearing ended, well or not. */
 const ended = event("ENDED")<{ ending: StorageEnding }>();
 
 /** How long the bar stands still before the phone is asked whether it still clears. Asking counts every file, so not more often. */
@@ -81,7 +65,7 @@ export const storageMachine = machine("storage", {
     const { port = examplePort } = options;
     const startingContext: StorageContext = {};
     return Actor({
-      inputs: [pageOpened, clearAsked, emptyAsked, progressed],
+      inputs: [pageOpened, clearAsked, progressed],
       internal: [storageRead, readFailed, ended],
       outputs: [],
       states: [
@@ -91,7 +75,6 @@ export const storageMachine = machine("storage", {
         couldNotReadStorage,
         clearingSpace,
         followingClear,
-        emptyingCache,
       ],
       initial: storageUnread,
       context: startingContext,
@@ -149,14 +132,6 @@ export const storageMachine = machine("storage", {
               context.set({ report: context.get().report });
               return { state: clearingSpace.create(e.payload) };
             },
-          })
-          /** The JPEGs go. */
-          .on(emptyAsked, {
-            to: [emptyingCache],
-            handler: (_e, { context }) => {
-              context.set({ report: context.get().report });
-              return { state: emptyingCache };
-            },
           });
 
         m.state(clearingSpace)
@@ -172,30 +147,15 @@ export const storageMachine = machine("storage", {
               if (!signal.aborted) emit(ended.create({ ending }));
             },
           });
-        m.state(emptyingCache)
-          /** Answers when they are deleted. */
-          .effect({
-            name: "emptyingCache",
-            sends: [ended],
-            fn: async ({ signal, emit }) => {
-              const ending = await port.emptyCache().then(
-                (result): StorageEnding => ({ kind: "emptied", ...result }),
-                (): StorageEnding => ({ kind: "notEmptied" }),
-              );
-              if (!signal.aborted) emit(ended.create({ ending }));
+        m.state(clearingSpace)
+          /** The page says how it ended, and the phone counts again. */
+          .on(ended, {
+            to: [readingStorage],
+            handler: (e, { context }) => {
+              context.set({ report: context.get().report, ending: e.payload.ending });
+              return { state: readingStorage };
             },
           });
-        for (const at of [clearingSpace, emptyingCache]) {
-          m.state(at)
-            /** The page says how it ended, and the phone counts again. */
-            .on(ended, {
-              to: [readingStorage],
-              handler: (e, { context }) => {
-                context.set({ report: context.get().report, ending: e.payload.ending });
-                return { state: readingStorage };
-              },
-            });
-        }
         m.state(clearingSpace)
           /** The bar moves. */
           .on(progressed, {
