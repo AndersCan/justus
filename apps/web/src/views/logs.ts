@@ -14,6 +14,7 @@ import {
   type LogsActor,
 } from "../machines/logs-machine";
 import { groupLogEntries, type LogGroup } from "./log-groups";
+import { settingsLink } from "./back-links";
 import { toast } from "./toast";
 import { onPageChange, pathFor } from "../machines/router-machine";
 import { listRow } from "#design/components/list-row.ts";
@@ -113,7 +114,10 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
     send(logsEvents.loadingStarted.create());
     const [err, res] = await deps.fetchLogs({ tail: LOGS_VIEW_MAX_ENTRIES, ...currentFilter() });
     if (err) {
-      console.error("[logs]", errorMessage(err));
+      // The console goes into the log itself: said once, not at every try.
+      if (actor.snapshot().context.error === undefined) {
+        console.error("[logs]", errorMessage(err));
+      }
       send(logsEvents.loadFailed.create({ message: errorMessage(err) }));
       return;
     }
@@ -217,13 +221,15 @@ export const logsController = createLogsController({
   downloadLogs: (filter) => (isStoreApp() ? shareLogFile(filter) : downloadLogFile(filter)),
 });
 
-/** Stops the tail when the Logs page is left, so nothing polls in the background. Registered once. */
+/** Stops the tail when the Logs page is left, so nothing polls in the background; it is live again at the next visit. Registered once. */
 let leaveHookSet = false;
 function stopOnLeave() {
   if (leaveHookSet) return;
   leaveHookSet = true;
   onPageChange((page, old) => {
-    if (old?.route === "logs" && page?.route !== "logs") logsController.stop();
+    if (old?.route !== "logs" || page?.route === "logs") return;
+    logsController.stop();
+    logsController.setPaused(false);
   });
 }
 
@@ -286,8 +292,10 @@ function logsBody(ctx: {
     ? html`<p class="text-sm text-danger-fg">${t("logs.couldn_t_load_logs")}</p>`
     : nothing;
   return html`
-    <div class="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-2xl flex-col gap-3">
-      <a class="text-sm text-muted hover:text-fg" href=${pathFor("settings")}>${t("logs.back_to_settings")}</a>
+    <div
+      class="mx-auto flex h-[calc(100dvh-7rem-max(1.5rem,env(safe-area-inset-top)))] min-h-[36rem] max-w-2xl flex-col gap-3 md:h-[calc(100dvh-4rem)]"
+    >
+      <div>${settingsLink()}</div>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("logs.live_logs")}</h1>
         <div class="flex items-center gap-2 text-xs text-muted">
@@ -355,21 +363,6 @@ function logsBody(ctx: {
         </span>
       </div>
 
-      <details class="flex justify-end text-xs text-muted">
-        <summary class="ui-btn-ghost cursor-pointer select-none">${t("logs.more")}</summary>
-        <button
-          class="ui-btn-ghost mt-2 text-danger-fg"
-          @click=${() =>
-            void c
-              .clear()
-              .then((ok) =>
-                toast(ok ? copy("logs.logs_cleared") : copy("logs.couldn_t_clear_logs")),
-              )}
-        >
-          ${t("logs.clear")}
-        </button>
-      </details>
-
       ${errorLine}
 
       ${technicalButton({ isShown: technical, count: technicalCount, onTap: c.toggleTechnical })}
@@ -382,6 +375,16 @@ function logsBody(ctx: {
       >
         ${rows}
       </div>
+
+      <button
+        class="ui-btn-ghost self-end text-danger-fg"
+        @click=${() =>
+          void c
+            .clear()
+            .then((ok) => toast(ok ? copy("logs.logs_cleared") : copy("logs.couldn_t_clear_logs")))}
+      >
+        ${t("logs.clear")}
+      </button>
     </div>
   `;
 }

@@ -15,6 +15,6 @@ test("the Live logs row opens /settings/log, and Back returns to Settings", asyn
     page.getByRole("heading", { name: copyText("logs.live_logs"), exact: true }),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: copyText("logs.back_to_settings"), exact: true }).click();
+  await page.getByRole("link", { name: copyText("help.settings"), exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
 });

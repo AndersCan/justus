@@ -45,7 +45,7 @@ test("a failed load shows plain words and no raw error text", async () => {
   view.mockResolvedValue([new Error("secret worker detail"), null]);
   render(logsPage(), host);
   await vi.waitFor(() => expect(host.textContent).toContain("Couldn't load logs"));
-  expect(host.textContent).toContain("Retrying by itself");
+  expect(host.textContent).toContain("Trying again.");
   expect(host.textContent).not.toContain("secret worker detail");
 });
 
@@ -66,18 +66,38 @@ test("a failed Clear does not show the failed-load text", async () => {
   expect(host.textContent).not.toContain("Couldn't load logs");
 });
 
-test("Clear log is behind More, not in the open row", () => {
-  render(logsPage(), host);
-  const clearButton = button("Clear log");
-  expect(clearButton.closest("details")).not.toBeNull();
-  expect(clearButton.closest("details")?.hasAttribute("open")).toBe(false);
-});
-
-test("the log box fills the page instead of a fixed height", () => {
+test("the log box scrolls inside a page of the screen's height", () => {
   render(logsPage(), host);
   const box = host.querySelector(".overflow-auto");
   expect(box?.className).not.toContain("max-h-80");
   expect(box?.className).toContain("flex-1");
+  // With only a least height the page grows with the log, and the box never scrolls.
+  expect(box?.parentElement?.className).toMatch(/(^| )h-\[calc\(100dvh/);
+});
+
+test("loads that go on failing are written to the console once", async () => {
+  vi.useFakeTimers();
+  const written = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    view.mockResolvedValue([null, { entries: [] }]);
+    render(logsPage(), host);
+    await vi.advanceTimersByTimeAsync(0);
+    view.mockResolvedValue([new Error("no answer"), null]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(view.mock.calls.length).toBeGreaterThan(3);
+    expect(written).toHaveBeenCalledTimes(1);
+  } finally {
+    written.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+test("the log is live again at the next visit, also after a scroll held it still", () => {
+  open("/settings/log", { replace: true });
+  render(logsPage(), host);
+  logsController.setPaused(true);
+  open("/settings");
+  expect(logsController.actor.snapshot().context.paused).toBe(false);
 });
 
 test("leaving the Logs page for Settings stops the polling", async () => {
