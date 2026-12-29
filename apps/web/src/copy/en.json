@@ -8057,7 +8057,7 @@
     "screen": ""
   },
   "new_phone.old_phone_loses": {
-    "text": "This phone replaces your old one after a day, or sooner if you say yes on the old one. Then albums you made have no Admin.",
+    "text": "This phone replaces your old one after a day, or sooner if you say yes on the old one. Then you can only look in the albums you made.",
     "status": "approved",
     "where": "New phone sheet › text",
     "who": "Person whose phone was lost",
@@ -8099,14 +8099,14 @@
     "screen": ""
   },
   "new_phone.look_until": {
-    "text": "For now you can only look. You can add photos from {end}, or once you say yes on your old phone.",
+    "text": "For now you can only look. You can add photos to albums others made from {end}, or once you say yes on your old phone.",
     "status": "draft",
     "where": "Every page › notice on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.look_until_yes": {
-    "text": "For now you can only look. You can add photos once you say yes on your old phone.",
+    "text": "For now you can only look. You can add photos to albums others made once you say yes on your old phone.",
     "status": "draft",
     "where": "Every page › notice on a new phone",
     "who": "Person whose phone was lost",
@@ -8155,7 +8155,7 @@
     "screen": ""
   },
   "new_phone.if_mine": {
-    "text": "This phone stops showing your albums, and those you made have no Admin.",
+    "text": "This phone stops showing your albums. In those you made, you can only look.",
     "status": "draft",
     "where": "Question on the old phone › under a button, what the tap does",
     "who": "The person whose computer gave their albums to a new phone",
