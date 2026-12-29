@@ -226,7 +226,7 @@ export function askRow(ask: AskSummary) {
         ? copy("albums.link_no_longer_works")
         : pendingAskLabel(ask);
   const onItsWay = ask.accepted === "gettingAlbum";
-  const tone = ask.status === "waiting" && !onItsWay ? "warning" : "neutral";
+  const tone = isWaiting(ask) && !onItsWay ? "warning" : "neutral";
   const row = listRow({
     title,
     subtitle: label,
