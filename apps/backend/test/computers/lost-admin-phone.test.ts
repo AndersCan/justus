@@ -129,18 +129,18 @@ describe("an album whose Admin lost their phone", () => {
   }, 60_000);
 
   it("gets the photos only the old phone has once it is found, and that one gets nothing more after its yes", async () => {
-    const { hub, ada, fresh, ben, mac } = await lostPhone();
+    const { ada, fresh, ben, mac } = await lostPhone();
     const old = await startAgain(ada);
     await addPhoto(old, "late.jpg");
-    const fay = await letIn(old, { hub, name: "Fay" });
+    await settle();
+    for (const device of [fresh, ben, mac]) {
+      expect(await photosOn(device)).toEqual(["ada.jpg", "ben.jpg"]);
+    }
     await answer(old, { isMine: true });
-    await expectPhotos([fresh, ben, mac, fay], ["ada.jpg", "ben.jpg", "late.jpg"]);
-    await expect.poll(() => peopleOn(fresh), WAIT).toEqual(["Ben", "Fay", "Fresh"]);
-    // Fay never met the new phone's day of silence: she goes by the yes.
-    await expect.poll(() => phonesHeardOf(fay)[0]?.answers?.length, WAIT).toBe(1);
+    await expectPhotos([fresh, ben, mac], ["ada.jpg", "ben.jpg", "late.jpg"]);
     const before = await photosOn(old);
     await addPhoto(ben, "more.jpg");
-    await expectPhotos([fresh, ben, mac, fay], ["ada.jpg", "ben.jpg", "late.jpg", "more.jpg"]);
+    await expectPhotos([fresh, ben, mac], ["ada.jpg", "ben.jpg", "late.jpg", "more.jpg"]);
     await settle();
     expect(await photosOn(old)).toEqual(before);
     // It leads nothing any more either.
@@ -244,12 +244,21 @@ describe("a new phone that says it leads the album", () => {
     const earlier = [{ key: shareKey, name: "Ada", keyId: albumKeys[0]?.id }];
     const drive = await driveAsAdmin(fresh);
     await putJson(drive, { path: "/earlier.json", value: { version: 1, earlier } });
+    const { driveKey } = albumOf(ben);
+    const members = { [driveKey]: { key: driveKey, name: "Ben", addedAt: 1 } };
+    await putJson(drive, { path: "/members.json", value: { version: 1, members } });
     await stop(ben);
     // As a test build saved it: nothing tells that the Admin was no Admin.
     changeSaved(ben, (album) => {
       const { invite } = album as { invite: object };
       const led = { ...invite, owner: identityOf(fresh) };
-      return { ...album, invite: led, adminChain: [shareKey, drive.key], earlier };
+      return {
+        ...album,
+        invite: led,
+        adminChain: [shareKey, drive.key],
+        earlier,
+        frozenAt: undefined,
+      };
     });
     const again = await startAgain(ben);
     await settle();

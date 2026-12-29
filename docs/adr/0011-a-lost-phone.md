@@ -51,11 +51,16 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
     same people. For the others nothing changes: they go on adding photos, and the album names the lost phone's person as Admin. Nobody can let
     somebody in, remove anybody, change a role or delete the album, as with any Admin who is never there. A no of the old phone makes it the Admin
     again. An album the lost phone had handed on (ADR 0003) has the Admin named there.
-    The lost phone can start and act as the Admin before it hears that it was replaced. What it did before counts. Of what it did after, each device
-    ignores a delete, a hand-over, a move, a change of role and whom it took out, and goes on with the album as it was; whom it let in counts after its yes, and everything after its
-    no (`new-phone/lost-admin-drive.ts`). Before and after go by the date in what it wrote, against when the device first followed the new phone. A changed
-    app can write an earlier date, but whoever has the old phone can as well say no. A list that lacks somebody has no date: they are out only with the Admin's signed
-    "out" from before, which members now hand on to each other. Its helper takes no requests until a no.
+    The lost phone can start and act as the Admin before it hears that it was replaced. So each device goes on with the Admin's drive as it held it
+    when it first followed the new phone (`new-phone/frozen-drive.ts`): nothing written later counts, with no date asked, as a wrong clock or a
+    changed app can write any. The version is saved with the album. A device that was off held nothing newer, and one that had nothing of the drive
+    yet keeps the first version that comes. After its yes the photos the lost phone had not sent before come too; the lists, deletes and hand-overs
+    stay as they were. A no brings back the drive as it is now.
+    A signed "out" counts when somebody else than the lost phone hands it on, as whoever follows the new phone hands on only what they had before; members
+    now do that for each other. The removed person can still be named on the list of a device that had not heard of it, but gets nothing from it. A signed "in" waits for a no.
+    Accepted: somebody who does not follow yet can hand on a late "out". That person keeps the photos they have, and the Admin can let them in again after a no.
+    Also accepted: whom the lost phone let in just before stays unknown to devices that had not heard of them. They keep the old album and their photos, and
+    need the link of the new album to be with the others again. Its helper takes no requests until a no.
     No message says that another phone leads an album. One from an older test build is dropped, and an album such a build saved with a new phone
     as its Admin opens as it was before (`new-phone/without-takeover.ts`).
 11. **The new phone makes new links**, for its new albums and for friends. Those of the lost phone end.

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { clearDeletedAlbum, writeDeleteNote } from "../src/albums/lifecycle.ts";
-import { type LostAdmin, lostAdminDrive } from "../src/new-phone/lost-admin-drive.ts";
+import { freezableDrive } from "../src/new-phone/frozen-drive.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
 
 const undo: (() => unknown)[] = [];
@@ -43,7 +43,7 @@ const MEMBERS = JSON.stringify({
   members: { ["ab".repeat(32)]: { key: "ab".repeat(32), name: "Ben", addedAt: 1 } },
 });
 
-it("keeps the lists and the photos from before the delete, and lets go of them after a no", async () => {
+it("keeps the lists and the photos from before the delete, shows late ones after a yes, and lets go after a no", async () => {
   const [lostPhone, ben] = [newStore(), newStore()];
   const own = await lostPhone.openOwn("album");
   await own.put("/members.json", Buffer.from(MEMBERS));
@@ -54,24 +54,24 @@ it("keeps the lists and the photos from before the delete, and lets go of them a
   await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
   expect(await live.download(PHOTO, { timeoutMs: 5_000 })).toBe("here");
 
-  let lost: LostAdmin | undefined = { at: Date.now() };
-  const { drive, mayHaveChanged, close } = lostAdminDrive(live, {
-    lost: () => lost,
-    save: (next) => {
-      lost = next;
-    },
+  let frozenAt: number | undefined = 0;
+  let isAgreed = false;
+  const { drive, mayHaveChanged, close } = freezableDrive(live, {
+    frozenAt: () => frozenAt,
+    save: (version) => (frozenAt = version),
+    isAgreed: () => isAgreed,
     async openAt(version) {
-      const [, copy] = await ben.openAt(own.key, version, { timeoutMs: 5_000 });
-      return copy ?? undefined;
+      const [failed, copy] = await ben.openAt(own.key, version, { timeoutMs: 5_000 });
+      if (failed) throw failed;
+      return copy;
     },
     release: (copy) => void ben.release(copy),
-    wasTakenOut: () => false,
   });
   undo.push(close);
   const readMembers = () => drive.readSmall("/members.json", 100_000, { timeoutMs: 2_000 });
   expect(JSON.parse((await readMembers()) ?? "")).toEqual(JSON.parse(MEMBERS));
 
-  await writeDeleteNote(own, { adminName: "Ada", at: Date.now() + 1 });
+  await writeDeleteNote(own, { adminName: "Ada", at: 1 });
   await clearDeletedAlbum(own, { log: () => {} });
   await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
   expect(await pathsIn(live, "/")).toEqual(["/deleted.json"]);
@@ -85,10 +85,19 @@ it("keeps the lists and the photos from before the delete, and lets go of them a
   expect(JSON.parse((await readMembers()) ?? "")).toEqual(JSON.parse(MEMBERS));
   expect(await drive.readSmall("/deleted.json", 1_000, { timeoutMs: 2_000 })).toBeUndefined();
 
+  const late = "/photos/late.jpg";
+  await own.put(late, Buffer.alloc(1_000, 8));
+  await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
+  expect(await pathsIn(drive, "/photos")).toEqual([PHOTO]);
+  isAgreed = true;
+  expect(await pathsIn(drive, "/photos")).toEqual([PHOTO, late]);
+  expect(await drive.download(late, { timeoutMs: 5_000 })).toBe("here");
+  expect((await drive.readBytes(late))?.length).toBe(1_000);
+
   let told = 0;
   drive.onChange(() => (told += 1));
-  lost = undefined;
+  frozenAt = undefined;
   mayHaveChanged();
   expect(told).toBe(1);
-  expect(await pathsIn(drive, "/")).toEqual(["/deleted.json"]);
+  expect((await pathsIn(drive, "/")).toSorted()).toEqual(["/deleted.json", late]);
 }, 40_000);

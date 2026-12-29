@@ -418,13 +418,7 @@ import {
   type WantedPlace,
 } from "./new-phone/album-places";
 import { withoutTakeover } from "./new-phone/without-takeover";
-import {
-  isFromBefore,
-  type LostAdmin,
-  type LostAdminDrive,
-  lostAdminDrive,
-  parseLostAdmin,
-} from "./new-phone/lost-admin-drive";
+import { type FreezableDrive, freezableDrive } from "./new-phone/frozen-drive";
 import { createComputersMove } from "./new-phone/computers-move";
 import { createNewPhoneMessages } from "./new-phone/new-phone-messages";
 import {
@@ -937,8 +931,8 @@ type FolderRecord = {
   holders?: SavedHolders;
   /** Where each person stands in the album; missing on an album saved by an earlier version. */
   standings?: Standings;
-  /** Not creator: since when a new phone stands for the Admin's lost one, and how the Admin's drive was then. */
-  lostAdmin?: LostAdmin;
+  /** Not creator: the version of the Admin's drive when a new phone took the place of theirs; 0 with nothing here yet. */
+  frozenAt?: number;
 };
 
 /** A notice that stops the album's background work (a `madeAdmin` notice only tells the new Admin). */
@@ -2135,8 +2129,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isTextJSON(f.wholeVersions)) out.wholeVersions = numbersIn(f.wholeVersions);
     if (typeof f.endsAt === "number") out.endsAt = f.endsAt;
     if (typeof f.countedAt === "number") out.countedAt = f.countedAt;
-    const lostAdmin = parseLostAdmin(f.lostAdmin);
-    if (lostAdmin) out.lostAdmin = lostAdmin;
+    if (typeof f.frozenAt === "number") out.frozenAt = f.frozenAt;
     if (f.lifecycle === "archived" || f.lifecycle === "leaving" || f.lifecycle === "deleting") {
       out.lifecycle = f.lifecycle;
     }
@@ -13330,7 +13323,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const about = { album: noteAlbumOf(rt), self, sharesAlbum };
         given.push(...notesOfBoth({ identity, person }, about));
         // The Admin, who tells everybody, is not there any more.
-        const isAlone = sharesAlbum && rt.record.lostAdmin !== undefined;
+        const isAlone = sharesAlbum && rt.record.frozenAt !== undefined;
         if (isAlone) given.push(...Object.values(notes).filter((note) => note.state === "out"));
       }
       const isAdmin = role === "creator";
@@ -13460,7 +13453,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return log("note.refused", { from: short(sender), reason: error.message });
     }
     const { isKept, notes, identity, amRemoved } = received;
-    if (isKept && isNoteOfLost(rt, wire)) {
+    if (isKept && isNoteOfLost(rt, { note: wire, sender })) {
       const held = notesOfLost.get(rt.record.id) ?? [];
       const others = held.filter((note) => note.text !== text);
       notesOfLost.set(rt.record.id, [...others, options].slice(-MAX_WAITING_NOTES));
@@ -13468,9 +13461,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (isKept) {
       keepNotes(rt, { notes, identity });
-      // The lists say who is gone, and this says since when.
-      if (wire.state === "out" && rt.record.lostAdmin)
-        adminsDrives.get(rt.folderDrive)?.readAgain();
       log("note.kept", { folder: short(rt.record.id), who: short(identity), state: wire.state });
     }
     if (amRemoved && isNotedOut(rt)) return hearRemoved(rt);
@@ -13687,16 +13677,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       rt.memberNameCache.set(left.key, left.name);
     }
     adminsDrives.get(rt.folderDrive)?.close();
-    rt.folderDrive = asAdminsDrive(rt.record, hop.drive);
-    // It was watched as a member's drive until now.
-    watchDrive(rt.folderDrive, rt.record.id, key, "add");
     rt.adminChanged = { fromName: left?.name ?? "", toName: hop.next.name };
     patchRecord(rt, {
       adminChain: [...(rt.record.adminChain ?? [rt.record.shareKey]), key],
       ...(rt.record.invite ? { invite: { ...rt.record.invite, owner: hop.next.identity } } : {}),
       // Counters of two Admins do not compare.
       standings: withoutCounters(standingsIn(rt.record)),
+      frozenAt: undefined,
     });
+    rt.folderDrive = asAdminsDrive(rt.record, hop.drive);
+    // It was watched as a member's drive until now.
+    watchDrive(rt.folderDrive, rt.record.id, key, "add");
     // The new Admin's keyring: an Admin that predates keyrings writes none, so the album keeps its keyring.
     await followFolderKeyring(rt, hop.drive);
     log("admin.followed", { folder: short(rt.record.id), to: short(key) });
@@ -13825,71 +13816,50 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return Boolean(record.handover?.written) || isReplaced();
   }
 
-  /**
-   * Whether the Admin's phone counts as lost: undefined while it speaks for the album. Every reading of the
-   * Admin's drive, and every note the Admin signed, goes by this. What was saved counts until this device knows
-   * again who stands for whom.
-   */
-  function lostAdminOf(record: FolderRecord): LostAdmin | undefined {
-    const owner = record.role === "creator" ? undefined : record.invite?.owner?.toLowerCase();
-    const { lostAdmin } = record;
-    if (!setupDone) return lostAdmin;
-    if (owner === undefined || !isPhoneReplaced(owner)) {
-      if (lostAdmin) saveLostAdmin(record, undefined);
-      return undefined;
-    }
-    const isAgreed = newPhones.saidYes(owner);
-    if (lostAdmin && (lostAdmin.isAgreed === true) === isAgreed) return lostAdmin;
-    const { at = Date.now(), before, last } = lostAdmin ?? {};
-    const lost: LostAdmin = { at, before, last, ...(isAgreed ? { isAgreed } : {}) };
-    saveLostAdmin(record, lost);
-    return lost;
+  /** See `FreezePorts`. What was saved counts until this device knows again who stands for whom. */
+  function frozenAt({ role, invite, frozenAt: saved }: FolderRecord): number | undefined {
+    const owner = role === "creator" ? undefined : invite?.owner?.toLowerCase();
+    const isLost = owner !== undefined && isPhoneReplaced(owner);
+    return isLost || (!setupDone && saved !== undefined) ? (saved ?? 0) : undefined;
   }
 
-  function saveLostAdmin(record: FolderRecord, lostAdmin: LostAdmin | undefined): void {
-    const saved = state.folders.find(({ id }) => id === record.id);
-    for (const target of [record, runtimes.get(record.id)?.record, saved]) {
-      if (target) target.lostAdmin = lostAdmin;
+  function saveFrozenAt({ id }: FolderRecord, version: number | undefined): void {
+    for (const record of [runtimes.get(id)?.record, state.folders.find((f) => f.id === id)]) {
+      if (record) record.frozenAt = version;
     }
     saveState();
   }
 
-  /** Whether the Admin signed, before their phone was lost, that whoever holds that drive is out. */
-  function wasTakenOut(record: FolderRecord, options: { key: string; identity?: string }): boolean {
-    const { key, identity } = options;
-    const holder = identity ?? presence.identities.get(key) ?? record.holders?.[key];
-    const note = holder === undefined ? undefined : record.notes?.[holder.toLowerCase()];
-    return note?.state === "out" && (!record.lostAdmin || isFromBefore(note.at, record.lostAdmin));
-  }
-
   /** By the drive that albums read. */
-  const adminsDrives = new WeakMap<Drive, LostAdminDrive & { live: Drive }>();
+  const adminsDrives = new WeakMap<Drive, FreezableDrive>();
 
-  /** The Admin's drive as this device goes by it, see `lostAdminOf`. */
+  /** The Admin's drive as this device goes by it. */
   function asAdminsDrive(record: FolderRecord, live: Drive): Drive {
     const current = () => runtimes.get(record.id)?.record ?? record;
     const { key } = live;
-    const admins = lostAdminDrive(live, {
-      lost: () => lostAdminOf(current()),
-      save: (lost) => saveLostAdmin(current(), lost),
+    const admins = freezableDrive(live, {
+      frozenAt: () => frozenAt(current()),
+      save(version) {
+        record.frozenAt = version;
+        saveFrozenAt(record, version);
+      },
+      isAgreed: () => newPhones.saidYes(current().invite?.owner?.toLowerCase() ?? ""),
       async openAt(version) {
         const albumKey = driveAlbumKey(current(), key);
         const [error, copy] = await deps.drives.openAt(key, version, {
           timeoutMs: 5_000,
           albumKey,
         });
-        if (error)
-          log("error", { where: "lostAdmin.openAt", drive: short(key), err: error.message });
-        return copy ?? undefined;
+        if (error) throw error;
+        return copy;
       },
-      release: (copy) => void deps.drives.release(copy).catch(answerErr("lostAdmin.release")),
-      wasTakenOut: (options) => wasTakenOut(current(), options),
+      release: (copy) => void deps.drives.release(copy).catch(answerErr("frozenDrive.release")),
     });
-    adminsDrives.set(admins.drive, { ...admins, live });
+    adminsDrives.set(admins.drive, admins);
     return admins.drive;
   }
 
-  /** What the lost phone signed after it was replaced, by album. Heard again once it counts. */
+  /** Notes of a lost Admin that wait for a no, by album. */
   const notesOfLost = new Map<string, HearNoteOptions[]>();
 
   /** A new phone stands for an Admin's lost one, or does not any more. */
@@ -13897,21 +13867,27 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!setupDone || closed) return;
     for (const rt of runtimes.values()) {
       const { id } = rt.record;
-      const before = JSON.stringify(rt.record.lostAdmin);
-      const lost = lostAdminOf(rt.record);
+      const isBack = frozenAt(rt.record) === undefined;
+      if (isBack && rt.record.frozenAt !== undefined) saveFrozenAt(rt.record, undefined);
       adminsDrives.get(rt.folderDrive)?.mayHaveChanged();
-      if (JSON.stringify(lost) === before) continue;
-      const held = notesOfLost.get(id) ?? [];
-      notesOfLost.delete(id);
+      const held = (isBack && notesOfLost.get(id)) || [];
+      if (isBack) notesOfLost.delete(id);
       for (const note of held) void hearNote(rt, note).catch(answerErr("notes"));
     }
   }
 
-  /** Whether the lost phone signed the note after it was replaced. Then it waits for a no, and an "in" also for a yes. */
-  function isNoteOfLost(rt: FolderRuntime, note: MembershipNote): boolean {
-    const lost = lostAdminOf(rt.record);
-    if (lost === undefined || isFromBefore(note.at, lost)) return false;
-    return note.state === "out" || !lost.isAgreed;
+  interface NoteFromOptions {
+    note: MembershipNote;
+    sender: string;
+  }
+
+  /**
+   * Whether a note the Admin signed waits for a no of their lost phone. An "out" counts when somebody else hands it
+   * on: whoever follows the new phone hands on only what they had before. The date in it proves nothing.
+   */
+  function isNoteOfLost({ record }: FolderRuntime, { note, sender }: NoteFromOptions): boolean {
+    if (frozenAt(record) === undefined) return false;
+    return note.state === "in" || sender === record.invite?.owner?.toLowerCase();
   }
 
   /** Whether nothing a new phone says as Admin of an album it made may make this device delete something yet. */

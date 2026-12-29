@@ -4,12 +4,12 @@ import { expect } from "vite-plus/test";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import { albumKeyIn } from "../p2p-scenarios.ts";
+import { smallPhoto } from "../small-photo.ts";
 import { type FakeStoreDeps, fakeStoreDeps, joinAsMember, restarted } from "./fake-store-deps.ts";
 import { createFakeHub, type FakeHub, setFakeNodeConnected } from "./fake-world.ts";
 
 export const WAIT = { timeout: 20_000, interval: 50 };
 const DAY_MS = 24 * 60 * 60_000;
-const PHOTO_BYTES = 50_000;
 
 export type Device = { deps: FakeStoreDeps; store: PhotoStore };
 
@@ -111,7 +111,7 @@ export function isToldShutOut(device: Device, options: ShutOutOptions): boolean 
 
 /** Starts the device a day after it heard of the new phone. */
 export async function startNextDay(device: Device, options: StartOptions = {}): Promise<Device> {
-  await stop(device);
+  if (open.includes(device)) await stop(device);
   const phones = phonesHeardOf(device).map((phone) => {
     return { ...phone, heardAt: (phone.heardAt ?? Date.now()) - DAY_MS, followedAt: Date.now() };
   });
@@ -123,9 +123,7 @@ export async function startNextDay(device: Device, options: StartOptions = {}): 
 }
 
 export async function addPhoto(device: Device, name: string): Promise<void> {
-  const [first = 0, second = 0] = Buffer.from(name);
-  const bytes = new Uint8Array(PHOTO_BYTES).fill(first).fill(second, PHOTO_BYTES / 2);
-  const [error] = await device.store.addBytes(name, bytes);
+  const [error] = await device.store.addBytes(name, smallPhoto(...Buffer.from(name)));
   if (error) throw error;
 }
 
@@ -234,6 +232,8 @@ export interface LostPhone {
 interface LostPhoneOptions {
   /** What happens in the album before the phone is lost, when the computer has everything. */
   beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<void>;
+  /** Ben has heard of the new phone, and is off since. */
+  benIsOff?: boolean;
 }
 
 /** Everybody follows the new phone, and nobody leads the album any more. Everybody has "ada.jpg" and "ben.jpg". */
@@ -265,10 +265,13 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
   await expect.poll(() => phonesHeardOf(ben).length, WAIT).toBe(1);
   fresh = await startNextDay(fresh);
   mac = await startNextDay(mac);
-  ben = await startNextDay(ben);
+  if (options.benIsOff) {
+    await stop(ben);
+    setFakeNodeConnected({ hub, node: ben.deps.node, connected: false });
+  } else ben = await startNextDay(ben);
   const newPhone = fresh;
   await expect.poll(() => isLedByLostPhone(newPhone), WAIT).toBe(true);
-  await expectPhotos([fresh, ben, mac], ["ada.jpg", "ben.jpg"]);
+  await expectPhotos([fresh, mac, ...(options.benIsOff ? [] : [ben])], ["ada.jpg", "ben.jpg"]);
   return { hub, ada, fresh, ben, mac };
 }
 
