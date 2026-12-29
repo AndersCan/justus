@@ -18,6 +18,7 @@ import { isHeldHere, videoSize } from "../utils/video-words";
 import { memberBadge } from "./avatar";
 import { personBadge } from "./person-badge";
 import { modalDialog } from "./modal-dialog";
+import { originalLine } from "./original-line";
 
 import { copy, t } from "../copy/copy";
 /** The details button of the open photo or video, and the sheet it opens: its date, its size and who has it. */
@@ -138,7 +139,8 @@ function sheetWords(photo: Photo) {
     has: t("full_photo.has"),
     lacks: t("full_photo.lacks"),
     stillOnly: t("full_photo.only_preview"),
-    yours: copy("photo_holders.arriving"),
+    // One that this phone cannot show is not fetched again after its space was cleared.
+    yours: photo.originalState === "cannotShow" ? "" : copy("photo_holders.arriving"),
     lastHad: t("photo_holders.last_had_full_photo"),
     former: copy("photo_holders.has_the_full_photo_from"),
   };
@@ -153,9 +155,12 @@ function facts(photo: Photo): TemplateResult {
   const size = videoSize(photo.size);
   const isHigh = photo.video?.quality === "high";
   const sizeLine = isHigh ? t("lightbox.size_high", { size }) : t("lightbox.size", { size });
+  const fileLine = photo.original
+    ? originalLine(photo.original)
+    : html`<p data-size>${sizeLine}</p>`;
   return html`<div class="mt-2 text-sm text-muted">
     ${taken}
-    <p data-size>${sizeLine}</p>
+    ${fileLine}
   </div>`;
 }
 
@@ -195,10 +200,13 @@ function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
   const youName = copy("photo_holders.you");
   const yourColor = photo.holders?.kind === "inAlbum" ? photo.holders.yourColor : undefined;
   const youBadge = personBadge({ name: who.yourName || youName, color: yourColor, isYou: true });
-  const sources = [
+  // This phone does not fetch a photo it cannot show; somebody else's still does.
+  const isAwaited = photo.originalState !== "cannotShow" || rows.waiting.length > 0;
+  const holderNames = [
     ...others.map((r) => r.name),
     ...(rows.youArriving ? [] : [copy("photo_holders.you_in_a_sentence")]),
   ];
+  const sources = isAwaited ? holderNames : [];
   return html`
         ${
           !rows.youArriving || others.length > 0

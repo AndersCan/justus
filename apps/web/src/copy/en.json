@@ -6565,6 +6565,13 @@
     "who": "People in an Originals album",
     "screen": ""
   },
+  "originals.could_not_show": {
+    "text": "Couldn't show the full photo. Open it again.",
+    "status": "draft",
+    "where": "Photo › line over the photo, when the phone was short of space or memory",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
   "originals.nobody_has_it": {
     "text": "No phone with this photo is connected.",
     "status": "approved",
@@ -6593,12 +6600,19 @@
     "who": "People in an Originals album",
     "screen": ""
   },
-  "originals.hdr_line": {
-    "text": "HDR photo. It may look less bright here than in your phone's own Photos app.",
+  "originals.file": {
+    "text": "Original · {facts}",
     "status": "approved",
-    "where": "Photo › line under who added it",
+    "where": "Photo viewer › Details › instead of the size",
     "who": "People in an Originals album",
-    "screen": ""
+    "screen": "lightbox"
+  },
+  "originals.hdr": {
+    "text": "HDR",
+    "status": "approved",
+    "where": "Photo viewer › Details › after the size of an original",
+    "who": "People in an Originals album",
+    "screen": "lightbox"
   },
   "originals.leave_last_copies": {
     "text": " {count} from others may be only on this phone, and gone for everyone after you leave.",
@@ -6776,7 +6790,7 @@
     "screen": ""
   },
   "storage.clear_detail": {
-    "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} {device}, if a connected phone has {n?it:them}. Open one while connected to get it back.",
+    "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} {device}, if a connected phone has {n?it:them}. Open one while connected to get it back, if {device} can show it.",
     "status": "draft",
     "where": "Settings › Storage › question",
     "who": "People who open Storage from Settings",
