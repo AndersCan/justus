@@ -237,7 +237,7 @@ interface ReadFromOptions {
   /** How long the read may wait for peers. */
   waitMs?: number;
   /** As in `FindOptions`. */
-  keepsAsking?: boolean;
+  keepsAsking?: () => boolean;
 }
 
 interface ReadSmallFromOptions {
@@ -344,8 +344,10 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   listenBlocks(raw, { onBlock });
   /** The live download of the file index that `keepOnly` runs, and the block it starts from. */
   let liveIndex: { from: number; range: { destroy(): void } } | undefined;
-  /** Set once `keepOnly` keeps one file here: nothing asks for the bytes of another any more. */
   let growthWatched = false;
+  /** Off once `keepOnly` keeps one file here, or the drive closes: what a read lacked is not wanted any more. */
+  let mayKeepAsking = true;
+  const keepsAsking = () => mayKeepAsking;
   /** Reads under way, and the clear of stored bytes that holds new reads back. A clear that overlaps a read can leave the read waiting for a block for good. */
   const reading = new Set<Promise<unknown>>();
   let clearing: Promise<unknown> | undefined;
@@ -485,7 +487,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
 
   /** `readFrom` for a small file with a time limit: an older version without the file does not mean that there is none. */
   async function readSmallFrom(path: string, options: ReadSmallFromOptions): Promise<any> {
-    const from = await readFrom({ ...options, keepsAsking: !growthWatched });
+    const from = await readFrom({ ...options, keepsAsking });
     return from === raw || (await from.entry(path, { wait: false })) ? from : raw;
   }
 
@@ -535,6 +537,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   }
 
   async function closeReads(): Promise<void> {
+    mayKeepAsking = false;
     versions.forget();
     entries.forget();
     const old = [...behind.values()];
@@ -682,7 +685,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     if (live.core.writable) return true;
     const newest: number = raw.version;
     const need = smallFile(live, { path, maxBytes });
-    const version = await versions.find({ need, waitMs: timeoutMs, keepsAsking: !growthWatched });
+    const version = await versions.find({ need, waitMs: timeoutMs, keepsAsking });
     return version !== undefined && version >= newest;
   }
 
@@ -892,6 +895,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       const blobs = await raw.getBlobs();
       const { blockOffset, blockLength } = blob;
       if (!(await blobs.core.has(blockOffset, blockOffset + blockLength))) return missing;
+      mayKeepAsking = false;
       versions.forgetBytesBut(new Set([blockOffset]));
       if (blockOffset > 0) await blobs.core.clear(0, blockOffset);
       const end = blobs.core.length;
@@ -1021,8 +1025,9 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
         }
         if (blobs) {
           ranges.sort((x, y) => x[0] - y[0]);
-          versions.forgetBytesBut(new Set(ranges.map(([from]) => from)));
           const cleared = await clearingBlobs(timeoutMs, async () => {
+            // Only now: a read this waited for can have asked as it gave up.
+            versions.forgetBytesBut(new Set(ranges.map(([from]) => from)));
             let at = 0;
             let bytes = 0;
             const clearGap = async (to: number) => {

@@ -198,8 +198,11 @@ interface FindOptions {
   need: Need;
   /** How long this read waits at most for connected peers. */
   waitMs: number;
-  /** The bytes that do not come in time stay asked for, also when no peer is connected: `onLate` tells when they came. */
-  keepsAsking?: boolean;
+  /**
+   * Whether the bytes that do not come in time stay asked for, also when no peer is connected: `onLate` tells when
+   * they came. Asked when the read gives up, as the drive can be closed by then.
+   */
+  keepsAsking?: () => boolean;
 }
 
 export function createReadableVersions(raw: any, options: ReadableVersionsOptions) {
@@ -208,7 +211,7 @@ export function createReadableVersions(raw: any, options: ReadableVersionsOption
 
   interface WaitOptions {
     deadline: number;
-    keepsAsking?: boolean;
+    keepsAsking?: FindOptions["keepsAsking"];
   }
 
   /** True when a connected peer sent what is missing before the deadline. */
@@ -216,11 +219,13 @@ export function createReadableVersions(raw: any, options: ReadableVersionsOption
     const isConnected = (raw.core.peers?.length ?? 0) > 0;
     const ms = isConnected ? options.deadline - Date.now() : 0;
     if (!bytes) return ms > 0 && parts.blockComes(block, ms);
+    // A read that waits for no phone asks none.
+    if (ms <= 0 && !options.keepsAsking) return false;
     const { core, start, end } = bytes;
     const range = core.download({ start, end });
     const isHere = ms > 0 && (await cameIn(range, Math.min(ms, MISSING_WAIT_MS)));
     // Before this read lets go of them, so what is on its way still comes.
-    if (!isHere && options.keepsAsking) parts.ask(bytes.path, bytes);
+    if (!isHere && options.keepsAsking?.()) parts.ask(bytes.path, bytes);
     range.destroy();
     return isHere;
   }

@@ -236,8 +236,10 @@ it("reads the list as it was before when the bytes of the newest one never came"
   await expect.poll(read, { timeout: 10_000 }).toBe("{}");
 }, 40_000);
 
-it("has the whole list from a slow phone, though the lost phone wrote on and only that was heard", async () => {
-  const { lostPhone, ben, own, live, drive, mayHaveChanged, state, mac } = await bensCopyBehind();
+/** Frozen behind, and the lost phone wrote 20 more photos: of all that Ben heard only the length. */
+async function bensCopyWrittenOn() {
+  const bens = await bensCopyBehind();
+  const { lostPhone, ben, own, live, mayHaveChanged, state } = bens;
   async function hear(): Promise<void> {
     const hearing = hearsOfNewer(live);
     const leave = connect(lostPhone, ben);
@@ -251,6 +253,12 @@ it("has the whole list from a slow phone, though the lost phone wrote on and onl
   for (let i = 0; i < 20; i += 1) await own.put(`/photos/later${i}.jpg`, Buffer.from("later"));
   await hear();
   expect(live.version()).toBe(own.version());
+  await expect.poll(() => live.stats().peers).toBe(0);
+  return { ...bens, known };
+}
+
+it("has the whole list from a slow phone, though the lost phone wrote on and only that was heard", async () => {
+  const { ben, live, drive, mac, known } = await bensCopyWrittenOn();
   expect(drive.stats().length).toBe(known);
 
   connect(mac, ben, { slowMs: 20 });
@@ -260,6 +268,24 @@ it("has the whole list from a slow phone, though the lost phone wrote on and onl
   // Nothing of it is missing, so nothing is waited for.
   expect(await drive.fetchIndex({ timeoutMs: 20_000 })).toBe("nothing");
   expect(await pathsIn(drive, "/photos")).toHaveLength(41);
+}, 60_000);
+
+it("after a yes says that the kept list came, and then still fetches what the lost phone wrote later", async () => {
+  const { lostPhone, ben, own, live, drive, state, mac, known } = await bensCopyWrittenOn();
+  state.isAgreed = true;
+  connect(mac, ben, { slowMs: 20 });
+  await expect.poll(() => live.stats().peers, { timeout: 5_000 }).toBeGreaterThan(0);
+  expect(drive.stats().length).toBe(known);
+  expect(await drive.fetchIndex({ timeoutMs: 5_000 })).toBe("fetched");
+  const onlyHere = { wait: false, older: true } as const;
+  expect(await pathsIn(drive, "/photos", onlyHere)).toHaveLength(41);
+
+  // Another length than the one just fetched: the album fetches each length once.
+  expect(drive.stats().length).toBe(own.version());
+  expect(await drive.fetchIndex({ timeoutMs: 300 })).toBe("timedOut");
+  connect(lostPhone, ben);
+  expect(await drive.fetchIndex({ timeoutMs: 10_000 })).toBe("fetched");
+  expect(await pathsIn(drive, "/photos", { wait: false })).toHaveLength(61);
 }, 60_000);
 
 it("tells when a slow phone sends the bytes of the list after the read gave up", async () => {
