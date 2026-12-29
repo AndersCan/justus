@@ -170,8 +170,22 @@ export async function putOwnPhoto(device: Device, options: PutOwnPhotoOptions): 
   const { name, extra = {} } = options;
   const drive = await ownAlbumDrive(device);
   const bytes = Buffer.from(name);
-  const original = { v: 1, format: "jpeg", bytes: bytes.length, width: 400, height: 300, hdr: "no" };
-  const metadata = { addedAt: 5, name, mime: "image/jpeg", takenAt: "2024-07-01T12:00:00", original, ...extra };
+  const original = {
+    v: 1,
+    format: "jpeg",
+    bytes: bytes.length,
+    width: 400,
+    height: 300,
+    hdr: "no",
+  };
+  const metadata = {
+    addedAt: 5,
+    name,
+    mime: "image/jpeg",
+    takenAt: "2024-07-01T12:00:00",
+    original,
+    ...extra,
+  };
   await drive.put(`/photos/${name}`, bytes, { metadata });
 }
 

@@ -189,7 +189,10 @@ describe("an album whose Admin lost their phone", () => {
       },
     });
     await expect
-      .poll(async () => (await fresh.store.list({ all: true })).some(({ id }) => id === "film"), WAIT)
+      .poll(
+        async () => (await fresh.store.list({ all: true })).some(({ id }) => id === "film"),
+        WAIT,
+      )
       .toBe(true);
     const photos = await fresh.store.list({ all: true });
     const film = photos.find(({ id }) => id === "film");
