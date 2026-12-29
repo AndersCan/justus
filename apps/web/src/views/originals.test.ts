@@ -72,7 +72,12 @@ afterEach(() => {
 });
 
 function kindCards() {
-  return [...document.querySelectorAll<HTMLElement>("[data-album-kinds] [role=radio]")];
+  return [...document.querySelectorAll<HTMLInputElement>("[data-album-kinds] [type=radio]")];
+}
+
+/** The line that says what the kind does. */
+function aboutOf(card: HTMLInputElement | undefined) {
+  return document.getElementById(card?.getAttribute("aria-describedby") ?? "");
 }
 
 function createTrip() {
@@ -84,18 +89,30 @@ function createTrip() {
 test("a new album holds originals, unless the person picks smaller copies", async () => {
   hoisted.createFolder.mockResolvedValue([null, { folder: trip }]);
   const first = startAlbum("Create", { mayHoldOriginals: true });
-  expect(kindCards().map((card) => card.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+  expect(kindCards().map((card) => card.checked)).toEqual([true, false]);
   createTrip();
   await first;
   expect(hoisted.createFolder).toHaveBeenLastCalledWith("Trip", "originals");
   const second = startAlbum("Create", { mayHoldOriginals: true });
   kindCards()[1]?.click();
-  expect(kindCards().map((card) => card.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+  expect(kindCards().map((card) => card.checked)).toEqual([false, true]);
   createTrip();
   await second;
   expect(hoisted.createFolder).toHaveBeenLastCalledWith("Trip");
   void startAlbum("Create", { mayHoldOriginals: true });
-  expect(kindCards()[0]?.getAttribute("aria-checked")).toBe("true");
+  expect(kindCards()[0]?.checked).toBe(true);
+});
+
+/** For each kind, whether its line is hidden. */
+function hiddenLines() {
+  return kindCards().map((card) => aboutOf(card)?.classList.contains("invisible"));
+}
+
+test("only the picked kind says what it does", () => {
+  void startAlbum("Create", { mayHoldOriginals: true });
+  expect(hiddenLines()).toEqual([false, true]);
+  kindCards()[1]?.click();
+  expect(hiddenLines()).toEqual([true, false]);
 });
 
 test("an album that could not be made is tried again with the kind that was picked", async () => {
@@ -105,7 +122,7 @@ test("an album that could not be made is tried again with the kind that was pick
   createTrip();
   expect(await first).toBeNull();
   void startAlbum("Create", { mayHoldOriginals: true });
-  expect(kindCards()[1]?.getAttribute("aria-checked")).toBe("true");
+  expect(kindCards()[1]?.checked).toBe(true);
   document.querySelector<HTMLElement>("[data-dismiss]")?.click();
 });
 
@@ -372,18 +389,18 @@ test("a refused original says why, once for each reason", () => {
   ]);
 });
 
-test("the choice says everybody can save or share the original; the question before the first add says they get it, with its place", async () => {
-  const canSave = /can save or share/;
-  const place = /can include where they were taken/;
+test("the choice and the question before the first add both say that everybody can save the original, with its place", async () => {
+  const canSave = /can save/;
+  const place = /where they were taken/;
   void startAlbum("Create", { mayHoldOriginals: true });
-  const [originals, copies] = document.querySelectorAll("[data-album-kinds] [role=radio]");
-  expect(copies.textContent).not.toMatch(canSave);
-  expect(originals.textContent).toMatch(canSave);
-  expect(originals.textContent).toMatch(place);
+  const [originals, copies] = kindCards().map(aboutOf);
+  expect(copies?.textContent).not.toMatch(canSave);
+  expect(originals?.textContent).toMatch(canSave);
+  expect(originals?.textContent).toMatch(place);
   hoisted.confirmAction.mockResolvedValueOnce(false);
   await agreeToAddOriginals("trip");
   const { detail } = hoisted.confirmAction.mock.calls[0][0];
-  expect(detail).not.toMatch(canSave);
+  expect(detail).toMatch(canSave);
   expect(detail).toMatch(place);
 });
 

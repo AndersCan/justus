@@ -60,6 +60,24 @@ for (const width of [320, 390]) {
   });
 }
 
+test("with text twice as large, what a new album holds fits the sheet, and an arrow key picks the other kind", async ({
+  page,
+}) => {
+  await page.goto("/albums");
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  await page.getByRole("button", { name: copyText("gallery.new_album"), exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: copyText("gallery.new_album") });
+  const kinds = sheet.getByRole("radiogroup", { name: copyText("originals.what_it_holds") });
+  const spill = await kinds.evaluate((each) => each.scrollWidth - each.clientWidth);
+  expect(spill).toBeLessThanOrEqual(0);
+  const originals = kinds.getByRole("radio", { name: copyText("originals.originals") });
+  await expect(originals).toBeChecked();
+  await originals.press("ArrowRight");
+  const copies = kinds.getByRole("radio", { name: copyText("originals.copies") });
+  await expect(copies).toBeChecked();
+  await expect(copies).toHaveAccessibleDescription(copyText("originals.copies_about"));
+});
+
 /** Friends this one phone cannot have by itself. */
 const FRIENDS = [
   { identity: "a".repeat(64), name: "Ben" },

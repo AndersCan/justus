@@ -19,10 +19,7 @@ export async function pickFromAlbumMenu(page: Page, options: AlbumMenuPick) {
 
 /** In the open sheet for a new album. */
 export async function chooseSmallerCopies(page: Page) {
-  // The other choice has these words in its own line, so only a name that starts with them counts.
-  const copies = page.getByRole("radio", { name: new RegExp(`^${copyText("originals.copies")}`) });
-  await copies.click();
-  await expect(copies).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("radio", { name: copyText("originals.copies"), exact: true }).check();
 }
 
 interface AlbumByName {
