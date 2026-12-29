@@ -218,6 +218,79 @@ test("a release run is a test build only when test_build is ticked", () => {
   expect(/default: \w+/.exec(input)?.[0]).toEqual("default: false");
 });
 
+test("wait_for_statuses is off by default", () => {
+  const [, input = ""] = read("release.yml").split("      wait_for_statuses:\n");
+  expect(/default: \w+/.exec(input)?.[0]).toEqual("default: false");
+});
+
+test("both status jobs wait up to 100 minutes only with wait_for_statuses, else 5", () => {
+  const jobs = jobTexts(read("release.yml"));
+  for (const name of ["mac-status", "testflight-status"]) {
+    const job = jobs.get(name) ?? "";
+    expect(job.match(/^    timeout-minutes: (.+)$/m)?.[1]).toEqual(
+      "${{ inputs.wait_for_statuses && 100 || 5 }}",
+    );
+  }
+});
+
+/** The `CONTEXT:` and `WAIT_FOR_STATUSES:` env lines of one job. */
+function statusEnvOf(workflow: string, options: JobOptions): string[] {
+  const job = jobTexts(workflow).get(options.job) ?? "";
+  return job.split("\n").filter((line) => /^ +(CONTEXT|WAIT_FOR_STATUSES): /.test(line));
+}
+
+/** The entries of one job's `permissions:` block, up to the next key of the job. */
+function permissionsOf(workflow: string, options: JobOptions): string[] {
+  const job = jobTexts(workflow).get(options.job) ?? "";
+  const [, block = ""] = job.split("    permissions:\n");
+  const entries: string[] = [];
+  for (const line of block.split("\n")) {
+    if (!/^ {6}\S/.test(line)) break;
+    entries.push(line);
+  }
+  return entries;
+}
+
+test("each status job reads its own context, with WAIT_FOR_STATUSES from the input", () => {
+  const workflow = read("release.yml");
+  expect(statusEnvOf(workflow, { job: "mac-status" })).toEqual([
+    "          CONTEXT: mac/simulator",
+    "          WAIT_FOR_STATUSES: ${{ inputs.wait_for_statuses }}",
+  ]);
+  expect(statusEnvOf(workflow, { job: "testflight-status" })).toEqual([
+    "          CONTEXT: mac/testflight",
+    "          WAIT_FOR_STATUSES: ${{ inputs.wait_for_statuses }}",
+  ]);
+});
+
+test("each status job runs the shared commit-status script", () => {
+  const jobs = jobTexts(read("release.yml"));
+  for (const name of ["mac-status", "testflight-status"]) {
+    const runs = (jobs.get(name) ?? "")
+      .split("\n")
+      .filter((line) => line.includes("commit-status.ts"));
+    expect(runs).toEqual(["        run: node scripts/release-testflight/commit-status.ts"]);
+  }
+});
+
+test("android does not need testflight-status", () => {
+  expect(needsOf(read("release.yml"), { job: "android" })).toEqual([
+    "preflight",
+    "mac-status",
+    "mac",
+  ]);
+});
+
+test("both status jobs have exactly contents: read and statuses: read", () => {
+  const workflow = read("release.yml");
+  for (const job of ["mac-status", "testflight-status"]) {
+    expect(permissionsOf(workflow, { job })).toEqual([
+      "      contents: read",
+      "      statuses: read",
+    ]);
+  }
+});
+
 const nextVersion = [
   "pnpm exec bumpy version",
   'echo "JUSTUS_TEST_COMMIT=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"',
