@@ -236,6 +236,15 @@ interface ReadFromOptions {
   need: Need;
   /** How long the read may wait for peers. */
   waitMs?: number;
+  /** Told whether the newest version had all the read needs. */
+  onFound?: (isNewest: boolean) => void;
+}
+
+interface ReadSmallFromOptions {
+  /** What the read needs of the version it goes through. */
+  need: Need;
+  /** How long to wait for peers. */
+  waitMs: number;
 }
 
 interface OpenFromOptions {
@@ -436,6 +445,8 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   /** What the last list for the screen went through; a page's pictures are read there too. */
   let lastListed: any = raw;
   const lateListeners = new Set<() => void>();
+  /** Small files whose newest bytes no phone sent in time: nothing tells when they can be had, so a new peer does. */
+  const readOlder = new Set<string>();
   const versions = createReadableVersions(live, {
     ...(readOnly ? { copy: raw } : {}),
     onLate() {
@@ -465,17 +476,21 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
    * when a peer returns or the missing part comes. With no such version it is the newest, which waits.
    */
   async function readFrom(options: ReadFromOptions): Promise<any> {
-    const { need, waitMs = NEWEST_WAIT_MS } = options;
+    const { need, waitMs = NEWEST_WAIT_MS, onFound } = options;
     if (live.core.writable || live.core.length === 0) return raw;
     const newest: number = raw.version;
     const version = await versions.find({ need, waitMs });
+    onFound?.(version !== undefined && version >= newest);
     if (version === undefined || version >= newest) return raw;
     return checkoutAt(version);
   }
 
   /** `readFrom` for a small file with a time limit: an older version without the file does not mean that there is none. */
-  async function readSmallFrom(path: string, options: Required<ReadFromOptions>): Promise<any> {
-    const from = await readFrom(options);
+  async function readSmallFrom(path: string, options: ReadSmallFromOptions): Promise<any> {
+    const from = await readFrom({
+      ...options,
+      onFound: (isNewest) => (isNewest ? readOlder.delete(path) : readOlder.add(path)),
+    });
     return from === raw || (await from.entry(path, { wait: false })) ? from : raw;
   }
 
@@ -1128,9 +1143,10 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     /** Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). */
     onChange(cb) {
       if (readOnly) return () => {};
-      const onPeer = () => {
-        if (behind.size > 0 && raw.core.contiguousLength < raw.core.length) cb();
-      };
+      function onPeer(): void {
+        const isIndexBehind = behind.size > 0 && raw.core.contiguousLength < raw.core.length;
+        if (isIndexBehind || readOlder.size > 0) cb();
+      }
       raw.core.on("append", cb);
       raw.core.on("truncate", cb);
       raw.core.on("peer-add", onPeer);
