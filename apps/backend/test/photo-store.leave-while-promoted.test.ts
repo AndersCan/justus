@@ -48,13 +48,33 @@ function holdLeftNotes(deps: ReturnType<typeof phoneDeps>, hold: { on: boolean }
   };
 }
 
+/** Files in `unread` did not arrive on this phone in time, on any drive but its own. */
+function withUnread(deps: ReturnType<typeof phoneDeps>, unread: ReadonlySet<string>) {
+  const open = deps.drives.open.bind(deps.drives);
+  deps.drives.open = async (...args: Parameters<typeof open>) => {
+    const opened = await open(...args);
+    const [, drive] = opened;
+    if (!drive) return opened;
+    const readSmall = drive.readSmall.bind(drive);
+    drive.readSmall = async (...asked: Parameters<typeof readSmall>) => {
+      const [path, , options] = asked;
+      if (!unread.has(path)) return readSmall(...asked);
+      if (options?.older === false) throw new Error(`${path} is not here`);
+      return undefined;
+    };
+    return opened;
+  };
+  return deps;
+}
+
 async function album() {
   const hub = createFakeHub();
   const hold = { on: false };
   const adminDeps = phoneDeps(hub, "Anna");
   const release = holdLeftNotes(adminDeps, hold);
   const admin = createPhotoStore(adminDeps);
-  const ben = createPhotoStore(phoneDeps(hub, "Ben"));
+  const benUnread = new Set<string>();
+  const ben = createPhotoStore(withUnread(phoneDeps(hub, "Ben"), benUnread));
   await admin.ready();
   await ben.ready();
   const created = await admin.createFolder("Trip");
@@ -72,7 +92,7 @@ async function album() {
     await admin.close();
     await ben.close();
   };
-  return { admin, ben, hold, release, folderId, benFolderId, key, names, close };
+  return { admin, ben, benUnread, hold, release, folderId, benFolderId, key, names, close };
 }
 
 describe("a Viewer leaves while being made a Collaborator", () => {
@@ -100,6 +120,22 @@ describe("a Viewer leaves while being made a Collaborator", () => {
     const gone = () =>
       (s.ben.debugState() as { gone: { kind?: string }[] }).gone.map((g) => g.kind);
     expect(gone()).toEqual(["waitingForAdminToSeeYouLeft"]);
+    s.release();
+    await until(() => gone().length === 0);
+    await s.close();
+  }, 30_000);
+
+  it("their phone keeps waiting while it cannot read the list they moved to", async () => {
+    const s = await album();
+    s.hold.on = true;
+    expect((await s.ben.leaveAlbum(s.benFolderId))[0]).toBeNull();
+    s.benUnread.add("/members.json");
+    expect((await s.admin.makeMember(s.folderId, s.key))[0]).toBeNull();
+    await sleep(1_500);
+    const gone = () =>
+      (s.ben.debugState() as { gone: { kind?: string }[] }).gone.map((g) => g.kind);
+    expect(gone()).toEqual(["waitingForAdminToSeeYouLeft"]);
+    s.benUnread.clear();
     s.release();
     await until(() => gone().length === 0);
     await s.close();

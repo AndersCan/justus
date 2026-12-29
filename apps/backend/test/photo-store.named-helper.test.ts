@@ -399,8 +399,8 @@ it.each<{ what: string; isLetIn: boolean }>([
     await new Promise((resolve) => setTimeout(resolve, 4_000));
     expect([adaAgain.sent.length, macAgain.sent.length]).toEqual(quiet);
     expect(await helperIn(adaAgain, folderId)).toMatchObject({ answersOnTheWay: 0 });
-    // A block ends the ask too, so the helper has a no for her instead.
-    expect(keptBy(macAgain)).toMatchObject({ asks: [zoeId], answered: [zoeId] });
+    // Only her own phone can tell that she did not come, so until it is on the helper has no answer for her.
+    expect(keptBy(macAgain)).toMatchObject({ asks: [zoeId], answered: isLetIn ? [zoeId] : [] });
     await adaAgain.stop();
 
     const zoeAgain = await startAgain(zoe);
@@ -408,9 +408,14 @@ it.each<{ what: string; isLetIn: boolean }>([
     if (isLetIn) {
       await until(async () => (await zoeAgain.store.folders()).folders.length === 1, "the album");
     } else {
+      await settled();
+      expect((await zoeAgain.store.folders()).asks).toMatchObject([{ status: "waiting" }]);
+      const deps = Object.assign(restarted(adaAgain.deps), { isBlocked });
+      const adaLast = await startPhone(deps);
       await until(async () => {
         return (await zoeAgain.store.folders()).asks[0]?.status === "declined";
       }, "the no");
+      await adaLast.stop();
     }
     const { folders } = await zoeAgain.store.folders();
     expect(folders.map((album) => album.shareKey)).toEqual(isLetIn ? [shareKey] : []);
