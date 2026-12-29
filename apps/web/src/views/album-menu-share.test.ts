@@ -314,7 +314,11 @@ describe("leaving an album the person led on a lost phone", () => {
     });
 
     test("an ordinary album that came back is held the same way", async () => {
-      const folder = { ...status.folder, role: "reader", leaveHeldUntil: Date.now() + 60_000 };
+      const folder = {
+        ...status.folder,
+        role: "reader" as const,
+        leaveHeldUntil: Date.now() + 60_000,
+      };
       const host = await menuWith([ownPhoto], shownWith(folder));
       await leaveWith(host, { answers: [], folder });
       await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(cannotYet));
