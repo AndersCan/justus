@@ -1,6 +1,6 @@
 import { Actor, event, state, machine, type Clock } from "@mantaq/core";
 import { PRESENCE_TICK_MS } from "../utils/presence";
-import { type ReachClock, unreachableMember } from "../utils/reach-hint";
+import { type ReachClock, reachHintOf, unreachableMember } from "../utils/reach-hint";
 import { foldersActor, type FoldersActor } from "./folders-machine";
 import { galleryActor, type GalleryActor } from "./gallery-machine";
 import { syncActor, type SyncActor } from "./sync-machine";
@@ -9,7 +9,8 @@ import { syncActor, type SyncActor } from "./sync-machine";
  * The clock behind "last seen ...": while some friend's phone is not connected it
  * moves `now` on every 15 seconds, so the words and the 30 second off rule stay true.
  * It also keeps since when nobody else in the open album can be reached, for "Connecting to ..."
- * and the WiFi hint (`utils/reach-hint.ts`). That count starts again when the app comes back.
+ * and the WiFi hint (`utils/reach-hint.ts`). That count starts again when the app comes back,
+ * unless the hint already shows.
  */
 
 /** Every other member's phone is connected, and no listed photo waits for a phone that is not. Nothing counts time. */
@@ -39,9 +40,10 @@ function movedTo(before: ReachClock, now: number): ReachClock {
   return hasSlept ? countedFrom(before, now) : { ...before, now };
 }
 
-/** The clock at `now`, with the time nobody could be reached counted from then. */
+/** The clock at `now`, with the time nobody could be reached counted from then. A hint that already shows stays: still nobody was reached. */
 function countedFrom(before: ReachClock, now: number): ReachClock {
   const { unreached } = before;
+  if (reachHintOf(before) !== null) return { now, unreached };
   return { now, unreached: unreached && { ...unreached, since: now } };
 }
 
