@@ -11405,7 +11405,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const phoneCodes = createNewPhoneCodes({
     ownIdentity: () => ownDrive.key,
     ownName: () => deps.computerName ?? "Computer",
-    isComputer: deps.isComputer === true,
+    isOfPerson: () => {
+      const isComputer = deps.isComputer === true && isSomebodysComputer();
+      return isComputer && !newPhones.isLeftOut(ownDrive.key);
+    },
     startOver,
     owner() {
       const { person, isShutOut } = devices.whose(ownDrive.key);
