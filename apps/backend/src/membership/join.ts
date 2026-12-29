@@ -35,6 +35,8 @@ export const DRIVE_PATH_REQUESTS = "/requests.json";
  * topic for `/requests.json`, controls these bytes; without a cap one file can
  * exhaust memory. 1 MiB holds thousands of members. */
 export const MAX_PEER_JSON_BYTES = 1024 * 1024;
+/** For the list of deleted photos, which only grows: about 80,000 of them. Only the Admin writes it. */
+export const MAX_REMOVED_BYTES = 16 * 1024 * 1024;
 
 /** A peer record that is not on this device and cannot be fetched (the peer left) reads as missing after this long; the next poll retries. */
 const PEER_READ_TIMEOUT_MS = 5_000;
@@ -79,16 +81,16 @@ export type FoundJoinRequests = {
 };
 
 /** Reads a small text record, or null when missing, unreadable, or larger
- * than {@link MAX_PEER_JSON_BYTES}. */
+ * than `maxBytes` ({@link MAX_PEER_JSON_BYTES} when it is not given). */
 export async function readRecord(
   drive: Drive,
-  options: { path: string; log: JoinLog; timeoutMs?: number },
+  options: { path: string; log: JoinLog; timeoutMs?: number; maxBytes?: number },
 ): Promise<string | null> {
-  const { path, log, timeoutMs } = options;
+  const { path, log, timeoutMs, maxBytes = MAX_PEER_JSON_BYTES } = options;
   try {
     const text = await drive.readSmall(
       path,
-      MAX_PEER_JSON_BYTES,
+      maxBytes,
       timeoutMs === undefined ? undefined : { timeoutMs },
     );
     return text ?? null;

@@ -20,7 +20,7 @@ import { missingMoveSpace } from "./move-space";
 import { copyAlbumEntries } from "../rotate-album";
 import type { AlbumPorts, AlbumResult } from "./albums";
 import { errText, type P2pLog } from "../p2p-log.ts";
-import { readRecord } from "../membership/join.ts";
+import { MAX_REMOVED_BYTES, readRecord } from "../membership/join.ts";
 import { PHOTO_DIRS } from "./lifecycle";
 
 /** How many earlier drives one album lists. */
@@ -79,7 +79,9 @@ export async function checkMoveSpace(
 ): Promise<AlbumResult<true>> {
   const { oldDrive, earlierAdmins = [], freeBytes, log } = options;
   if (!freeBytes) return [null, true];
-  const removed = parseRemoved(await readRecord(oldDrive, { path: "/removed.json", log }));
+  const removed = parseRemoved(
+    await readRecord(oldDrive, { path: "/removed.json", log, maxBytes: MAX_REMOVED_BYTES }),
+  );
   const missing = await missingMoveSpace({
     sources: [
       { drive: oldDrive },
@@ -139,7 +141,9 @@ export async function moveAlbum(
     await copyHeld(oldDrive, target);
     await copyFormer(oldDrive, target);
 
-    const removedAll = parseRemoved(await readRecord(oldDrive, { path: "/removed.json", log }));
+    const removedAll = parseRemoved(
+      await readRecord(oldDrive, { path: "/removed.json", log, maxBytes: MAX_REMOVED_BYTES }),
+    );
     const adminKeys: string[] = [];
     const copies = new Map<string, string>();
     for (const [i, past] of pastAdmins.entries()) {

@@ -37,7 +37,7 @@ export interface FlagDrivePort {
 export interface FlagsPorts {
   /** This phone's own album drive: where its reports go. */
   own: FlagDrivePort & { writeText(text: string): Promise<void> };
-  /** Member drives (the Admin reads these; others never call `members`). */
+  /** Member drives and viewer drives that may hold a report (the Admin reads these; others never call `members`). */
   members(): Promise<FlagDrivePort[]>;
   isAdmin: boolean;
   dismissed(): readonly string[];

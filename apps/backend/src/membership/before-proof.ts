@@ -33,18 +33,36 @@ export function takeWaiting(waiting: WaitingMessages): unknown[] {
   return texts.map((text): unknown => JSON.parse(text));
 }
 
-/** The connection to close when too much waits: the one with the most, so a flood goes before a friend. */
+interface WaitingConnection {
+  waiting: WaitingMessages;
+  /** Who signed that the connection is theirs. That comes sooner than the proof their messages wait for. */
+  signedAs?: string;
+}
+
+interface OverLimitOptions {
+  isKnown(identity: string): boolean;
+}
+
+/**
+ * The connection to close when too much waits: one over its own limit, or else the fullest one of nobody this phone
+ * knows. A stranger can open many with little each, and those must not push out a friend who has more to say.
+ */
 export function overWaitingLimit(
-  all: Iterable<[number, { waiting: WaitingMessages }]>,
+  all: Iterable<[number, WaitingConnection]>,
+  options: OverLimitOptions,
 ): number | undefined {
   let sum = 0;
-  let most = 0;
-  let fullest: number | undefined;
-  for (const [conn, { waiting }] of all) {
-    sum += waiting.size;
-    if (waiting.size <= most) continue;
-    most = waiting.size;
-    fullest = conn;
+  const waiting: { conn: number; size: number; signedAs: string | undefined }[] = [];
+  for (const [conn, { waiting: said, signedAs }] of all) {
+    if (said.size > MAX_WAITING) return conn;
+    if (said.size === 0) continue;
+    sum += said.size;
+    waiting.push({ conn, size: said.size, signedAs });
   }
-  return most > MAX_WAITING || sum > MAX_WAITING_IN_ALL ? fullest : undefined;
+  if (sum <= MAX_WAITING_IN_ALL) return undefined;
+  const strangers = waiting.filter(({ signedAs }) => {
+    return signedAs === undefined || !options.isKnown(signedAs);
+  });
+  const [first, ...others] = strangers.length > 0 ? strangers : waiting;
+  return others.reduce((fullest, each) => (each.size > fullest.size ? each : fullest), first).conn;
 }
