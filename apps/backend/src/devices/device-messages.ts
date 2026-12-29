@@ -3,6 +3,7 @@
  * those who share an album or a friendship with them, and passes on what is newer. Rules in known-devices.ts;
  * photo-store keeps the connections and albums. Decision in docs/adr/0009-a-person-has-devices.md.
  */
+import { type KeepOptions, keepWhenFull } from "../keep-when-full";
 import type { KeptJsonFile } from "../kept-json-file";
 import type { DeviceBundle, FriendMessage, Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
@@ -57,12 +58,7 @@ interface HearOptions {
   sender: string;
 }
 
-interface PutOptions {
-  /** Without it, what a full disk did not take counts until the app ends. With it, it does not count. */
-  mustSave?: boolean;
-}
-
-interface SignListOptions extends PutOptions {
+interface SignListOptions extends KeepOptions {
   /** Words of computers that the list goes with. */
   words?: readonly Signed[];
   /** Asked again once the list is signed: false throws it away. */
@@ -79,7 +75,7 @@ export interface DeviceMessages {
   /** Whose device it says it is, with their word for it, also when this device does not know that person yet. */
   personOf(identity: string): string;
   /** Takes in what this device signed itself, and tells the others. False when it is not on the disk. */
-  put(bundle: DeviceBundle, options?: PutOptions): boolean;
+  put(bundle: DeviceBundle, options?: KeepOptions): boolean;
   /**
    * Phone: signs the person's next list and takes it in. `next` sees the newest list, or answers why there
    * is none to sign. All lists go through here, one after the other: each takes the next counter.
@@ -113,14 +109,12 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
     log: ports.log,
   });
   const early = new Map<string, Early>();
-  /** What could not be saved, as the disk was full: it counts all the same, and is saved with the next change. */
-  let unsaved: KnownDevices | undefined;
+  const kept = keepWhenFull(ports.kept, {
+    onRefused: (error) => ports.log("error", { where: "devices.save", err: String(error) }),
+  });
+  const known = kept.load;
   let isClosed = false;
   let signing: Promise<unknown> = Promise.resolve();
-
-  function known(): KnownDevices {
-    return unsaved ?? ports.kept.load();
-  }
 
   let lastTrusted:
     | { from: KnownDevices; people: ReadonlySet<string>; devices: KnownDevices }
@@ -136,19 +130,6 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
       lastTrusted = { from, people, devices: withoutPeople(from, { people }) };
     }
     return lastTrusted.devices;
-  }
-
-  /** False when the disk was full. */
-  function save(devices: KnownDevices, options: PutOptions): boolean {
-    try {
-      ports.kept.save(devices);
-      unsaved = undefined;
-      return true;
-    } catch (error: unknown) {
-      if (!options.mustSave) unsaved = devices;
-      ports.log("error", { where: "devices.save", err: String(error) });
-      return false;
-    }
   }
 
   function hearEarly(): void {
@@ -204,16 +185,16 @@ export function createDeviceMessages(ports: DeviceMessagePorts): DeviceMessages 
   }
 
   /** False when it is not on the disk. */
-  function take(bundle: DeviceBundle, options: PutOptions = {}): boolean {
+  function take(bundle: DeviceBundle, options: KeepOptions = {}): boolean {
     if (isClosed) return false;
     const before = known();
     const { verify } = ports;
     const after = hearDevices(before, { bundle, verify, self: ports.ownIdentity() });
-    if (after === before) return unsaved === undefined;
-    const kept = withoutStrangers(after, { isKept: ports.isKnown, isClose: ports.isClose });
+    if (after === before) return kept.isSaved();
+    const next = withoutStrangers(after, { isKept: ports.isKnown, isClose: ports.isClose });
     // There was no room for them: writing the file again would change nothing.
-    if (kept[bundle.person] === before[bundle.person]) return unsaved === undefined;
-    const isSaved = save(kept, options);
+    if (next[bundle.person] === before[bundle.person]) return kept.isSaved();
+    const isSaved = kept.keep(next, options) === undefined;
     if (!isSaved && options.mustSave) return false;
     ports.log("devices.changed", { person: short(bundle.person) });
     ports.changed(bundle.person);
