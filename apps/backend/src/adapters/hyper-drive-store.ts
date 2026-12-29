@@ -6,6 +6,7 @@ import {
   blobsWithin,
   countBytesHere,
   eachWithin,
+  forgetEntries,
   hasFile,
   listenBlocks,
   localBytes,
@@ -526,6 +527,13 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       () => false,
     );
     return isKnown ? listed : openFrom(path, options);
+  }
+
+  /** Remembers what the screen lists. A copy that fills up is listed at one version after the other, and each keeps every entry it read in memory. */
+  function showFrom(from: any): void {
+    if (from === lastListed) return;
+    if (lastListed !== raw) forgetEntries(lastListed);
+    lastListed = from;
   }
 
   /** What a listing goes through. One that waits for no peer, or is of a copy, goes through an older version only when told to. */
@@ -1113,7 +1121,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     async *list(dir, opts): AsyncGenerator<DriveEntry> {
       const isLocal = opts?.wait === false;
       const from = await listFrom(dir, opts);
-      if (isLocal || from !== raw) lastListed = from;
+      if (isLocal || from !== raw) showFrom(from);
       const entries = from.list(dir, isLocal ? { wait: false } : {});
       for await (const e of isLocal ? eachWithin<any>(entries, { ms: LOCAL_LOOKUP_MS }) : entries) {
         yield toDriveEntry(e);
@@ -1138,7 +1146,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
         startTime();
         hearBlock = () => {
           startTime();
-          onMore?.();
+          if (onMore?.() === false) resolve("timedOut");
         };
       });
       if (onMore) core.on("download", hearBlock);

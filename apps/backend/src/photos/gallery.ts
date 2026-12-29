@@ -149,33 +149,36 @@ export interface ListGalleryOptions {
   log: GalleryLog;
   /** Each drive's entries as last read whole, by drive key; this call updates it. */
   lastEntries?: Map<string, DriveScan["entries"]>;
+  /** The same for a drive of which only a part is here, until it is read whole; this call updates it. */
+  lastPart?: Map<string, DriveScan["entries"]>;
   /** Each drive's `/removed.json` text as last read, by drive key; this call updates it. */
   lastRemoved?: Map<string, string>;
 }
 
 /**
- * Reads the album's gallery off its drives. A drive it cannot list is logged and shown as
- * `lastEntries` has it, else as far as its list is all here, or skipped when no version is.
+ * Reads the album's gallery off its drives. A drive it cannot list is logged and shown as far as its
+ * list is all here, else as `lastPart` or `lastEntries` has it, or skipped when nothing does.
  */
 export async function listGallery(
   sources: GallerySource[],
   options: ListGalleryOptions,
 ): Promise<Gallery> {
-  const { removedFrom, memberName, log, lastEntries, lastRemoved } = options;
+  const { removedFrom, memberName, log, lastEntries, lastPart, lastRemoved } = options;
   const unread: GallerySource[] = [];
   function lastRead(source: GallerySource): DriveScan | null {
     unread.push(source);
-    const entries = lastEntries?.get(source.key);
+    const entries = lastPart?.get(source.key) ?? lastEntries?.get(source.key);
     return entries ? { key: source.key, entries } : null;
   }
-  /** The drive as last read whole, or not read since the app started: the newest version that is all here. */
-  async function lastReadOrOlder(source: GallerySource): Promise<DriveScan | null> {
+  /** The newest version that is all here, which grows while the rest comes, or the drive as last read. */
+  async function olderOrLastRead(source: GallerySource): Promise<DriveScan | null> {
     const last = lastRead(source);
-    if (last) return last;
     const older = await listPhotosInTime(source.drive, { wait: false, older: true }).catch(
       () => "timeout" as const,
     );
-    return older === "timeout" ? null : { key: source.key, entries: older };
+    if (older === "timeout") return last;
+    lastPart?.set(source.key, older);
+    return { key: source.key, entries: older };
   }
   async function nameOf({ key, drive }: GallerySource): Promise<[string, string]> {
     const known = memberName(key);
@@ -224,11 +227,12 @@ export async function listGallery(
           return lastRead({ key, drive });
         }
         lastEntries?.set(key, entries);
+        lastPart?.delete(key);
         return { key, entries };
       } catch (e: unknown) {
         complete = false;
         log("error", { where: "drive.scan", drive: short(key), err: errText(e) });
-        return lastReadOrOlder({ key, drive });
+        return olderOrLastRead({ key, drive });
       }
     }),
   );

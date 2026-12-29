@@ -1468,6 +1468,10 @@ type FolderRuntime = {
   listSeq: number;
   /** Each drive's entries as last read whole, shown while it cannot be listed. */
   lastEntries: Map<string, DriveEntry[]>;
+  /** The same for the drives of which only a part is here. */
+  lastPart?: Map<string, DriveEntry[]>;
+  /** When the screen last heard that more of a drive's file index came, and how long it hears nothing after that. */
+  indexNews?: { toldAt: number; pauseMs: number };
   /** By drive key: a file index fetch under way, or the drive length one was fetched up to. */
   indexFetches: Map<string, "running" | number>;
   /** "<driveKey>:<id>" of photos this phone deleted this session. */
@@ -1513,8 +1517,11 @@ const MAX_TIMES_GIVEN_WAY = 2;
 const FOLLOW_TURN_MS = 120_000;
 /** How long a fetch of a drive's file index waits for the next part. */
 const INDEX_FETCH_MS = 30_000;
-/** How often the screen hears that more of a drive's file index came: it lists the whole album each time. */
-const INDEX_NEWS_MS = 5_000;
+/** How long the screen first waits to hear that more of a file index came. It lists the whole album each time, so each wait is longer than the one before. */
+const INDEX_NEWS_MS = 4_000;
+const MAX_INDEX_NEWS_MS = 30_000;
+/** How often a fetch of a file index looks whether it is still wanted. */
+const INDEX_CHECK_MS = 1_000;
 /** Helper: the longest one look waits for one part of what an asker needs. It looks again while the Admin is here. */
 const HANDED_ON_READ_MS = 5_000;
 
@@ -6755,35 +6762,56 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return stillToDrop({ report: rt.held.get(key), ...proof });
   }
 
+  function isFetchingIndex(rt: FolderRuntime): boolean {
+    return [...rt.indexFetches.values()].includes("running");
+  }
+
+  /** Whether the screen hears now that more of the album's file indexes came: soon at first, and less and less often. All drives together, as each time the whole album is listed. */
+  function isTimeForIndexNews(rt: FolderRuntime): boolean {
+    const now = Date.now();
+    const { toldAt = now, pauseMs = INDEX_NEWS_MS } = rt.indexNews ?? {};
+    if (now - toldAt < pauseMs) return false;
+    rt.indexNews = { toldAt: now, pauseMs: Math.min(pauseMs * 1.5, MAX_INDEX_NEWS_MS) };
+    return true;
+  }
+
   /**
-   * Fetches the file index a listing lacked, then has the screen list again. Once per drive
-   * length, so a list that keeps failing for another reason does not push for ever.
+   * Fetches the file index a listing lacked, and has the screen list again while it comes and at the end. Once
+   * per drive length, so a list that keeps failing for another reason does not push for ever.
    */
   async function fetchUnread(rt: FolderRuntime, { key, drive }: GallerySource): Promise<void> {
     const id = rt.record.id;
-    if (runtimes.get(id) !== rt || freezesAlbum(rt.record)) return;
-    if (key !== selfKeyOf(rt) && isBlockedIn(rt, { key })) return;
+    function isWanted(): boolean {
+      if (runtimes.get(id) !== rt || freezesAlbum(rt.record)) return false;
+      return key === selfKeyOf(rt) || !isBlockedIn(rt, { key });
+    }
+    if (!isWanted()) return;
     try {
       const { length, peers } = drive.stats();
       const before = rt.indexFetches.get(key);
       const handled = before === "running" || before === length;
       if (peers === 0 || handled) return;
-      rt.indexFetches.set(key, "running");
-      let toldAt = Date.now();
-      let isMoreUntold = false;
       function tell(): void {
-        toldAt = Date.now();
-        isMoreUntold = false;
-        if (runtimes.get(id) === rt) deps.onChanged({ cause: "add", folderId: id, memberKey: key });
+        if (isWanted()) deps.onChanged({ cause: "add", folderId: id, memberKey: key });
       }
-      function onMore(): void {
-        isMoreUntold = true;
-        if (Date.now() - toldAt >= INDEX_NEWS_MS) tell();
+      let hasMoreCome = false;
+      let checkedAt = Date.now();
+      function onMore(): boolean {
+        hasMoreCome = true;
+        const now = Date.now();
+        if (now - checkedAt < INDEX_CHECK_MS) return true;
+        checkedAt = now;
+        if (!isWanted()) return false;
+        if (isTimeForIndexNews(rt)) tell();
+        return true;
       }
+      if (!isFetchingIndex(rt)) rt.indexNews = { toldAt: Date.now(), pauseMs: INDEX_NEWS_MS };
+      rt.indexFetches.set(key, "running");
       // "nothing" also tells: the index may have arrived since the list that failed.
       if ((await drive.fetchIndex({ timeoutMs: INDEX_FETCH_MS, onMore })) === "timedOut") {
         rt.indexFetches.delete(key);
-        if (isMoreUntold) tell();
+        // The list that this brings starts the next fetch. Without a part nothing would be different.
+        if (hasMoreCome) tell();
         return;
       }
       rt.indexFetches.set(key, length);
@@ -6825,6 +6853,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       memberName: (k) => (k === selfKey ? state.name : nameOf(rt, k)),
       log,
       lastEntries: rt.lastEntries,
+      lastPart: (rt.lastPart ??= new Map()),
       lastRemoved,
     });
     for (const source of gallery.unread) void fetchUnread(rt, source);
@@ -8368,6 +8397,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       memberName: (key) => nameOf(rt, key) ?? UNKNOWN_DEVICE,
       log,
       lastEntries: rt.lastEntries,
+      lastPart: (rt.lastPart ??= new Map()),
     });
     return showPhotos(gallery.photos, { kind: "originals" });
   }

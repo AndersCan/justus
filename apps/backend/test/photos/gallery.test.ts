@@ -238,6 +238,49 @@ describe("listGallery", () => {
     }
   });
 
+  it("shows more of a drive while the rest of its list comes, and keeps that when a look takes too long", async () => {
+    const [a, b] = devices(2);
+    const da = await a.drives.openOwn("a");
+    const db = await b.drives.openOwn("b");
+    const lastEntries = new Map<string, DriveScan["entries"]>();
+    const lastPart = new Map<string, DriveScan["entries"]>();
+    let older: "here" | "never comes" = "here";
+    const filling: Drive = {
+      ...db,
+      async *list(dir, options) {
+        if (!options?.older) throw new Error("BLOCK_NOT_AVAILABLE");
+        if (older === "never comes") await new Promise<never>(() => {});
+        yield* db.list(dir);
+      },
+    };
+    async function shown(drive: Drive) {
+      const sources = [
+        { key: da.key, drive: da },
+        { key: db.key, drive },
+      ];
+      const options = { removedFrom: da, memberName: () => "X", log: a.log, lastEntries, lastPart };
+      const { photos, unread } = await listGallery(sources, options);
+      return { ids: photos.map(({ id }) => id).toSorted(), unread: unread.length };
+    }
+
+    await photoAt(db, { id: "p1", addedAt: 1000 });
+    expect(await shown(db)).toEqual({ ids: ["p1"], unread: 0 });
+    await photoAt(db, { id: "p2", addedAt: 2000 });
+    expect(await shown(filling)).toEqual({ ids: ["p1", "p2"], unread: 1 });
+    vi.useFakeTimers();
+    try {
+      older = "never comes";
+      const pending = shown(filling);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await pending).toEqual({ ids: ["p1", "p2"], unread: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+    await photoAt(db, { id: "p3", addedAt: 3000 });
+    expect(await shown(db)).toEqual({ ids: ["p1", "p2", "p3"], unread: 0 });
+    expect(lastPart.size).toBe(0);
+  });
+
   for (const how of ["fails", "never answers"] as const) {
     it(`shows a drive as last read when its list ${how}, names it unread, and still hides deletes`, async () => {
       const [a, b] = devices(2);
