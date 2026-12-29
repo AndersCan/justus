@@ -286,6 +286,7 @@ export const folderSummarySchema = s.object({
   ),
   hasNoHelper: s.optional(s.true),
   ledByLostPhone: s.optional(s.oneOf("yours", "theirs")),
+  leaveHeldUntil: s.optional(s.number),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 

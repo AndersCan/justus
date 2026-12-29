@@ -131,7 +131,10 @@ describe("detailsSheet", () => {
   });
   it("shows the unsure and former sections when they have rows", () => {
     const el = draw(
-      detailsSheet(photo(h({ here: false, unsure: [m("Jo")], former: ["Ola"] })), nobody),
+      detailsSheet(
+        photo(h({ here: false, others: [m("Ada")], unsure: [m("Jo")], former: ["Ola"] })),
+        nobody,
+      ),
     );
     expect(el.textContent).toContain("Hasn't said yet");
     expect(el.textContent).toContain("No longer in this album");
@@ -226,7 +229,14 @@ describe("detailsSheet waiting", () => {
   it("says neither for a video, which comes when they play it, nor while this phone waits too", () => {
     const waiting = [w("Ben"), w("Cy", false)];
     expect(details({ ...photo(h({ waiting })), video })).toEqual([]);
-    expect(details(photo(h({ here: false, waiting })))).toEqual(["Arriving…"]);
+    expect(details(photo(h({ here: false, waiting })))).toEqual([]);
+  });
+  it("says Arriving… beside You only while a phone that has the photo is connected", () => {
+    expect(details(photo(h({ here: false, others: [m("Ada")] })))).toEqual(["Arriving…"]);
+    expect(details(photo(h({ here: false, others: [{ ...m("Ada"), connected: false }] })))).toEqual(
+      [],
+    );
+    expect(details(photo(h({ here: false, others: [] })))).toEqual([]);
   });
   it("does not say this phone gets a photo it cannot show, only that somebody else's can", () => {
     function smallLines(waiting: ReturnType<typeof w>[]) {
