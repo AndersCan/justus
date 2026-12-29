@@ -20,7 +20,7 @@ export type HolderMark = "elsewhere" | "notSeenLately" | "onlyHere";
  * - `cleared`: its space was cleared here; opening it fetches it again.
  * - `nobodyHasIt`: no phone connected now has it.
  * - `cannotShow`: this phone cannot show it: it cannot open this kind of photo, also when the photo was cleared here,
- *   or it is short of space or memory for now.
+ *   or, only in an `OriginalChange`, it was short of space or memory.
  * - `cannotOpen`: the file is damaged, refused, or of a kind Justus never opens.
  */
 export type OriginalState = "fetching" | "cleared" | "nobodyHasIt" | "cannotShow" | "cannotOpen";

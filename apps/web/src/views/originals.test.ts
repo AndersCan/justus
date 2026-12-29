@@ -195,7 +195,7 @@ test("somebody else's photo without a grid picture asks for a small one, over it
 
 test.each([
   ["nobodyHasIt", "No phone with this photo"],
-  ["cannotShow", "Can't show the full photo here."],
+  ["cannotShow", "Couldn't show the full photo. Open it again."],
   ["cannotOpen", "Justus can't open"],
 ] satisfies [FullPhotoState, string][])("the viewer says it when a photo is %s", (now, text) => {
   const host = document.createElement("div");
@@ -206,6 +206,35 @@ test.each([
   };
   render(viewerSlides(original, { sequence: [original], player: undefined, fullPhoto }), host);
   expect(host.querySelector("[data-small-copy]")?.textContent).toContain(text);
+});
+
+test("a photo this phone never can show does not say to open it again", () => {
+  const host = document.createElement("div");
+  const photo: Photo = { ...original, originalState: "cannotShow" };
+  const fullPhoto = {
+    drawn: () => {},
+    failed: () => {},
+    withState: (draw: (state: FullPhotoState) => unknown) => draw("cannotShow"),
+  };
+  render(viewerSlides(photo, { sequence: [photo], player: undefined, fullPhoto }), host);
+  const label = host.querySelector("[data-small-copy]")?.textContent;
+  expect(label).toBe("Can't show the full photo here.");
+});
+
+test("an original that could not be shown is loaded again when it is opened again", () => {
+  const host = document.createElement("div");
+  const cake: Photo = { ...original, id: "cake", url: "/full/cake" };
+  const sequence = [original, cake];
+  function open(photo: Photo) {
+    render(viewerSlides(photo, { sequence, player: undefined }), host);
+    return host.querySelector("[data-open-photo]");
+  }
+  const failed = open(original);
+  open(cake);
+  // A new image element asks for the photo anew.
+  const isNew = open(original) !== failed;
+  const loaded = [...host.querySelectorAll("img")].map((image) => image.getAttribute("src"));
+  expect({ isNew, loaded }).toEqual({ isNew: true, loaded: ["/full/beach"] });
 });
 
 test("a Viewer who leaves hears of originals that are on no other phone", () => {

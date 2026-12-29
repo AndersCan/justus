@@ -6572,6 +6572,13 @@
     "who": "People in an Originals album",
     "screen": ""
   },
+  "originals.could_not_show": {
+    "text": "Couldn't show the full photo. Open it again.",
+    "status": "draft",
+    "where": "Photo › line over the photo, when the phone was short of space or memory",
+    "who": "People in an Originals album",
+    "screen": ""
+  },
   "originals.nobody_has_it": {
     "text": "No phone with this photo is connected.",
     "status": "approved",
