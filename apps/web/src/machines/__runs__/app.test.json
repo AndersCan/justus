@@ -52,6 +52,34 @@
         },
         {
           "kind": "event",
+          "event": "BLOCKS_LOAD_FAILED",
+          "payload": {},
+          "actor": {
+            "region": "blocks"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LOAD_FAILED",
+          "payload": {
+            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
+          },
+          "actor": {
+            "region": "friends"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SEEN_READ_FAILED",
+          "payload": {
+            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
+          },
+          "actor": {
+            "region": "seen"
+          }
+        },
+        {
+          "kind": "event",
           "event": "reopenRequest",
           "payload": {
             "ask": {
@@ -465,6 +493,46 @@
           "payload": {},
           "actor": {
             "region": "listRefresh"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUM_CHECK_FAILED",
+          "payload": {
+            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
+          },
+          "actor": {
+            "region": "sync"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LOAD_FAILED",
+          "payload": {
+            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
+          },
+          "actor": {
+            "region": "folders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LOAD_FAILED",
+          "payload": {
+            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
+          },
+          "actor": {
+            "region": "requests"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LOAD_FAILED",
+          "payload": {
+            "message": "WebSocket disconnected before request could be sent (socket never opened after 5 retries)"
+          },
+          "actor": {
+            "region": "gallery"
           }
         }
       ]
