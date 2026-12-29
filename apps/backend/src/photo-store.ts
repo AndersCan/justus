@@ -324,6 +324,7 @@ import {
   type GivenAlbum,
   type NamedPerson,
   type EarlierEntry,
+  type ChannelMessage,
   parseAlbumKeys,
   type LinkTime,
   type RegistryFile,
@@ -426,12 +427,7 @@ import {
   relationTo,
   type Whose,
 } from "./devices/known-devices";
-import {
-  type AlbumPlaceMessage,
-  createAlbumPlaces,
-  type PlaceOfPhone,
-  type WantedPlace,
-} from "./new-phone/album-places";
+import { createAlbumPlaces, type PlaceOfPhone, type WantedPlace } from "./new-phone/album-places";
 import { withoutTakeover } from "./new-phone/without-takeover";
 import { type FreezableDrive, freezableDrive } from "./new-phone/frozen-drive";
 import { createComputersMove } from "./new-phone/computers-move";
@@ -1405,6 +1401,30 @@ type FolderRuntime = {
   /** The originals the last listing showed, by `<drive key>:<photo id>`. */
   originals?: ReadonlyMap<string, OriginalRef>;
 };
+
+type NewRuntime = Pick<FolderRuntime, "record" | "folderDrive" | "selfDrive"> &
+  Partial<FolderRuntime>;
+
+/** An open album of which nothing was read yet, apart from what is given. */
+function newRuntime(given: NewRuntime): FolderRuntime {
+  return {
+    memberDrives: new Map(),
+    keptAt: new Map(),
+    memberNameCache: new Map(),
+    viewers: {},
+    mounted: new Set(),
+    watcherRemoves: new Set(),
+    held: new Map(),
+    heldBackfilled: false,
+    listSeq: 0,
+    lastEntries: new Map(),
+    indexFetches: new Map(),
+    deletedHere: new Set(),
+    unheld: new Set(),
+    former: [],
+    ...given,
+  };
+}
 
 /** Of the phones that leave, only one the Admin removed tells the Admin it deleted its copy; any other leave is seen on the Admin's own list. */
 export function adminToTellDeleted(record: {
@@ -2506,6 +2526,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   // --- Who gets which drive (see albums/serving.ts). ----------------------
+  /** How everything that talks to other phones reaches them. */
+  const peers = {
+    ownIdentity: () => ownDrive.key,
+    connections: openConnections,
+    provenIdentity: verifiedIdentity,
+    send: (conn: number, message: ChannelMessage) => network.sendAnswer(conn, message),
+  };
   /** Code of an ask to this phone's own drive for it, learned when its topic is served or its join starts. */
   const askDriveKeys = new Map<string, string>();
   const devicesFile = createKeptJsonFile({
@@ -2523,12 +2550,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   });
   /** Whose computers are whose: a computer gets what its person gets. */
   const devices = createDeviceMessages({
-    ownIdentity: () => ownDrive.key,
+    ...peers,
     verify: (proof) => deps.drives.verifyIdentity(proof),
     sign: (message) => deps.drives.signAsIdentity(message),
-    connections: openConnections,
-    provenIdentity: verifiedIdentity,
-    send: (conn, message) => network.sendAnswer(conn, message),
     kept: devicesFile,
     isKnown(phone) {
       const { person } = newPhones.whose(phone);
@@ -2574,12 +2598,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   });
   /** Which new phone stands for which lost one. */
   const newPhones = createNewPhoneMessages({
-    ownIdentity: () => ownDrive.key,
+    ...peers,
     verify: (proof) => deps.drives.verifyIdentity(proof),
     sign: (message) => deps.drives.signAsIdentity(message),
-    connections: openConnections,
-    provenIdentity: verifiedIdentity,
-    send: (conn, message) => network.sendAnswer(conn, message),
     kept: newPhonesFile,
     computers: {
       relationTo: (options) => relationTo(devices.known(), options),
@@ -9865,25 +9886,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // clear the pending badge. Pending only applies to requested, un-enrolled
       // (reader) folders like the one created at join() time.
       const pending = role === "reader" && Boolean(record.pending);
-      const rt: FolderRuntime = {
+      const rt = newRuntime({
         record: { ...record, role, driveKey: role === "reader" ? "" : selfKey, pending },
         folderDrive: fd,
         selfDrive,
-        memberDrives: new Map(),
-        keptAt: new Map(),
-        memberNameCache: new Map(),
-        viewers: {},
-        mounted: new Set(),
-        watcherRemoves: new Set(),
-        held: new Map(),
-        heldBackfilled: false,
-        listSeq: 0,
-        lastEntries: new Map(),
-        indexFetches: new Map(),
-        deletedHere: new Set(),
-        unheld: new Set(),
-        former: [],
-      };
+      });
       runtimes.set(record.id, rt);
       // The app may have stopped between a block and this. From here on the album is served.
       holdBlockedYeses(rt);
@@ -10089,7 +10096,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     if (createErr) throw new Error(createErr.message);
 
-    const rt: FolderRuntime = {
+    const rt = newRuntime({
       record: {
         id: folderId,
         name,
@@ -10104,21 +10111,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
       folderDrive: newDrive,
       selfDrive: newDrive,
-      memberDrives: new Map(),
-      keptAt: new Map(),
-      memberNameCache: new Map(),
-      viewers: {},
-      mounted: new Set(),
-      watcherRemoves: new Set(),
-      held: new Map(),
-      heldBackfilled: false,
-      listSeq: 0,
-      lastEntries: new Map(),
-      indexFetches: new Map(),
-      deletedHere: new Set(),
-      unheld: new Set(),
-      former: [],
-    };
+    });
     runtimes.set(folderId, rt);
     void refreshServing(rt);
     state.folders.push(rt.record);
@@ -10767,12 +10760,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   const helper = createHelperMessages({
-    ownIdentity: () => ownDrive.key,
+    ...peers,
     sign: (message) => deps.drives.signAsIdentity(message),
     verify: (proof) => deps.drives.verifyIdentity(proof),
-    connections: openConnections,
-    provenIdentity: verifiedIdentity,
-    send: (conn, message) => network.sendAnswer(conn, message),
     kept: createKeptJsonFile({
       dir: deps.storageDir,
       name: "helping.json",
@@ -10834,14 +10824,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   const friendLinks = createFriendLinkMessages({
-    ownIdentity: () => ownDrive.key,
+    ...peers,
     ownName: () => state.name,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     now: () => Date.now(),
     random: () => crypto.randomBytes(32).toString("hex"),
-    connections: openConnections,
-    provenIdentity: verifiedIdentity,
-    send: (conn, message) => network.sendAnswer(conn, message),
     isResting: isOutOfPlace,
     kept: createKeptJsonFile({
       dir: deps.storageDir,
@@ -10981,7 +10968,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   const phoneCodes = createNewPhoneCodes({
-    ownIdentity: () => ownDrive.key,
+    ...peers,
     ownName: () => deps.computerName ?? "Computer",
     isOfPerson: () => {
       const isComputer = deps.isComputer === true && isSomebodysComputer();
@@ -11009,9 +10996,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     meetings: () => meetings.load(),
     keepMeeting: (identity, meeting) => computers.keepMeeting(identity, meeting),
     tellAgain: (conn) => computerAlbums.tellAgain(conn),
-    connections: openConnections,
-    provenIdentity: verifiedIdentity,
-    send: (conn, message) => network.sendAnswer(conn, message),
     serveTopic: serveMeetingTopic,
     leaveTopic: leaveMeetingTopic,
     shutOut: (computer) => computers.shutOut(computer),
@@ -11021,7 +11005,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   });
 
   const computers = createComputerCodes({
-    ownIdentity: () => ownDrive.key,
+    ...peers,
     ownName: () => deps.computerName ?? "Computer",
     personName: () => state.name,
     isComputer: deps.isComputer === true,
@@ -11047,9 +11031,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isLeftOut: () => newPhones.isLeftOut(ownDrive.key),
     toCome: () => computersMove.toCome(),
     meetings,
-    connections: openConnections,
-    provenIdentity: verifiedIdentity,
-    send: (conn, message) => network.sendAnswer(conn, message),
     serveTopic: serveMeetingTopic,
     leaveTopic: leaveMeetingTopic,
     changed: () => deps.onChanged({ cause: "computers" }),
@@ -11058,13 +11039,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   });
 
   const computerAlbums = createComputerAlbums({
-    ownIdentity: () => ownDrive.key,
+    ...peers,
     devices,
     computers: () =>
       computersOf(devices.trusted(), { person: ownDrive.key }).map((c) => c.identity),
-    connections: openConnections,
-    provenIdentity: verifiedIdentity,
-    send: (conn, message) => network.sendAnswer(conn, message),
     kept: createKeptJsonFile({
       dir: deps.storageDir,
       name: "computer-albums.json",
@@ -11264,10 +11242,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   // --- A new phone's own drive in the albums of others. Decision in docs/adr/0011-a-lost-phone.md, rule 9. ---
 
   const albumPlaces = createAlbumPlaces({
-    ownIdentity: () => ownDrive.key,
-    connections: openConnections,
-    provenIdentity: verifiedIdentity,
-    send: (conn, message: AlbumPlaceMessage) => network.sendAnswer(conn, message),
+    ...peers,
     wanted: placesWanted,
     give: givePlace,
     log,
@@ -11580,13 +11555,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   const named = createNamedHelper({
-    ownIdentity: () => ownDrive.key,
+    ...peers,
     sign: (message) => deps.drives.signAsIdentity(message),
     boxPublicKey: () => deps.drives.boxPublicKey(),
     openSealed: (sealed) => deps.drives.openSealed(sealed),
-    connections: openConnections,
-    provenIdentity: verifiedIdentity,
-    send: (conn, message) => network.sendAnswer(conn, message),
     kept: createKeptJsonFile({
       dir: deps.storageDir,
       name: "helper.json",
@@ -12363,28 +12335,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (keptVersion === undefined) await open({ key, name });
     }
     for (const key of [...pastAdminKeys(saved), ...(saved.formerSelf ?? [])]) await open({ key });
-    runtimes.set(record.id, {
-      record,
-      folderDrive,
-      selfDrive,
-      locked: true,
-      isOld: true,
-      servingLists: NO_LISTS,
-      memberDrives,
-      keptAt,
-      memberNameCache: names,
-      viewers,
-      mounted: new Set(),
-      watcherRemoves: new Set(),
-      held: new Map(),
-      heldBackfilled: true,
-      listSeq: 0,
-      lastEntries: new Map(),
-      indexFetches: new Map(),
-      deletedHere: new Set(),
-      unheld: new Set(),
-      former: [],
-    });
+    runtimes.set(
+      record.id,
+      newRuntime({
+        record,
+        folderDrive,
+        selfDrive,
+        locked: true,
+        isOld: true,
+        servingLists: NO_LISTS,
+        memberDrives,
+        keptAt,
+        memberNameCache: names,
+        viewers,
+        heldBackfilled: true,
+      }),
+    );
     log("album.old", { folder: short(record.id), drives: memberDrives.size });
   }
 
@@ -12412,27 +12378,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const selfKey = await deps.drives.keyOf(record.selfNs ?? "member/" + record.shareKey);
       selfDrive = lockedDrive({ key: selfKey, discoveryKey: deps.drives.discoveryKeyOf(selfKey) });
     }
-    runtimes.set(record.id, {
-      record: { ...record },
-      folderDrive,
-      selfDrive,
-      locked: true,
-      servingLists: NO_LISTS,
-      memberDrives: new Map(),
-      keptAt: new Map(),
-      memberNameCache: new Map(),
-      viewers: {},
-      mounted: new Set(),
-      watcherRemoves: new Set(),
-      held: new Map(),
-      heldBackfilled: false,
-      listSeq: 0,
-      lastEntries: new Map(),
-      indexFetches: new Map(),
-      deletedHere: new Set(),
-      unheld: new Set(),
-      former: [],
-    });
+    runtimes.set(
+      record.id,
+      newRuntime({
+        record: { ...record },
+        folderDrive,
+        selfDrive,
+        locked: true,
+        servingLists: NO_LISTS,
+      }),
+    );
     log("album.locked", { folder: short(record.id) });
   }
 
@@ -14742,7 +14697,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             isEnrolled(await readRegistryIn(fd), selfKey) ||
             (await isStillMember(existing, { lists: fd, selfKey }));
           const role: Role = enrolled ? "member" : "reader";
-          rt = {
+          rt = newRuntime({
             record: {
               ...existing,
               role,
@@ -14751,21 +14706,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             },
             folderDrive: fd,
             selfDrive,
-            memberDrives: new Map(),
-            keptAt: new Map(),
-            memberNameCache: new Map(),
-            viewers: {},
-            mounted: new Set(),
-            watcherRemoves: new Set(),
-            held: new Map(),
-            heldBackfilled: false,
-            listSeq: 0,
-            lastEntries: new Map(),
-            indexFetches: new Map(),
-            deletedHere: new Set(),
-            unheld: new Set(),
-            former: [],
-          };
+          });
           runtimes.set(existing.id, rt);
           void refreshServing(rt);
           await refreshMembersFor(rt);
@@ -14931,7 +14872,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ]),
     ];
 
-    const rt: FolderRuntime = {
+    const rt = newRuntime({
       record: {
         id: folderId,
         name: old?.record.name ?? (folderName || peerName(nameHint, JOINED_PLACEHOLDER_NAME)),
@@ -14975,21 +14916,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
       folderDrive: drive,
       selfDrive,
-      memberDrives: new Map(),
-      keptAt: new Map(),
-      memberNameCache: new Map(),
-      viewers: {},
-      mounted: new Set(),
-      watcherRemoves: new Set(),
-      held: new Map(),
-      heldBackfilled: false,
-      listSeq: 0,
-      lastEntries: new Map(),
-      indexFetches: new Map(),
-      deletedHere: new Set(),
-      unheld: new Set(),
-      former: [],
-    };
+    });
     drive = asAdminsDrive(rt.record, drive);
     rt.folderDrive = drive;
     runtimes.set(folderId, rt);
