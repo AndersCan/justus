@@ -128,6 +128,25 @@ it("says that this phone cannot show it, with the original here, when nothing co
   expect(photo.originalState).toBe("cannotShow");
 }, 60_000);
 
+it("says so too after its space was cleared, as opening it does not fetch it again", async () => {
+  const { ada, join } = await newAlbum();
+  const ben = await join("Ben");
+  const { photo } = await addTo(ada, { name: NAME, bytes: HEIC_PHOTO });
+  await open(ben).catch(() => {});
+  await untilPhoto(ben, { name: NAME, isReady: ({ holders }) => holders?.here === true });
+  await eventually(
+    () => ok(ben.peer.store.clearSpace({ folderId: ben.folderId, ids: [photo.id] })),
+    (result) => result.cleared === 1,
+    "Ben's copy cleared",
+    30_000,
+  );
+  const cleared = await untilPhoto(ben, {
+    name: NAME,
+    isReady: ({ holders }) => holders?.here === false,
+  });
+  expect(cleared.originalState).toBe("cannotShow");
+}, 90_000);
+
 it("downloads the original with Download all, and leaves it cleared after Clear space", async () => {
   const convert = converter();
   const { ada, join } = await newAlbum({ phones: { Ben: { convert } } });

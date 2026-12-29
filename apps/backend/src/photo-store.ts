@@ -8105,7 +8105,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     options: OriginalStateOptions,
   ): Promise<OriginalState | undefined> {
     const { rt, holders } = options;
+    const canBeOpened = originals.opener.isShowable(original);
+    const isUnshowable = canBeOpened && formats.cannotShow(original);
     if (holding.isCleared(refOf(original))) {
+      if (isUnshowable) return "cannotShow";
       // While it is asked whether another phone has it, it is still here.
       const { drive, facts } = original;
       const whole = await drive.wholeHere(original.path, { bytes: facts.bytes });
@@ -8114,8 +8117,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const isOwn = original.drive === rt.selfDrive;
     const isHere =
       holders === undefined || holders.here || (isOwn && (await original.drive.has(original.path)));
-    const canBeOpened = originals.opener.isShowable(original);
-    if (isHere && canBeOpened && formats.cannotShow(original)) return "cannotShow";
+    if (isHere && isUnshowable) return "cannotShow";
     return originals.stateOf(original, { isHere });
   }
 

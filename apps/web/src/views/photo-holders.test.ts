@@ -230,6 +230,12 @@ describe("detailsSheet waiting", () => {
     expect(details({ ...photo(h({ waiting })), video })).toEqual([]);
     expect(details(photo(h({ here: false, waiting })))).toEqual(["Arriving…"]);
   });
+  it("does not say a photo is arriving that this phone cannot show", () => {
+    const away = photo(h({ here: false, others: [m("Ada")] }));
+    const sheet = draw(detailsSheet({ ...away, originalState: "cannotShow" }, nobody));
+    const rows = [...sheet.querySelectorAll("li .min-w-0")];
+    expect(rows.map((row) => row.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Ada", "You"]);
+  });
   it("names the phones a waiting friend gets the photo from, above Hasn't said yet", () => {
     const el = draw(detailsSheet(photo(h({ waiting: [w("Maya")], unsure: [m("Jo")] })), nobody));
     const text = el.textContent ?? "";
