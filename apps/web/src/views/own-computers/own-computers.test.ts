@@ -196,6 +196,23 @@ test("the row and the page say how much is left", async () => {
   expect(textOf("nav a")).toContain("Not connected · Had everything when last connected");
 });
 
+test.each([
+  { notKept: 1, except: "except 1 original" },
+  { notKept: 3, except: "except 3 originals" },
+])("originals cleared on the computer are told: $notKept", async ({ notKept, except }) => {
+  const saves = { photosLeft: 0, albumsLeft: 0, notKept };
+  await backendSays({ computers: [{ ...HOME_MAC, saves }] });
+  await settled();
+  expect(textOf("nav a")).toContain(`Has everything ${except}`);
+  expect(textOf("[data-own-computer]")).toContain(`Has everything ${except}`);
+  await backendSays({ computers: [{ ...HOME_MAC, isOnline: false, saves }] });
+  await settled();
+  expect(textOf("nav a")).toContain(`Had everything ${except} when last connected`);
+  await backendSays({ computers: [{ ...HOME_MAC, saves: { ...saves, photosLeft: 2 } }] });
+  await settled();
+  expect(textOf("nav a")).toContain("2 photos left to save to Home Mac");
+});
+
 test("a whole link pasted into the box is asked about without another tap", async () => {
   await backendSays({});
   tap("Add a computer");

@@ -95,6 +95,8 @@ export interface NewPhonePorts {
 
 interface CountedOptions {
   photosLeft: number;
+  /** Originals it does not fetch again. Unset for none. */
+  notKept?: number | undefined;
 }
 
 interface HearOptions {
@@ -149,7 +151,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
   const taking = new Set<string>();
   /** Computer: the word about each album that could not be opened, until it is tried again. */
   const failed = new Map<string, string>();
-  const counts = new Map<string, number>();
+  const counts = new Map<string, CountedOptions>();
   /** Computer: what its person's phone said about albums before the list that has this computer on it was here. */
   let early: EarlyMessage[] = [];
   let hearingEarly: Promise<void> = Promise.resolve();
@@ -232,8 +234,9 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     const { conn, identity } = peer;
     if ((await ports.provenIdentity(conn)) !== identity) return;
     if (!isStarted || owner() !== identity) return;
-    for (const [id, photosLeft] of counts) {
-      tell(conn, { message: { kind: "albumKept", id, photosLeft }, about: id });
+    for (const [id, { photosLeft, notKept }] of counts) {
+      const message = { kind: "albumKept", id, photosLeft, ...(notKept && { notKept }) } as const;
+      tell(conn, { message, about: id });
     }
   }
 
@@ -395,17 +398,22 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       mayTellMore();
     },
     counted(id, options: CountedOptions) {
-      const { photosLeft } = options;
-      if (counts.get(id) === photosLeft) return;
-      counts.set(id, photosLeft);
+      const said = counts.get(id);
+      const isSame = said?.photosLeft === options.photosLeft && said.notKept === options.notKept;
+      if (isSame) return;
+      counts.set(id, options);
       mayTellMore();
     },
     progressOf(computer) {
-      const byAlbum = known().photosLeft[computer] ?? {};
-      const left = ports.albums().map(({ id }) => byAlbum[id]);
+      const { [computer]: byAlbum = {} } = known().photosLeft;
+      const { [computer]: notKeptBy = {} } = known().notKept;
+      const albums = ports.albums();
+      const left = albums.map(({ id }) => byAlbum[id]);
+      const notKept = albums.reduce((sum, { id }) => sum + (notKeptBy[id] ?? 0), 0);
       return {
         photosLeft: left.reduce<number>((sum, each) => sum + (each ?? 0), 0),
         albumsLeft: left.filter((each) => each === undefined).length,
+        ...(notKept > 0 && { notKept }),
       };
     },
     given: () => known().given,
@@ -430,7 +438,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       const before = known();
       const after =
         kind === "albumKept"
-          ? withCount(before, { computer: sender, id, photosLeft: message.photosLeft })
+          ? withCount(before, { ...message, computer: sender })
           : withGoneHeard(before, { id, by: sender, computers: ports.computers() });
       if (after === before) return;
       kept.keep(after);

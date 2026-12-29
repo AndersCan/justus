@@ -1334,6 +1334,8 @@ type FolderRuntime = {
   hearingDrives?: Set<string>;
   /** The same: how many photos of it a computer keeps. */
   toKeep?: number;
+  /** Computer: how many originals of the album it does not fetch again, as they were cleared or refused here. */
+  notKept?: number;
   /** The folder's share drive (creator drive): holds members.json, removed.json,
    * folder.json + the creator's own photos. */
   folderDrive: Drive;
@@ -6587,6 +6589,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       lastEntries: rt.lastEntries,
       lastPart: (rt.lastPart ??= new Map()),
       lastRemoved,
+      onLate(memberKey) {
+        if (closed || runtimes.get(rt.record.id) !== rt) return;
+        deps.onChanged({ cause: "add", folderId: rt.record.id, memberKey });
+        keepSoon(rt);
+      },
     });
     for (const source of gallery.unread) void fetchUnread(rt, source);
     if (rt.record.kind === "unread") void refreshKind(rt).catch(nameErr(rt));
@@ -6786,9 +6793,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { files } = options;
     const isUnknown = isKindUnknown(runtime.record) || files.some(({ holders }) => !holders);
     if (!runtime.record.givenAs || isUnknown) return;
-    const toKeep = files.filter((file) => {
-      return file.holders?.kind === "inAlbum" && !isUnwantedOriginal(runtime, file);
-    });
+    const inAlbum = files.filter(({ holders }) => holders?.kind === "inAlbum");
+    const toKeep = inAlbum.filter((file) => !isUnwantedOriginal(runtime, file));
+    runtime.notKept = inAlbum.length - toKeep.length;
     const lacking = toKeep.filter(({ holders }) => !holders?.here);
     runtime.toKeep = toKeep.length;
     runtime.lacking = new Set(lacking.map(({ driveKey, id }) => `${driveKey}:${id}`));
@@ -6798,10 +6805,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Computer: tells its person's phone. One that starts over has nothing soon, so all of it is still to save. */
   function tellLacking(runtime: FolderRuntime): void {
-    const { record, lacking, toKeep } = runtime;
+    const { record, lacking, toKeep, notKept } = runtime;
     if (record.givenAs === undefined || lacking === undefined) return;
     const photosLeft = startOver.isAsked() ? (toKeep ?? 0) : lacking.size;
-    computerAlbums.counted(record.givenAs, { photosLeft });
+    computerAlbums.counted(record.givenAs, { photosLeft, notKept: notKept || undefined });
   }
 
   /** Computer: every photo is here with the album's new drives, so the bytes of the old one can go. */
@@ -7942,7 +7949,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!closed) deps.onClearing?.(progress);
     },
     onChanged(folderId) {
-      if (!closed) deps.onChanged({ cause: "holders", folderId });
+      if (closed) return;
+      deps.onChanged({ cause: "holders", folderId });
+      // A computer counts what it does not keep, and tells its person's phone.
+      const rt = runtimes.get(folderId);
+      if (rt?.record.givenAs !== undefined) keepSoon(rt);
     },
     log,
   });
@@ -15644,8 +15655,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         albums.push({
           id,
           name,
-          photos: isSaving ? (rt.toKeep ?? listed.length) : shown.length,
+          photos:
+            isSaving && rt.toKeep !== undefined ? rt.toKeep + (rt.notKept ?? 0) : shown.length,
           left: isSaving ? (rt.lacking?.size ?? "unread") : undefined,
+          notKept: (isSaving && rt.notKept) || undefined,
           endsAt: keptForPerson?.endsAt,
           isFull: keepAll?.paused === "noSpace",
         });

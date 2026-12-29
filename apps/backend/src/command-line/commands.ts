@@ -104,6 +104,7 @@ export function createCommands(ports: CommandPorts): RunCommand {
       photos: totals.photos,
       photosLeft: totals.left,
       albumsLeft: totals.unread,
+      originalsNotKept: totals.notKept,
       deletedPhotos,
       full: totals.isFull,
       freeBytes: ports.freeBytes(),
@@ -119,12 +120,13 @@ export function createCommands(ports: CommandPorts): RunCommand {
       sayAll(albumLines(saved.albums, { isShutOut: owner?.isShutOut === true }), call);
       return 0;
     }
-    const facts = saved.albums.map(({ id, name, photos, left, endsAt }) => ({
+    const facts = saved.albums.map(({ id, name, photos, left, notKept, endsAt }) => ({
       id,
       name,
       photos,
       // Left out while it is not known, and for an album that is this computer's own.
       photosLeft: left === "unread" ? undefined : left,
+      originalsNotKept: notKept,
       keptUntil: endsAt === undefined ? undefined : dayOf(endsAt),
     }));
     call.client.say(JSON.stringify(facts));

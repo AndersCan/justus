@@ -111,7 +111,7 @@ function sourceOf(mime: string) {
 function photoHeaders(contentType: string) {
   return {
     "Content-Type": contentType,
-    "Content-Length": "3",
+    "content-length": "3",
     "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'none'; sandbox",
     "X-Content-Type-Options": "nosniff",
