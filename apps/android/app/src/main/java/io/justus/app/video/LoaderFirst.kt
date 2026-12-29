@@ -43,7 +43,7 @@ internal class LoaderFirst(
 
     /**
      * Call right before `Transformer.cancel()`: that posts its own release to the same thread, so this one runs
-     * first. It waits until the playback thread has stopped. Without a loader yet it does nothing.
+     * first. It gives the playback thread up to 500 ms to stop. Without a loader yet it does nothing.
      */
     fun releaseBeforeCancel() {
         val made = made ?: return
