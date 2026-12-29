@@ -164,6 +164,12 @@ export function listenBlocks(raw: object, options: ListenBlocksOptions): void {
   blockListeners.set(raw, options.onBlock);
 }
 
+/** Empties what an older version remembers of the entries it read. A read that still goes through it looks them up again. */
+export function forgetEntries(older: any): void {
+  older.db?._keyCache?.clear();
+  older.db?._nodeCache?.clear();
+}
+
 /**
  * Finds the entry and its blobs. Entry and blobs share one time budget. A file of another phone whose
  * blocks are not as our writers make them is "missing": its stated size does not limit what a fetch brings.
