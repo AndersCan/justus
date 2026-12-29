@@ -620,9 +620,8 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
 /** Says what can be done with the photos of an album once they are picked. */
 function pickLabelOf(
   photos: readonly Photo[],
-  options: Pick<FolderSummary, "kind">,
+  album: Pick<FolderSummary, "kind" | "notice">,
 ): string | undefined {
-  const album = { kind: options.kind };
   const canShare = photos.some((photo) => canShareOut(photo, album));
   const canSave = photos.some((photo) => canSaveOut(photo, album));
   if (canShare && canSave) return copy("share_photos.pick_both");

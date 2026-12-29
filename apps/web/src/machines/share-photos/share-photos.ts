@@ -46,19 +46,19 @@ const port: SharePhotosPort = {
 
 export const sharePhotosActor = sharePhotosMachine.create({ port });
 
-interface AlbumOptions {
-  /** What the photo's album holds. */
-  kind: FolderSummary["kind"];
-}
+/** What the photo's album holds, and whether its Admin removed this person. */
+type AlbumOptions = Pick<FolderSummary, "kind" | "notice">;
 
 /**
  * Your own photos and videos go out of any album, also those from the phone this one replaced. Another person's go
- * out only of an Originals album, and no videos: anywhere else they were shared with that album alone.
+ * out only of an Originals album, and no videos: anywhere else they were shared with that album alone. They also
+ * stay in once the Admin removed this person.
  */
 function mayLeave(photo: Photo, options: AlbumOptions): boolean {
-  const { kind } = options;
+  const { kind, notice } = options;
   if (photo.folderId === undefined) return false;
   const isOwn = photo.mine === true || photo.fromOldPhone === true;
+  if (notice?.kind === "removed") return isOwn && (kind === "originals" || kind === undefined);
   if (kind === "originals") return isOwn || photo.video === undefined;
   return kind === undefined && isOwn;
 }
@@ -91,8 +91,10 @@ export function pickOf(photo: Photo): PickedPhoto {
 }
 
 export const sharePhotos = {
-  pick: (album: Pick<FolderSummary, "id" | "kind">) =>
-    sharePhotosActor.send(startPicking.create({ folderId: album.id, kind: album.kind })),
+  pick(album: Pick<FolderSummary, "id" | "kind" | "notice">) {
+    const { id: folderId, kind, notice } = album;
+    sharePhotosActor.send(startPicking.create({ folderId, kind, notice }));
+  },
   toggle: (photo: Photo) => sharePhotosActor.send(togglePhoto.create(pickOf(photo))),
   sendPicked: (aim: Aim) => sharePhotosActor.send(sharePicked.create({ aim })),
   now: (photos: PhotosToShare) => sharePhotosActor.send(shareNow.create(photos)),

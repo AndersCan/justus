@@ -398,10 +398,8 @@ const shareIcon = svg`<path d="M12 15V3" /><path d="M8 7l4-4 4 4" />
 const deleteIcon = svg`<path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M10 11v6" /><path d="M14 11v6" />`;
 
-interface AlbumKindOptions {
-  /** What the photo's album holds. */
-  kind: FolderSummary["kind"];
-}
+/** What the photo's album holds, and whether its Admin removed this person. */
+type AlbumKindOptions = Pick<FolderSummary, "kind" | "notice">;
 
 /** Sends the open photo or video to another app. */
 function shareButton(photo: Photo, options: AlbumKindOptions) {
@@ -478,11 +476,12 @@ function moreMenu(photo: Photo, options: AlbumKindOptions) {
 }
 
 interface AlbumsOptions {
-  folders: readonly Pick<FolderSummary, "id" | "kind">[];
+  folders: readonly Pick<FolderSummary, "id" | "kind" | "notice">[];
 }
 
 function albumKindOf(photo: Photo, options: AlbumsOptions): AlbumKindOptions {
-  return { kind: options.folders.find(({ id }) => id === photo.folderId)?.kind };
+  const album = options.folders.find(({ id }) => id === photo.folderId);
+  return { kind: album?.kind, notice: album?.notice };
 }
 
 /** What a person can do with the open photo, in the order of the phone's own photo app: share, details, delete. The rest is behind the dots. */

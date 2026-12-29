@@ -63,9 +63,12 @@ afterEach(() => {
 });
 
 /** The album `f1` holds originals, or smaller copies. */
-function albumHolds(kind: FolderSummary["kind"]): void {
+function albumHolds(
+  kind: FolderSummary["kind"],
+  options: Pick<FolderSummary, "notice"> = {},
+): void {
   const { context, ...rest } = foldersActor.snapshot();
-  const folders = [{ id: "f1", role: "creator", kind }];
+  const folders = [{ id: "f1", role: "creator", kind, ...options }];
   vi.spyOn(foldersActor, "snapshot").mockReturnValue({
     ...rest,
     context: { ...context, folders },
@@ -77,6 +80,17 @@ describe("tapping a tile while photos are picked", () => {
     Object.assign(window, { BareShell: true });
     sharePhotos.pick(smallCopies);
     const open = vi.fn();
+    tapTile(own, { open });
+    expect(picks()).toEqual(["a"]);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  test("in an Originals album the person was removed from, only their own can be picked", () => {
+    Object.assign(window, { BareShell: true });
+    sharePhotos.pick({ id: "f1", kind: "originals", notice: { kind: "removed" } });
+    const open = vi.fn();
+    tapTile(others, { open });
+    expect(picks()).toEqual([]);
     tapTile(own, { open });
     expect(picks()).toEqual(["a"]);
     expect(open).not.toHaveBeenCalled();
@@ -346,8 +360,12 @@ describe("the open photo shows Share", () => {
     expect(host.querySelector("button[aria-label='Share']")).toBeNull();
   });
 
-  function openIn(kind: FolderSummary["kind"], p: Photo) {
-    albumHolds(kind);
+  function openIn(
+    kind: FolderSummary["kind"],
+    p: Photo,
+    options: Pick<FolderSummary, "notice"> = {},
+  ) {
+    albumHolds(kind, options);
     const info = mountWith(p).querySelector("[data-part=info]");
     const items = [...(info?.querySelectorAll("wa-dropdown-item") ?? [])];
     return {
@@ -365,6 +383,16 @@ describe("the open photo shows Share", () => {
     closeLightbox();
     const theirs = openIn("originals", others);
     expect(theirs).toMatchObject({ hasShare: true, menu: ["Save to Photos", "Report"] });
+  });
+
+  test("in an Originals album the person was removed from, only their own go out", () => {
+    Object.assign(window, { BareShell: true });
+    const removed = { notice: { kind: "removed" as const } };
+    const mine = openIn("originals", own, removed);
+    expect(mine).toMatchObject({ hasShare: true, menu: ["Save to Photos"] });
+    closeLightbox();
+    const theirs = openIn("originals", others, removed);
+    expect(theirs).toMatchObject({ hasShare: false, menu: ["Report"] });
   });
 
   test("in an Originals album a computer saves to Downloads and does not share", () => {

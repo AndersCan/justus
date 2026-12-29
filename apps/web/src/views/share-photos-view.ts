@@ -35,9 +35,9 @@ function stepOf(name: string | undefined): SharingNow["step"] {
 }
 
 function sharingIn(snapshot: Snapshot): SharingNow {
-  const { folderId, kind, photos, names, failures } = snapshot.context;
+  const { folderId, kind, notice, photos, names, failures } = snapshot.context;
   const tried = names.length + failures.length;
-  return { step: stepOf(snapshot.path[0]), folderId, kind, photos, tried };
+  return { step: stepOf(snapshot.path[0]), folderId, kind, notice, photos, tried };
 }
 
 /** Whether the files are of a photo shared or saved from its own page, not of picks in the album. */

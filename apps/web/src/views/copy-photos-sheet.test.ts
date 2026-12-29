@@ -75,6 +75,24 @@ test("the sheet lists the other albums but none of originals, and a tap copies e
   expect(host.querySelector("dialog")).toBeNull();
 });
 
+test("with only albums of originals left, the sheet says why there is none to choose", async () => {
+  hoisted.folders.mockResolvedValue([
+    null,
+    { folders: [album("hytta", "Hytta"), originals], archived: [], offers: [], asks: [] },
+  ]);
+  const host = document.createElement("div");
+  document.body.append(host);
+  render(copyPhotosSheet(), host);
+  folders.refresh();
+  copyPhotos.start({ fromFolderId: "hytta", ids: ["lake"] });
+  await vi.waitFor(() =>
+    expect(host.querySelector(".ui-sheet p")?.textContent?.trim()).toBe(
+      "You can copy only to albums of smaller copies.",
+    ),
+  );
+  copyPhotos.cancel();
+});
+
 test("the heading names the videos among what is copied", async () => {
   const host = document.createElement("div");
   document.body.append(host);

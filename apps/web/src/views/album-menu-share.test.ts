@@ -121,6 +121,16 @@ describe("album menu offers sharing photos out", () => {
       expect(shareItem(await menuWith([video], originals))).not.toBeNull();
     });
 
+    test("somebody who was removed is offered it for their own photos only", async () => {
+      Object.assign(window, { BareShell: true });
+      const folder = { ...originals.folder, role: "reader", notice: { kind: "removed" } };
+      const removed = { ...originals, folder } as unknown as SyncStatus;
+      expect(shareItem(await menuWith([othersPhoto], removed))).toBeNull();
+      expect(labelOf(await menuWith([ownPhoto, othersPhoto], removed))).toBe(
+        "Share or save photos",
+      );
+    });
+
     test("not offered with only videos of others", async () => {
       Object.assign(window, { BareShell: true });
       expect(shareItem(await menuWith([{ ...othersPhoto, video: {} }], originals))).toBeNull();

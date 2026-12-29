@@ -48,14 +48,17 @@ function failureOf(error: unknown): Failure {
 
 /** What an album holds: it decides which of its photos can be picked. */
 type HeldKind = FolderSummary["kind"];
+/** That the Admin removed this person decides it too. */
+type AlbumNotice = FolderSummary["notice"];
 
 /**
- * `kind`: of the album the photos are picked in. `failures`: why each photo without a file has none.
+ * `kind`, `notice`: of the album the photos are picked in. `failures`: why each photo without a file has none.
  * `leftOut`: those photos.
  * `fromPicks`: the photos were picked in the album. `isLong`: writing the files is no flash.
  */
 type SharePhotosContext = PhotosToShare & {
   kind: HeldKind;
+  notice?: AlbumNotice;
   names: string[];
   failures: Failure[];
   leftOut: PickedPhoto[];
@@ -92,7 +95,11 @@ export const pickingPhotos = state("pickingPhotos")();
 export const preparingFiles = state("preparingFiles")();
 
 /** The person asks to pick photos of an album. */
-export const startPicking = event("START_PICKING")<{ folderId: string; kind: HeldKind }>();
+export const startPicking = event("START_PICKING")<{
+  folderId: string;
+  kind: HeldKind;
+  notice?: AlbumNotice;
+}>();
 /** The person taps a photo that may leave the album. */
 export const togglePhoto = event("TOGGLE_PHOTO")<PickedPhoto>();
 /** The person shares or saves what they picked. */
@@ -308,11 +315,12 @@ export const sharePhotosMachine = machine("sharePhotos", {
             to: [notSharing, pickingPhotos],
             handler: (e, { context }) => {
               const now = context.get();
-              const { folderId, kind, aim, names, failures } = now;
+              const { folderId, kind, notice, aim, names, failures } = now;
               const { sent, error } = e.payload;
               const photos = sent === 0 ? now.photos : now.leftOut;
               const pickAgain = now.fromPicks && photos.length > 0;
-              context.set(pickAgain ? { ...nothingShared, folderId, kind, photos } : nothingShared);
+              const album = { folderId, kind, notice };
+              context.set(pickAgain ? { ...nothingShared, ...album, photos } : nothingShared);
               const tally: ShareTally = { aim, sent, failures };
               if (!now.fromPicks && failures.length > 0) {
                 tally.fromOwnPage = { folderId, photos: now.leftOut };

@@ -35,6 +35,8 @@ export type ShareSheetView = {
   isCut?: boolean;
   /** The heading, when it is not "Add 5 photos to". */
   title?: string;
+  /** Said when there are no albums, instead of "No album you can add to". */
+  whyNone?: string;
   /** "loading": the album list has not arrived; "failed": it could not be read. */
   albums: "loading" | "failed" | FolderSummary[];
 };
@@ -87,7 +89,7 @@ function cutLine(): TemplateResult {
 /** The sheet's panel, from plain values (tested in happy-dom). */
 export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): TemplateResult {
   const title = sheetTitle(v);
-  const { albums } = v;
+  const { albums, whyNone = copy("share_to_album.no_album_you_can_add_to") } = v;
   const limitNote = v.isCut ? cutLine() : nothing;
   const noRows = Array.isArray(albums) && albums.length === 0;
   let body: unknown;
@@ -97,7 +99,7 @@ export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): Templ
     body = html`<p class="mt-3 text-sm text-muted">${copy("share_to_album.albums_not_read")}</p>`;
   } else if (noRows) {
     body = html`<p class="mt-1 text-sm text-muted">
-      ${copy("share_to_album.no_album_you_can_add_to")}
+      ${whyNone}
     </p>`;
   } else {
     body = html`<ul class="mt-3 flex flex-col gap-2" aria-label=${title}>
