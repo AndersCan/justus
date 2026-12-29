@@ -827,7 +827,8 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
   if (album.keptForPerson) return keptUntilLine(album.keptForPerson);
   if (album.ledByLostPhone) {
     const status = page.status?.folder.id === album.id ? page.status : undefined;
-    return ledByLostPhonePart({ status, isKidMode: page.isKidMode === true });
+    const isKidMode = page.isKidMode === true;
+    return ledByLostPhonePart({ status, isKidMode, newAlbum: () => void newAlbum() });
   }
   const plan = planAdd(album.id, page.folders, page.status);
   if (plan.kind === "unknown") {

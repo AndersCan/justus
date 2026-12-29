@@ -13,15 +13,21 @@ interface LedByLostPhoneOptions {
   status: SyncStatus | undefined;
   /** In kid mode no album is made. */
   isKidMode: boolean;
+  /** Makes an album as anywhere else, when there is nobody to ask into it. */
+  newAlbum: () => void;
 }
 
-function newAlbumButton(status: SyncStatus): TemplateResult | typeof nothing {
+type NewAlbumOptions = Pick<LedByLostPhoneOptions, "newAlbum">;
+
+function newAlbumButton(status: SyncStatus, options: NewAlbumOptions): TemplateResult {
   const { friends } = friendsActor.snapshot().context;
   const { people } = buildPeople(status, [], friends, presenceClockActor.snapshot().context);
   const { blocked } = blocksActor.snapshot().context;
   const asked = peopleToAsk(people, { blocked });
-  if (asked.length === 0) return nothing;
+  const isAlone = asked.length === 0;
+  const label = isAlone ? t("gallery.new_album") : t("album_from_album.menu");
   function start(): void {
+    if (isAlone) return options.newAlbum();
     albumFromAlbum.start({ name: status.folder.name, people: asked });
   }
   return html`<button
@@ -30,14 +36,14 @@ function newAlbumButton(status: SyncStatus): TemplateResult | typeof nothing {
     data-new-album-instead
     @click=${start}
   >
-    ${t("album_from_album.menu")}
+    ${label}
   </button>`;
 }
 
 /** On a new phone, in an album the person led on the lost one: nobody can let this phone add, so a new album is the way on. */
 export function ledByLostPhonePart(options: LedByLostPhoneOptions): TemplateResult {
   const { status, isKidMode } = options;
-  const newAlbum = status && !isKidMode ? newAlbumButton(status) : nothing;
+  const button = status && !isKidMode ? newAlbumButton(status, options) : nothing;
   return html`<p class="text-sm text-fg" data-led-by-lost-phone>${t("new_phone.was_admin")}</p>
-    ${newAlbum}`;
+    ${button}`;
 }
