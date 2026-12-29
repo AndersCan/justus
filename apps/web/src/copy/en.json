@@ -629,6 +629,13 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
+  "holders.on_phone_and_computer": {
+    "text": "On your phone and your computer",
+    "status": "draft",
+    "where": "Photo or video viewer › Details › text, when nobody else has it",
+    "who": "People with a computer that has every photo of their albums",
+    "screen": ""
+  },
   "holders.video_only_here": {
     "text": "Only on your phone until someone else plays all of it.",
     "status": "approved",
@@ -6713,8 +6720,8 @@
     "screen": ""
   },
   "storage.what_it_shows": {
-    "text": "What Justus keeps on this phone",
-    "status": "approved",
+    "text": "What Justus keeps on {device}",
+    "status": "draft",
     "where": "Settings › text under the Storage link",
     "who": "People who open Settings",
     "screen": ""
@@ -6741,15 +6748,36 @@
     "screen": ""
   },
   "storage.free": {
-    "text": "{size} free on this phone",
-    "status": "approved",
+    "text": "{size} free on {device}",
+    "status": "draft",
     "where": "Settings › Storage",
     "who": "People who open Storage from Settings",
     "screen": ""
   },
+  "storage.this_phone": {
+    "text": "this phone",
+    "status": "draft",
+    "where": "Settings › Storage, and the text under its link in Settings",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.this_computer": {
+    "text": "this computer",
+    "status": "draft",
+    "where": "Settings › Storage, and the text under its link in Settings, in place of “this phone” on a computer",
+    "who": "People who open Storage from Settings",
+    "screen": ""
+  },
+  "storage.your_phone_or_computer": {
+    "text": "your phone or computer",
+    "status": "draft",
+    "where": "Settings › Storage: where the originals are that nobody else has",
+    "who": "People who have a computer that saves their albums, on their phone and on the computer",
+    "screen": ""
+  },
   "storage.only_here": {
-    "text": "May be only on this phone",
-    "status": "approved",
+    "text": "May be only on {devices}",
+    "status": "draft",
     "where": "Settings › Storage › who else has the originals",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -6790,8 +6818,8 @@
     "screen": ""
   },
   "storage.no_albums": {
-    "text": "No albums on this phone.",
-    "status": "approved",
+    "text": "No albums on {device}.",
+    "status": "draft",
     "where": "Settings › Storage",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -6804,8 +6832,8 @@
     "screen": ""
   },
   "storage.count_only_here": {
-    "text": "{n} may be only on this phone",
-    "status": "approved",
+    "text": "{n} may be only on {devices}",
+    "status": "draft",
     "where": "Settings › Storage › under an album's name",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -6825,8 +6853,8 @@
     "screen": ""
   },
   "storage.clear_detail": {
-    "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} this phone, if a connected phone has {n?it:them}. Open one while connected to get it back.",
-    "status": "approved",
+    "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} {device}, if a connected phone has {n?it:them}. Open one while connected to get it back.",
+    "status": "draft",
     "where": "Settings › Storage › question",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -6846,15 +6874,15 @@
     "screen": ""
   },
   "storage.cleared": {
-    "text": "{n} {n?photo is:photos are} off this phone. {size} is free again.",
-    "status": "approved",
+    "text": "{n} {n?photo is:photos are} off {device}. {size} is free again.",
+    "status": "draft",
     "where": "Settings › Storage › result",
     "who": "People who open Storage from Settings",
     "screen": ""
   },
   "storage.cleared_later": {
-    "text": "{n} {n?photo is:photos are} off this phone.",
-    "status": "approved",
+    "text": "{n} {n?photo is:photos are} off {device}.",
+    "status": "draft",
     "where": "Settings › Storage › result when the space is not free yet",
     "who": "People who open Storage from Settings",
     "screen": ""

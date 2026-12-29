@@ -5,6 +5,7 @@ import { watch } from "@mantaq/lit";
 import { repeat } from "lit-html/directives/repeat.js";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
+import { ownComputersActor } from "../machines/own-computer/own-computers";
 import { pathFor } from "../machines/router-machine";
 import { pictures, picturesActor } from "../machines/pictures-machine";
 import { avatarBadge } from "./avatar";
@@ -30,6 +31,7 @@ import { addFriendSheetView } from "./add-friend-sheet";
 import { addFriendRows } from "./friend-link-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { homeComputersRow } from "./home-computers";
+import { thisDevice } from "./this-device";
 import { toast } from "./toast";
 
 import { copy, t } from "../copy/copy";
@@ -151,12 +153,14 @@ function helpSection() {
 }
 
 function storageSection() {
-  return listRow({
-    title: t("storage.storage"),
-    subtitle: t("storage.what_it_shows"),
-    href: pathFor("storage"),
-    chevron: true,
-  });
+  return watch(ownComputersActor, () =>
+    listRow({
+      title: t("storage.storage"),
+      subtitle: t("storage.what_it_shows", { device: thisDevice() }),
+      href: pathFor("storage"),
+      chevron: true,
+    }),
+  );
 }
 
 /** Offers the second kind of album when one is made; albums of that kind work either way. */

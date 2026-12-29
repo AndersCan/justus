@@ -421,3 +421,17 @@ test("a phone knows that its computer has everything only while the two are conn
   await backendSays({});
   expect(hasComputerWithEverything()).toBe(false);
 });
+
+test("a photo is surely on the computer once that has everything, an original never", async () => {
+  const { computerCopyOf } = await import("../../machines/own-computer/own-computers");
+  const photo = {};
+  // The computer can have cleared it off, and counts it no longer as left to save.
+  const original = { original: {} } as Parameters<typeof computerCopyOf>[0];
+  const has = { ...HOME_MAC, saves: { photosLeft: 0, albumsLeft: 0 } };
+  await backendSays({ computers: [has] });
+  expect([computerCopyOf(photo), computerCopyOf(original)]).toEqual(["surely", "maybe"]);
+  await backendSays({ computers: [{ ...has, isOnline: false }] });
+  expect(computerCopyOf(photo)).toBe("maybe");
+  await backendSays({});
+  expect(computerCopyOf(photo)).toBe("none");
+});

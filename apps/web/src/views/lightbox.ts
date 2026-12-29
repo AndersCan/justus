@@ -22,7 +22,11 @@ import { openReportSheet } from "./report-sheet";
 import { canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
-import { hasComputerWithEverything } from "../machines/own-computer/own-computers";
+import {
+  computerCopyOf,
+  hasComputerWithEverything,
+  ownComputersActor,
+} from "../machines/own-computer/own-computers";
 import { notDeletedText } from "./own-computers/not-allowed-yet";
 import { toast } from "./toast";
 import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
@@ -606,7 +610,9 @@ function detailsSheetFor(options: DetailsSheetOptions) {
       admin: status?.folder.id === photo.folderId ? knownAdminName(status) : "",
       noDelete: whyNoDelete(photo, album),
     };
-    return detailsSheet(photo, who, now);
+    return watch(ownComputersActor, () =>
+      detailsSheet(photo, { ...who, computer: computerCopyOf(photo) }, now),
+    );
   });
 }
 
