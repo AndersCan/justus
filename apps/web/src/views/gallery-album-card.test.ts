@@ -83,3 +83,24 @@ test("an album that comes back to a new phone says so, not that it has no photos
   expect(card.querySelector("[data-album-items]")?.textContent).toContain("Photos may still come");
   expect(card.textContent).not.toMatch(/0 photos|＋/);
 });
+
+test("an empty album that is ending does not say photos may still come", async () => {
+  const ending = {
+    ...album,
+    id: "d",
+    name: "Winter",
+    keptForPerson: { endsAt: Date.now() + 1000 },
+  };
+  hoisted.gateway.list.mockResolvedValue([null, { photos: [] }]);
+  hoisted.gateway.folders.mockResolvedValue([
+    null,
+    { folders: [ending], archived: [], activeFolderId: "d" },
+  ]);
+  const host = document.createElement("div");
+  render(albumGridView(), host);
+  folders.refresh();
+  gallery.load();
+  const card = await vi.waitUntil(() => host.querySelector('[data-album-card="d"]'));
+  await vi.waitFor(() => expect(card.getAttribute("aria-label")).toBe("Winter, 0 photos"));
+  expect(card.querySelector("[data-album-items]")?.textContent?.trim()).toBe("0 photos · 2 people");
+});
