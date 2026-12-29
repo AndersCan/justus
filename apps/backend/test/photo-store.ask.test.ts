@@ -2607,6 +2607,31 @@ describe("names the Admin's phone sent: wiring", () => {
     await scene.close();
   });
 
+  it("an ask made while a friend's invite is being taken keeps its own choice", async () => {
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-offer-keep-meanwhile-");
+    const code = "7".repeat(64);
+    const owner = "6".repeat(64);
+    files.writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({
+        version: 2,
+        name: "Joiner",
+        folders: [],
+        activeFolderId: null,
+        asks: [],
+        offers: [{ code, owner, albumName: "Trip", ownerName: "Anna" }],
+        gone: [],
+      }),
+    );
+    const { joiner, close } = await scenario(undefined, { storageDir, fs: files });
+    const asked = joiner.store.ask({ code, owner, keepAll: { mobileData: true } });
+    const [, taken] = await joiner.store.joinOffer(code, owner);
+    await asked;
+    expect(taken?.ask.keepAll).toEqual({ mobileData: true });
+    await close();
+  });
+
   it("heard names come back after a restart and the screen is told when they arrive", async () => {
     const files = createFakeFiles();
     const storageDir = files.mkdtempSync("/justus-heard-restart-");

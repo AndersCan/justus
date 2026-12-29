@@ -10689,6 +10689,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       linkProtocol?: number;
       linkAlbum?: string;
       keepAll?: KeepAllChoice;
+      /** Counts only for a code this phone has no ask for yet. */
+      firstKeepAll?: KeepAllChoice;
     } = {},
   ): Promise<EitherResult<{ ask: AskSummary }>> {
     try {
@@ -10701,7 +10703,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // The Admin's phone already named this album: the link's name must not stand in for it again.
       const heardNames = names ?? (before?.owner === owner ? before.names : undefined);
       // Absent: asking again keeps the earlier choice.
-      const keepAll = link.keepAll ?? before?.keepAll;
+      const keepAll = link.keepAll ?? (before ? before.keepAll : link.firstKeepAll);
       // `askIsFiled` tells two asks through the same code apart by their time.
       const now = Math.max(Date.now(), (before?.askedAt ?? 0) + 1);
       const ask = newInviteAsk({ code, owner, now });
@@ -17441,14 +17443,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (take.kind === "gone") return err(PhotoError.OFFER_GONE, "This invite was taken back");
       let summary: AskSummary;
       if (take.kind === "file-ask") {
-        // An earlier ask for this code keeps its own choice (undefined defers to it in fileAsk).
-        const earlier = state.asks.some((a) => a.code === code);
         const filed = await fileAsk(
           code,
           owner,
           { album: take.offer.albumName, owner: take.offer.ownerName },
           undefined,
-          { keepAll: earlier ? undefined : JOIN_KEEP_ALL },
+          { firstKeepAll: JOIN_KEEP_ALL },
         );
         if (filed[0]) return filed;
         summary = filed[1].ask;
