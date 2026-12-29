@@ -4802,7 +4802,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
-  /** Ports for the report, list and dismiss steps (flags/flags.ts). The Admin's list reads member drives and the viewer drives this phone opens for `/device.json`. */
+  /**
+   * Ports for the report, list and dismiss steps (flags/flags.ts). The Admin's list reads member drives and the viewer drives this phone opens for `/device.json`.
+   * A removed viewer leaves the list, same as a removed member: its drive is no longer read.
+   */
   function flagsPorts(rt: FolderRuntime): FlagsPorts {
     const drivePort = (d: Drive, driveKey: string, name: string): FlagDrivePort => ({
       driveKey,

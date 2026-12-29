@@ -28,6 +28,18 @@ function phone(hub: FakeHub, options: PhoneOptions) {
   return { store, changes };
 }
 
+/** Resolves once `changes` has stopped growing for two polls in a row. */
+async function untilQuiet(changes: unknown[]) {
+  let last = -1;
+  await expect
+    .poll(() => {
+      const quiet = changes.length === last;
+      last = changes.length;
+      return quiet;
+    }, WAIT)
+    .toBe(true);
+}
+
 /** Maya's album: Nils is a Collaborator, Vera only a Viewer who was never a collaborator. */
 async function album() {
   const hub = createFakeHub();
@@ -60,7 +72,8 @@ async function album() {
 it("lists a viewer's report for the Admin, and tells only the Admin's phone", async () => {
   const { maya, nils, vera, albumId, veraAlbumId, nilsKey } = await album();
   // Changes from joining have to be over, so what follows is from the report.
-  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  await untilQuiet(maya.changes);
+  await untilQuiet(nils.changes);
   maya.changes.length = 0;
   nils.changes.length = 0;
 
