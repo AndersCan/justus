@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { Photo, PhotoHolders } from "@justus/core";
 import { detailsSheet, notHereYet } from "./photo-holders";
-import type { ComputerCopy } from "../utils/holders";
 import { memberColor } from "../utils/palette";
 
 const m = (name: string) => ({ key: name, name, connected: true });
@@ -520,36 +519,30 @@ describe("a video's holders", () => {
 });
 
 describe("a photo that a computer of the person can have too", () => {
-  function lineOf(shown: Photo, computer: ComputerCopy) {
-    const sheet = draw(detailsSheet(shown, { ...nobody, computer }, 0));
+  function lineOf(shown: Photo, hasComputer: boolean) {
+    const sheet = draw(detailsSheet(shown, { ...nobody, hasComputer }, 0));
     return sheet.querySelector(".justus-holders-text")?.textContent;
   }
   const onlyYours = photo(h({}));
   const unplayed = { ...photo(h({ waiting: [w("Ben")] })), video };
 
   it.each([
-    ["surely", "On your phone and your computer"],
-    ["maybe", "On your phone"],
-    ["none", "Only on your phone"],
-  ] as const)("on the computer: %s", (computer, line) => {
-    expect(lineOf(onlyYours, computer)).toBe(line);
+    // Not that the computer has it: this phone cannot know.
+    { hasComputer: true, line: "On your phone" },
+    { hasComputer: false, line: "Only on your phone" },
+  ])("a photo, with a computer: $hasComputer", ({ hasComputer, line }) => {
+    expect(lineOf(onlyYours, hasComputer)).toBe(line);
   });
 
   it.each([
-    ["surely", "On your phone and your computer"],
     // The list under it says the same.
-    ["maybe", undefined],
-    ["none", "Only on your phone until someone else plays all of it."],
-  ] as const)("a video nobody else played, on the computer: %s", (computer, line) => {
-    expect(lineOf(unplayed, computer)).toBe(line);
-  });
-
-  it("names the computer over the list with who still waits for the photo", () => {
-    const waiting = photo(h({ waiting: [w("Ben")] }));
-    expect(lineOf(waiting, "surely")).toBe("On your phone and your computer");
+    { hasComputer: true, line: undefined },
+    { hasComputer: false, line: "Only on your phone until someone else plays all of it." },
+  ])("a video nobody else played, with a computer: $hasComputer", ({ hasComputer, line }) => {
+    expect(lineOf(unplayed, hasComputer)).toBe(line);
   });
 
   it("leaves the line out over a list that says the same", () => {
-    expect(lineOf(photo(h({ previews: [m("Ben")] })), "maybe")).toBeUndefined();
+    expect(lineOf(photo(h({ previews: [m("Ben")] })), true)).toBeUndefined();
   });
 });

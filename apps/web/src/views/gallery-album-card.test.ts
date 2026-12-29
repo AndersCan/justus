@@ -77,7 +77,7 @@ test("an album that comes back to a new phone says so, not that it has no photos
   folders.refresh();
   gallery.load();
   const card = await vi.waitUntil(() => host.querySelector('[data-album-card="c"]'));
-  await vi.waitFor(() => expect(card.getAttribute("aria-label")).toBe("Summer, Coming back"));
-  expect(card.querySelector("[data-album-items]")?.textContent).toContain("Coming back");
+  await vi.waitFor(() => expect(card.getAttribute("aria-label")).toBe("Summer, Nothing here yet"));
+  expect(card.querySelector("[data-album-items]")?.textContent).toContain("Nothing here yet");
   expect(card.textContent).not.toMatch(/0 photos|＋/);
 });

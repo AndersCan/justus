@@ -141,6 +141,20 @@ it("a member who is blocked stays in the album while their slow phone is asked, 
   await Promise.all([admin.store.close(), back.store.close()]);
 }, 90_000);
 
+it("a block that was saved just before the app stopped holds from the start", async () => {
+  const { ada, eve, eveId } = await eveAccepted();
+  const off = { ...ada, deps: { ...ada.deps, isBlocked: (each: string) => each === eveId } };
+  const answered = Promise.withResolvers<void>();
+  const admin = await turnOn(off, { devices: true, updateAfter: answered.promise });
+  expect(isServed(eveId, admin)).toBe(false);
+  expect(standingOf(eveId, admin).unsureYeses).toEqual([eveId]);
+  // An unblock right after says nothing about the yes from before it.
+  await unblock(admin, { identity: eveId });
+  expect(isServed(eveId, admin)).toBe(false);
+  answered.resolve();
+  await Promise.all([admin.store.close(), eve.store.close()]);
+}, 90_000);
+
 it("a member of whom this phone only has the old ask is not put out by a block while their phone is off", async () => {
   const { ada, eve, eveId } = await eveAccepted();
   const oldAsk = ada.node.replicas.get(eveId)?.files.get(REQUESTS);

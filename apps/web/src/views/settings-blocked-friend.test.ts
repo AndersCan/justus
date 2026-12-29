@@ -13,6 +13,7 @@ vi.mock("../gateway", () => {
   return {
     gateway: {
       blocks: {
+        add: async () => [null, { added: true }],
         list: async () => [null, { blocked: [{ ...ben, at: 1 }] }],
         remove: async () => [null, { removed: true }],
       },
@@ -42,6 +43,13 @@ test("a blocked friend is only under Blocked people, and back under Friends afte
   }
   expect(listed("settings_friends.remove_label")).toEqual(["Sam"]);
   expect(listed("settings_blocked.unblock_label")).toEqual(["Ben"]);
+  // Every friend can be blocked, and they are friends still.
+  blocks.block(SAM, "Sam");
+  await blocksActor.settled();
+  expect(listed("settings_friends.remove_label")).toEqual([]);
+  expect(host.textContent).not.toContain(copy("settings_friends.empty"));
+  blocks.unblock(SAM);
+  await blocksActor.settled();
   blocks.unblock(BEN);
   await blocksActor.settled();
   expect(listed("settings_friends.remove_label")).toEqual(["Ben", "Sam"]);

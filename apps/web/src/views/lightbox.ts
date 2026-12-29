@@ -22,7 +22,7 @@ import { openReportSheet } from "./report-sheet";
 import { canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
-import { computerCopyOf, ownComputersActor } from "../machines/own-computer/own-computers";
+import { hasOwnComputers, ownComputersActor } from "../machines/own-computer/own-computers";
 import { notDeletedText } from "./own-computers/not-allowed-yet";
 import { toast } from "./toast";
 import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
@@ -254,12 +254,12 @@ export async function deleteFromLightbox(photo: Photo) {
   // Its own delete is on its way already. That of another photo does not hold this one back: `removeWhenFree` waits.
   if (isHeld(photo)) return;
   // What somebody else added goes from the person's computer at once.
-  const isOnOwnComputer = photo.mine === true && computerCopyOf(photo) === "surely";
+  const canBeOnComputer = photo.mine === true && hasOwnComputers();
   const ok = await confirmAction({
     title: copy("lightbox.delete", { name: photo.name }),
     detail: isVideoPhoto(photo)
-      ? videoDeleteDetail(photo, { isOnOwnComputer })
-      : deleteDetail(photo.holders, { isOnOwnComputer }),
+      ? videoDeleteDetail(photo, { canBeOnComputer })
+      : deleteDetail(photo.holders, { canBeOnComputer }),
     confirmLabel: copy("lightbox.delete_2"),
     tone: "danger",
   });
@@ -607,7 +607,7 @@ function detailsSheetFor(options: DetailsSheetOptions) {
       noDelete: whyNoDelete(photo, album),
     };
     return watch(ownComputersActor, () =>
-      detailsSheet(photo, { ...who, computer: computerCopyOf(photo) }, now),
+      detailsSheet(photo, { ...who, hasComputer: hasOwnComputers() }, now),
     );
   });
 }

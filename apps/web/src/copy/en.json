@@ -626,14 +626,7 @@
     "text": "On your phone",
     "status": "approved",
     "where": "Photo or video viewer › Details › text, when nobody else has it",
-    "who": "People with a computer that can lack the photo",
-    "screen": ""
-  },
-  "holders.on_phone_and_computer": {
-    "text": "On your phone and your computer",
-    "status": "draft",
-    "where": "Photo or video viewer › Details › text, when nobody else has it",
-    "who": "People with a computer that has every photo of their albums",
+    "who": "People with a computer of their own",
     "screen": ""
   },
   "holders.video_only_here": {
@@ -3233,8 +3226,8 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.coming_back": {
-    "text": "Coming back",
+  "gallery.nothing_here_yet": {
+    "text": "Nothing here yet",
     "status": "draft",
     "where": "Photos › Albums › an album's card, in place of “0 photos”",
     "who": "People who got their albums back on a new phone, until the album's first photos are here",
@@ -4361,10 +4354,10 @@
     "screen": ""
   },
   "lightbox.your_computer_keeps_it": {
-    "text": "Your computer keeps a copy for 30 days.",
-    "status": "approved",
+    "text": "If your computer has it, it keeps a copy for 30 days.",
+    "status": "draft",
     "where": "Photo viewer › Delete › text",
-    "who": "People who delete a photo they added, while their own computer is connected and has everything",
+    "who": "People who delete a photo they added, when they have a computer of their own",
     "screen": ""
   },
   "lightbox.deleting_can_t_take_back": {

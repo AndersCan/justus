@@ -4,7 +4,6 @@ import { keyed } from "lit-html/directives/keyed.js";
 import type { HolderMember, Photo } from "@justus/core";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import {
-  type ComputerCopy,
   holdersNote,
   holdersSheetRows,
   isOnlyYours,
@@ -37,8 +36,8 @@ export function closeDetails(): void {
 }
 
 /** What the lists can't say; its fade plays again when the text changes. */
-function noteOverLists(photo: Photo, computer?: ComputerCopy) {
-  const text = holdersNote(photo, { computer });
+function noteOverLists(photo: Photo, hasComputer?: boolean) {
+  const text = holdersNote(photo, { hasComputer });
   if (text === undefined) return nothing;
   return keyed(text, html`<p class="justus-holders-text mb-3 mt-1 text-sm text-fg">${text}</p>`);
 }
@@ -96,8 +95,8 @@ interface DetailsSheetViewer {
   admin: string;
   /** Why this phone can't delete it; undefined when it can. */
   noDelete?: ReturnType<typeof whyNoDelete>;
-  /** Whether a computer of theirs has it too; left out for no computer. */
-  computer?: ComputerCopy;
+  /** They have a computer of their own, which can have it too. */
+  hasComputer?: boolean;
 }
 
 /**
@@ -292,7 +291,7 @@ export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.n
       <div class="max-h-[60vh] overflow-y-auto">
         ${facts(photo)}
         <h3 class="mt-4 text-sm font-semibold text-fg">${words.title}</h3>
-        ${noteOverLists(photo, who.computer)}
+        ${noteOverLists(photo, who.hasComputer)}
         ${holdersLists(photo, who, now)}
         ${removedNote(photo, who)}
         ${whoDeletes(who.noDelete)}

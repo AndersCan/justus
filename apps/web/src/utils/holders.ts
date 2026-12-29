@@ -12,11 +12,9 @@ import { nameList, shownName } from "./people";
 import { type PresenceClock, presenceOf } from "./presence";
 import { formatDay } from "./time";
 
-/** Whether a computer of this person has it too. "maybe": they have a computer, and it can lack this one. */
-export type ComputerCopy = "surely" | "maybe" | "none";
-
 interface HoldersNoteOptions {
-  computer?: ComputerCopy;
+  /** The person has a computer of their own. Whether it has this one is not known. */
+  hasComputer?: boolean;
 }
 
 /** What the sheet says over its lists where they can't: nobody is known yet, only this person has it, or how a video gets to the others. */
@@ -25,29 +23,18 @@ export function holdersNote(
   options: HoldersNoteOptions = {},
 ): string | undefined {
   const { holders, video } = photo;
-  const { computer = "none" } = options;
+  const { hasComputer = false } = options;
   if (holders === undefined) {
     return video === undefined
       ? copy("holders.can_t_tell_who_has")
       : copy("holders.can_t_tell_who_has_video");
   }
-  if (computer === "surely" && isOnNoOtherPhone(holders)) {
-    return copy("holders.on_phone_and_computer");
-  }
   if (isOnlyYours(holders)) {
     // "Only on your phone" would be false once a computer of theirs can have it.
-    return computer === "maybe"
-      ? copy("holders.on_your_phone_removed")
-      : copy("holders.only_on_your_phone");
+    return hasComputer ? copy("holders.on_your_phone_removed") : copy("holders.only_on_your_phone");
   }
-  const saysOnlyHere = computer === "none" && video !== undefined && isOnlyHere(holders);
+  const saysOnlyHere = !hasComputer && video !== undefined && isOnlyHere(holders);
   return saysOnlyHere ? copy("holders.video_only_here") : undefined;
-}
-
-/** Whether this phone has it and no other is known to have it now. */
-function isOnNoOtherPhone(holders: PhotoHolders): boolean {
-  if (holders.kind === "removed") return false;
-  return holders.here && holders.others.length + holders.former.length === 0;
 }
 
 /** Whether every phone in the album said what it has, there is another one, and only this one has the video. */
@@ -152,12 +139,12 @@ function removedKeeps(names: readonly string[]): string {
 }
 
 interface DeleteDetailOptions {
-  /** The person added it, and a computer of theirs has it. */
-  isOnOwnComputer: boolean;
+  /** The person added it and has a computer of their own. */
+  canBeOnComputer: boolean;
 }
 
 function computerKeeps(options?: DeleteDetailOptions): string {
-  return options?.isOnOwnComputer ? copy("lightbox.your_computer_keeps_it") : "";
+  return options?.canBeOnComputer ? copy("lightbox.your_computer_keeps_it") : "";
 }
 
 /** The delete dialog's text for a photo: it leaves everyone's album, who was removed but keeps a copy, and who has no full photo. */
