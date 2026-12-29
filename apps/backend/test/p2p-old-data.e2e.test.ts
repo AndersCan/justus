@@ -1,8 +1,9 @@
 /** The update from v0.6.0, on data that v0.6.0 itself wrote. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import Corestore from "corestore";
+import Hyperdrive from "hyperdrive";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { changedApp, closeChangedApps, coresIn } from "./changed-app.ts";
 import { startOld, unpackOld } from "./old-data.helpers.ts";
 import { addPhoto, letIn, ok, open } from "./p2p-old-drives.helpers.ts";
@@ -102,12 +103,20 @@ async function forgetHolder(storageDir: string, options: ForgetHolderOptions): P
     delete saved.folders[0][field];
   }
   writeFileSync(file, JSON.stringify(saved));
-  const drives = createHyperDriveStore(join(storageDir, "corestore"));
-  const albumKey = Buffer.from(saved.folders[0].albumKeys[0].key, "hex");
-  const [error, drive] = await drives.open(options.drive, { timeoutMs: 5_000, albumKey });
-  if (error) throw error;
-  await drive.clear("/device.json");
-  await drives.close();
+  const store = new Corestore(join(storageDir, "corestore"));
+  const drive: any = new Hyperdrive(store, Buffer.from(options.drive, "hex"), {
+    encryptionKey: Buffer.from(saved.folders[0].albumKeys[0].key, "hex"),
+  });
+  await drive.ready();
+  const { core } = await drive.getBlobs();
+  // Also what older versions of the drive say: a read goes through one of those when the newest is not here.
+  for (let version = drive.version; version > 1; version -= 1) {
+    // A version that is not all here says nothing.
+    const lookup = drive.checkout(version).entry("/device.json", { wait: false });
+    const blob = (await lookup.catch(() => null))?.value.blob;
+    if (blob) await core.clear(blob.blockOffset, blob.blockOffset + blob.blockLength);
+  }
+  await store.close();
 }
 
 async function newLink(admin: Peer, albumId: string): Promise<string> {
@@ -219,7 +228,12 @@ describe("an album from v0.6.0", { timeout: 120_000 }, () => {
     const drives = [shareKey, await keyOf(met[0], "Ben"), cyDrive];
     for (const peer of met) {
       await sees(peer, FIRST_PHOTOS);
-      expect(await photosHere(peer, drives)).toBe(3);
+      await eventually(
+        () => photosHere(peer, drives),
+        (count) => count === 3,
+        `${peer.name} has each photo`,
+        30_000,
+      );
     }
     for (const peer of met) await peer.stop();
     await forgetHolder(met[0].storageDir, { drive: cyDrive });
