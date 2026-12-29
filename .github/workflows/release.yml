@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       test_build:
-        description: "Upload main to Play internal and TestFlight as the next version (its build number goes up each time). Commits and tags nothing. Not with production."
+        description: "Upload main to Play internal and TestFlight as the next version (each upload gets a new build number; iOS is skipped when this commit is already on TestFlight). Commits and tags nothing. Not with production."
         type: boolean
         default: false
       production:
