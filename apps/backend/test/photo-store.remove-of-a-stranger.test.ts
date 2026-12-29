@@ -1,15 +1,12 @@
-/** A Remove of somebody the Admin's phone cannot name: v0.6.0 did not keep whose drive is whose. */
+/** Drives on the lists that the Admin's phone cannot name, as v0.6.0 did not keep whose they are, and asks that name the drive of another. */
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
 import { DRIVE_PATH_MEMBERS, DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
 import { boxKeyOf, sealedAskBytes } from "../src/membership/records.ts";
-import type { DriveStore } from "../src/ports/drive-store.ts";
 import { joinAsMember } from "./fakes/fake-store-deps.ts";
 import {
-  acceptAsk,
   changeSaved,
   doraInAdasAlbum,
-  eveAccepted,
   fileOn,
   fromOldVersion,
   phone,
@@ -40,7 +37,7 @@ async function identityDriveOf(who: Phone, options: { on: Phone }) {
 
 /** Dora's and Wim's drives are on Ada's lists. A changed app makes Dora's ask name Wim's. */
 async function doraNamesWimsDrive() {
-  const { hub, ada, dora, id, shareKey, doraKey, doraId } = await doraInAdasAlbum();
+  const { hub, ada, dora, id, shareKey, doraId } = await doraInAdasAlbum();
   const wim = phone(hub, "Wim");
   await wim.store.ready();
   const wimKey = await joinAsMember(ada.store, id, wim.store, shareKey);
@@ -59,15 +56,16 @@ async function doraNamesWimsDrive() {
   const ownDrive = await identityDriveOf(dora, { on: dora });
   await ownDrive.put(DRIVE_PATH_REQUESTS, Buffer.from(outbox));
   changeSaved(ada.deps, fromOldVersion);
-  return { ada, dora, id, shareKey, doraKey, doraId, wimKey };
+  return { ada, dora, shareKey, doraId };
 }
 
 it("their accept ends and they get nothing, also when their ask names the drive of somebody else", async () => {
-  const { ada, dora, id, shareKey, doraKey, doraId } = await doraNamesWimsDrive();
+  const { ada, dora, shareKey, doraId } = await doraNamesWimsDrive();
   const adaAgain = await turnOn(ada, { devices: false });
-  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
-  const { answers, holders, notes } = savedAlbum(adaAgain.deps);
-  expect({ answers, holders, note: notes?.[doraId] }).toEqual({ answers: {} });
+  const noteOnAda = () => savedAlbum(adaAgain.deps).notes?.[doraId]?.state;
+  await expect.poll(noteOnAda, { timeout: 15_000 }).toBe("out");
+  const { answers, holders } = savedAlbum(adaAgain.deps);
+  expect({ answers, holders }).toEqual({ answers: {}, holders: {} });
   expect(gives(adaAgain, { shareKey, identity: doraId })).toBe(false);
   await Promise.all([adaAgain.store.close(), dora.store.close()]);
 }, 40_000);
@@ -85,9 +83,8 @@ it("the phones of the others stop too, though they have the note that let the pe
   const doraAgain = await turnOn(dora, { devices: true });
   const cyrusAgain = await turnOn(cyrus, { devices: true });
   const noteOnCyrus = () => savedAlbum(cyrusAgain.deps).notes?.[doraId]?.state;
-  await expect.poll(noteOnCyrus, { timeout: 8_000 }).toBe("in");
+  await expect.poll(noteOnCyrus, { timeout: 15_000 }).toBe("out");
 
-  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
   expect(gives(adaAgain, { shareKey, identity: doraId })).toBe(false);
   await expect
     .poll(() => gives(cyrusAgain, { shareKey, identity: doraId }), { timeout: 8_000 })
@@ -95,47 +92,8 @@ it("the phones of the others stop too, though they have the note that let the pe
   await Promise.all([adaAgain, doraAgain, cyrusAgain].map(({ store }) => store.close()));
 }, 60_000);
 
-it("a yes to an ask that was taken back leaves the person whose drive it named on the lists", async () => {
-  const { ada, dora, id, shareKey, doraKey, wimKey } = await doraNamesWimsDrive();
-  const adaAgain = await turnOn(ada, { devices: false });
-  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
-  const asks = async () => (await adaAgain.store.requests()).requests;
-  await expect.poll(async () => (await asks())[0]?.requesterKey, { timeout: 8_000 }).toBe(wimKey);
-  const askedBy = (await asks())[0]?.requesterIdentity;
-  const ownDrive = await identityDriveOf(dora, { on: dora });
-  await ownDrive.put(
-    DRIVE_PATH_REQUESTS,
-    Buffer.from(JSON.stringify({ version: 1, requests: {} })),
-  );
-
-  const [error] = await adaAgain.store.respond(id, wimKey, true, "member", { askedBy });
-  expect(error?.message).toBe("The request was cancelled");
-  expect(fileOn(ada, { drive: shareKey, path: DRIVE_PATH_MEMBERS })).toContain(wimKey);
-  await Promise.all([adaAgain.store.close(), dora.store.close()]);
-}, 40_000);
-
-it("a Remove does not wait longer for each link that was turned off before", async () => {
-  const { ada, id, doraKey, doraId, eveId } = await eveAccepted();
-  const retiredInvites = Array.from({ length: 5 }, (_, index) => String(index).repeat(64));
-  const holders = { [doraKey]: doraId };
-  changeSaved(ada.deps, (album) => ({ ...fromOldVersion(album), holders, retiredInvites }));
-  const adaAgain = await turnOn(ada, { devices: false });
-  const { drives } = adaAgain.deps;
-  const open = drives.open.bind(drives);
-  // Eve's phone is off, and what she asked with never arrives.
-  drives.open = async (...args: Parameters<DriveStore["open"]>) => {
-    const opened = await open(...args);
-    if (opened[1]?.key === eveId) opened[1].readSmall = () => new Promise(() => {});
-    return opened;
-  };
-  const startedAt = Date.now();
-  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
-  expect(Date.now() - startedAt).toBeLessThan(6_000);
-  await adaAgain.store.close();
-}, 40_000);
-
-it("an ask that names a drive of another album makes nobody its holder", async () => {
-  const { hub, ada, id } = await doraInAdasAlbum();
+it("an ask that names a drive of another album cannot be accepted, and lists nobody", async () => {
+  const { hub, ada, id, shareKey } = await doraInAdasAlbum();
   const [wim, mal] = [phone(hub, "Wim"), phone(hub, "Mal")];
   await Promise.all([wim.store.ready(), mal.store.ready()]);
   const [failed, created] = await ada.store.createFolder("Work");
@@ -153,8 +111,16 @@ it("an ask that names a drive of another album makes nobody its holder", async (
   await Promise.all([ada, wim].map(turnOff));
   const adaAgain = await turnOn(ada, { devices: false });
   await mal.store.ask({ code, owner });
-  expect(await acceptAsk(adaAgain, { albumId: id })).toBe(wimKey);
+  const asks = async () => (await adaAgain.store.requests()).requests;
+  await expect.poll(async () => (await asks())[0]?.requesterKey, { timeout: 8_000 }).toBe(wimKey);
+
+  const shown = { askedBy: identity };
+  const [refused] = await adaAgain.store.respond(id, wimKey, true, "member", shown);
+  expect(refused?.message).toBe("The request names a drive of another album");
+  expect(fileOn(adaAgain, { drive: shareKey, path: DRIVE_PATH_MEMBERS })).not.toContain(wimKey);
   const saved = String(ada.deps.fs.readFileSync(join(ada.deps.storageDir, "justus.json"), "utf8"));
   expect(saved).not.toContain(`"${wimKey}":"${identity}"`);
+  expect((await adaAgain.store.respond(id, wimKey, false, "member", shown))[0]).toBeNull();
+  expect(await asks()).toEqual([]);
   await Promise.all([adaAgain, mal].map(({ store }) => store.close()));
 }, 40_000);

@@ -107,7 +107,6 @@ export type AlbumSummarySource = {
     invitedRoles?: Record<string, "reader" | "member">;
     declinedFriends?: string[];
     removals?: Readonly<Record<string, Removal>>;
-    unknownRemovals?: Readonly<Record<string, Removal>>;
     earlier?: Array<{ key: string; name: string }>;
     notice?: FolderNotice;
     whoLeft?: string[];
@@ -123,9 +122,7 @@ export type AlbumSummarySource = {
 
 /** The links that still work (not ended, not run out), newest first. */
 function liveLinks(record: AlbumSummarySource["record"], now: number): InviteLinkSummary[] {
-  const removals = [record.removals, record.unknownRemovals].flatMap((kept) =>
-    Object.values(kept ?? {}),
-  );
+  const removals = Object.values(record.removals ?? {});
   const lastRemoveAt = Math.max(0, ...removals.map((removal) => removal.at));
   return (record.invite?.links ?? [])
     .filter((l) => l.ended === undefined && l.to > now)

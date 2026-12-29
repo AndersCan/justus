@@ -27,20 +27,22 @@ import {
 
 const DAY_MS = 86_400_000;
 
-it("a Remove leaves the accept v0.6.0 gave somebody else whose phone is off", async () => {
-  const { ada, eve, id, doraKey, doraId } = await eveAccepted();
+it("somebody v0.6.0 let in while their phone was off gets in after one more yes to the same ask", async () => {
+  const { ada, eve, id, doraKey, doraId, eveKey } = await eveAccepted();
   changeSaved(ada.deps, (album) => ({ ...fromOldVersion(album), holders: { [doraKey]: doraId } }));
-  const reach = { devices: false };
-  const adaAgain = await turnOn(ada, reach);
-  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
+  const adaAgain = await turnOn(ada, { devices: true });
+  await expect
+    .poll(() => savedAlbum(adaAgain.deps).areHoldersKnown, { timeout: 15_000 })
+    .toBe(true);
+  const eveAgain = await turnOn(eve, { devices: true });
 
-  reach.devices = true;
-  const eveAgain = await turnOn(eve, reach);
+  expect(await acceptAsk(adaAgain, { albumId: id })).toBe(eveKey);
   await expectInAlbum(eveAgain);
+  expect((await adaAgain.store.status()).members).toHaveLength(3);
   await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
 }, 40_000);
 
-it("somebody whose accept ended with the Remove of a stranger asks again and gets in", async () => {
+it("somebody whose accept ended, as nobody knew whose drive it was for, asks again and gets in", async () => {
   const { ada, eve, id, doraKey } = await eveAccepted();
   changeSaved(ada.deps, fromOldVersion);
   const reach = { devices: false, unread: new Set([DRIVE_PATH_REQUESTS]) };
@@ -58,30 +60,6 @@ it("somebody whose accept ended with the Remove of a stranger asks again and get
   await expectInAlbum(eveLast);
   expect((await adaAgain.store.status()).members).toHaveLength(2);
   await Promise.all([adaAgain.store.close(), eveLast.store.close()]);
-}, 40_000);
-
-it("a No to somebody who asks with a drive nobody is known to hold takes nobody off", async () => {
-  const { ada, eve, id, doraKey } = await eveAccepted();
-  changeSaved(ada.deps, fromOldVersion);
-  const reach = { devices: false, unread: new Set([DRIVE_PATH_REQUESTS]) };
-  const adaAgain = await turnOn(ada, reach);
-  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
-  reach.unread.clear();
-  const eveAgain = await turnOn(eve, { devices: true });
-  await askThroughNewLink(eveAgain, { admin: adaAgain, albumId: id });
-  async function asks() {
-    return (await adaAgain.store.requests()).requests;
-  }
-  await expect.poll(async () => (await asks()).length, { timeout: 8_000 }).toBe(1);
-  const [request] = await asks();
-  const shown = { askedBy: request?.requesterIdentity };
-  const key = request?.requesterKey ?? "";
-
-  expect((await adaAgain.store.respond(id, key, false, "member", shown))[0]).toBeNull();
-  expect(await asks()).toEqual([]);
-  // Still on the lists: only who is there can be removed.
-  expect((await adaAgain.store.removeMember(id, key))[0]).toBeNull();
-  await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
 }, 40_000);
 
 it("a link made after the Admin's clock was put right brings somebody back who was removed while it ran ahead", async () => {
@@ -178,7 +156,7 @@ it.each([
   40_000,
 );
 
-it("somebody removed before anybody knew who they are stays in after they were let in again", async () => {
+it("somebody whose drive nobody could name stays in after they were let in again and it says whose it is", async () => {
   const { hub, ada, dora, id, shareKey, doraKey, doraId } = await doraInAdasAlbum();
   const cyrus = phone(hub, "Cyrus");
   await cyrus.store.ready();
@@ -198,9 +176,7 @@ it("somebody removed before anybody knew who they are stays in after they were l
   const adaAgain = await turnOn(ada, reach);
   const cyrusAgain = await turnOn(cyrus, { devices: true });
   const cyrusSays = () => savedAlbum(cyrusAgain.deps).standings?.[doraId]?.name;
-  await expect.poll(cyrusSays, { timeout: 8_000 }).toBe("inAlbum");
-  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
-  await expect.poll(cyrusSays, { timeout: 8_000 }).toBe("removed");
+  await expect.poll(cyrusSays, { timeout: 15_000 }).toBe("removed");
 
   const doraAgain = await turnOn(dora, { devices: true });
   await askThroughNewLink(doraAgain, { admin: adaAgain, albumId: id });
@@ -211,8 +187,6 @@ it("somebody removed before anybody knew who they are stays in after they were l
   // Now the drive she was removed with says whose it was.
   await turnOff(adaAgain);
   const adaLast = await turnOn(adaAgain, { devices: true });
-  const unknown = () => savedAlbum(adaLast.deps).unknownRemovals ?? {};
-  await expect.poll(() => Object.keys(unknown()), { timeout: 8_000 }).toEqual([]);
   // Longer than the phone waits before it reads its own changed lists.
   await new Promise((resolve) => setTimeout(resolve, 1_500));
   const { removals = {}, standings } = savedAlbum(adaLast.deps);

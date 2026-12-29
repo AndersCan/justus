@@ -81,32 +81,6 @@ async function connect(one: HyperDriveStore, other: HyperDriveStore): Promise<()
 }
 
 describe("own drive first written without a key, then opened with an album key", () => {
-  it("opens empty under the same drive key, and is this phone's to write from then on", async () => {
-    const dir = makeDir("plain-then-key-a-");
-    const store: HyperDriveStore = createHyperDriveStore(dir);
-    await writePlainOwnDrive(store, { namespace: "ask/none-then-key" });
-    const key = await store.keyOf("ask/none-then-key");
-
-    const albumKey = randomBytes(32);
-    const drive = await store.openOwn("ask/none-then-key", { albumKey });
-    expect({ key: drive.key, device: await drive.readSmall("/device.json", 100) }).toEqual({
-      key,
-      device: undefined,
-    });
-    await drive.put("/device.json", Buffer.from("new"));
-    await drive.put("/photos/a.jpg", Buffer.from("photo"));
-    await store.release(drive);
-    await store.close();
-
-    // A later start of the app finds the drive under its key, and leaves it alone.
-    const later: HyperDriveStore = createHyperDriveStore(dir);
-    closers.push(() => later.close());
-    const again = await later.openOwn("ask/none-then-key", { albumKey });
-    expect(again.key).toBe(key);
-    expect(await again.readSmall("/device.json", 100)).toBe("new");
-    expect(await again.readSmall("/photos/a.jpg", 100)).toBe("photo");
-  }, 30_000);
-
   it("a plain drive with a photo in it is left as it was", async () => {
     const store: HyperDriveStore = createHyperDriveStore(makeDir("plain-then-key-d-"));
     closers.push(() => store.close());

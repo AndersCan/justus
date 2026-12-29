@@ -274,10 +274,11 @@ describe("list", () => {
     const pending = albumSummary(readerSource({ pending: true }), { ownIdentity: "me" });
     expect(pending.driveKey, "Trip: list: pending reader shows its drive").toBe("self");
     expect(pending.pending, "Trip: list: pending flag").toBe(true);
-    const moved = albumSummary(readerSource({ notice: { kind: "moved", ownerName: "Maya" } }), {
+    const removed = albumSummary(readerSource({ notice: { kind: "removed" } }), {
       ownIdentity: "me",
     });
-    expect(moved.notice, "Trip: list: notice kept").toEqual({ kind: "moved", ownerName: "Maya" });
+    const kept = { kind: "removed" };
+    expect(removed.notice, "Trip: list: notice kept").toEqual(kept);
   });
 });
 
@@ -346,9 +347,11 @@ describe("list: live invite links", () => {
 
   it("marks the links from before the last Remove", () => {
     const album = source("creator", links);
-    const removals = { ben: { name: "Ben", at: now - 4000 } };
-    const unknownRemovals = { key: { name: "Cy", at: now - 2000 } };
-    const record = { ...album.record, removals, unknownRemovals };
+    const removals = {
+      ben: { name: "Ben", at: now - 4000 },
+      cy: { name: "Cy", at: now - 2000 },
+    };
+    const record = { ...album.record, removals };
     const summary = albumSummary({ ...album, record }, { ownIdentity: "me" });
     expect(summary.invite?.links).toEqual([
       { madeAt: now - 1000, endsAt: now + 120_000 },

@@ -130,23 +130,6 @@ it("somebody who opens a second link before the new lists arrive comes back with
   await Promise.all([ada.store.close(), doraLast.store.close()]);
 }, 60_000);
 
-it("the Remove of somebody known leaves somebody else in whose drive nobody has named yet", async () => {
-  const { ada, eve, id, doraKey, doraId, eveKey, eveId } = await eveAccepted();
-  changeSaved(ada.deps, (album) => ({ ...fromOldVersion(album), holders: { [doraKey]: doraId } }));
-  const adaAgain = await turnOn(ada, { devices: true, hidden: eveKey });
-  const eveAgain = await turnOn(eve, { devices: true });
-  await expectInAlbum(eveAgain);
-  // Eve has joined, so her ask no longer says which drive is hers.
-  const eveOnAda = () => savedAlbum(adaAgain.deps).notes?.[eveId]?.state;
-  await expect.poll(eveOnAda, { timeout: 8_000 }).toBe("in");
-  await turnOff(eveAgain);
-
-  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
-  expect(eveOnAda()).toBe("in");
-  expect(savedAlbum(adaAgain.deps).standings?.[eveId]?.name).toBe("inAlbum");
-  await adaAgain.store.close();
-}, 40_000);
-
 it("the lists of the Remove that arrive after somebody came back do not keep them out", async () => {
   const { ada, dora, id, shareKey, doraKey } = await doraWithAPhoto();
   await turnOff(dora);

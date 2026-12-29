@@ -1,7 +1,6 @@
 import { acceptAsCollaborator, acceptAsViewer, declineRequest } from "./answer-request.ts";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  DRIVE_IDENTITY,
   fakePorts,
   foundRequest,
   IDENTITY,
@@ -90,7 +89,7 @@ describe("acceptAsViewer", () => {
     const result = await acceptAsViewer(ports, {
       requesterKey: KEY,
       identity: undefined,
-      learned: undefined,
+      learned: LEARNED,
       registry: { version: 1, members: {} },
       found: [],
     });
@@ -105,11 +104,11 @@ describe("acceptAsViewer", () => {
 
   it("records the answer, seats the Viewer, keeps the Viewers list, forgets the former identity, then tells and delivers", async () => {
     const { world, ports } = await fakePorts();
-    world.seat = { color: 3, addedAt: 1_700_000_000_000 };
+    world.seat = { color: 3 };
     const result = await acceptAsViewer(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
-      learned: undefined,
+      learned: LEARNED,
       registry: { version: 1, members: {} },
       found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })],
     });
@@ -126,7 +125,7 @@ describe("acceptAsViewer", () => {
 
   it("ignores the learned identity when seating a Viewer", async () => {
     const { world, ports } = await fakePorts();
-    world.seat = { color: 3, addedAt: 1_700_000_000_000 };
+    world.seat = { color: 3 };
     const result = await acceptAsViewer(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
@@ -154,7 +153,7 @@ describe("acceptAsViewer", () => {
     const result = await acceptAsViewer(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
-      learned: undefined,
+      learned: LEARNED,
       registry: world.registry,
       found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })],
     });
@@ -172,7 +171,7 @@ describe("acceptAsViewer", () => {
     const result = await acceptAsViewer(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
-      learned: undefined,
+      learned: LEARNED,
       registry: { version: 1, members: {} },
       found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })],
     });
@@ -188,12 +187,11 @@ describe("acceptAsViewer", () => {
 describe("acceptAsCollaborator", () => {
   it("records the answer, seats the member, loads their drive, forgets the former identity, then tells and delivers", async () => {
     const { world, ports } = await fakePorts();
-    world.seat = { color: 3, addedAt: 1_700_000_000_000 };
-    world.memberDrive = ports.folderDrive;
+    world.seat = { color: 3 };
     const result = await acceptAsCollaborator(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
-      learned: undefined,
+      learned: LEARNED,
       registry: { version: 1, members: {} },
       found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })],
     });
@@ -208,67 +206,26 @@ describe("acceptAsCollaborator", () => {
     ]);
   });
 
-  it("writes the new Collaborator to the members file with the seat's colour and first-joined time", async () => {
+  it("writes the new Collaborator to the members file with the seat's colour", async () => {
     const { world, ports } = await fakePorts();
-    world.seat = { color: 3, addedAt: 1_700_000_000_000 };
-    world.memberDrive = ports.folderDrive;
+    world.seat = { color: 3 };
     await acceptAsCollaborator(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
-      learned: undefined,
+      learned: LEARNED,
       registry: { version: 1, members: {} },
       found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })],
     });
     expect(await readJson(ports.folderDrive, { path: DRIVE_PATH_MEMBERS })).toEqual({
       version: 1,
       members: {
-        [KEY]: { key: KEY, name: "Nils", addedAt: 1_700_000_000_000, color: 3 },
+        [KEY]: { key: KEY, name: "Nils", addedAt: expect.any(Number), color: 3 },
       },
     });
   });
 
-  it("uses the identity the drive proves when there is no ask and no learned identity", async () => {
-    const { world, ports } = await fakePorts();
-    world.memberDrive = ports.folderDrive;
-    world.driveIdentity = DRIVE_IDENTITY;
-    await acceptAsCollaborator(ports, {
-      requesterKey: KEY,
-      identity: undefined,
-      learned: undefined,
-      registry: { version: 1, members: {} },
-      found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false })],
-    });
-    expect(world.calls).toEqual([
-      "seatFor:none",
-      "loadMemberDrive:" + KEY + ":Nils",
-      "identityOfDrive",
-      "forgetFormer:" + DRIVE_IDENTITY,
-      changedEnroll(KEY),
-    ]);
-  });
-
-  it("uses the learned identity before the identity the drive proves", async () => {
-    const { world, ports } = await fakePorts();
-    world.memberDrive = ports.folderDrive;
-    world.driveIdentity = DRIVE_IDENTITY;
-    await acceptAsCollaborator(ports, {
-      requesterKey: KEY,
-      identity: undefined,
-      learned: LEARNED,
-      registry: { version: 1, members: {} },
-      found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false })],
-    });
-    expect(world.calls).toEqual([
-      "seatFor:none",
-      "loadMemberDrive:" + KEY + ":Nils",
-      "forgetFormer:" + LEARNED,
-      changedEnroll(KEY),
-    ]);
-  });
-
   it("uses the identity of the ask before the learned identity", async () => {
     const { world, ports } = await fakePorts();
-    world.memberDrive = ports.folderDrive;
     await acceptAsCollaborator(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
@@ -283,25 +240,6 @@ describe("acceptAsCollaborator", () => {
       "forgetFormer:" + IDENTITY,
       changedEnroll(KEY),
       "deliverAnswers:" + IDENTITY,
-    ]);
-  });
-
-  it("forgets no one when there is no identity, no learned identity, and the drive did not open", async () => {
-    const { world, ports } = await fakePorts();
-    world.memberDrive = undefined;
-    const result = await acceptAsCollaborator(ports, {
-      requesterKey: KEY,
-      identity: undefined,
-      learned: undefined,
-      registry: { version: 1, members: {} },
-      found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false })],
-    });
-    expect(result).toEqual(ok({ ok: true }));
-    expect(world.calls).toEqual([
-      "seatFor:none",
-      "loadMemberDrive:" + KEY + ":Nils",
-      "forgetFormer:none",
-      changedEnroll(KEY),
     ]);
   });
 
@@ -314,7 +252,7 @@ describe("acceptAsCollaborator", () => {
     const result = await acceptAsCollaborator(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
-      learned: undefined,
+      learned: LEARNED,
       registry,
       found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })],
     });
@@ -335,7 +273,7 @@ describe("acceptAsCollaborator", () => {
     const result = await acceptAsCollaborator(ports, {
       requesterKey: KEY,
       identity: undefined,
-      learned: undefined,
+      learned: LEARNED,
       registry,
       found: [],
     });
@@ -349,7 +287,7 @@ describe("acceptAsCollaborator", () => {
     const result = await acceptAsCollaborator(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
-      learned: undefined,
+      learned: LEARNED,
       registry: { version: 1, members: {} },
       found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })],
     });

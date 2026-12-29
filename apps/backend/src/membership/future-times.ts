@@ -6,7 +6,6 @@ type Removals = Record<string, Removal>;
 export interface SavedTimes {
   invite?: { code: string; owner?: string; links?: LinkTime[] };
   removals?: Removals;
-  unknownRemovals?: Removals;
 }
 
 interface NowOptions {
@@ -38,8 +37,8 @@ function removalsMoved(removals: Removals, moved: ReadonlyMap<number, number>): 
  * keep their order: a link that was older than a Remove stays so, and a later one stays later.
  */
 export function withoutFutureTimes(saved: SavedTimes, options: NowOptions): SavedTimes {
-  const { invite, removals, unknownRemovals } = saved;
-  const removedAt = [removals, unknownRemovals].flatMap((kept) => Object.values(kept ?? {}));
+  const { invite, removals } = saved;
+  const removedAt = Object.values(removals ?? {});
   const moved = timesBefore(
     [...(invite?.links ?? []).map(({ from }) => from), ...removedAt.map(({ at }) => at)],
     options,
@@ -51,6 +50,5 @@ export function withoutFutureTimes(saved: SavedTimes, options: NowOptions): Save
   return {
     ...(invite && { invite: { ...invite, ...(links && { links }) } }),
     ...(removals && { removals: removalsMoved(removals, moved) }),
-    ...(unknownRemovals && { unknownRemovals: removalsMoved(unknownRemovals, moved) }),
   };
 }

@@ -36,6 +36,8 @@ export interface Reach {
   unreadOnce?: Set<string>;
   /** Only this drive does not say whose it is. */
   hidden?: string;
+  /** Files whose read fails, on every drive, as with a disk that does not answer. */
+  broken?: Set<string>;
   /** These drives do not say whose they are yet. */
   unnamed?: Set<string>;
   /** A drive whose file somebody else signed: what a changed app can put there. */
@@ -58,6 +60,7 @@ export interface Reach {
 
 /** The parts of a saved album these tests change. */
 export interface SavedAlbum {
+  areHoldersKnown?: true;
   id?: string;
   shareKey?: string;
   lifecycle?: string;
@@ -70,7 +73,6 @@ export interface SavedAlbum {
   >;
   invite?: { code: string; owner?: string };
   removals?: Record<string, unknown>;
-  unknownRemovals?: Record<string, unknown>;
   outOwed?: string[];
   unsureYeses?: string[];
   movingUnknown?: Record<string, unknown>;
@@ -122,6 +124,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   deps.drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {
     await reach.beforeOwnOpen?.(args[0]);
     const drive = await openOwn(...args);
+    breakReads(drive, reach);
     const copyTo = drive.copyTo.bind(drive);
     drive.copyTo = async (...asked: Parameters<Drive["copyTo"]>) => {
       const [path] = asked;
@@ -135,6 +138,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     const opened = await openDrive(...args);
     const [, drive] = opened;
     if (drive) {
+      breakReads(drive, reach);
       function isHidden(path: string): boolean {
         if (reach.unread?.has(path) || reach.unreadOnce?.delete(path)) return true;
         const isUnnamed = reach.hidden === drive.key || reach.unnamed?.has(drive.key);
@@ -163,6 +167,14 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
       };
     }
     return opened;
+  };
+}
+
+function breakReads(drive: Drive, options: Pick<Reach, "broken">): void {
+  const readSmall = drive.readSmall.bind(drive);
+  drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
+    if (options.broken?.has(asked[0])) throw new Error("the disk does not answer");
+    return readSmall(...asked);
   };
 }
 
@@ -226,7 +238,8 @@ export async function eveAccepted() {
 
 /** v0.6.0 saved no word about who stands where, signed nothing and did not keep whose drive is whose. */
 export function fromOldVersion(album: SavedAlbum): SavedAlbum {
-  const { standings: _standings, notes: _notes, holders: _holders, ...old } = album;
+  const { areHoldersKnown: _known, standings: _standings, notes: _notes, ...others } = album;
+  const { holders: _holders, ...old } = others;
   return old;
 }
 

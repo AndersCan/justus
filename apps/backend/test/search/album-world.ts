@@ -674,7 +674,6 @@ interface SavedAlbum {
   answers?: Record<string, string>;
   outOwed?: string[];
   standings?: Record<string, { name: string; counter: number; wasListed: boolean }>;
-  unknownRemovals?: Record<string, unknown>;
 }
 
 function sorted(parts: string[]): string {
@@ -698,7 +697,6 @@ function describeAlbum(world: AlbumWorld, album: SavedAlbum): unknown {
         return `${name(who)}:${one.name}:${one.wasListed}`;
       }),
     ),
-    Object.keys(album.unknownRemovals ?? {}).length,
   ];
 }
 

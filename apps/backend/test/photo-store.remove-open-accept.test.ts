@@ -1,4 +1,4 @@
-/** Accepts whose phones are off while the Admin removes somebody: only those that could let that person back in end. */
+/** Accepts whose phones are off while the Admin removes somebody, or while a drive nobody holds goes off the lists. */
 import { expect, it } from "vite-plus/test";
 import { DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
 import { identityMessage } from "../src/membership/records.ts";
@@ -27,7 +27,7 @@ it("a Remove leaves the accept of somebody else whose phone is off", async () =>
   await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
 }, 40_000);
 
-it("a Remove ends the accepts of the person removed, also one under an identity with no place in the album", async () => {
+it("a Remove ends the accept of the person removed, and nobody else's", async () => {
   const { ada, id, doraKey, doraId, eveId } = await eveAccepted();
   const other = "ab".repeat(32);
   changeSaved(ada.deps, (album) => ({
@@ -38,14 +38,14 @@ it("a Remove ends the accepts of the person removed, also one under an identity 
   const adaAgain = await turnOn(ada, reach);
   expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
 
-  expect(savedAlbum(adaAgain.deps).answers).toEqual({ [eveId]: "accepted" });
+  expect(savedAlbum(adaAgain.deps).answers).toEqual({ [eveId]: "accepted", [other]: "accepted" });
   await adaAgain.store.close();
 }, 40_000);
 
-it("a Remove of somebody nothing says the identity of ends each accept that could be theirs", async () => {
+it("a drive that nothing says the holder of ends each accept without a drive of its own", async () => {
   const { ada, id, doraKey, eveId } = await eveAccepted();
   const other = "ab".repeat(32);
-  changeSaved(ada.deps, ({ holders = {}, answers, ...album }) => {
+  changeSaved(ada.deps, ({ holders = {}, answers, areHoldersKnown: _known, ...album }) => {
     const { [doraKey]: _dora, ...others } = holders;
     return { ...album, holders: others, answers: { ...answers, [other]: "accepted" } };
   });

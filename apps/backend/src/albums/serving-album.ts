@@ -16,7 +16,6 @@ import {
 import type { AlbumLists } from "../photos/copies-on-lists";
 import type { Drive } from "../ports/drive-store";
 import { type ListsNews, type Standings, tellPerson } from "./album-standings";
-import { firstStandings } from "./first-standings";
 import { type MembershipNote, parseNote } from "./membership-note";
 import { DRIVE_PATH_REMOVED, removedPeopleIn, type RemovedPerson } from "./removed-people";
 import type { AlbumServing } from "./serve-rule";
@@ -151,7 +150,7 @@ export type ServingRecord = {
   holders?: SavedHolders;
   /** Set when this phone put the album away. */
   isPutAway?: true;
-  /** Missing on an album saved by an earlier version. */
+  /** Missing until the lists were read once. */
   standings?: Standings;
   /** An album put away: who was in it then. */
   people?: string[];
@@ -293,7 +292,7 @@ function removedOf(record: ServingRecord, options: RemovedOptions) {
 /** Where everybody stands in the album. */
 export function standingsIn(record: ServingRecord): Standings {
   const { people } = record;
-  if (people === undefined) return record.standings ?? firstStandings(record);
+  if (people === undefined) return record.standings ?? {};
   // An album put away keeps only who was in it.
   return people.reduce<Standings>(
     (standings, identity) =>

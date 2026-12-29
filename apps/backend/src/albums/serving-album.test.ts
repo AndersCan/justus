@@ -2,8 +2,6 @@ import type { Whose } from "../devices/known-devices";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world";
 import { describe, expect, it } from "vite-plus/test";
 import type { Drive } from "../ports/drive-store";
-import type { Standings } from "./album-standings";
-import { isGivenAlbum } from "./person-in-album-machine";
 import { decideServing } from "./serve-rule";
 import { removedPeopleIn } from "./removed-people";
 import {
@@ -63,13 +61,6 @@ function lists(overrides: Partial<ServingLists> = {}): ServingLists {
     isRemovedNewest: true,
     ...overrides,
   };
-}
-
-/** The identities that are given the album, in the order of the standings. */
-function given(standings: Standings): string[] {
-  return Object.entries(standings).flatMap(([identity, standing]) =>
-    isGivenAlbum(standing.name) ? [identity] : [],
-  );
 }
 
 /** A phone is its own person. */
@@ -163,16 +154,6 @@ describe("what this phone knows of an album", () => {
       removed: new Map(),
       isSomebodyUnknown: false,
     });
-  });
-
-  it("gives the album to who the Admin accepted, on the Admin's phone", () => {
-    const asked: Partial<ServingRecord> = {
-      answers: { [BEN]: "accepted", [ADMIN]: "declined" },
-    };
-    const onAdmin = record({ role: "creator", ...asked });
-    expect(given(standingsIn(onAdmin))).toEqual([BEN]);
-    const onMember = record({ answers: asked.answers });
-    expect(given(standingsIn(onMember))).toEqual([]);
   });
 
   it("goes by the lists of an album that never had a Viewer, and by none before they are read", () => {
@@ -282,7 +263,8 @@ describe("drives that left the lists", () => {
 
 describe("an album whose record changes in place", () => {
   it("has the drives and people of that moment, and leaves what was read before as it was", () => {
-    const saved = record({ holders: { [BENS_DRIVE]: BEN } });
+    const standings = { [BEN]: { name: "inAlbum", counter: 1, wasListed: true } } as const;
+    const saved = record({ holders: { [BENS_DRIVE]: BEN }, standings });
     const before = servingAlbumOf(saved, known());
     expect(servingAlbumOf(saved, known()).drives).toBe(before.drives);
     expect(decideServing(BEN, before.serving).isServed).toBe(true);

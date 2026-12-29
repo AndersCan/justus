@@ -844,12 +844,6 @@ describe("pendingJoinRequests after a decline", () => {
       }
       expect(listed({ requestedAt: REMOVED_AT })).toEqual([]);
     });
-
-    it("judges a person of unknown identity by their drive key", () => {
-      const unknown = { removals: undefined, unknownRemovals: { [key]: removal } };
-      expect(listed({ linkEnd: OLD_LINK.to }, unknown)).toEqual([]);
-      expect(listed({ linkEnd: NEW_LINK.to }, unknown)[0]?.removedEarlier).toEqual(removal);
-    });
   });
 
   it("lists a newer ask, hides the answered one, an unknown time and an accepted one", () => {
@@ -935,19 +929,6 @@ describe("acceptJoinRequest", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("keeps the addedAt it is given", async () => {
-    const [admin] = devices(1);
-    const folder = await admin.ports.drives.openOwn("folder/a");
-    const [err, accepted] = await acceptJoinRequest(folder, {
-      registry,
-      requesterKey: KEY_A,
-      requests: [asked(KEY_A, "Bo")],
-      color: 2,
-      addedAt: 77,
-    });
-    expect({ err, addedAt: accepted?.member.addedAt }).toEqual({ err: null, addedAt: 77 });
   });
 
   it("names a requester without a request New member", async () => {

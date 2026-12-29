@@ -512,14 +512,11 @@ export function isRefusedReturn(
   f: FoundJoinRequest,
   options: {
     removals?: Readonly<Record<string, Removal>>;
-    /** People removed before this phone knew who they are, by drive key. */
-    unknownRemovals?: Readonly<Record<string, Removal>>;
     invited?: ReadonlySet<string>;
     linkTimes?: readonly LinkTime[];
   },
 ): boolean {
-  const removal =
-    options.removals?.[f.identity] ?? options.unknownRemovals?.[f.request.requesterKey];
+  const removal = options.removals?.[f.identity];
   if (!removal || options.invited?.has(f.identity)) return false;
   if (!f.viaInvite || f.held) return true;
   const links = options.linkTimes ?? [];
@@ -583,13 +580,10 @@ export function pendingJoinRequests(
     checkCodeOf?: (identity: string) => string;
     /** Who this album's Admins removed, by identity: a request from one is refused (`isRefusedReturn`) or marked `removedEarlier`. */
     removals?: Readonly<Record<string, Removal>>;
-    /** People removed before this phone knew who they are, by drive key. */
-    unknownRemovals?: Readonly<Record<string, Removal>>;
   },
 ): JoinRequest[] {
   const enrolled = new Set(Object.values(options.registry.members).map((m) => m.key));
-  const removalOf = (f: FoundJoinRequest) =>
-    options.removals?.[f.identity] ?? options.unknownRemovals?.[f.request.requesterKey];
+  const removalOf = (f: FoundJoinRequest) => options.removals?.[f.identity];
   return found
     .filter((f) => {
       const key = f.request.requesterKey;
@@ -631,31 +625,19 @@ export async function acceptJoinRequest(
     /** Their name when the request cannot be read any more. */
     savedName?: string;
     color: number;
-    /** Keeps the time they were first let in, when they are only moving. */
-    addedAt?: number;
-    /** Keeps the name they joined with, when they are only moving: their new request carries the name they have now. */
-    joinedAs?: string;
   },
 ): Promise<JoinResult<{ registry: RegistryFile; member: RegistryFile["members"][string] }>> {
-  const {
-    registry,
-    requesterKey,
-    requests,
-    savedName = "New member",
-    color,
-    addedAt,
-    joinedAs,
-  } = options;
+  const { registry, requesterKey, requests, savedName = "New member", color } = options;
   if (registry.members[requesterKey]) {
     return [{ kind: "already-enrolled", message: "Member already enrolled" }, null];
   }
   const asked = requests.find((r) => r.requesterKey === requesterKey);
-  const name = joinedAs ?? asked?.requesterName ?? savedName;
+  const name = asked?.requesterName ?? savedName;
   const next: RegistryFile = {
     ...registry,
     members: {
       ...registry.members,
-      [requesterKey]: { key: requesterKey, name, addedAt: addedAt ?? Date.now(), color },
+      [requesterKey]: { key: requesterKey, name, addedAt: Date.now(), color },
     },
   };
   try {

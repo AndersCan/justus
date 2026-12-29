@@ -13,7 +13,7 @@ import {
   noAnswerWithin,
   withinOrThrow,
 } from "./drive-range";
-import { isTimeout } from "../ports/drive-timeout";
+import { isTimeout, OPEN_TIMEOUT } from "../ports/drive-timeout";
 import { untilSilent } from "./until-silent";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { type Blob, hasOurShape } from "./file-blocks";
@@ -33,7 +33,6 @@ import { keepProofs } from "./kept-proofs";
 import { INDEX_KEY_PREFIX, createNewestEntries } from "./newest-entries";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
-import { emptyPlainOwnDrive, forgetPlainCopy } from "./plain-drive";
 import { type CompactOptions, returnSpace } from "./space-returner";
 import { storedDrivesUnder } from "./stored-drives";
 import { keepUsedCoresOpen } from "./used-cores";
@@ -1434,13 +1433,6 @@ export function createHyperDriveStore(
     return [null, copy];
   }
 
-  /** Emptying a drive written without a key never stops the open: that one says itself what is wrong. */
-  async function logEmptied(key: string, emptying: Promise<boolean>): Promise<void> {
-    const [err, isEmptied] = await settled(emptying);
-    if (err) log("error", { where: "drive.plain", drive: short(key), err: errText(err) });
-    if (isEmptied) log("drive.plain.emptied", { drive: short(key) });
-  }
-
   function track(raw: any, options: TrackOptions): Entry {
     const { drive, closeReads } = wrap(raw, {
       activity: activityOf(toHex(raw.key)),
@@ -1552,12 +1544,6 @@ export function createHyperDriveStore(
 
       /** Closing a Hyperdrive closes the store it was built on: give it a session of its own, never the root. */
       async function makeOwn(): Promise<Entry> {
-        if (namespace && options?.albumKey) {
-          await logEmptied(
-            key,
-            emptyPlainOwnDrive(() => corestore.namespace(namespace)),
-          );
-        }
         const ownStore = namespace ? store : store.session();
         const raw = placedCores.openDrive(ownStore, {
           key,
@@ -1708,11 +1694,6 @@ export function createHyperDriveStore(
   };
 
   async function openRemote(key: string, options: OpenRemoteOptions): Promise<Entry> {
-    if (options.albumKey)
-      await logEmptied(
-        key,
-        forgetPlainCopy(() => corestore.session(), { key }),
-      );
     const session = corestore.session();
     const raw = placedCores.openDrive(session, {
       key,
@@ -1724,7 +1705,8 @@ export function createHyperDriveStore(
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(
-        () => reject(new Error("timeout opening remote drive")),
+        () =>
+          reject(Object.assign(new Error("timeout opening remote drive"), { code: OPEN_TIMEOUT })),
         options.timeoutMs,
       );
     });

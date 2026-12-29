@@ -2,9 +2,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { changedApp, closeChangedApps, coresIn } from "./changed-app.ts";
 import { startOld, unpackOld } from "./old-data.helpers.ts";
-import { addPhoto, letIn, ok } from "./p2p-old-drives.helpers.ts";
+import { addPhoto, letIn, ok, open } from "./p2p-old-drives.helpers.ts";
 import type { Peer } from "./p2p-scenarios.ts";
 import { eventually, type Net, realNet } from "./real-peers.ts";
 import { keyOf } from "./video-album.ts";
@@ -63,10 +64,55 @@ async function isToldOfTheRemove(peer: Peer) {
   );
 }
 
+function savedAlbum(peer: Pick<Peer, "storageDir">) {
+  return JSON.parse(readFileSync(join(peer.storageDir, "justus.json"), "utf8")).folders[0];
+}
+
 /** What the newest note on this phone says about `identity`. */
 function noteAbout(peer: Peer, identity: string): string | undefined {
-  const saved = JSON.parse(readFileSync(join(peer.storageDir, "justus.json"), "utf8"));
-  return saved.folders[0]?.notes?.[identity]?.state;
+  return savedAlbum(peer)?.notes?.[identity]?.state;
+}
+
+async function namesOn(peer: Peer): Promise<string[]> {
+  return (await peer.store.list({ all: true })).map(({ name }) => name).toSorted();
+}
+
+/** How many photos of these drives open on this phone, which fetches those it does not have. */
+async function photosHere(peer: Peer, driveKeys: readonly string[]): Promise<number> {
+  let count = 0;
+  const albumKey = Buffer.from(savedAlbum(peer).albumKeys[0].key, "hex");
+  for (const key of driveKeys) {
+    const drive = await open(peer, { key, albumKey });
+    for await (const { path } of drive.list("/photos")) {
+      if ((await drive.readBytes(path)) !== undefined) count += 1;
+    }
+  }
+  return count;
+}
+
+interface ForgetHolderOptions {
+  drive: string;
+}
+
+/** As v0.6.0 left the Admin's phone when it let somebody in who was off: nothing on it says whose the drive is. */
+async function forgetHolder(storageDir: string, options: ForgetHolderOptions): Promise<void> {
+  const file = join(storageDir, "justus.json");
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  for (const field of ["areHoldersKnown", "holders", "standings", "notes"]) {
+    delete saved.folders[0][field];
+  }
+  writeFileSync(file, JSON.stringify(saved));
+  const drives = createHyperDriveStore(join(storageDir, "corestore"));
+  const albumKey = Buffer.from(saved.folders[0].albumKeys[0].key, "hex");
+  const [error, drive] = await drives.open(options.drive, { timeoutMs: 5_000, albumKey });
+  if (error) throw error;
+  await drive.clear("/device.json");
+  await drives.close();
+}
+
+async function newLink(admin: Peer, albumId: string): Promise<string> {
+  await ok(admin.store.saveInviteLink(albumId, Date.now() + 86_400_000));
+  return (await shownAlbums(admin))[0].invite!.code;
 }
 
 describe("an album from v0.6.0", { timeout: 120_000 }, () => {
@@ -127,43 +173,98 @@ describe("an album from v0.6.0", { timeout: 120_000 }, () => {
     );
   });
 
-  it("tells somebody who was off when the Admin removed them", async () => {
-    await startOld(net, { state: "removed", name: "Ada" });
-    await isToldOfTheRemove(await startOld(net, { state: "removed", name: "Ben" }));
-  });
+  it.each(["was removed", "stayed"])(
+    "gives nothing to somebody who %s while they were off, as the album got a new key then, and lets them in with a new link",
+    async (how) => {
+      const dir = unpackOld({ state: "removed", name: "Ada" });
+      const file = join(dir, "justus.json");
+      const saved = JSON.parse(readFileSync(file, "utf8"));
+      const [album] = saved.folders;
+      if (how === "stayed") {
+        // As it is saved when somebody else was removed: Ben is still in it, and did not hear of the new key.
+        delete album.removals;
+        album.moving = { [BEN]: { key: "ab".repeat(32), name: "Ben", role: "member" } };
+        writeFileSync(file, JSON.stringify(saved));
+      }
+      const ada = await net.peer("Ada", dir);
+      const cy = await startOld(net, { state: "removed", name: "Cy" });
+      const ben = await startOld(net, { state: "removed", name: "Ben" });
+      const [{ id, invite, shareKey }] = await shownAlbums(ada);
+      await addPhoto(ada, id, "new-ada.jpg", 100);
+      await sees(cy, ["new-ada.jpg"]);
+      await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
+      expect(await namesOn(ben)).toContain("ben.jpg");
+      expect(await namesOn(ben)).not.toContain("new-ada.jpg");
 
-  it("tells them too when only a member is on, once the Admin's updated phone was on", async () => {
-    const cy = await startOld(net, { state: "removed", name: "Cy" });
-    const ada = await startOld(net, { state: "removed", name: "Ada" });
+      const code = how === "stayed" ? invite!.code : await newLink(ada, id);
+      await letIn(ada, ben, id, code);
+      const joined = await eventually(
+        async () => (await shownAlbums(ben)).find((one) => one.shareKey === shareKey),
+        (one) => one?.role === "member",
+        "Ben is in the album",
+        30_000,
+      );
+      await addPhoto(ben, joined!.id, "back.jpg", 160);
+      await sees(ben, ["new-ada.jpg"]);
+      for (const peer of [ada, cy]) await sees(peer, ["back.jpg"]);
+    },
+  );
+
+  it("takes a drive nobody can name off the lists, and nobody gives its holder the album or loses a photo", async () => {
+    const met = await Promise.all(
+      ["Ada", "Ben", "Cy"].map((name) => startOld(net, { state: "normal", name })),
+    );
+    const cyDrive = await keyOf(met[0], "Cy");
+    const { shareKey } = savedAlbum(met[0]);
+    const drives = [shareKey, await keyOf(met[0], "Ben"), cyDrive];
+    for (const peer of met) {
+      await sees(peer, FIRST_PHOTOS);
+      expect(await photosHere(peer, drives)).toBe(3);
+    }
+    for (const peer of met) await peer.stop();
+    await forgetHolder(met[0].storageDir, { drive: cyDrive });
+
+    const ada = await net.peer("Ada", met[0].storageDir);
     await eventually(
-      async () => noteAbout(cy, BEN),
-      (state) => state === "out",
-      "Cy's phone holds the note of the Remove",
+      async () => savedAlbum(ada).areHoldersKnown,
+      (isDone) => isDone === true,
+      "Ada's phone looked whose the drives are",
       30_000,
     );
-    await ada.stop();
-    await isToldOfTheRemove(await startOld(net, { state: "removed", name: "Ben" }));
-  });
-
-  it("tells somebody who missed the album's new key, and lets them in with a new link", async () => {
-    const dir = unpackOld({ state: "removed", name: "Ada" });
-    const file = join(dir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
-    const [album] = saved.folders;
-    // As it is saved when somebody else was removed: Ben is still in it, and did not hear of the new key.
-    delete album.removals;
-    album.moving = { [BEN]: { key: "ab".repeat(32), name: "Ben", role: "member" } };
-    writeFileSync(file, JSON.stringify(saved));
-    const ada = await net.peer("Ada", dir);
-    const ben = await startOld(net, { state: "removed", name: "Ben" });
-    await addPhoto(ben, (await shownAlbums(ben))[0].id, "later.jpg", 200);
-    await isToldOfTheRemove(ben);
-    await sees(ben, ["ben.jpg", "later.jpg"]);
-
+    const ben = await net.peer("Ben", met[1].storageDir);
+    const cy = await net.peer("Cy", met[2].storageDir);
+    await isToldOfTheRemove(cy);
+    const cyId = cy.store.identity()!;
+    await eventually(
+      async () => noteAbout(ben, cyId),
+      (state) => state === "out",
+      "Ben's phone holds the note",
+      30_000,
+    );
+    for (const peer of [ada, ben]) await sees(peer, FIRST_PHOTOS);
+    for (const peer of [ada, ben, cy]) expect(await photosHere(peer, drives)).toBe(3);
     const [{ id, invite }] = await shownAlbums(ada);
-    await letIn(ada, ben, id, invite!.code);
-    for (const peer of [ada, ben]) await sees(peer, [...FIRST_PHOTOS, "later.jpg"]);
-    expect(await shownAlbums(ben)).toMatchObject([{ name: "Trip", role: "member" }]);
+    await addPhoto(ada, id, "new-ada.jpg", 100);
+    await addPhoto(ben, (await shownAlbums(ben))[0].id, "new-ben.jpg", 120);
+    const all = [...FIRST_PHOTOS, "new-ada.jpg", "new-ben.jpg"];
+    for (const peer of [ada, ben]) await sees(peer, all);
+    await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
+    // The page of somebody who is out shows what they opened there: only their own here.
+    expect(await namesOn(cy)).toEqual(["cy.jpg"]);
+
+    const cyKey = await letIn(ada, cy, id, invite!.code);
+    for (const peer of [ada, ben, cy]) {
+      await eventually(
+        () => namesOn(peer),
+        (names) => names.join() === all.join(),
+        `${peer.name} shows each photo once`,
+        30_000,
+      );
+    }
+    await ok(ada.store.removeMember(id, cyKey));
+    await isToldOfTheRemove(cy);
+    await addPhoto(ben, (await shownAlbums(ben))[0].id, "last.jpg", 140);
+    await sees(ada, ["last.jpg"]);
     expect((await shownAlbums(ben))[0].notice).toBeUndefined();
   });
 
