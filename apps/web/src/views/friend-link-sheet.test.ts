@@ -15,6 +15,7 @@ const backend = vi.hoisted(() => ({
   came: [] as unknown[],
   full: undefined as string | undefined,
   calls: [] as unknown[][],
+  blocked: [] as { identity: string; name: string; otherPhones?: string[] }[],
 }));
 
 function done(name: string, ...args: unknown[]) {
@@ -24,6 +25,10 @@ function done(name: string, ...args: unknown[]) {
 
 vi.mock("../gateway", () => ({
   gateway: {
+    blocks: {
+      list: () => Promise.resolve([null, { blocked: backend.blocked }]),
+      remove: () => Promise.resolve([null, {}]),
+    },
     friends: {
       list: () => Promise.resolve([null, { friends: [BEN] }]),
       link: () => Promise.resolve([null, { link: LINK, full: backend.full }]),
@@ -48,6 +53,7 @@ const {
   shareFriendLinkActor,
   startFriendLinks,
 } = await import("../machines/friend-link/friend-links");
+const { blocks, blocksActor } = await import("../machines/blocks-machine");
 const { buildFriendLink } = await import("../utils/friend-link");
 
 startFriendLinks();
@@ -71,6 +77,12 @@ function tap(label: string): void {
   const button = all.findLast((each) => each.textContent?.trim() === label);
   if (button === undefined) throw new Error(`no button ${label}`);
   button.click();
+}
+
+/** What a link says of the person who made it. */
+function ownerOf(identity: string): string {
+  const text = friendLinkOwnerText({ secret: LINK.secret, identity });
+  return createHash("sha256").update(text).digest("hex");
 }
 
 function acceptedAs(state: AcceptedFriendLink["state"]): AcceptedFriendLink[] {
@@ -143,6 +155,38 @@ test("a link of somebody who is blocked says so", async () => {
   tap("Close");
 });
 
+test("a new link of somebody who is blocked says so when it opens, with no Accept", async () => {
+  backend.accepted = [];
+  for (const phones of [
+    { identity: ANDERS },
+    { identity: "a0".repeat(32), otherPhones: [ANDERS] },
+  ]) {
+    backend.blocked = [{ name: "Anders", ...phones }];
+    // The list is still being read, as when the link starts the app.
+    blocks.refresh();
+    openLinkFromOutside(buildFriendLink({ ...LINK, owner: ownerOf(ANDERS) }));
+    await vi.waitFor(() => expect(title()).toBe("You blocked Anders."));
+    const sheet = document.querySelector("dialog")?.textContent;
+    expect(sheet).toContain("Unblock them, then open the link again.");
+    expect(sheet).not.toContain("Accept");
+    tap("Close");
+  }
+  openLinkFromOutside(buildFriendLink({ ...LINK, owner: ownerOf(ANDERS) }));
+  await vi.waitFor(() => expect(title()).toBe("You blocked Anders."));
+  tap("Open Settings");
+  expect(title()).toBeUndefined();
+  expect(location.pathname).toBe("/settings");
+
+  // Unblocked, as the sheet says: the link on their other phone asks now.
+  blocks.unblock("a0".repeat(32));
+  await blocksActor.settled();
+  openLinkFromOutside(buildFriendLink({ ...LINK, owner: ownerOf(ANDERS) }));
+  await settled();
+  expect(title()).toBe("Anders wants to be friends");
+  tap("Decline");
+  backend.blocked = [];
+});
+
 test("each of several answers shows in its turn, with that friend's own ID", async () => {
   const kari = { secret: "5f".repeat(32), owner: "0b".repeat(32), name: "Kari" };
   const cyrus = { secret: "60".repeat(32), owner: "0c".repeat(32), name: "Cyrus" };
@@ -194,9 +238,7 @@ test("the link of somebody who is a friend already says so", async () => {
   Object.assign(backend, { accepted: [], came: [], met: [BEN.identity] });
   await readFriendLinks();
   const { secret } = LINK;
-  const text = friendLinkOwnerText({ secret, identity: BEN.identity });
-  const owner = createHash("sha256").update(text).digest("hex");
-  openLinkFromOutside(buildFriendLink({ secret, owner, name: "Ben" }));
+  openLinkFromOutside(buildFriendLink({ secret, owner: ownerOf(BEN.identity), name: "Ben" }));
   await vi.waitFor(() => expect(title()).toBe("You and Ben are friends"));
   tap("Close");
   await settled();

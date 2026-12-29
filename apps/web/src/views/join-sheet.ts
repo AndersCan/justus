@@ -311,7 +311,9 @@ export function renderJoinSheet(
     const title = failed ? failedTitle : copy("invite.accepted", { owner: Owner });
     const line = failed
       ? t("invite.ask_for_a_fresh_start", { owner })
-      : t("invite.keep_open_until_album_is_here");
+      : shown === ""
+        ? t("invite.keep_open_until_album_is_here")
+        : t("invite.keep_open_until_named_album_is_here", { album: shown });
     return sheet(
       title,
       html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>

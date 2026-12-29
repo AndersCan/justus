@@ -378,7 +378,7 @@ describe("renderJoinSheet picks the start or mid form for every owner line", () 
     ["sendingRequestAgain", `${C} didn't accept.`, ""],
     ["waiting:adminToAccept", `Keep Justus open until ${P} accepts.`, ""],
     ["waiting:youToUpdate", `goes to ${P} after you update Justus`, ""],
-    ["waiting:gettingAlbum", `${C} accepted.`, "until the album is here."],
+    ["waiting:gettingAlbum", `${C} accepted.`, "until “Spain 2026” is here."],
     ["waiting:cannotOpen", "Couldn't join", `Ask ${P} to remove you from the album`],
     ["stopped:expired", `Ask ${P} for a new one.`, ""],
   ] as const)("%s reads %j and %j", (state, first, second) => {

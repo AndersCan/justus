@@ -9,6 +9,7 @@ import {
   leaverHolders,
   lacksFullPhoto,
   memberKeeps,
+  onNoOtherPhone,
   sendingWords,
   videoDeleteDetail,
   videoElsewhere,
@@ -59,6 +60,39 @@ describe("holdersNote", () => {
       expect(holdersNote({ holders: { kind: "removed", here } })).toBeUndefined();
       expect(holdersNote({ holders: { kind: "removed", here }, video })).toBeUndefined();
     }
+  });
+});
+
+describe("onNoOtherPhone", () => {
+  const DAY_MS = 24 * 60 * 60_000;
+  const now = 100 * DAY_MS;
+  function off(days: number) {
+    return { ...w("Ben", false), lastSeenAt: now - days * DAY_MS };
+  }
+
+  it("has what no phone seen in the last 30 days has, opened on this one or not", () => {
+    const cases: Record<string, PhotoHolders | undefined> = {
+      nobody: h({}),
+      notOpenedHere: h({ here: false }),
+      onlyPreview: h({ previews: [w("Ben")] }),
+      neverSeen: h({ others: [w("Ben", false)] }),
+      longAgo: h({ quiet: [off(30)] }),
+      wrongClock: h({ others: [off(-2)] }),
+      connected: h({ others: [w("Ben")] }),
+      seenLately: h({ quiet: [off(29)] }),
+      oneOfTwo: h({ others: [w("Cy", false)], quiet: [off(5)] }),
+      unknown: undefined,
+      removed: { kind: "removed", here: true },
+    };
+    const photos = Object.entries(cases).map(([id, holders]) => ({ id, holders }) as Photo);
+    expect(onNoOtherPhone(photos, { now }).map(({ id }) => id)).toEqual([
+      "nobody",
+      "notOpenedHere",
+      "onlyPreview",
+      "neverSeen",
+      "longAgo",
+      "wrongClock",
+    ]);
   });
 });
 
