@@ -159,4 +159,15 @@ describe("the speed row while photos arrive", () => {
     expect(block?.children[0]).toBe(root.querySelector("[data-new-photos-line]"));
     expect(block?.querySelector("[data-speed]")).not.toBeNull();
   });
+
+  it("takes the wait slot when there is no new-photos line", async () => {
+    await ready();
+    const root = host();
+    downloadSpeed.seen({ folderId: "f1", bytesPerSecond: 500_000, isDone: false });
+    draw(root, [photo("a", true)]);
+    const block = root.querySelector("[data-photo-status]");
+    expect(block?.querySelector("[data-new-photos-line]")).toBeNull();
+    expect(block?.querySelector("[data-photo-wait][data-speed]")).not.toBeNull();
+    expect(block?.children).toHaveLength(1);
+  });
 });
