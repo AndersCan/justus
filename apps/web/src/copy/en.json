@@ -3793,6 +3793,13 @@
     "who": "Admins sending invites; people joining by a link or a friend's invite",
     "screen": ""
   },
+  "invite.nobody_new_can_join": {
+    "text": "{admin} has a new phone. Nobody new can join this album.",
+    "status": "draft",
+    "where": "Album › People › text",
+    "who": "People in an album whose Admin has a new phone",
+    "screen": ""
+  },
   "invite.all_friends_in_or_invited": {
     "text": "All your friends are in this album or invited.",
     "status": "approved",

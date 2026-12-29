@@ -155,7 +155,7 @@ export async function hasNoHelper({ store }: Device): Promise<boolean> {
 /** Whether the device says that the album's Admin was the lost phone it replaced. */
 export async function isLedByLostPhone({ store }: Device): Promise<boolean> {
   const { folders } = await store.folders();
-  return folders[0]?.ledByLostPhone === true;
+  return folders[0]?.ledByLostPhone === "yours";
 }
 
 /** Long enough for anything that is on its way to arrive. */

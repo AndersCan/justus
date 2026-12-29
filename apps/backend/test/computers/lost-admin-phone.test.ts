@@ -63,6 +63,11 @@ async function roleOn(device: Device): Promise<string | undefined> {
   return folders[0]?.role;
 }
 
+async function ledByLostPhoneOn(device: Device): Promise<string | undefined> {
+  const { folders } = await device.store.folders();
+  return folders[0]?.ledByLostPhone;
+}
+
 /** Everything only an album's Admin may do, tried on that device. */
 async function refusedAsAdmin(device: Device, options: { person: string }): Promise<boolean> {
   const { id } = albumOf(device);
@@ -90,6 +95,7 @@ describe("an album whose Admin lost their phone", () => {
       identityOf(ada),
     );
     expect(await peopleOn(ben)).toEqual(["Ada", "Ben"]);
+    expect(await ledByLostPhoneOn(ben)).toBe("theirs");
 
     await addPhoto(ben, "more.jpg");
     await expectPhotos([fresh, ben, mac], ["ada.jpg", "ben.jpg", "more.jpg"]);
@@ -121,6 +127,8 @@ describe("an album whose Admin lost their phone", () => {
     const before = ["ada.jpg", "ben.jpg"];
     expect(refused).toEqual({ fresh: before, mac: before });
     // It leads the album as before.
+    expect(await ledByLostPhoneOn(ben)).toBeUndefined();
+    expect(await ledByLostPhoneOn(old)).toBeUndefined();
     const fay = await letIn(old, { hub, name: "Fay" });
     await addPhoto(fay, "fay.jpg");
     await expectPhotos([old, ben, fay], ["ada.jpg", "ben.jpg", "fay.jpg", "more.jpg"]);

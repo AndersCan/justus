@@ -8710,7 +8710,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isNoHelperNews(rt)) summary.hasNoHelper = true;
     const { endsAt } = rt.record;
     const isKept = isKeptForPerson(rt.record) || mayOnlyLook(rt.record) || endsAt !== undefined;
-    if (isLedByLostPhone(rt.record)) summary.ledByLostPhone = true;
+    const ledBy = lostAdminOf(rt.record);
+    if (ledBy !== undefined) summary.ledByLostPhone = ledBy;
     if (isKept) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
     // The person's phone let it go. When it leaves this computer says it all; nobody removed anybody.
     if (endsAt !== undefined) delete summary.notice;
@@ -11643,6 +11644,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const owner = record.invite?.owner?.toLowerCase();
     if (!record.ofPerson || owner === undefined || !tookThePlace()) return false;
     return whoseDevice(owner).person === ownPerson();
+  }
+
+  /** Whose lost phone the album's Admin is, once a new one took its place here. */
+  function lostAdminOf({ role, invite }: FolderRecord): FolderSummary["ledByLostPhone"] {
+    const owner = role === "creator" ? undefined : invite?.owner?.toLowerCase();
+    if (owner === undefined || !isPhoneReplaced(owner)) return undefined;
+    return whoseDevice(owner).person === ownPerson() ? "yours" : "theirs";
   }
 
   /** New phone: the albums of others that it can only look at. */
