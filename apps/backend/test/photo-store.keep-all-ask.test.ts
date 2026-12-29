@@ -15,8 +15,8 @@ import {
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
-function buildStore(name: string, hub: FakeHub) {
-  const deps = fakeStoreDeps({ hub, deviceName: name });
+function buildStore(name: string, hub: FakeHub, isFriend?: (identity: string) => boolean) {
+  const deps = fakeStoreDeps({ hub, deviceName: name, isFriend });
   return { store: createPhotoStore(deps), deps };
 }
 
@@ -29,10 +29,10 @@ async function until(done: () => boolean | Promise<boolean>, ms = 5_000): Promis
   }
 }
 
-async function scenario() {
+async function scenario(joinerIsFriend?: (identity: string) => boolean) {
   const hub = createFakeHub();
   const admin = buildStore("Admin", hub);
-  const joiner = buildStore("Joiner", hub);
+  const joiner = buildStore("Joiner", hub, joinerIsFriend);
   await admin.store.ready();
   await joiner.store.ready();
   const created = await admin.store.createFolder("Trip");
@@ -279,4 +279,46 @@ describe("ask with a keep-everything choice", () => {
     expect(await joinedAlbum(s)).not.toHaveProperty("keepAll");
     await s.close();
   });
+
+  it("taking a friend's invite with no earlier ask gives an album with the join sheet's downloads", async () => {
+    const scene = await scenario(() => true);
+    await scene.admin.store.offerAlbum(scene.folderId, identityOf(scene.joiner));
+    const offer = await firstOffer(scene);
+    const [error, taken] = await scene.joiner.store.joinOffer(offer.code, offer.owner);
+    if (error || !taken) throw error ?? new Error("invite was not taken");
+    await until(async () => (await joinedAlbum(scene)) !== undefined);
+    expect((await joinedAlbum(scene))?.keepAll).toEqual({
+      mobileData: false,
+      skipsBigVideos: true,
+    });
+    await scene.close();
+  });
+
+  it("taking a friend's invite after an earlier ask gives an album with the earlier choice", async () => {
+    const scene = await scenario(() => true);
+    await scene.joiner.store.ask({
+      code: scene.invite.code,
+      owner: scene.owner,
+      keepAll: { mobileData: true, skipsBigVideos: true },
+    });
+    await declineAsk(scene);
+    await scene.admin.store.offerAlbum(scene.folderId, identityOf(scene.joiner));
+    const offer = await firstOffer(scene);
+    const [error, taken] = await scene.joiner.store.joinOffer(offer.code, offer.owner);
+    if (error || !taken) throw error ?? new Error("invite was not taken");
+    await until(async () => (await joinedAlbum(scene)) !== undefined);
+    expect((await joinedAlbum(scene))?.keepAll).toEqual({ mobileData: true, skipsBigVideos: true });
+    await scene.close();
+  });
 });
+
+/** The first invite the joiner has been offered; waits until it arrives. */
+async function firstOffer(scene: Scene): Promise<{ code: string; owner: string }> {
+  let found: { code: string; owner: string } | undefined;
+  await until(async () => {
+    found = (await scene.joiner.store.folders()).offers[0];
+    return found !== undefined;
+  });
+  if (!found) throw new Error("the invite did not arrive");
+  return found;
+}

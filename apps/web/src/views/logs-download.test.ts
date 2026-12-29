@@ -11,7 +11,7 @@ const line = { seq: 1, ts: 1000, level: "warn", source: "web", message: "slow" }
 const view = async () => [null, { entries: [line] }];
 vi.mock("../gateway", () => ({ gateway: { logs: { save, view }, share: { sendLogs } } }));
 vi.mock("./toast", () => ({ toast }));
-const { logsController, logsPanel } = await import("./logs");
+const { logsController, logsPage } = await import("./logs");
 
 function button(): HTMLButtonElement {
   const all = [...document.querySelectorAll("button")];
@@ -24,7 +24,7 @@ beforeEach(async () => {
   save.mockResolvedValue([null, { name: "justus-logs-1.txt" }]);
   sendLogs.mockResolvedValue([null, { shown: true }]);
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("a line")));
-  render(logsPanel(), document.body);
+  render(logsPage(), document.body);
   await vi.waitFor(() => expect(button().disabled).toBe(false));
 });
 afterEach(() => {
