@@ -22,15 +22,6 @@
           "payload": {}
         },
         {
-          "kind": "advance",
-          "ms": 15000
-        },
-        {
-          "kind": "event",
-          "event": "CLOCK_TICKED",
-          "payload": {}
-        },
-        {
           "kind": "event",
           "event": "APP_SHOWN",
           "payload": {}
