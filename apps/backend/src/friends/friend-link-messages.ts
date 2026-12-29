@@ -7,6 +7,7 @@ import { type AcceptedFriendLink, friendLinkOwnerText, type FriendsFull } from "
 import type { KeptJsonFile } from "../kept-json-file";
 import type { FriendMessage } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
+import { createServedTopics, type TopicPorts } from "../served-topics";
 import {
   type AcceptedLink,
   acceptLink,
@@ -61,7 +62,7 @@ export function isFriendLinkMessage(message: FriendMessage): message is FriendLi
   return kind === "friendAccept" || kind === "friendConfirmed" || kind === "friendLinkOff";
 }
 
-export interface FriendLinkPorts {
+export interface FriendLinkPorts extends TopicPorts {
   ownIdentity(): string;
   ownName(): string;
   /** 64 hex of a SHA-256 over the text. */
@@ -90,8 +91,6 @@ export interface FriendLinkPorts {
   /** Another phone took this one's place, or the old phone refused it. Its links wait, as that can be undone. */
   isResting(): boolean;
   /** Joins the topic and looks for somebody there until `hasPeer`. */
-  serveTopic(topic: string, options: { hasPeer: () => boolean }): void;
-  leaveTopic(topic: string): void;
   /** The link, an accept or a friend changed. */
   changed(): void;
   log: P2pLog;
@@ -160,8 +159,7 @@ function meetingText(meeting: string): string {
 }
 
 export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMessages {
-  /** The topics joined now. */
-  const served = new Set<string>();
+  const served = createServedTopics(ports);
   /** Accepts on their way, by connection and link: a proof can take longer than the wait until the next try. */
   const sending = new Set<string>();
   /** Accepted links of people who are blocked here, by secret, until the person was told. Not saved: nothing waits for them. */
@@ -177,10 +175,6 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
 
   function proofOf(options: ProofOptions): string {
     return ports.digest(proofText(options));
-  }
-
-  function isConnected(identity: string): boolean {
-    return ports.connections().some((each) => each.isProven && each.identity === identity);
   }
 
   /** Not blocked, and still a friend: a removal may not have been saved here. */
@@ -227,7 +221,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     for (const [identity, each] of Object.entries(meetings)) {
       if (!isMet(identity)) continue;
       for (const meeting of each) {
-        topics.set(ports.digest(meetingText(meeting)), () => isConnected(identity));
+        topics.set(ports.digest(meetingText(meeting)), () => served.isConnected(identity));
       }
     }
     return topics;
@@ -235,17 +229,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
 
   function serveTopics(): void {
     if (!isStarted) return;
-    const topics = topicsNow();
-    for (const topic of served) {
-      if (topics.has(topic)) continue;
-      served.delete(topic);
-      ports.leaveTopic(topic);
-    }
-    for (const [topic, hasPeer] of topics) {
-      if (served.has(topic)) continue;
-      served.add(topic);
-      ports.serveTopic(topic, { hasPeer });
-    }
+    served.serve(topicsNow());
     const left = nextOffEnd(ports.kept.load(), { now: ports.now() });
     clearTimeout(offTimer);
     offTimer = left === undefined ? undefined : setTimeout(serveTopics, left);
