@@ -408,9 +408,19 @@ it("blocking a person ends the yes their other device did not collect, and leave
 
   anna.deps.isBlocked = (each) => each === identityOf(person);
   anna.store.blocksChanged();
-  await until(() => !people().includes(identityOf(other)));
   await settled();
+  // Nobody can tell yet whether it took up the yes unheard.
+  const mac = identityOf(other);
+  expect(people()).toContain(mac);
+  await other.store.close();
+  setFakeNodeConnected({ hub: s.anna.deps.hub, node: other.deps.node, connected: true });
+  const back = createPhotoStore(restarted(other.deps));
+  await back.ready();
+  await until(() => !people().includes(mac));
+  await settled();
+  expect((await back.folders()).folders).toEqual([]);
+  await back.close();
   expect(people()).toContain(identityOf(person));
   expect(savedAlbum(anna, { folderId }).notes?.[identityOf(person)]?.state).toBe("in");
-  await Promise.all([anna, s.nils, person, other].map(({ store }) => store.close()));
+  await Promise.all([anna, s.nils, person].map(({ store }) => store.close()));
 }, 60_000);
