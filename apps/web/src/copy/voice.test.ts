@@ -75,6 +75,17 @@ describe("voice", () => {
     expect(total).toBeLessThanOrEqual(MOST_WORDS);
   });
 
+  it("says the lock waits longer while adding photos", () => {
+    const lock = Object.fromEntries(entries)["app_lock.uses_your_phone_s_fingerprint"];
+    expect(lock).toEqual({
+      text: "Unlock Justus the way you unlock your phone. Applies after 30 seconds away, longer while adding photos.",
+      status: "draft",
+      where: expect.any(String),
+      who: expect.any(String),
+      screen: expect.any(String),
+    });
+  });
+
   it("keeps every text short", () => {
     const long = checked.filter(
       ([id, e]) =>
