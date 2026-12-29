@@ -20,10 +20,12 @@ describe("planAdd", () => {
   test("an album the lost phone led cannot take photos on the new one", () => {
     const led = album("a", {
       role: "reader",
-      ledByLostPhone: true,
+      ledByLostPhone: "yours",
       invite: { code: "c", owner: "o" },
     });
     expect(planAdd("a", [led], null)).toEqual({ kind: "viewer", album: led });
+    const theirs = album("a", { role: "member", ledByLostPhone: "theirs" });
+    expect(planAdd("a", [theirs], null).kind).toBe("direct");
   });
 
   describe("a reader who joined through an ask", () => {

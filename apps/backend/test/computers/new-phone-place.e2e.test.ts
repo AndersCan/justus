@@ -1,10 +1,10 @@
 /** Real phones: a new phone that took the lost one's place adds photos to somebody else's album. */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { SILENCE_MS } from "../../src/new-phone/new-phones.ts";
-import { type Peer, sharedAlbum } from "../p2p-scenarios.ts";
-import { type Net, realNet } from "../real-peers.ts";
+import { askToJoin, type Peer, sharedAlbum } from "../p2p-scenarios.ts";
+import { albumKeyOn, type Net, openWithHeldKey, realNet } from "../real-peers.ts";
 
 const WAIT = { timeout: 30_000, interval: 100 };
 /** A device that waits for a silence looks once a minute. */
@@ -67,6 +67,8 @@ async function peopleOn(device: Peer): Promise<(string | undefined)[]> {
 }
 
 interface SavedAlbum {
+  id: string;
+  driveKey: string;
   shareKey: string;
   role: string;
   ofPerson?: string;
@@ -196,4 +198,94 @@ it("stays a Viewer until the Admin says more, gives a new computer the album, an
   expect((await ada.store.removeMember(folderId, await keyOf(ada, { person })))[0]).toBeNull();
   expect(await peopleOn(ada)).toEqual([ada.store.identity()]);
   await expect.poll(() => savedAlbums(fresh)[0]?.notice?.kind, WAIT).toBe("removed");
+}, 300_000);
+interface DriveOptions {
+  key: string;
+}
+
+/** Counts the bytes of the drive's photos that the device has, of the photos that are in it now, also later on. */
+async function photoBytesOn(device: Peer, options: DriveOptions) {
+  const { key } = options;
+  const [unopened, drive] = await openWithHeldKey(device, { key, timeoutMs: 10_000 });
+  if (unopened) throw unopened;
+  const paths: string[] = [];
+  for await (const { path } of drive.list("/photos")) paths.push(path);
+  for (const path of paths) await drive.download(path, { timeoutMs: 20_000 });
+  const version = drive.version();
+  return async (now: Peer): Promise<number> => {
+    const albumKey = albumKeyOn(now, savedAlbums(now)[0]?.shareKey ?? "");
+    const [error, then] = await now.drives.openAt(key, version, { timeoutMs: 10_000, albumKey });
+    if (error) throw error;
+    const sizes = await Promise.all(paths.map((path) => then.bytesHere(path)));
+    await now.drives.release(then);
+    return sizes.reduce((sum, size) => sum + size, 0);
+  };
+}
+
+it("somebody who leaves an album whose Admin lost their phone takes their photos from everybody", async () => {
+  const net = await realNet();
+  nets.push(net);
+  const { admin: ada, joiner: ben, folderId } = await sharedAlbum(net, "Ada", "Ben");
+  const carol = await net.peer("Carol");
+  await askToJoin(ada, folderId, carol);
+  await expect.poll(async () => (await ada.store.requests()).requests.length, WAIT).toBe(1);
+  const { requesterKey } = (await ada.store.requests()).requests[0];
+  expect((await ada.store.respond(folderId, requesterKey, true, "member"))[0]).toBeNull();
+  await addPhoto(ben, { name: "ben.jpg", content: 7 });
+  const both = ["a.jpg", "ben.jpg"];
+  for (const device of [ada, carol]) await expect.poll(() => photosOn(device), WAIT).toEqual(both);
+  const mac = await net.peer("Mac", undefined, { isUnmetered: true });
+  await addComputer(ada, { computer: mac });
+  await expect.poll(async () => (await mac.store.savedAlbums()).albums[0]?.left, WAIT).toBe(0);
+  await ada.stop();
+  const fresh = await net.peer("Ada's new phone");
+  await bringBack(fresh, { computer: mac });
+  await expect.poll(() => photosOn(fresh), WAIT).toEqual(both);
+  for (const { storageDir } of [ben, carol]) {
+    const file = join(storageDir, "new-phones.json");
+    const hasHeard = () => existsSync(file) && readFileSync(file, "utf8").length > 100;
+    await expect.poll(hasHeard, WAIT).toBe(true);
+  }
+
+  const devices = [ben, carol, fresh, mac];
+  await Promise.all(devices.map((device) => device.stop()));
+  for (const device of devices) aDayPassed(device);
+  const [benNow, carolNow, freshNow, macNow] = await Promise.all([
+    net.peer("Ben", ben.storageDir),
+    net.peer("Carol", carol.storageDir),
+    net.peer("Ada's new phone", fresh.storageDir),
+    net.peer("Mac", mac.storageDir, { isUnmetered: true }),
+  ]);
+  const ledBy = async ({ store }: Peer) => (await store.folders()).folders[0]?.ledByLostPhone;
+  await expect.poll(() => ledBy(freshNow), SLOW).toBe("yours");
+  for (const device of [benNow, carolNow]) {
+    await expect.poll(() => ledBy(device), SLOW).toBe("theirs");
+  }
+  const { id = "", driveKey: key = "" } = savedAlbums(benNow)[0] ?? {};
+  const holding = [carolNow, freshNow, macNow];
+  const [onCarol, onFresh, onMac] = await Promise.all(
+    holding.map((device) => photoBytesOn(device, { key })),
+  );
+  const size = 200_000;
+  expect([await onCarol(carolNow), await onFresh(freshNow), await onMac(macNow)]).toEqual([
+    size,
+    size,
+    size,
+  ]);
+
+  // Carol is off, and meets nobody but Ben later on, who was started again.
+  await carolNow.stop();
+  expect((await benNow.store.leaveAlbum(id))[0]).toBeNull();
+  for (const device of [freshNow, macNow]) {
+    await expect.poll(() => photosOn(device), WAIT).toEqual(["a.jpg"]);
+  }
+  await expect.poll(() => onFresh(freshNow), WAIT).toBe(0);
+  await expect.poll(() => onMac(macNow), WAIT).toBe(0);
+  // Only the Admin takes somebody off the lists.
+  expect(await peopleOn(freshNow)).toContain(ben.store.identity());
+  await Promise.all([benNow, freshNow, macNow].map((device) => device.stop()));
+  await net.peer("Ben", ben.storageDir);
+  const carolBack = await net.peer("Carol", carol.storageDir);
+  await expect.poll(() => photosOn(carolBack), SLOW).toEqual(["a.jpg"]);
+  await expect.poll(() => onCarol(carolBack), WAIT).toBe(0);
 }, 300_000);

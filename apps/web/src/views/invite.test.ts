@@ -456,7 +456,7 @@ describe("invited friends list", () => {
 
   test("an album that is only to look at says nothing about inviting", () => {
     const host = document.createElement("div");
-    for (const why of [{ keptForPerson: {} }, { ledByLostPhone: true }] as const) {
+    for (const why of [{ keptForPerson: {} }, { ledByLostPhone: "yours" }] as const) {
       const shown: FolderSummary = { ...folder("reader"), ...why };
       render(
         inviteSection(shown, { admin: "Nils", memberIdentities: [], friends: {}, busy: false }),
@@ -464,6 +464,18 @@ describe("invited friends list", () => {
       );
       expect(host.textContent?.trim()).toBe("");
     }
+  });
+
+  test("nobody is sent to an Admin whose phone was replaced", () => {
+    const host = document.createElement("div");
+    const shown: FolderSummary = { ...folder("member"), ledByLostPhone: "theirs" };
+    const options = { memberIdentities: [], friends: {}, busy: false };
+    function linesFor(admin: string) {
+      render(inviteSection(shown, { admin, ...options }), host);
+      return host.textContent?.trim();
+    }
+    expect(linesFor("Nils")).toBe("Nils has a new phone. Nobody new can join this album.");
+    expect(linesFor("the Admin")).toMatch(/^The person who invited you has a new phone\./);
   });
 
   test("a failed Cancel invite still shows its alert once no row is left", () => {

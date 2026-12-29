@@ -48,7 +48,7 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 ### An album the lost phone was Admin of
 
 10. **Nobody leads it any more.** The new phone gets no Admin rights: it sees the album and what others add, and offers a new album with the
-    same people. For the others nothing changes: they go on adding photos, and the album names the lost phone's person as Admin. Nobody can let
+    same people. For the others nothing changes: they go on adding photos, and the album names the lost phone's person as Admin. Their app says that nobody new can join, and sends no question or report to that Admin. Whoever leaves stays on the lists, and their photos go from every device that hears of it, so not from the lost phone. Nobody can let
     somebody in, remove anybody, change a role or delete the album, as with any Admin who is never there. A no of the old phone makes it the Admin
     again. An album that was handed on can only be looked at, as on every phone (ADR 0003).
     The lost phone can start and act as the Admin before it hears that it was replaced. So each device goes on with the Admin's drive as it held it

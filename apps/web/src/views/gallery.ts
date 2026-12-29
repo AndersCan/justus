@@ -756,8 +756,8 @@ export function viewerLine(): string {
 /** Under the Viewer's line: the ask to add photos, its answer and the button. The answer sits in a
  * live region that is on the page before the answer arrives, so a screen reader announces it. */
 function askToAdd(page: PhotosPage, album: FolderSummary) {
-  // The backend refuses an ask on an album with a notice.
-  if (album.notice !== undefined) return null;
+  // The backend refuses an ask on an album with a notice, and nobody answers one when the Admin's phone was replaced.
+  if (album.notice !== undefined || album.ledByLostPhone) return null;
   const who = midSentenceAdmin(page, album);
   const busy = !page.foldersCanChange;
   const putAway = album.askPutAway === true;
@@ -831,9 +831,10 @@ function keptUntilLine(kept: NonNullable<FolderSummary["keptForPerson"]>) {
 /** The add row for an album that is still joined: kept out of albumAddRow so its status region stays put. */
 function albumAddBody(page: PhotosPage, album: FolderSummary) {
   if (album.keptForPerson) return keptUntilLine(album.keptForPerson);
-  if (album.ledByLostPhone) {
+  if (album.ledByLostPhone === "yours") {
     const status = page.status?.folder.id === album.id ? page.status : undefined;
-    return ledByLostPhonePart({ status, isKidMode: page.isKidMode === true });
+    const isKidMode = page.isKidMode === true;
+    return ledByLostPhonePart({ status, isKidMode, newAlbum: () => void newAlbum() });
   }
   const plan = planAdd(album.id, page.folders, page.status);
   if (plan.kind === "unknown") {

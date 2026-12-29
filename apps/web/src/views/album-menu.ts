@@ -55,6 +55,8 @@ interface LeaveDetailOptions {
   /** This phone's own photos in the album; undefined while the photo list is not loaded. */
   mine: readonly Photo[] | undefined;
   people: readonly Pick<Person, "key" | "name" | "you" | "admin" | "connected">[];
+  /** Set when no Admin is left to send an invite link. */
+  ledByLostPhone?: FolderSummary["ledByLostPhone"];
   /** How many originals others added may be on no other phone any more, or that this could not be checked. */
   shown?: LastCopiesShown;
 }
@@ -68,12 +70,13 @@ export function leaveDetail(options: LeaveDetailOptions): string {
 
 /** For a Collaborator, how many photos they added, who loses them now or when their phone connects, and which no other phone has. */
 function leaveOwnDetail(options: LeaveDetailOptions): string {
-  const { role, adminName, mine, people } = options;
-  if (role === "reader") {
-    return copy("album.it_disappears_from_this_phone_2", { adminName });
-  }
-  const comeBack = copy("album.leave_come_back", { adminName });
-  if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName });
+  const { role, adminName, mine, people, ledByLostPhone } = options;
+  if (ledByLostPhone === "yours") return copy("album.leave_led_by_lost_phone");
+  const comeBack = ledByLostPhone
+    ? copy("album.leave_no_way_back")
+    : copy("album.leave_come_back", { adminName });
+  if (role === "reader") return copy("album.leave_no_photos_added") + comeBack;
+  if (mine === undefined) return copy("album.it_disappears_from_this_phone") + comeBack;
   if (mine.length === 0) return copy("album.leave_no_photos_added") + comeBack;
   const k = mine.length;
   const count = itemsText(countItems(mine));
@@ -83,8 +86,10 @@ function leaveOwnDetail(options: LeaveDetailOptions): string {
   const holders = leaverHolders(mine);
   if (holders.kind === "unknown") return base + comeBack;
   const named = people.filter((p) => !p.you && holders.keys.has(p.key));
-  const now = named.filter((p) => p.admin && p.connected).map((p) => p.name);
-  const later = named.filter((p) => !(p.admin && p.connected)).map((p) => p.name);
+  // The phone that is connected can be the Admin's old one, which gets nothing any more.
+  const loseNow = named.filter((p) => p.admin && p.connected && !ledByLostPhone);
+  const now = loseNow.map((p) => p.name);
+  const later = named.filter((p) => !loseNow.includes(p)).map((p) => p.name);
   const nowSays =
     now.length === 0
       ? ""
@@ -422,6 +427,7 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
           mine,
           people,
           shown,
+          ledByLostPhone: status.folder.ledByLostPhone,
         }),
         confirmLabel: copy("album.leave_2"),
         tone: "danger",
