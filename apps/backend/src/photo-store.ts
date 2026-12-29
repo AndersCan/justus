@@ -13688,6 +13688,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     adminsDrives.get(rt.folderDrive)?.close();
     rt.folderDrive = asAdminsDrive(rt.record, hop.drive);
+    // It was watched as a member's drive until now.
+    watchDrive(rt.folderDrive, rt.record.id, key, "add");
     rt.adminChanged = { fromName: left?.name ?? "", toName: hop.next.name };
     patchRecord(rt, {
       adminChain: [...(rt.record.adminChain ?? [rt.record.shareKey]), key],
@@ -15545,7 +15547,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       unheld: new Set(),
       former: [],
     };
-    rt.folderDrive = asAdminsDrive(rt.record, drive);
+    drive = asAdminsDrive(rt.record, drive);
+    rt.folderDrive = drive;
     runtimes.set(folderId, rt);
     void refreshServing(rt);
     switching.delete(folderId);

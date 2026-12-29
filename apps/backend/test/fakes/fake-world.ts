@@ -46,6 +46,8 @@ export type FakeWorldOptions = {
   readyDelayMs?: (key: string) => number;
   /** When true, `list` on a drive with this key throws. */
   unreachable?: (key: string) => boolean;
+  /** A device keeps the older versions it has when the writer clears them, as a real one does. */
+  keepsOlderVersions?: boolean;
 };
 
 type StoredFile = {
@@ -288,7 +290,10 @@ function replicateKey(options: { hub: FakeHub; key: string }): void {
       group.push(...near);
       left = left.filter((node) => !near.includes(node));
     }
-    levelCopies(group.flatMap((node) => node.replicas.get(key) ?? []));
+    levelCopies(
+      group.flatMap((node) => node.replicas.get(key) ?? []),
+      hub.options,
+    );
   }
 }
 
@@ -310,7 +315,7 @@ function filesAfter({ before, source }: FilesAfterOptions): Map<string, StoredFi
 }
 
 /** Brings `holders` up to the longest copy among them. */
-function levelCopies(holders: Replica[]): void {
+function levelCopies(holders: Replica[], options: FakeWorldOptions): void {
   let source: Replica | undefined;
   for (const replica of holders) {
     if (!source || replica.length > source.length) source = replica;
@@ -329,8 +334,7 @@ function levelCopies(holders: Replica[]): void {
     }
     if (target.length >= source.length) continue;
     target.files = filesAfter({ before: target, source });
-    // What it has of older versions it keeps, whatever the writer cleared since.
-    const known = target.length + 1;
+    const known = options.keepsOlderVersions ? target.length + 1 : 0;
     target.history = [...target.history.slice(0, known), ...source.history.slice(known)];
     target.length = source.length;
     target.lastPut = source.lastPut;

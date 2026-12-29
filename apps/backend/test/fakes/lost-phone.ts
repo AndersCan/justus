@@ -239,7 +239,7 @@ interface LostPhoneOptions {
 /** Everybody follows the new phone, and nobody leads the album any more. Everybody has "ada.jpg" and "ben.jpg". */
 export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPhone> {
   const { beforeLost } = options;
-  const hub = createFakeHub();
+  const hub = createFakeHub({ keepsOlderVersions: true });
   const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
   let mac = await start(fakeStoreDeps({ hub, deviceName: "Mac", isComputer: true }));
   const [failed] = await ada.store.createFolder("Shared");

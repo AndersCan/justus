@@ -262,7 +262,6 @@ export function lostAdminDrive(live: Drive, ports: LostAdminPorts): LostAdminDri
   }
 
   async function readSmall(path: string, maxBytes: number, reading?: ReadOptions) {
-    if (ports.lost() === undefined) return live.readSmall(path, maxBytes, reading);
     const from = await source();
     const lost = ports.lost();
     if (lost === undefined) return live.readSmall(path, maxBytes, reading);
@@ -281,7 +280,6 @@ export function lostAdminDrive(live: Drive, ports: LostAdminPorts): LostAdminDri
 
   /** Nothing goes from this device because the lost phone deleted the album. */
   async function clearDeleted(options: ClearDeletedOptions): Promise<OpenResult<ClearedDeleted>> {
-    if (ports.lost() === undefined) return live.clearDeleted(options);
     const from = await source();
     if (from !== live) {
       const paths = new Set<string>();
@@ -307,8 +305,7 @@ export function lostAdminDrive(live: Drive, ports: LostAdminPorts): LostAdminDri
     for (const listener of listeners) listener();
   }
 
-  const drive: Drive = {
-    ...live,
+  const whileLost: Partial<Drive> = {
     readSmall,
     clearDeleted,
     readBytes: async (path) => (await source()).readBytes(path),
@@ -325,15 +322,25 @@ export function lostAdminDrive(live: Drive, ports: LostAdminPorts): LostAdminDri
     },
     createReadStream: (path) => shown.createReadStream(path),
     version: () => shown.version(),
-    onChange(listener) {
-      const off = live.onChange(listener);
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-        off();
-      };
-    },
   };
+
+  function onChange(listener: () => void): () => void {
+    const off = live.onChange(listener);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      off();
+    };
+  }
+
+  // Otherwise everything is the drive's own, at its own pace.
+  const drive = new Proxy(live, {
+    get(target, name) {
+      if (name === "onChange") return onChange;
+      const read = Reflect.get(ports.lost() === undefined ? target : whileLost, name);
+      return read ?? Reflect.get(target, name);
+    },
+  });
 
   return {
     drive,
