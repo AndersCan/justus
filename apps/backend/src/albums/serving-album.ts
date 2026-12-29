@@ -434,8 +434,9 @@ function unknownHoldersOf(record: ServingRecord, options: ServingAlbumOptions): 
 
 function sureStandingsIn(record: ServingRecord): Standings {
   const standings = standingsIn(record);
-  const { unsureYeses } = record;
-  if (unsureYeses === undefined) return standings;
+  const { unsureYeses, role } = record;
+  // A yes is held back by the Admin who gave it. Once somebody else leads the album, that is over.
+  if (unsureYeses === undefined || role !== "creator") return standings;
   const sure = Object.entries(standings).filter(([identity]) => !unsureYeses.includes(identity));
   return Object.fromEntries(sure);
 }

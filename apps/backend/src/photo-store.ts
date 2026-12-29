@@ -2698,7 +2698,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (person === ownDrive.key || person === ownPerson()) return true;
       // A new computer gave this person its word, and waits for the list that names it.
       if (lastWordOf(devices.trusted(), { identity: ownDrive.key })?.person === phone) return true;
-      if (isFriendPerson(person)) return true;
+      // Their other devices are blocked too, also while no album here has them.
+      if (isFriendPerson(person) || isTheirsBlocked(phone)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
     isClose: isClosePerson,
@@ -2762,6 +2763,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Whose device is whose is different now, by a list of computers or by a new phone. */
   function peoplesDevicesChanged(): void {
+    holdNewlyBlocked();
     cutOffRemoved();
     servingMayHaveChanged();
     computers.devicesChanged();
@@ -12099,7 +12101,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (Object.keys(rest).length > 0) record.heldAsks = rest;
         else delete record.heldAsks;
       }
-      // Another answer than the one in doubt.
+      // Another answer than the one in doubt. Taking that one back keeps the hold: the lists can still name them.
+      if (!value) continue;
       const unsure = (record.unsureYeses ?? []).filter((each) => each !== identity);
       record.unsureYeses = unsure.length > 0 ? unsure : undefined;
     }
@@ -13344,6 +13347,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),
     );
     if (error) return error.message;
+    dropUnsure(rt, { identity });
     const counter = rt.record.notes?.[identity]?.counter;
     if (counter === undefined) return undefined;
     const [listErr] = await noteOutCounter(rt.folderDrive, { key, identity, counter, log });
@@ -13427,6 +13431,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),
         );
         if (error) return error.message;
+        dropUnsure(rt, { identity });
         const unlisted = await noteOutOnList(rt, { identity });
         if (unlisted) return unlisted;
         giveNotesToConnected();
@@ -15659,11 +15664,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return moving?.[identity] ?? unknown;
   }
 
-  /** Admin: they were let in. A move drops the yes, and takes along everybody on the lists. */
+  /** Admin: they were let in. A move drops the yes, and takes along everybody on the lists. A yes that is ending counts until their place is off the lists. */
   function isLetInto(rt: FolderRuntime, options: YesOptions): boolean {
     const { identity } = options;
     const isAccepted = rt.record.answers?.[identity] === "accepted";
-    return signsNotes(rt) && (isAccepted || movingPlace(rt, { identity }) !== undefined);
+    const isGiven = isAccepted || movingPlace(rt, { identity }) !== undefined;
+    return signsNotes(rt) && (isGiven || isYesUnsure(rt, { identity }));
   }
 
   function isYesUnsure(rt: FolderRuntime, options: YesOptions): boolean {
@@ -15693,25 +15699,42 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     servingMayHaveChanged(identity);
   }
 
-  /** Admin: holds back each yes of this album that is in doubt, unless this phone knows that they took it up. */
-  function holdBlockedYeses(rt: FolderRuntime): void {
-    for (const identity of acceptedInto(rt)) {
-      if (isYesInDoubt(rt, { identity }) && !hasComeInto(rt, { identity })) {
-        keepUnsure(rt, { identity });
-      }
-    }
+  /** Admin: holds back each yes of this album that is in doubt, unless this phone knows that they took it up. Returns whose were not held back before. */
+  function holdBlockedYeses(rt: FolderRuntime): string[] {
+    const held = acceptedInto(rt).filter((identity) => {
+      const isKnown = isYesUnsure(rt, { identity }) || hasComeInto(rt, { identity });
+      return !isKnown && isYesInDoubt(rt, { identity });
+    });
+    for (const identity of held) keepUnsure(rt, { identity });
+    return held;
+  }
+
+  /** Admin: somebody let in can turn out to be another phone, or a computer, of somebody blocked. For them this is the block. */
+  function holdNewlyBlocked(): void {
+    if (closed) return;
+    // Before anything else ends those yeses: the helper that has them is told only here.
+    void named.dropBlockedYeses().catch(answerErr("blockedYes"));
+    endInvites(isTheirsBlocked);
+    const held = [...runtimes.values()].flatMap(holdBlockedYeses);
+    for (const identity of new Set(held)) lookAtBlockedYes(identity);
+  }
+
+  function dropUnsure(rt: FolderRuntime, options: YesOptions): void {
+    const { identity } = options;
+    if (!isYesUnsure(rt, { identity })) return;
+    const others = (rt.record.unsureYeses ?? []).filter((each) => each !== identity);
+    patchRecord(rt, { unsureYeses: others.length > 0 ? others : undefined });
+    servingMayHaveChanged(identity);
   }
 
   /** They have the album: what was held back while this phone could not tell goes to them. */
   function endUnsure(rt: FolderRuntime, options: YesOptions): void {
     const { identity } = options;
-    const { id, notes, unsureYeses = [] } = rt.record;
+    const { id, notes } = rt.record;
     // Without a note 0: only a new one is a reason to look again.
     cameInto.set(`${id}/${identity}`, notes?.[identity]?.counter ?? 0);
     if (!isYesUnsure(rt, { identity })) return;
-    const others = unsureYeses.filter((each) => each !== identity);
-    patchRecord(rt, { unsureYeses: others.length > 0 ? others : undefined });
-    servingMayHaveChanged(identity);
+    dropUnsure(rt, { identity });
     void deliverAnswers(identity).catch(answerErr("deliver"));
     void deliverMoveOffers(identity).catch(answerErr("moveOffer"));
     void giveNotes(identity).catch(answerErr("notes"));
@@ -15910,21 +15933,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const isAll = isTheirsBlocked(identity);
     const ending = asks.filter((ask) => isAll || ask.requestedAt <= (answeredAt ?? 0));
     const askedAt = newestListed(rt, { identity, asks: ending });
-    // At once, whatever the rest does.
+    // At once, whatever the rest does. The hold stays: the lists still name them, and reading those would give them the album again.
     endAccepts(rt, { ended: [identity] });
     if (places.length === 0) await learnRemoved();
-    for (const key of places) await endPlace(rt, { identity, key });
+    let isOff = true;
+    for (const key of places) isOff = (await endPlace(rt, { identity, key })) && isOff;
     // They never came, so it was no Remove: a later ask of theirs may reach the Admin, also through the same link.
     if (places.length > 0) {
       const { [identity]: _ended, ...removals } = rt.record.removals ?? {};
       patchRecord(rt, { removals: Object.keys(removals).length > 0 ? removals : undefined });
     }
+    // Still on the lists they go on getting nothing, and the next look tries again.
+    if (!isOff) return;
+    // The lists as read before would put them back in the album.
+    await refreshServing(rt);
+    // Let in again meanwhile, a hold is about that yes.
+    if (closed || rt.record.answers?.[identity] === "accepted") return;
+    dropUnsure(rt, { identity });
     // Last, as the end of a place takes their answer away. The Admin may have let them in again meanwhile.
     if (askedAt !== undefined && !isLetInto(rt, { identity })) endAsks(rt, { identity, askedAt });
   }
 
-  /** Admin: takes one drive of a yes that ended off the lists. Another phone of theirs can be in the album, and stays. */
-  async function endPlace(rt: FolderRuntime, options: AcceptedPerson): Promise<void> {
+  /** Admin: takes one drive of a yes that ended off the lists. Another phone of theirs can be in the album, and stays. False when the drive is still on them. */
+  async function endPlace(rt: FolderRuntime, options: AcceptedPerson): Promise<boolean> {
     const { identity, key } = options;
     // A yes cut short had not saved whose drive it is, and a Remove of nobody known ends everybody's yes.
     if (rt.record.holders?.[key] === undefined) keepAskHolder(rt, { key, identity });
@@ -15935,6 +15966,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await learnRemoved();
     }
     deniedRequesters.delete(key);
+    if (!failed) return true;
+    // Only the "out" note can have failed.
+    await refreshViewers(rt);
+    const { members } = await readRegistryIn(rt.folderDrive);
+    return !(key in members) && !(key in rt.viewers);
   }
 
   const oneEndingAtATime = oneAtATime();
@@ -15943,10 +15979,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Admin: everybody let into this album. */
   function acceptedInto(rt: FolderRuntime): string[] {
-    const { answers, moving, movingUnknown, holders = {} } = rt.record;
+    const { answers, moving, movingUnknown, holders = {}, unsureYeses = [] } = rt.record;
     const unknown = Object.values(movingUnknown ?? {}).flatMap(({ key }) => holders[key] ?? []);
-    const all = [...Object.keys({ ...answers, ...moving }), ...unknown];
-    return all.filter((identity) => isLetInto(rt, { identity }));
+    const all = new Set([...Object.keys({ ...answers, ...moving }), ...unknown, ...unsureYeses]);
+    return [...all].filter((identity) => isLetInto(rt, { identity }));
   }
 
   /** Admin: everybody let in, in whichever album. */
