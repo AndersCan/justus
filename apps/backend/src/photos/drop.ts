@@ -66,15 +66,14 @@ type ClearDroppedOptions = {
   log: DropInput["log"];
 };
 
-/** Clears every version of the dropped photos' bytes on one drive, when the drive can do it. Never rejects. */
+/** Clears every version of the dropped photos' bytes on one drive. Never rejects. */
 async function clearDroppedVersions(options: ClearDroppedOptions): Promise<void> {
   const { drive, driveKey, ids, timeoutMs, log } = options;
-  const canClear = drive.clearEveryVersion !== undefined && ids.length > 0;
-  if (!canClear) return;
+  if (ids.length === 0) return;
   try {
-    const result = await drive.clearEveryVersion?.(ids, { timeoutMs });
-    if (result?.[0]) {
-      log("error", { where: "dropDeleted", drive: driveKey.slice(0, 8), err: result[0].message });
+    const [error] = await drive.clearEveryVersion(ids, { timeoutMs });
+    if (error) {
+      log("error", { where: "dropDeleted", drive: driveKey.slice(0, 8), err: error.message });
     }
   } catch (thrown: unknown) {
     log("error", { where: "dropDeleted", drive: driveKey.slice(0, 8), err: message(thrown) });

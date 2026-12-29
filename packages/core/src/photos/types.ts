@@ -89,6 +89,8 @@ export type Photo = {
   folderId?: string;
   /** True when this device added the photo (it lives on our own drive). */
   mine?: boolean;
+  /** Set when the same person added it on the phone that this one replaced. */
+  fromOldPhone?: true;
   /** Unset when this phone cannot tell yet. */
   holders?: PhotoHolders;
   /** Set for a video: its codec, length, size and quality as the adding phone describes them. `url` then serves the mp4. */

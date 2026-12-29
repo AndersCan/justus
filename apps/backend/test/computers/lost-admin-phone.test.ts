@@ -23,6 +23,7 @@ import {
   peopleOn,
   phonesHeardOf,
   photosOn,
+  putOwnPhoto,
   savedAlbum,
   savedText,
   settle,
@@ -81,6 +82,47 @@ async function refusedAsAdmin(device: Device, options: { person: string }): Prom
   return tried.every(([error]) => error !== null);
 }
 
+interface SentOut {
+  /** The photos the page may offer as the person's own from the old phone. */
+  marked: string[];
+  out: Record<string, string>;
+}
+
+/** Tries to give every photo to another app, as Share does, whatever the page would offer. */
+async function sendOut(device: Device): Promise<SentOut> {
+  const { id: folderId } = albumOf(device);
+  const photos = await device.store.list({ all: true });
+  const tried = photos.map(async ({ id, name, member }) => {
+    const share = { folderId, batch: "one", memberKey: member.key };
+    const [error] = await device.store.copyOut(id, share);
+    return [name, error?.code ?? "sent"] as const;
+  });
+  const marked = photos.filter(({ fromOldPhone }) => fromOldPhone).map(({ name }) => name);
+  return { marked, out: Object.fromEntries(await Promise.all(tried)) };
+}
+
+interface HeldReads {
+  path: string;
+  /** Reads of the file wait for it, once it is set. */
+  until?: Promise<void>;
+}
+
+/** For the album as it was when the phone was lost: the new phone reads it at that version. */
+function holdReads(deps: FakeStoreDeps, held: HeldReads): void {
+  const openAt = deps.drives.openAt.bind(deps.drives);
+  deps.drives.openAt = async (...args: Parameters<DriveStore["openAt"]>) => {
+    const opened = await openAt(...args);
+    const [, drive] = opened;
+    if (!drive) return opened;
+    const readSmall = drive.readSmall.bind(drive);
+    drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
+      if (asked[0] === held.path) await held.until;
+      return readSmall(...asked);
+    };
+    return opened;
+  };
+}
+
 describe("an album whose Admin lost their phone", () => {
   it("goes on without an Admin: the new phone looks, the others add", async () => {
     const { ada, fresh, ben, mac } = await lostPhone();
@@ -109,6 +151,77 @@ describe("an album whose Admin lost their phone", () => {
     const [failed] = await scene.fresh.store.addBytes("next.jpg", new Uint8Array([1, 2]), id);
     expect(failed).toBeNull();
     await expectPhotos([scene.ben, scene.mac], ["ada.jpg", "ben.jpg", "next.jpg"]);
+  }, 60_000);
+
+  it("lets the person's own photos from the lost phone out of the app once it is their phone, and never after a no", async () => {
+    const refused = PhotoError.NOT_FOUND;
+    let before: SentOut | undefined;
+    const { ada, fresh, ben, mac } = await lostPhone({
+      haveSmallCopies: true,
+      async whileWaiting(waiting) {
+        await expectPhotos([waiting], ["ada.jpg", "ben.jpg"]);
+        before = await sendOut(waiting);
+      },
+    });
+    expect(before).toEqual({ marked: [], out: { "ada.jpg": refused, "ben.jpg": refused } });
+    const now = { marked: ["ada.jpg"], out: { "ada.jpg": "sent", "ben.jpg": refused } };
+    expect(await sendOut(fresh)).toEqual(now);
+    expect((await sendOut(mac)).marked).toEqual([]);
+    expect((await sendOut(ben)).out).toEqual({ "ada.jpg": refused, "ben.jpg": "sent" });
+
+    const old = await startAgain(ada);
+    await answer(old, { isMine: false });
+    await expect.poll(() => isLedByLostPhone(fresh), WAIT).toBe(false);
+    const after = await sendOut(fresh);
+    expect({ ...after, out: after.out["ada.jpg"] ?? refused }).toEqual({
+      marked: [],
+      out: refused,
+    });
+  }, 60_000);
+
+  it("sends out the old phone's own video from an Originals album, once it is the person's phone", async () => {
+    const video = { codec: "h264", durationMs: 1_000, width: 640, height: 480, quality: "default" };
+    const { fresh } = await lostPhone({
+      kind: "originals",
+      async beforeLost(old) {
+        await putOwnPhoto(old, { name: "film.mp4", extra: { thumb: true, video } });
+        return ["film.mp4"];
+      },
+    });
+    await expect
+      .poll(
+        async () => (await fresh.store.list({ all: true })).some(({ id }) => id === "film"),
+        WAIT,
+      )
+      .toBe(true);
+    const photos = await fresh.store.list({ all: true });
+    const film = photos.find(({ id }) => id === "film");
+    if (!film) throw new Error("the video is not there");
+    const { id: folderId } = albumOf(fresh);
+    const share = { folderId, batch: "one", memberKey: film.member.key };
+    const [error, file] = await fresh.store.copyOut(film.id, share);
+    expect(error?.code).toBeUndefined();
+    expect(file?.name.endsWith(".mp4")).toBe(true);
+  }, 60_000);
+
+  it("sends out no photo of the lost phone whose no comes while it is copied", async () => {
+    const { ada, fresh } = await lostPhone({ haveSmallCopies: true });
+    const deletes: HeldReads = { path: "/removed.json" };
+    const phone = await startAgain(fresh, { limit: (deps) => holdReads(deps, deletes) });
+    await expect.poll(() => isLedByLostPhone(phone), WAIT).toBe(true);
+    const photo = (await phone.store.list({ all: true })).find(({ name }) => name === "ada.jpg");
+    if (!photo) throw new Error("the photo is not there");
+
+    const held = Promise.withResolvers<void>();
+    deletes.until = held.promise;
+    const { id: folderId } = albumOf(phone);
+    const share = { folderId, batch: "one", memberKey: photo.member.key };
+    const sending = phone.store.copyOut(photo.id, share);
+    await answer(await startAgain(ada), { isMine: false });
+    await expect.poll(() => isLedByLostPhone(phone), WAIT).toBe(false);
+    held.resolve();
+    const [error] = await sending;
+    expect(error?.code).toBe(PhotoError.NOT_FOUND);
   }, 60_000);
 
   it("is the old phone's again after its no", async () => {

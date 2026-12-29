@@ -120,7 +120,7 @@ export const clearingCases: DriveCase[] = [
     name: "C6 heldByPeer says whether a connected phone has the whole file now",
     async run(world, t) {
       const { b, own, remote } = await shared(world, { paths: ["/a", "/b"], t });
-      const held = async (path: string) => own.heldByPeer?.(path, { timeoutMs: 1_000 });
+      const held = async (path: string) => own.heldByPeer(path, { timeoutMs: 1_000 });
       t.eq(await held("/b"), "yes", "b has it");
       t.eq(await held("/none"), "unknown", "no entry");
       await remote.clearWhenIdle("/b", WAIT);
@@ -143,7 +143,7 @@ export const clearingCases: DriveCase[] = [
     async run(world, t) {
       const paths = ["/photos/p1.heic", "/thumbs/p1.jpg", "/photos/p10.heic"];
       const { b, remote } = await shared(world, { paths, t });
-      const [err] = (await remote.clearEveryVersion?.(["p1"], WAIT)) ?? [new Error("not offered")];
+      const [err] = await remote.clearEveryVersion(["p1"], WAIT);
       t.noErr([err], "clearEveryVersion");
       const copy = await openedAt({ from: b.store, drive: remote, version: remote.version() });
       const here = await Promise.all(paths.map((path) => copy.has(path)));

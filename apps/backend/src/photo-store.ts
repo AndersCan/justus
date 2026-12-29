@@ -6578,6 +6578,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const photos: Photo[] = [];
     const now = Date.now();
     const holdersOfPhoto = holdersIn(rt, { people, now });
+    const oldPhones = new Set([...driveByKey.keys()].filter((key) => isOfOldPhone(rt, { key })));
     const listed: { id: string; ext: string; driveKey: string }[] = [];
     const ownHeld = rt.held.get(selfKey);
     const heldIds =
@@ -6621,6 +6622,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(d.video ? { video: d.video } : {}),
         folderId: rt.record.id,
         mine: d.driveKey === selfKey,
+        ...(oldPhones.has(d.driveKey) ? { fromOldPhone: true as const } : {}),
         ...(holders ? { holders } : {}),
         ...(original ? { original: original.facts } : {}),
         ...(originalState ? { originalState } : {}),
@@ -8075,7 +8077,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       lastEntries: rt.lastEntries,
       lastPart: (rt.lastPart ??= new Map()),
     });
-    return showPhotos(gallery.photos, { kind: "originals" });
+    return showPhotos(gallery.photos, { kind: rt.record.kind ?? "copies" });
   }
 
   async function originalsIn(folderId: string): Promise<AlbumOriginal[]> {
@@ -8147,11 +8149,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       fs,
       path,
     };
-    if (!isOriginals) {
-      return isMine
-        ? copyOwnPhotoOut({ ...target, from: rt.selfDrive, id })
-        : { kind: "not-found" };
-    }
+    const isOwn = () => isMine || isOfOldPhone(rt, { key: memberKey });
+    if (!isOriginals && isMine) return copyOwnPhotoOut({ ...target, from: rt.selfDrive, id });
+    if (!isOriginals && !isOwn()) return { kind: "not-found" };
     let folder: string;
     // Before the first wait, as in `copyOwnPhotoOut`.
     try {
@@ -8168,8 +8168,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!drive || isShutOut) return { kind: "not-found" };
     if (run.isCancelled()) return { kind: "failed", reason: "cancelled" };
     const { ext, size, hasThumb: thumb, takenAt, addedAt } = photo;
-    if (photo.video !== undefined) {
-      if (!isMine) return { kind: "not-found" };
+    if (photo.video !== undefined || !isOriginals) {
+      // Asked again after the waits above: the old phone can have said no meanwhile.
+      if (!isOwn()) return { kind: "not-found" };
       const entry = {
         path: `${DRIVE_PATH_PHOTOS}/${id}${ext}`,
         size,
@@ -8661,6 +8662,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { key } = options;
     if (key === selfKeyOf(rt)) return ownDrive.key;
     return presence.identities.get(key) ?? rt.record.holders?.[key];
+  }
+
+  /**
+   * New phone: whether it is the drive of a phone whose place this one took. Not before that is decided, nor after a
+   * no: until then this phone only looks, and what it holds goes when the old phone says no.
+   */
+  function isOfOldPhone(rt: FolderRuntime, options: DriveKeyOptions): boolean {
+    if (!tookThePlace() || rt.record.notice?.kind === "removed") return false;
+    const holder = holderOfDrive(rt, options);
+    return holder !== undefined && newPhones.replacedBy(ownDrive.key).has(holder);
   }
 
   function personOfDrive(rt: FolderRuntime, options: DriveKeyOptions): string | undefined {

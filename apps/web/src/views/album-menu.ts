@@ -10,7 +10,12 @@ import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
 import { copy } from "../copy/copy";
 import { blocksActor } from "../machines/blocks-machine";
-import { canSaveOut, canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
+import {
+  canSaveOut,
+  canShareOut,
+  hasLeft,
+  sharePhotos,
+} from "../machines/share-photos/share-photos";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
 import type { PhotosToCopy } from "../machines/copy-photos/copy-photos-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -620,9 +625,9 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
 /** Says what can be done with the photos of an album once they are picked. */
 function pickLabelOf(
   photos: readonly Photo[],
-  options: Pick<FolderSummary, "kind">,
+  folder: Pick<FolderSummary, "kind" | "notice" | "keptForPerson">,
 ): string | undefined {
-  const album = { kind: options.kind };
+  const album = { kind: folder.kind, isLeft: hasLeft(folder) };
   const canShare = photos.some((photo) => canShareOut(photo, album));
   const canSave = photos.some((photo) => canSaveOut(photo, album));
   if (canShare && canSave) return copy("share_photos.pick_both");

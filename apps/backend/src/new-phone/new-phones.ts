@@ -439,6 +439,27 @@ export function isReplacedAgain(view: PhonesView, options: PhoneOptions): boolea
   return isNewer && next.said.computer === naming.said.computer;
 }
 
+/**
+ * The phones whose place this one took, step by step, each step followed on this device, with those the same
+ * computer named before and that broke. None while the old phone can still say no, or after its no: until then
+ * anybody at the computer can have named it.
+ */
+export function phonesReplacedBy(view: PhonesView, options: PhoneOptions): Set<string> {
+  const replaced = new Set<string>();
+  let { phone } = options;
+  while (stateOf(view, { phone })?.state === "followed") {
+    const old = view.namingOf(phone)?.said.old;
+    if (old === undefined || replaced.has(old)) break;
+    replaced.add(old);
+    for (const { said } of view.all) {
+      const isBroken = said.old === old && isReplacedAgain(view, { phone: said.phone });
+      if (isBroken && !view.isRefused(said.phone)) replaced.add(said.phone);
+    }
+    phone = old;
+  }
+  return replaced;
+}
+
 interface StandOptions {
   identity: string;
   /** Whose device it is by the lists of computers alone. */

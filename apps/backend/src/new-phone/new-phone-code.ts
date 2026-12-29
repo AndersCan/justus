@@ -18,6 +18,7 @@ import type { Meeting, Meetings } from "../devices/meetings";
 import { type FriendMessage, isNewPhoneCodeKind, type Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
+import { createServedTopics, type TopicPorts } from "../served-topics";
 import type { StartOver } from "../start-over/start-over";
 import type { NewPhoneMessages } from "./new-phone-messages";
 import { type NewPhoneText, readNewPhone, writeNewPhone } from "./new-phone-texts";
@@ -61,7 +62,7 @@ interface ProvenSender {
   sender: string;
 }
 
-export interface NewPhoneCodePorts {
+export interface NewPhoneCodePorts extends TopicPorts {
   ownIdentity(): string;
   /** What this computer calls itself. */
   ownName(): string;
@@ -97,8 +98,6 @@ export interface NewPhoneCodePorts {
   connections(): Connected[];
   provenIdentity(conn: number): Promise<string | undefined>;
   send(conn: number, message: NewPhoneCodeMessage): boolean;
-  serveTopic(topic: string, options: { hasPeer: () => boolean }): void;
-  leaveTopic(topic: string): void;
   /** The phone removes the computer that named somebody else's phone. */
   shutOut(options: { identity: string }): Promise<string | undefined>;
   changed(): void;
@@ -167,7 +166,7 @@ function proofText(options: ProofOptions): string {
 
 export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
   const { newPhones } = ports;
-  const served = new Set<string>();
+  const served = createServedTopics(ports);
   let isStarted = false;
   let code: OwnCode | undefined;
   /** The code before: whoever comes too late hears so. */
@@ -184,10 +183,6 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     return ports.digest(`justus-new-phone/v1:${secret}`);
   }
 
-  function isConnected(identity: string): boolean {
-    return ports.connections().some((each) => each.isProven && each.identity === identity);
-  }
-
   function serveTopics(): void {
     if (!isStarted) return;
     const topics = new Map<string, () => boolean>();
@@ -196,18 +191,9 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     if (endedCode) topics.set(topicOf(endedCode.secret), () => true);
     if (bringing?.state === "reaching") {
       const { secret, computer } = bringing;
-      topics.set(topicOf(secret), () => isConnected(computer));
+      topics.set(topicOf(secret), () => served.isConnected(computer));
     }
-    for (const topic of served) {
-      if (topics.has(topic)) continue;
-      served.delete(topic);
-      ports.leaveTopic(topic);
-    }
-    for (const [topic, hasPeer] of topics) {
-      if (served.has(topic)) continue;
-      served.add(topic);
-      ports.serveTopic(topic, { hasPeer });
-    }
+    served.serve(topics);
   }
 
   function changed(): void {
@@ -449,7 +435,7 @@ export function createNewPhoneCodes(ports: NewPhoneCodePorts): NewPhoneCodes {
     if (last === undefined) return undefined;
     const { phone } = last.said;
     const place = newPhones.stateOf(phone);
-    return place && { ...shownPlace(place), isOnline: isConnected(phone) };
+    return place && { ...shownPlace(place), isOnline: served.isConnected(phone) };
   }
 
   function questions(): NewPhoneSummary["questions"] {

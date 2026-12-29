@@ -5,6 +5,7 @@
  */
 import type { Whose } from "../devices/known-devices";
 import { type Connected, createNewsTeller, type News } from "../devices/news-teller";
+import { type KeepOptions, keepWhenFull } from "../keep-when-full";
 import type { KeptJsonFile } from "../kept-json-file";
 import type { FriendMessage, NewPhoneNews } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
@@ -31,6 +32,7 @@ import {
   refusedPhones,
   settledPhones,
   standsFor,
+  phonesReplacedBy,
   stateOf,
   saidYes,
   viewOf,
@@ -88,11 +90,6 @@ export interface NewPhoneMessagePorts {
   log: P2pLog;
 }
 
-interface PutOptions {
-  /** With it, what a full disk did not take does not count. */
-  mustSave?: boolean;
-}
-
 interface AnswerOptions {
   phone: string;
   answer: "yes" | "no";
@@ -125,6 +122,8 @@ export interface NewPhoneMessages {
   phonesFor(identity: string): readonly string[];
   /** The person's phones from before the one this device follows, which the same computer named: they broke or went missing. They speak for nobody. */
   phonesThatBroke(identity: string): readonly string[];
+  /** The person's earlier phones whose place this one took. None while that is not decided, or when it was refused. */
+  replacedBy(phone: string): ReadonlySet<string>;
   /** Whether the person's new phone took over without this computer: it gets nothing, and nobody removed it. */
   isLeftOut(computer: string): boolean;
   /** What a new phone has to hear before it can be named for that one. */
@@ -138,7 +137,7 @@ export interface NewPhoneMessages {
   /** This phone says whether the new phone is its person's. An error word when that is not saved. */
   answer(options: AnswerOptions): Promise<"notSaved" | "unknown" | undefined>;
   /** Takes in what this device signed itself. False when it is not on the disk. */
-  put(news: NewPhoneNews, options?: PutOptions): boolean;
+  put(news: NewPhoneNews, options?: KeepOptions): boolean;
   hear(message: NewPhoneMessage, options: HearOptions): void;
   /** What this device knows of computers, or who is connected, changed. Never throws. */
   mayDecide(): void;
@@ -152,9 +151,11 @@ function versionOf(naming: NewPhone): string {
 }
 
 export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMessages {
-  const { kept, computers } = ports;
-  /** What a full disk did not take: it counts all the same, and is saved with the next change. */
-  let unsaved: NewPhones | undefined;
+  const { computers } = ports;
+  const kept = keepWhenFull(ports.kept, {
+    onRefused: (error) => ports.log("error", { where: "newPhone.save", err: String(error) }),
+  });
+  const all = kept.load;
   /** Namings by computers this device does not know as that person's, but may a moment later. */
   let early: Early[] = [];
   /** Whose each device is, until something changes. */
@@ -180,10 +181,6 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     newsFor: ({ identity }) => newsFor(identity),
     log: ports.log,
   });
-
-  function all(): NewPhones {
-    return unsaved ?? kept.load();
-  }
 
   function view(): PhonesView {
     lastView ??= viewOf(all(), { computers });
@@ -257,17 +254,9 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   }
 
   /** False when the disk was full. */
-  function save(phones: NewPhones, options: PutOptions = {}): boolean {
+  function save(phones: NewPhones, options: KeepOptions = {}): boolean {
     forgetAnswers();
-    try {
-      kept.save(phones);
-      unsaved = undefined;
-      return true;
-    } catch (error: unknown) {
-      if (!options.mustSave) unsaved = phones;
-      ports.log("error", { where: "newPhone.save", err: String(error) });
-      return false;
-    }
+    return kept.keep(phones, options) === undefined;
   }
 
   /** Whether somebody is connected, and all of them had the time to tell what they know, or others came for too long. */
@@ -406,7 +395,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   }
 
   /** False when it is not on the disk. */
-  function put(news: NewPhoneNews, options: PutOptions = {}): boolean {
+  function put(news: NewPhoneNews, options: KeepOptions = {}): boolean {
     // A message can still be on its way while the files are closed.
     if (isClosed) return false;
     const before = all();
@@ -414,7 +403,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     if (heard === before) {
       // Said again since the disk was full: there can be space now.
       const isThere = before.some((each) => each.byComputer.text === news.byComputer.text);
-      return isThere && (unsaved === undefined || save(before, options));
+      return isThere && (kept.isSaved() || save(before, options));
     }
     const known = new Set(before.map(({ byComputer }) => byComputer.text));
     const isMadeUpCounter = heard.some(({ said, byComputer }) => {
@@ -445,6 +434,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     phonesOf,
     phonesFor,
     phonesThatBroke,
+    replacedBy: (phone) => phonesReplacedBy(view(), { phone }),
     isLeftOut,
     newsBefore: (phone) => namingsBefore(view(), { phone }).map(newsOf),
     refused() {
