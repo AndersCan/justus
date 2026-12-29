@@ -114,6 +114,7 @@ import "./joined-toast";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
+import { hasLeft } from "../machines/share-photos/share-photos";
 import { unlessSomebodys } from "./own-computers/unless-somebodys";
 import { comingBackOr } from "./own-computers/phone-place";
 import { batchEnded, photoAdd, photoAddActor } from "../machines/photo-add-machine";
@@ -1455,11 +1456,12 @@ interface AlbumCardFacts {
   hasList: boolean;
 }
 
-/** On a new phone: an album of the lost one that has nothing to show. It may be on its way, so "0 photos" would read as a loss. */
+/** On a new phone: an album of the lost one that has nothing to show. It may be on its way, so "0 photos" would read as a loss. An album with an end time is one the person's phone let go, so it is not coming back. */
 function isComingBack(card: AlbumCard): boolean {
   const { folder, count } = card;
   const isEmpty = count.photos + count.videos === 0;
-  return isEmpty && folder.keptForPerson !== undefined;
+  const kept = folder.keptForPerson;
+  return isEmpty && kept !== undefined && kept.endsAt === undefined;
 }
 
 function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
@@ -1469,8 +1471,8 @@ function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const cover = coverUrl === undefined ? undefined : card.cover;
   const isComing = isComingBack(card);
   const albumItems = isComing ? copy("gallery.photos_may_come") : itemsText(card.count);
-  // Nobody can add to an album that is only looked at, or that is still coming back.
-  const isKnownEmpty = hasList && !isComing && !isOnlyLookedAt(folder);
+  // Nobody can add to an album that is only looked at, still coming back, or that the person is out of.
+  const isKnownEmpty = hasList && !isComing && !hasLeft(folder) && !isOnlyLookedAt(folder);
   const plus = isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;
   const label = hasList
     ? copy("gallery.photo_2", { name: folder.name, items: albumItems })
