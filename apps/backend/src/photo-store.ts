@@ -15634,7 +15634,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { identity } = options;
     const { id, notes } = rt.record;
     const shown = cameInto.get(`${id}/${identity}`);
-    return shown !== undefined && shown === notes?.[identity]?.counter;
+    return shown !== undefined && shown === (notes?.[identity]?.counter ?? 0);
   }
 
   /** From now on they get nothing of the album, until this phone can tell. */
@@ -15649,8 +15649,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function endUnsure(rt: FolderRuntime, options: YesOptions): void {
     const { identity } = options;
     const { id, notes, unsureYeses = [] } = rt.record;
-    const counter = notes?.[identity]?.counter;
-    if (counter !== undefined) cameInto.set(`${id}/${identity}`, counter);
+    // Without a note 0: only a new one is a reason to look again.
+    cameInto.set(`${id}/${identity}`, notes?.[identity]?.counter ?? 0);
     if (!isYesUnsure(rt, { identity })) return;
     const others = unsureYeses.filter((each) => each !== identity);
     patchRecord(rt, { unsureYeses: others.length > 0 ? others : undefined });
@@ -15918,6 +15918,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   async function settleBlockedYes(rt: FolderRuntime, options: YesOptions): Promise<void> {
     const { identity } = options;
+    if (hasComeInto(rt, { identity })) return endUnsure(rt, { identity });
+    // Before the look, which takes as long as their phone does: nobody gets the album on a yes in doubt meanwhile.
+    keepUnsure(rt, { identity });
     const holders = holdersOf(rt.record, servingOptionsOf(rt));
     const held = Object.keys(holders).filter((each) => holders[each] === identity);
     const seat = rt.record.standings?.[identity]?.seat?.key;
@@ -15929,8 +15932,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // The Admin may have answered them again meanwhile.
     if (closed || !isYesInDoubt(rt, { identity })) return;
     if (found === "collected") endUnsure(rt, { identity });
-    else if (found === "unknown") keepUnsure(rt, { identity });
-    else await endUncollected(rt, { identity, places, asks, isAsksNew });
+    else if (found === "uncollected")
+      await endUncollected(rt, { identity, places, asks, isAsksNew });
   }
 
   /** Admin: finishes each yes that was cut short by the app stopping. */
