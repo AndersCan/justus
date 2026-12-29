@@ -1441,6 +1441,13 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
+  "album.blocked": {
+    "text": "Blocked",
+    "status": "draft",
+    "where": "Album › People › a person's row, in place of what they may do",
+    "who": "Someone who blocked a person in the album",
+    "screen": ""
+  },
   "album.same_name_in": {
     "text": "Someone named {name} is already in “{folderName}” ({presence}). This request is from another phone.",
     "status": "approved",

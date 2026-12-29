@@ -19,7 +19,7 @@ import { appLockSection, refreshAppLock } from "./app-lock";
 import { prefs, prefsActor } from "../machines/prefs-machine";
 import { densitySetting, themeSetting } from "./theme-toggle";
 import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
-import { blockedPeople, blocks, blocksActor } from "../machines/blocks-machine";
+import { blockedPeople, blocks, blocksActor, isBlocked } from "../machines/blocks-machine";
 import { confirmAction, confirmWithCheckbox } from "./confirm";
 import { albumsWithFriend, type FriendAlbum, isOutOfReach } from "../utils/friend-albums";
 import { nameList } from "../utils/people";
@@ -298,9 +298,27 @@ export function friendsSection(
   open: typeof friends.open = friends.open,
   readAlbums: (identity: string) => Promise<FriendAlbum[]> = readFriendAlbums,
 ) {
+  return watch(blocksActor, (blocked) => friendsCard(blocked, { actor, remove, open, readAlbums }));
+}
+
+interface FriendsCardOptions {
+  actor: typeof friendsActor;
+  remove: (identity: string, albums?: FriendAlbum[]) => void;
+  open: typeof friends.open;
+  readAlbums: (identity: string) => Promise<FriendAlbum[]>;
+}
+
+/** The saved friends. Somebody blocked stands under Blocked people instead, until they are unblocked. */
+function friendsCard(
+  blocked: ReturnType<typeof blocksActor.snapshot>,
+  options: FriendsCardOptions,
+) {
+  const { actor, remove, open, readAlbums } = options;
   return watch(actor, (snapshot) => {
     if (snapshot.path[0] === "loadingFriends") return null;
-    const rows = savedFriends(snapshot.context.friends);
+    const rows = savedFriends(snapshot.context.friends).filter(
+      ({ identity }) => !isBlocked(blocked, identity),
+    );
     const removing =
       snapshot.path[0] === "removingFriend" || snapshot.path[0] === "removingFromAlbums";
     const changing = albumsChanging(snapshot);
