@@ -195,17 +195,47 @@ class StoreCaptures {
 
     find("Close", 10).click()
     Thread.sleep(1000)
+    // The album's options menu: Download all, as it is on the album page. Tapping the same button again closes it.
+    device.wait(Until.findObject(By.desc("Album options")), 10000)?.click()
+    find("Download all", 10)
+    Thread.sleep(1000)
+    capture("keep")
+    device.wait(Until.findObject(By.desc("Album options")), 5000)?.click()
+    Thread.sleep(1000)
     var opened = false
     for (attempt in 1..4) {
       if (opened) break
       val invite = device.wait(Until.findObject(By.desc("People")), 10000) ?: fail("invite link", "Invite")
       invite.click()
       device.wait(Until.findObject(By.text("Invite people")), 5000)?.click()
-      opened = device.wait(Until.hasObject(By.text(Pattern.compile("Copy (invite )?link"))), 5000)
+      opened = device.wait(Until.hasObject(By.text("Show QR code")), 5000)
       Thread.sleep(1000)
     }
-    if (!opened) fail("invite page did not open", "Copy invite link")
+    if (!opened) fail("invite sheet did not open", "Show QR code")
+    // The QR code takes the sheet's place: it has no date, so the picture cannot go stale.
+    find("Show QR code", 10).click()
+    if (!device.wait(Until.hasObject(By.text(Pattern.compile("They scan this with.*"))), 10000)) {
+      fail("QR code did not show", "They scan this with")
+    }
+    Thread.sleep(1000)
     capture("invite")
+    // Close goes back to the link, then closes the sheet.
+    find("Close", 10).click()
+    device.wait(Until.hasObject(By.text("Show QR code")), 5000)
+    find("Close", 10).click()
+    Thread.sleep(1000)
+
+    // New album from Photos: the sheet asks for a name and what the album holds. Hide the keyboard that the name field opens.
+    find("Photos", 10).click()
+    find("New album", 20).click()
+    find("Originals", 20)
+    device.executeShellCommand("input keyevent 111")
+    Thread.sleep(1000)
+    find("Originals", 10).click()
+    Thread.sleep(500)
+    capture("originals")
+    find("Cancel", 10).click()
+    Thread.sleep(1000)
 
     // App lock is only usable on a phone with a screen lock: set a PIN for the Settings capture and clear it after.
     device.executeShellCommand("locksettings set-pin 1234")
