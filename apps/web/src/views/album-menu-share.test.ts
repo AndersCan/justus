@@ -51,6 +51,7 @@ describe("album menu offers sharing photos out", () => {
   afterEach(() => {
     sharePhotos.cancel();
     Reflect.deleteProperty(window, "BareShell");
+    Reflect.deleteProperty(window, "__ekrooh");
     vi.restoreAllMocks();
   });
 
@@ -69,6 +70,34 @@ describe("album menu offers sharing photos out", () => {
     Object.assign(window, { BareShell: true });
     const host = await menuWith([othersPhoto]);
     expect(shareItem(host)).toBeNull();
+  });
+
+  describe("in an Originals album", () => {
+    const originals = {
+      ...status,
+      folder: { ...status.folder, kind: "originals" },
+    } as unknown as SyncStatus;
+    const labelOf = (host: HTMLElement) => shareItem(host)?.textContent?.trim();
+
+    test("a phone shares or saves photos of others too, and copies none", async () => {
+      Object.assign(window, { BareShell: true });
+      const host = await menuWith([ownPhoto, othersPhoto], originals);
+      expect(labelOf(host)).toBe("Share or save photos");
+      expect(host.querySelector("wa-dropdown-item[value='copyPhotos']")).toBeNull();
+      const onlyTheirs = await menuWith([othersPhoto], originals);
+      expect(labelOf(onlyTheirs)).toBe("Share or save photos");
+    });
+
+    test("a computer saves them, and a page in a browser does not", async () => {
+      expect(shareItem(await menuWith([ownPhoto], originals))).toBeNull();
+      Object.assign(window, { __ekrooh: { bootstrap: "key" } });
+      expect(labelOf(await menuWith([othersPhoto], originals))).toBe("Save photos");
+    });
+
+    test("not offered with only videos of others", async () => {
+      Object.assign(window, { BareShell: true });
+      expect(shareItem(await menuWith([{ ...othersPhoto, video: {} }], originals))).toBeNull();
+    });
   });
 
   test("choosing it puts the actor in pickingPhotos for that album", async () => {

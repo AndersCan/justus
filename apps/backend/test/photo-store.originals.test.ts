@@ -65,6 +65,22 @@ it("keeps a photo as it was picked, under the type its bytes say, also after a r
   expect(photo?.originalState).toBeUndefined();
 });
 
+it("takes a photo shared from another app out of its share, as it was shared", async () => {
+  const phone = await start(fakeStoreDeps());
+  const folderId = await newAlbum(phone, "originals");
+  const bytes = photoOf(1, 1);
+  const staged = stage(phone, { bytes, folder: "shared-in/batch-1" });
+  const items = [{ file: "beach.heic", thumb: "beach-thumb.jpg" }];
+  phone.deps.fs.writeFileSync(
+    join(staged.path, "../batch.json"),
+    JSON.stringify({ version: 1, items }),
+  );
+  const [error, added] = await phone.store.addOriginal({ ...staged, folderId });
+  expect(error).toBeNull();
+  expect(added?.photo.original).toMatchObject({ format: "jpeg", bytes: bytes.length });
+  expect(phone.deps.fs.existsSync(staged.path)).toBe(false);
+});
+
 it("refuses with a fixed code and keeps the staged file for another try", async () => {
   const phone = await start(fakeStoreDeps());
   const folderId = await newAlbum(phone, "originals");
@@ -216,19 +232,6 @@ it("Download all fetches no file that is longer or shorter than its record says"
   });
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(fetched()).not.toContain("/photos/false.jpg");
-});
-
-it("gives no photo of an Originals album to another app", async () => {
-  const phone = await start(fakeStoreDeps());
-  const folderId = await newAlbum(phone, "originals");
-  const [error, added] = await phone.store.addOriginal({
-    ...stage(phone, { bytes: photoOf(1, 1) }),
-    folderId,
-  });
-  if (error) throw error;
-  const [refused, file] = await phone.store.copyOut(added.photo.id, { folderId, batch: "one" });
-  expect([refused?.code, file]).toEqual([PhotoError.UNSUPPORTED_FORMAT, null]);
-  expect(phone.deps.fs.existsSync(join(phone.deps.cacheDir, "shared-out"))).toBe(false);
 });
 
 const VIDEO = { codec: "h264", durationMs: 1000, width: 640, height: 480, quality: "default" };

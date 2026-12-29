@@ -2811,6 +2811,17 @@
         "name": "justus-2024-07-01-120000-a1b2c3.mp4"
       }
     ],
+    "photos.saveOut": [
+      {
+        "saved": 1,
+        "folder": "/home/ada/Downloads"
+      }
+    ],
+    "photos.cancelCopyOut": [
+      {
+        "cancelled": false
+      }
+    ],
     "photos.cancelAddVideo": [
       {
         "cancelled": true
@@ -2867,7 +2878,6 @@
       {
         "totalBytes": 9000000,
         "freeBytes": 64000000000,
-        "cacheBytes": 1000000,
         "albums": [
           {
             "folderId": "my0ehrgo-0a1b2c3d",
@@ -2917,11 +2927,6 @@
             "count": 1
           }
         ]
-      }
-    ],
-    "photos.emptyCache": [
-      {
-        "freedBytes": 1000000
       }
     ],
     "photos.setHelper": [
@@ -2977,7 +2982,7 @@
       "folderId": "my0ehrgo-0a1b2c3d",
       "original": {
         "id": "my0ehrh3-0a1b2c3d",
-        "state": "nobodyCanOpen"
+        "state": "cannotShow"
       }
     }
   ]

@@ -3,7 +3,6 @@ import { recordRuns } from "@mantaq/inspect/record";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   clearAsked,
-  emptyAsked,
   pageOpened,
   progressed,
   storageMachine,
@@ -12,11 +11,10 @@ import {
 
 const make = recordRuns(storageMachine);
 
-const report: StorageReport = { totalBytes: 9, freeBytes: 5, cacheBytes: 3, albums: [] };
+const report: StorageReport = { totalBytes: 9, freeBytes: 5, albums: [] };
 const goesWell: StoragePort = {
   read: () => Promise.resolve(report),
   clear: () => Promise.resolve({ cleared: 2, freedBytes: 4, kept: [] }),
-  emptyCache: () => Promise.resolve({ freedBytes: 3 }),
 };
 
 afterEach(() => {
@@ -49,13 +47,6 @@ test("Ada's clearing fails, and the page says so", async () => {
   await actor.settled();
   expect(actor.state.name).toBe("showingStorage");
   expect(actor.snapshot().context.ending).toEqual({ kind: "notCleared" });
-});
-
-test("Ada empties the JPEGs of originals", async () => {
-  const actor = await opened();
-  actor.send(emptyAsked.create());
-  await actor.settled();
-  expect(actor.snapshot().context.ending).toEqual({ kind: "emptied", freedBytes: 3 });
 });
 
 test("Ada reloads while photos are cleared, and the page follows it to the end", async () => {

@@ -75,6 +75,8 @@ test("gallery loads seeded photos, all decodable, no console errors", async ({ p
 });
 
 test("dropping a file into the dev inbox adds it to the gallery live", async ({ page }) => {
+  // The file goes into the album that was open last, and an album of originals takes none from this folder.
+  await openAlbum(page);
   await page.goto("/");
   await expect(page.locator("figure img").first()).toBeAttached({ timeout: 20_000 });
   const before = await page.locator("figure img").count();

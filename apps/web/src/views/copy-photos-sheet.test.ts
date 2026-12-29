@@ -41,11 +41,13 @@ function album(id: string, name: string) {
   return { id, name, role: "creator", members: 2, shareKey: id, driveKey: id, active: false };
 }
 
-test("the sheet lists the other albums, and a tap copies each photo there", async () => {
+const originals = { ...album("trip", "Trip"), kind: "originals" };
+
+test("the sheet lists the other albums but none of originals, and a tap copies each photo there", async () => {
   hoisted.folders.mockResolvedValue([
     null,
     {
-      folders: [album("hytta", "Hytta"), album("family", "Family")],
+      folders: [album("hytta", "Hytta"), album("family", "Family"), originals],
       archived: [],
       offers: [],
       asks: [],

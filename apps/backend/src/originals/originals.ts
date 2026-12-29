@@ -11,7 +11,7 @@ import type { Drive } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 import { addOriginal, type AddOriginalResult, type ListedOriginal } from "./add-original.ts";
 import { type ClearedRef, type ClearingList, createClearedList } from "./cleared-list.ts";
-import { readerOfDrive, readerOfFile } from "./format-check.ts";
+import { readerOfDrive, readerOfFile } from "./read-bytes.ts";
 import { hashFile, type HashFileDeps, hashStored } from "./hash-file.ts";
 import {
   createOriginalOpener,
@@ -26,6 +26,7 @@ export type ConnectedHolder = "yes" | "maybe" | "no";
 /** An original as the album lists it now. */
 export interface AlbumOriginal extends OriginalRef {
   sha256?: string;
+  takenAt?: string;
   addedAt: number;
   isMine: boolean;
 }
@@ -35,6 +36,8 @@ export interface OriginalsPort {
   fs: Files;
   /** Resolved path of the folder originals are staged in. */
   stagingFolder: string;
+  /** Resolved path of the folder where files shared from other apps wait. */
+  sharedInFolder: string;
   /** Full path of `cleared.json`. */
   clearedFile: string;
   createHash: HashFileDeps["createHash"];
@@ -119,11 +122,15 @@ export function createOriginals(port: OriginalsPort): Originals {
       port.tell(photo.folderId, { id: photo.id, state });
     }
     function follow(): void {
+      if (currentState() === "nobodyHasIt") {
+        settling ??= setTimeout(tell, NOTE_ARRIVES_MS);
+        return;
+      }
       clearTimeout(settling);
-      if (currentState() === "fetching") return tell();
-      settling = setTimeout(tell, NOTE_ARRIVES_MS);
+      settling = undefined;
+      tell();
     }
-    tell();
+    follow();
     const stop = port.onHoldersChanged(follow);
     return () => {
       stop();
@@ -217,6 +224,7 @@ export function createOriginals(port: OriginalsPort): Originals {
         drive,
         fs,
         stagingFolder: port.stagingFolder,
+        sharedInFolder: port.sharedInFolder,
         cleared,
         inspect: (picked) =>
           inspectPhoto(readerOfFile(fs, { path: picked }), { size: fs.statSync(picked).size }),

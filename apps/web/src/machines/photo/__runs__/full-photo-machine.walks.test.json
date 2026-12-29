@@ -32,8 +32,30 @@
       ]
     },
     {
-      "name": "Ada opens Ben's HEIC photo, Eva's phone makes a JPEG of it, and it is full",
+      "name": "Ada opens again a photo her phone was too full to show, and it is full",
       "end": "full",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PHOTO_OPENED",
+          "payload": {
+            "id": "beach",
+            "isHere": true,
+            "original": "cannotShow"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "DRAWN",
+          "payload": {
+            "id": "beach"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ada opens Ben's HEIC photo, her phone cannot show it, and the small copy stays",
+      "end": "cannotShow",
       "steps": [
         {
           "kind": "event",
@@ -48,21 +70,7 @@
           "event": "ORIGINAL_TOLD",
           "payload": {
             "id": "beach",
-            "original": "waitingForFormat"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "ORIGINAL_TOLD",
-          "payload": {
-            "id": "beach"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "DRAWN",
-          "payload": {
-            "id": "beach"
+            "original": "cannotShow"
           }
         }
       ]
@@ -153,29 +161,6 @@
           "kind": "event",
           "event": "CLOSED",
           "payload": {}
-        }
-      ]
-    },
-    {
-      "name": "Nobody connected can open the photo until Eva's phone comes on",
-      "end": "waitingForFormat",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "PHOTO_OPENED",
-          "payload": {
-            "id": "beach",
-            "isHere": false,
-            "original": "nobodyCanOpen"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "ORIGINAL_TOLD",
-          "payload": {
-            "id": "beach",
-            "original": "waitingForFormat"
-          }
         }
       ]
     }

@@ -52,7 +52,7 @@ test("Create makes the album with the typed name and asks only the ticked people
   if (name) name.value = " Hytta 2027 ";
   host.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await albumFromAlbumActor.settled();
-  expect(hoisted.createFolder).toHaveBeenCalledWith("Hytta 2027");
+  expect(hoisted.createFolder).toHaveBeenCalledWith("Hytta 2027", "originals");
   expect(hoisted.offerAlbum.mock.calls).toEqual([["new", "ben", "reader"]]);
   expect(location.pathname).toBe("/albums/new");
   expect(host.querySelector("dialog")).toBeNull();

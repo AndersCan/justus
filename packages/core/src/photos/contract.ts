@@ -185,10 +185,9 @@ const originalFactsSchema: Schema<OriginalFacts> = {
 
 const originalStateSchema: Schema<OriginalState> = s.oneOf(
   "fetching",
-  "waitingForFormat",
-  "nobodyCanOpen",
   "cleared",
   "nobodyHasIt",
+  "cannotShow",
   "cannotOpen",
 );
 
@@ -385,7 +384,6 @@ const markTotalSchema = s.object({ count: s.number, bytes: s.number });
 export const storageReportSchema = s.object({
   totalBytes: s.number,
   freeBytes: s.number,
-  cacheBytes: s.number,
   albums: s.array(
     s.object({
       folderId: s.string,
@@ -490,6 +488,8 @@ export const photoResultSchemas = {
   "photos.remove": s.object({ id: s.string }),
   "photos.copyTo": s.object({ copied: s.boolean }),
   "photos.copyOut": s.object({ name: s.string }),
+  "photos.cancelCopyOut": s.object({ cancelled: s.boolean }),
+  "photos.saveOut": s.object({ saved: s.number, folder: s.string }),
   "photos.join": syncStatusSchema,
   "photos.enroll": syncStatusSchema,
   "photos.status": syncStatusSchema,
@@ -533,7 +533,6 @@ export const photoResultSchemas = {
   "photos.setShownFormats": s.object({ ok: s.boolean }),
   "photos.storage": storageReportSchema,
   "photos.clearSpace": clearResultSchema,
-  "photos.emptyCache": s.object({ freedBytes: s.number, isSpaceOwed: s.optional(s.true) }),
   "photos.deleteAlbum": s.object({ ok: s.boolean }),
   "photos.leaveAlbum": s.object({
     ok: s.boolean,
