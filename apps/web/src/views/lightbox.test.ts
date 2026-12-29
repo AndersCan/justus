@@ -308,6 +308,43 @@ describe("Delete", () => {
     await vi.waitFor(() => expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]));
   });
 
+  it("while a photo is being removed, the ⋮ menu's Delete reads Deleting and is disabled; after, Delete again", async () => {
+    const [x, y] = [a, b].map((p) => ({ ...p, folderId: "f1", mine: true }));
+    hoisted.gateway.folders.mockResolvedValueOnce([
+      null,
+      { folders: [{ id: "f1", name: "Album", role: "creator" }], asks: [], offers: [] },
+    ]);
+    folders.refresh();
+    await foldersActor.settled();
+    await reload([x, y]);
+    let finish: (answer: unknown) => void = () => {};
+    hoisted.gateway.remove.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await deleteFromLightbox(x);
+    vi.mocked(toast).mock.lastCall?.[1]?.onClose?.();
+    await vi.waitFor(() => expect(gallery.state()).toBe("removingPhoto"));
+    openLightbox(y, [y]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(lightboxView(), host);
+    function deleteEntry() {
+      return host.querySelector<HTMLElement>("wa-dropdown-item[value=delete]");
+    }
+    expect([deleteEntry()?.textContent?.trim(), deleteEntry()?.hasAttribute("disabled")]).toEqual([
+      "Deleting…",
+      true,
+    ]);
+    finish([null, undefined]);
+    await vi.waitFor(() => expect(gallery.state()).not.toBe("removingPhoto"));
+    await vi.waitFor(() =>
+      expect([deleteEntry()?.textContent?.trim(), deleteEntry()?.hasAttribute("disabled")]).toEqual(
+        ["Delete", false],
+      ),
+    );
+    closeLightbox();
+    render(null, host);
+    host.remove();
+  });
+
   describe("a deleted photo picked again", () => {
     const pickAgain = (id: string) => {
       hoisted.gateway.add.mockResolvedValueOnce([null, photo(id)]);

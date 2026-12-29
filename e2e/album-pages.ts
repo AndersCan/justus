@@ -66,3 +66,27 @@ export async function openPeopleOf(page: Page, options: AlbumByName) {
   await albumCard(page, options).click();
   await openPeople(page);
 }
+
+/** In the full-screen photo: opens its More options menu, and waits until it lists Details. */
+export async function openViewerMenu(page: Page) {
+  await page.getByRole("button", { name: copyText("lightbox.more_options"), exact: true }).click();
+  await expect(viewerItem(page, { id: "lightbox.details" })).toBeVisible();
+}
+
+interface ViewerItemOptions {
+  /** The copy id of the item: lightbox.details, or lightbox.delete_2 when this person may delete. */
+  id: string;
+}
+
+/** One item of the open viewer menu. */
+export function viewerItem(page: Page, options: ViewerItemOptions): Locator {
+  return page.getByRole("menuitem", { name: copyText(options.id), exact: true });
+}
+
+interface PickViewerItemOptions extends ViewerItemOptions {}
+
+/** In the full-screen photo: opens its More options menu and picks the item. */
+export async function pickViewerItem(page: Page, options: PickViewerItemOptions) {
+  await openViewerMenu(page);
+  await viewerItem(page, options).click();
+}

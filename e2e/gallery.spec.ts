@@ -1,4 +1,4 @@
-import { openPeople } from "./album-pages.ts";
+import { openPeople, pickViewerItem, viewerItem } from "./album-pages.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -313,17 +313,25 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
   const more = page.getByRole("button", { name: copyText("lightbox.more_options") });
   await expect(close).toBeVisible({ timeout: 5_000 });
   await expect(more).toBeVisible();
+  // The bar holds no Delete or Details button: both are items of the More menu.
+  await expect(
+    page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: copyText("lightbox.details"), exact: true }),
+  ).toHaveCount(0);
 
   // Escape closes only the menu.
   await more.click();
   const menuItem = page.getByRole("menuitem", { name: copyText("copy_photos.one_photo") });
   await expect(menuItem).toBeVisible();
+  await expect(viewerItem(page, { id: "lightbox.delete_2" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menuItem).toBeHidden();
   await expect(close).toBeVisible();
 
   // Delete asks first; Keep leaves the photo alone.
-  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.delete_2" });
   const dialog = page.getByRole("dialog", { name: /^Delete “.+”\?$/ });
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   const keep = page.getByRole("button", { name: copyText("confirm.keep") });
@@ -346,7 +354,7 @@ test.describe("holders", () => {
     await page.goto("/");
     await expect(page.locator("figure").first()).toBeAttached({ timeout: 20_000 });
     await page.locator("figure").first().click();
-    await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
+    await pickViewerItem(page, { id: "lightbox.details" });
     const sheet = page.getByRole("dialog", { name: copyText("lightbox.details") });
     await expect(sheet).toBeVisible();
     await expect(sheet.locator(".justus-holders-text")).toContainText(
@@ -559,7 +567,7 @@ test.describe("dark", () => {
     await page.goto("/");
     await expect(page.locator("figure").first()).toBeAttached({ timeout: 20_000 });
     await page.locator("figure").first().click();
-    await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+    await pickViewerItem(page, { id: "lightbox.delete_2" });
     const dialog = page.locator("dialog[open]");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     const bg = await dialog

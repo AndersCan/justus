@@ -21,17 +21,15 @@ import { modalDialog } from "./modal-dialog";
 import { originalLine } from "./original-line";
 
 import { copy, t } from "../copy/copy";
-/** The details button of the open photo or video, and the sheet it opens: its date, its size and who has it. */
+/** The details sheet of the open photo or video: its date, its size and who has it. */
 
-const detailsModal = modalDialog(
-  () => document.querySelector("[data-details-button]") ?? undefined,
-);
+const detailsModal = modalDialog(() => document.querySelector("[data-viewer-menu]") ?? undefined);
 
 export function openDetails(): void {
   lightboxActor.send(lightboxEvents.detailsOpened.create());
 }
 
-/** Close the sheet; focus goes back to the button that opened it. */
+/** Close the sheet; focus goes back to the menu that opened it. */
 export function closeDetails(): void {
   lightboxActor.send(lightboxEvents.detailsClosed.create());
 }
@@ -50,30 +48,6 @@ export function notHereYet(photo: Photo, now: number) {
   }
   const where = videoElsewhere(photo.holders, { now });
   return html`<p class="mt-0.5 text-xs text-fg" data-not-here>${where}</p>`;
-}
-
-export function detailsButton(): TemplateResult {
-  return html`<button
-    class="ui-icon-btn"
-    data-details-button
-    aria-label=${copy("lightbox.details")}
-    @click=${openDetails}
-  >
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5" />
-      <path d="M12 8h.01" />
-    </svg>
-  </button>`;
 }
 
 function personRow(name: string, badge: TemplateResult, detail?: string) {

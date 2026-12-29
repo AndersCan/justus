@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pickViewerItem } from "./album-pages.ts";
 import { openAlbum, pickPhotos } from "./add-photos.js";
 import { copyText } from "./copy.js";
 
@@ -70,7 +71,7 @@ test("photos sort by date added or by the date taken in their EXIF", async ({ pa
     .toBeGreaterThan(0);
 
   await tile.click();
-  await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.details" });
   const details = page.getByRole("dialog", { name: copyText("lightbox.details") });
   await expect(
     details.getByText(copyText("lightbox.taken", { date: "July 4, 1998" }), { exact: true }),

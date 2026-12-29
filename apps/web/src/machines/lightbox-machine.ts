@@ -84,7 +84,7 @@ export const lightboxMachine = machine("lightbox", {
             handler: () => ({ state: showingPhoto }),
           });
         m.state(showingPhoto)
-          /** The details button is tapped: the sheet about the photo opens. */
+          /** Details is picked in the ⋮ menu: the sheet about the photo opens. */
           .on(detailsOpened, {
             to: [showingDetails],
             handler: () => ({ state: showingDetails }),
