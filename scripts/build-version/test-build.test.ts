@@ -54,12 +54,42 @@ test("a test commit that is no hash stops the build", () => {
 test("a test build gets no tag, so the next one can have the same version", () => {
   expect(conditionsOf(read("release.yml"), { job: "tag" })).toEqual([
     "${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && !inputs.test_build }}",
+    "${{ inputs.hold_android }}",
   ]);
 });
 
 test("iOS submits only after both uploads, or after a passed TestFlight status, and only with production ticked", () => {
   expect(conditionsOf(read("release.yml"), { job: "ios-production" })).toEqual([
     "${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && inputs.production }}",
+  ]);
+});
+
+test("iOS submission does not depend on hold_android", () => {
+  const job = jobTexts(read("release.yml")).get("ios-production") ?? "";
+  const lines = job.split("\n").filter((line) => line.includes("hold_android"));
+  expect(lines).toEqual([]);
+});
+
+test("hold_android is off by default", () => {
+  const [, input = ""] = read("release.yml").split("      hold_android:\n");
+  expect(/default: \w+/.exec(input)?.[0]).toEqual("default: false");
+});
+
+test("holding Android is refused without production", () => {
+  const [, second] = conditionsOf(read("release.yml"), { job: "preflight" });
+  expect(second).toEqual("${{ inputs.hold_android && !inputs.production }}");
+});
+
+test("the tag message is the version, then the Play version code on a second line", () => {
+  const [step = ""] = (jobTexts(read("release.yml")).get("tag") ?? "").split(
+    "      - name: Summarise",
+  );
+  const lines = step.split("\n").filter((line) => /message=|tag -a|=~|VERSION_CODE: /.test(line));
+  expect(lines).toEqual([
+    "          VERSION_CODE: ${{ needs.android.outputs.version_code }}",
+    '          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then',
+    `          message="Release $VERSION"$'\\n'"Play version code $VERSION_CODE"`,
+    '            tag -a "$tag" -m "$message" "$GITHUB_SHA"',
   ]);
 });
 
@@ -71,9 +101,9 @@ test("iOS submits the build of this run, or else the build the passed TestFlight
   ]);
 });
 
-test("Android promotes only after both uploads and the iOS submission, and only with production ticked", () => {
+test("Android promotes only after both uploads and the iOS submission, only with production ticked and not held", () => {
   expect(conditionsOf(read("release.yml"), { job: "android-production" })).toEqual([
-    "${{ !cancelled() && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && needs.ios-production.result == 'success' && inputs.production }}",
+    "${{ !cancelled() && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && needs.ios-production.result == 'success' && inputs.production && !inputs.hold_android }}",
   ]);
 });
 

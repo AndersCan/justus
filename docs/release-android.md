@@ -53,6 +53,19 @@ With `production` on, Android goes live in the run. iOS waits after approval unt
 **Release this version** in App Store Connect, so the stores can run different versions for a while. Phones on different protocols
 do not sync in between.
 
+### Both stores at the same time
+
+Phones sync only on equal `PEER_PROTOCOL`, so a version that is live on one store only splits users between the stores.
+To send both at once, hold Android:
+
+1. Actions > `release` > Run workflow, with `production` and `hold_android` ticked.
+2. Apple approves the submission.
+3. Release iOS in App Store Connect.
+4. Run `promote-android` on tag `v<version>`, with the version code from the run's summary and rollout `1`.
+
+Each store and each phone still updates at its own pace: Play and App Store review finish at different times, and
+phones update when their owners install the new version.
+
 ### Test builds
 
 To try `main` before a release: Actions > `release` > Run workflow with `test_build` ticked, or
