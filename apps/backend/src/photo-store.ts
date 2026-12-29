@@ -1716,6 +1716,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       noted?: boolean;
       /** `code` of each answer already sent on this connection. */
       sent: Set<string>;
+      /** Who signed that this connection is theirs. Enough to tell a stranger, not to act on what it says. */
+      signedAs?: string;
       /** What it said before its proof: heard after it, in the same order. */
       waiting: WaitingMessages;
     }
@@ -3250,6 +3252,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   function onPeerEvent(e: PeerEvent) {
     if (e.type === "proven") {
+      const signer = conns.get(e.conn);
+      if (signer) signer.signedAs = e.identity;
       pictureSharing?.proven({ conn: e.conn, identity: e.identity });
     } else if (e.type === "picture") {
       receivePicture({ conn: e.conn, picture: e.picture });
@@ -3291,17 +3295,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function onChannelMessage(connId: number, value: unknown): void {
     const c = conns.get(connId);
     if (!c) return;
-    if (c.refused || isProvenConn(c)) {
+    // What came before goes first.
+    const isNext = c.waiting.texts.length === 0;
+    if (c.refused || (isProvenConn(c) && isNext)) {
       hearMessage(connId, value);
       return;
     }
     addWaiting(c.waiting, value);
-    const flooding = overWaitingLimit(conns);
+    const flooding = overWaitingLimit(conns, { isKnown: isSomebodyKnown });
     if (flooding !== undefined) closeFlooding(flooding);
     if (c.waiting.texts.length !== 1) return;
     void verifiedIdentity(connId)
+      .catch(answerErr("waiting"))
       .then(() => hearWaiting(connId))
       .catch(answerErr("waiting"));
+  }
+
+  /** Whether this phone has something to do with them: one of its own person, a friend, somebody it asked, or in one of its albums. */
+  function isSomebodyKnown(identity: string): boolean {
+    if (isClosePerson(identity) || state.asks.some(({ owner }) => owner === identity)) return true;
+    return servingAlbums().some(({ serving }) => decideServing(identity, serving).isServed);
   }
 
   function isProvenConn(c: { identityKey?: string; verifiedAs?: string }): boolean {
@@ -3743,6 +3756,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return readRegistry(drive, { log });
   }
 
+  interface StillMemberOptions {
+    /** The drive with the Admin's lists. */
+    lists: Drive;
+    selfKey: string;
+  }
+
+  /** A Collaborator whom the Admin's list did not name: only its newest version, read in full, makes them a Viewer. */
+  async function isStillMember(record: FolderRecord, options: StillMemberOptions) {
+    const { lists, selfKey } = options;
+    if (record.role !== "member") return false;
+    const waited = { timeoutMs: 5_000, older: false } as const;
+    try {
+      const text = await lists.readSmall(DRIVE_PATH_MEMBERS, MAX_PEER_JSON_BYTES, waited);
+      return isEnrolled(parseRegistry(text ?? null), selfKey);
+    } catch (thrown: unknown) {
+      log("registry.unread", { folder: short(record.id), err: errText(thrown) });
+      return true;
+    }
+  }
+
   async function readRemovedIn(drive: Drive): Promise<RemovedFile["removed"]> {
     return parseRemoved(await readText(drive, DRIVE_PATH_REMOVED));
   }
@@ -4013,10 +4046,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return !same;
   }
 
-  /** Admin: reads whether a drive says that its person left. One that could not be read is looked at again. */
+  /** Admin: reads whether a drive says that its person left. One that could not be read is looked at again, with more time. */
   async function lookForLeave(rt: FolderRuntime, drive: Drive): Promise<LeftNoteRead> {
     const place = { kind: "left", albumId: rt.record.id, driveKey: drive.key } as const;
-    const note = await readLeftNote(drive, { log, timeoutMs: 2_000 });
+    const timeoutMs = unreadNotes.has(place) ? 20_000 : 2_000;
+    const note = await readLeftNote(drive, { log, timeoutMs });
     if (note.kind !== "unread") unreadNotes.drop(place);
     else if (!closed) unreadNotes.keep(place);
     return note;
@@ -4030,7 +4064,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!rt || closed || isAdmin !== (kind === "left")) return unreadNotes.drop(place);
     if (kind === "deleted") {
       if (rt.folderDrive.key !== driveKey) return unreadNotes.drop(place);
-      void checkDeleteNote(rt, 2_000).catch(answerErr("deletedNote"));
+      void checkDeleteNote(rt, 20_000).catch(answerErr("deletedNote"));
       return;
     }
     const viewer = rt.viewers[driveKey] && viewerDeviceDrives.get(driveKey)?.drive;
@@ -10171,7 +10205,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const enrolled =
         !blocked &&
         !record.ofPerson &&
-        (registry === undefined ? record.role === "member" : isEnrolled(registry, selfKey));
+        (registry === undefined
+          ? record.role === "member"
+          : isEnrolled(registry, selfKey) || (await isStillMember(record, { lists: fd, selfKey })));
       const role: Role = isCreator ? "creator" : enrolled ? "member" : "reader";
       // A folder whose request was approved since we last ran is now a member —
       // clear the pending badge. Pending only applies to requested, un-enrolled
@@ -15955,7 +15991,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             albumKey: albumKeyOf(existing),
           });
           const selfKey = selfDrive.key;
-          const enrolled = isEnrolled(await readRegistryIn(fd), selfKey);
+          const enrolled =
+            isEnrolled(await readRegistryIn(fd), selfKey) ||
+            (await isStillMember(existing, { lists: fd, selfKey }));
           const role: Role = enrolled ? "member" : "reader";
           rt = {
             record: {

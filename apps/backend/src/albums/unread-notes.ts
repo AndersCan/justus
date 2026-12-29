@@ -16,6 +16,7 @@ export interface UnreadNotesDeps {
 /** The notes that could not be read. Each is looked at again after a pause, for as long as it takes. */
 export interface UnreadNotes {
   keep(place: NotePlace): void;
+  has(place: NotePlace): boolean;
   drop(place: NotePlace): void;
   /** Looks at all of them at once, as when a phone connects: it can have what was missing. */
   lookNow(): void;
@@ -41,6 +42,7 @@ export function createUnreadNotes(deps: UnreadNotesDeps): UnreadNotes {
       places.set(key, place);
       pauses.start(key);
     },
+    has: (place) => places.has(keyOf(place)),
     drop(place) {
       const key = keyOf(place);
       places.delete(key);
