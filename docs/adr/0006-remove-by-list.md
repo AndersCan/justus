@@ -52,15 +52,19 @@ All that cost fell on the people who stay.
 9. **On the Admin's phone every listed drive has a known holder.** An accept saves whose drive it is, and one
    that cannot, as the ask names a drive of another album, fails and lists nobody. So a leave always signs its
    "out", and a Remove signs only for the person it names. An album from v0.6.0 saved no holders. There the
-   Admin's phone looks once whose each listed drive is, by the signed file on it. The drives that nothing says
-   that of go off the lists, all in one go, and whoever has no place left then is signed out. Only a read that
-   says for certain that the file is not on this phone counts as nothing. With one that fails or takes too
-   long, or without the newest lists, nobody goes, and the phone looks again after a minute. Until it saved
-   that it looked, it serves nobody who counts as in the album without a drive known to be theirs: they could
-   have left, or been removed, by a drive that nothing names. A Remove tapped meanwhile takes its drive off,
-   also when nothing tells whose that is. It fails when the same is true of another drive too, as then nobody
-   knows who is out. A new album is saved as looked at. Those people come back through a new link. The drives
-   stay on `/earlier.json`, so no photo leaves the album.
+   Admin's phone looks once whose each listed drive is, by the signed file on it. When it knows the index of
+   a drive and that file is not on the phone, nothing says whose the drive is. Those drives go off the lists,
+   all in one go, and whoever has no place left then is signed out. With a read that fails or takes too long,
+   a drive of which nothing came yet, or without the newest lists, nobody goes. The phone looks again after 5
+   seconds, then after twice as long each time up to 30 minutes, at each start, and whenever it learns who
+   somebody is. That can take weeks, until the last of them came online. Until then the album goes on as it
+   is: everybody on the lists gets everything. A new album is saved as looked at. Those who went come back
+   through a new link. The drives stay on `/earlier.json`, so no photo leaves the album.
+10. **Who left or was removed without a name is found by counting.** Before the look is done, a leave or a Remove
+    can take off a drive that nothing names, and then nothing says who went. As long as there is a listed drive
+    without a known holder for each person in the album without a known drive, everybody is in. Once there are
+    more such people than such drives, one of them is out, and none of them gets anything from the Admin's phone
+    but the drives without a holder. By those a phone that did not go names itself, which ends it for that person.
 
 ## Consequences
 
@@ -83,8 +87,11 @@ All that cost fell on the people who stay.
 - Somebody who was off while v0.6.0 gave the album a new key, as somebody was removed, and who did not hear of it
   from v1.1.0 to v1.4.0 either, is not told any more. Their copy looks like an album where nobody adds photos. They
   keep what they have and get in with a new link, which puts the album in its place.
-- Somebody v0.6.0 let in while their phone was off, and whose phone was not on together with the Admin's since, goes
-  off the lists when the Admin's phone looks. The Admin sees their ask again, and a yes lets them in.
+- Somebody v0.6.0 let in whose phone met the Admin's only so shortly that the index of their drive came and the file
+  that names them did not, goes off the lists when the Admin's phone looks. The Admin sees their ask again, and a yes
+  lets them in.
+- In an album from v0.6.0 with two people the Admin's phone cannot name, the one who stays gets nothing new from that
+  phone after the other one left, until their own phone comes online together with it.
 - A drive named in an ask is only the asker's word. It never makes them the holder of a drive that another album
   lists.
 - An entry on the removed list without an identity was written before the Admin knew who it
