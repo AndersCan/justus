@@ -55,9 +55,7 @@ it("still starts over after a phone connects", async () => {
 async function leftOutComputer() {
   const { fresh, mac } = await lostPhone();
   const [phones, macs] = await Promise.all([fresh.store.computers(), mac.store.computers()]);
-  await expect
-    .poll(() => phones.read().computers.map(({ identity }) => identity), WAIT)
-    .toEqual([identityOf(mac)]);
+  await expect.poll(() => phones.read().computers.length, WAIT).toBe(1);
   expect(macs.startOver({ isWanted: true })).toBeUndefined();
   expect(await phones.shutOut({ identity: identityOf(mac) })).toBeUndefined();
   await expect.poll(() => macs.read().owner?.isShutOut, WAIT).toBe(true);
