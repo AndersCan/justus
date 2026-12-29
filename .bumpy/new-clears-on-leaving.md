@@ -3,4 +3,4 @@
 "@justus/android": patch
 ---
 
-[user]: Photos that arrive while you have an album open stop being marked New when you leave the album, also those you did not scroll to.
+[user]: Photos that arrive while you have an album open stop being marked New when you leave the album, also the ones you did not scroll to.
