@@ -51,31 +51,34 @@ async function removePicture() {
 }
 
 function pictureRow(name: string) {
-  return watch(
-    picturesActor,
-    ({ context: { own: picture } }) => html`<div class="mb-4 flex items-center gap-4">
-      ${avatarBadge(name || "?", picture, "ui-avatar-lg")}
-      <div class="flex flex-wrap gap-2">
-        ${
-          inNativeShell()
-            ? html`<button class="ui-btn-ghost" type="button" @click=${pickProfilePicture}>
-                ${picture ? copy("settings.change_picture") : copy("settings.add_picture")}
-              </button>`
-            : html`<label class="ui-btn-ghost cursor-pointer">
-                ${picture ? copy("settings.change_picture") : copy("settings.add_picture")}
-                <input class="sr-only" type="file" accept="image/*" @change=${pickPictureFile} />
-              </label>`
-        }
-        ${
-          picture
-            ? html`<button class="ui-btn-ghost" type="button" @click=${removePicture}>
-                ${t("settings.remove")}
-              </button>`
-            : null
-        }
+  return watch(picturesActor, ({ context: { own: picture } }) => {
+    const avatar = avatarBadge(name || "?", picture, "ui-avatar-lg");
+    const changeLabel = picture ? copy("settings.change_picture") : copy("settings.add_picture");
+    const change = inNativeShell()
+      ? html`<button class="ui-btn-ghost" type="button" @click=${pickProfilePicture}>
+          ${changeLabel}
+        </button>`
+      : html`<label class="ui-btn-ghost cursor-pointer">
+          ${changeLabel}
+          <input class="sr-only" type="file" accept="image/*" @change=${pickPictureFile} />
+        </label>`;
+    const remove = picture
+      ? html`<button
+          class="ui-focus inline-flex min-h-11 items-center text-sm text-muted hover:text-fg"
+          type="button"
+          @click=${removePicture}
+        >
+          ${t("settings.remove")}
+        </button>`
+      : nothing;
+    return html`<div class="mb-4 flex items-center gap-4">
+      ${avatar}
+      <div class="flex flex-col items-start gap-1">
+        <div class="flex flex-wrap gap-2">${change}</div>
+        ${remove}
       </div>
-    </div>`,
-  );
+    </div>`;
+  });
 }
 
 /** Reads this phone's ID once; without an answer the Profile card stays without it until Settings opens again. */
@@ -399,23 +402,29 @@ function heading() {
 function bindingsBody(options: SettingsBody) {
   const { foldersVm, syncVm, kidModeSwitch } = options;
   const { state, error, fatal } = syncVm;
-  return html`
-    <div class="max-w-2xl space-y-5">
-      ${heading()}
-
-      ${errorBanner(error || foldersVm.error, {
+  /** A failed album load is not shown once the name is known: the page still works without the list. */
+  const loadFailed = state === "couldNotCheckAlbum" || foldersVm.state === "couldNotLoadAlbums";
+  const renameFailed = foldersVm.state === "couldNotSaveName";
+  const hideLoadFailure =
+    loadFailed && foldersVm.userName !== "" && !fatal && !foldersVm.fatal && !renameFailed;
+  const banner = hideLoadFailure
+    ? nothing
+    : errorBanner(error || foldersVm.error, {
         whatFailed: copy("error.couldn_t_load_your_albums"),
         onRetry:
-          (state === "couldNotCheckAlbum" || foldersVm.state === "couldNotLoadAlbums") &&
-          !fatal &&
-          !foldersVm.fatal
+          loadFailed && !fatal && !foldersVm.fatal
             ? () => {
                 if (sync.state() === "couldNotCheckAlbum") sync.refresh();
                 folders.retry();
               }
             : undefined,
         onReload: fatal || foldersVm.fatal ? () => window.location.reload() : undefined,
-      })}
+      });
+  return html`
+    <div class="max-w-2xl space-y-5">
+      ${heading()}
+
+      ${banner}
       ${profileSection(foldersVm)} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
       ${homeComputersRow()} ${blockedSection()} ${storageSection()} ${helpSection()} ${advancedSection()}
     </div>
