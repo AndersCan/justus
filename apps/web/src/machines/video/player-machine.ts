@@ -276,7 +276,6 @@ export const videoPlayerMachine = machine("videoPlayer", {
               },
             });
         }
-        m.state(fetchingVideo);
         m.state(playing)
           /** Nothing is left to play: the next part is fetched, or play waits when no phone with it is connected. */
           .on(stalled, {

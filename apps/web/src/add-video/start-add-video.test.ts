@@ -51,7 +51,7 @@ async function start(): Promise<AddVideo> {
     album: { addVideo: vi.fn(), cancelAddVideo: vi.fn() },
   });
   if (!addVideo) {
-    throw new Error("videos are switched off");
+    throw new Error("this page cannot shrink videos");
   }
   return addVideo;
 }
