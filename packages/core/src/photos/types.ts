@@ -133,7 +133,7 @@ export type SyncMember = {
 
 /** A call A device's view of one folder it belongs to. A device can hold many
  * folders; exactly one is active (the gallery shows it). */
-/** Why an album is only there to look at: this phone was removed from it, or it is from before 0.7.0. */
+/** Why an album is only there to look at: this phone was removed from it, or it is from 0.5.0 or older, or was handed over. */
 export type FolderNotice = {
   kind: "removed" | "oldVersion";
 };

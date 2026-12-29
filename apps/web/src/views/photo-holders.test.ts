@@ -32,8 +32,8 @@ const h = (p: Partial<PhotoHolders>): PhotoHolders => ({
   left: [],
   ...p,
 });
-const nobody = { yourName: "", friends: {}, album: "", admin: "" };
-const removedBen = { yourName: "Ben", friends: {}, album: "Summer", admin: "Ada" };
+const nobody = { yourName: "", friends: {}, album: "" };
+const removedBen = { yourName: "Ben", friends: {}, album: "Summer" };
 const draw = (t: unknown) => {
   const el = document.createElement("div");
   render(t as never, el);
@@ -144,28 +144,13 @@ describe("a removed phone's sheet", () => {
   const removed = { kind: "removed", here: true } as never;
   const note = (el: HTMLElement) =>
     el.querySelector('[data-copy-id^="photo_holders.removed_"]')?.textContent?.trim();
-  it("on its own photo says the Admin's phone no longer shows it", () => {
-    const el = draw(detailsSheet({ ...photo(removed), mine: true }, removedBen));
-    expect(note(el)).toBe(
-      "Ada removed you from “Summer”, so Ada's phone no longer shows this photo there.",
-    );
+  it.each([
+    { what: "its own photo", mine: true },
+    { what: "someone else's photo", mine: false },
+  ])("on $what says that the list shows only this phone, and blames nobody", ({ mine }) => {
+    const el = draw(detailsSheet({ ...photo(removed), mine }, removedBen));
+    expect(note(el)).toBe("You're no longer in “Summer”. This list shows only your phone now.");
     expect([...el.querySelectorAll("li .text-fg")].map((n) => n.textContent)).toEqual(["You"]);
-  });
-  it("on someone else's photo says the list shows only this phone", () => {
-    const el = draw(detailsSheet({ ...photo(removed), mine: false }, removedBen));
-    expect(note(el)).toBe("Ada removed you from “Summer”. This list shows only your phone now.");
-  });
-  it("says the Admin when this phone has no name for them", () => {
-    const own = draw(detailsSheet({ ...photo(removed), mine: true }, { ...removedBen, admin: "" }));
-    expect(note(own)).toBe(
-      "The Admin removed you from “Summer”, so the Admin's phone no longer shows this photo there.",
-    );
-    const other = draw(
-      detailsSheet({ ...photo(removed), mine: false }, { ...removedBen, admin: "" }),
-    );
-    expect(note(other)).toBe(
-      "The Admin removed you from “Summer”. This list shows only your phone now.",
-    );
   });
   it("leaves the note out when the album's name is unknown", () => {
     const el = draw(detailsSheet({ ...photo(removed), mine: true }, { ...removedBen, album: "" }));
@@ -268,7 +253,7 @@ describe("detailsSheet waiting", () => {
   });
 });
 
-const ben = { yourName: "Ben", friends: { "id-1": "Mum" }, album: "", admin: "" };
+const ben = { yourName: "Ben", friends: { "id-1": "Mum" }, album: "" };
 const fillOf = (li: Element) => li.querySelector("span[style]")?.getAttribute("style");
 const initialsOfRow = (li: Element) => li.querySelector("span[aria-hidden]")?.textContent;
 const ours = (p: Partial<PhotoHolders>) => h({ yourColor: 0, ...p });
@@ -445,7 +430,7 @@ describe("detailsSheet quiet phones", () => {
     const el = draw(
       detailsSheet(
         photo(h({ quiet: [{ ...q("Ben", friday), identity: "id-ben" }, q("Cy", friday)] })),
-        { yourName: "", friends, album: "", admin: "" },
+        { yourName: "", friends, album: "" },
         now,
       ),
     );

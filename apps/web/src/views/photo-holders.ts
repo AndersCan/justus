@@ -92,32 +92,16 @@ interface DetailsSheetViewer {
   friends: Readonly<Record<string, string>>;
   /** The album's name on this phone; "" leaves the removed note out. */
   album: string;
-  /** The Admin's name as the album's list gives it; "" says "the Admin". */
-  admin: string;
   /** Why this phone can't delete it; undefined when it can. */
   noDelete?: ReturnType<typeof whyNoDelete>;
   /** They have a computer of their own, which can have it too. */
   hasComputer?: boolean;
 }
 
-/**
- * Why a removed phone lists only itself: the Admin removed it, so for its own photo the Admin's
- * phone no longer shows it in that album. Follows from the removal; never a report from the Admin's phone.
- */
+/** Why a phone that is out of the album lists only itself. It can't tell a Remove from other ways out, so the words fit each. */
 function removedNote(photo: Photo, who: DetailsSheetViewer) {
   if (photo.holders?.kind !== "removed" || who.album === "") return undefined;
-  const adminInSentence = who.admin || copy("notices.the_admin");
-  const whose = `${adminInSentence}'s`;
-  const remover = who.admin || copy("notices.the_admin_2");
-  const yourNote = photo.video
-    ? t("photo_holders.removed_your_video", { who: remover, album: who.album, whose })
-    : t("photo_holders.removed_your_photo", { who: remover, album: who.album, whose });
-  const note = photo.mine
-    ? yourNote
-    : t("photo_holders.removed_other_photo", {
-        who: remover,
-        album: who.album,
-      });
+  const note = t("photo_holders.removed_only_yours", { album: who.album });
   return html`<p class="mt-2 break-words text-xs text-muted">${note}</p>`;
 }
 

@@ -1242,7 +1242,7 @@
     "text": "Its photos and videos are deleted from this phone. This can't be undone.",
     "status": "approved",
     "where": "Album › dialog",
-    "who": "People with an album from before version 0.7.0",
+    "who": "People with an album from version 0.5.0 or older, or one that was handed over",
     "screen": ""
   },
   "album.delete_2": {
@@ -3115,8 +3115,8 @@
     "screen": ""
   },
   "gallery.removed_empty_body": {
-    "text": "The Admin removed you from {name}. Nothing new will arrive. To come back you need a new invite link from the Admin.",
-    "status": "approved",
+    "text": "You're no longer in {name}. Nothing new will arrive. To come back you need a new invite link from the Admin.",
+    "status": "draft",
     "where": "Photos › text",
     "who": "People removed from an album",
     "screen": ""
@@ -4280,7 +4280,7 @@
     "text": "Small copy. The full photo isn't on this phone.",
     "status": "approved",
     "where": "Photo detail › open photo › label over the picture, when no other phone can give the full copy",
-    "who": "People with an album from before version 0.7.0",
+    "who": "People with an album from version 0.5.0 or older, or one that was handed over",
     "screen": ""
   },
   "lightbox.small_copy_waiting_name": {
@@ -4665,7 +4665,7 @@
     "text": "This album is from an old version of Justus, so you can only look at it. To add photos and videos, start a new album.",
     "status": "approved",
     "where": "Album › text; Album › People › text",
-    "who": "People with an album from before version 0.7.0",
+    "who": "People with an album from version 0.5.0 or older, or one that was handed over",
     "screen": ""
   },
   "notices.the_admin": {
@@ -4798,7 +4798,7 @@
     "text": "From an old version",
     "status": "approved",
     "where": "Your albums › text",
-    "who": "People with an album from before version 0.7.0",
+    "who": "People with an album from version 0.5.0 or older, or one that was handed over",
     "screen": ""
   },
   "photo_holders.left_their_phone_deleted_its": {
@@ -5732,25 +5732,11 @@
     "who": "People who tap who has a video",
     "screen": ""
   },
-  "photo_holders.removed_your_photo": {
-    "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this photo there.",
-    "status": "approved",
-    "where": "Photo viewer › Details › under the list, on a photo you added",
-    "who": "People removed from an album who open a photo they kept",
-    "screen": ""
-  },
-  "photo_holders.removed_your_video": {
-    "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this video there.",
-    "status": "approved",
-    "where": "Video viewer › Details › under the list, on a photo you added",
-    "who": "People removed from an album who open a video they kept",
-    "screen": "lightbox"
-  },
-  "photo_holders.removed_other_photo": {
-    "text": "{who} removed you from “{album}”. This list shows only your phone now.",
-    "status": "approved",
-    "where": "Photo viewer › Details › under the list, on a photo someone else added",
-    "who": "People removed from an album who open a photo they kept",
+  "photo_holders.removed_only_yours": {
+    "text": "You're no longer in “{album}”. This list shows only your phone now.",
+    "status": "draft",
+    "where": "Photo or video viewer › Details › under the list",
+    "who": "People who are no longer in an album and open a photo or video they kept",
     "screen": ""
   },
   "full_photo.names_lack": {

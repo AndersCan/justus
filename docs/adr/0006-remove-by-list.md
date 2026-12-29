@@ -53,9 +53,14 @@ All that cost fell on the people who stay.
    that cannot, as the ask names a drive of another album, fails and lists nobody. So a leave always signs its
    "out", and a Remove signs only for the person it names. An album from v0.6.0 saved no holders. There the
    Admin's phone looks once whose each listed drive is, by the signed file on it. The drives that nothing says
-   that of go off the lists, all in one go, and whoever has no place left then is signed out. It waits for the
-   newest lists and for a read that did not fail, and saves that it looked. Those people come back through a new
-   link. The drives stay on `/earlier.json`, so no photo leaves the album.
+   that of go off the lists, all in one go, and whoever has no place left then is signed out. Only a read that
+   says for certain that the file is not on this phone counts as nothing. With one that fails or takes too
+   long, or without the newest lists, nobody goes, and the phone looks again after a minute. Until it saved
+   that it looked, it serves nobody who counts as in the album without a drive known to be theirs: they could
+   have left, or been removed, by a drive that nothing names. A Remove tapped meanwhile takes its drive off,
+   also when nothing tells whose that is. It fails when the same is true of another drive too, as then nobody
+   knows who is out. A new album is saved as looked at. Those people come back through a new link. The drives
+   stay on `/earlier.json`, so no photo leaves the album.
 
 ## Consequences
 

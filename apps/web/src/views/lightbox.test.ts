@@ -757,14 +757,9 @@ describe("a removed phone's details", () => {
     return host.querySelector('dialog[aria-label="Details"] li span')?.textContent?.trim();
   }
 
-  it("names the Admin of the photo's album", () => {
-    expect(note(openSheet({ open: "summer" }))).toBe(
-      "Ada removed you from “Summer”, so Ada's phone no longer shows this photo there.",
-    );
-  });
-  it("says the Admin when another album is open, never that album's Admin", () => {
-    expect(note(openSheet({ open: "winter" }))).toBe(
-      "The Admin removed you from “Summer”, so the Admin's phone no longer shows this photo there.",
+  it.each(["summer", "winter"])("names the photo's album when %s is open", (open) => {
+    expect(note(openSheet({ open }))).toBe(
+      "You're no longer in “Summer”. This list shows only your phone now.",
     );
   });
   it("leaves the note out when the photo's album is not on the list", () => {

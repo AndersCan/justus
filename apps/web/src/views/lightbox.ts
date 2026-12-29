@@ -32,7 +32,6 @@ import { isPageZoomed, resetPageZoom, watchPageZoom } from "../utils/page-zoom";
 import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
 import { photoViewer } from "#design/components/photo-viewer.ts";
-import { knownAdminName } from "./invite";
 import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
 import { viewerDrag } from "./viewer-drag";
 import { neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
@@ -597,7 +596,6 @@ function detailsSheetFor(options: DetailsSheetOptions) {
       friends: friendsActor.snapshot().context.friends,
       // The note about a Remove names the album; one from an old version has nothing to say there.
       album: album?.notice?.kind === "oldVersion" ? "" : (album?.name ?? ""),
-      admin: status?.folder.id === photo.folderId ? knownAdminName(status) : "",
       noDelete: whyNoDelete(photo, album),
     };
     return watch(ownComputersActor, () =>
