@@ -94,6 +94,15 @@ describe("seen machine", () => {
     expect(isNewPhoto(ctxOf(second.actor), { id: "x", folderId: "f2" })).toBe(false);
   });
 
+  test("a still-starting album is left out of a save made for another album", async () => {
+    const { actor, port } = await setup();
+    actor.send(listed([{ albumId: "f1", photoIds: ["a"] }], false));
+    expect(port.write).not.toHaveBeenCalled();
+    actor.send(opened("f2", []));
+    expect(port.write).toHaveBeenCalledWith(record({}, "f2"));
+    expect(port.write.mock.calls[0][0].known).not.toHaveProperty("f1");
+  });
+
   test("photos listed before settling join the first list and are not new, after settling a further photo is", async () => {
     const { actor, port } = await setup();
     actor.send(listed([{ albumId: "f1", photoIds: ["a"] }], false));
