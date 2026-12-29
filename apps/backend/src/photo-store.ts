@@ -149,7 +149,7 @@ import {
   type ServingLists,
   listsNewsOf,
   servingAlbumOf,
-  unnamedIn,
+  maybeOutOf,
   standingsIn,
 } from "./albums/serving-album";
 import {
@@ -2753,7 +2753,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const outOwed = withOutsOwed(rt, holdersReplaced(rt.record, { holders, going }));
     // One save: a phone stopped here still knows whose "out" to sign.
     patchRecord(rt, { holders, outOwed });
-    if (outOwed) void learnRemoved().catch(answerErr("notes"));
+    const canLookNow = rt.record.role === "creator" && !rt.record.areHoldersKnown;
+    if (outOwed || canLookNow) void learnRemoved().catch(answerErr("notes"));
   }
 
   /** Saves what one person's machine makes of the news. */
@@ -5218,15 +5219,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Admin: a person whose drive says they left is taken off whichever list holds them and noted as left. */
   async function markLeftNow(rt: FolderRuntime, options: MarkLeftOptions) {
     const { key, drive, isToldAlready } = options;
-    const failed = await knowEveryHolder(rt);
-    // Nobody knew whose it is: it went with the others.
+    // Somebody else's turn took it off meanwhile.
     if (!(await listedKeys(rt)).has(key)) return Either.right();
     const leaver = (await albumPeople(rt)).find((p) => p.key === key)?.name;
     const registry = await readRegistryIn(rt.folderDrive);
     const holders = holdersOf(rt.record, servingOptionsOf(rt));
     const identity = (await identityOfDrive(drive)) ?? holders[key];
-    // Off the lists, nothing would say any more that somebody nobody can name is out.
-    if (failed && identity === undefined) return Either.left({ reason: failed });
     // Before the lists: a leave cut short here is found again while they are still listed.
     const unfinished = await finishRemove(rt, { key, identity });
     if (unfinished) return Either.left({ reason: unfinished });
@@ -5280,6 +5278,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     await refreshMembersFor(rt);
     deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
+    // Who that was can be known now, by whose drives are left.
+    if (identity === undefined) void learnRemoved().catch(answerErr("notes"));
     return Either.right();
   }
 
@@ -11308,8 +11308,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const before = Object.values(members).find(isTheirs) ?? listed.find(isTheirs);
     if (before === undefined) return false;
     // As they were let in, so that nobody is told of somebody new.
-    const [error] = await listLike(rt, { key, like: before.key });
-    // Listed before this phone was stopped: whose drive it is was not saved then.
+    const [error] = await listLike(rt, { key, identity: phone, like: before.key });
+    // Listed before this phone was stopped: the rest is still to do.
     if (error && error.kind !== "already-enrolled") {
       log("error", { where: "newPhone.seat", folder: short(rt.record.id), err: error.message });
       return false;
@@ -11349,7 +11349,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (newPhones.refused().has(identity)) continue;
       // Somebody who left is on that list too, and their old drive says so: listed again, it would take them out.
       if (await saysLeft(rt, { key })) continue;
-      const [error] = await listLike(rt, { key, like: newKey });
+      const [error] = await listLike(rt, { key, identity, like: newKey });
       // Listed before this phone was stopped: the rest is still to do.
       if (error && error.kind !== "already-enrolled") {
         log("error", {
@@ -11369,15 +11369,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isListed) await refreshMembersFor(rt);
   }
 
-  interface ListLikeOptions {
-    key: string;
+  interface ListLikeOptions extends AcceptedPerson {
     /** A drive on the lists: the other one gets its name and colour, on the same list. */
     like: string;
   }
 
   /** Admin: puts a drive on the list that another one of the same person is on. */
   async function listLike(rt: FolderRuntime, options: ListLikeOptions) {
-    const { key, like } = options;
+    const { key, identity, like } = options;
     await refreshViewers(rt);
     const registry = await readRegistryIn(rt.folderDrive);
     const before = registry.members[like] ?? rt.viewers[like];
@@ -11390,6 +11389,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       color: before?.color ?? pickColor(takenColors(registry, rt.viewers, []), undefined),
     };
     const viewers = { version: 1, viewers: rt.viewers } as const;
+    // First, so that no drive is on the lists without its holder when the app stops in between.
+    keepAskHolder(rt, { key, identity });
     return registry.members[like]
       ? acceptJoinRequest(rt.folderDrive, seat)
       : seatViewer(rt.folderDrive, { ...seat, viewers });
@@ -12912,10 +12913,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const device = verifiedDeviceIdentity(text, { driveKey: drive.key, verify });
       return device.status === "verified" ? device.identityKey : undefined;
     }
-    // Version 1 is an empty drive: nothing of it ever came.
-    if (drive.version() <= 1) return undefined;
+    // Version 1 is a drive of which nothing came yet: the file can still come with the rest.
+    const isEmpty = drive.version() <= 1;
     // The size only tells "here" from "unknown", and neither is "notHere".
-    const found = await drive.wholeHere(DRIVE_PATH_DEVICE, { bytes: 0 });
+    const found = isEmpty ? "unknown" : await drive.wholeHere(DRIVE_PATH_DEVICE, { bytes: 0 });
     if (found === "notHere") return undefined;
     throw new Error("whose drive it is cannot be told now");
   }
@@ -12955,59 +12956,68 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     unnamed: string[];
   }
 
-  interface LookOptions {
-    /** The drive the Admin takes out of the album now: it goes, also when it cannot be told whose it is. */
-    tapped?: string;
+  /** By drive key: the holder, undefined when nothing on this phone can say it, or why that cannot be told now. */
+  type FoundHolders = ReadonlyMap<string, Awaited<ReturnType<typeof holderOnLists>>>;
+
+  /** Admin: looks whose the listed drives are. Can take long, so it runs before the album's turn. */
+  async function findHolders(rt: FolderRuntime): Promise<FoundHolders> {
+    const keys = rt.record.areHoldersKnown ? [] : [...(await listedKeys(rt))];
+    const read = keys
+      .filter((key) => key !== selfKeyOf(rt))
+      .map(async (key) => [key, await holderOnLists(rt, { key })] as const);
+    return new Map(await Promise.all(read));
   }
 
-  interface HoldersOnListsOptions extends LookOptions {
+  interface HoldersOnListsOptions {
     lists: PeopleLists;
+    found: FoundHolders;
   }
 
   /** Admin: whose the drives on the lists are. The first part says why that cannot be told now. */
-  async function holdersOnLists(
+  function holdersOnLists(
     rt: FolderRuntime,
     options: HoldersOnListsOptions,
-  ): Promise<[Error, null] | [null, ListedHolders]> {
-    const { lists, tapped } = options;
-    const listed = new Set([...Object.keys(lists.members), ...Object.keys(lists.viewers)]);
-    // A Remove that was cut short takes its own drive off.
-    const keys = [...listed].filter(
-      (key) => key !== selfKeyOf(rt) && !isRemoveCutShort(rt, { key }),
-    );
-    const read = await Promise.all(
-      keys.map(async (key) => ({ key, holder: await holderOnLists(rt, { key }) })),
-    );
-    const found: ListedHolders = { holders: {}, unnamed: [] };
-    for (const { key, holder } of read) {
-      const [failed, identity] = holder;
-      if (failed && key !== tapped) return [failed, null];
-      if (identity) found.holders[key] = identity;
-      else found.unnamed.push(key);
+  ): [Error, null] | [null, ListedHolders] {
+    const { lists, found } = options;
+    const known: ListedHolders = { holders: {}, unnamed: [] };
+    for (const key of new Set([...Object.keys(lists.members), ...Object.keys(lists.viewers)])) {
+      // A Remove that was cut short takes its own drive off.
+      if (key === selfKeyOf(rt) || isRemoveCutShort(rt, { key })) continue;
+      const saved = rt.record.holders?.[key] ?? presence.identities.get(key);
+      const [failed, identity] = saved
+        ? [null, saved]
+        : (found.get(key) ?? [new Error("somebody came in meanwhile"), null]);
+      if (failed) return [failed, null];
+      if (identity) known.holders[key] = identity;
+      else known.unnamed.push(key);
     }
-    return [null, found];
+    return [null, known];
+  }
+
+  interface KnowOptions {
+    found: FoundHolders;
   }
 
   /**
-   * Admin, once for each album: from here on it is known whose each drive on the lists is. Those that nothing says
+   * Admin, once for each album: from here on it is known whose each drive on the lists is. Those that nothing can say
    * that of go off the lists, and whoever has no place left then is out. Every accept since v1.1.0 saved whose drive
    * it is, so this is about albums from v0.6.0. Runs inside `oneChangePerAlbum`. Resolves to why it is not done yet:
-   * nobody goes by lists that are not the newest, nor by a read that failed or took too long. It is tried again later,
-   * and until then nobody whose drive has no known holder gets the album from here (`unnamedIn`).
+   * nobody goes by lists that are not the newest, by a read that failed or took too long, nor while their phone can
+   * still come and name the drive. That can take weeks, and until then the album goes on as it is (`maybeOutOf`).
    */
   async function knowEveryHolder(
     rt: FolderRuntime,
-    options: LookOptions = {},
+    { found }: KnowOptions,
   ): Promise<string | undefined> {
     if (rt.record.areHoldersKnown || rt.isOld || !signsNotes(rt)) return undefined;
     const reading = { log, timeoutMs: 5_000 };
     const lists = await readNewestLists(rt.folderDrive, reading);
     const removed = await readRemovedPeople(rt.folderDrive, reading);
     if (lists === undefined || removed === undefined) return "the lists cannot be read";
-    const [failed, found] = await holdersOnLists(rt, { ...options, lists });
+    const [failed, onLists] = holdersOnLists(rt, { found, lists });
     if (failed) return failed.message;
     if (closed || !signsNotes(rt)) return "the album is going";
-    const { holders, unnamed } = found;
+    const { holders, unnamed } = onLists;
     if (unnamed.length > 0) {
       const keyIdOf = (key: string) => rt.record.pastKeyIds?.[key] ?? rt.record.albumKeys?.[0]?.id;
       const [error, earlier] = await takeOffUnnamed(rt.folderDrive, {
@@ -13058,16 +13068,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   const learningRemoved = new Set<string>();
   let isLookWaiting = false;
+  let looksFailed = 0;
 
-  /** Admin: whose the listed drives are could not be told. One timer for all albums. */
+  /**
+   * Admin: whose the listed drives are could not be told. One timer for all albums: the first wait is short, as a busy
+   * phone reads late, and each next one is twice as long, up to 30 minutes. Whenever somebody comes online it is
+   * looked at too.
+   */
   function lookAgainLater(): void {
     if (closed || isLookWaiting) return;
     isLookWaiting = true;
+    const wait = Math.min(30 * 60_000, (deps.owedRetryMs ?? 5_000) * 2 ** looksFailed);
+    looksFailed += 1;
     const timer = setTimeout(() => {
       retryTimers.delete(timer);
       isLookWaiting = false;
       void learnRemoved().catch(answerErr("notes"));
-    }, deps.owedRetryMs ?? 60_000);
+    }, wait);
     retryTimers.add(timer);
   }
 
@@ -13076,8 +13093,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (closed || !setupDone) return;
     for (const rt of runtimes.values()) {
       if (!signsNotes(rt) || (rt.record.areHoldersKnown && !rt.record.outOwed)) continue;
+      const found = await findHolders(rt);
       const failed = await oneChangePerAlbum(rt.record.id, async () => {
-        const unknown = await knowEveryHolder(rt);
+        const unknown = await knowEveryHolder(rt, { found });
         return (await signOutsOwed(rt)) ?? unknown;
       });
       if (failed) log("error", { where: "signOutsOwed", folder: short(rt.record.id), err: failed });
@@ -13192,7 +13210,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.record.answers?.[identity] !== "accepted" || isTheirsBlocked(identity)) continue;
       if (isYesUnsure(rt, { identity })) continue;
       // Somebody v0.6.0 removed without knowing who it was can have a yes left.
-      if (unnamedIn(rt.record, servingOptionsOf(rt))?.(identity)) continue;
+      if (maybeOutOf(rt.record, servingOptionsOf(rt))?.has(identity)) continue;
       await writeNote(rt, (album) =>
         // Removed again meanwhile: the answer is gone, and the "out" stays.
         rt.record.answers?.[identity] === "accepted" && !isTheirsBlocked(identity)
@@ -15984,16 +16002,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
         if (rt.locked) return lockedRefusal(rt);
         const key = memberKey.toLowerCase();
-        const isLooking = rt.record.role === "creator";
-        const unknown = isLooking ? await knowEveryHolder(rt, { tapped: key }) : undefined;
         const holder = await identityOfMember(rt, key);
-        // Nobody could be told who is out: the others would go on giving them the album.
-        if (unknown && holder === undefined)
-          return err(ErrorCode.HOST_ERROR, `Cannot remove: ${unknown}`);
         const who = holder && personOnLists(holder);
         const { members } = await readRegistryIn(rt.folderDrive);
         const listed = [...Object.keys(members), ...Object.keys(rt.viewers)];
-        // It went just now, as nobody knew whose it is, and only its photos stayed.
+        // It went meanwhile, as nothing can name its holder, and only its photos stayed.
         const isOffLists = !listed.includes(key) && !rt.record.moveOwed?.includes(key);
         if (isOffLists && rt.record.earlier?.some((entry) => entry.key === key)) {
           const failed = await finishRemove(rt, { key, identity: undefined });
@@ -16024,6 +16037,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           if (needsOwedMove(rt.record)) scheduleOwedMove(rt, 0);
           return removed;
         }
+        // Who that was can be known now, by whose drives are left.
+        if (holder === undefined) void learnRemoved().catch(answerErr("notes"));
         return ok({ ok: true });
       }).finally(() => {
         const left = (beingRemovedFrom.get(folderId) ?? 1) - 1;

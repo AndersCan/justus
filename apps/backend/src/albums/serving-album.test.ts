@@ -261,6 +261,78 @@ describe("drives that left the lists", () => {
   });
 });
 
+describe("people of an album from v0.6.0 whose drive nothing on the Admin's phone names", () => {
+  const DORA = "dd".repeat(32);
+  const inAlbum = { name: "inAlbum", counter: 1, wasListed: true } as const;
+
+  interface Served {
+    record?: Partial<ServingRecord>;
+    /** The Collaborators' drives still listed. */
+    members: string[];
+  }
+
+  /** Ben's drive is named by nothing, and neither is Cyrus's nor Dora's. */
+  function onAdminsPhone(options: Served) {
+    const asAdmin = known({
+      adminDrive: SHARE,
+      selfDrive: SHARE,
+      identityOf: () => undefined,
+      lists: lists({ members: options.members }),
+    });
+    const album = servingAlbumOf(
+      record({
+        role: "creator",
+        standings: { [BEN]: inAlbum, [CYRUS]: inAlbum },
+        ...options.record,
+      }),
+      asAdmin,
+    );
+    const isServed = (identity: string) => decideServing(identity, album.serving).isServed;
+    return { album, isServed };
+  }
+
+  it("serves each of them while every one can have one of those drives", () => {
+    const { isServed } = onAdminsPhone({ members: [BENS_DRIVE, CYS_DRIVE] });
+    expect([BEN, CYRUS, DORA].map(isServed)).toEqual([true, true, false]);
+  });
+
+  it.each([
+    { what: "a drive went off the lists", members: [CYS_DRIVE] },
+    {
+      what: "a Remove is taking a drive off",
+      members: [BENS_DRIVE, CYS_DRIVE],
+      record: { moveOwed: [BENS_DRIVE] },
+    },
+  ])("serves none of them once $what, and still takes the name of the drive left", (options) => {
+    const { album, isServed } = onAdminsPhone(options);
+    expect([BEN, CYRUS].map(isServed)).toEqual([false, false]);
+    for (const identity of [BEN, CYRUS]) {
+      expect(album.mayBringName?.(identity, { drive: CYS_DRIVE })).toBe(true);
+      expect(album.mayBringName?.(identity, { drive: SHARE })).toBe(false);
+      expect(album.mayBringName?.(identity, { drive: BENS_DRIVE })).toBe(false);
+    }
+    expect(album.mayBringName?.(DORA, { drive: CYS_DRIVE })).toBe(false);
+  });
+
+  it("serves whose drive is known by then, also before the lists name it, and goes on holding the other", () => {
+    const { isServed } = onAdminsPhone({
+      members: [CYS_DRIVE],
+      record: { holders: { [CYS_DRIVE]: CYRUS } },
+    });
+    expect([BEN, CYRUS].map(isServed)).toEqual([false, true]);
+    const accepted = onAdminsPhone({ members: [], record: { holders: { [CYS_DRIVE]: CYRUS } } });
+    expect(accepted.isServed(CYRUS)).toBe(true);
+  });
+
+  it.each([{ areHoldersKnown: true } as const, { role: "member" }])(
+    "holds nobody with %o",
+    (overrides) => {
+      const { isServed } = onAdminsPhone({ members: [CYS_DRIVE], record: overrides });
+      expect([BEN, CYRUS].map(isServed)).toEqual([true, true]);
+    },
+  );
+});
+
 describe("an album whose record changes in place", () => {
   it("has the drives and people of that moment, and leaves what was read before as it was", () => {
     const standings = { [BEN]: { name: "inAlbum", counter: 1, wasListed: true } } as const;

@@ -149,6 +149,8 @@ export type ServingRecord = {
   unsureYeses?: string[];
   /** Admin: this phone looked once whose each drive on the lists is. */
   areHoldersKnown?: true;
+  /** Admin: drives being taken off the lists, after a Remove. */
+  moveOwed?: string[];
   notes?: Record<string, MembershipNote>;
   holders?: SavedHolders;
   /** Set when this phone put the album away. */
@@ -405,31 +407,48 @@ function unknownHoldersOf(record: ServingRecord, options: ServingAlbumOptions): 
 function sureStandingsIn(record: ServingRecord, options: ServingAlbumOptions): Standings {
   const standings = standingsIn(record);
   const { unsureYeses = [] } = record;
-  const isUnnamed = unnamedIn(record, options);
-  if (unsureYeses.length === 0 && isUnnamed === undefined) return standings;
+  const maybeOut = maybeOutOf(record, options);
+  if (unsureYeses.length === 0 && maybeOut === undefined) return standings;
   const sure = Object.entries(standings).filter(([identity]) => {
-    return !unsureYeses.includes(identity) && !isUnnamed?.(identity);
+    return !unsureYeses.includes(identity) && !maybeOut?.has(identity);
   });
   return Object.fromEntries(sure);
 }
 
+/** People who may be the ones that left or were removed, as nothing tells whose drive went. */
+export interface MaybeOut {
+  has(identity: string): boolean;
+  /** The listed drives of which nothing tells whose they are. */
+  unnamed: ReadonlySet<string>;
+}
+
 /**
- * On the Admin's phone, until it looked whose each listed drive is: tells who counts as in the album and has no drive
- * there that is known to be theirs. They could have left, or been removed, by a drive that nothing names, so they get
- * nothing yet. Undefined once it looked.
+ * On the Admin's phone, until it knows whose each listed drive is: an album from v0.6.0 did not save that. Somebody
+ * in the album whose drive nothing names is served as anybody, for as long as each such person can have one of the
+ * listed drives that nothing names. Once there are more of them than of those drives, one of them is out: a drive was
+ * taken off by a Leave or a Remove, and it names nobody. Which of them that was is not known, so none of them is
+ * served. Undefined when all is clear, as in each album where the accepts saved whose drive it is (v1.1.0 on).
  */
-export function unnamedIn(
+export function maybeOutOf(
   record: ServingRecord,
   options: ServingAlbumOptions,
-): ((identity: string) => boolean) | undefined {
-  const isLookedAt = record.areHoldersKnown || record.role !== "creator" || record.isPutAway;
-  if (isLookedAt) return undefined;
+): MaybeOut | undefined {
+  if (record.areHoldersKnown || record.role !== "creator" || record.isPutAway) return undefined;
   // The lists read last do not name the drive of an accept that was just saved.
   const holders = { ...record.holders, ...holdersOf(record, options) };
   const named = new Set(Object.values(holders).map((each) => options.whose(each).person));
-  const standings = standingsIn(record);
-  return (identity) =>
-    standings[identity]?.name === "inAlbum" && !named.has(options.whose(identity).person);
+  const people = new Set(
+    Object.entries(standingsIn(record)).flatMap(([identity, { name }]) => {
+      const { person } = options.whose(identity);
+      return name === "inAlbum" && !named.has(person) ? [person] : [];
+    }),
+  );
+  const going = new Set(record.moveOwed);
+  const unnamed = new Set(
+    listedDrives(record, options).filter((key) => holders[key] === undefined && !going.has(key)),
+  );
+  if (people.size <= unnamed.size) return undefined;
+  return { has: (identity) => people.has(options.whose(identity).person), unnamed };
 }
 
 /**
@@ -449,6 +468,10 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
     },
     get unknownHolders() {
       return unknownHoldersOf(record, options);
+    },
+    mayBringName(identity, { drive }) {
+      const maybeOut = maybeOutOf(record, options);
+      return maybeOut !== undefined && maybeOut.has(identity) && maybeOut.unnamed.has(drive);
     },
     get serving() {
       serving ??= {
