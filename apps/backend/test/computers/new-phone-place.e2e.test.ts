@@ -1,5 +1,5 @@
 /** Real phones: a new phone that took the lost one's place adds photos to somebody else's album. */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { SILENCE_MS } from "../../src/new-phone/new-phones.ts";
@@ -81,12 +81,54 @@ function savedAlbums(device: Peer): SavedAlbum[] {
   return saved.folders;
 }
 
-/** As if the phone was named a day ago. */
-function aDayPassed(device: Peer): void {
+interface NamedPhone {
+  heardAt?: unknown;
+  followedAt?: unknown;
+}
+
+/** The named phones as the device has them on disk. */
+function namedPhones(device: Peer): NamedPhone[] {
   const file = join(device.storageDir, "new-phones.json");
-  const saved: { phones: { heardAt: number }[] } = JSON.parse(readFileSync(file, "utf8"));
-  for (const phone of saved.phones) phone.heardAt -= SILENCE_MS;
+  if (!existsSync(file)) return [];
+  const saved: { phones: NamedPhone[] } = JSON.parse(readFileSync(file, "utf8"));
+  return saved.phones;
+}
+
+/** Waits until each named phone has a heardAt; without one its silence never starts. */
+async function heardAtIsSaved(device: Peer): Promise<void> {
+  await expect.poll(() => allHeard(device), WAIT).toBe(true);
+}
+
+function allHeard(device: Peer): boolean {
+  return namedPhones(device).every((phone) => typeof phone.heardAt === "number");
+}
+
+interface DayOptions {
+  /** Whose device it is, for the error. */
+  who: string;
+}
+
+/** As if the phone was named a day ago. */
+function aDayPassed(device: Peer, options: DayOptions): void {
+  const file = join(device.storageDir, "new-phones.json");
+  const saved: { phones: NamedPhone[] } = JSON.parse(readFileSync(file, "utf8"));
+  for (const phone of saved.phones) {
+    if (typeof phone.heardAt !== "number") {
+      throw new Error(`${options.who}: a named phone has no heardAt, so its silence never started`);
+    }
+    phone.heardAt -= SILENCE_MS;
+  }
   writeFileSync(file, JSON.stringify(saved));
+}
+
+/** What a device has on disk about its named phones and its albums, for a failed poll. */
+function described(device: Peer): string {
+  const phones = namedPhones(device).map(({ heardAt, followedAt }) => ({ heardAt, followedAt }));
+  const file = join(device.storageDir, "justus.json");
+  const albums = existsSync(file)
+    ? savedAlbums(device).map(({ role, ofPerson, asPerson }) => ({ role, ofPerson, asPerson }))
+    : [];
+  return `${device.name}: phones ${JSON.stringify(phones)}, albums ${JSON.stringify(albums)}`;
 }
 
 interface LostPhoneOptions {
@@ -118,14 +160,24 @@ async function newPhoneInPlace(options: LostPhoneOptions = {}) {
   await expect.poll(() => readFileSync(phonesFile, "utf8").length > 100, WAIT).toBe(true);
   expect(savedAlbums(fresh)[0]?.ofPerson).toBe(person);
 
+  await Promise.all([ada, fresh, mac].map(heardAtIsSaved));
   await Promise.all([ada, fresh, mac].map((device) => device.stop()));
-  for (const device of [ada, fresh, mac]) aDayPassed(device);
+  aDayPassed(ada, { who: "Ada" });
+  aDayPassed(fresh, { who: "Ben's new phone" });
+  aDayPassed(mac, { who: "Mac" });
   const [adaNow, freshNow, macNow] = await Promise.all([
     net.peer("Ada", ada.storageDir),
     net.peer("Ben's new phone", fresh.storageDir),
     net.peer("Mac", mac.storageDir, { isUnmetered: true }),
   ]);
-  await expect.poll(() => savedAlbums(freshNow)[0]?.asPerson, SLOW).toBe(person);
+  await expect
+    .poll(() => savedAlbums(freshNow)[0]?.asPerson, SLOW)
+    .toBe(person)
+    .catch((error: unknown) => {
+      throw new Error(`asPerson never set. ${described(adaNow)}; ${described(freshNow)}`, {
+        cause: error,
+      });
+    });
   return { net, ada: adaNow, ben, fresh: freshNow, mac: macNow, folderId, person };
 }
 
