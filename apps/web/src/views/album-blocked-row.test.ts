@@ -32,7 +32,6 @@ const { albumView } = await import("./album");
 const { blocks, blocksActor } = await import("../machines/blocks-machine");
 const { friendsActor } = await import("../machines/friends-machine");
 const { statusSeen, syncActor } = await import("../machines/sync-machine");
-const { people } = await import("../machines/people-machine");
 
 const status = {
   photos: 0,
@@ -49,7 +48,6 @@ test("the row of somebody blocked says so in place of the dot, Friend and what t
   await friendsActor.settled();
   await blocksActor.settled();
   syncActor.send(statusSeen.create({ status }));
-  people.open();
   const host = document.createElement("div");
   render(albumView("f1"), host);
   const rowOfBen = () => host.querySelector("[data-member-key=k1]");

@@ -258,7 +258,6 @@ export const gateway = {
   storage: () => invoke(photoEvents.photos.storage()),
   /** Takes originals off this phone that another phone says it has. */
   clearSpace: (request: ClearRequest) => invoke(photoEvents.photos.clearSpace(request)),
-  emptyCache: () => invoke(photoEvents.photos.emptyCache()),
   /** Takes the album and the photos this phone added off the phone; the Admin cannot leave. */
   leaveAlbum: (folderId: string, shown?: LastCopiesShown) =>
     invoke(photoEvents.photos.leaveAlbum(folderId, shown)),

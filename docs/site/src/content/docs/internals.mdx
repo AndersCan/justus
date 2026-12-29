@@ -27,7 +27,7 @@ How the app works inside. Nothing here is a journey; the journey pages link to t
 
 <Machine src="apps/web/src/machines/lightbox-machine.ts" />
 
-- **Full photo**: whether the open photo is drawn in full, `fullPhoto.full`, still on its way, `fullPhoto.gettingFull`, or only a small copy with a label, `fullPhoto.showingSmallCopy` and `fullPhoto.requestFailed`. An original can also wait for a JPEG, `fullPhoto.waitingForFormat` and `fullPhoto.nobodyCanOpen`, be on no connected phone, `fullPhoto.nobodyHasIt`, or be a file that is never opened, `fullPhoto.cannotOpen`.
+- **Full photo**: whether the open photo is drawn in full, `fullPhoto.full`, still on its way, `fullPhoto.gettingFull`, or only a small copy with a label, `fullPhoto.showingSmallCopy` and `fullPhoto.requestFailed`. An original can also be on no connected phone, `fullPhoto.nobodyHasIt`, be of a kind this phone cannot show, `fullPhoto.cannotShow`, or be a file that is never opened, `fullPhoto.cannotOpen`.
 
 <Machine src="apps/web/src/machines/photo/full-photo-machine.ts" />
 

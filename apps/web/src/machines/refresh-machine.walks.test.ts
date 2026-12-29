@@ -2,6 +2,7 @@ import { VirtualClock } from "@mantaq/core";
 import { recordRuns } from "@mantaq/inspect/record";
 import { onOutput } from "@mantaq/sugar";
 import { expect, test } from "vite-plus/test";
+import type { Reply } from "./actor-utils";
 import {
   LONGEST_REFRESH_MS,
   refreshAsked,
@@ -15,7 +16,7 @@ const make = recordRuns(refreshMachine);
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Counts how often the refresh was asked to read everything again. */
-function countingRefreshAll(outcome: (signal: AbortSignal) => Promise<[unknown, unknown]>) {
+function countingRefreshAll(outcome: (signal: AbortSignal) => Promise<Reply<unknown>>) {
   const counter = { calls: 0 };
   function refreshAll(signal: AbortSignal) {
     counter.calls += 1;
@@ -79,10 +80,10 @@ test("Maya pulls again while it is still refreshing, and nothing starts twice", 
 
 test("A slow read keeps the spinner until it is in, even after the shortest time", async () => {
   const clock = VirtualClock();
-  let finish: (outcome: [unknown, unknown]) => void = () => {};
+  let finish: (outcome: Reply<unknown>) => void = () => {};
   const { refreshAll } = countingRefreshAll(
     () =>
-      new Promise<[unknown, unknown]>((resolve) => {
+      new Promise<Reply<unknown>>((resolve) => {
         finish = resolve;
       }),
   );
@@ -109,7 +110,7 @@ test("One list never answers: the spinner still goes, and Maya is told", async (
     signals.push(signal);
     // The first read never answers; the second one, after Maya pulls again, does.
     return signals.length === 1
-      ? new Promise<[unknown, unknown]>(() => {})
+      ? new Promise<Reply<unknown>>(() => {})
       : Promise.resolve([undefined, undefined]);
   });
   const actor = make.create({ clock, refreshAll });

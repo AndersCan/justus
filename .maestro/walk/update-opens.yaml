@@ -21,11 +21,13 @@ appId: no.cankode.justus
 - tapOn:
     text: ${SHARING}
     waitToSettleTimeoutMs: 500
+# The app can open in the album itself or on Photos; from Sharing the tab always leads to the albums.
 - tapOn:
-    text: ${ALBUM}
+    text: ${PHOTOS}
     waitToSettleTimeoutMs: 500
+# An album's card reads its name and what is in it: "Walk, 1 photo".
 - tapOn:
-    text: ${SEE_PHOTOS}
+    text: ${ALBUM},.*
     waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: ${TILE}

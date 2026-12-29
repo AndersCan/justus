@@ -8,12 +8,14 @@ import { folders, foldersActor, foldersViewModel } from "../machines/folders-mac
 import { friends, friendsActor } from "../machines/friends-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { join, joinActor } from "../machines/sharing/join-request";
+import { answerFriendLink } from "../machines/friend-link/friend-links";
+import { buildFriendLink } from "../utils/friend-link";
 import { buildInviteLink } from "../utils/invite-link";
 import { copy } from "../copy/copy";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { requests, requestsActor } from "../machines/requests-machine";
 import { sharingView, waitingForYou } from "./sharing";
-import { albumVanished, goneAlbumNotices, joinPanel, pendingAsks } from "./albums";
+import { albumVanished, deletedNotices, joinPanel, pendingAsks } from "./albums";
 import { archivedSection, archivedSummary, roleAndCount } from "./album-rows";
 import { notAllowedYetText } from "./own-computers/not-allowed-yet";
 
@@ -24,10 +26,13 @@ const mock = vi.hoisted(() => ({
   folders: vi.fn(),
   requests: vi.fn(),
   status: vi.fn(),
+  removeMember: vi.fn(),
   cancelAsk: vi.fn(),
   joinOffer: vi.fn(),
   declineOffer: vi.fn(),
   createFolder: vi.fn(),
+  archiveAlbum: vi.fn(),
+  restoreAlbum: vi.fn(),
   leaveAlbum: vi.fn(),
   deleteAlbum: vi.fn(),
   setActive: vi.fn(),
@@ -42,12 +47,15 @@ vi.mock("../gateway", () => ({
     folders: mock.folders,
     requests: mock.requests,
     status: mock.status,
+    removeMember: mock.removeMember,
     ask: mock.ask,
     linkTurnedOff: mock.linkTurnedOff,
     cancelAsk: mock.cancelAsk,
     joinOffer: mock.joinOffer,
     declineOffer: mock.declineOffer,
     createFolder: mock.createFolder,
+    archiveAlbum: mock.archiveAlbum,
+    restoreAlbum: mock.restoreAlbum,
     leaveAlbum: mock.leaveAlbum,
     deleteAlbum: mock.deleteAlbum,
     setActive: mock.setActive,
@@ -126,11 +134,11 @@ const rows = (host: HTMLElement) => [
   ...host.querySelectorAll<HTMLLIElement>("section[aria-labelledby='waiting-for-you'] > ul > li"),
 ];
 
-/** What Albums says about albums you no longer see in its grid: left, deleted and archived ones. */
+/** What Albums says about albums you no longer see in its grid: deleted and archived ones. */
 function albumsNews() {
   return watch(foldersActor, (snapshot) => {
     const view = foldersViewModel(snapshot);
-    return html`${goneAlbumNotices(view)} ${archivedSection(view.archived, view.settled)}`;
+    return html`${deletedNotices(view)} ${archivedSection(view.archived, view.settled)}`;
   });
 }
 
@@ -180,17 +188,45 @@ describe("albums wiring", () => {
     open("/albums");
   });
 
-  test("moving from one album to another closes the people sheet", async () => {
+  test("leaving a People page closes its invite sheet and forgets its error", async () => {
     const { people, peopleActor } = await import("../machines/people-machine");
     const { open } = await import("../machines/router-machine");
-    open("/sharing/a");
-    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
-    people.openInvite();
-    people.showInvitePart("qr");
-    expect(peopleActor.snapshot().context.invitePart).toBe("qr");
+    const part = () => peopleActor.snapshot().context.invitePart;
+    for (const to of ["/sharing/b", "/albums/a", "/sharing"]) {
+      open("/sharing/a");
+      mock.removeMember.mockResolvedValueOnce([new Error("no"), null]);
+      people.remove("a", "k1");
+      await peopleActor.settled();
+      expect(peopleActor.snapshot().path[0]).toBe("changeNotSaved");
+      people.openInvite();
+      people.showInvitePart("qr");
+      open(to);
+      expect(part()).toBeUndefined();
+      expect(peopleActor.snapshot().path[0]).toBe("resting");
+    }
+  });
+
+  test("a failure that comes on another page is kept until its own People page was open", async () => {
+    const { people, peopleActor } = await import("../machines/people-machine");
+    const { open } = await import("../machines/router-machine");
     open("/sharing/b");
-    await vi.waitFor(() => expect(peopleActor.snapshot().context.invitePart).toBeUndefined());
-    expect(peopleActor.snapshot().path[0]).toBe("showingPeople");
+    mock.removeMember.mockResolvedValueOnce([new Error("no"), null]);
+    people.remove("a", "k1");
+    await peopleActor.settled();
+    open("/sharing/a");
+    expect(peopleActor.snapshot().path[0]).toBe("changeNotSaved");
+    open("/albums");
+    expect(peopleActor.snapshot().path[0]).toBe("resting");
+  });
+
+  test("the invite sheet opened on Sharing is still open on the People page", async () => {
+    const { people, peopleActor } = await import("../machines/people-machine");
+    const { open } = await import("../machines/router-machine");
+    open("/sharing");
+    people.openInvite();
+    open("/sharing/a");
+    expect(peopleActor.snapshot().context.invitePart).toBe("link");
+    open("/albums");
   });
 });
 
@@ -212,7 +248,7 @@ describe("pending asks", () => {
     expect(section?.textContent).toContain("Waiting for Anna to accept");
     expect(section?.querySelectorAll("li")).toHaveLength(1);
     section?.querySelector("button")?.click();
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
   });
 
   test("a waiting ask's line is in the warning colour; a turned-off ask's is muted", async () => {
@@ -252,9 +288,7 @@ describe("pending asks", () => {
     render(pendingAsks(), host);
     await load(["a"], [ask("linkOff")]);
     host.querySelector<HTMLButtonElement>("li button")?.click();
-    await vi.waitFor(() =>
-      expect(joinActor.snapshot().path[0]).toBe("linkStoppedForUnknownReason"),
-    );
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("linkStopped"));
   });
 
   test("a stored ask from an older version reads as the person who invited you", async () => {
@@ -405,7 +439,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
     expect(input.value).toBe(goodLink);
     send.resolve([undefined, {}]);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
     expect(input.value).toBe("");
     join.closeWaiting();
     host.remove();
@@ -448,8 +482,8 @@ describe("joining on Sharing", () => {
     folders.refresh();
     await vi.waitFor(() => expect(foldersActor.snapshot().context.folders.length).toBe(1));
     const input = submit(host, goodLink);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("alreadyInAlbum"));
-    expect(input.value).toBe("");
+    await vi.waitFor(() => expect(input.value).toBe(""));
+    expect(joinActor.snapshot().path[0]).toBe("noInviteOpen");
     join.closeWaiting();
     host.remove();
     await load([]);
@@ -482,7 +516,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("sendingRequest"));
     expect(button().textContent).not.toContain("Joining");
     send.resolve([undefined, {}]);
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
     expect(input.readOnly).toBe(false);
     join.closeWaiting();
   });
@@ -585,6 +619,39 @@ describe("joining on Sharing", () => {
     host.remove();
   });
 
+  test("a friend link pasted below an invite link is followed, and the invite link stays in the box", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(joinPanel(), host);
+    const friendLink = { secret: "c".repeat(64), owner: "d".repeat(64), name: "Nils" };
+    const text = `${goodLink}\n${buildFriendLink(friendLink)}`;
+    const readText = () => Promise.resolve(text);
+    vi.stubGlobal("navigator", { clipboard: { readText } });
+    const follow = vi.spyOn(answerFriendLink, "follow").mockReturnValue(undefined);
+    host.querySelector<HTMLButtonElement>("[data-paste]")!.click();
+    await vi.waitFor(() => expect(follow).toHaveBeenCalledWith(friendLink));
+    expect(host.querySelector<HTMLInputElement>("[data-join-input]")!.value).toBe(goodLink);
+    expect(host.querySelector("[data-join-continue]:not(.hidden)")).not.toBeNull();
+    follow.mockRestore();
+    vi.unstubAllGlobals();
+    host.remove();
+  });
+
+  test("a pasted link that a mail broke over two lines is whole again", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(joinPanel(), host);
+    const readText = () => Promise.resolve(`${goodLink.slice(0, 76)}\n${goodLink.slice(76)}`);
+    vi.stubGlobal("navigator", { clipboard: { readText } });
+    host.querySelector<HTMLButtonElement>("[data-paste]")!.click();
+    const box = host.querySelector<HTMLInputElement>("[data-join-input]")!;
+    await vi.waitFor(() => expect(box.value).toBe(goodLink));
+    // It goes on to the question by itself.
+    await vi.waitFor(() => expect(box.dataset.asked).toBe(goodLink));
+    vi.unstubAllGlobals();
+    host.remove();
+  });
+
   test("a refused link opened from a chat leaves other text in the box alone", async () => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -616,7 +683,7 @@ describe("joining on Sharing", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("decidingToAsk"));
     expect(input.value).toBe(goodLink);
     join.askToJoin({ keepAll: false });
-    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+    await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
     expect(mock.ask).toHaveBeenCalledTimes(2);
     expect(input.value).toBe("");
     join.closeWaiting();
@@ -952,34 +1019,27 @@ describe("leaving an album", () => {
     return host;
   };
 
-  test("Your albums says he left, with Dismiss, and no toast", async () => {
+  test("Your albums says he left in a toast", async () => {
     const host = await leave(false);
-    await vi.waitFor(() =>
-      expect(host.querySelector("[role=status]")?.textContent?.trim()).toBe("You left “Summer”."),
-    );
-    expect(document.body.textContent).not.toContain("You left");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("You left “Summer”."));
     expect(document.body.textContent).not.toContain("from this phone");
-    (host.querySelector("[aria-label='Dismiss notice about Summer']") as HTMLElement).click();
-    await vi.waitFor(() => expect(host.querySelector("[role=status]")).toBeNull());
+    expect(host.querySelector("[role=status]")).toBeNull();
   });
 
   test("a leave that would lose photos stays on the album without a toast, and says how many", async () => {
-    const host = document.createElement("div");
-    render(albumsNews(), host);
     mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
     folders.refresh();
     await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
     mock.leaveAlbum.mockResolvedValue([null, { ok: false, lastCopies: 2 }]);
-    const change = { folderId: "a", name: "Summer", lastCopies: 0 };
+    const change = { folderId: "a", name: "Lofoten", lastCopies: 0 };
     expect(await folders.leave(change)).toEqual({ lastCopies: 2 });
-    expect(host.querySelector("[role=status]")).toBeNull();
+    expect(document.body.textContent).not.toContain("Lofoten");
     mock.leaveAlbum.mockResolvedValue([null, { ok: true }]);
     expect(await folders.leave({ ...change, lastCopies: 2 })).toBeUndefined();
-    await vi.waitFor(() => expect(host.textContent).toContain("You left “Summer”."));
-    folders.dismissYouLeft();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("You left “Lofoten”."));
   });
 
-  test("a removed person gets the deleted toast and no line", async () => {
+  test("a removed person gets the deleted toast", async () => {
     const host = await leave(true);
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain("Deleted “Summer” from this phone"),
@@ -1007,6 +1067,33 @@ test("a new phone that can't leave or delete an album yet says why", async () =>
     expect(document.body.textContent).toContain(line);
   });
   expect(foldersActor.snapshot().context.folders.map(({ id }) => id)).toEqual(["a"]);
+});
+
+describe("a reload after an album change", () => {
+  test.each([
+    ["Archived “Reload”", () => folders.archive("a", "Reload")],
+    ["Restored “Reload”", () => folders.restore("a", "Reload")],
+    ["Deleted “Reload”", () => folders.delete("a", "Reload")],
+    ["You left “Reload”.", () => void folders.leave({ folderId: "a", name: "Reload" })],
+  ])("%s shows once, and the next reload says nothing", async (words, change) => {
+    mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
+    for (const call of [mock.archiveAlbum, mock.restoreAlbum, mock.deleteAlbum, mock.leaveAlbum]) {
+      call.mockResolvedValue([null, { ok: true }]);
+    }
+    folders.refresh();
+    await foldersActor.settled();
+    function timesSaid() {
+      return document.body.textContent?.split(words).length;
+    }
+    expect(timesSaid()).toBe(1);
+    change();
+    await foldersActor.settled();
+    expect(timesSaid()).toBe(2);
+    folders.refresh();
+    await foldersActor.settled();
+    expect(folders.state()).toBe("showingAlbums");
+    expect(timesSaid()).toBe(2);
+  });
 });
 
 describe("a failed dismiss of the who-left line", () => {

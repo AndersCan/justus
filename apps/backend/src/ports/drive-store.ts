@@ -234,7 +234,7 @@ export type Drive = {
   clearDeleted(opts: ClearDeletedOptions): Promise<OpenResult<ClearedDeleted>>;
   /**
    * Optional. Deletes this device's copy of the bytes of every version of the photos `ids` name
-   * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs` and `/made`), except bytes a live entry
+   * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs`), except bytes a live entry
    * of another id uses. When part of the drive's index is on no phone that answers it clears what
    * it can find, and the next call looks for the rest. Returns bytes cleared.
    */

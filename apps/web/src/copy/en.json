@@ -602,24 +602,31 @@
     "screen": "lightbox"
   },
   "holders.line_and_quiet": {
-    "text": "{line}. {quiet}",
+    "text": "{line} {quiet}.",
     "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People who open a video their phone doesn't have",
+    "screen": "lightbox"
   },
   "holders.quiet_one_when": {
     "text": "{name} phone last had it {when}",
     "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People who open a video their phone doesn't have",
+    "screen": "lightbox"
   },
   "holders.only_on_your_phone": {
     "text": "Only on your phone",
     "status": "approved",
     "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
+    "screen": ""
+  },
+  "holders.on_your_phone_removed": {
+    "text": "On your phone",
+    "status": "approved",
+    "where": "Photo or video viewer › Details › text, when nobody else has it",
+    "who": "People with a computer of their own",
     "screen": ""
   },
   "holders.video_only_here": {
@@ -629,95 +636,39 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "holders.on_its_way_to_names": {
-    "text": "On its way to {names} {n?phone:phones}",
+  "holders.on_its_way": {
+    "text": "On its way",
     "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
+    "where": "Photo viewer › Details › under a person who doesn't have the full photo",
+    "who": "People who open Details on a photo their phone has",
+    "screen": "lightbox"
   },
-  "holders.waiting_for_names": {
-    "text": "Waiting for {names} {n?phone:phones}",
+  "holders.not_connected": {
+    "text": "Not connected",
     "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.line_and_waiting": {
-    "text": "{line}. {waiting}",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_your_phone_others_haven": {
-    "text": "On your phone. Others haven't said",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_and_your_phone": {
-    "text": "On {names} and your phone",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_your_phone_and": {
-    "text": "On your phone and {k} {k?other:others}",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_your_phone_name_removed": {
-    "text": "On your phone. {name} was removed and keeps a copy",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who open a photo someone removed from the album kept",
-    "screen": ""
-  },
-  "holders.on_your_phone_removed": {
-    "text": "On your phone",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People removed from an album who open a photo they kept; People who tap the photo's holders",
-    "screen": ""
+    "where": "Photo viewer › Details › under a person who doesn't have the full photo",
+    "who": "People who open Details on a photo their phone has",
+    "screen": "lightbox"
   },
   "holders.arriving_on_your_phone": {
     "text": "Arriving on your phone…",
     "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_phone_arriving_on_yours": {
-    "text": "On {name} phone. Arriving on yours…",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.on_arriving_on_yours": {
-    "text": "On {k} {k?phone:phones}. Arriving on yours…",
-    "status": "approved",
-    "where": "Photo viewer › Details › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People removed from an album whose phone never got the video",
+    "screen": "lightbox"
   },
   "holders.video_on_names": {
     "text": "On {names} {n?phone:phones}. Downloads to yours when you play it.",
     "status": "approved",
-    "where": "Video viewer › Details › text",
-    "who": "People who tap the video's holders",
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People who open a video their phone doesn't have",
     "screen": "lightbox"
   },
   "holders.video_comes_when_played": {
     "text": "Not on your phone yet. It downloads when you play it.",
     "status": "approved",
-    "where": "Video viewer › Details › text",
-    "who": "People who tap the video's holders",
+    "where": "Video viewer › under a video that is not on this phone",
+    "who": "People who open a video their phone doesn't have",
     "screen": "lightbox"
   },
   "invite_link.the_person_who_invited_you": {
@@ -4629,7 +4580,7 @@
   "notices.now_in_album": {
     "text": "You're now in “{albumName}”.",
     "status": "approved",
-    "where": "Album › notice",
+    "where": "Album › toast",
     "who": "People who wanted to join, once accepted",
     "screen": ""
   },
@@ -4678,7 +4629,7 @@
   "notices.you_left": {
     "text": "You left “{albumName}”.",
     "status": "approved",
-    "where": "Your albums › notice",
+    "where": "Your albums › toast",
     "who": "People who left an album",
     "screen": ""
   },
@@ -5868,14 +5819,7 @@
   "album.name_is_in": {
     "text": "{name} is in",
     "status": "approved",
-    "where": "Album › Join requests › text",
-    "who": "Admins answering requests",
-    "screen": ""
-  },
-  "album.see_photos": {
-    "text": "See the album",
-    "status": "approved",
-    "where": "Album › Join requests › link",
+    "where": "Album › Join requests › toast",
     "who": "Admins answering requests",
     "screen": ""
   },
@@ -6348,20 +6292,6 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "video_add.restarting_high": {
-    "text": "Starting again in Full HD…",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.restarting_default": {
-    "text": "Starting again in HD…",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
   "count.photos": {
     "text": "{photos} photo{photos?:s}",
     "status": "approved",
@@ -6635,17 +6565,17 @@
     "who": "People in an Originals album",
     "screen": ""
   },
-  "originals.waiting_for_format": {
-    "text": "This phone can't show it. Getting a copy from another phone…",
+  "originals.cannot_show": {
+    "text": "Can't show the full photo here.",
     "status": "approved",
     "where": "Photo › line over the photo",
     "who": "People in an Originals album",
     "screen": ""
   },
-  "originals.nobody_can_open": {
-    "text": "This phone can't show the photo. Waiting for a phone that can.",
-    "status": "approved",
-    "where": "Photo › line over the photo",
+  "originals.could_not_show": {
+    "text": "Couldn't show the full photo. Open it again.",
+    "status": "draft",
+    "where": "Photo › line over the photo, when the phone was short of space or memory",
     "who": "People in an Originals album",
     "screen": ""
   },
@@ -6677,12 +6607,19 @@
     "who": "People in an Originals album",
     "screen": ""
   },
-  "originals.hdr_line": {
-    "text": "HDR photo. It may look less bright here than in your phone's own Photos app.",
+  "originals.file": {
+    "text": "Original · {facts}",
     "status": "approved",
-    "where": "Photo › line under who added it",
+    "where": "Photo viewer › Details › instead of the size",
     "who": "People in an Originals album",
-    "screen": ""
+    "screen": "lightbox"
+  },
+  "originals.hdr": {
+    "text": "HDR",
+    "status": "approved",
+    "where": "Photo viewer › Details › after the size of an original",
+    "who": "People in an Originals album",
+    "screen": "lightbox"
   },
   "originals.leave_last_copies": {
     "text": " {count} from others may be only on this phone, and gone for everyone after you leave.",
@@ -6860,7 +6797,7 @@
     "screen": ""
   },
   "storage.clear_detail": {
-    "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} {device}, if a connected phone has {n?it:them}. Open one while connected to get it back.",
+    "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} {device}, if a connected phone has {n?it:them}. Open one while connected to get it back, if {device} can show it.",
     "status": "draft",
     "where": "Settings › Storage › question",
     "who": "People who open Storage from Settings",
@@ -6933,41 +6870,6 @@
     "text": "Close Justus and open it again to add or clear photos.",
     "status": "approved",
     "where": "Settings › Storage",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.cache": {
-    "text": "Copies made to show originals",
-    "status": "approved",
-    "where": "Settings › Storage › what was made to show photos of a kind the phone can't show",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.empty": {
-    "text": "Clear copies",
-    "status": "approved",
-    "where": "Settings › Storage › button",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.empty_label": {
-    "text": "Clear copies made to show originals",
-    "status": "approved",
-    "where": "Settings › Storage › button, for a screen reader",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.emptied": {
-    "text": "{size} is free again.",
-    "status": "approved",
-    "where": "Settings › Storage › result",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.could_not_empty": {
-    "text": "Couldn't clear copies. Try again.",
-    "status": "approved",
-    "where": "Settings › Storage › error",
     "who": "People who open Storage from Settings",
     "screen": ""
   },

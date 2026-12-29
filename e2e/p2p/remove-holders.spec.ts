@@ -9,6 +9,7 @@ import { pngOf, runColour } from "../add-photos.js";
 import { spokenSheet } from "../spoken.ts";
 import {
   openDetails,
+  namesWithIt,
   closeDetails,
   askToJoin,
   closePhoto,
@@ -87,8 +88,8 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   await b.getByRole("button", { name: copyText("gallery.view", { name: ADA_1 }) }).click();
   // 60 s: the full photo can take that long to arrive on a loaded runner.
   const benSheet = await openDetails(b);
-  await expect(benSheet.locator(".justus-holders-text"), "open · Ben: holders line").toHaveText(
-    words("holders.on_and_your_phone", { names: "Ada's" }),
+  await expect(namesWithIt(benSheet), "open · Ben: who has it").toHaveText(
+    [words("photo_holders.you"), "Ada"],
     { timeout: 60_000 },
   );
   await closeDetails(b);
@@ -203,10 +204,10 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     const { file, id, params } = options;
     await b.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
     const holders = await openDetails(b);
-    await expect(
-      holders.locator(".justus-holders-text"),
-      `after remove · Ben: ${file} row`,
-    ).toHaveText(words("holders.on_your_phone_removed"), { timeout: 60_000 });
+    await expect(namesWithIt(holders), `after remove · Ben: ${file} row`).toHaveText(
+      [words("photo_holders.you")],
+      { timeout: 60_000 },
+    );
     await expect(
       holders.locator(`[data-copy-id="${id}"]`),
       `after remove · Ben: ${file} note`,
@@ -260,7 +261,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
 
 const IN_OUT = "Inside out";
 
-test("Ada lets Ben in and removes him on the same page, and the page stops saying Ben is in", async ({
+test("Ada lets Ben in and removes him on the same page, and nothing there says Ben is in", async ({
   instancePages,
 }) => {
   test.setTimeout(240_000);
@@ -283,8 +284,8 @@ test("Ada lets Ben in and removes him on the same page, and the page stops sayin
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
     .click();
-  const card = a.getByText(words("album.name_is_in", { name: "Ben" }), { exact: true });
-  await expect(card, "in-out · Ada: Ben is in").toBeVisible({ timeout: 20_000 });
+  const isIn = a.getByText(words("album.name_is_in", { name: "Ben" }), { exact: true });
+  await expect(isIn, "in-out · Ada: Ben is in").toBeVisible({ timeout: 20_000 });
   const members = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
@@ -296,7 +297,5 @@ test("Ada lets Ben in and removes him on the same page, and the page stops sayin
     .click();
   // 60 s: the removal is recorded on Ada's phone.
   await expect(benRow, "in-out · Ada: Ben's row goes").toHaveCount(0, { timeout: 60_000 });
-  await expect(card, "in-out · Ada: the card goes with his row").toHaveCount(0, {
-    timeout: 10_000,
-  });
+  await expect(isIn, "in-out · Ada: the toast is gone too").toHaveCount(0, { timeout: 10_000 });
 });

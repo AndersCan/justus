@@ -1,4 +1,5 @@
 import type { Snapshot } from "@mantaq/core";
+import type { Reply } from "./actor-utils";
 import type { FoldersActor } from "./folders-machine";
 import type { GalleryActor } from "./gallery-machine";
 import type { RequestsActor } from "./requests-machine";
@@ -57,7 +58,7 @@ function partRefreshed(part: RefreshPart, signal: AbortSignal): Promise<boolean>
 export async function refreshEverything(
   actors: RefreshedActors,
   signal: AbortSignal,
-): Promise<[unknown, unknown]> {
+): Promise<Reply<true>> {
   const { gallery, sync, folders, requests } = actors;
   const parts: RefreshPart[] = [
     {

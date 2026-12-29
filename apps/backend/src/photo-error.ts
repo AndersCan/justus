@@ -35,7 +35,6 @@ export const PhotoError = {
   HANDOVER_REFUSED: "justus.photos/handover-refused",
   HANDOVER_PHONE_UNPROVEN: "justus.photos/handover-phone-unproven",
   FLAGS_UNREADABLE: "justus.photos/flags-unreadable",
-  VIDEO_OFF: "justus.photos/video-off",
   VIDEO_BAD_REQUEST: "justus.photos/video-bad-request",
   VIDEO_BAD_POSTER: "justus.photos/video-bad-poster",
   VIDEO_TOO_BIG: "justus.photos/video-too-big",

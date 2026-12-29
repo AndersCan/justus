@@ -116,7 +116,7 @@ Both `store:*` commands run design's `npm run store`. They need design cloned at
 - **UnoCSS only scans what `uno.config.ts` includes.** lit-html lives in `.ts`;
   keep the pipeline `include` covering it and keep `import "uno.css"` in `main.ts`.
 - **mantaq `send()` is a no-op after `__error`.** Distinguish a dead machine
-  (offer Reload) from a failed one (offer Retry). Effects must `return runInvoke(...)`.
+  (offer Reload) from a failed one (offer Retry). Effects must `return askBackend(...)`.
 - **Worklet boot must not await swarm/DHT before `runtime.start()`.** Joins are
   fire-and-forget. Give spool/network invokes explicit timeouts.
 - **A shape change ripples.** When a shared type or push payload changes, grep
@@ -167,7 +167,6 @@ span carrying `data-copy-id`) or `copy("id", params)` (a string, for toasts,
 aria-labels, titles). New text is added as `status: "draft"`. Set `approved`
 once someone who did not write it has read it against `docs/voice.md` and checked it is true in every
 state the code shows it in. Do not ask the owner about wording. Dev builds underline draft text (`data-copy-draft`).
-`pnpm dev:copy` turns on edit mode: Alt+E, click a sentence, type, Enter saves to `.copy-edits.json`. `pnpm copy:pr` opens one approval PR from those edits (an edit the owner makes there is approved as typed).
 Placeholders: `{name}`, and `{n?one:other}` for plurals. `copy/catalogue.test.ts`
 fails on a literal English sentence in views, machines or utils, an unknown id,
 an unused id, or params that do not match the text.

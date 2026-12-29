@@ -1,16 +1,15 @@
 import { foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { currentPage, onPageChange } from "../machines/router-machine";
-import { seen, seenActor, seenReady } from "../machines/seen-machine";
+import { type AlbumPhotos, seen, seenActor, seenReady } from "../machines/seen-machine";
 import { photosInScope } from "../utils/photo-scope";
 import { isRefusingChanges } from "../kid-mode/refusing";
-import { flushLooked } from "./looked-at";
 
-/** Leaving a page ends the visit: what was looked at stops being new. */
-onPageChange(() => {
-  flushLooked();
-  seen.visitEnded();
-});
+function photosNowIn(albumId: string): AlbumPhotos {
+  const { photos } = galleryActor.snapshot().context;
+  const inAlbum = photosInScope(photos, { kind: "album", id: albumId });
+  return { albumId, photoIds: inAlbum.map((photo) => photo.id) };
+}
 
 /**
  * Albums with photos that this phone has no record of, or whose record is still starting, are listed
@@ -25,13 +24,13 @@ function listAlbums() {
   const settled =
     galleryViewModel(gallerySnap, null).settled && foldersViewModel(foldersSnap).settled;
   const { known, starting } = seenSnap.context;
-  const albums: { albumId: string; photoIds: string[] }[] = [];
+  const albums: AlbumPhotos[] = [];
   for (const folder of foldersSnap.context.folders) {
     const hasRecord = known[folder.id] !== undefined;
     const isStarting = starting.includes(folder.id);
     if (hasRecord && !isStarting) continue;
-    const photos = photosInScope(gallerySnap.context.photos, { kind: "album", id: folder.id });
-    if (photos.length > 0) albums.push({ albumId: folder.id, photoIds: photos.map((p) => p.id) });
+    const album = photosNowIn(folder.id);
+    if (album.photoIds.length > 0) albums.push(album);
   }
   const endsStarts = settled && starting.length > 0;
   // A settled list with nothing to add still ends the starts.
@@ -62,20 +61,32 @@ function markOpened() {
   if (seenReady(seenActor.snapshot()) !== "ready") return;
   const folder = foldersActor.snapshot().context.folders.find((x) => x.id === albumId);
   if (folder === undefined || folder.notice?.kind === "removed") return;
-  const gallerySnap = galleryActor.snapshot();
-  const isSettled = galleryViewModel(gallerySnap, null).settled;
+  const isSettled = galleryViewModel(galleryActor.snapshot(), null).settled;
   const isCounted = opened?.albumId === albumId && (opened.isSettled || !isSettled);
   if (isCounted) return;
-  const photos = photosInScope(gallerySnap.context.photos, { kind: "album", id: albumId });
-  if (!isSettled && photos.length === 0) return;
+  const { photoIds } = photosNowIn(albumId);
+  if (!isSettled && photoIds.length === 0) return;
   opened = { albumId, isSettled };
-  seen.albumOpened(
-    albumId,
-    photos.map((p) => p.id),
-  );
+  seen.albumOpened(albumId, photoIds);
+}
+
+let lastPage = currentPage();
+
+/**
+ * Leaving a page ends the visit. What arrived in the album left counts as seen, but not when a child
+ * leaves it in Kid mode. Asked on every change, so an album never opens before the last visit has ended.
+ */
+function endLastVisit() {
+  const page = currentPage();
+  if (page === lastPage) return;
+  lastPage = page;
+  const left = opened && !isRefusingChanges() ? photosNowIn(opened.albumId) : undefined;
+  opened = undefined;
+  seen.visitEnded(left);
 }
 
 function onChange() {
+  endLastVisit();
   listAlbums();
   markOpened();
 }
@@ -83,7 +94,4 @@ function onChange() {
 seenActor.on("change", { fn: onChange });
 galleryActor.on("change", { fn: onChange });
 foldersActor.on("change", { fn: onChange });
-onPageChange(() => {
-  opened = undefined;
-  markOpened();
-});
+onPageChange(onChange);

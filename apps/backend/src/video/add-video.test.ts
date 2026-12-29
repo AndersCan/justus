@@ -23,7 +23,6 @@ async function setUp(overrides: Partial<AddVideoDeps> = {}) {
   const cancelSwitch = createCancelSwitch();
   const underWay = new Set<string>();
   const deps: AddVideoDeps = {
-    videoSwitch: "on",
     target: { drive, findRefusal: () => undefined },
     file: { size: CLEAN.length, read: async (from, length) => CLEAN.subarray(from, from + length) },
     poster: POSTER,

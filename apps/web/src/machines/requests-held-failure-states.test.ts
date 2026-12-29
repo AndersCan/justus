@@ -26,9 +26,7 @@ describe("held decline in the two failure states", () => {
     const actor = requestsMachine.create({ gateway: port as never });
     actor.send(ev("REFRESH"));
     await actor.settled();
-    actor.send(
-      ev("RESPOND", { folderId: "f1", requesterKey: "k2", approve: true, role: "reader" }),
-    );
+    actor.send(ev("RESPOND", { folderId: "f1", requesterKey: "k2", role: "reader" }));
     await actor.settled();
     expect(actor.state.name).toBe("couldNotSendAnswer");
     actor.send(ev("HOLD_DECLINE", key("k1")));

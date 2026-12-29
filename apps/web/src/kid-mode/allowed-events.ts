@@ -111,7 +111,6 @@ export const KID_MODE_EVENTS = {
   "photos.setKeepAll": "refused",
   "photos.storage": "refused",
   "photos.clearSpace": "refused",
-  "photos.emptyCache": "refused",
   "photos.deleteAlbum": "refused",
   "photos.leaveAlbum": "refused",
   "photos.dismissAlbumNotice": "refused",

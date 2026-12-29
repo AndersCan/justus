@@ -7,9 +7,9 @@ const loaded = await inspectFile(join(import.meta.dirname, "join-request-machine
 });
 const edges = loaded.machines.find((m) => m.id === "joinRequest")?.edges ?? [];
 
-test("an answer for another request draws no arrow back to the same state, except joinedAlbum", () => {
+test("an answer for another request draws no arrow back to the same state", () => {
   const loops = edges
-    .filter((e) => e.event === "requestAnswered" && e.from === e.to && e.from !== "joinedAlbum")
+    .filter((e) => e.event === "requestAnswered" && e.from === e.to)
     .map((e) => e.from);
   expect(loops).toEqual([]);
 });

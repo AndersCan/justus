@@ -83,9 +83,8 @@ export async function madeLink(folder: FolderSummary, myName: string): Promise<M
     return link === null ? null : { link, expiresAt: live };
   }
   // The machine keeps the link it made last, also when that one is from before a Remove.
-  if (isFromBeforeRemove(folder, before.expiresAt))
-    inviteLink.makeNewLink(folder.id, folder.invite?.code ?? "");
-  else if (!isSaving) inviteLink.createLink(folder.id, folder.invite?.code ?? "");
+  const isExtra = isFromBeforeRemove(folder, before.expiresAt);
+  inviteLink.createLink(folder.id, { code: folder.invite?.code ?? "", isExtra });
   await inviteLinkActor.settled();
   const view = inviteLinkViewOf(inviteLinkActor.snapshot());
   if (
@@ -158,16 +157,6 @@ export async function copyMadeLink(folder: FolderSummary, myName: string) {
   } finally {
     copyWaiting = false;
   }
-}
-
-/** Copies the album's current link and says whether it worked; used by the toast after a removal. */
-export async function copyInviteLink(folder: FolderSummary, myName: string) {
-  const made = await madeLink(folder, myName);
-  toast(
-    made && (await copyText(made.link))
-      ? copy("invite.invite_link_copied")
-      : copy("invite.couldn_t_copy_the_invite_2"),
-  );
 }
 
 /** The joiner's six words and what to do with them if the inviter asks; on the waiting and update screens; null until the stored ask has them. */

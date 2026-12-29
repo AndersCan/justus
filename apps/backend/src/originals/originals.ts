@@ -11,7 +11,7 @@ import type { Drive } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 import { addOriginal, type AddOriginalResult, type ListedOriginal } from "./add-original.ts";
 import { type ClearedRef, type ClearingList, createClearedList } from "./cleared-list.ts";
-import { readerOfDrive, readerOfFile } from "./format-check.ts";
+import { readerOfDrive, readerOfFile } from "./read-bytes.ts";
 import { hashFile, type HashFileDeps, hashStored } from "./hash-file.ts";
 import {
   createOriginalOpener,

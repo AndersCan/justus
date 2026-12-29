@@ -2,7 +2,7 @@ import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
 import { FriendError, type Friend, type FriendWords } from "@justus/core";
 import type { FriendAlbum } from "../utils/friend-albums";
 import { gateway } from "../gateway";
-import { runInvoke } from "./actor-utils";
+import { askBackend, type Reply } from "./actor-utils";
 
 import { copy } from "../copy/copy";
 /**
@@ -25,7 +25,7 @@ export type FriendsPort = Pick<
 >;
 
 /** Takes one member out of an album this phone runs. */
-export type RemoveMemberPort = (albumId: string, memberKey: string) => Promise<[unknown, unknown]>;
+export type RemoveMemberPort = (albumId: string, memberKey: string) => Promise<Reply<unknown>>;
 
 export const FRIEND_NAME_LIMIT = 40;
 export const SAVE_FAILED_COPY = copy("friends.couldn_t_save_try_again");
@@ -175,21 +175,15 @@ export const friendsMachine = machine("friends", {
           .effect({
             name: "loadingFriends",
             sends: [loaded, loadFailed],
-            fn: ({ signal, emit }) =>
-              runInvoke(
-                signal,
-                () => port.list(),
-                (result) =>
-                  emit(
-                    loaded.create({
-                      friends: (result as { friends: Friend[] } | null)?.friends ?? [],
-                    }),
-                  ),
-                (message) => {
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.list(),
+                done: (result) => loaded.create({ friends: result?.friends ?? [] }),
+                failed: ({ message }) => {
                   console.error("friends: could not load", message);
-                  emit(loadFailed.create({ message }));
+                  return loadFailed.create({ message });
                 },
-              ),
+              }),
           })
           /** The friends are known, so the sheet can open. */
           .on(loaded, {
@@ -234,16 +228,19 @@ export const friendsMachine = machine("friends", {
             fn: ({ signal, emit, state: current }) => {
               const { identity, words } = current.payload;
               if (words !== undefined) return;
-              return runInvoke(
-                signal,
-                () => port.words(identity),
-                (result) => {
-                  const found = (result as { words?: FriendWords } | null)?.words;
-                  if (found?.theirs && found.yours) {
-                    emit(wordsRead.create({ identity, words: found }));
-                  }
+              return askBackend(
+                { signal, emit },
+                {
+                  ask: () => port.words(identity),
+                  done: (result) =>
+                    result?.words?.theirs && result.words.yours
+                      ? wordsRead.create({ identity, words: result.words })
+                      : undefined,
+                  failed({ message }) {
+                    console.error("friends: could not read words", message);
+                    return undefined;
+                  },
                 },
-                (message) => console.error("friends: could not read words", message),
               );
             },
           })
@@ -332,22 +329,16 @@ export const friendsMachine = machine("friends", {
             sends: [saved, saveFailed, friendGone],
             fn: ({ signal, emit, state: current }) => {
               const { identity, name, renaming } = current.payload;
-              let gone = false;
-              return runInvoke(
-                signal,
-                async () => {
-                  if (!renaming) return port.add(identity, name);
-                  const outcome = await port.rename(identity, name);
-                  gone = (outcome[0] as { code?: string } | null)?.code === FriendError.NOT_FOUND;
-                  return outcome;
+              return askBackend(
+                { signal, emit },
+                {
+                  ask: () => (renaming ? port.rename(identity, name) : port.add(identity, name)),
+                  done: (result) => saved.create({ friend: result?.friend ?? { identity, name } }),
+                  failed: ({ message, code }) =>
+                    renaming && code === FriendError.NOT_FOUND
+                      ? friendGone.create()
+                      : saveFailed.create({ message }),
                 },
-                (result) =>
-                  emit(
-                    saved.create({
-                      friend: (result as { friend: Friend } | null)?.friend ?? { identity, name },
-                    }),
-                  ),
-                (message) => emit(gone ? friendGone.create() : saveFailed.create({ message })),
               );
             },
           })
@@ -395,13 +386,12 @@ export const friendsMachine = machine("friends", {
           .effect({
             name: "removingFriend",
             sends: [removed, removeFailed],
-            fn: ({ signal, emit, state: current }) =>
-              runInvoke(
-                signal,
-                () => port.remove(current.payload.identity),
-                () => emit(removed.create()),
-                (message) => emit(removeFailed.create({ message })),
-              ),
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.remove(input.state.payload.identity),
+                done: () => removed.create(),
+                failed: ({ message }) => removeFailed.create({ message }),
+              }),
           })
           /** The friend is gone from the list and the app is told the name. */
           .on(removed, {
@@ -435,12 +425,11 @@ export const friendsMachine = machine("friends", {
                 let allGone = true;
                 // One at a time: the backend changes one album at a time.
                 for (const key of album.keys) {
-                  await runInvoke(
-                    signal,
-                    () => removeMember(album.id, key),
-                    () => {},
-                    () => (allGone = false),
+                  const isTakenOut = await removeMember(album.id, key).then(
+                    ([error]) => !error,
+                    () => false,
                   );
+                  if (!isTakenOut) allGone = false;
                 }
                 if (allGone) removedFrom.push(album);
                 else failedIn.push(album.name);

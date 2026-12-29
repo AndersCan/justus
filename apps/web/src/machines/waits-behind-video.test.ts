@@ -61,37 +61,29 @@ test("a change that arrives while a delete waits is loaded after it", async () =
 });
 
 test.each([
-  ["REMOVE_MEMBER", member],
-  ["LET_VIEWER_ADD_PHOTOS", member],
-  ["MAKE_VIEWER", member],
-  ["PUT_ASK_AWAY", { ...member, askedAt: 1 }],
-])("%s stays at work until the video is written, then ends well", async (type, payload) => {
+  { kind: "remove", ...member },
+  { kind: "letAdd", ...member },
+  { kind: "makeViewer", ...member },
+  { kind: "putAskAway", ...member, askedAt: 1 },
+])("$kind stays at work until the video is written, then ends well", async (change) => {
   const actor = peopleMachine.create({ gateway });
-  actor.send(ev("OPEN"));
-  const open = actor.snapshot().path[0];
-  actor.send(ev(type, payload));
-  const working = actor.snapshot().path[0];
-  expect(working).not.toBe(open);
+  actor.send(ev("CHANGE_PEOPLE", change));
   await vi.advanceTimersByTimeAsync(VIDEO_WRITE_MS - 1);
-  expect(actor.snapshot().path[0]).toBe(working);
+  expect(actor.snapshot().path[0]).toBe("savingChange");
   await vi.advanceTimersByTimeAsync(1);
-  expect(actor.snapshot().path[0]).not.toBe(working);
-  expect(actor.snapshot().context.error).toBeNull();
+  expect(actor.snapshot().path[0]).toBe("resting");
 });
 
-test.each([true, false])(
-  "an answer (%s) to a join request waits for the video",
-  async (approve) => {
-    const request = { folderId: "f1", requesterKey: "k1", requesterName: "Ben" } as JoinRequest;
-    const requests = vi.fn(async () => [null, { requests: [request] }]);
-    const actor = requestsMachine.create({ gateway: { ...gateway, requests } as never });
-    actor.send(ev("REFRESH"));
-    await vi.advanceTimersByTimeAsync(0);
-    actor.send(ev("RESPOND", { folderId: "f1", requesterKey: "k1", approve, role: "member" }));
-    await vi.advanceTimersByTimeAsync(VIDEO_WRITE_MS - 1);
-    expect(actor.snapshot().path[0]).toBe("sendingAnswer");
-    await vi.advanceTimersByTimeAsync(1);
-    expect(actor.snapshot().path[0]).not.toBe("couldNotSendAnswer");
-    expect(actor.snapshot().context.error).toBeNull();
-  },
-);
+test("a Yes to a join request waits for the video", async () => {
+  const request = { folderId: "f1", requesterKey: "k1", requesterName: "Ben" } as JoinRequest;
+  const requests = vi.fn(async () => [null, { requests: [request] }]);
+  const actor = requestsMachine.create({ gateway: { ...gateway, requests } as never });
+  actor.send(ev("REFRESH"));
+  await vi.advanceTimersByTimeAsync(0);
+  actor.send(ev("RESPOND", { folderId: "f1", requesterKey: "k1", role: "member" }));
+  await vi.advanceTimersByTimeAsync(VIDEO_WRITE_MS - 1);
+  expect(actor.snapshot().path[0]).toBe("sendingAnswers");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(actor.snapshot().path[0]).not.toBe("couldNotSendAnswer");
+  expect(actor.snapshot().context.error).toBeNull();
+});

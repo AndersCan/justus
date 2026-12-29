@@ -26,7 +26,6 @@ import {
   photoKey,
   type GalleryActor,
 } from "../machines/gallery-machine";
-import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
 import {
   ALBUM_TOOLS,
   albumToolsClass,
@@ -40,15 +39,15 @@ import { syncActor } from "../machines/sync-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
 import { addAsksOf, requestRowOf, type RequestRow } from "../utils/people";
-import { type AskToPutAway, people, peopleActor, peopleBusy } from "../machines/people-machine";
+import { people, peopleActor, peopleBusy, type PeopleChange } from "../machines/people-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { presenceOf, type PresenceClock } from "../utils/presence";
 import { requestsActor } from "../machines/requests-machine";
 import { prefs, prefsActor } from "../machines/prefs-machine";
 import { formatFullDate } from "../utils/time";
 import { videoLength } from "../utils/video-words";
-import { unreachableMember } from "../utils/reach-hint";
-import { currentPage, open } from "../machines/router-machine";
+import { connectionGivenUp, unreachableMember } from "../utils/reach-hint";
+import { currentPage, isPeoplePage, open } from "../machines/router-machine";
 import { countItems, itemsText } from "../utils/items-text";
 import { photoWait, type PhotoWait } from "../utils/photo-wait";
 import { arrivalLine, type ArrivalLine, type SpeedLead } from "../utils/arrival-line";
@@ -88,11 +87,9 @@ import {
   addLabel,
 } from "./photo-picker";
 import { ownerShown } from "../utils/invite-link";
-import { joinActor, joinedNow } from "../machines/sharing/join-request";
 import { stillToDropLine } from "./still-to-drop";
 import {
   adminChangedNotice,
-  joinedNotice,
   noHelperNotice,
   photosLeftOutNotice,
   whoJoinedNotice,
@@ -100,7 +97,7 @@ import {
   whoLeftNotice,
 } from "./notices";
 import { adminName, knownAdminName, waitingForAdmin } from "./invite";
-import { goneAlbumNotices, pendingAsks } from "./albums";
+import { deletedNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
 import { answersLine } from "./answers-line";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
@@ -111,9 +108,9 @@ import { allAlbumsLink } from "./back-links";
 import { openLightbox } from "./lightbox";
 import { refreshButton } from "./pull-to-refresh";
 import { tabs } from "./tabs";
-import { lookedAt } from "./looked-at";
 import { albumKindLine, holdsOriginals } from "./originals";
 import "./joined-read";
+import "./joined-toast";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
@@ -498,7 +495,6 @@ export function photoTile(
       tabindex="0"
       aria-label=${tileName(photo, { adder })}
       aria-pressed=${scope === "album" ? tilePressed(photo) : nothing}
-      ${scope === "album" ? lookedAt(photo) : nothing}
       @click=${() => tapTile(photo, { open: () => openLightbox(photo, within) })}
       @keydown=${(e: KeyboardEvent) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -1051,27 +1047,25 @@ export function photoWaitLine(w: PhotoWait) {
 }
 
 onOutput(peopleActor, (e) => {
-  if (e.type !== "ALBUM_PAGE_LET_FAILED") return;
-  const { folderId, name } = e.payload as { folderId: string; name: string };
-  const action = copy("albums.verb_let_add_photos", { name });
-  toast(copy("albums.couldn_t_try_again", { action, name: albumName(folderId) }));
-});
-
-onOutput(peopleActor, (e) => {
-  if (e.type === "ASK_PUT_AWAY") {
-    toast(copy("gallery.ask_put_away_toast", { name: (e.payload as { name: string }).name }));
-  } else if (e.type === "ASK_NOT_PUT_AWAY") {
-    toast(copy("gallery.ask_put_away_failed", { name: (e.payload as { name: string }).name }));
+  if (e.type !== "PEOPLE_CHANGED") return;
+  const change = e.payload as PeopleChange;
+  if (change.kind === "putAskAway") {
+    toast(copy("gallery.ask_put_away_toast", { name: change.name }));
   }
 });
 
-/** Not now on an ask card: the sheet closes, then the ask is put away. */
-function putAwayFromCard(folderId: string, ask: AskToPutAway) {
-  return () => {
-    people.close();
-    people.putAskAway(folderId, ask);
-  };
-}
+/** The People page shows a failed let itself; anywhere else a toast says it, once. */
+onOutput(peopleActor, (e) => {
+  if (e.type !== "PEOPLE_NOT_CHANGED") return;
+  const change = e.payload as PeopleChange;
+  if (change.kind === "putAskAway") {
+    toast(copy("gallery.ask_put_away_failed", { name: change.name }));
+  }
+  if (change.kind !== "letAdd" || isPeoplePage(change.folderId)) return;
+  const action = copy("albums.verb_let_add_photos", { name: change.name ?? "" });
+  toast(copy("albums.couldn_t_try_again", { action, name: albumName(change.folderId) }));
+  people.forgetFailure(change.folderId);
+});
 
 /** One card per Viewer asking to add photos, each with the tap that lets them. */
 function addAsksBlock(status: SyncStatus) {
@@ -1091,11 +1085,7 @@ function addAsksBlock(status: SyncStatus) {
                     class="ui-btn-ghost"
                     data-let-add=${key}
                     ?disabled=${peopleBusy(p)}
-                    @click=${() => {
-                      // A change left from the Sharing page can leave the sheet open; this tap is from the album page.
-                      people.close();
-                      people.letViewerAddPhotos(status.folder.id, key, name);
-                    }}
+                    @click=${() => people.letViewerAddPhotos(status.folder.id, key, name)}
                   >
                     ${t("album.let_add_photos", { name })}
                   </button>
@@ -1103,7 +1093,7 @@ function addAsksBlock(status: SyncStatus) {
                     class="ui-btn-ghost"
                     data-ask-not-now=${key}
                     ?disabled=${peopleBusy(p)}
-                    @click=${putAwayFromCard(status.folder.id, { memberKey: key, askedAt, name })}
+                    @click=${() => people.putAskAway(status.folder.id, { memberKey: key, askedAt, name })}
                   >
                     ${t("invite.not_now")}
                   </button>
@@ -1159,15 +1149,13 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       : oldest !== undefined
         ? oldestRequestLine(album.id, { oldest, waiting })
         : status && !isOwing
-          ? html`${watch(presenceClockActor, (pc) =>
-              watch(reachActor, (r) =>
-                presenceLine(status, {
-                  connectingTo: connectionGivenUp(r)
-                    ? undefined
-                    : (unreachableMember(status) ?? undefined),
-                  clock: pc.context,
-                }),
-              ),
+          ? html`${watch(presenceClockActor, ({ context: clock }) =>
+              presenceLine(status, {
+                connectingTo: connectionGivenUp(clock)
+                  ? undefined
+                  : (unreachableMember(status) ?? undefined),
+                clock,
+              }),
             )}`
           : null;
   return html`
@@ -1177,14 +1165,6 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
         ${peopleLink(album, { status })}
       </div>
       ${album.pending || album.notice?.kind === "removed" ? nothing : albumKindLine(album)}
-      ${watch(joinActor, (j) =>
-        joinedNow(j)?.folderId === album.id &&
-        album.notice === undefined &&
-        album.adminChanged === undefined &&
-        !album.whoJoined?.length
-          ? joinedNotice(album.name)
-          : null,
-      )}
       ${adminChangedNotice(album, !page.foldersCanChange)}
       ${noHelperNotice([album], !page.foldersCanChange)}
       ${photosLeftOutNotice(album, !page.foldersCanChange)}
@@ -1340,7 +1320,7 @@ function loadingGrid() {
 function loadErrorBanner(page: PhotosPage) {
   const failed = page.state === "couldNotLoadPhotos" || page.foldersError !== null;
   function retryBoth() {
-    gallery.retry();
+    if (page.state === "couldNotLoadPhotos") gallery.load();
     folders.retry();
   }
   return errorBanner(page.error ?? page.foldersError, {
@@ -1597,7 +1577,7 @@ export function albumGridView() {
       watch(foldersActor, (f) => {
         const lists = foldersViewModel(f);
         const { archived, canChange } = lists;
-        const notices = goneAlbumNotices(lists);
+        const notices = deletedNotices(lists);
         return albumGridBody(page, { seenNow: s.context, archived, canChange, notices });
       }),
     ),

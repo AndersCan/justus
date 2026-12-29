@@ -20,23 +20,10 @@ final class ConvertRulesTests: XCTestCase {
     ConvertPaths(path: path, out: out, cache: cache)
   }
 
-  func testWaitsWhenThePhoneShouldRest() {
-    func later(
-      saving: Bool = false, battery: Float = 0.9, charging: Bool = false, inFront: Bool = true,
-      memory: Int = 0
-    ) -> Bool {
-      convertsLater(
-        saving: saving, battery: battery, charging: charging, inFront: inFront, memory: memory)
-    }
-    XCTAssertFalse(later())
-    XCTAssertTrue(later(saving: true, charging: true))
-    XCTAssertTrue(later(inFront: false))
-    XCTAssertTrue(later(battery: 0.19))
-    XCTAssertFalse(later(battery: 0.2))
-    XCTAssertFalse(later(battery: 0.05, charging: true))
-    XCTAssertFalse(later(battery: -1), "a level the system does not know")
-    XCTAssertTrue(later(memory: 299_999_999))
-    XCTAssertFalse(later(memory: 300_000_000))
+  func testWaitsForMemory() {
+    XCTAssertFalse(convertsLater(memory: 0), "the system does not say")
+    XCTAssertTrue(convertsLater(memory: 299_999_999))
+    XCTAssertFalse(convertsLater(memory: 300_000_000))
   }
 
   func testPathsInsideTheCacheAreTaken() {

@@ -1,7 +1,7 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
 import type { Photo, SyncStatus } from "@justus/core";
 import { gateway } from "../gateway";
-import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
+import { askBackend, fatalErrorOf, stateNameOf } from "./actor-utils";
 
 /**
  * The gallery state machine. All gallery state lives here (a mantaq actor);
@@ -24,14 +24,6 @@ const nameOf = stateNameOf(GALLERY_STATES);
 
 /** The backend's code for a photo that is not in the album (already deleted). */
 export const PHOTO_GONE_CODE = "justus.photos/not-found";
-
-/** The backend's error code, or "" when the error carries none. */
-function codeOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    return typeof error.code === "string" ? error.code : "";
-  }
-  return "";
-}
 
 /** The gallery UI's view model as a pure function of the actor snapshot.
  * `busy` is exactly "a remove is in flight"; `role` comes from the
@@ -126,8 +118,6 @@ export const photoNotDeleted = event("PHOTO_NOT_DELETED")<PhotoNotDeleted>();
 const removeFailed = event("REMOVE_FAILED")<{ message: string; code?: string }>();
 /** A photo was added by this phone; `photo` is absent for a browser upload, which answers with an id only. */
 const photoAdded = event("PHOTO_ADDED")<{ item: HeldRemove; photo?: Photo }>();
-/** The person taps Try again after an error. */
-const retry = event("RETRY")();
 /** The backend pushed a photos change; `at` is when (ms since epoch). */
 const synced = event("SYNCED")<{ at: number }>();
 
@@ -182,7 +172,7 @@ export const galleryMachine = machine("gallery", {
   create: (options: { gateway?: GalleryPort }) => {
     const port = options.gateway ?? gateway;
     return Actor({
-      inputs: [load, remove, holdRemove, undoRemove, retry, synced, photoAdded],
+      inputs: [load, remove, holdRemove, undoRemove, synced, photoAdded],
       internal: [loaded, loadFailed, removed, removeFailed],
       outputs: [photoDeleted, photoNotDeleted],
       states: [
@@ -261,18 +251,14 @@ export const galleryMachine = machine("gallery", {
               },
             });
         }
-        m.state(photosNotLoaded)
-          /** The first load of photos starts. */
-          .on(load, {
-            to: [loadingPhotos],
-            handler: (_e, opts) => {
-              opts.context.set(idleContext(opts.context.get(), { error: null }));
-              return { state: loadingPhotos };
-            },
-          });
-        for (const at of [showingPhotos, couldNotRemovePhoto]) {
+        for (const at of [
+          photosNotLoaded,
+          showingPhotos,
+          couldNotLoadPhotos,
+          couldNotRemovePhoto,
+        ]) {
           m.state(at)
-            /** Refreshing the photos starts a reload. */
+            /** The photos are read, for the first time or again; an error is cleared. */
             .on(load, {
               to: [loadingPhotos],
               handler: (_e, opts) => {
@@ -281,43 +267,20 @@ export const galleryMachine = machine("gallery", {
               },
             });
         }
-        m.state(couldNotLoadPhotos)
-          /** After an error, reloading starts again and clears the error. */
-          .on(load, {
-            to: [loadingPhotos],
-            handler: (_e, opts) => {
-              opts.context.set(idleContext(opts.context.get(), { error: null }));
-              return { state: loadingPhotos };
-            },
-          })
-          /** Try again after an error reloads the photos. */
-          .on(retry, {
-            to: [loadingPhotos],
-            handler: (_e, opts) => {
-              opts.context.set(idleContext(opts.context.get(), { error: null }));
-              return { state: loadingPhotos };
-            },
-          });
         m.state(loadingPhotos)
           /** The photos are fetched from the album. */
           .effect({
             name: "loadingPhotos",
             sends: [loaded, loadFailed],
-            fn: ({ signal, emit }) => {
-              return runInvoke(
-                signal,
-                () => port.list(),
-                (result) => {
-                  const photos = (result as { photos?: Photo[] } | null)?.photos;
-                  if (!photos) {
-                    emit(loadFailed.create({ message: "list returned no photos" }));
-                    return;
-                  }
-                  emit(loaded.create({ photos }));
-                },
-                (message) => emit(loadFailed.create({ message })),
-              );
-            },
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.list(),
+                done: (result) =>
+                  result?.photos
+                    ? loaded.create({ photos: result.photos })
+                    : loadFailed.create({ message: "list returned no photos" }),
+                failed: ({ message }) => loadFailed.create({ message }),
+              }),
           })
           /** The photos are shown. Photos added during the load that the list lacks stay on top, and the list is read once more for them; a delete waiting for the list runs now. */
           .on(loaded, {
@@ -414,19 +377,18 @@ export const galleryMachine = machine("gallery", {
                 emit(removeFailed.create({ message: "no pending photo to remove" }));
                 return;
               }
-              let code: string | undefined;
-              return runInvoke(
-                signal,
-                // Already deleted still drops the photo but says nothing: the backend gives the same answer when it cannot find the photo.
-                // A role race is restored by the next reload.
-                async () => {
-                  const [error, result] = await port.remove(pending.id, pending.folderId);
-                  code = codeOf(error) || undefined;
-                  return code === PHOTO_GONE_CODE ? [null, "alreadyGone"] : [error, result];
+              return askBackend(
+                { signal, emit },
+                {
+                  ask: () => port.remove(pending.id, pending.folderId),
+                  done: () => removed.create({ ...pending, alreadyGone: false }),
+                  // Already deleted still drops the photo but says nothing: the backend gives the same answer when it cannot find the photo.
+                  // A role race is restored by the next reload.
+                  failed: ({ message, code }) =>
+                    code === PHOTO_GONE_CODE
+                      ? removed.create({ ...pending, alreadyGone: true })
+                      : removeFailed.create({ message, code: code || undefined }),
                 },
-                (result) =>
-                  emit(removed.create({ ...pending, alreadyGone: result === "alreadyGone" })),
-                (message) => emit(removeFailed.create({ message, code })),
               );
             },
           })
@@ -492,7 +454,6 @@ export const gallery = {
     galleryActor.send(holdRemove.create({ id, folderId })),
   undoRemove: (id: string, folderId?: string) =>
     galleryActor.send(undoRemove.create({ id, folderId })),
-  retry: () => galleryActor.send(retry.create()),
   /** The backend pushed a photos change at `at`. */
   synced: (at: number) => galleryActor.send(synced.create({ at })),
 };

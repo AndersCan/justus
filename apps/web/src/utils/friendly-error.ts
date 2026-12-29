@@ -19,15 +19,9 @@ const RULES: [RegExp, string][] = [
   ],
   [/^You cannot enroll yourself/i, copy("error.that_is_this_phone_s")],
   [/^No such member|no member to remove/i, copy("error.that_person_isn_t_in")],
-  [
-    /^(Album name|Name) is required|no album name|no name given/i,
-    copy("error.enter_a_name_to_continue"),
-  ],
+  [/^(Album name|Name) is required/i, copy("error.enter_a_name_to_continue")],
   [/timeout opening remote drive/i, copy("error.couldn_t_find_the_album")],
-  [
-    /^(Cannot open album|No album|No album is active|no album to switch to)/i,
-    copy("error.couldn_t_open_that_album"),
-  ],
+  [/^(Cannot open album|No album|No album is active)/i, copy("error.couldn_t_open_that_album")],
   [
     /^Failed to (read file|stage upload|store photo)|photos\.add|too large|too big/i,
     copy("error.couldn_t_add_that_photo"),

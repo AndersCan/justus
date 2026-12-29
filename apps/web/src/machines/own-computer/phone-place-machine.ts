@@ -21,7 +21,11 @@ const withoutLock: PhonePlacePort = {
   askPhone: () => Promise.resolve("noScreenLock"),
 };
 
-type Stand = Pick<NewPhoneSummary, "questions" | "isMoved" | "cameBack" | "willStartOver">;
+/** `named`: on a computer, the phone that came with its code last. */
+type Stand = Pick<
+  NewPhoneSummary,
+  "questions" | "isMoved" | "cameBack" | "willStartOver" | "named"
+>;
 
 /** `stand`: what the backend said last. `asked`: the new phone the sheet is about. Here and not in the states: a new time in the same state has to be drawn. */
 type PhonePlaceContext = { stand: Stand; asked?: NewPhoneQuestion };

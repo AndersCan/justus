@@ -119,12 +119,10 @@ export async function realNet(): Promise<Net> {
       friends?: string[];
       offerReachMs?: number;
       enrolmentWaitMs?: number;
-      videoSwitch?: "on" | "off";
       videoFetchBytes?: number;
       isBlocked?: (identity: string) => boolean;
       server?: PhotoStoreDeps["server"];
       convert?: PhotoStoreDeps["convert"];
-      convertedCacheBytes?: number;
       fs?: PhotoStoreDeps["fs"];
       isUnmetered?: boolean;
       /** Profile pictures on disk under the storage dir; sharing is off without it. */
@@ -175,11 +173,9 @@ export async function realNet(): Promise<Net> {
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
       enrolmentWaitMs: opts.enrolmentWaitMs,
-      videoSwitch: opts.videoSwitch,
       videoFetchBytes: opts.videoFetchBytes,
       isBlocked: opts.isBlocked,
       convert: opts.convert,
-      convertedCacheBytes: opts.convertedCacheBytes,
       isUnmetered: opts.isUnmetered,
       isComputer: true,
       downloadsDir: join(dir, "downloads"),

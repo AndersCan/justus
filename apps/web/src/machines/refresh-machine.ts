@@ -1,5 +1,5 @@
 import { Actor, type Clock, event, machine, state } from "@mantaq/core";
-import { runInvoke } from "./actor-utils";
+import { askBackend, type Reply } from "./actor-utils";
 import { foldersActor } from "./folders-machine";
 import { galleryActor } from "./gallery-machine";
 import { refreshEverything } from "./refresh-everything";
@@ -36,7 +36,7 @@ export const LONGEST_REFRESH_MS = 10_000;
 
 interface RefreshOptions {
   clock: Clock;
-  refreshAll?: (signal: AbortSignal) => Promise<[unknown, unknown]>;
+  refreshAll?: (signal: AbortSignal) => Promise<Reply<unknown>>;
 }
 
 /** Reads every list again; `signal` is aborted when the refresh is over, so late answers are dropped. */
@@ -80,14 +80,16 @@ export const refreshMachine = machine("listRefresh", {
               const seen = new Promise<void>((resolve) => {
                 clock.setTimeout(SHORTEST_REFRESH_MS, { cb: resolve, signal });
               });
-              return runInvoke(
-                signal,
-                async () => {
-                  const [outcome] = await Promise.all([refreshAll(signal), seen]);
-                  return outcome;
+              return askBackend(
+                { signal, emit },
+                {
+                  async ask() {
+                    const [outcome] = await Promise.all([refreshAll(signal), seen]);
+                    return outcome;
+                  },
+                  done: () => everythingLoaded.create(),
+                  failed: () => refreshFailed.create(),
                 },
-                () => emit(everythingLoaded.create()),
-                () => emit(refreshFailed.create()),
               );
             },
           })

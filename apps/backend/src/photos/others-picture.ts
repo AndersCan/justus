@@ -1,5 +1,5 @@
 import { inspectPhoto, type ReadBytes } from "@justus/core";
-import { type FileAt, readerOfFile } from "../originals/format-check.ts";
+import { type FileAt, readerOfFile } from "../originals/read-bytes.ts";
 import type { Files } from "../ports/files.ts";
 
 /** How large a picture somebody else sent may be before a page draws it. */

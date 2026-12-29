@@ -133,7 +133,6 @@ async function phoneWithVideo(options: { albumKey?: Buffer }) {
     source: { name: VIDEO_NAME, sha256: sha256Hex(MP4), size: MP4.byteLength },
   };
   const result = await addVideo(claim, {
-    videoSwitch: "on",
     target: { drive, findRefusal: () => undefined },
     file: {
       size: MP4.byteLength,

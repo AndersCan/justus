@@ -11,6 +11,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import {
   openDetails,
+  namesWithIt,
   closeDetails,
   askToJoin,
   closePhoto,
@@ -80,10 +81,10 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
       .getByRole("button", { name: words("gallery.view", { name: FILE }) })
       .click({ timeout: 60_000 });
     const oldBen = await openDetails(b);
-    await expect(
-      oldBen.locator(".justus-holders-text"),
-      "old Ben's phone: holders line has the photo",
-    ).toHaveText(words("holders.on_and_your_phone", { names: "Ada's" }), { timeout: 60_000 });
+    await expect(namesWithIt(oldBen), "old Ben's phone: has the photo").toHaveText(
+      [words("photo_holders.you"), "Ada"],
+      { timeout: 60_000 },
+    );
     await closeDetails(b);
     await closePhoto(b);
 
@@ -98,10 +99,10 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
       .getByRole("button", { name: words("gallery.view", { name: FILE }) })
       .click({ timeout: 60_000 });
     const adaOld = await openDetails(a);
-    await expect(
-      adaOld.locator(".justus-holders-text"),
-      "Ada's phone: old Ben holds the photo",
-    ).toHaveText(words("holders.on_and_your_phone", { names: "Ben's" }), { timeout: 60_000 });
+    await expect(namesWithIt(adaOld), "Ada's phone: old Ben holds the photo").toHaveText(
+      [words("photo_holders.you"), "Ben"],
+      { timeout: 60_000 },
+    );
     await closeDetails(a);
     await closePhoto(a);
     await openPeople(a);
@@ -139,7 +140,7 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
       "Ada's Members: one Ben not connected",
     ).toHaveCount(1);
 
-    // The new Ben opens the photo, then Ada reads two holders without names.
+    // The new Ben opens the photo, then Ada reads two holders with the same name.
     // 60 s: the album and its photo sync to the new phone after Ada accepts.
     await expect(c, "new Ben lands in the album").toHaveURL(/\/albums\/[^/]+$/, {
       timeout: 60_000,
@@ -148,10 +149,10 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
       .getByRole("button", { name: words("gallery.view", { name: FILE }) })
       .click({ timeout: 60_000 });
     const newBen = await openDetails(c);
-    await expect(
-      newBen.locator(".justus-holders-text"),
-      "new Ben's phone: holders line has the photo",
-    ).toContainText("Ada's", { timeout: 60_000 });
+    await expect(namesWithIt(newBen), "new Ben's phone: has the photo").toContainText(
+      [words("photo_holders.you"), "Ada"],
+      { timeout: 60_000 },
+    );
     await closeDetails(c);
 
     await openAlbum(a);
@@ -161,10 +162,10 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
       .getByRole("button", { name: words("gallery.view", { name: FILE }) })
       .click({ timeout: 60_000 });
     const twoBens = await openDetails(a);
-    await expect(
-      twoBens.locator(".justus-holders-text"),
-      "Ada's phone: holders line counts the two Bens",
-    ).toHaveText(words("holders.on_your_phone_and", { k: 2 }), { timeout: 60_000 });
+    await expect(namesWithIt(twoBens), "Ada's phone: lists the two Bens").toHaveText(
+      [words("photo_holders.you"), "Ben", "Ben"],
+      { timeout: 60_000 },
+    );
     await closeDetails(a);
   } finally {
     await setName(c, { name: cName });

@@ -5,8 +5,8 @@ import { expect, test, vi } from "vite-plus/test";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
 import type { Drive, WholeHere } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
-import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
 import { createClearedList } from "./cleared-list.ts";
+import { HOLD_ANSWER_MS } from "./clear-photos.ts";
 import type { HoldAnswer, HoldAsk } from "./hold-messages.ts";
 import {
   createHolding,
@@ -52,6 +52,10 @@ interface Phone {
   /** Ends the one that runs; until then it goes on. */
   endCleanup(): void;
   isReadFailing: boolean;
+  /** Paths the store was asked about. */
+  looked: string[];
+  /** Looking at them rejects. */
+  damagedPaths: Set<string>;
   /** Nothing it says goes out. */
   isMute: boolean;
   /** Reads the notes of an album that was not listed yet; undefined when they are read. */
@@ -77,6 +81,8 @@ function createTrip() {
     const drive = {
       key: `${adder}s-drive`,
       wholeHere(path: string): Promise<WholeHere> {
+        phone.looked.push(path);
+        if (phone.damagedPaths.has(path)) return Promise.reject(new Error("timed out"));
         if (phone.isReadFailing) return Promise.resolve("unknown");
         return Promise.resolve(copyAt(path)?.bytes === "whole" ? "here" : "notHere");
       },
@@ -147,6 +153,8 @@ function createTrip() {
       cleanups: 0,
       endCleanup() {},
       isReadFailing: false,
+      looked: [],
+      damagedPaths: new Set(),
       isMute: false,
       areMarksFailing: false,
       lacksPhotos: false,
@@ -311,9 +319,32 @@ test("somebody who is out of the album gets no answer, and theirs does not count
 
   const photos = [{ drive: discoveryKeyOf("adas-drive"), id: "beach" }];
   const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", photos };
+  ada.looked = [];
   await ada.holding.received(ask, { conn: 1, identity: "ben" });
   await moment();
   expect(heard).toEqual([]);
+  expect(ada.looked).toEqual([]);
+});
+
+test("only photos this phone holds are named, and one that cannot be looked at is not", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada");
+  const part: Copy = { id: "dune", adder: "ada", bytes: "part" };
+  const ben = trip.join("ben", [whole("beach"), whole("cabin"), part]);
+  ben.damagedPaths.add("/photos/beach.jpg");
+  const heard: unknown[] = [];
+  ada.holding.received = (message) => {
+    heard.push(message);
+    return Promise.resolve();
+  };
+  const drive = discoveryKeyOf("adas-drive");
+  const photos = ["beach", "cabin", "dune", "fjord"].map((id) => ({ drive, id }));
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", photos };
+  await ben.holding.received(ask, { conn: 0, identity: "ada" });
+  await moment();
+  expect(heard).toEqual([
+    { kind: "holdAnswer", album: ALBUM, ask: "1", photos: [{ drive, id: "cabin" }] },
+  ]);
 });
 
 test("a phone that leaves counts what it said yes to a while ago, and confirms nothing from then on", async () => {
@@ -575,22 +606,4 @@ test("after a restart a photo that is whole is kept, the rest of another goes, a
     const saved = String(again.disk.files.readFileSync("/data/cleared.json", "utf8"));
     expect(JSON.parse(saved)).toMatchObject({ isCleanupOwed: false });
   });
-});
-
-test("the space of files that no photo needs is said to be back only once the store gave it back", async () => {
-  const ada = createTrip().join("ada");
-  let told: unknown;
-  const emptying = ada.holding
-    .emptyAndGiveBack({ empty: () => Promise.resolve(300) })
-    .then((result) => {
-      told = result;
-    });
-  await vi.waitFor(() => expect(ada.cleanups).toBe(1));
-  expect(told).toBeUndefined();
-  ada.endCleanup();
-  await emptying;
-  expect(told).toEqual({ freedBytes: 300 });
-
-  const nothing = await ada.holding.emptyAndGiveBack({ empty: () => Promise.resolve(0) });
-  expect([nothing, ada.cleanups]).toEqual([{ freedBytes: 0 }, 1]);
 });

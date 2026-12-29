@@ -143,7 +143,7 @@ describe("a video element joined to the player", () => {
 
   test("pauses and plays again without loading again", () => {
     const { video, attached, actor } = attachPlayingAt(5);
-    actor.send(videoPlayerEvents.playerHidden.create());
+    actor.send(videoPlayerEvents.pausePressed.create());
     attached.play();
     expect(video.calls).toEqual([`src ${URL_OF_VIDEO}`, "play", "pause", "play"]);
   });

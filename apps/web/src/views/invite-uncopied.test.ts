@@ -73,13 +73,12 @@ beforeEach(() => {
   vi.stubGlobal("ClipboardItem", undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   document.body.append(host);
-  people.open();
   people.openInvite();
 });
 
 afterEach(() => {
   render(null, host);
-  people.close();
+  people.leavePage("f1");
   toast.mockReset();
   vi.unstubAllGlobals();
 });

@@ -1,6 +1,6 @@
 import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
-import { addVideoMachine } from "./add-video-machine";
+import { addVideoMachine, qualityOf } from "./add-video-machine";
 
 const make = recordRuns(addVideoMachine);
 
@@ -186,12 +186,16 @@ test("Switched to High while it is made smaller", async () => {
   drive(actor, { type: "PROGRESSED", payload: { progress: 0.4 } });
   drive(actor, { type: "QUALITY_PICKED", payload: { id: "a", quality: "high" } });
   drive(actor, { type: "CLEANED_UP" });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
-  expect(actor.snapshot().context.quality).toBe("high");
+  expect(qualityOf(actor.snapshot().context.current)).toBe("high");
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   await actor.settled();
-  expect(snap(actor)).toEqual({ state: "nothingToAdd", outcomes: [{ video: a, added: true }] });
+  expect(snap(actor)).toEqual({
+    state: "nothingToAdd",
+    outcomes: [{ video: { ...a, quality: "high" }, added: true }],
+  });
 });
 
 test("Switched to High, and the next video starts with the default", async () => {
@@ -200,15 +204,32 @@ test("Switched to High, and the next video starts with the default", async () =>
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "QUALITY_PICKED", payload: { id: "a", quality: "high" } });
   drive(actor, { type: "CLEANED_UP" });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   await actor.settled();
-  expect({ ...snap(actor), quality: actor.snapshot().context.quality }).toEqual({
+  expect({ ...snap(actor), quality: qualityOf(actor.snapshot().context.current) }).toEqual({
     state: "shrinking",
-    outcomes: [{ video: a, added: true }],
+    outcomes: [{ video: { ...a, quality: "high" }, added: true }],
     quality: "default",
+  });
+});
+
+test("Switched to High, then cancelled before it starts again", async () => {
+  const actor = make.create();
+  drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  drive(actor, { type: "QUALITY_PICKED", payload: { id: "a", quality: "high" } });
+  drive(actor, { type: "CANCEL_PRESSED", payload: { id: "a" } });
+  drive(actor, { type: "CLEANED_UP" });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  await actor.settled();
+  expect({ ...snap(actor), current: actor.snapshot().context.current }).toEqual({
+    state: "shrinking",
+    outcomes: [{ video: { ...a, quality: "high" }, added: false, reason: "cancelled" }],
+    current: b,
   });
 });
 
@@ -274,12 +295,12 @@ test("The person turns High on for the second of two videos while it waits: only
   drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
   drive(actor, { type: "QUALITY_PICKED", payload: { id: "b", quality: "high" } });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
-  const qualityOfFirst = actor.snapshot().context.quality;
+  const qualityOfFirst = qualityOf(actor.snapshot().context.current);
   drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
-  const qualityOfSecond = actor.snapshot().context.quality;
+  const qualityOfSecond = qualityOf(actor.snapshot().context.current);
   drive(actor, { type: "SHRUNK", payload: { file: bCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
@@ -288,7 +309,7 @@ test("The person turns High on for the second of two videos while it waits: only
     state: "nothingToAdd",
     outcomes: [
       { video: a, added: true },
-      { video: b, added: true },
+      { video: { ...b, quality: "high" }, added: true },
     ],
     qualityOfFirst: "default",
     qualityOfSecond: "high",

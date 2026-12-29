@@ -1,5 +1,3 @@
-import { copyEditConfig } from "./config.ts";
-import { copyEditsPlugin } from "./copy-edits-plugin.ts";
 import { defineConfig } from "vite-plus";
 import { buildVersion } from "../../scripts/build-version/build-version.ts";
 import { fileURLToPath } from "node:url";
@@ -9,11 +7,7 @@ export default defineConfig({
   root: ".",
   base: "/",
   define: { __JUSTUS_VERSION__: JSON.stringify(buildVersion()) },
-  plugins: [
-    UnoCSS(fileURLToPath(new URL("./uno.config.ts", import.meta.url))),
-    // Dev only: `pnpm dev:copy` sets VITE_COPY_EDIT=1; the plugin is serve-only, so builds never contain it.
-    ...(copyEditConfig.enabled ? [copyEditsPlugin({ editsFile: copyEditConfig.editsFile })] : []),
-  ],
+  plugins: [UnoCSS(fileURLToPath(new URL("./uno.config.ts", import.meta.url)))],
   server: {
     // The dev worklet admits exactly this page origin (`origin=` in
     // apps/backend/scripts/dev.ts), so the port must not drift.

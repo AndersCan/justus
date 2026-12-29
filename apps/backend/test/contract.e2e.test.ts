@@ -56,7 +56,10 @@ function shapeOf(value: unknown, path = "$", out = new Set<string>()): Set<strin
     for (const v of value) shapeOf(v, `${path}[]`, out);
   } else if (value && typeof value === "object") {
     out.add(`${path}:object`);
-    for (const [k, v] of Object.entries(value)) shapeOf(v, `${path}.${k}`, out);
+    for (const [k, v] of Object.entries(value)) {
+      // A field without a value is not sent, as in JSON.
+      if (v !== undefined) shapeOf(v, `${path}.${k}`, out);
+    }
   } else out.add(`${path}:${value === null ? "null" : typeof value}`);
   return out;
 }
@@ -81,7 +84,7 @@ describe("backend -> web contract, from real backend output", () => {
     const admin = await net.peer("Phone", undefined, { pictures: true });
     const joiner = await net.peer("Desktop");
     const asker = await net.peer("Tablet");
-    const watcher = await net.peer("Watcher", undefined, { videoSwitch: "on" });
+    const watcher = await net.peer("Watcher");
 
     const captured: Captured = {};
     const plugin = (store: PhotoStore) => {
@@ -427,7 +430,7 @@ describe("backend -> web contract, from real backend output", () => {
 
     // Every result the web reads was exercised, except the legacy direct enroll and the rest of what Originals albums do.
     const untested = Object.keys(photoResultSchemas).filter((n) => !captured[n]);
-    expect(untested).toEqual(["photos.enroll", "photos.setShownFormats", "photos.emptyCache"]);
+    expect(untested).toEqual(["photos.enroll", "photos.setShownFormats"]);
 
     const pushes = [...admin.changes, ...joiner.changes];
     expect(pushes.length).toBeGreaterThan(0);

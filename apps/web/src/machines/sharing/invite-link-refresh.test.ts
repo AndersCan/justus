@@ -15,11 +15,11 @@ vi.mock("../../views/toast", () => ({ toast: vi.fn() }));
 
 describe("the album list follows the links", () => {
   test("saving a new link refreshes the album, and a failed save does not", async () => {
-    inviteLink.makeNewLink("f1", "c1");
+    inviteLink.createLink("f1", { code: "c1", isExtra: true });
     await inviteLinkActor.settled();
     expect(sync.refresh).toHaveBeenCalledTimes(1);
     vi.mocked(gateway.saveInviteLink).mockResolvedValueOnce([new Error("no"), null] as never);
-    inviteLink.makeNewLink("f1", "c1");
+    inviteLink.createLink("f1", { code: "c1", isExtra: true });
     await inviteLinkActor.settled();
     expect(sync.refresh).toHaveBeenCalledTimes(1);
   });
@@ -37,19 +37,28 @@ describe("the album list follows the links", () => {
   });
 });
 
-describe("the view while a link is ending", () => {
+describe("the view while links are turned off", () => {
   test("names the end of the link being ended", async () => {
     let finish = (_: unknown) => {};
     vi.mocked(gateway.endInviteLink).mockImplementationOnce(
       () => new Promise((resolve) => (finish = resolve)) as never,
     );
     inviteLink.endLink("f1", { endsAt: 7000 });
-    expect(inviteLinkViewOf(inviteLinkActor.snapshot())).toMatchObject({
-      state: "endingLink",
-      endingEndsAt: 7000,
-    });
+    const view = inviteLinkViewOf(inviteLinkActor.snapshot());
+    expect(view).toMatchObject({ state: "turningOffLinks", endingEndsAt: 7000 });
+    // The other links can still be sent.
+    expect(view.isTurningOffAll).toBeUndefined();
     finish([null, { ok: true }]);
     await inviteLinkActor.settled();
     expect(inviteLinkViewOf(inviteLinkActor.snapshot()).endingEndsAt).toBeUndefined();
+  });
+
+  test("says when all of them are being turned off", async () => {
+    inviteLink.turnOffLink("f1", "c2");
+    const view = inviteLinkViewOf(inviteLinkActor.snapshot());
+    expect(view).toMatchObject({ state: "turningOffLinks", isTurningOffAll: true });
+    expect(view.endingEndsAt).toBeUndefined();
+    await inviteLinkActor.settled();
+    expect(inviteLinkViewOf(inviteLinkActor.snapshot()).isTurningOffAll).toBeUndefined();
   });
 });

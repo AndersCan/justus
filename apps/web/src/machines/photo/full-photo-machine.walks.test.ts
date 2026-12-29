@@ -24,25 +24,22 @@ test("Ben's phone goes away, comes back, and the photo is asked for again", () =
   expect(actor.snapshot().path[0]).toBe("nothingOpen");
 });
 
-test("Ada opens Ben's HEIC photo, Eva's phone makes a JPEG of it, and it is full", () => {
+test("Ada opens Ben's HEIC photo, her phone cannot show it, and the small copy stays", () => {
   const actor = make.create();
   actor.send(fullPhotoEvents.photoOpened.create({ id: "beach", isHere: true }));
-  actor.send(fullPhotoEvents.originalTold.create({ id: "beach", original: "waitingForFormat" }));
-  expect(actor.snapshot().path[0]).toBe("waitingForFormat");
-  actor.send(fullPhotoEvents.originalTold.create({ id: "beach" }));
-  expect(actor.snapshot().path[0]).toBe("gettingFull");
-  actor.send(fullPhotoEvents.drawn.create({ id: "beach" }));
-  expect(actor.snapshot().path[0]).toBe("full");
+  actor.send(fullPhotoEvents.originalTold.create({ id: "beach", original: "cannotShow" }));
+  actor.send(fullPhotoEvents.requestLost.create({ id: "beach" }));
+  expect(actor.snapshot().path[0]).toBe("cannotShow");
 });
 
-test("Nobody connected can open the photo until Eva's phone comes on", () => {
+test("Ada opens again a photo her phone was too full to show, and it is full", () => {
   const actor = make.create();
   actor.send(
-    fullPhotoEvents.photoOpened.create({ id: "beach", isHere: false, original: "nobodyCanOpen" }),
+    fullPhotoEvents.photoOpened.create({ id: "beach", isHere: true, original: "cannotShow" }),
   );
-  expect(actor.snapshot().path[0]).toBe("nobodyCanOpen");
-  actor.send(fullPhotoEvents.originalTold.create({ id: "beach", original: "waitingForFormat" }));
-  expect(actor.snapshot().path[0]).toBe("waitingForFormat");
+  expect(actor.snapshot().path[0]).toBe("cannotShow");
+  actor.send(fullPhotoEvents.drawn.create({ id: "beach" }));
+  expect(actor.snapshot().path[0]).toBe("full");
 });
 
 test("Ada opens a photo she cleared while nobody has it, and it comes when Ben's phone is on", () => {

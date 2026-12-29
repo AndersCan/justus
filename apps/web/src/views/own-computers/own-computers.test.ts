@@ -285,6 +285,19 @@ test("a computer shows its code, then says whose it is", async () => {
   expect(textOf("[data-computer-owner]")).toContain("Anders removed this computer.");
 });
 
+test("a computer that became somebody's before its code was made says whose it is at once", async () => {
+  await backendSays({ isComputer: true });
+  backend.summary = { isComputer: true, computers: [], owner: ANDERS };
+  tap("Show code");
+  await settled();
+  expect(backend.calls).toEqual([["showCode"]]);
+  expect(textOf("[data-computer-owner]")).toContain("This is Anders's computer.");
+  expect(
+    document.querySelector("[data-show-code]")?.closest("[data-new-phone-code]"),
+  ).not.toBeNull();
+  await backendSays({ isComputer: true });
+});
+
 /** Taps a button of the question. Its element is not loaded here, so the test says that it closed. */
 async function answerQuestion(label: string): Promise<void> {
   tap(label);

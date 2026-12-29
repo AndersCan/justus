@@ -3,6 +3,7 @@ import {
   type AddVideoContext,
   canRetry,
   isRunning,
+  qualityOf,
   type VideoOutcome,
   type VideoQuality,
   type VideoReason,
@@ -19,8 +20,6 @@ export type VideoRowState =
   | "checking"
   | "shrinking"
   | "saving"
-  /** The person switched quality; the old copy is removed before the video is shrunk again. */
-  | "restarting"
   | "added"
   | "notAdded";
 
@@ -55,22 +54,32 @@ export function hasEnded(row: Pick<VideoRow, "state">): boolean {
 
 /** One row per video: first those that have ended, then the running one, then those that wait. */
 export function videoRowsOf(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
-  const { outcomes, waiting, waitingInHigh } = snapshot.context;
-  const isHeldForPhotos = snapshot.path[0] === "waitingForPhotos";
+  const { outcomes, waiting } = snapshot.context;
+  const firstState = firstWaitingState(snapshot);
   return [
     ...outcomes.map(endedRow),
     ...runningRows(snapshot),
     ...waiting.map(
       (video, place): VideoRow => ({
         ...emptyRow(video),
-        state: place === 0 && isHeldForPhotos ? "waitingForPhotos" : "waiting",
+        state: place === 0 ? firstState : "waiting",
         canChooseHigh: video.highTooLarge === undefined,
         highTooLarge: video.highTooLarge,
-        quality: waitingInHigh.includes(video.id) ? "high" : "default",
+        quality: qualityOf(video),
         canCancel: true,
       }),
     ),
   ];
+}
+
+/** A video that starts again after a quality switch waits for no other one, so its row says what comes next. */
+function firstWaitingState(snapshot: Snapshot<AddVideoContext>): VideoRowState {
+  if (snapshot.path[0] === "waitingForPhotos") {
+    return "waitingForPhotos";
+  }
+  const { current, waiting } = snapshot.context;
+  const startsAgain = !isRunning(snapshot) && current?.id === waiting[0]?.id;
+  return startsAgain ? "checking" : "waiting";
 }
 
 function emptyRow(video: VideoRef) {
@@ -99,11 +108,12 @@ function endedRow(outcome: VideoOutcome): VideoRow {
 }
 
 function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
-  const { current, progress, sizes, quality, temp } = snapshot.context;
+  const { current, progress, sizes, temp } = snapshot.context;
   if (!current || !isRunning(snapshot)) {
     return [];
   }
   const state = runningState(snapshot.path[0]);
+  const quality = qualityOf(current);
   const highTooLarge = sizes ? sizes.highTooLarge : current.highTooLarge;
   const isHighPossible = sizes ? sizes.high !== undefined : highTooLarge === undefined;
   const isFallback = quality === "high" && temp?.quality === "default";
@@ -122,13 +132,6 @@ function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
   ];
 }
 
-/** The running video's state by the machine's; the cleanup before a restart is the only other one. */
-const RUNNING_STATES = new Map<string, VideoRowState>([
-  ["checking", "checking"],
-  ["shrinking", "shrinking"],
-  ["saving", "saving"],
-]);
-
-function runningState(name: string): VideoRowState {
-  return RUNNING_STATES.get(name) ?? "restarting";
+function runningState(name: string | undefined): VideoRowState {
+  return name === "shrinking" || name === "saving" ? name : "checking";
 }
