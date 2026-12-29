@@ -226,7 +226,7 @@ export function askRow(ask: AskSummary) {
         ? copy("albums.link_no_longer_works")
         : pendingAskLabel(ask);
   const onItsWay = ask.accepted === "gettingAlbum";
-  const tone = ask.status === "waiting" && !onItsWay ? "warning" : "neutral";
+  const tone = isWaiting(ask) && !onItsWay ? "warning" : "neutral";
   const row = listRow({
     title,
     subtitle: label,
@@ -503,7 +503,12 @@ onOutput(joinActor, (output) => {
   if (output.type === openAlbum.type) clearPasteBoxes(document);
 });
 
-/** Requests that ended without an answer, as their link stopped working: nobody has to wait for them. */
+/** Whether an answer can still bring the album: not once the album let you in and this phone could not open it. */
+export function isWaiting(ask: AskSummary): boolean {
+  return ask.status === "waiting" && requestStep(ask) !== "cannotOpen";
+}
+
+/** Requests that ended without the album: nobody has to wait for them. */
 export function deadLinkSection(asks: readonly AskSummary[]) {
   if (asks.length === 0) return nothing;
   return html`<section data-motion-key="section:dead" aria-labelledby="couldn-t-join">
@@ -514,11 +519,14 @@ export function deadLinkSection(asks: readonly AskSummary[]) {
   </section>`;
 }
 
-/** Requests of this phone, shown on the start screen and on Photos: those that wait for an answer, then those whose link stopped working. */
+/** Requests of this phone, shown on the start screen and on Photos: those that wait for an answer, then those that could not join. */
 export function pendingAsks() {
   return watch(foldersActor, ({ context: { asks } }) => {
-    const waiting = asks.filter(({ status }) => status === "waiting");
-    const dead = asks.filter(({ status, closed }) => status === "linkOff" && !closed);
+    const waiting = asks.filter(isWaiting);
+    const dead = asks.filter(
+      (ask) =>
+        (ask.status === "linkOff" && !ask.closed) || (ask.status === "waiting" && !isWaiting(ask)),
+    );
     if (waiting.length === 0) return deadLinkSection(dead);
     return html`<section aria-label=${copy("albums.waiting_to_join")}>
       <h2 class="ui-label mb-2">${t("albums.waiting_to_join")}</h2>

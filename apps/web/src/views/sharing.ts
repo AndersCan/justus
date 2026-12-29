@@ -8,7 +8,7 @@ import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
 import { requestsActor } from "../machines/requests-machine";
 import { requestRowOf } from "../utils/people";
-import { askRow, deadLinkSection, joinBox, offerKey, offerRow } from "./albums";
+import { askRow, deadLinkSection, isWaiting, joinBox, offerKey, offerRow } from "./albums";
 import { avatarBadge } from "./avatar";
 import { errorBanner } from "./error-banner";
 import { requestLineText } from "./gallery";
@@ -159,8 +159,8 @@ function whoseComputer(owner: ComputerOwner) {
 function sharingSections(options: WaitingSection) {
   const { requests, view } = options;
   const asks = openAsks(view.asks);
-  const waiting = asks.filter(({ status }) => status === "waiting");
-  const ended = asks.filter(({ status }) => status !== "waiting");
+  const waiting = asks.filter(isWaiting);
+  const ended = asks.filter((ask) => !isWaiting(ask));
   const keys = [
     ...view.offers.map((offer) => "invite:" + offerKey(offer)),
     ...requests.map((request) => "request:" + requestKey(request)),

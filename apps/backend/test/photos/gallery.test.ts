@@ -238,6 +238,45 @@ describe("listGallery", () => {
     }
   });
 
+  /** A list that brings a photo every 2 s, as from a slow disk. */
+  function slowDrive(drive: Drive, options: { photos: number }): Drive {
+    return {
+      ...drive,
+      async *list(dir, listOptions) {
+        for await (const entry of drive.list(dir, listOptions)) {
+          for (let n = 0; n < options.photos; n++) {
+            await new Promise<void>((resolve) => setTimeout(resolve, 2_000));
+            yield { ...entry, path: `/photos/p${n}.jpg` };
+          }
+        }
+      },
+    };
+  }
+
+  it.each([
+    { photos: 4, isRead: false, shown: 4, complete: true, afterMs: 8_000 },
+    { photos: 100, isRead: false, shown: 0, complete: false, afterMs: 9_000 },
+    { photos: 4, isRead: true, shown: 1, complete: false, afterMs: 3_000 },
+  ])("waits up to 9 s for a first list that keeps coming: %o", async (each) => {
+    vi.useFakeTimers();
+    try {
+      const [a] = devices(1);
+      const da = await a.drives.openOwn("a");
+      await photoAt(da, { id: "p", addedAt: 1000 });
+      const drive = slowDrive(da, each);
+      const lastEntries = new Map<string, DriveScan["entries"]>();
+      const options = { removedFrom: da, memberName: () => "X", log: a.log, lastEntries };
+      if (each.isRead) await listGallery([{ key: da.key, drive: da }], options);
+      const pending = listGallery([{ key: da.key, drive }], options);
+      await vi.advanceTimersByTimeAsync(each.afterMs);
+      const { photos, complete } = await pending;
+      expect(complete).toBe(each.complete);
+      expect(photos).toHaveLength(each.shown);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the whole list when an older part of it is read later", async () => {
     const [a, b] = devices(2);
     const da = await a.drives.openOwn("a");

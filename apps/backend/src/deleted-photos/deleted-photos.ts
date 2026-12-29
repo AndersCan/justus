@@ -247,8 +247,12 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     for (const entry of await deletedIn(deleted)) {
       const id = ports.digest(`${deleted.live.key}:${entry.path}`).slice(0, 32);
       if (ended.has(id) || kept.load().photos.some((photo) => photo.id === id)) continue;
-      // One that cannot be read does not hold up the others.
-      if (!(await keepOne(entry, { deleted, id }))) isAllKept = false;
+      // One that cannot be read or has no room does not hold up the others.
+      const isKept = await keepOne(entry, { deleted, id }).catch((thrown: unknown) => {
+        log("error", { where: "computer.keepDeleted", err: errText(thrown) });
+        return false;
+      });
+      if (!isKept) isAllKept = false;
     }
     return isAllKept;
   }

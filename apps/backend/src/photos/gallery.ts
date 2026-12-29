@@ -117,23 +117,38 @@ export interface ListPhotosOptions {
   wait: false;
   /** As in `Drive.list`. */
   older?: true;
+  /** Nothing of this drive was read before, so there is nothing else to show. */
+  isFirst?: boolean;
 }
+
+/** A first list that still brings photos may take so many times `SCAN_TIMEOUT_MS`. The page waits 15 s for an album to open. */
+const FIRST_SCAN_WAITS = 3;
 
 /**
  * The drive's photos, or "timeout" when the list did not come in time. Without `wait: false` it also
  * waits for a peer to send what this device lacks of the list; when nobody has it, that never ends.
+ * With `isFirst`, a big album on a slow disk gets more time while photos keep coming.
  */
 export async function listPhotosInTime(
   drive: Drive,
   options?: ListPhotosOptions,
 ): Promise<DriveEntry[] | "timeout"> {
+  const { isFirst = false, ...listOptions } = options ?? {};
+  const entries: DriveEntry[] = [];
+  const mostWaits = isFirst ? FIRST_SCAN_WAITS : 1;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<"timeout">((resolve) => {
-    timer = setTimeout(() => resolve("timeout"), SCAN_TIMEOUT_MS);
+    function waitOnce(waits: number): void {
+      const before = entries.length;
+      timer = setTimeout(() => {
+        if (entries.length > before && waits < mostWaits) waitOnce(waits + 1);
+        else resolve("timeout");
+      }, SCAN_TIMEOUT_MS);
+    }
+    waitOnce(1);
   });
   async function scan(): Promise<DriveEntry[]> {
-    const entries: DriveEntry[] = [];
-    for await (const entry of drive.list(DRIVE_PATH_PHOTOS, options)) entries.push(entry);
+    for await (const entry of drive.list(DRIVE_PATH_PHOTOS, listOptions)) entries.push(entry);
     return entries;
   }
   try {
@@ -224,7 +239,8 @@ export async function listGallery(
   const results = await Promise.all(
     sources.map(async ({ key, drive }): Promise<DriveScan | null> => {
       try {
-        const entries = await listPhotosInTime(drive, { wait: false });
+        const isFirst = !lastPart?.has(key) && !lastEntries?.has(key);
+        const entries = await listPhotosInTime(drive, { wait: false, isFirst });
         if (entries === "timeout") {
           complete = false;
           log("error", { where: "drive.scan", drive: short(key), err: "list timed out" });

@@ -248,7 +248,7 @@ describe("pending asks", () => {
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingToJoin"));
   });
 
-  test("a waiting ask's line is in the warning colour; a turned-off ask's is muted", async () => {
+  test("a waiting ask's line is in the warning colour; that of one that ended is muted", async () => {
     const host = document.createElement("div");
     render(pendingAsks(), host);
     await load(["a"], [ask("waiting")]);
@@ -257,6 +257,9 @@ describe("pending asks", () => {
     }
     expect(line()?.classList.contains("text-warn-fg")).toBe(true);
     await load(["a"], [ask("linkOff")]);
+    expect(line()?.classList.contains("text-muted")).toBe(true);
+    await load(["a"], [ask("waiting")]);
+    await load(["a"], [{ ...ask("waiting"), accepted: "cannotOpen" } as never]);
     expect(line()?.classList.contains("text-muted")).toBe(true);
   });
 
