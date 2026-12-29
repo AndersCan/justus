@@ -5,7 +5,7 @@
  * Portable on purpose: no test-runner or Node built-in imports, so esbuild can bundle
  * it for Bare. A runtime supplies a {@link DriveWorld} and a `Check`.
  */
-import type { Drive, DriveStore, OpenResult } from "../../src/ports/drive-store.ts";
+import type { Drive, DriveStore } from "../../src/ports/drive-store.ts";
 import { isTimeout } from "../../src/ports/drive-timeout.ts";
 import { eventually, type Check } from "../p2p-scenarios.ts";
 import { clearingCases } from "./drive-clearing.contract.ts";
@@ -85,15 +85,6 @@ async function listedAt(store: DriveStore, key: string, version: number): Promis
 }
 
 /** `a` owns a drive with /x, /y and /deleted.json; `b` has read all three. */
-/** Calls the optional `clearEveryVersion`; an error value when the drive does not offer it. */
-async function clearEveryVersion(
-  drive: Drive,
-  ids: readonly string[],
-): Promise<OpenResult<{ cleared: number }>> {
-  if (!drive.clearEveryVersion) return [new Error("clearEveryVersion not offered"), null];
-  return drive.clearEveryVersion(ids, { timeoutMs: 5_000 });
-}
-
 async function keeperSetup(world: DriveWorld, t: Check) {
   const { a, b, own, remote } = await pair(world, t);
   await own.put("/x", bytes("photo"));
@@ -1298,7 +1289,7 @@ export const cases: DriveCase[] = [
         (v) => v === own.version(),
         "b has the deletes",
       );
-      const found = await remote.deletedSince?.(since, { dir: "/photos", timeoutMs: 5_000 });
+      const found = await remote.deletedSince(since, { dir: "/photos", timeoutMs: 5_000 });
       const shown = found?.map(({ path, size, metadata: { name } }) => ({ path, size, name }));
       t.eq(shown, [{ path: "/photos/new.jpg", size: 3, name: "New" }], "what was deleted");
       const [error, old] = await b.store.openAt(own.key, found?.[0]?.version ?? 0, {
@@ -1306,7 +1297,7 @@ export const cases: DriveCase[] = [
       });
       t.noErr([error], "openAt its version");
       t.eq(await old?.readSmall("/photos/new.jpg", 10, { timeoutMs: 2_000 }), "new", "readable");
-      const newer = await remote.deletedSince?.(own.version(), { dir: "/photos", timeoutMs: 500 });
+      const newer = await remote.deletedSince(own.version(), { dir: "/photos", timeoutMs: 500 });
       t.eq(newer, [], "nothing after the newest");
     },
   },
@@ -1856,7 +1847,7 @@ export const realOnlyCases: DriveCase[] = [
         (v) => v === false,
         "b sees the delete",
       );
-      const [err, res] = await clearEveryVersion(remote, ["p1"]);
+      const [err, res] = await remote.clearEveryVersion(["p1"], { timeoutMs: 5_000 });
       t.noErr([err], "clearEveryVersion");
       t.eq((res?.cleared ?? 0) > 0, true, "old bytes cleared");
       await a.disconnect();
@@ -1891,7 +1882,7 @@ export const realOnlyCases: DriveCase[] = [
         (v) => v === false,
         "b sees the delete",
       );
-      const [err] = await clearEveryVersion(remote, ["a1"]);
+      const [err] = await remote.clearEveryVersion(["a1"], { timeoutMs: 5_000 });
       t.noErr([err], "clearEveryVersion");
       t.eq(
         await remote.readSmall("/photos/b2.jpg", 20, { timeoutMs: 500 }),
@@ -1917,7 +1908,7 @@ export const realOnlyCases: DriveCase[] = [
         (v) => v === "first",
         "b reads the new id",
       );
-      const [err] = await clearEveryVersion(remote, ["c3"]);
+      const [err] = await remote.clearEveryVersion(["c3"], { timeoutMs: 5_000 });
       t.noErr([err], "clearEveryVersion");
       t.eq(
         await remote.readSmall("/photos/d3.jpg", 20, { timeoutMs: 500 }),

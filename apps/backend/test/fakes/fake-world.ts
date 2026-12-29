@@ -750,7 +750,12 @@ function makeCopy(options: {
       return cleared;
     },
     sentWithin: (path, ms) => live.sentWithin(path, ms),
+    heldByPeer: (path, opts) => live.heldByPeer(path, opts),
     clearEveryVersion: async () => [new Error("read-only copy"), null],
+    async deletedSince(since, opts) {
+      const deleted = await live.deletedSince(since, opts);
+      return deleted.filter((each) => each.version < version);
+    },
     async *list(dir) {
       const prefix = dir.endsWith("/") ? dir : `${dir}/`;
       const paths = [...files.keys()].sort((x, y) =>

@@ -115,7 +115,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     }
     // Photos can come and go between two looks.
     const options = { dir: DRIVE_PATH_PHOTOS, timeoutMs: READ_WAIT_MS };
-    const gone = (await live.deletedSince?.(since, options)) ?? [];
+    const gone = await live.deletedSince(since, options);
     for (const entry of gone) seen.set(entry.path, entry);
     return [...seen.values()];
   }

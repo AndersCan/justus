@@ -45,7 +45,7 @@ it("clears the deleted photo with nobody connected, and leaves the other", async
   far.destroy();
   await expect.poll(() => kept.has("/photos/p1.jpg")).toBe(true);
 
-  const [clearError] = (await kept.clearEveryVersion?.(["p1"], { timeoutMs: 1_000 })) ?? [];
+  const [clearError] = await kept.clearEveryVersion(["p1"], { timeoutMs: 1_000 });
 
   expect(clearError).toBeNull();
   expect(await kept.has("/photos/p1.jpg")).toBe(false);

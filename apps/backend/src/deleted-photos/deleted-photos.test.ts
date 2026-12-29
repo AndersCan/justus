@@ -57,6 +57,7 @@ function driveWith(paths: readonly string[], options: DriveOptions = {}): Drive 
     async *list(dir: string) {
       yield* entries.filter(({ path }) => path.startsWith(dir));
     },
+    deletedSince: () => Promise.resolve([]),
     async wholeHere(path: string): Promise<WholeHere> {
       return paths.includes(path) && !notHere.includes(path) ? "here" : "notHere";
     },

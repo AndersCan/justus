@@ -209,11 +209,11 @@ export type Drive = {
    */
   sentWithin(path: string, ms: number): Promise<boolean>;
   /**
-   * Optional. Whether a phone connected now says it has all of `path`; fetches nothing. "yes" and "no" come
+   * Whether a phone connected now says it has all of `path`; fetches nothing. "yes" and "no" come
    * within one answer of the phones, at most `timeoutMs`. "unknown": the file's entry is not on this device, or a
    * phone that has the drive did not say in time what it has. "no" with nobody connected.
    */
-  heldByPeer?(path: string, opts: { timeoutMs: number }): Promise<HeldByPeer>;
+  heldByPeer(path: string, opts: { timeoutMs: number }): Promise<HeldByPeer>;
   /**
    * Keeps this device's copy of `path` and of the drive's file index, now and as the drive
    * grows, so this device can serve `path` while the owner is away; deletes this device's
@@ -236,20 +236,20 @@ export type Drive = {
    */
   clearDeleted(opts: ClearDeletedOptions): Promise<OpenResult<ClearedDeleted>>;
   /**
-   * Optional. Deletes this device's copy of the bytes of every version of the photos `ids` name
+   * Deletes this device's copy of the bytes of every version of the photos `ids` name
    * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs`), except bytes a live entry
    * of another id uses. When part of the drive's index is on no phone that answers it clears what
    * it can find, and the next call looks for the rest. Returns bytes cleared.
    */
-  clearEveryVersion?(
+  clearEveryVersion(
     ids: readonly string[],
     opts: { timeoutMs: number },
   ): Promise<OpenResult<{ cleared: number }>>;
   /**
-   * Optional. The files in `dir` that were deleted after `version`, oldest first, also those that were added after it.
+   * The files in `dir` that were deleted after `version`, oldest first, also those that were added after it.
    * Some of them can be there again. What is on no phone that answers is left out.
    */
-  deletedSince?(version: number, opts: DeletedSinceOptions): Promise<DeletedEntry[]>;
+  deletedSince(version: number, opts: DeletedSinceOptions): Promise<DeletedEntry[]>;
   /**
    * `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer.
    * With `older` it then lists the newest version whose list is all on this device, if there is one.

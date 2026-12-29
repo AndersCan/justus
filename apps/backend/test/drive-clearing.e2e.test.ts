@@ -134,7 +134,7 @@ describe("clearWhenIdle on real drives", () => {
     const copy = await openOn(receiver.store, own);
     expect(await copy.download("/a.heic", WAIT)).toBe("here");
     await eventually(
-      async () => own.heldByPeer?.("/a.heic", WAIT),
+      async () => own.heldByPeer("/a.heic", WAIT),
       (held) => held === "yes",
       "the other phone says it has it",
     );
@@ -159,8 +159,8 @@ describe("clearWhenIdle on real drives", () => {
       (peers) => peers === 1,
       "connected again",
     );
-    expect(await own.heldByPeer?.("/c", { timeoutMs: 2_000 })).toBe("yes");
-    expect(await own.heldByPeer?.("/a", { timeoutMs: 2_000 })).toBe("no");
+    expect(await own.heldByPeer("/c", { timeoutMs: 2_000 })).toBe("yes");
+    expect(await own.heldByPeer("/a", { timeoutMs: 2_000 })).toBe("no");
   }, 20_000);
 });
 
