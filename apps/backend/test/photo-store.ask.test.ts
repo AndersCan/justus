@@ -24,7 +24,6 @@ import {
   type FakeStoreDeps,
   fakeStoreDeps,
   joinThroughAsk,
-  keepsAlbumsPlain,
   peerPhone,
   restarted,
 } from "./fakes/fake-store-deps.ts";
@@ -77,20 +76,6 @@ async function scenario(
     owner,
     close,
   };
-}
-
-/** An album with no `albumKeys`, so the share-key request flow still applies; the Admin restarts on a phone that cannot make album keys, so the album stays plain. */
-async function plainAlbumScenario() {
-  const s = await scenario();
-  await s.admin.store.close();
-  const file = join(s.admin.deps.storageDir, "justus.json");
-  const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
-  for (const folder of saved.folders) delete folder.albumKeys;
-  s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
-  s.admin.deps = keepsAlbumsPlain(restarted(s.admin.deps));
-  s.admin.store = createPhotoStore(s.admin.deps);
-  await s.admin.store.ready();
-  return s;
 }
 
 /** The drive object the store itself holds, so a test can replace its methods. */
@@ -409,7 +394,9 @@ describe("ask", () => {
       s.admin.deps.fs.readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"),
     );
     expect(saved.folders[0].answers).toEqual({ [s.outboxKey]: "accepted" });
-    expect(saved.folders[0].declinedAsks ?? {}).toEqual({});
+    // Only the end of this yes goes by it: a newer ask is a request again.
+    const { requestedAt } = file.requests[`invite:${s.invite.code}`];
+    expect(saved.folders[0].declinedAsks).toEqual({ [s.outboxKey]: requestedAt });
     expect(saved.folders[0].declines).toBeUndefined();
     await s.close();
   });
@@ -488,20 +475,6 @@ describe("ask", () => {
     await s.close();
   });
 
-  it("an old-style request still behaves as before", async () => {
-    const s = await plainAlbumScenario();
-    await s.joiner.store.join(s.shareKey);
-    await connect(s);
-    const { requests } = await s.admin.store.requests();
-    expect(requests).toHaveLength(1);
-    await s.admin.store.respond(s.folderId, requests[0].requesterKey, false);
-    const saved = JSON.parse(
-      s.admin.deps.fs.readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"),
-    );
-    expect(saved.folders[0].answers ?? {}).toEqual({});
-    await s.close();
-  });
-
   it("an ask copied into another phone's outbox is listed once, for the phone that sealed it", async () => {
     for (const aliceLast of [true, false]) {
       const s = await scenario();
@@ -527,19 +500,6 @@ describe("ask", () => {
       await mallory.store.close();
       await s.close();
     }
-  });
-
-  it("a declined identity's old-style request is not hidden", async () => {
-    const s = await plainAlbumScenario();
-    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
-    await connect(s);
-    const first = (await s.admin.store.requests()).requests;
-    await s.admin.store.respond(s.folderId, first[0].requesterKey, false);
-    await s.joiner.store.join(s.shareKey);
-    await connect(s);
-    const after = (await s.admin.store.requests()).requests;
-    expect(after.some((r) => r.requesterKey !== first[0].requesterKey)).toBe(true);
-    await s.close();
   });
 });
 
@@ -703,23 +663,6 @@ describe("accepting as a Viewer", () => {
     expect(await readText(albumDrive, "/viewers.json")).toBeUndefined();
     expect(await readText(albumDrive, "/members.json")).not.toBeUndefined();
     expect(JSON.parse((await readText(albumDrive, "/members.json"))!).members[s.key].color).toBe(1);
-    await s.close();
-  });
-
-  it("an old-style request cannot be a Viewer", async () => {
-    const s = await plainAlbumScenario();
-    await s.joiner.store.join(s.shareKey);
-    await connect(s);
-    const { requests } = await s.admin.store.requests();
-    expect(requests[0].viaInvite).toBeUndefined();
-    const refused = await s.admin.store.respond(
-      s.folderId,
-      requests[0].requesterKey,
-      true,
-      "reader",
-    );
-    expect(refused[0]).toMatchObject({ code: PhotoError.VIEWER_NEEDS_INVITE });
-    expect((await s.admin.store.requests()).requests).toHaveLength(1);
     await s.close();
   });
 
@@ -1118,6 +1061,25 @@ describe("turning off invite links", () => {
     await reopened.ready();
     const summary = (await reopened.folders()).folders.find((f) => f.id === s.folderId);
     expect(summary!.invite!.code).toBe(code);
+    await reopened.close();
+    await s.joiner.store.close();
+  });
+
+  it("the album says how its last link ended, also after a restart", async () => {
+    const s = await scenario();
+    const lastEnded = async (store: Pick<typeof s.admin.store, "folders">) =>
+      (await store.folders()).folders.find((f) => f.id === s.folderId)?.invite?.lastEnded;
+    expect(await lastEnded(s.admin.store)).toBeUndefined();
+    const endsAt = Date.now() + 86_400_000;
+    await s.admin.store.saveInviteLink(s.folderId, endsAt);
+    expect(await lastEnded(s.admin.store)).toBeUndefined();
+    await s.admin.store.endInviteLink(s.folderId, endsAt);
+    expect(await lastEnded(s.admin.store)).toEqual({ why: "turnedOff", endsAt });
+    await s.admin.store.turnOffInvite(s.folderId);
+    await s.admin.store.close();
+    const reopened = createPhotoStore(restarted(s.admin.deps));
+    await reopened.ready();
+    expect(await lastEnded(reopened)).toEqual({ why: "turnedOff" });
     await reopened.close();
     await s.joiner.store.close();
   });
@@ -2427,32 +2389,24 @@ describe("a joiner checks a link against the owner's published list", () => {
   it("a replaced link is not listed", async () => {
     const s = await scenario();
     await s.admin.store.close();
-    // An album the Admin was handed gets a new key, and with it a new link, at the next start.
+    // Earlier versions gave an album a new key, and with it a new link.
     const file = join(s.admin.deps.storageDir, "justus.json");
     const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
     const album = saved.folders.find((f: { id: string }) => f.id === s.folderId);
-    Object.assign(album, {
-      adminChain: [s.shareKey, s.shareKey],
-      selfNs: `folder/${s.folderId}`,
-    });
+    const replaced = "ab".repeat(32);
+    Object.assign(album, { retiredInvites: [replaced], retiredWhy: { [replaced]: "replaced" } });
     s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const admin = createPhotoStore(restarted(s.admin.deps));
     await admin.ready();
-    async function codeNow() {
-      return (await admin.folders()).folders.find((f) => f.id === s.folderId)?.invite?.code;
-    }
-    await until(async () => (await codeNow()) !== s.invite.code);
-    const second = await codeNow();
-    expect(second).not.toBe(s.invite.code);
     // The list is written when a link is turned off: that one is on it, the replaced one is not.
     expect((await admin.turnOffInvite(s.folderId))[0]).toBeNull();
     const c = buildStore("Cy", s.hub);
     await c.store.ready();
-    expect(await c.store.linkTurnedOff(second!, s.owner)).toEqual([null, { turnedOff: true }]);
     expect(await c.store.linkTurnedOff(s.invite.code, s.owner)).toEqual([
       null,
-      { turnedOff: false },
+      { turnedOff: true },
     ]);
+    expect(await c.store.linkTurnedOff(replaced, s.owner)).toEqual([null, { turnedOff: false }]);
     await c.store.close();
     await admin.close();
     await s.joiner.store.close();
@@ -2524,6 +2478,91 @@ describe("names the Admin's phone sent: wiring", () => {
     const saved = JSON.parse(files.readFileSync(join(storageDir, "justus.json"), "utf8"));
     expect(saved.asks[0].names).toEqual({ album: "Trip", owner: "Anna" });
     await scene.close();
+  });
+
+  it("taking a friend's invite asks with the join sheet's default downloads", async () => {
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-offer-keep-default-");
+    const code = "e".repeat(64);
+    const owner = "f".repeat(64);
+    files.writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({
+        version: 2,
+        name: "Joiner",
+        folders: [],
+        activeFolderId: null,
+        asks: [],
+        offers: [{ code, owner, albumName: "Trip", ownerName: "Anna" }],
+        gone: [],
+      }),
+    );
+    const scene = await scenario(undefined, { storageDir, fs: files });
+    const [, taken] = await scene.joiner.store.joinOffer(code, owner);
+    expect(taken?.ask.keepAll).toEqual({ mobileData: false, skipsBigVideos: true });
+    const saved = JSON.parse(files.readFileSync(join(storageDir, "justus.json"), "utf8"));
+    expect(saved.asks).toEqual([
+      expect.objectContaining({ code, keepAll: { mobileData: false, skipsBigVideos: true } }),
+    ]);
+    await scene.close();
+  });
+
+  it("taking a friend's invite keeps the choice of an earlier ask for the same code", async () => {
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-offer-keep-earlier-");
+    const code = "9".repeat(64);
+    const owner = "8".repeat(64);
+    files.writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({
+        version: 2,
+        name: "Joiner",
+        folders: [],
+        activeFolderId: null,
+        asks: [
+          {
+            code,
+            owner,
+            status: "waiting",
+            askedAt: 1,
+            keepAll: { mobileData: true },
+          },
+        ],
+        offers: [{ code, owner, albumName: "Trip", ownerName: "Anna" }],
+        gone: [],
+      }),
+    );
+    const scene = await scenario(undefined, { storageDir, fs: files });
+    const [, taken] = await scene.joiner.store.joinOffer(code, owner);
+    expect(taken?.ask.keepAll).toEqual({ mobileData: true });
+    const saved = JSON.parse(files.readFileSync(join(storageDir, "justus.json"), "utf8"));
+    expect(saved.asks).toEqual([expect.objectContaining({ code, keepAll: { mobileData: true } })]);
+    await scene.close();
+  });
+
+  it("an ask made while a friend's invite is being taken keeps its own choice", async () => {
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-offer-keep-meanwhile-");
+    const code = "7".repeat(64);
+    const owner = "6".repeat(64);
+    files.writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({
+        version: 2,
+        name: "Joiner",
+        folders: [],
+        activeFolderId: null,
+        asks: [],
+        offers: [{ code, owner, albumName: "Trip", ownerName: "Anna" }],
+        gone: [],
+      }),
+    );
+    const { joiner, close } = await scenario(undefined, { storageDir, fs: files });
+    const asked = joiner.store.ask({ code, owner, keepAll: { mobileData: true } });
+    const [, taken] = await joiner.store.joinOffer(code, owner);
+    await asked;
+    expect(taken?.ask.keepAll).toEqual({ mobileData: true });
+    await close();
   });
 
   it("heard names come back after a restart and the screen is told when they arrive", async () => {

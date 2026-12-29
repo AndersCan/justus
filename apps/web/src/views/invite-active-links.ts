@@ -22,6 +22,7 @@ export async function turnOffOne(folder: FolderSummary, options: TurnOffOneOptio
     title: copy("invite.end_this_link_title"),
     detail: copy("invite.end_link_detail"),
     confirmLabel: copy("invite.turn_off"),
+    cancelLabel: copy("invite.cancel"),
     tone: "danger",
   });
   if (ok) inviteLink.endLink(folder.id, { endsAt: options.endsAt });
@@ -38,6 +39,7 @@ export async function turnOffAll(folder: FolderSummary, options: TurnOffAllOptio
     title: copy("invite.turn_off_all_title"),
     detail,
     confirmLabel: copy("invite.turn_off"),
+    cancelLabel: copy("invite.cancel"),
     tone: "danger",
   });
   if (ok) inviteLink.turnOffLink(folder.id, folder.invite.code);
@@ -57,7 +59,7 @@ export function activeLinksPart(
 ): TemplateResult | typeof nothing {
   const { links, isAlone, view, now } = options;
   if (links.length === 0) return nothing;
-  const busy = view.state === "turningOff";
+  const busy = view.isTurningOffAll === true;
   const rows = repeat(
     links,
     ({ endsAt }) => endsAt,
@@ -98,7 +100,7 @@ function activeLinksPartRow(folder: FolderSummary, options: ActiveLinksPartRowOp
   const { link, view, now, busy } = options;
   const { endsAt, madeAt } = link;
   const end = linkEndText(endsAt, now);
-  const isEnding = view.state === "endingLink" && view.endingEndsAt === endsAt;
+  const isEnding = view.endingEndsAt === endsAt;
   const endDisabled = busy || isEnding;
   function turnOffThisOne() {
     void turnOffOne(folder, { endsAt });

@@ -145,7 +145,7 @@ describe("reports sheet", () => {
       access,
       [
         "1 photo Dee added isn't on Dee's phone, and is gone for everyone after this.",
-        "1 photo is only on Dee's phone, and no one else can get it after this.",
+        "1 photo may be only on Dee's phone, and gone for everyone else after this.",
         access,
         "The 1 photo Dee added leaves this album on your phone now.",
       ].join("\n"),

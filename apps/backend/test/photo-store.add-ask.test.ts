@@ -15,7 +15,6 @@ import {
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
-import { handOver } from "./fakes/handed-over-album.ts";
 import { doraInAdasAlbum, turnOff, turnOn } from "./fakes/limited-phone.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -276,7 +275,7 @@ describe("a Viewer asks to add photos", () => {
   }, 30_000);
 
   it("is forgotten when the Viewer is let in while their phone is off", async () => {
-    const { hub, ada, ben, benKey, albumId, benFolderId } = await benHasAsked();
+    const { ada, ben, benKey, albumId, benFolderId } = await benHasAsked();
     await ben.store.close();
     expect((await ada.store.makeMember(albumId, benKey))[0]).toBeNull();
 
@@ -307,37 +306,6 @@ describe("a Viewer asks to add photos", () => {
     await sleep(100);
     expect(await left()).toEqual({ saved: false, onDrive: false });
     await ben.store.close();
-    await ada.store.close();
-  }, 30_000);
-
-  it("is forgotten when the Viewer is handed the album, and at start-up by an Admin who still has it saved", async () => {
-    const { ada, ben, benKey, albumId, benFolderId, left } = await benHasAsked();
-    // The earlier version let the Viewer add photos first, then handed the album on.
-    expect((await ada.store.makeMember(albumId, benKey))[0]).toBeNull();
-    await until(async () => (await mine(ben.store, benFolderId))?.role === "member");
-    await handOver({ from: ada, to: ben, folderId: albumId });
-
-    const { deps, store: back } = ben;
-    await until(async () => (await mine(back, benFolderId))?.role === "creator", 15_000);
-    expect((await mine(back, benFolderId))?.role).toBe("creator");
-    await sleep(100);
-    expect(await left(deps)).toEqual({ saved: false, onDrive: false });
-    await back.close();
-
-    // As an app from before the ask was ever cleared left it.
-    for (const file of savedFiles(ben.deps)) {
-      const text = ben.deps.fs.readFileSync(file, "utf8");
-      ben.deps.fs.writeFileSync(
-        file,
-        text.replaceAll('"role":"creator"', '"role":"creator","askedToAdd":5'),
-      );
-    }
-    const later = restarted(deps);
-    expect(savedState(later)).toContain('"askedToAdd":5');
-    const again = createPhotoStore(later);
-    await again.ready();
-    expect(savedState(later)).not.toContain('"askedToAdd"');
-    await again.close();
     await ada.store.close();
   }, 30_000);
 

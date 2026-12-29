@@ -17,7 +17,6 @@ function albumOf(album: Partial<StoredAlbum>, files: StoredFile[]): StoredAlbum 
 const sizes = {
   totalBytes: () => 9000,
   freeBytes: () => 5000,
-  cacheBytes: () => 70,
   isLocked: () => Promise.resolve(false),
 };
 
@@ -39,7 +38,6 @@ test("every album is listed, largest first, and originals are counted by who els
   expect(report).toStrictEqual({
     totalBytes: 9000,
     freeBytes: 5000,
-    cacheBytes: 70,
     albums: [
       {
         folderId: "home",

@@ -34,12 +34,13 @@ class OriginalPhotosTest {
 
         val kept = File(item.getString("path"))
         assertArrayEquals(picked.readBytes(), kept.readBytes())
-        assertEquals("jpg", kept.extension)
+        assertEquals("bin", kept.extension)
         assertEquals("Beach.jpg", item.getString("name"))
         assertEquals("2026-08-01T12:00:00", item.getString("takenAt"))
         assertTrue(item.getBoolean("untouched"))
         assertFalse(item.has("original"))
-        assertEquals("jpg", photoExt(File(item.getString("thumb")).readBytes()))
+        val thumb = File(item.getString("thumb")).readBytes()
+        assertArrayEquals(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte()), thumb.copyOf(3))
     }
 
     @Test

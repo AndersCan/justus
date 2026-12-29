@@ -22,16 +22,7 @@ import { requests, requestsActor } from "../machines/requests-machine";
 import { folders } from "../machines/folders-machine";
 import { gateway } from "../gateway";
 import { gallery, galleryActor, galleryViewModel } from "../machines/gallery-machine";
-import {
-  acceptAllToast,
-  handingLine,
-  albumView,
-  declinedToast,
-  revealMember,
-  requestIdentity,
-  removeDetail,
-  adminLineText,
-} from "./album";
+import { acceptAllToast, albumView, declinedToast, requestIdentity, removeDetail } from "./album";
 // As in the app: the Sharing list keeps the join requests up to date.
 import "./albums";
 import {
@@ -109,6 +100,9 @@ const memberRows = (host: HTMLElement) => [
 
 const controls = (row: Element) => [...row.querySelectorAll("button")].map((b) => flat(b).trim());
 afterEach(() => friends.close());
+function openPeoplePage() {
+  open("/sharing/f1");
+}
 
 interface PersonOptions {
   name: string;
@@ -163,6 +157,7 @@ function addingSwitch(sheet: ParentNode) {
 }
 
 describe("Stop adding photos and videos", () => {
+  beforeEach(openPeoplePage);
   const viewerStatus = {
     ...status,
     members: [
@@ -173,7 +168,6 @@ describe("Stop adding photos and videos", () => {
   } as unknown as SyncStatus;
   const open = () => {
     syncActor.send(statusSeen.create({ status: viewerStatus }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     return host;
@@ -193,7 +187,6 @@ describe("Stop adding photos and videos", () => {
     const old = { key: "k9", name: "Oda", admin: false, connected: false, color: 3 };
     const oldStatus = { ...viewerStatus, members: [me, old] } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: oldStatus }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     expect(controls(memberRows(host)[1])).toEqual([
@@ -230,6 +223,26 @@ describe("Stop adding photos and videos", () => {
     await vi.waitFor(() => expect(gateway.makeViewer).toHaveBeenCalledWith("f1", "k1"));
   });
 
+  test.each([ADDING_SWITCH, /^Remove /])(
+    "a yes to %s after the page was left changes nobody",
+    async (button) => {
+      vi.mocked(gateway.makeViewer).mockClear();
+      vi.mocked(gateway.removeMember).mockClear();
+      let answer: (yes: boolean) => void = () => {};
+      vi.mocked(confirmAction)
+        .mockClear()
+        .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await tapInPersonSheet(open(), { name: "Nils", button });
+      await vi.waitFor(() => expect(confirmAction).toHaveBeenCalled());
+      history.pushState(null, "", "/sharing/f2");
+      dispatchEvent(new PopStateEvent("popstate"));
+      answer(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(gateway.makeViewer).not.toHaveBeenCalled();
+      expect(gateway.removeMember).not.toHaveBeenCalled();
+    },
+  );
+
   test("a Viewer row and the Admin's own row have no Make a Viewer button", () => {
     const rows = memberRows(open());
     for (const name of ["Vi", "Me"]) {
@@ -251,7 +264,6 @@ describe("Stop adding photos and videos", () => {
         } as unknown as SyncStatus,
       }),
     );
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const rows = memberRows(host);
@@ -278,7 +290,6 @@ describe("Stop adding photos and videos", () => {
 
   test("each row's avatar is the colour of that person's header dot", () => {
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const fills = memberRows(host).map((r) =>
@@ -289,7 +300,6 @@ describe("Stop adding photos and videos", () => {
 
   test("a member with a colour has a filled avatar, not the outline", () => {
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const badge = memberRows(host)[1].querySelector("span[aria-hidden]")!;
@@ -300,7 +310,6 @@ describe("Stop adding photos and videos", () => {
   test("a member without a colour has an outlined avatar and no style", () => {
     const members = status.members.map((m, i) => (i === 1 ? { ...m, color: undefined } : m));
     syncActor.send(statusSeen.create({ status: { ...status, members } }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const badge = memberRows(host)[1].querySelector("span[aria-hidden]")!;
@@ -310,7 +319,6 @@ describe("Stop adding photos and videos", () => {
 
   test("naming a friend changes that row's label and keeps every row element", async () => {
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const before = memberRows(host);
@@ -335,7 +343,6 @@ describe("Stop adding photos and videos", () => {
       { key: "k2", name: "Nox", admin: false, connected: true },
     ];
     syncActor.send(statusSeen.create({ status: { ...status, members } as never }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const hasArrow = memberRows(host).map((row) => flat(row).trim().includes("›"));
@@ -359,7 +366,6 @@ describe("Stop adding photos and videos", () => {
         },
       }),
     );
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     await vi.waitFor(() => expect(host.textContent).toContain("Not your friend Dad"));
@@ -368,15 +374,14 @@ describe("Stop adding photos and videos", () => {
   });
 
   test("asking for the QR code sets the part the invite sheet reads", () => {
-    people.close();
-    people.open();
+    people.leavePage("f1");
     people.openInvite();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     expect(peopleActor.snapshot().context.invitePart).toBe("link");
     people.showInvitePart("qr");
     expect(peopleActor.snapshot().context.invitePart).toBe("qr");
-    people.close();
+    people.leavePage("f1");
     expect(peopleActor.snapshot().context.invitePart).toBeUndefined();
   });
 });
@@ -392,7 +397,6 @@ describe("same-name people", () => {
   } as unknown as SyncStatus;
   const rows = (s: SyncStatus) => {
     syncActor.send(statusSeen.create({ status: s }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     return memberRows(host);
@@ -459,7 +463,6 @@ describe("album people motion", () => {
 
   const mountAlbum = () => {
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     const host = document.createElement("div");
     document.body.append(host);
     render(albumView("f1"), host);
@@ -523,7 +526,7 @@ describe("album join requests", () => {
 
   afterEach(async () => {
     for (const release of heldReloads.splice(0)) release();
-    requests.forgetAccepted();
+    requests.forgetLetIn();
     if (requests.state() === "confirmingAcceptAll") requests.cancelAcceptAll();
     // An open friend sheet from an earlier test renders into the next album and takes focus (autofocus).
     friends.close();
@@ -539,7 +542,6 @@ describe("album join requests", () => {
     vi.mocked(gateway.requests).mockResolvedValue([null, { requests: list }] as never);
     vi.mocked(gateway.respond).mockClear();
     syncActor.send(statusSeen.create({ status: shown }));
-    people.open();
     requests.refresh();
     const host = document.createElement("div");
     render(albumView("f1"), host);
@@ -553,6 +555,19 @@ describe("album join requests", () => {
   };
   const button = (host: HTMLElement, text: string) =>
     [...host.querySelectorAll("button")].find((b) => name(b) === text);
+
+  test("the closing toast of an old No does not send the No to a newer ask", async () => {
+    const first = { ...ask("Ben", true), requestedAt: 100 };
+    await show([first]);
+    requests.holdDecline("f1", "Ben");
+    await show([{ ...first, requestedAt: 200 }]);
+    requests.holdDecline("f1", "Ben");
+    await requests.sendDecline("f1", "Ben", 100);
+    expect(gateway.respond).not.toHaveBeenCalled();
+    vi.mocked(gateway.respond).mockResolvedValueOnce([null, { ok: true }] as never);
+    await requests.sendDecline("f1", "Ben", 200);
+    expect(gateway.respond).toHaveBeenCalledTimes(1);
+  });
 
   test("the card says a same-name person is already in; a new name has no such line", async () => {
     const withBen = {
@@ -828,135 +843,156 @@ describe("album join requests", () => {
     );
   });
 
-  const acceptedSection = (host: HTMLElement) =>
-    host.querySelector<HTMLElement>('[data-motion-key="section:accepted"]');
+  /** The toast that says who is in shows, once. */
+  async function saysIn(text: string) {
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(text));
+    expect(vi.mocked(toast).mock.calls).toEqual([[text]]);
+  }
 
-  test("after Accept the card says who is in, with a plain See the album to the photos", async () => {
-    const host = await show([ask("nils", true)]);
+  test("after Accept a toast says who is in, and Invite people is the page's one button again", async () => {
+    const host = await onPeoplePage([ask("nils", true)]);
     const folder = { ...status.folder, invite: { code: "c1", owner: "o" } };
     syncActor.send(statusSeen.create({ status: { ...status, folder } }));
     button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const card = acceptedSection(host)!;
-    expect(card.textContent).toContain("nils is in");
-    const link = card.querySelector("a")!;
-    expect(link.textContent?.trim()).toBe("See the album");
-    expect(link.getAttribute("href")).toBe("/albums/f1");
+    await saysIn("nils is in");
+    await vi.waitFor(() => expect(host.textContent).not.toContain("wants to join"));
     expect(coloured(host)).toEqual([]);
   });
 
-  test("focus moves to See the album after Accept, and stays through a re-render", async () => {
-    const host = await show([ask("nils", true)]);
-    document.body.append(host);
-    button(host, "Accept, can only look")!.focus();
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const link = acceptedSection(host)!.querySelector("a")!;
-    await vi.waitFor(() => expect(document.activeElement).toBe(link));
-    host.append(document.createElement("button"));
-    (host.querySelector("button:last-child") as HTMLElement).focus();
-    await requestsActor.settled();
-    expect(document.activeElement).not.toBe(link);
-    host.remove();
-    open("/");
+  test.each([
+    ["Accept, can only look", "1 person is in and can only look"],
+    ["Accept, can add photos and videos", "1 person is in and can add photos and videos"],
+  ])("%s for somebody without a name says one person is in", async (accept, text) => {
+    const host = await onPeoplePage([{ ...ask("nils", true), requesterName: "" }]);
+    button(host, accept)!.click();
+    await saysIn(text);
   });
 
-  test("a second Accept also moves focus to See the album", async () => {
+  test("the row of somebody just let in opens their sheet at once, before the album list knows who they are", async () => {
+    const host = await show([ask("nils", true)]);
+    const [admin] = status.members;
+    const nils = { ...admin!, key: "nils", name: "nils", admin: false, viewer: true };
+    const joined = { ...status, members: [admin!, { ...nils, identity: undefined }] };
+    let answer: (outcome: unknown) => void = () => {};
+    vi.mocked(gateway.respond).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)) as never,
+    );
+    heldReloads.push(() => answer([null, { ok: true }]));
+    const row = () => host.querySelector<HTMLElement>('[data-member-key="nils"]');
+    button(host, "Accept, can only look")!.click();
+    syncActor.send(statusSeen.create({ status: joined }));
+    await vi.waitFor(() => expect(row()).not.toBeNull());
+    expect(row()!.querySelectorAll("button")).toHaveLength(1);
+    expect(row()!.querySelector("[data-person-open]")).not.toBeNull();
+    answer([null, { ok: true }]);
+    await vi.waitFor(() => expect(requests.state()).toBe("showingRequests"));
+    expect(row()!.querySelectorAll("button")).toHaveLength(1);
+  });
+
+  test("the rows of everybody Accept all just let in open their sheets at once too", async () => {
     const host = await show([ask("nils", true), ask("ola", true)]);
-    document.body.append(host);
-    button(host, "Accept, can only look")!.focus();
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const link = acceptedSection(host)!.querySelector("a")!;
-    await vi.waitFor(() => expect(document.activeElement).toBe(link));
-    await vi.waitFor(() => expect(button(host, "Accept, can only look")).toBeTruthy());
-    button(host, "Accept, can only look")!.focus();
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)!.textContent).toContain("ola"));
-    await requestsActor.settled();
-    // A new card per person: lit calls ref(focusOnce) again only for a new element.
-    expect(acceptedSection(host)!.querySelector("a")).not.toBe(link);
-    expect(document.activeElement).toBe(acceptedSection(host)!.querySelector("a"));
-    host.remove();
-    open("/");
+    const [admin] = status.members;
+    const joined = ["nils", "ola"].map((key) => {
+      return { ...admin!, key, name: key, admin: false, viewer: true, identity: undefined };
+    });
+    const answers: ((outcome: unknown) => void)[] = [];
+    const answer = () => new Promise((resolve) => answers.push(resolve)) as never;
+    vi.mocked(gateway.respond).mockImplementationOnce(answer).mockImplementationOnce(answer);
+    heldReloads.push(() => answers.forEach((resolve) => resolve([null, { ok: true }])));
+    const rows = () => [
+      ...host.querySelectorAll('[data-member-key="nils"], [data-member-key="ola"]'),
+    ];
+    const areAsTheyStay = () =>
+      rows().map((row) => {
+        return (
+          row.querySelectorAll("button").length === 1 && !!row.querySelector("[data-person-open]")
+        );
+      });
+    button(host, "Accept all 2, can only look")!.click();
+    await vi.waitFor(() => expect(requests.state()).toBe("confirmingAcceptAll"));
+    requests.confirmAcceptAll();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    syncActor.send(statusSeen.create({ status: { ...status, members: [admin!, joined[0]!] } }));
+    await vi.waitFor(() => expect(areAsTheyStay()).toEqual([true]));
+
+    answers[0]!([null, { ok: true }]);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    syncActor.send(statusSeen.create({ status: { ...status, members: [admin!, ...joined] } }));
+    await vi.waitFor(() => expect(areAsTheyStay()).toEqual([true, true]));
+
+    vi.mocked(gateway.requests).mockResolvedValue([null, { requests: [] }] as never);
+    answers[1]!([null, { ok: true }]);
+    await vi.waitFor(() => expect(requests.state()).toBe("showingRequests"));
+    expect(areAsTheyStay()).toEqual([true, true]);
   });
 
-  const withNils = {
-    ...status,
-    members: [
-      ...status.members,
-      { key: "NILS", name: "nils", connected: false, identity: "in", color: 4, admin: false },
-    ],
-  } as SyncStatus;
-
-  /** Ada accepts nils and the card has focus; his row is not there yet. */
-  async function acceptedNils() {
-    const host = await show([ask("nils", true)]);
+  /** The People page of f1 on screen, with these people asking. */
+  async function onPeoplePage(list: ReturnType<typeof ask>[]) {
+    vi.mocked(toast).mockClear();
+    open("/sharing/f1");
+    const host = await show(list);
     document.body.append(host);
     onTestFinished(() => {
       host.remove();
       open("/");
     });
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() =>
-      expect(document.activeElement).toBe(acceptedSection(host)!.querySelector("a")),
-    );
     return host;
   }
+  function accept(host: HTMLElement) {
+    button(host, "Accept, can only look")!.focus();
+    button(host, "Accept, can only look")!.click();
+  }
 
-  const sees = async (next: SyncStatus) => {
-    syncActor.send(statusSeen.create({ status: next }));
-    await requestsActor.settled();
-  };
-  const nilsRow = (host: HTMLElement) => host.querySelector('[data-member-key="NILS"]');
-
-  test("the is-in card waits for the row, and goes with it when the person is out", async () => {
-    const host = await acceptedNils();
-    await sees({ ...status });
-    expect(acceptedSection(host)).not.toBeNull();
-    await sees(withNils);
-    await vi.waitFor(() => expect(nilsRow(host)).not.toBeNull());
-    expect(acceptedSection(host)).not.toBeNull();
-    await sees({ ...status });
-    await vi.waitFor(() => expect(nilsRow(host)).toBeNull());
-    expect(acceptedSection(host)).toBeNull();
-    const link = host.querySelector("[data-back-link]")!;
-    expect(document.activeElement).toBe(link);
+  test("after Accept focus goes to those still asking, and after the last to the way back", async () => {
+    const host = await onPeoplePage([ask("nils", true), ask("ola", true)]);
+    accept(host);
+    const heading = host.querySelector("[data-requests-heading]")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+    accept(host);
+    const back = host.querySelector("[data-back-link]")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(back));
   });
 
-  test("the card going leaves focus alone when focus is elsewhere", async () => {
-    const host = await acceptedNils();
-    await sees(withNils);
+  test("after Accept focus that is already elsewhere stays there", async () => {
+    const host = await onPeoplePage([ask("nils", true)]);
+    accept(host);
     const elsewhere = document.createElement("button");
     host.append(elsewhere);
     elsewhere.focus();
-    await sees({ ...status });
-    await vi.waitFor(() => expect(acceptedSection(host)).toBeNull());
+    await saysIn("nils is in");
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  test("the card comes after the requests section", async () => {
-    const host = await show([ask("nils", true), ask("ola", true)]);
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const req = host.querySelector('li[data-motion-key^="request:"]')!;
-    expect(
-      req.compareDocumentPosition(acceptedSection(host)!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  test("the card names a saved friend by your name for them", async () => {
+  test("the toast names a saved friend by your name for them", async () => {
     friends.open({ identity: "id-ben", ownName: "Ben" });
     friends.add();
     friends.type("Dad");
     friends.save();
     await friendsActor.settled();
-    const host = await show([
+    const host = await onPeoplePage([
       { ...ask("a", true), requesterName: "Ben", requesterIdentity: "id-ben" },
     ]);
     button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    expect(acceptedSection(host)!.textContent).toContain("Dad is in");
+    await saysIn("Dad is in");
+  });
+
+  test.each([
+    { page: "another album's People", path: "/sharing/f9", says: [] },
+    { page: "another album's photos", path: "/albums/f9", says: [] },
+    { page: "this album's photos", path: "/albums/f1", says: [["nils is in"]] },
+  ])("an Accept that lands on $page says $says", async ({ path, says }) => {
+    const host = await onPeoplePage([ask("nils", true)]);
+    let answer: (outcome: unknown) => void = () => {};
+    vi.mocked(gateway.respond).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)) as never,
+    );
+    accept(host);
+    open(path);
+    answer([null, { ok: true }]);
+    await requestsActor.settled();
+    expect(requests.state()).toBe("showingRequests");
+    expect(vi.mocked(toast).mock.calls).toEqual(says);
   });
 
   test("while two people ask, no Accept is coloured, by link or in an album from before links", async () => {
@@ -968,55 +1004,8 @@ describe("album join requests", () => {
   test("while another request waits, its Accept is the only coloured button", async () => {
     const host = await show([ask("nils", true), ask("ola", true)]);
     button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
+    await vi.waitFor(() => expect(requests.state()).toBe("showingRequests"));
     expect(coloured(host)).toEqual(["Accept, can only look"]);
-  });
-
-  test("no card shows before an Accept or after a Decline", async () => {
-    const host = await show([ask("nils", true)]);
-    expect(acceptedSection(host)).toBeNull();
-    button(host, "Decline")!.click();
-    await vi.waitFor(() => expect(host.textContent).not.toContain("wants to join"));
-    expect(acceptedSection(host)).toBeNull();
-  });
-
-  test("another album's page shows no card", async () => {
-    const host = await show([ask("nils", true)]);
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const other = document.createElement("div");
-    render(albumView("f9"), other);
-    await requestsActor.settled();
-    expect(acceptedSection(other)).toBeNull();
-  });
-
-  test("an Accept that lands after you opened another album shows no card on that album", async () => {
-    const host = await show([ask("nils", true)]);
-    let answer!: (v: unknown) => void;
-    vi.mocked(gateway.respond).mockReturnValueOnce(new Promise((r) => (answer = r)) as never);
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalled());
-    open("/sharing/f9");
-    const f9 = { ...status, folder: { ...status.folder, id: "f9", name: "Cabin" } };
-    syncActor.send(statusSeen.create({ status: f9 as unknown as SyncStatus }));
-    const other = document.createElement("div");
-    render(albumView("f9"), other);
-    await vi.waitFor(() => expect(other.textContent).toContain("Cabin"));
-    answer([null, { ok: true }]);
-    await vi.waitFor(() => expect(requestsActor.snapshot().context.accepted?.folderId).toBe("f1"));
-    await requestsActor.settled();
-    expect(acceptedSection(other)).toBeNull();
-    open("/");
-  });
-
-  test("leaving the page removes the card", async () => {
-    open("/");
-    const host = await show([ask("nils", true)]);
-    button(host, "Accept, can only look")!.click();
-    await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    open("/help");
-    await vi.waitFor(() => expect(acceptedSection(host)).toBeNull());
-    open("/");
   });
 
   test("Accept, can add photos and videos sends the member role", async () => {
@@ -1268,9 +1257,8 @@ describe("album join requests", () => {
     expect(toast).not.toHaveBeenCalledWith(expect.stringContaining("Couldn't send your No"));
   });
 
-  test("a failed answer shows why on that card, with no toast; Retry sends it again", async () => {
-    vi.mocked(toast).mockClear();
-    const host = await show([ask("nils", true), ask("ola", true)]);
+  test("a failed answer shows why on that card, with no toast; Retry sends it again and says who is in", async () => {
+    const host = await onPeoplePage([ask("nils", true), ask("ola", true)]);
     vi.mocked(gateway.respond)
       .mockResolvedValueOnce([new Error("invoke timeout for x"), null] as never)
       .mockResolvedValueOnce([null, { ok: true }] as never);
@@ -1287,7 +1275,7 @@ describe("album join requests", () => {
     expect(toast).not.toHaveBeenCalled();
     [...card("nils").querySelectorAll("button")].find((b) => name(b) === "Retry")!.click();
     await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledTimes(2));
-    expect(toast).not.toHaveBeenCalled();
+    await saysIn("nils is in");
     expect(gateway.respond).toHaveBeenLastCalledWith("f1", "nils", true, "reader", "id-nils");
     await requestsActor.settled();
     await vi.waitFor(() => expect(card("nils")).toBeUndefined());
@@ -1670,20 +1658,6 @@ describe("album join requests", () => {
     expect(declinedToast(copy("requests.they"))).toBe("Declined that request");
   });
 
-  test("revealMember scrolls the accepted row to the middle and focuses it, waiting for a late row", async () => {
-    const row = document.createElement("li");
-    row.dataset.memberKey = "k9";
-    row.tabIndex = -1;
-    const scroll = vi.fn();
-    row.scrollIntoView = scroll;
-    revealMember("k9", 5);
-    expect(scroll).not.toHaveBeenCalled();
-    document.body.append(row);
-    await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: "center" }));
-    expect(document.activeElement).toBe(row);
-    row.remove();
-  });
-
   test("a plain request keeps a single Accept that sends the member role", async () => {
     const host = await show([ask("ola", false)]);
     expect(host.textContent).not.toContain("Sees every photo");
@@ -1696,6 +1670,7 @@ describe("album join requests", () => {
 });
 
 describe("album viewer rows", () => {
+  beforeEach(openPeoplePage);
   test("a Viewer row says Viewer with a presence dot, and the sheet has the adding switch off, and Remove", async () => {
     const viewerStatus = {
       ...status,
@@ -1705,7 +1680,6 @@ describe("album viewer rows", () => {
       ],
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: viewerStatus }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const row = memberRows(host)[1];
@@ -1739,7 +1713,6 @@ describe("album viewer rows", () => {
   test("a Viewer's waiting ask reads on their row, with Let and Not now", () => {
     const asking = kimmyViewer({ askedToAdd: 5 });
     syncActor.send(statusSeen.create({ status: asking }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const row = memberRows(host)[1];
@@ -1752,7 +1725,6 @@ describe("album viewer rows", () => {
   test("a Viewer whose ask the Admin put away reads that, with the adding switch off in the sheet and no Not now", async () => {
     const putAway = kimmyViewer({ askPutAway: true });
     syncActor.send(statusSeen.create({ status: putAway }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const row = memberRows(host)[1];
@@ -1774,7 +1746,6 @@ describe("album viewer rows", () => {
       ],
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: plainViewer }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const row = memberRows(host)[1];
@@ -1787,28 +1758,26 @@ describe("album viewer rows", () => {
     vi.mocked(gateway.putAskAway).mockReturnValueOnce(new Promise((r) => (answer = r)) as never);
     const asking = kimmyViewer({ askedToAdd: 5 });
     syncActor.send(statusSeen.create({ status: asking }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     buttonNamed(host, /^Not now$/)?.click();
-    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("puttingAskAway"));
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("savingChange"));
     const waited = host.querySelector<HTMLButtonElement>('[data-row-not-now="k1"]')?.disabled;
     answer([null, { ok: true }]);
-    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("resting"));
     expect(waited).toBe(true);
   });
 
   test("Not now on the row puts the ask away and keeps the sheet open", async () => {
     const asking = kimmyViewer({ askedToAdd: 5 });
     syncActor.send(statusSeen.create({ status: asking }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     buttonNamed(host, /^Not now$/)?.click();
     await vi.waitFor(() =>
       expect(gateway.putAskAway).toHaveBeenCalledWith("f1", { memberKey: "k1", askedAt: 5 }),
     );
-    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("resting"));
   });
 
   test("Remove on a Collaborator says what their phone keeps and whose photos leave", async () => {
@@ -1842,14 +1811,13 @@ describe("album viewer rows", () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(false);
     const host = document.createElement("div");
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     render(albumView("f1"), host);
     await tapInPersonSheet(host, { name: "Kimmy", button: /^Remove / });
     await vi.waitFor(() =>
       expect(confirmAction).toHaveBeenLastCalledWith({
         title: "Remove Kimmy?",
         detail:
-          "Kimmy's phone keeps the 2 photos it already has.\nThe 1 photo Kimmy added leaves this album on your phone now.",
+          "Kimmy gets no new photos, but keeps the 2 photos they have.\nThe 1 photo Kimmy added leaves this album on your phone now.",
         confirmLabel: "Remove",
         tone: "danger",
       }),
@@ -1865,7 +1833,6 @@ describe("album viewer rows", () => {
       ],
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: viewerStatus }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const sheet = await openPersonSheet(host, { name: "Kimmy" });
@@ -1877,7 +1844,6 @@ describe("album viewer rows", () => {
   });
 
   test("a let with no name says They can add photos and videos now", async () => {
-    people.open();
     people.letViewerAddPhotos("f1", "k1");
     await vi.waitFor(() =>
       expect(toast).toHaveBeenCalledWith("They can add photos and videos now"),
@@ -1889,7 +1855,6 @@ describe("album viewer rows", () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(true);
     const host = document.createElement("div");
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     render(albumView("f1"), host);
     await tapInPersonSheet(host, { name: "Kimmy", button: /^Remove / });
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip."));
@@ -1901,7 +1866,6 @@ describe("album viewer rows", () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(true);
     const host = document.createElement("div");
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     render(albumView("f1"), host);
     await tapInPersonSheet(host, { name: "Zed", button: /^Remove / });
     await vi.waitFor(() =>
@@ -1922,7 +1886,6 @@ describe("album viewer rows", () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(true);
     const host = document.createElement("div");
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     render(albumView("f1"), host);
     await tapInPersonSheet(host, { name: "Kimmy", button: /^Remove / });
     await vi.waitFor(() => expect(gateway.removeMember).toHaveBeenCalled());
@@ -1949,9 +1912,8 @@ describe("album viewer rows", () => {
     } as unknown as SyncStatus;
     const host = document.createElement("div");
     syncActor.send(statusSeen.create({ status: withInvite }));
-    people.open();
     render(albumView("f1"), host);
-    inviteLink.createLink("f1", "c1");
+    inviteLink.createLink("f1", { code: "c1" });
     await inviteLinkActor.settled();
     const before = inviteLinkViewOf(inviteLinkActor.snapshot());
     expect(before.state).toBe("linkMade");
@@ -1966,12 +1928,15 @@ describe("album viewer rows", () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(true);
     const host = document.createElement("div");
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     render(albumView("f1"), host);
     await tapInPersonSheet(host, { name: "Kimmy", button: /^Remove / });
     await vi.waitFor(() => expect(gateway.removeMember).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
     expect(toast).not.toHaveBeenCalled();
+    const shown = () => host.querySelector('[data-motion-key="section:members"] [role="alert"]');
+    expect(shown()).not.toBeNull();
+    people.leavePage("f1");
+    expect(shown()).toBeNull();
   });
 
   test("both member buttons are disabled while Let add photos is in progress", async () => {
@@ -1985,7 +1950,6 @@ describe("album viewer rows", () => {
       ],
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: busyStatus }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const letButton = () => addingSwitch(host);
@@ -2003,7 +1967,6 @@ describe("album viewer rows", () => {
 
   test("non-Viewers have no Let add photos button", () => {
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     expect(host.textContent).not.toContain("Let add photos");
@@ -2082,7 +2045,6 @@ describe("album requests motion", () => {
   const mountWith = async (list: ReturnType<typeof ask>[]) => {
     await load([]);
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     const host = document.createElement("div");
     document.body.append(host);
     render(albumView("f1"), host);
@@ -2216,11 +2178,54 @@ describe("leave and delete copy", () => {
     );
   });
 
+  test("the list of photos is not read yet", () => {
+    expect(sheet(undefined)).toBe(
+      `It disappears from this phone, along with the photos and videos you added.${back}`,
+    );
+  });
+
+  test("nobody is sent to an Admin whose phone was replaced", () => {
+    const asked = { adminName: "Ada", mine: [], people } as const;
+    expect(leaveDetail({ ...asked, role: "reader", ledByLostPhone: "yours" })).toBe(
+      "The album disappears from this phone now, and from your computer after 30 days. You can't get it back.",
+    );
+    for (const role of ["reader", "member"] as const) {
+      expect(leaveDetail({ ...asked, role, ledByLostPhone: "theirs" })).toBe(
+        "It disappears from this phone. You can't come back.",
+      );
+    }
+  });
+
+  test("nobody loses them now by the Admin's old phone", () => {
+    const mine = [photo({ others: [ada], previews: [cy] })];
+    const asked = { role: "member", adminName: "Ada", mine, people } as const;
+    expect(leaveDetail({ ...asked, ledByLostPhone: "theirs" })).toBe(
+      `${base("1 photo")} Ada and Cy lose it the next time their phones connect. You can't come back.`,
+    );
+  });
+
   test("photos from others that nobody can get any more come first, on their own line", () => {
     const shown = { lastCopies: 2 };
     expect(leaveDetail({ role: "reader", adminName: "Ada", mine: undefined, people, shown })).toBe(
-      "2 photos from others are only on this phone, and no one can get them after you leave.\nIt disappears from this phone. To come back you need an invite link from Ada.",
+      "2 photos from others may be only on this phone, and gone for everyone after you leave.\nIt disappears from this phone. To come back you need an invite link from Ada.",
     );
+  });
+
+  test("in an album led on a lost phone, photos and videos nobody else has are not called theirs", () => {
+    const asked = { role: "reader", adminName: "Ada", mine: [], people } as const;
+    const led = { ...asked, ledByLostPhone: "yours" } as const;
+    const said = [
+      leaveDetail({ ...led, shown: { lastCopies: 0 }, onlyYours: { photos: 1, videos: 1 } }),
+      leaveDetail({ ...led, shown: { isUnchecked: true }, onlyYours: { photos: 1, videos: 0 } }),
+      leaveDetail({ ...led, shown: { lastCopies: 0 }, onlyYours: { photos: 0, videos: 0 } }),
+    ];
+    const rest =
+      "The album disappears from this phone now, and from your computer after 30 days. You can't get it back.";
+    expect(said).toEqual([
+      `1 photo and 1 video may be only on this phone or your computer, and gone for everyone after you leave.\n${rest}`,
+      `Justus couldn't check which photos are only on this phone or your computer. Try again in a minute.\n${rest}`,
+      rest,
+    ]);
   });
 
   test("E: a photo no one else has is named as only on this phone", () => {
@@ -2350,6 +2355,14 @@ describe("album menu items", () => {
     expect(albumMenuItems(role, pending, removed).map((i) => i.label)).toEqual(labels);
   });
 
+  test("an album from an old version starts a new one with its people, and goes from this phone", () => {
+    expect(albumMenuItems("reader", false, true, "Trip", 2).map((i) => i.label)).toEqual([
+      "Archive",
+      "New album with these people",
+      "Delete from this phone",
+    ]);
+  });
+
   test("an Admin's menu is Archive and Delete, whoever is in the album", () => {
     expect(albumMenuItems("creator", false, false).map((i) => i.label)).toEqual([
       "Archive",
@@ -2418,8 +2431,26 @@ describe("album menu items", () => {
       return lines.map((line) => [line.label, line.isChosen, line.hint]);
     }
 
-    test("off, it is one line without a count", () => {
-      expect(linesOf(undefined)).toEqual([["Download all", false, undefined]]);
+    test("off, it is one line that says what it saves, without a count", () => {
+      expect(linesOf(undefined)).toEqual([
+        ["Download all", false, "Saves videos before you play them."],
+      ]);
+    });
+
+    test("off, the line shows even before the photos are counted", () => {
+      const lines = keepItems(
+        { ...status.folder, keepAll: undefined },
+        { saved: undefined, isPhone: true },
+      );
+      expect(lines[0]?.hint).toBe("Saves videos before you play them.");
+    });
+
+    test("on, before the photos are counted, the line has no hint yet", () => {
+      const lines = keepItems(
+        { ...status.folder, keepAll: { mobileData: false } },
+        { saved: undefined, isPhone: true },
+      );
+      expect(lines[0]?.hint).toBeUndefined();
     });
 
     test.each([
@@ -2474,21 +2505,6 @@ describe("album menu items", () => {
       }
     });
   });
-
-  test("an album that was handed over never offers Delete", () => {
-    const handingOver = { key: "k1", name: "Kim", final: true };
-    const handed = { ...status, folder: { ...status.folder, handingOver } };
-    syncActor.send(statusSeen.create({ status: handed }));
-    const host = document.createElement("div");
-    render(shownMenu(), host);
-    expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual([
-      "Date added",
-      "Date taken",
-      "Download all",
-      "Copy your photos to another album",
-      "Archive",
-    ]);
-  });
 });
 
 describe("album member roles", () => {
@@ -2503,7 +2519,6 @@ describe("album member roles", () => {
 
   test("each row says what that person can do", () => {
     syncActor.send(statusSeen.create({ status: mixed }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const rows = [...host.querySelectorAll("li")];
@@ -2527,7 +2542,6 @@ describe("album member roles", () => {
       ],
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: withKim }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const dot = (key: string) => host.querySelector(`[data-member-key="${key}"] [role="img"]`);
@@ -2547,7 +2561,6 @@ describe("album member roles", () => {
       ],
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: withKim }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const dot = (key: string) => host.querySelector(`[data-member-key="${key}"] [role="img"]`);
@@ -2558,7 +2571,6 @@ describe("album member roles", () => {
 
   test("the role line wraps instead of being cut off", () => {
     syncActor.send(statusSeen.create({ status: mixed }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const line = host.querySelector('[data-copy-id="member.role_collaborator"]');
@@ -2574,7 +2586,6 @@ describe("album member roles", () => {
         } as unknown as SyncStatus,
       }),
     );
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const own = [...host.querySelectorAll("li")].find((r) => r.textContent?.includes("Me"));
@@ -2634,7 +2645,7 @@ describe("album ••• menu while a known list reloads", () => {
     host
       .querySelector("wa-dropdown")
       ?.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value: "archive" } } }));
-    expect(folders.state()).toBe("archivingAlbum");
+    expect(folders.state()).toBe("changingAlbum");
     await vi.waitFor(() => expect(gateway.archiveAlbum).toHaveBeenCalledWith("f1"));
     resolve([null, { folders: [], activeFolderId: null }]);
     await vi.waitFor(() => expect(folders.state()).toBe("showingAlbums"));
@@ -2676,7 +2687,7 @@ describe("album ••• menu readiness", () => {
     let finish: (v: unknown) => void = () => {};
     vi.mocked(gateway.archiveAlbum).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
     folders.archive("f1", status.folder.name);
-    expect(folders.state()).toBe("archivingAlbum");
+    expect(folders.state()).toBe("changingAlbum");
     const items = [...host.querySelectorAll("wa-dropdown-item")];
     expect(items.length).toBeGreaterThan(0);
     expect(items.every((i) => i.hasAttribute("disabled"))).toBe(true);
@@ -2693,7 +2704,6 @@ describe("removed from the album", () => {
 
   test("People shows the notice, no role chip and no member list", () => {
     syncActor.send(statusSeen.create({ status: removed }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     expect(host.querySelector("[role=status]")?.textContent?.trim()).toBe(
@@ -2743,7 +2753,7 @@ describe("the Remove sheet", () => {
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
       lines(
-        "Ben's phone keeps the 4 photos it already has.",
+        "Ben gets no new photos, but keeps the 4 photos they have.",
         "The 1 photo Ben added leaves this album on your phone now.",
         "Cy's phone deletes it now.",
       ),
@@ -2757,7 +2767,7 @@ describe("the Remove sheet", () => {
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
       lines(
-        "Ben's phone keeps the 2 photos it already has.",
+        "Ben gets no new photos, but keeps the 2 photos they have.",
         "The 2 photos Ben added leave this album on your phone now.",
         "Cy's phone deletes them now. Di's phone deletes them the next time it connects.",
       ),
@@ -2766,7 +2776,7 @@ describe("the Remove sheet", () => {
     const two = [photo(false, "k1", holders({ others: [hm("k2"), hm("k3")] }))];
     expect(removeDetail({ person: ben, photos: two, people: offPeople })).toBe(
       lines(
-        "Ben's phone keeps the 1 photo it already has.",
+        "Ben gets no new photos, but keeps the 1 photo they have.",
         "The 1 photo Ben added leaves this album on your phone now.",
         "Cy's and Di's phones delete it the next time they connect.",
       ),
@@ -2783,14 +2793,14 @@ describe("the Remove sheet", () => {
       photo(true, "k0", holders({ others: [hm("k1")] })),
     ];
     expect(removeDetail({ person: ben, photos: held, people })).toBe(
-      "Ben's phone keeps the 2 photos it already has.",
+      "Ben gets no new photos, but keeps the 2 photos they have.",
     );
   });
 
   test("Ben holds nothing: one line says no photos", () => {
     const previewOnly = [photo(true, "k0", holders({ previews: [hm("k1")] }))];
     expect(removeDetail({ person: ben, photos: previewOnly, people })).toBe(
-      "Ben's phone keeps no photos or videos from this album.",
+      "Ben gets no new photos and keeps none.",
     );
   });
 
@@ -2801,7 +2811,7 @@ describe("the Remove sheet", () => {
     } as unknown as Photo;
     expect(removeDetail({ person: ben, photos: [video], people })).toBe(
       lines(
-        "Ben's phone keeps the 1 video it already has.",
+        "Ben gets no new photos, but keeps the 1 video they have.",
         "The 1 video Ben added leaves this album on your phone now.",
       ),
     );
@@ -2810,7 +2820,7 @@ describe("the Remove sheet", () => {
   test("an unloaded photo list still says his photos leave", () => {
     expect(removeDetail({ person: ben, photos: undefined, people })).toBe(
       lines(
-        "Ben's phone keeps what it already has.",
+        "Ben gets no new photos, but keeps what they have.",
         "What Ben added leaves this album on your phone now.",
       ),
     );
@@ -2823,7 +2833,7 @@ describe("the Remove sheet", () => {
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
       lines(
-        "Ben's phone keeps what it already has.",
+        "Ben gets no new photos, but keeps what they have.",
         "The 1 photo Ben added leaves this album on your phone now.",
       ),
     );
@@ -2839,7 +2849,7 @@ describe("the Remove sheet", () => {
       expect(removeDetail({ person: ben, photos, people })).toBe(
         lines(
           "1 photo Ben added isn't on Ben's phone, and is gone for everyone after this.",
-          "Ben's phone keeps no photos or videos from this album.",
+          "Ben gets no new photos and keeps none.",
           "The 1 photo Ben added leaves this album on your phone now.",
           "Cy's phone deletes it now.",
         ),
@@ -2850,7 +2860,7 @@ describe("the Remove sheet", () => {
       const photos = [originalOf("k1", { others: [hm("k1"), hm("k2")] })];
       expect(removeDetail({ person: ben, photos, people })).toBe(
         lines(
-          "Ben's phone keeps the 1 photo it already has.",
+          "Ben gets no new photos, but keeps the 1 photo they have.",
           "The 1 photo Ben added leaves this album on your phone now.",
           "Cy's phone deletes it now.",
         ),
@@ -2861,7 +2871,7 @@ describe("the Remove sheet", () => {
       const photos = [originalOf("k1", { unsure: [hm("k1")] })];
       expect(removeDetail({ person: ben, photos, people })).toBe(
         lines(
-          "Ben's phone keeps what it already has.",
+          "Ben gets no new photos, but keeps what they have.",
           "The 1 photo Ben added leaves this album on your phone now.",
         ),
       );
@@ -2873,8 +2883,8 @@ describe("the Remove sheet", () => {
       ];
       expect(removeDetail({ person: ben, photos: undefined, lastKnown, people })).toBe(
         lines(
-          "1 photo is only on Ben's phone, and no one else can get it after this.",
-          "Ben's phone keeps what it already has.",
+          "1 photo may be only on Ben's phone, and gone for everyone else after this.",
+          "Ben gets no new photos, but keeps what they have.",
           "What Ben added leaves this album on your phone now.",
         ),
       );
@@ -2891,7 +2901,7 @@ describe("the Remove sheet", () => {
     expect(
       removeDetail({ person: { key: "k1", name: " Ben\nX " }, photos, people: messy }).split("\n"),
     ).toEqual([
-      "Ben X's phone keeps the 1 photo it already has.",
+      "Ben X gets no new photos, but keeps the 1 photo they have.",
       "The 1 photo Ben X added leaves this album on your phone now.",
       "Cy Z's phone deletes it now.",
     ]);
@@ -2915,7 +2925,6 @@ describe("album member status", () => {
   const open = async (photos: unknown[]) => {
     vi.mocked(gateway.list).mockResolvedValue([null, { photos }] as never);
     syncActor.send(statusSeen.create({ status }));
-    people.open();
     await gallery.load();
     const host = document.createElement("div");
     render(albumView("f1"), host);
@@ -2938,7 +2947,6 @@ describe("album member status", () => {
       ),
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: offStatus }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const [, kim, zed] = memberRows(host);
@@ -2955,7 +2963,6 @@ describe("album member status", () => {
       members: status.members.map((m) => (m.key === "k2" ? { ...m, lastSeenAt: lost } : m)),
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: blip }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     expect(memberRows(host)[2]!.querySelector("[data-member-presence]")).toBeNull();
@@ -3022,7 +3029,6 @@ describe("the Leave sheet reads this phone's photos", () => {
       expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("showingPhotos"),
     );
     syncActor.send(statusSeen.create({ status: asMember }));
-    people.open();
     const host = document.createElement("div");
     render(shownMenu(), host);
     vi.mocked(confirmAction).mockClear();
@@ -3064,7 +3070,6 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
   };
   const openSheet = () => {
     syncActor.send(statusSeen.create({ status: asMember }));
-    people.open();
     const host = document.createElement("div");
     render(shownMenu(), host);
     vi.mocked(confirmAction).mockClear();
@@ -3120,6 +3125,34 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
       expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("showingPhotos"),
     );
   });
+
+  test("a friend's original that only phones not seen for 30 days have may be a last copy", async () => {
+    const theirs = { folderId: "f1", mine: false, holders: held };
+    vi.mocked(gateway.list).mockResolvedValue([
+      null,
+      {
+        photos: [
+          { ...theirs, id: "a", mark: "notSeenLately" },
+          { ...theirs, id: "b", mark: "onlyHere" },
+          { ...theirs, id: "c", mark: "elsewhere" },
+        ],
+      },
+    ] as never);
+    await gallery.load();
+    await vi.waitFor(() =>
+      expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("showingPhotos"),
+    );
+    openSheet();
+    await vi.waitFor(() => expect(confirmAction).toHaveBeenCalled());
+    expect(vi.mocked(confirmAction).mock.calls[0]?.[0].detail).toContain(
+      "2 photos from others may be only on this phone, and gone for everyone after you leave.",
+    );
+    vi.mocked(gateway.list).mockResolvedValue([null, { photos: [] }] as never);
+    await gallery.load();
+    await vi.waitFor(() =>
+      expect(galleryViewModel(galleryActor.snapshot(), null).photos).toEqual([]),
+    );
+  });
 });
 
 describe("the Delete sheet before and after the photo list is here", () => {
@@ -3127,7 +3160,6 @@ describe("the Delete sheet before and after the photo list is here", () => {
     syncActor.send(
       statusSeen.create({ status: { ...status, photos: 3 } as unknown as SyncStatus }),
     );
-    people.open();
     const host = document.createElement("div");
     render(shownMenu(), host);
     vi.mocked(confirmAction).mockClear();
@@ -3209,7 +3241,7 @@ const INVITE = { code: "c1", owner: "o" };
 
 describe("the top of the People page", () => {
   beforeEach(async () => {
-    requests.forgetAccepted();
+    requests.forgetLetIn();
     vi.mocked(gateway.requests).mockResolvedValue([null, { requests: [] }] as never);
     requests.refresh();
     await requestsActor.settled();
@@ -3225,7 +3257,6 @@ describe("the top of the People page", () => {
         } as unknown as SyncStatus,
       }),
     );
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     return host;
@@ -3235,7 +3266,6 @@ describe("the top of the People page", () => {
     const [me] = status.members;
     const solo = { ...status, members: [me], folder: { ...status.folder, invite: INVITE } };
     syncActor.send(statusSeen.create({ status: solo as unknown as SyncStatus }));
-    people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
     expect(coloured(host)).toEqual(["Invite people"]);
@@ -3271,35 +3301,5 @@ describe("the top of the People page", () => {
     const host = mountWith("creator");
     document.body.append(host);
     await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("h1")));
-  });
-});
-
-describe("the handover line", () => {
-  test("the waiting line has no button once it is written", () => {
-    const folder = { id: "f1", name: "Summer" };
-    const draw = (final: boolean) => {
-      const host = document.createElement("div");
-      render(handingLine({ ...folder, handingOver: { key: "b", name: "Ben", final } }), host);
-      return host;
-    };
-    expect(draw(false).textContent).toContain(
-      "Handing Summer to Ben. It finishes once Ben's phone is connected and has your photos and videos.",
-    );
-    expect(draw(false).querySelector("button")).toBeNull();
-    expect(draw(true).querySelector("button")).toBeNull();
-    expect(handingLine(folder)).toBeNull();
-  });
-});
-
-describe("an Admin's line in the people list", () => {
-  test("says who left and handed the album on", () => {
-    const host = document.createElement("div");
-    render(adminLineText({ name: "Ben", handedBy: "Ada" }, "Summer"), host);
-    expect(host.textContent?.trim()).toBe("Ada left and handed Summer to Ben");
-  });
-  test("is the plain role when the album was never handed on", () => {
-    const host = document.createElement("div");
-    render(adminLineText({ name: "Ben" }, "Summer"), host);
-    expect(host.textContent?.trim()).toBe(copy("member.role_admin"));
   });
 });

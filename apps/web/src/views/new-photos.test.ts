@@ -46,7 +46,6 @@ vi.mock("../machines/router-machine", () => ({
   currentPage: () => h.page,
   onPageChange: (fn: () => void) => h.pageFns.push(fn),
 }));
-vi.mock("./looked-at", () => ({ flushLooked: vi.fn() }));
 
 await import("./new-photos");
 const { refuseChangesWhile } = await import("../kid-mode/refusing");
@@ -54,6 +53,7 @@ const { refuseChangesWhile } = await import("../kid-mode/refusing");
 beforeEach(() => {
   h.listed.mockClear();
   h.opened.mockClear();
+  h.ended.mockClear();
   h.page = undefined;
   seenA.state.context.known = {};
   seenA.state.context.starting = [];
@@ -96,8 +96,8 @@ describe("first listing of an album", () => {
 });
 
 describe("last album", () => {
-  it("remembers the album page on screen, once per visit, not a removed one", () => {
-    foldersA.state.context.folders = [{ id: "f1" }, { id: "f2", notice: { kind: "removed" } }];
+  it("remembers the album page on screen, once per visit, not one that is gone", () => {
+    foldersA.state.context.folders = [{ id: "f1" }];
     galleryA.state.context.photos = [
       { id: "a", folderId: "f1" },
       { id: "z", folderId: "f2" },
@@ -113,6 +113,14 @@ describe("last album", () => {
     galleryA.change();
     galleryA.state.settled = true;
     galleryA.change();
+    expect(h.opened.mock.calls).toEqual([["f1", ["a"]]]);
+  });
+
+  it.each(["removed", "oldVersion"])("counts photos of an album only looked at (%s)", (kind) => {
+    foldersA.state.context.folders = [{ id: "f1", notice: { kind } }];
+    galleryA.state.context.photos = [{ id: "a", folderId: "f1" }];
+    h.page = { route: "photoAlbum", params: { id: "f1" } };
+    for (const change of h.pageFns) change();
     expect(h.opened.mock.calls).toEqual([["f1", ["a"]]]);
   });
 
@@ -146,10 +154,37 @@ describe("last album", () => {
 });
 
 describe("visit", () => {
-  it("leaving the page ends the visit", () => {
-    h.ended.mockClear();
+  it("leaving a page that is no album's ends the visit and counts no photos", () => {
+    h.page = { route: "albums" };
     h.pageFns.forEach((fn) => fn());
-    expect(h.ended).toHaveBeenCalledTimes(1);
+    h.ended.mockClear();
+    h.page = { route: "settings" };
+    h.pageFns.forEach((fn) => fn());
+    expect(h.ended.mock.calls).toEqual([[undefined]]);
+  });
+
+  it("leaving an album for another counts what arrived while it was open, then opens the other", () => {
+    foldersA.state.context.folders = [{ id: "f1" }, { id: "f2" }];
+    galleryA.state.context.photos = [
+      { id: "a", folderId: "f1" },
+      { id: "z", folderId: "f2" },
+    ];
+    galleryA.state.settled = true;
+    h.page = { route: "photoAlbum", params: { id: "f1" } };
+    h.pageFns.forEach((fn) => fn());
+    galleryA.state.context.photos.push({ id: "b", folderId: "f1" });
+    galleryA.change();
+    h.ended.mockClear();
+    h.page = { route: "photoAlbum", params: { id: "f2" } };
+    // The list can change before the page listener hears of the new page.
+    galleryA.change();
+    h.pageFns.forEach((fn) => fn());
+    expect(h.ended.mock.calls).toEqual([[{ albumId: "f1", photoIds: ["a", "b"] }]]);
+    expect(h.opened.mock.calls).toEqual([
+      ["f1", ["a"]],
+      ["f2", ["z"]],
+    ]);
+    expect(h.ended.mock.invocationCallOrder[0]).toBeLessThan(h.opened.mock.invocationCallOrder[1]);
   });
 });
 
@@ -168,5 +203,9 @@ describe("Kid mode", () => {
     isKidMode = false;
     h.pageFns.forEach((fn) => fn());
     expect(h.opened).toHaveBeenCalledTimes(1);
+    isKidMode = true;
+    h.page = { route: "albums" };
+    h.pageFns.forEach((fn) => fn());
+    expect(h.ended.mock.calls.every(([album]) => album === undefined)).toBe(true);
   });
 });

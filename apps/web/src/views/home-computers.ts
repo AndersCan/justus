@@ -16,13 +16,14 @@ import {
   ownComputers,
   ownComputersActor,
 } from "../machines/own-computer/own-computers";
-import { computerCodePart, startOverPart } from "./own-computers/computer-code-part";
+import { settingsLink } from "./back-links";
+import { computerCodePart, ownerPart, startOverPart } from "./own-computers/computer-code-part";
 import { newPhoneCodePart } from "./own-computers/new-phone-code-part";
 import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
 import { namedProgress, progressWords } from "./own-computers/computer-sheet";
 import { personBadge } from "./person-badge";
 
-/** "Connected" or "Unreachable": the one state word for a home computer. */
+/** "Connected" or "Not connected": the one state word for a home computer. */
 export function computerStatusWords(computer: HomeComputer, clock: PresenceClock): string {
   return presenceOf(computer, clock) === "connected"
     ? copy("home_computers.connected")
@@ -208,8 +209,10 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
   const list = isEmpty ? html`<p class="text-sm text-muted">${t("home_computers.none")}</p>` : rows;
   // One at a time: the phone looks for one computer.
   if (adding !== nothing) return list;
+  // The first one is what the page is for; after that it is an extra.
+  const look = isEmpty ? "ui-btn-primary" : "ui-btn-ghost";
   return html`${list}
-    <button class="ui-btn-primary" type="button" data-add-computer @click=${addComputer.open}>
+    <button class=${look} type="button" data-add-computer @click=${addComputer.open}>
       ${t("own_computers.add")}
     </button>`;
 }
@@ -217,10 +220,12 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
 /** What the page shows on somebody's computer: whose it is. */
 function pageBody(summary: ComputersSummary | undefined, options: PageOptions) {
   if (summary?.owner !== undefined) {
-    const { isShutOut, willStartOver } = summary.owner;
+    const { owner } = summary;
+    const { isShutOut, willStartOver } = owner;
     // A computer that was removed, or is about to be empty, has no albums to give.
     const newPhone = isShutOut || willStartOver ? nothing : newPhoneCodePart();
-    return html`${computerCodePart()} ${newPhone} ${deletedPhotosPart()} ${startOverPart()}`;
+    const startOver = willStartOver ? nothing : startOverPart();
+    return html`${ownerPart(owner)} ${newPhone} ${deletedPhotosPart()} ${startOver}`;
   }
   return computerList(summary, options);
 }
@@ -233,9 +238,8 @@ export function homeComputersView() {
         watch(presenceClockActor, ({ context: clock }) => {
           const others = otherComputers(context, summary);
           const body = pageBody(summary, { names: friends, clock, others });
-          const settingsPath = pathFor("settings");
           return html`<div class="mx-auto max-w-2xl space-y-4">
-            <a class="text-sm text-muted hover:text-fg" href=${settingsPath}>${t("help.settings")}</a>
+            ${settingsLink()}
             <h1 class="text-2xl font-semibold tracking-tight text-fg">
               ${t("home_computers.title")}
             </h1>

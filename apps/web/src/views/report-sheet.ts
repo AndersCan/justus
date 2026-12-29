@@ -3,9 +3,11 @@ import { ref } from "lit-html/directives/ref.js";
 import { onOutput } from "@mantaq/sugar";
 import { report, reportActor } from "../machines/report-machine";
 import { blocks } from "../machines/blocks-machine";
+import { foldersActor } from "../machines/folders-machine";
 import { toast } from "./toast";
 import { modalDialog } from "./modal-dialog";
 import { copy } from "../copy/copy";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 
 const REASONS = ["sexual", "violence", "harassment", "spam", "other"] as const;
 type Reason = (typeof REASONS)[number];
@@ -50,6 +52,22 @@ function supportHref(reason: Reason | undefined): string {
   return `mailto:${SUPPORT_EMAIL}?${subject}${body}`;
 }
 
+function noteField(state: SheetState) {
+  return html`<label class="mt-3 block text-sm font-medium text-fg" for="report-note"
+      >${copy("report_sheet.note_label")}</label
+    >
+    <textarea
+      id="report-note"
+      data-report-note
+      class="ui-input mt-1 w-full"
+      maxlength=${NOTE_MAX}
+      .value=${state.note}
+      @input=${(e: Event) => {
+        state.note = (e.target as HTMLTextAreaElement).value;
+      }}
+    ></textarea>`;
+}
+
 /** The "Also block" choice waits for the report outcome: it runs only once the report is sent. */
 let pendingBlock: { identity: string; name: string } | null = null;
 
@@ -65,6 +83,11 @@ onOutput(reportActor, (e) => {
 /** Open the report sheet for one photo or one person. Each call makes a fresh sheet. */
 export function openReportSheet(input: ReportSheetInput): void {
   const { folderId, about, name, identity } = input;
+  const { folders } = foldersActor.snapshot().context;
+  // Nobody would get the report: only Justus support is left.
+  const hasNoAdmin = folders.some(
+    (album) => album.id === folderId && (album.ledByLostPhone || isOnlyLookedAt(album)),
+  );
   const host = document.createElement("div");
   document.body.append(host);
   const state: SheetState = { note: "", alsoBlock: true };
@@ -72,6 +95,17 @@ export function openReportSheet(input: ReportSheetInput): void {
   function close() {
     host.querySelector("dialog")?.close();
     host.remove();
+  }
+
+  function whomToBlock() {
+    return state.alsoBlock && identity !== "" ? { identity, name } : null;
+  }
+
+  /** The tap opens the mail. */
+  function mailInstead() {
+    const person = whomToBlock();
+    if (person) blocks.block(person.identity, person.name);
+    close();
   }
 
   function submit() {
@@ -83,12 +117,32 @@ export function openReportSheet(input: ReportSheetInput): void {
       reason: state.reason,
       ...(note === "" ? {} : { note }),
     });
-    pendingBlock = state.alsoBlock && identity !== "" ? { identity, name } : null;
+    pendingBlock = whomToBlock();
     close();
   }
 
   function paint() {
     const title = copy("report_sheet.title", { name });
+    const mail = html`<a
+      class=${hasNoAdmin ? "ui-btn-primary inline-flex items-center" : "ui-link"}
+      data-report-support
+      href=${supportHref(state.reason)}
+      @click=${hasNoAdmin ? mailInstead : nothing}
+      >${copy("report_sheet.support_link")}</a
+    >`;
+    const note = hasNoAdmin ? nothing : noteField(state);
+    const mailLine = hasNoAdmin ? nothing : html`<p class="mt-3 text-sm">${mail}</p>`;
+    const send = hasNoAdmin
+      ? mail
+      : html`<button
+        class="ui-btn-primary"
+        type="button"
+        data-report-done
+        ?disabled=${!state.reason}
+        @click=${submit}
+      >
+        ${copy("report_sheet.done")}
+      </button>`;
     render(
       html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(reportModal)}>
         <div class="justus-sheet ui-sheet">
@@ -112,19 +166,7 @@ export function openReportSheet(input: ReportSheetInput): void {
               </label>`,
             )}
           </fieldset>
-          <label class="mt-3 block text-sm font-medium text-fg" for="report-note"
-            >${copy("report_sheet.note_label")}</label
-          >
-          <textarea
-            id="report-note"
-            data-report-note
-            class="ui-input mt-1 w-full"
-            maxlength=${NOTE_MAX}
-            .value=${state.note}
-            @input=${(e: Event) => {
-              state.note = (e.target as HTMLTextAreaElement).value;
-            }}
-          ></textarea>
+          ${note}
           ${
             identity === ""
               ? nothing
@@ -140,24 +182,12 @@ export function openReportSheet(input: ReportSheetInput): void {
                 ${copy("report_sheet.also_block", { name })}
               </label>`
           }
-          <p class="mt-3 text-sm">
-            <a class="ui-link" data-report-support href=${supportHref(state.reason)}
-              >${copy("report_sheet.support_link")}</a
-            >
-          </p>
+          ${mailLine}
           <div class="mt-4 flex justify-end gap-2">
             <button class="ui-btn-ghost" type="button" data-dismiss @click=${close}>
               ${copy("invite.cancel")}
             </button>
-            <button
-              class="ui-btn-primary"
-              type="button"
-              data-report-done
-              ?disabled=${!state.reason}
-              @click=${submit}
-            >
-              ${copy("report_sheet.done")}
-            </button>
+            ${send}
           </div>
         </div>
       </dialog>`,

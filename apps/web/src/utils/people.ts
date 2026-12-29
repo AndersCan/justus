@@ -23,8 +23,6 @@ export type Person = {
   /** Their seat in the album's palette, written by the Admin. Unset until they have one. */
   color?: number;
   admin: boolean;
-  /** On the Admin's row of an album handed on: the name of the Admin before them. */
-  handedBy?: string;
   /** Accepted as a Viewer: sees every photo, adds no photos. */
   viewer: boolean;
   /** What the row's line says this person can do. The own row follows the
@@ -165,6 +163,28 @@ export function addAsksOf(
   );
 }
 
+/** Who the Admin lets in, as the ask named them. */
+export type LetIn = { folderId: string; requesterKey: string; requesterIdentity?: string };
+
+interface WithLetInOptions {
+  letIn: readonly LetIn[];
+}
+
+/** The status, with the identity from the ask for everybody just let in: the member list has a person before it knows who they are. */
+export function withLetIn(status: SyncStatus | null, options: WithLetInOptions): SyncStatus | null {
+  if (status === null) return status;
+  const letIn = options.letIn.filter(({ folderId }) => folderId === status.folder.id);
+  if (letIn.length === 0) return status;
+  const identities = new Map(
+    letIn.map((each) => [each.requesterKey.toLowerCase(), each.requesterIdentity]),
+  );
+  const members = status.members.map((member) => {
+    const identity = member.identity ?? identities.get(member.key.toLowerCase());
+    return identity === undefined ? member : { ...member, identity };
+  });
+  return { ...status, members };
+}
+
 /** View-model for the People sheet. The first member the
  * backend reports is this device, which always counts as connected. */
 export function buildPeople(
@@ -193,7 +213,6 @@ export function buildPeople(
         tappable: !you && m.identity !== undefined,
         ...(m.color !== undefined && { color: m.color }),
         admin: m.admin,
-        ...(m.handedBy !== undefined && { handedBy: m.handedBy }),
         viewer: m.viewer === true,
         role: you ? ownRole(status?.folder) : otherRole(m),
         you,

@@ -8,7 +8,7 @@ import { RENDITION_EXT, type Role, type VideoRecord } from "@justus/core";
 import { deriveGallery, type DerivedPhoto, type DriveScan } from "../gallery-order";
 import { parseDeviceName, parseRemoved, type RemovedFile } from "../membership/records";
 import { errText, short, type P2pLog } from "../p2p-log.ts";
-import { readRecord } from "../membership/join.ts";
+import { MAX_REMOVED_BYTES, readRecord } from "../membership/join.ts";
 
 export const DRIVE_PATH_PHOTOS = "/photos";
 /** Thumbnails, one per photo, at `/thumbs/<id>.jpg`. Kept out of `/photos` so
@@ -16,8 +16,6 @@ export const DRIVE_PATH_PHOTOS = "/photos";
 export const DRIVE_PATH_THUMBS = "/thumbs";
 export const DRIVE_PATH_REMOVED = "/removed.json";
 const DRIVE_PATH_DEVICE = "/device.json";
-/** Same cap as membership/join's MAX_PEER_JSON_BYTES: peers control these bytes. */
-const MAX_RECORD_BYTES = 1024 * 1024;
 
 export type GalleryLog = P2pLog;
 
@@ -105,10 +103,24 @@ export type Gallery = {
 /** Longest a drive's photo list may take before the gallery stops waiting for it. */
 export const SCAN_TIMEOUT_MS = 3000;
 
+/** The drive as this device has it: a read or a list asks no other phone, and goes through an older version when it must. */
+export function asItIsHere(drive: Drive): Drive {
+  return {
+    ...drive,
+    readSmall: (path, maxBytes, options) =>
+      drive.readSmall(path, maxBytes, { timeoutMs: SCAN_TIMEOUT_MS, ...options, wait: false }),
+    list: (dir) => drive.list(dir, { wait: false, older: true }),
+    // A list can be of an older version than the newest, so none counts as one of a known version.
+    version: () => Number.NaN,
+  };
+}
+
 export interface ListPhotosOptions {
   wait: false;
   /** As in `Drive.list`. */
   older?: true;
+  /** Told the whole list when it ends after "timeout" was answered, as with a big album on a slow disk. */
+  onLate?: (entries: DriveEntry[]) => void;
 }
 
 /**
@@ -119,13 +131,19 @@ export async function listPhotosInTime(
   drive: Drive,
   options?: ListPhotosOptions,
 ): Promise<DriveEntry[] | "timeout"> {
+  const { onLate, ...listOptions } = options ?? {};
+  let isLate = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<"timeout">((resolve) => {
-    timer = setTimeout(() => resolve("timeout"), SCAN_TIMEOUT_MS);
+    timer = setTimeout(() => {
+      isLate = true;
+      resolve("timeout");
+    }, SCAN_TIMEOUT_MS);
   });
   async function scan(): Promise<DriveEntry[]> {
     const entries: DriveEntry[] = [];
-    for await (const entry of drive.list(DRIVE_PATH_PHOTOS, options)) entries.push(entry);
+    for await (const entry of drive.list(DRIVE_PATH_PHOTOS, listOptions)) entries.push(entry);
+    if (isLate) onLate?.(entries);
     return entries;
   }
   try {
@@ -141,33 +159,83 @@ export interface ListGalleryOptions {
   log: GalleryLog;
   /** Each drive's entries as last read whole, by drive key; this call updates it. */
   lastEntries?: Map<string, DriveScan["entries"]>;
+  /** The same for a drive of which only a part is here, until it is read whole; this call updates it. */
+  lastPart?: Map<string, DriveScan["entries"]>;
   /** Each drive's `/removed.json` text as last read, by drive key; this call updates it. */
   lastRemoved?: Map<string, string>;
+  /** A list that did not come in time came after all, and shows other photos or is whole now: another call has it in `lastEntries`. */
+  onLate?: (driveKey: string) => void;
+}
+
+/** Where a whole list of a drive was begun: its place in the order of all lists, and the drive's version then. */
+interface ListStart {
+  begun: number;
+  version: number;
+}
+
+const listStarts = new WeakMap<readonly DriveEntry[], ListStart>();
+let listsBegun = 0;
+
+interface SameListOptions {
+  before: readonly DriveEntry[] | undefined;
+}
+
+function isSameList(entries: readonly DriveEntry[], options: SameListOptions): boolean {
+  const { before } = options;
+  if (before?.length !== entries.length) return false;
+  return entries.every(({ path, size }, n) => path === before[n]?.path && size === before[n]?.size);
 }
 
 /**
- * Reads the album's gallery off its drives. A drive it cannot list is logged and shown as
- * `lastEntries` has it, else as far as its list is all here, or skipped when no version is.
+ * Reads the album's gallery off its drives. A drive it cannot list is logged and shown as far as its
+ * list is all here, else as `lastPart` or `lastEntries` has it, or skipped when nothing does.
  */
 export async function listGallery(
   sources: GallerySource[],
   options: ListGalleryOptions,
 ): Promise<Gallery> {
-  const { removedFrom, memberName, log, lastEntries, lastRemoved } = options;
+  const { removedFrom, memberName, log, lastEntries, lastPart, lastRemoved, onLate } = options;
   const unread: GallerySource[] = [];
   function lastRead(source: GallerySource): DriveScan | null {
     unread.push(source);
-    const entries = lastEntries?.get(source.key);
+    const entries = lastPart?.get(source.key) ?? lastEntries?.get(source.key);
     return entries ? { key: source.key, entries } : null;
   }
-  /** The drive as last read whole, or not read since the app started: the newest version that is all here. */
-  async function lastReadOrOlder(source: GallerySource): Promise<DriveScan | null> {
+  /** The newest version that is all here, which grows while the rest comes, or the drive as last read. */
+  async function olderOrLastRead(source: GallerySource): Promise<DriveScan | null> {
     const last = lastRead(source);
-    if (last) return last;
+    const whole = lastEntries?.get(source.key);
     const older = await listPhotosInTime(source.drive, { wait: false, older: true }).catch(
       () => "timeout" as const,
     );
-    return older === "timeout" ? null : { key: source.key, entries: older };
+    // Another list can have read the drive whole meanwhile, which is newer.
+    const wholeNow = lastEntries?.get(source.key);
+    if (wholeNow && wholeNow !== whole) return { key: source.key, entries: wholeNow };
+    if (older === "timeout") return last;
+    lastPart?.set(source.key, older);
+    return { key: source.key, entries: older };
+  }
+  interface WholeListOptions {
+    key: string;
+    start: ListStart;
+  }
+  /** Keeps the list unless one that was begun later is there already. */
+  function keepWhole(entries: DriveEntry[], options: WholeListOptions): void {
+    const { key, start } = options;
+    const kept = lastEntries?.get(key);
+    const isOlder = kept !== undefined && (listStarts.get(kept)?.begun ?? 0) > start.begun;
+    if (isOlder) return;
+    listStarts.set(entries, start);
+    lastEntries?.set(key, entries);
+    lastPart?.delete(key);
+  }
+  /**
+   * The kept list, while nothing was written to the drive since it was begun. An outdated one must never pass
+   * as whole: a computer that has every photo of it says so, and phones then clear their originals.
+   */
+  function stillWhole({ key, drive }: GallerySource): DriveEntry[] | undefined {
+    const kept = lastEntries?.get(key);
+    return kept && listStarts.get(kept)?.version === drive.version() ? kept : undefined;
   }
   async function nameOf({ key, drive }: GallerySource): Promise<[string, string]> {
     const known = memberName(key);
@@ -184,7 +252,7 @@ export async function listGallery(
   let complete = true;
   let removedText: string | null = null;
   try {
-    const text = await removedFrom.readSmall(DRIVE_PATH_REMOVED, MAX_RECORD_BYTES, {
+    const text = await removedFrom.readSmall(DRIVE_PATH_REMOVED, MAX_REMOVED_BYTES, {
       timeoutMs: SCAN_TIMEOUT_MS,
     });
     removedText = text ?? null;
@@ -208,19 +276,40 @@ export async function listGallery(
   // gets a bound, and the drives are scanned in parallel so one stuck drive holds no other.
   const results = await Promise.all(
     sources.map(async ({ key, drive }): Promise<DriveScan | null> => {
+      let shown: DriveScan | null = null;
+      let answeredWhole = false;
+      function keepLate(entries: DriveEntry[], start: ListStart): void {
+        keepWhole(entries, { key, start });
+        const now = lastEntries?.get(key);
+        const showsOther = now && !isSameList(now, { before: shown?.entries });
+        // The same photos, but whoever counts them waits for a whole list, which the next call has.
+        const isWholeNow = !answeredWhole && start.version === drive.version();
+        if (showsOther || isWholeNow) onLate?.(key);
+      }
       try {
-        const entries = await listPhotosInTime(drive, { wait: false });
+        const start = { begun: ++listsBegun, version: drive.version() };
+        const entries = await listPhotosInTime(drive, {
+          wait: false,
+          onLate: (late) => keepLate(late, start),
+        });
         if (entries === "timeout") {
-          complete = false;
           log("error", { where: "drive.scan", drive: short(key), err: "list timed out" });
-          return lastRead({ key, drive });
+          const whole = stillWhole({ key, drive });
+          if (whole) {
+            answeredWhole = true;
+            shown = { key, entries: whole };
+          } else {
+            complete = false;
+            shown = lastRead({ key, drive });
+          }
+          return shown;
         }
-        lastEntries?.set(key, entries);
+        keepWhole(entries, { key, start });
         return { key, entries };
       } catch (e: unknown) {
         complete = false;
         log("error", { where: "drive.scan", drive: short(key), err: errText(e) });
-        return lastReadOrOlder({ key, drive });
+        return olderOrLastRead({ key, drive });
       }
     }),
   );

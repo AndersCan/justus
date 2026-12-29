@@ -1,4 +1,3 @@
-import type { FormatMessage } from "../originals/format-messages.ts";
 import type { HoldAnswer, HoldAsk } from "../originals/hold-messages.ts";
 import {
   cleanPeerText,
@@ -8,7 +7,11 @@ import {
   type OfferPerson,
 } from "@justus/core";
 import type { IdentityProof, IdentitySignature } from "../ports/drive-store";
+import type { NewPhoneText } from "../new-phone/new-phone-texts";
 import { parseColor } from "./colors";
+
+/** What a member may do: readers only look, members also add photos. */
+export type Role = "reader" | "member";
 
 export type RegistryFile = {
   version: 1;
@@ -576,10 +579,13 @@ export const MAX_ASKERS = 200;
 export const MAX_SIGNED_BYTES = 8 * 1024;
 /** Lists of one person's computers with the same counter that are kept and passed on. */
 export const MAX_DEVICE_LISTS = 4;
-/** Shut-out computers kept for one person. */
+/** Shut-out computers kept for one person. One whose own word is kept is never dropped, also when there are more. */
 export const MAX_SHUT_OUT = 100;
-/** Words of computers in one bundle: of those shut out, and of those on the lists. */
-const MAX_DEVICE_WORDS = MAX_SHUT_OUT + 32;
+/**
+ * Words of computers in one bundle: of those shut out, and of those on the lists. A phone lists and shuts out 70
+ * in all, so only copies of one phone that went apart can come near it, with over 130 computers together.
+ */
+export const MAX_DEVICE_WORDS = MAX_SHUT_OUT + 32;
 /** Answers about one new phone: of the phone it replaces, and of those the computer named before it. */
 export const MAX_PHONE_ANSWERS = 16;
 /** How many phones a person can lose one after the other. */
@@ -594,22 +600,12 @@ export type Answer =
       answer: "accepted";
       shareKey: string;
       movedFrom?: string[];
-      /** The drive holding the lists when the album was handed on and `shareKey` is the first Admin's. */
-      adminDrive?: string;
       /** The album's keyring drive (64 hex) when the album is encrypted: the asker reads its album keys there. */
       keyring?: string;
       /** The text of the joiner's "in" note, its `album` the discovery key of the share key. */
       note?: string;
     }
   | { code: string; answer: "declined"; askedAt?: number }
-  /** The Admin handed the album on: `chain` signs the asker's code over to the new Admin's identity. */
-  | {
-      code: string;
-      answer: "handedOver";
-      chain: HandoverProof[];
-      /** The ask this answers, so a later ask through the same code is told too. */
-      askedAt?: number;
-    }
   /** The code no longer works for this ask; `why` says which, when known. */
   | { code: string; answer: "linkOff"; askedAt: number; why?: LinkOffWhy }
   /** The Admin's phone has this ask and it waits on the Admin: the names the asker's screens show. Never a key. */
@@ -629,34 +625,17 @@ export function isLinkOffWhy(value: unknown): value is LinkOffWhy {
 /** An answer off the wire, or undefined when it is malformed. */
 export function parseAnswer(value: unknown): Answer | undefined {
   if (!isTextJSON(value)) return undefined;
-  const {
-    code,
-    answer,
-    shareKey,
-    askedAt,
-    movedFrom,
-    adminDrive,
-    why,
-    albumName,
-    ownerName,
-    chain,
-  } = value as {
+  const { code, answer, shareKey, askedAt, movedFrom, why, albumName, ownerName } = value as {
     code?: unknown;
-    chain?: unknown;
     answer?: unknown;
     shareKey?: unknown;
     askedAt?: unknown;
     movedFrom?: unknown;
-    adminDrive?: unknown;
     why?: unknown;
     albumName?: unknown;
     ownerName?: unknown;
   };
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
-  if (answer === "handedOver") {
-    const proofs = parseProofChain(chain);
-    return proofs ? { code, answer, chain: proofs } : undefined;
-  }
   if (answer === "received") {
     if (typeof askedAt !== "number" || !Number.isFinite(askedAt)) return undefined;
     if (typeof albumName !== "string" || typeof ownerName !== "string") return undefined;
@@ -683,10 +662,6 @@ export function parseAnswer(value: unknown): Answer | undefined {
       Array.isArray(movedFrom) &&
       movedFrom.length > 0 &&
       movedFrom.every((k): k is string => typeof k === "string" && isHexKey(k));
-    const handed =
-      typeof adminDrive === "string" && isHexKey(adminDrive) && adminDrive !== shareKey
-        ? { adminDrive }
-        : {};
     const keyringText: unknown = value.keyring;
     const keyringField =
       typeof keyringText === "string" && isHexKey(keyringText)
@@ -697,7 +672,6 @@ export function parseAnswer(value: unknown): Answer | undefined {
       answer,
       shareKey,
       ...(moved ? { movedFrom } : {}),
-      ...handed,
       ...keyringField,
       ...(isNoteText(value.note) ? { note: value.note } : {}),
     };
@@ -718,8 +692,6 @@ export type FriendMessage =
       albumName: string;
       ownerName: string;
       others?: OfferOthers;
-      /** Set when the Admin moved the album: `from` are the keys it had before. */
-      move?: MoveOffer;
     }
   | { kind: "offerSeen"; code: string }
   | { kind: "offerRefused"; code: string }
@@ -733,8 +705,6 @@ export type FriendMessage =
   | { kind: "copyDeleted"; album: string }
   /** The Admin's phone handled `copyDeleted` for `album`; the sender can stop telling it. */
   | { kind: "copyDeletedSeen"; album: string }
-  /** Next Admin to the Admin: the next Admin's phone is the Admin now. */
-  | { kind: "handoverDone"; album: string }
   /** `note` is the text of a membership note, its `album` the discovery key of the share key. */
   | { kind: "membershipNote"; note: string }
   /** The Admin to their helper: their card, and every album the helper takes asks for. The whole set: an album not in it is over. `over`: asks the helper need not keep, as nobody can open them or their asker is in the album. The answer to it names its `id`. */
@@ -759,20 +729,26 @@ export type FriendMessage =
   | ({ kind: "devices" } & DeviceBundle)
   /** A computer named a new phone for its person, and what phones said to it. Rules in new-phone/new-phones.ts. */
   | ({ kind: "newPhone" } & NewPhoneNews)
+  /** A new phone to the Admin: this is its own drive in the album, for the album's lists. `album` is the discovery key of the share key. Rules in new-phone/album-places.ts. */
+  | { kind: "newPhoneDrive"; album: string; drive: string }
   /** A new phone brings the code a computer shows for it. `topic` names the code, `proof` shows they have it. Rules in new-phone/new-phone-code.ts. */
   | { kind: "newPhoneClaim"; topic: string; proof: string }
-  /** The computer names the phone, shows whose computer it is, and says where the two meet from now on and what its person is called. */
+  /** The computer says how it would name the phone, shows whose computer it is, and says where the two meet from now on and what its person is called. It signed nothing yet. */
   | {
-      kind: "newPhoneNamed";
+      kind: "newPhoneOffer";
       topic: string;
       proof: string;
-      named: Signed;
+      text: NewPhoneText;
       devices: DeviceBundle;
       /** The namings before it, when this is not the first phone that was lost. The oldest first. */
       before: NewPhoneNews[];
       meeting: string;
       name: string;
     }
+  /** The phone agrees: it signed the text of the offer. */
+  | { kind: "newPhoneAgreed"; topic: string; proof: string; byPhone: Signed }
+  /** The computer signed the same text, and saved both. */
+  | { kind: "newPhoneNamed"; topic: string; proof: string; named: Signed }
   /** The code ran out, or it cannot be used. */
   | { kind: "newPhoneCodeOff"; topic: string; proof: string; why: "tooOld" | "used" }
   /** A phone brings the code a computer shows. `topic` names the code, `proof` shows they have it. Rules in devices/computer-code.ts. */
@@ -794,8 +770,8 @@ export type FriendMessage =
   | { kind: "yourAlbumGone"; id: string; shareKey: string }
   /** What the person calls themselves and their friends, says their phone. `removed`: friends they took off their list. */
   | { kind: "yourPeople"; name: string; friends: NamedPerson[]; removed: string[] }
-  /** The computer has the album, and lacks this many of its photos. */
-  | { kind: "albumKept"; id: string; photosLeft: number }
+  /** The computer has the album, and lacks this many of its photos. `notKept`: originals it does not fetch again, unset for none. */
+  | { kind: "albumKept"; id: string; photosLeft: number; notKept?: number }
   /** The computer heard that the album is gone. */
   | { kind: "albumGoneHeard"; id: string };
 
@@ -810,8 +786,6 @@ export type GivenAlbum = {
   shareKey: string;
   /** The Admin's identity. */
   admin: string;
-  /** Where the lists are, when the album was handed on: `shareKey` is the first Admin's. */
-  adminDrive?: string;
   /** Newest first. Empty for a plain album. */
   keys: readonly AlbumKey[];
   /** The person's own drive in the album. */
@@ -844,18 +818,6 @@ export type Asker = {
 /** A card, an ask or a letter: `text` is the exact text that was signed. Rules in membership/letters.ts. */
 export type Signed = { text: string } & IdentitySignature;
 
-export type MoveOffer = { from: string[]; role: "member" | "reader" };
-
-/** A `move` off the wire, or undefined when it is not fully valid. */
-function parseMove(value: unknown): MoveOffer | undefined {
-  if (!isTextJSON(value)) return undefined;
-  const { from, role } = value;
-  if (role !== "member" && role !== "reader") return undefined;
-  if (!Array.isArray(from) || from.length < 1 || from.length > 10) return undefined;
-  if (!from.every((k) => typeof k === "string" && isHexKey(k))) return undefined;
-  return { from: from as string[], role };
-}
-
 /** The `others` of an invite, off the wire or off disk. A bad list reads as
  * none, so it never hides the invite it came with. */
 export function parseOthers(value: unknown): OfferOthers | undefined {
@@ -874,8 +836,8 @@ export function parseOthers(value: unknown): OfferOthers | undefined {
   return { count: Math.max(count, listed.length), people: listed };
 }
 
-/** Everything the answer channel carries. The hold and format messages are read by their own parsers in `originals/`. */
-export type ChannelMessage = Answer | FriendMessage | HoldAsk | HoldAnswer | FormatMessage;
+/** Everything the answer channel carries. The hold messages are read by their own parser in `originals/`. */
+export type ChannelMessage = Answer | FriendMessage | HoldAsk | HoldAnswer;
 
 /** True for a value that belongs to {@link parseFriendMessage}, not {@link parseAnswer}. */
 export function isFriendMessageShape(value: unknown): boolean {
@@ -984,6 +946,23 @@ export function readDeviceBundle(value: unknown): DeviceBundle | undefined {
   return { person: person.toLowerCase(), lists, words };
 }
 
+function keyOf(value: unknown): string | undefined {
+  return typeof value === "string" && isHexKey(value) ? value.toLowerCase() : undefined;
+}
+
+/** How a computer names a new phone; undefined unless that is about three devices. */
+export function readNewPhoneText(raw: Entry): NewPhoneText | undefined {
+  const { counter } = raw;
+  const old = keyOf(raw.old);
+  const phone = keyOf(raw.phone);
+  const computer = keyOf(raw.computer);
+  const isNamed = old !== undefined && phone !== undefined && computer !== undefined;
+  if (!isNamed || typeof counter !== "number") return undefined;
+  if (!Number.isSafeInteger(counter) || counter < 1) return undefined;
+  const isThreeDevices = new Set([old, phone, computer]).size === 3;
+  return isThreeDevices ? { v: 1, old, phone, computer, counter } : undefined;
+}
+
 /** Undefined when it has another shape. Checks no signature. */
 export function readNewPhoneNews(value: unknown): NewPhoneNews | undefined {
   if (!isTextJSON(value)) return undefined;
@@ -1051,7 +1030,7 @@ function readAlbumId(value: unknown): string | undefined {
 /** An album for a computer, from the wire or from its own disk. Undefined when a needed part is not there. */
 export function readGivenAlbum(value: unknown): GivenAlbum | undefined {
   if (!isTextJSON(value)) return undefined;
-  const { shareKey, admin, adminDrive, ownDrive, note } = value;
+  const { shareKey, admin, ownDrive, note } = value;
   const id = readAlbumId(value.id);
   if (id === undefined) return undefined;
   const isWhole = isHexOf(shareKey, 64) && isHexOf(admin, 64) && isHexOf(ownDrive, 64);
@@ -1061,14 +1040,13 @@ export function readGivenAlbum(value: unknown): GivenAlbum | undefined {
     name: peerName(value.name, "Album"),
     shareKey: shareKey.toLowerCase(),
     admin: admin.toLowerCase(),
-    ...(isHexOf(adminDrive, 64) ? { adminDrive: adminDrive.toLowerCase() } : {}),
     keys: parseAlbumKeys(value.keys),
     ownDrive: ownDrive.toLowerCase(),
     ...(typeof note === "string" ? { note } : {}),
   };
 }
 
-function readPhotosLeft(value: unknown): number | undefined {
+function readCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
@@ -1086,8 +1064,10 @@ function readComputerAlbumMessage(
     case "albumGoneHeard":
       return { kind, id };
     case "albumKept": {
-      const photosLeft = readPhotosLeft(entry.photosLeft);
-      return photosLeft === undefined ? undefined : { kind, id, photosLeft };
+      const photosLeft = readCount(entry.photosLeft);
+      if (photosLeft === undefined) return undefined;
+      const notKept = readCount(entry.notKept) || undefined;
+      return { kind, id, photosLeft, ...(notKept && { notKept }) };
     }
     case "yourAlbumGone": {
       const { shareKey } = entry;
@@ -1116,10 +1096,18 @@ function readComputerCodeMessage(kind: ComputerCodeKind, entry: Entry): FriendMe
   return { kind, ...base, word, meeting: meeting.toLowerCase(), name: shown };
 }
 
-type NewPhoneCodeKind = "newPhoneClaim" | "newPhoneNamed" | "newPhoneCodeOff";
+const NEW_PHONE_CODE_KINDS = [
+  "newPhoneClaim",
+  "newPhoneOffer",
+  "newPhoneAgreed",
+  "newPhoneNamed",
+  "newPhoneCodeOff",
+] as const;
 
-function isNewPhoneCodeKind(kind: unknown): kind is NewPhoneCodeKind {
-  return kind === "newPhoneClaim" || kind === "newPhoneNamed" || kind === "newPhoneCodeOff";
+type NewPhoneCodeKind = (typeof NEW_PHONE_CODE_KINDS)[number];
+
+export function isNewPhoneCodeKind(kind: unknown): kind is NewPhoneCodeKind {
+  return NEW_PHONE_CODE_KINDS.some((each) => each === kind);
 }
 
 function readNewPhoneCodeMessage(kind: NewPhoneCodeKind, entry: Entry): FriendMessage | undefined {
@@ -1130,15 +1118,25 @@ function readNewPhoneCodeMessage(kind: NewPhoneCodeKind, entry: Entry): FriendMe
   if (kind === "newPhoneCodeOff") {
     return why === "tooOld" || why === "used" ? { kind, ...base, why } : undefined;
   }
-  const named = parseSigned(entry.named);
+  if (kind === "newPhoneAgreed") {
+    const byPhone = parseSigned(entry.byPhone);
+    return byPhone && { kind, ...base, byPhone };
+  }
+  if (kind === "newPhoneNamed") {
+    const named = parseSigned(entry.named);
+    return named && { kind, ...base, named };
+  }
+  const { text: offered, before } = entry;
+  const isKnown = isTextJSON(offered) && offered.v === 1;
+  const text = isKnown ? readNewPhoneText(offered) : undefined;
   const devices = readDeviceBundle(entry.devices);
-  if (named === undefined || devices === undefined || !isHexOf(meeting, 64)) return undefined;
-  const { before } = entry;
+  const isWhole = text !== undefined && devices !== undefined && isHexOf(meeting, 64);
+  if (!isWhole) return undefined;
   if (!Array.isArray(before) || before.length > MAX_PHONES_BEFORE) return undefined;
   return {
     kind,
     ...base,
-    named,
+    text,
     devices,
     before: before.flatMap((each: unknown) => readNewPhoneNews(each) ?? []),
     meeting: meeting.toLowerCase(),
@@ -1150,11 +1148,6 @@ function readNewPhoneCodeMessage(kind: NewPhoneCodeKind, entry: Entry): FriendMe
 export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (!isTextJSON(value)) return undefined;
   const { kind, code, albumName, ownerName, album } = value;
-  if (kind === "handoverDone") {
-    return typeof album === "string" && isHexKey(album)
-      ? { kind, album: album.toLowerCase() }
-      : undefined;
-  }
   if (kind === "copyDeleted" || kind === "copyDeletedSeen") {
     return typeof album === "string" && isHexKey(album) ? { kind, album } : undefined;
   }
@@ -1206,73 +1199,30 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
     const news = readNewPhoneNews(value);
     return news && { kind, ...news };
   }
+  if (kind === "newPhoneDrive") {
+    const { drive } = value;
+    if (!isHexOf(album, 64) || !isHexOf(drive, 64)) return undefined;
+    return { kind, album: album.toLowerCase(), drive: drive.toLowerCase() };
+  }
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
   if (kind === "offer") {
+    // Versions before 2.0.0 say so that an album moved to new keys. It is no invite.
+    if (value.move !== undefined) return undefined;
     const others = parseOthers(value.others);
-    const base = {
+    return {
       kind,
       code,
       albumName: peerName(albumName, DEFAULT_ASK_ALBUM),
       ownerName: peerName(ownerName, DEFAULT_ASK_OWNER),
       ...(others ? { others } : {}),
-    } as const;
-    if (value.move === undefined) return base;
-    // An offer with a bad move must not show as a plain invite.
-    const move = parseMove(value.move);
-    return move ? { ...base, move } : undefined;
+    };
   }
   if (isCodeOnlyKind(kind)) return { kind, code };
   return undefined;
 }
 
-/** What the Admin who hands an album on leaves at `/admin.json` of the drive that holds the lists. */
-export type AdminNote = {
-  version: 1;
-  /** The next Admin's own album drive and identity drive, 64 hex each. */
-  next: { key: string; identity: string; name: string };
-  at: number;
-};
-
-/** The note in an `/admin.json` text. Missing or malformed reads as none; a version other than 1 reads as none and calls `onUnsupported`. */
-export function parseAdminNote(
-  text: string | null | undefined,
-  onUnsupported?: () => void,
-): AdminNote | undefined {
-  if (text === null || text === undefined) return undefined;
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    if (!isTextJSON(parsed)) return undefined;
-    if (parsed.version !== 1) {
-      if (typeof parsed.version === "number" && parsed.version > 1) onUnsupported?.();
-      return undefined;
-    }
-    const { next, at } = parsed;
-    if (!isTextJSON(next) || typeof at !== "number" || !Number.isFinite(at)) return undefined;
-    if (typeof next.key !== "string" || !isHexKey(next.key)) return undefined;
-    if (typeof next.identity !== "string" || !isHexKey(next.identity)) return undefined;
-    return {
-      version: 1,
-      next: {
-        key: next.key.toLowerCase(),
-        identity: next.identity.toLowerCase(),
-        name: peerName(next.name, DEFAULT_ASK_OWNER),
-      },
-      at,
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-/** One signature: identity `from` signed the code over to identity `to`. All hex, lowercased. */
-export type HandoverProof = { from: string; to: string; publicKey: string; signature: string };
-
-/** Longest run of Admins one album follows, and of links in one proof chain. */
+/** Longest run of Admins read of an album that an earlier version handed over. */
 export const MAX_ADMIN_CHAIN = 16;
-/** Most invite links, retired codes and proof chains one handover carries. */
-export const MAX_HANDOVER_CODES = 50;
-/** Most answers one handover carries. */
-export const MAX_HANDOVER_ANSWERS = 1000;
 
 /** Someone an Admin removed: the name they had in the album, when (ms since the epoch), and who removed them. `by` is absent when this phone did; a handover fills it. */
 export type Removal = { name: string; at: number; by?: string };
@@ -1325,165 +1275,5 @@ export function parseDeclines(value: unknown): Record<string, Decline> | undefin
   return out;
 }
 
-/** Everything the next Admin needs from the Admin's phone that is not on a drive. */
-export type HandoverPackage = {
-  fromName: string;
-  invite: { code: string; links?: LinkTime[] };
-  retiredInvites?: string[];
-  retiredWhy?: Record<string, "turnedOff" | "replaced">;
-  answers?: Record<string, "accepted" | "declined">;
-  declinedAsks?: Record<string, number>;
-  /** Who the album's Admins removed; `by` is always set. */
-  removals?: Record<string, Removal>;
-  /** One per code in `invite` and `retiredInvites`. */
-  chains: Record<string, HandoverProof[]>;
-};
-
-/** The bytes an Admin signs to hand `code` to identity `to`. */
-export function handoverMessage(code: string, to: string): Uint8Array {
-  return Buffer.from(`justus-handover/v1:${code.toLowerCase()}:${to.toLowerCase()}`, "utf8");
-}
-
 const isHexOf = (value: unknown, length: number): value is string =>
   typeof value === "string" && new RegExp(`^[0-9a-f]{${length}}$`, "i").test(value);
-
-export function parseProofChain(value: unknown): HandoverProof[] | undefined {
-  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ADMIN_CHAIN) return undefined;
-  const out: HandoverProof[] = [];
-  for (const raw of value as unknown[]) {
-    if (!isTextJSON(raw)) return undefined;
-    const { from, to, publicKey, signature } = raw;
-    if (!isHexOf(from, 64) || !isHexOf(to, 64) || !isHexOf(publicKey, 64)) return undefined;
-    if (!isHexOf(signature, 128)) return undefined;
-    out.push({
-      from: from.toLowerCase(),
-      to: to.toLowerCase(),
-      publicKey: publicKey.toLowerCase(),
-      signature: signature.toLowerCase(),
-    });
-  }
-  return out;
-}
-
-/** True when `chain` hands `code` on from identity `from` to identity `to`: it holds a link from `from`, each link after it starts where the one before ended, the last ends at `to`, and every link verifies. */
-export function chainReaches(
-  chain: readonly HandoverProof[],
-  options: {
-    code: string;
-    from: string;
-    to: string;
-    verify: (proof: IdentityProof) => boolean;
-  },
-): boolean {
-  if (chain.length < 1 || chain.length > MAX_ADMIN_CHAIN) return false;
-  const from = options.from.toLowerCase();
-  const start = chain.findIndex((link) => link.from.toLowerCase() === from);
-  if (start < 0) return false;
-  for (let i = start; i < chain.length - 1; i++) {
-    if (chain[i].to.toLowerCase() !== chain[i + 1].from.toLowerCase()) return false;
-  }
-  if (chain[chain.length - 1].to.toLowerCase() !== options.to.toLowerCase()) return false;
-  return chain.every((link) =>
-    options.verify({
-      identityKey: link.from,
-      publicKey: link.publicKey,
-      signature: link.signature,
-      message: handoverMessage(options.code, link.to),
-    }),
-  );
-}
-
-function parseLinkTimes(value: unknown): LinkTime[] | undefined {
-  if (!Array.isArray(value) || value.length > MAX_HANDOVER_CODES) return undefined;
-  const out: LinkTime[] = [];
-  for (const raw of value as unknown[]) {
-    if (!isTextJSON(raw)) return undefined;
-    if (typeof raw.from !== "number" || !Number.isFinite(raw.from)) return undefined;
-    if (typeof raw.to !== "number" || !Number.isFinite(raw.to)) return undefined;
-    out.push({
-      from: raw.from,
-      to: raw.to,
-      ...(typeof raw.by === "string" ? { by: peerName(raw.by, DEFAULT_ASK_OWNER) } : {}),
-      ...(typeof raw.ended === "number" && Number.isFinite(raw.ended) ? { ended: raw.ended } : {}),
-    });
-  }
-  return out;
-}
-
-/** A handover package off the wire, or undefined when any part of it is malformed or over its cap. */
-export function parseHandoverPackage(value: unknown): HandoverPackage | undefined {
-  if (!isTextJSON(value)) return undefined;
-  const { invite, retiredInvites, retiredWhy, answers, declinedAsks, removals, chains } = value;
-  if (!isTextJSON(invite) || typeof invite.code !== "string" || !isHexKey(invite.code)) {
-    return undefined;
-  }
-  const code = invite.code.toLowerCase();
-  const out: HandoverPackage = {
-    fromName: peerName(value.fromName, DEFAULT_ASK_OWNER),
-    invite: { code },
-    chains: {},
-  };
-  if (invite.links !== undefined) {
-    const links = parseLinkTimes(invite.links);
-    if (!links) return undefined;
-    out.invite.links = links;
-  }
-  const codes = new Set([code]);
-  if (retiredInvites !== undefined) {
-    if (!Array.isArray(retiredInvites) || retiredInvites.length > MAX_HANDOVER_CODES) {
-      return undefined;
-    }
-    const retired: string[] = [];
-    for (const c of retiredInvites as unknown[]) {
-      if (typeof c !== "string" || !isHexKey(c)) return undefined;
-      retired.push(c.toLowerCase());
-      codes.add(c.toLowerCase());
-    }
-    out.retiredInvites = retired;
-  }
-  if (retiredWhy !== undefined) {
-    if (!isTextJSON(retiredWhy) || Object.keys(retiredWhy).length > MAX_HANDOVER_CODES) {
-      return undefined;
-    }
-    const why: Record<string, "turnedOff" | "replaced"> = {};
-    for (const [c, w] of Object.entries(retiredWhy)) {
-      if (!isHexKey(c) || (w !== "turnedOff" && w !== "replaced")) return undefined;
-      why[c.toLowerCase()] = w;
-    }
-    out.retiredWhy = why;
-  }
-  if (answers !== undefined) {
-    if (!isTextJSON(answers) || Object.keys(answers).length > MAX_HANDOVER_ANSWERS) {
-      return undefined;
-    }
-    const parsed: Record<string, "accepted" | "declined"> = {};
-    for (const [id, a] of Object.entries(answers)) {
-      if (!isHexKey(id) || (a !== "accepted" && a !== "declined")) return undefined;
-      parsed[id.toLowerCase()] = a;
-    }
-    out.answers = parsed;
-  }
-  if (declinedAsks !== undefined) {
-    if (!isTextJSON(declinedAsks) || Object.keys(declinedAsks).length > MAX_HANDOVER_ANSWERS) {
-      return undefined;
-    }
-    const parsed: Record<string, number> = {};
-    for (const [id, at] of Object.entries(declinedAsks)) {
-      if (!isHexKey(id) || typeof at !== "number" || !Number.isFinite(at)) return undefined;
-      parsed[id.toLowerCase()] = at;
-    }
-    out.declinedAsks = parsed;
-  }
-  if (removals !== undefined) {
-    const parsed = parseRemovals(removals);
-    if (!parsed) return undefined;
-    out.removals = parsed;
-  }
-  if (!isTextJSON(chains) || Object.keys(chains).length !== codes.size) return undefined;
-  for (const c of codes) {
-    const proofs = parseProofChain(chains[c]);
-    if (!proofs) return undefined;
-    out.chains[c] = proofs;
-  }
-  return out;
-}

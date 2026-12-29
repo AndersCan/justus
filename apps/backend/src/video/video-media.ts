@@ -99,7 +99,8 @@ function writeVideoHead(response: Response, options: VideoHeadOptions): void {
   const { size, part, start, end } = options;
   response.writeHead(part ? 206 : 200, {
     "Content-Type": "video/mp4",
-    "Content-Length": String(end - start + 1),
+    // In lower case, as in lazy-media.ts: else it can be sent twice.
+    "content-length": String(end - start + 1),
     "Accept-Ranges": "bytes",
     "Cache-Control": "no-store",
     ...(part ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),

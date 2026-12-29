@@ -87,7 +87,7 @@ interface StartOverOptions {
 /** Starts over on a phone that was stopped: it is as new once Justus opens again. */
 async function startOver(phone: Page, options: StartOverOptions): Promise<void> {
   const { instance } = options;
-  await button(phone, { id: "own_computers.start_over" }).click();
+  await button(phone, { id: "new_phone.start_over" }).click();
   await button(phone, { id: "own_computers.delete_everything" }).click();
   await expect(phone.locator("[data-reopen]")).toBeVisible();
   await stopPhone(instance);
@@ -137,7 +137,7 @@ test("a new phone is Ada's once her old phone says yes, and the old one can star
 }) => {
   test.setTimeout(240_000);
   const story = await begin({ pages: instancePages, instances, colour: 47 });
-  const { ada, mac, newPhone, oldInstance, album } = story;
+  const { ada, mac, newPhone, oldInstance, album, file } = story;
 
   const link = await newPhoneLink(mac);
   await newPhone.goto("/");
@@ -152,7 +152,20 @@ test("a new phone is Ada's once her old phone says yes, and the old one can star
   await showsOnly(ada, { title: "new_phone.moved" });
   await expect(newPhone.locator("[data-phone-notice]")).toHaveCount(0, { timeout: 60_000 });
   await newPhone.goto("/albums");
-  await expect(newPhone.getByText(album).first()).toBeVisible();
+  await newPhone.getByText(album).first().click();
+  // Nobody is Admin of it any more, and there is nobody to ask along: she makes an ordinary new one from there.
+  await expect(newPhone.locator("[data-led-by-lost-phone]")).toHaveText(
+    words("new_phone.was_admin"),
+  );
+  const opener = newPhone.locator("[data-new-album-instead]");
+  await expect(opener).toHaveText(words("gallery.new_album"));
+  const added = `after-${file}`;
+  const next = `Next ${album}`;
+  await createAlbum(newPhone, { name: next, file: added, colour: 53, opener });
+  await mac.goto("/albums");
+  await mac.getByText(next).first().click({ timeout: 60_000 });
+  const onMac = mac.getByRole("button", { name: words("gallery.view", { name: added }) });
+  await expect(onMac).toBeVisible({ timeout: 60_000 });
   // She did not type a name on it: it has the one she had.
   await newPhone.goto("/settings");
   const name = newPhone.getByRole("textbox", { name: words("settings.your_name"), exact: true });

@@ -6,6 +6,7 @@
 import { isHexKey, isTextJSON } from "../membership/records";
 import type { Drive } from "../ports/drive-store";
 import type { LifecycleLog, NoteResult } from "./lifecycle";
+import { readNoteText } from "./note-text";
 
 export const DRIVE_PATH_REMOVED = "/removed-people.json";
 /** Same cap as the other peer records: peers control these bytes. */
@@ -33,22 +34,16 @@ export function parseRemovedPeople(text: string | null): string[] {
   return [...keys];
 }
 
-/** The removed keys on the album's drive; `[]` when there is no note or it cannot be read yet. */
+/** The removed keys on the album's drive; undefined when it cannot be read yet whether there are any. */
 export async function readRemovedPeople(
   drive: Drive,
   options: { log: LifecycleLog; timeoutMs?: number },
-): Promise<string[]> {
-  try {
-    const text = await drive.readSmall(
-      DRIVE_PATH_REMOVED,
-      MAX_NOTE_BYTES,
-      options.timeoutMs === undefined ? undefined : { timeoutMs: options.timeoutMs },
-    );
-    return parseRemovedPeople(text ?? null);
-  } catch (thrown: unknown) {
-    options.log("error", { where: "readRemovedPeople", err: reasonOf(thrown) });
-    return [];
-  }
+): Promise<string[] | undefined> {
+  const { log, timeoutMs } = options;
+  const [failed, text] = await readNoteText(drive, { path: DRIVE_PATH_REMOVED, timeoutMs });
+  if (!failed) return parseRemovedPeople(text ?? null);
+  log("error", { where: "readRemovedPeople", err: failed.reason });
+  return undefined;
 }
 
 /** One removed person: their drive key, who they are when this phone knew, and the counter of the "out" note behind the entry. */

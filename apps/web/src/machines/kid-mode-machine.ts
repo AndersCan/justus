@@ -1,5 +1,5 @@
 import { Actor, type Clock, event, machine, type Snapshot, state } from "@mantaq/core";
-import { runInvoke } from "./actor-utils";
+import { askBackend, type Reply } from "./actor-utils";
 
 /**
  * Kid mode: a parent turns it on in Settings and hands over the phone. A small child can then look
@@ -12,7 +12,7 @@ export type PhoneUnlock = "unlocked" | "notUnlocked" | "noScreenLock";
 
 export interface KidModePort {
   /** Keeps Kid mode on for the next start of the app too. */
-  saveOn: () => Promise<[unknown, unknown]>;
+  saveOn: () => Promise<Reply<unknown>>;
   /** Shows the phone's own unlock: fingerprint, face or PIN. */
   askPhone: () => Promise<PhoneUnlock>;
 }
@@ -133,13 +133,12 @@ export const kidModeMachine = machine("kidMode", {
           .effect({
             name: "saveKidMode",
             sends: [choiceSaved, choiceNotSaved],
-            fn: ({ signal, emit }) =>
-              runInvoke(
-                signal,
-                port.saveOn,
-                () => emit(choiceSaved.create()),
-                () => emit(choiceNotSaved.create()),
-              ),
+            fn: (input) =>
+              askBackend(input, {
+                ask: port.saveOn,
+                done: () => choiceSaved.create(),
+                failed: () => choiceNotSaved.create(),
+              }),
           })
           /** From here on nothing can be changed. */
           .on(choiceSaved, { to: [kidModeOn], handler: () => ({ state: kidModeOn }) })

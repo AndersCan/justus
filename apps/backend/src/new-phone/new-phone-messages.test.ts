@@ -5,6 +5,8 @@ import type { NewPhoneNews } from "../membership/records";
 import type { DriveStore } from "../ports/drive-store";
 import {
   createNewPhoneMessages,
+  HEAR_ALL_MS,
+  HEAR_FIRST_MS,
   LOOK_AGAIN_MS,
   type NewPhoneMessage,
   type NewPhoneMessages,
@@ -22,9 +24,17 @@ interface Device {
   changes: () => number;
 }
 
+/** More than are ever on at once. */
+const CONNS = 100;
+/** Too short for a connection to count as heard. */
+const RECONNECT_MS = 4_000;
+
 const hub = createFakeHub();
 /** The devices that are on, by their connection number. */
 let online: Device[];
+/** The device whose connection is a new one each time `reconnects` goes up. */
+let restless: Device | undefined;
+let reconnects: number;
 let isDiskFull: boolean;
 /** Whether the others have the old phone's list with the computer on it. */
 let isMacListed: boolean;
@@ -63,13 +73,16 @@ async function deviceOf(): Promise<Device> {
     sign: (message) => drives.signAsIdentity(message),
     connections() {
       if (!online.some((each) => each.identity === identity)) return [];
-      const all = online.map((each, conn) => ({ conn, identity: each.identity }));
+      const all = online.map((each, index) => {
+        const conn = each === restless ? index + reconnects * CONNS : index;
+        return { conn, identity: each.identity, isProven: true };
+      });
       return all.filter((each) => each.identity !== identity);
     },
-    provenIdentity: (conn) => Promise.resolve(online[conn]?.identity),
+    provenIdentity: (conn) => Promise.resolve(online[conn % CONNS]?.identity),
     send(conn, message) {
       sent.push(message);
-      online[conn]?.messages.hear(message, { sender: identity });
+      online[conn % CONNS]?.messages.hear(message, { sender: identity });
       return true;
     },
     kept: {
@@ -99,6 +112,8 @@ async function deviceOf(): Promise<Device> {
 beforeEach(async () => {
   [old, mac, fresh, maya] = await Promise.all([deviceOf(), deviceOf(), deviceOf(), deviceOf()]);
   vi.useFakeTimers();
+  restless = undefined;
+  reconnects = 0;
   isDiskFull = false;
   isMacListed = true;
   strangers = [];
@@ -115,21 +130,23 @@ afterEach(() => {
 });
 
 interface NamingOptions {
+  counter?: number;
+  phone?: Device;
   replaces?: Device;
   by?: Device;
 }
 
 async function naming(options: NamingOptions = {}): Promise<NewPhoneNews> {
-  const { replaces = old, by = mac } = options;
+  const { phone = fresh, replaces = old, by = mac, counter = 1 } = options;
   const text = {
     v: 1,
     old: replaces.identity,
-    phone: fresh.identity,
+    phone: phone.identity,
     computer: by.identity,
-    counter: 1,
+    counter,
   } as const;
   const [macError, byComputer] = await writeNewPhone((m) => by.drives.signAsIdentity(m), text);
-  const [phoneError, byPhone] = await writeNewPhone((m) => fresh.drives.signAsIdentity(m), text);
+  const [phoneError, byPhone] = await writeNewPhone((m) => phone.drives.signAsIdentity(m), text);
   if (macError || phoneError) throw macError ?? phoneError;
   return { byComputer, byPhone, answers: [] };
 }
@@ -197,7 +214,106 @@ it("waits with a silence while it is connected to nobody", async () => {
   await vi.advanceTimersByTimeAsync(SILENCE_MS * 2);
   expect(followedBy(maya)).toBe(old.identity);
   online = [maya, mac];
+  await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS + HEAR_FIRST_MS);
+  expect(followedBy(maya)).toBe(fresh.identity);
+});
+
+it("takes a silence that is over for a yes as soon as somebody connects", async () => {
+  online = [];
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(followedBy(maya)).toBe(old.identity);
+
+  online = [mac, maya];
+  maya.messages.mayTellMore();
+  expect(followedBy(maya)).toBe(old.identity);
+  await vi.advanceTimersByTimeAsync(HEAR_FIRST_MS);
+  expect(followedBy(maya)).toBe(fresh.identity);
+});
+
+interface ChurnOptions {
+  forMs: number;
+}
+
+/** The computer connects to Maya's phone again and again. */
+async function computerChurns(options: ChurnOptions): Promise<void> {
+  restless = mac;
+  for (let passed = 0; passed < options.forMs; passed += RECONNECT_MS) {
+    reconnects += 1;
+    maya.messages.mayTellMore();
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS);
+  }
+}
+
+it("takes a silence for a yes though one peer connects again every few seconds", async () => {
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS - RECONNECT_MS);
+  await computerChurns({ forMs: HEAR_ALL_MS / 2 });
+  expect(followedBy(maya)).toBe(old.identity);
+  await computerChurns({ forMs: HEAR_ALL_MS });
+  expect(followedBy(maya)).toBe(fresh.identity);
+});
+
+it("hears the old phone first, also when others kept a silence waiting for too long", async () => {
+  const news = await naming();
+  maya.messages.put(news);
+  old.messages.put(news);
+  await vi.advanceTimersByTimeAsync(SILENCE_MS - RECONNECT_MS);
+  await computerChurns({ forMs: HEAR_ALL_MS });
+  expect(followedBy(maya)).toBe(old.identity);
+  // The wait is over the moment the old phone comes.
+  online = [...online, old];
+  await computerChurns({ forMs: RECONNECT_MS });
+  expect(followedBy(maya)).toBe(old.identity);
+  await old.messages.answer({ phone: fresh.identity, answer: "no" });
+  await newsSpreads();
+  await computerChurns({ forMs: HEAR_ALL_MS });
+  expect(maya.saved().map(({ followedAt }) => followedAt)).toEqual([undefined]);
+});
+
+it("knows at once that it was replaced itself, when the silence is over and somebody connects", async () => {
+  online = [];
+  old.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(followedBy(old)).toBe(old.identity);
+  online = [mac, old];
+  old.messages.mayTellMore();
+  expect(followedBy(old)).toBe(fresh.identity);
+});
+
+it("hears the no of the old phone that connects before a silence that is over counts", async () => {
+  const news = await naming();
+  const text = { v: 1, from: old.identity, phone: fresh.identity, answer: "no" } as const;
+  const [error, no] = await writePhoneAnswer((said) => old.drives.signAsIdentity(said), text);
+  if (error) throw error;
+  online = [];
+  maya.messages.put(news);
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  const before = maya.changes();
+
+  online = [maya, old];
+  maya.messages.mayTellMore();
+  // Its list of computers comes first.
+  maya.messages.mayDecide();
+  await vi.advanceTimersByTimeAsync(HEAR_FIRST_MS / 2);
+  expect([followedBy(maya), maya.changes()]).toEqual([old.identity, before]);
+  maya.messages.hear({ kind: "newPhone", ...news, answers: [no] }, { sender: old.identity });
   await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS);
+  expect(maya.saved().map(({ followedAt }) => followedAt)).toEqual([undefined]);
+  expect(maya.messages.stateOf(fresh.identity)?.state).toBe("out");
+});
+
+it("decides soon when its timer fires a moment early", async () => {
+  online = [];
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  online = [maya, mac];
+  maya.messages.mayTellMore();
+  // The clock is a millisecond behind the timers from here.
+  vi.setSystemTime(Date.now() - 1);
+  await vi.advanceTimersByTimeAsync(HEAR_FIRST_MS);
+  expect(followedBy(maya)).toBe(old.identity);
+  await vi.advanceTimersByTimeAsync(1_000);
   expect(followedBy(maya)).toBe(fresh.identity);
 });
 
@@ -225,6 +341,18 @@ it("does not hear that a phone it knew before, or itself, is somebody's new one"
   lists.clear();
   fresh.messages.hear(message, { sender: mac.identity });
   expect(fresh.saved()).toEqual([]);
+});
+
+it("does not hear a naming with a counter that no later one can go above", async () => {
+  const tooHigh = await naming({ counter: Number.MAX_SAFE_INTEGER });
+  maya.messages.hear({ kind: "newPhone", ...tooHigh }, { sender: mac.identity });
+  expect(maya.saved()).toEqual([]);
+  expect(fresh.messages.put(tooHigh, { mustSave: true })).toBe(false);
+  // The clock of the computer is years ahead.
+  const counter = Date.now() + 1_000 * SILENCE_MS;
+  const ahead = await naming({ counter });
+  maya.messages.hear({ kind: "newPhone", ...ahead }, { sender: mac.identity });
+  expect(maya.saved().map(({ said }) => said.counter)).toEqual([counter]);
 });
 
 it("keeps what one device said early, however much another one makes up", async () => {
@@ -288,6 +416,60 @@ it("knows a person by each of their phones, without one that was refused", async
   if (refused === undefined) throw new Error("the old phone heard nothing");
   maya.messages.put({ ...news, answers: refused.answers.map(({ signed }) => signed) });
   expect(maya.messages.phonesOf(old.identity)).toEqual([old.identity]);
+});
+
+it("lets a new phone speak for the person only once it is followed", async () => {
+  maya.messages.put(await naming());
+  expect(maya.messages.phonesFor(old.identity)).toEqual([]);
+  expect(maya.messages.phonesFor(fresh.identity)).toEqual([fresh.identity]);
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(maya.messages.phonesFor(old.identity)).toEqual([fresh.identity]);
+  expect(maya.messages.phonesFor(mac.identity)).toEqual([]);
+});
+
+it("knows a new phone that broke as the person's once another one came", async () => {
+  const next = await deviceOf();
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(maya.messages.phonesThatBroke(old.identity)).toEqual([]);
+  maya.messages.put(await naming({ phone: next, counter: 2 }));
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(maya.messages.phonesFor(old.identity)).toEqual([next.identity]);
+  expect(maya.messages.phonesThatBroke(old.identity)).toEqual([fresh.identity]);
+});
+
+it("takes a phone that nobody followed before the same computer named another one for nobody's", async () => {
+  const next = await deviceOf();
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS / 2);
+  maya.messages.put(await naming({ phone: next, counter: 2 }));
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  expect(maya.messages.phonesFor(old.identity)).toEqual([next.identity]);
+  expect(maya.messages.phonesThatBroke(old.identity)).toEqual([]);
+});
+
+it("takes a phone it followed for nobody's once the old phone says yes to another", async () => {
+  const next = await deviceOf();
+  maya.messages.put(await naming());
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  const text = { v: 1, from: old.identity, phone: next.identity, answer: "yes" } as const;
+  const [error, yes] = await writePhoneAnswer((m) => old.drives.signAsIdentity(m), text);
+  if (error) throw error;
+  maya.messages.put({ ...(await naming({ phone: next, counter: 2 })), answers: [yes] });
+  expect(maya.messages.phonesFor(old.identity)).toEqual([next.identity]);
+  expect(maya.messages.phonesThatBroke(old.identity)).toEqual([]);
+});
+
+it("ends when phones are named for each other", async () => {
+  const laptop = await deviceOf();
+  lists.set(fresh.identity, [mac.identity, laptop.identity]);
+  maya.messages.put(await naming({ counter: 2 }));
+  maya.messages.put(await naming({ phone: old, replaces: fresh, by: laptop }));
+  expect(maya.messages.all()).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(SILENCE_MS + LOOK_AGAIN_MS);
+  // Each is its own first phone then, so neither speaks for the other.
+  expect(maya.messages.phonesFor(old.identity)).toEqual([old.identity]);
+  expect(maya.messages.phonesFor(fresh.identity)).toEqual([fresh.identity]);
 });
 
 it("knows a computer that the new phone took over without", async () => {

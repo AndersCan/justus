@@ -85,11 +85,48 @@ describe("blocks machine", () => {
       list: async () => [null, { blocked: [{ identity: "k1", name: "Kim", at: 1 }] }],
     });
     actor.send(unblock("k1"));
-    expect(actor.state.name).toBe("removingBlock");
+    expect(actor.state.name).toBe("savingBlock");
     await actor.settled();
     expect(port.remove).toHaveBeenCalledWith("k1");
     expect(actor.state.name).toBe("blocksIdle");
     expect(isBlocked(actor.snapshot(), "k1")).toBe(false);
+  });
+
+  test("a person blocked by one phone counts as blocked by each, and Unblock ends every entry", async () => {
+    const kims = [
+      { identity: "new", name: "Kim", at: 1, otherPhones: ["old"] },
+      { identity: "ben", name: "Ben", at: 1 },
+    ];
+    const { actor, port } = await setup({ list: async () => [null, { blocked: kims }] });
+    expect(["old", "new", "k1"].map((each) => isBlocked(actor.snapshot(), each))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    actor.send(block("old", "Kim"));
+    await actor.settled();
+    expect(port.add).not.toHaveBeenCalled();
+    actor.send(unblock("old"));
+    await actor.settled();
+    expect(port.remove).toHaveBeenCalledWith("old");
+    expect(actor.snapshot().context.blocked).toEqual({ ben: "Ben" });
+  });
+
+  test("reading the list again finds whose phones are whose now, and a failure keeps the list", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { actor, port } = await setup();
+    actor.send(block("new", "Kim"));
+    await actor.settled();
+    expect(isBlocked(actor.snapshot(), "old")).toBe(false);
+    const kim = { identity: "new", name: "Kim", at: 1, otherPhones: ["old"] };
+    port.list.mockResolvedValueOnce([null, { blocked: [kim] }]);
+    for (const _time of ["answered", "failed"]) {
+      actor.send({ type: "REFRESH_BLOCKS" } as never);
+      await actor.settled();
+      expect(isBlocked(actor.snapshot(), "old")).toBe(true);
+      port.list.mockResolvedValueOnce([new Error("offline"), null]);
+    }
+    errSpy.mockRestore();
   });
 
   test("unblocking someone not blocked does nothing", async () => {

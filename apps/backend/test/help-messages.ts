@@ -102,17 +102,20 @@ export async function yesTo(admin: Phone, options: YesOptions): Promise<LetterTe
 interface GiveLetterOptions {
   helper: string;
   text: LetterText;
+  /** The connections that had it already. Each that takes it now is added. */
+  told?: Set<number>;
 }
 
-/** Signs `text` as `admin` and gives it to the helper. */
+/** Signs `text` as `admin` and gives it to the helper on every connection. The same text gives the same letter. */
 export async function giveLetter(admin: Phone, options: GiveLetterOptions): Promise<Signed> {
-  const { helper, text } = options;
+  const { helper, text, told = new Set<number>() } = options;
   const sign: DriveStore["signAsIdentity"] = (message: Uint8Array) =>
     admin.drives.signAsIdentity(message);
   const [error, letter] = await writeLetter(sign, text);
   if (error) throw error;
   for (const conn of connectionsWith(admin, helper)) {
-    admin.network.sendAnswer(conn, { kind: "letter", ...letter });
+    if (told.has(conn)) continue;
+    if (admin.network.sendAnswer(conn, { kind: "letter", ...letter })) told.add(conn);
   }
   return letter;
 }

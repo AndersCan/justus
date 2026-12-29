@@ -16,14 +16,15 @@ import type { KeptJsonFile } from "../kept-json-file";
 import type { FriendMessage, Signed } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
+import { createServedTopics, type TopicPorts } from "../served-topics";
 import type { StartOver } from "../start-over/start-over";
 import type { DeviceMessages } from "./device-messages";
 import { type ListedComputer, readMyPerson, writeMyPerson } from "./device-texts";
 import type { Meeting, Meetings } from "./meetings";
 import {
-  computersOf,
   isOnList,
   lastWordOf,
+  listedComputers,
   listWith,
   listWithout,
   nextWordCounter,
@@ -62,7 +63,7 @@ interface ProvenSender {
   sender: string;
 }
 
-export interface ComputerCodePorts {
+export interface ComputerCodePorts extends TopicPorts {
   ownIdentity(): string;
   /** What this computer calls itself. */
   ownName(): string;
@@ -84,6 +85,8 @@ export interface ComputerCodePorts {
   isMetByNaming?(identity: string): boolean;
   /** Computer: its person's new phone took over without it. It is nobody's then, and can be added again. */
   isLeftOut?(): boolean;
+  /** Whether a start over that waits is that of a computer, and not that of a phone. */
+  startsOverAsComputer?(): boolean;
   /** New phone: computers of the lost one that come over to it later. */
   toCome?(): readonly ListedComputer[];
   /** The topics the person's devices meet on. */
@@ -91,8 +94,6 @@ export interface ComputerCodePorts {
   connections(): Connected[];
   provenIdentity(conn: number): Promise<string | undefined>;
   send(conn: number, message: ComputerCodeMessage): boolean;
-  serveTopic(topic: string, options: { hasPeer: () => boolean }): void;
-  leaveTopic(topic: string): void;
   /** The code, the computers or how adding one goes changed. */
   changed(): void;
   now(): number;
@@ -146,7 +147,7 @@ function proofText(options: ProofOptions): string {
 }
 
 export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
-  const served = new Set<string>();
+  const served = createServedTopics(ports);
   let isStarted = false;
   let code: OwnCode | undefined;
   /** Newest first. Whoever comes too late hears so. */
@@ -167,16 +168,19 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     return ports.digest(`justus-computer-meeting/v1:${meeting}`);
   }
 
+  /**
+   * A computer is nobody's once its person's new phone left it out, or an old phone's no took away who added it.
+   * While it waits to delete everything it still counts as removed: nobody adds it before that is done, and
+   * whoever sits there can take it back.
+   */
   function owner(): ComputersSummary["owner"] {
     const { person, isShutOut } = ports.devices.whose(ports.ownIdentity());
-    if (person === ports.ownIdentity() || ports.isLeftOut?.()) return undefined;
-    const name = ports.meetings.load()[person]?.name ?? "";
+    const isNobodys = person === ports.ownIdentity() || ports.isLeftOut?.() === true;
     const willStartOver = ports.startOver.isAsked();
-    return { identity: person, name, isShutOut, ...(willStartOver ? { willStartOver } : {}) };
-  }
-
-  function isConnected(identity: string): boolean {
-    return ports.connections().some((each) => each.isProven && each.identity === identity);
+    if (isNobodys && !(willStartOver && ports.startsOverAsComputer?.())) return undefined;
+    const name = ports.meetings.load()[person]?.name ?? "";
+    const shown = { identity: person, name, isShutOut: isShutOut || isNobodys };
+    return willStartOver ? { ...shown, willStartOver } : shown;
   }
 
   /** Whom this device meets on a topic of their own: its person's computers, or its person. */
@@ -197,28 +201,18 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     }
     if (adding?.state === "reaching") {
       const { secret, computer } = adding;
-      topics.set(topicOf(secret), () => isConnected(computer));
+      topics.set(topicOf(secret), () => served.isConnected(computer));
     }
     for (const [identity, { secret, isNewPhone }] of Object.entries(ports.meetings.load())) {
-      if (isNewPhone || isMet(identity))
-        topics.set(meetingTopicOf(secret), () => isConnected(identity));
+      if (!isNewPhone && !isMet(identity)) continue;
+      topics.set(meetingTopicOf(secret), () => served.isConnected(identity));
     }
     return topics;
   }
 
   function serveTopics(): void {
     if (!isStarted) return;
-    const topics = topicsNow();
-    for (const topic of served) {
-      if (topics.has(topic)) continue;
-      served.delete(topic);
-      ports.leaveTopic(topic);
-    }
-    for (const [topic, hasPeer] of topics) {
-      if (served.has(topic)) continue;
-      served.add(topic);
-      ports.serveTopic(topic, { hasPeer });
-    }
+    served.serve(topicsNow());
   }
 
   function changed(): void {
@@ -227,7 +221,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
   }
 
   function hasComputers(): boolean {
-    return computersOf(ports.devices.trusted(), { person: ports.ownIdentity() }).length > 0;
+    return listedComputers(ports.devices.trusted(), { person: ports.ownIdentity() }).length > 0;
   }
 
   /** Whom this device said last that it belongs to, also while that person has not listed it. */
@@ -410,7 +404,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
 
   function mine(options: IdentityOptions) {
     const { identity } = options;
-    const all = computersOf(ports.devices.trusted(), { person: ports.ownIdentity() });
+    const all = listedComputers(ports.devices.trusted(), { person: ports.ownIdentity() });
     return all.find((each) => each.identity === identity);
   }
 
@@ -423,9 +417,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const own = ports.ownIdentity();
       const theirs = owner();
       const person = theirs?.identity ?? own;
-      const computers = computersOf(ports.devices.trusted(), { person }).map((each) => {
+      const computers = listedComputers(ports.devices.trusted(), { person }).map((each) => {
         const saves = theirs ? undefined : ports.progressOf?.(each.identity);
-        const isOnline = each.identity === own || isConnected(each.identity);
+        const isOnline = each.identity === own || served.isConnected(each.identity);
         return { ...each, isOnline, ...(saves ? { saves } : {}) };
       });
       const { usedBy: _usedBy, ...shown } = code ?? { usedBy: undefined };

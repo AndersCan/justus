@@ -11,6 +11,13 @@ final class VideoShrinkTests: XCTestCase {
       maxFps: 30, keyframeSeconds: 2)
   }
 
+  /// The High quality request: Full HD, 5 Mbit/s video.
+  static var highRequest: VideoShrinkJob.Request {
+    VideoShrinkJob.Request(
+      mode: .encode, width: 1920, height: 1080, videoBitrate: 5_000_000, audioBitrate: 96_000,
+      maxFps: 30, keyframeSeconds: 2)
+  }
+
   override func setUp() {
     super.setUp()
     executionTimeAllowance = 180
@@ -281,11 +288,18 @@ final class VideoShrinkTests: XCTestCase {
   }
 
   func testSizeStaysNearTheBitrateTarget() async throws {
-    let clip = try await VideoClips.make(ClipSpec(seconds: 5, noisy: true), in: dir)
-    let out = try await shrink(clip, VideoShrinkTests.defaultRequest)
-    let limit = Double(2_500_000 + 96_000) * 5 / 8 * 1.1 + 65_536
-    print("MEASURE size bytes \(out.bytes) limit \(Int(limit))")
-    XCTAssertLessThanOrEqual(Double(out.bytes), limit)
+    for request in [VideoShrinkTests.defaultRequest, VideoShrinkTests.highRequest] {
+      let clip = try await VideoClips.make(
+        ClipSpec(width: request.width, height: request.height, seconds: 5, noisy: true), in: dir)
+      let out = try await shrink(clip, request)
+      let limit =
+        Double(request.videoBitrate + request.audioBitrate) * 5 / 8 * 1.1 + 65_536
+      print("MEASURE size width \(request.width) bytes \(out.bytes) limit \(Int(limit))")
+      XCTAssertLessThanOrEqual(Double(out.bytes), limit, "width \(request.width)")
+      let facts = try await VideoProbe.facts(of: out.file)
+      XCTAssertEqual(facts.width, request.width, "width \(request.width)")
+      XCTAssertEqual(facts.height, request.height, "height \(request.height)")
+    }
   }
 
   func testCancelLeavesOnlyTheSourceAndRetryWorks() async throws {

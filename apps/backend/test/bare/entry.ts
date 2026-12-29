@@ -17,12 +17,8 @@ import { bareVideoMedia } from "./video-media.ts";
 import { createBareFiles } from "../../src/adapters/bare-files.ts";
 import bareFs from "bare-fs";
 import { makeCheck, scenarios } from "../p2p-scenarios.ts";
-import { askForFormatMachine } from "../../src/originals/ask-for-format-machine.ts";
-import { clearPhotosMachine } from "../../src/originals/clear-photos-machine.ts";
 import { VirtualClock } from "@mantaq/core";
 import { personInAlbumMachine } from "../../src/albums/person-in-album-machine.ts";
-import { membershipMachine } from "../../src/membership/membership-machine.ts";
-import { Either } from "@mantaq/utils";
 
 declare const Bare: {
   argv: string[];
@@ -265,32 +261,6 @@ await Promise.race([wiredWorlds.destroy(), new Promise((r) => setTimeout(r, 5_00
 {
   const started = Date.now();
   try {
-    const actor = membershipMachine.create({
-      port: {
-        makeCollaborator: () => Promise.resolve(Either.right()),
-        markLeft: () => Promise.resolve(Either.right()),
-      },
-    });
-    const states: string[] = [];
-    actor.send({ type: "makeCollaborator" });
-    await actor.settled();
-    states.push(String(actor.state.name));
-    actor.send({ type: "leftNoteRead", payload: { leftAt: 2 } });
-    await actor.settled();
-    states.push(String(actor.state.name));
-    const got = states.join(",");
-    if (got !== "collaboratorInAlbum,leftAlbum") throw new Error(`unexpected states ${got}`);
-    console.log(`ok   membership-machine: make Collaborator, leave (${Date.now() - started}ms)`);
-  } catch (e) {
-    failed++;
-    console.log(
-      `FAIL membership-machine: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
-    );
-  }
-}
-{
-  const started = Date.now();
-  try {
     const actor = personInAlbumMachine.create({});
     const seat = { key: "ab".repeat(32), role: "member" } as const;
     const states: string[] = [];
@@ -308,27 +278,6 @@ await Promise.race([wiredWorlds.destroy(), new Promise((r) => setTimeout(r, 5_00
     failed++;
     console.log(
       `FAIL person-in-album-machine: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
-    );
-  }
-}
-{
-  const started = Date.now();
-  try {
-    const clearing = clearPhotosMachine.create({ clock: VirtualClock(), ids: ["p1"] });
-    await clearing.settled();
-    clearing.send({ type: "phoneConfirmed", payload: { ids: ["p1"] } });
-    await clearing.settled();
-    const asking = askForFormatMachine.create({ clock: VirtualClock(), phones: ["own", "ben"] });
-    asking.send({ type: "phoneRefused", payload: { phone: "own", why: "cannot" } });
-    asking.send({ type: "jpegMade", payload: { phone: "ben", path: "/made/p1/1.jpg" } });
-    await asking.settled();
-    const got = `${clearing.state.name},${asking.state.name}`;
-    if (got !== "clearedAll,gotJpeg") throw new Error(`unexpected states ${got}`);
-    console.log(`ok   originals machines: clear, ask for a JPEG (${Date.now() - started}ms)`);
-  } catch (e) {
-    failed++;
-    console.log(
-      `FAIL originals machines: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
     );
   }
 }

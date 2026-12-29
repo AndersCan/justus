@@ -13,6 +13,7 @@ wirePhotoAddToGallery(photoAddActor, galleryActor);
 import { syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { friendsActor } from "../machines/friends-machine";
+import * as ownComputers from "../machines/own-computer/own-computers";
 import type { Photo } from "@justus/core";
 import { openDetails } from "./photo-holders";
 
@@ -209,6 +210,24 @@ describe("Delete", () => {
     });
   });
 
+  it("says that the person's own computer can keep what they added, and only then", async () => {
+    const hasComputers = vi.spyOn(ownComputers, "hasOwnComputers").mockReturnValue(true);
+    vi.mocked(confirmAction).mockResolvedValue(false);
+    const [mine, theirs] = [
+      { ...a, mine: true },
+      { ...a, mine: false },
+    ];
+    const video = { ...mine, mime: "video/mp4", video: { durationMs: 1 } } as unknown as Photo;
+    for (const each of [mine, video, theirs]) await deleteFromLightbox(each);
+    hasComputers.mockReturnValue(false);
+    await deleteFromLightbox(mine);
+    vi.mocked(confirmAction).mockResolvedValue(true);
+    hasComputers.mockRestore();
+    const details = vi.mocked(confirmAction).mock.calls.map(([{ detail }]) => String(detail));
+    const kept = "Your computer may keep a copy for 30 days. Copies saved outside Justus stay.";
+    expect(details.map((detail) => detail.endsWith(kept))).toEqual([true, true, false, false]);
+  });
+
   it("says it goes for everyone, without a line per phone", async () => {
     await reload([a, b]);
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
@@ -272,6 +291,20 @@ describe("Delete", () => {
     first?.onClose?.();
     await new Promise((r) => setTimeout(r, 20));
     expect(hoisted.gateway.remove).not.toHaveBeenCalled();
+    // The second delete is still held, and a reload keeps what is held.
+    vi.mocked(toast).mock.lastCall?.[1]?.action?.run();
+  });
+
+  it("a photo that Undo brought back can be deleted again, also after a reload, and that delete is sent", async () => {
+    await reload([a, b]);
+    hoisted.gateway.remove.mockResolvedValue([null, undefined]);
+    await deleteFromLightbox(b);
+    vi.mocked(toast).mock.lastCall?.[1]?.action?.run();
+    await reload([a, b]);
+    await deleteFromLightbox(b);
+    expect(galleryViewModel(galleryActor.snapshot(), null).photos.map((p) => p.id)).toEqual(["a"]);
+    await closeToast();
+    await vi.waitFor(() => expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]));
   });
 
   describe("a deleted photo picked again", () => {
@@ -300,6 +333,19 @@ describe("Delete", () => {
       await closeToast();
       expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]);
       expect(shown()).toEqual(["a"]);
+    });
+
+    it("can be deleted again, also after a reload, and that delete is sent", async () => {
+      await reload([a, b]);
+      hoisted.gateway.remove.mockResolvedValue([null, undefined]);
+      await deleteFromLightbox(b);
+      pickAgain("b");
+      await vi.waitFor(() => expect(shown()).toContain("b"));
+      await reload([a, b]);
+      await deleteFromLightbox(b);
+      expect(shown()).toEqual(["a"]);
+      await closeToast();
+      await vi.waitFor(() => expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]));
     });
 
     it("windows that close while photos are added send each delete at once, one after the other; a photo picked again is not sent", async () => {
@@ -442,7 +488,7 @@ describe("Delete", () => {
       context: { status: { folder: { id }, members: [] } },
     } as never);
 
-  it("names who has the full photo and who sees it's gone later", async () => {
+  it("names who sees it's gone later", async () => {
     await reload([a, b]);
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     await deleteFromLightbox({
@@ -456,14 +502,14 @@ describe("Delete", () => {
     await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith(
-      "Deleted “b”. Ben and Cara have the full photo. Cara will see it's gone when connected.",
+      "Deleted “b”. Cara will see it's gone when connected.",
       expect.anything(),
     );
   });
 
   it.each([
-    [10_000, "Deleted “b”. Cara has the full photo."],
-    [60_000, "Deleted “b”. Cara has the full photo. Cara will see it's gone when connected."],
+    [10_000, "Deleted “b”."],
+    [60_000, "Deleted “b”. Cara will see it's gone when connected."],
   ])("a friend lost %i ms ago follows the 30 s rule in the delete toast", async (ago, text) => {
     await reload([a, b]);
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
@@ -486,11 +532,16 @@ describe("Delete", () => {
     await deleteFromLightbox({
       ...b,
       folderId: "f1",
-      holders: holdersOf([entry("Ben", { identity: "id-ben" })]),
+      holders: holdersOf([
+        entry("Ben", { identity: "id-ben", connected: false, lastSeenAt: Date.now() - 60_000 }),
+      ]),
     });
     await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(toast).toHaveBeenCalledWith("Deleted “b”. Benny has the full photo.", expect.anything());
+    expect(toast).toHaveBeenCalledWith(
+      "Deleted “b”. Benny will see it's gone when connected.",
+      expect.anything(),
+    );
     vi.mocked(friendsActor.snapshot).mockRestore();
   });
 
@@ -529,7 +580,7 @@ describe("Delete", () => {
     await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith(
-      "Deleted “b”. Cara has the full photo. Cara will see it's gone when connected.",
+      "Deleted “b”. Cara will see it's gone when connected.",
       expect.anything(),
     );
   });
@@ -648,9 +699,11 @@ describe("the line reads the photo, not the open album", () => {
     openDetails();
     const host = document.createElement("div");
     render(lightboxView(), host);
-    expect(host.querySelector(".justus-holders-text")?.textContent).toBe(
-      "On your phone. Waiting for Ben's phone",
-    );
+    const rows = [...host.querySelectorAll("li")].map((row) => row.textContent);
+    expect(rows).toEqual([
+      expect.stringContaining("You"),
+      expect.stringMatching(/Ben\s+Not connected/),
+    ]);
     render(null, host);
   });
 });
@@ -669,10 +722,9 @@ describe("a removed phone's details", () => {
   };
   interface SheetOptions {
     open?: string;
-    folderName?: string;
   }
   function openSheet(options: SheetOptions) {
-    const { open, folderName = "Summer" } = options;
+    const { open } = options;
     setPhotos([removed]);
     vi.spyOn(syncActor, "snapshot").mockReturnValue({
       context: {
@@ -687,7 +739,7 @@ describe("a removed phone's details", () => {
       context: {
         folders: [
           { id: "winter", name: "Winter" },
-          ...(folderName ? [{ id: "summer", name: folderName }] : []),
+          { id: "summer", name: "Summer" },
         ],
       },
     } as never);
@@ -697,26 +749,10 @@ describe("a removed phone's details", () => {
     render(lightboxView(), host);
     return host;
   }
-  function note(host: Element) {
-    return host.querySelector('[data-copy-id^="photo_holders.removed_"]')?.textContent;
-  }
   function yourInitials(host: Element) {
     return host.querySelector('dialog[aria-label="Details"] li span')?.textContent?.trim();
   }
 
-  it("names the Admin of the photo's album", () => {
-    expect(note(openSheet({ open: "summer" }))).toBe(
-      "Ada removed you from “Summer”, so Ada's phone no longer shows this photo there.",
-    );
-  });
-  it("says the Admin when another album is open, never that album's Admin", () => {
-    expect(note(openSheet({ open: "winter" }))).toBe(
-      "The Admin removed you from “Summer”, so the Admin's phone no longer shows this photo there.",
-    );
-  });
-  it("leaves the note out when the photo's album is not on the list", () => {
-    expect(note(openSheet({ open: "summer", folderName: "" }))).toBeUndefined();
-  });
   it("draws your badge from your name, or from You before any status", () => {
     expect(yourInitials(openSheet({ open: "summer" }))).toBe("BE");
     closeLightbox();
@@ -963,7 +999,7 @@ describe("the line ages with the presence clock", () => {
     vi.restoreAllMocks();
   });
 
-  it("reads on its way inside 30 s of Ben's last contact, and waiting once the clock passes 30 s", () => {
+  it("reads on its way inside 30 s of Ben's last contact, and not connected once the clock passes 30 s", () => {
     const t0 = 5_000_000;
     const now = vi.spyOn(Date, "now").mockReturnValue(t0);
     const p = {
@@ -987,11 +1023,11 @@ describe("the line ages with the presence clock", () => {
     openDetails();
     const host = document.createElement("div");
     render(lightboxView(), host);
-    const line = () => host.querySelector(".justus-holders-text")?.textContent;
-    expect(line()).toBe("On your phone. On its way to Ben's phone");
+    const line = () => host.querySelector("li .text-xs")?.textContent;
+    expect(line()).toBe("On its way");
     now.mockReturnValue(t0 + 25_000);
     presenceClockActor.send(membersChanged.create({ someoneNotConnected: true }));
-    expect(line()).toBe("On your phone. Waiting for Ben's phone");
+    expect(line()).toBe("Not connected");
     render(null, host);
   });
 });

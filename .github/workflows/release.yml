@@ -7,11 +7,19 @@ on:
   workflow_dispatch:
     inputs:
       test_build:
-        description: "Upload main to Play internal and TestFlight as the next version (its build number goes up each time). Commits and tags nothing. Not with production."
+        description: "Upload main to Play internal and TestFlight as the next version (each upload gets a new build number; iOS is skipped when this commit is already on TestFlight). Commits and tags nothing. Not with production."
         type: boolean
         default: false
       production:
         description: "Google Play goes public in this run, and iOS is submitted to App Review (a person releases it after approval). Off: stop after Play internal and TestFlight."
+        type: boolean
+        default: false
+      hold_android:
+        description: "With production: submit iOS to App Review and keep Android on Play internal, to promote it by hand once iOS is public."
+        type: boolean
+        default: false
+      wait_for_statuses:
+        description: "Wait up to 90 minutes for this commit's mac/simulator and mac/testflight statuses, then fall back to GitHub's Macs."
         type: boolean
         default: false
       android_rollout:
@@ -46,6 +54,12 @@ jobs:
           echo "::error::a test build never goes public: untick test_build or production"
           exit 1
 
+      - name: Refuse a held Android without production
+        if: ${{ inputs.hold_android && !inputs.production }}
+        run: |
+          echo "::error::hold_android only applies with production: untick hold_android or tick production"
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
@@ -76,13 +90,90 @@ jobs:
         if: ${{ inputs.production }}
         run: node scripts/check-copy-release.ts app
 
+  mac-status:
+    # A passed `mac/simulator` commit status on this commit means its simulator tests already ran
+    # here, so the hosted Mac below is skipped. Any doubt (an API error, no status) leaves it to that Mac.
+    # With wait_for_statuses it waits for that status first.
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.wait_for_statuses && 100 || 5 }}
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+
+      - name: Read the newest mac/simulator status for this commit
+        id: check
+        env:
+          CONTEXT: mac/simulator
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+          WAIT_FOR_STATUSES: ${{ inputs.wait_for_statuses }}
+        run: node scripts/release-testflight/commit-status.ts
+
+  testflight-status:
+    # A passed `mac/testflight` commit status on this commit, for this version, means its build is already
+    # on TestFlight, so the hosted `ios` below is skipped. Any doubt leaves the upload to `ios`.
+    # With wait_for_statuses it waits for that status first.
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.wait_for_statuses && 100 || 5 }}
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+      build_number: ${{ steps.check.outputs.build_number }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+
+      - name: Read the newest mac/testflight status for this commit
+        id: check
+        env:
+          CONTEXT: mac/testflight
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          TEST_BUILD: ${{ inputs.test_build }}
+          WAIT_FOR_STATUSES: ${{ inputs.wait_for_statuses }}
+        run: node scripts/release-testflight/commit-status.ts
+
   mac:
     # Before the uploads: a failed test, or no free Mac, stops the release with nothing uploaded.
-    needs: preflight
+    # Skipped when mac-status found a passed simulator status for this commit.
+    needs: [preflight, mac-status]
+    if: ${{ needs.mac-status.outputs.passed != 'true' }}
     uses: ./.github/workflows/mac.yml
 
   android:
-    needs: [preflight, mac]
+    # Uploads only when the Mac tests passed: the hosted `mac` succeeded, or it was skipped on a passed
+    # status. A failed or cancelled `mac`, a failed preflight or a cancelled run stops it. The explicit
+    # condition is needed because a skipped `mac` would otherwise skip this job.
+    needs: [preflight, mac-status, mac]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.mac-status.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
     uses: ./.github/workflows/release-android.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
@@ -91,7 +182,9 @@ jobs:
     secrets: inherit
 
   ios:
-    needs: [preflight, mac]
+    # Same gate as `android` above. Skipped when this commit's build is already on TestFlight.
+    needs: [preflight, mac-status, testflight-status, mac]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.mac-status.result == 'success' && needs.testflight-status.result == 'success' && needs.testflight-status.outputs.passed != 'true' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
     uses: ./.github/workflows/release-ios.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
@@ -100,8 +193,9 @@ jobs:
 
   android-production:
     # Last: Play goes live fast, and Apple is the likelier of the two to refuse a submission.
-    needs: [android, ios, ios-production]
-    if: ${{ inputs.production }}
+    # Each condition below names its needs: a bare `if:` also requires every ancestor to succeed, and a skipped `mac` makes that false.
+    needs: [testflight-status, android, ios, ios-production]
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && needs.ios-production.result == 'success' && inputs.production && !inputs.hold_android }}
     uses: ./.github/workflows/promote-android.yml
     with:
       action: promote
@@ -111,20 +205,20 @@ jobs:
 
   ios-production:
     # Only when both uploads succeeded. Submits to App Review; a person releases the build once Apple approves it.
-    needs: [preflight, android, ios]
-    if: ${{ inputs.production }}
+    needs: [preflight, testflight-status, android, ios]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && inputs.production }}
     uses: ./.github/workflows/submit-ios.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
-      build_number: ${{ needs.ios.outputs.build_number }}
+      build_number: ${{ needs.ios.outputs.build_number || needs.testflight-status.outputs.build_number }}
     secrets: inherit
 
   tag:
     # Runs after both uploads, with or without production. A tag pushed with GITHUB_TOKEN
     # does not start workflows, so the tag triggers of release-android and release-ios do not run again.
     # A test build gets no tag, so the next one can have the same version.
-    needs: [preflight, android, ios]
-    if: ${{ !inputs.test_build }}
+    needs: [preflight, testflight-status, android, ios]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && !inputs.test_build }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -135,9 +229,14 @@ jobs:
       - name: Create tag v<version> on this commit
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
+          VERSION_CODE: ${{ needs.android.outputs.version_code }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::the Play version code must be digits, got '$VERSION_CODE'"
+            exit 1
+          fi
           tag="v$VERSION"
           # A re-run of failed jobs keeps the same commit. An existing tag is fine only on that commit.
           if git fetch --quiet --no-tags origin "refs/tags/$tag:refs/tags/$tag" 2>fetch.err; then
@@ -153,6 +252,20 @@ jobs:
             cat fetch.err
             exit 1
           fi
+          message="Release $VERSION"$'\n'"Play version code $VERSION_CODE"
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            tag -a "$tag" -m "Release $VERSION" "$GITHUB_SHA"
+            tag -a "$tag" -m "$message" "$GITHUB_SHA"
           git push origin "refs/tags/$tag"
+
+      - name: Summarise a held Android
+        if: ${{ inputs.hold_android }}
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          VERSION_CODE: ${{ needs.android.outputs.version_code }}
+        run: |
+          {
+            echo "### Android held on Play internal"
+            echo "- Version: $VERSION"
+            echo "- Version code: $VERSION_CODE"
+            echo "- Once iOS is public, run promote-android on tag v$VERSION with this version code and rollout 1."
+          } >> "$GITHUB_STEP_SUMMARY"

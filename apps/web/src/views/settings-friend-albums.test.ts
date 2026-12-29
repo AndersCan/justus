@@ -12,6 +12,7 @@ const hoisted = vi.hoisted(() => ({
   folders: vi.fn(),
   removeMember: vi.fn(),
   list: vi.fn(),
+  met: vi.fn(),
 }));
 vi.mock("../gateway", () => ({
   gateway: {
@@ -29,6 +30,7 @@ vi.mock("../gateway", () => ({
         },
       ],
       words: async () => [null, {}],
+      met: hoisted.met,
       remove: async () => [null, { removed: true }],
     },
   },
@@ -79,6 +81,25 @@ describe("Settings › Friends, wired to the app", () => {
     hoisted.list.mockResolvedValue([null, { photos: [] }]);
   });
 
+  test("on a new phone it says which friend needs the friend link, once the albums are read", async () => {
+    const summer = { ...album("s", "Summer", [["cs", CY]]), members: 2 };
+    hoisted.folders.mockResolvedValue([null, { folders: [summer] }]);
+    hoisted.met.mockResolvedValue([null, { identities: [] }]);
+    const { host } = await mount();
+    const { friends } = await import("../machines/friends-machine");
+    const { folders, foldersActor } = await import("../machines/folders-machine");
+    const lines = () => {
+      return [...host.querySelectorAll("[data-out-of-reach]")].map((line) =>
+        line.textContent?.trim(),
+      );
+    };
+    await friends.readMet();
+    expect(lines()).toEqual([]);
+    folders.refresh();
+    await foldersActor.settled();
+    expect(lines()).toEqual(["Ben needs your friend link to get album invites."]);
+  });
+
   test("the box names the album that loses originals with Ben", async () => {
     const ben = { key: "bs", name: "Ben" };
     const nobody = { others: [], quiet: [], unsure: [], waiting: [], previews: [], former: [] };
@@ -98,7 +119,7 @@ describe("Settings › Friends, wired to the app", () => {
     button("Remove Ben from friends").click();
     await vi.waitFor(() => expect(hoisted.confirmWithCheckbox).toHaveBeenCalled());
     expect(hoisted.confirmWithCheckbox.mock.calls[0][0].checkboxHint).toBe(
-      "Ben's phone keeps what it has. What Ben added leaves those albums. Summer: 1 photo is only on Ben's phone, and no one else can get it after this.",
+      "Ben's phone keeps what it has. What Ben added leaves those albums. Summer: 1 photo may be only on Ben's phone, and gone for everyone else after this.",
     );
   });
 

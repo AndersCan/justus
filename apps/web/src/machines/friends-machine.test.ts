@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vite-plus/test";
+import type { Reply } from "./actor-utils";
 import {
   SAVE_FAILED_COPY,
   friendSheetOf,
@@ -7,6 +8,7 @@ import {
   friendsActor,
   savedFriends,
   type FriendsPort,
+  type RemoveMemberPort,
 } from "./friends-machine";
 
 vi.mock("../gateway", () => ({
@@ -24,7 +26,7 @@ vi.mock("../gateway", () => ({
   },
 }));
 
-type Reply = () => Promise<[unknown, unknown]>;
+type Answer = () => Promise<Reply<unknown>>;
 
 const open = (identity = "k1", ownName = "Kim") =>
   ({ type: "OPEN_FRIEND", payload: { target: { identity, ownName } } }) as never;
@@ -33,16 +35,16 @@ const type = (text: string) => ({ type: "TYPE", payload: { text } }) as never;
 const save = () => ({ type: "SAVE" }) as never;
 const close = () => ({ type: "CLOSE" }) as never;
 
-async function setup(
-  options: {
-    list?: Reply;
-    add?: Reply;
-    rename?: Reply;
-    remove?: Reply;
-    words?: Reply;
-    removeMember?: (albumId: string, memberKey: string) => Promise<[unknown, unknown]>;
-  } = {},
-) {
+interface SetupOptions {
+  list?: Answer;
+  add?: Answer;
+  rename?: Answer;
+  remove?: Answer;
+  words?: Answer;
+  removeMember?: RemoveMemberPort;
+}
+
+async function setup(options: SetupOptions = {}) {
   const port = {
     list: vi.fn(options.list ?? (async () => [null, { friends: [] }])),
     add: vi.fn(
@@ -461,22 +463,20 @@ describe("friends machine matching words", () => {
     expect(port.words).toHaveBeenCalledTimes(1);
   });
 
-  test("a failed or empty reply leaves the sheet without words and asks only once", async () => {
+  test.each<[string, Reply<unknown>]>([
+    ["failed reply", [new Error("down"), undefined]],
+    ["empty reply", [undefined, {}]],
+    ["reply with empty words", [undefined, { words: { theirs: "", yours: "" } }]],
+  ])("a %s leaves the sheet without words and asks only once", async (_name, reply) => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-    for (const words of [
-      async () => [new Error("down"), null] as [unknown, unknown],
-      async () => [null, {}] as [unknown, unknown],
-      async () => [null, { words: { theirs: "", yours: "" } }] as [unknown, unknown],
-    ]) {
-      const { actor, port } = await setup({ words });
-      actor.send(open("k1", "Kim"));
-      await actor.settled();
-      expect(port.words).toHaveBeenCalledTimes(1);
-      expect(friendSheetOf(actor.snapshot() as never).target).toEqual({
-        identity: "k1",
-        ownName: "Kim",
-      });
-    }
+    const { actor, port } = await setup({ words: () => Promise.resolve(reply) });
+    actor.send(open("k1", "Kim"));
+    await actor.settled();
+    expect(port.words).toHaveBeenCalledTimes(1);
+    expect(friendSheetOf(actor.snapshot() as never).target).toEqual({
+      identity: "k1",
+      ownName: "Kim",
+    });
     quiet.mockRestore();
   });
 });

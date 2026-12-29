@@ -1,8 +1,8 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import type { AskChoice, JoinView } from "../machines/sharing/join-request";
-import { EXPIRED_LINK, expiredBody } from "../machines/sharing/join-request-machine";
-import type { KeepAllChoice } from "@justus/core";
+import { stoppedWords } from "../machines/sharing/join-request-machine";
+import type { KeepAllChoice, LinkOffWhy } from "@justus/core";
 import { copy, t } from "../copy/copy";
 import { errorDetails } from "./error-details";
 import { albumShown, linkNamedOtherAlbum, ownerShown } from "../utils/invite-link";
@@ -10,7 +10,6 @@ import { modalDialog } from "./modal-dialog";
 import { inNativeShell } from "./photo-picker";
 
 export type JoinSheetActions = {
-  dismissExpired(): void;
   closeStoppedLink(): void;
   notNow(): void;
   askToJoin(choice: AskChoice): void;
@@ -21,7 +20,7 @@ export type JoinSheetActions = {
 };
 
 export type JoinSheetLines = {
-  /** Under a stopped-link title when the caller knows this phone asked; omitted = no line. */
+  /** Under a stopped-link title when the Admin declined this phone before; omitted = no line. */
   asked?: unknown;
   /** The six words under the waiting text; omitted = no line. */
   checkCode?: unknown;
@@ -29,42 +28,8 @@ export type JoinSheetLines = {
   storeUrl?: string;
 };
 
-/** What a stopped-link sheet says, or null for a state that is not one. `askedLine`: add "Your request wasn't answered." when this phone has an ask for the code that is not closed. */
-function stoppedSheet(
-  state: string,
-  owner: string,
-  Owner: string,
-): { title: string; body: string; askedLine: boolean } | null {
-  switch (state) {
-    case "linkTurnedOffByAdmin":
-    case "linkEndedByAdmin":
-      return {
-        title: copy("join_request.owner_turned_off_this_link", { owner: Owner }),
-        body: copy("join_request.ask_owner_for_a_new_link", { owner }),
-        askedLine: true,
-      };
-    case "linkReplacedByAdmin":
-      return {
-        title: copy("join_request.owner_turned_off_this_link", { owner: Owner }),
-        body: copy("join_request.ask_owner_for_the_new_link", { owner }),
-        askedLine: true,
-      };
-    case "albumDeletedByAdmin":
-      return {
-        title: copy("join_request.owner_deleted_this_album", { owner: Owner }),
-        body: copy("join_request.nothing_to_join_any_more"),
-        askedLine: false,
-      };
-    case "linkStoppedForUnknownReason":
-      return {
-        title: copy("join_request.this_invite_link_no_longer"),
-        body: expiredBody(owner),
-        askedLine: false,
-      };
-    default:
-      return null;
-  }
-}
+/** Reasons that can end an ask before its answer: the sheet says "Ada didn't accept." when the Admin declined an ask of this phone for the link before. */
+const ENDS_THE_ASK: readonly (LinkOffWhy | undefined)[] = ["turnedOff", "ended", "replaced"];
 
 const joinModal = modalDialog();
 
@@ -88,8 +53,6 @@ const NO_SHEET_STATES: readonly JoinView["state"][] = [
   "holdingInviteUntilWelcomeEnds",
   "showingLinkProblem",
   "showingHowToCopy",
-  "joinedAlbum",
-  "alreadyInAlbum",
   "checkingPastedLink",
 ];
 
@@ -104,7 +67,7 @@ interface KeepCard {
   switches?: TemplateResult;
 }
 
-/** What the cards and switches in the sheet say. */
+/** What the cards and switches in the sheet say. Untouched, it is `JOIN_KEEP_ALL` in `apps/backend/src/photo-store.ts`, the default a friend's invite asks with. */
 function keepChoiceIn(sheetBody: Element | null): KeepAllChoice {
   function isTicked(selector: string): boolean {
     return sheetBody?.querySelector<HTMLInputElement>(selector)?.checked === true;
@@ -183,38 +146,21 @@ export function renderJoinSheet(
   const name = invite.ownerName;
   const owner = ownerShown(name, "mid");
   const Owner = ownerShown(name, "start");
-  if (state === "linkExpired") {
+  if (state === "linkStopped") {
+    const { title, body } = stoppedWords(invite.why, name);
     return sheet(
-      EXPIRED_LINK,
-      html`<h3 class="break-words text-base font-semibold text-fg">${EXPIRED_LINK}</h3>
-        <p class="mt-3 text-sm text-fg">${expiredBody(name)}</p>
+      title,
+      html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
+        ${ENDS_THE_ASK.includes(invite.why) ? lines.asked : null}
+        <p class="mt-3 text-sm text-fg">${body}</p>
         <div class="mt-4 flex justify-end">
           <button
-            class="ui-btn-primary"
-            data-dismiss
-            autofocus
-            @click=${() => actions.dismissExpired()}
-          >
-            ${t("invite.ok")}
-          </button>
-        </div>`,
-    );
-  }
-  const stopped = stoppedSheet(state, owner, Owner);
-  if (stopped) {
-    return sheet(
-      stopped.title,
-      html`<h3 class="break-words text-base font-semibold text-fg">${stopped.title}</h3>
-        ${stopped.askedLine ? lines.asked : null}
-        <p class="mt-3 text-sm text-fg">${stopped.body}</p>
-        <div class="mt-4 flex justify-end">
-          <button
-            class="ui-btn-primary"
+            class="ui-btn-ghost"
             data-dismiss
             autofocus
             @click=${() => actions.closeStoppedLink()}
           >
-            ${t("invite.close")}
+            ${invite.why === "expired" ? t("invite.ok") : t("invite.close")}
           </button>
         </div>`,
     );
@@ -279,8 +225,9 @@ export function renderJoinSheet(
         </div>`,
     );
   }
-  if (state === "waitingForAdminToAccept" || state === "waitingForYouToUpdate") {
-    const update = state === "waitingForYouToUpdate";
+  const isAccepted = invite.step === "gettingAlbum" || invite.step === "cannotOpen";
+  if (state === "waitingToJoin" && !isAccepted) {
+    const update = invite.step === "youToUpdate";
     const shown = albumShown(invite.album, { linkAlbum: invite.linkAlbum });
     const unnamed = shown === "";
     const title = update
@@ -324,7 +271,7 @@ export function renderJoinSheet(
                 </p>
                 <p class="mt-1 text-muted">
                   ${copy("invite.link_names_help", {
-                    close: copy("invite.close"),
+                    close: copy("invite.ok"),
                     cancel: copy("invite.cancel_request"),
                   })}
                 </p>
@@ -347,15 +294,15 @@ export function renderJoinSheet(
             ?autofocus=${!warn}
             @click=${() => actions.closeWaiting()}
           >
-            ${t("invite.close")}
+            ${t("invite.ok")}
           </button>
           ${storeLink}
         </div>`,
       WAITING_LINE_ID,
     );
   }
-  if (state === "gettingAcceptedAlbum" || state === "acceptedButCannotOpen") {
-    const failed = state === "acceptedButCannotOpen";
+  if (state === "waitingToJoin") {
+    const failed = invite.step === "cannotOpen";
     const shown = albumShown(invite.album, { linkAlbum: invite.linkAlbum });
     const failedTitle =
       shown === ""
@@ -364,7 +311,9 @@ export function renderJoinSheet(
     const title = failed ? failedTitle : copy("invite.accepted", { owner: Owner });
     const line = failed
       ? t("invite.ask_for_a_fresh_start", { owner })
-      : t("invite.keep_open_until_album_is_here");
+      : shown === ""
+        ? t("invite.keep_open_until_album_is_here")
+        : t("invite.keep_open_until_named_album_is_here", { album: shown });
     return sheet(
       title,
       html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
@@ -383,7 +332,7 @@ export function renderJoinSheet(
             ?autofocus=${!failed}
             @click=${() => actions.closeWaiting()}
           >
-            ${t("invite.close")}
+            ${failed ? t("invite.close") : t("invite.ok")}
           </button>
         </div>`,
       WAITING_LINE_ID,
@@ -397,7 +346,7 @@ export function renderJoinSheet(
         <p class="mt-3 text-sm text-fg">${t("invite.nothing_was_shared_with_you")}</p>
         <div class="mt-4 flex justify-end">
           <button
-            class="ui-btn-primary"
+            class="ui-btn-ghost"
             data-dismiss
             autofocus
             @click=${() => actions.dismissDecline()}

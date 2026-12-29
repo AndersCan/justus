@@ -67,7 +67,6 @@ describe("who gets an album's drives, by the standing saved for them", () => {
   // Given with the lists read, and the reason with them unread: an out standing says so at once.
   const perName: [StandingName, boolean, ServeReason][] = [
     ["unknown", false, "listsUnread"],
-    ["asked", false, "listsUnread"],
     ["lettingIn", true, "listsUnread"],
     ["inAlbum", true, "listsUnread"],
     ["removing", false, "removing"],
@@ -268,10 +267,42 @@ describe("a person's computer", () => {
   });
 });
 
+describe("a computer that is nobody's now, and was Ben's", () => {
+  const MAC = "ee".repeat(32);
+  function whose(identity: string): Whose {
+    return identity === MAC ? { ...ownPerson(MAC), formerly: [BEN] } : ownPerson(identity);
+  }
+  function decide(ben: StandingName, overrides: Partial<AlbumServing> = {}) {
+    const standings = { [BEN]: standing(ben), [MAC]: standing("inAlbum") };
+    return decideServing(MAC, album({ standings, whose, ...overrides }));
+  }
+
+  it.each<StandingName>(["removing", "removed", "left"])("is out with him: %s", (ben) => {
+    expect(decide(ben)).toEqual({ isServed: false, reason: ben });
+  });
+
+  it.each<StandingName>(["unknown", "inAlbum"])("keeps its own place: %s", (ben) => {
+    expect(decide(ben)).toEqual({ isServed: true, reason: "inAlbum" });
+  });
+
+  it("keeps it when Ben is in again with a new phone, and as the Admin", () => {
+    const PHONE = "ff".repeat(32);
+    const standings = {
+      [BEN]: standing("removed", { counter: 2 }),
+      [PHONE]: standing("inAlbum", { counter: 3 }),
+      [MAC]: standing("inAlbum"),
+    };
+    function phonesOf(identity: string) {
+      return identity === BEN ? [BEN, PHONE] : [];
+    }
+    const asked = [decide("removed", { standings, phonesOf }), decide("removed", { admin: MAC })];
+    expect(asked.map(({ reason }) => reason)).toEqual(["inAlbum", "admin"]);
+  });
+});
+
 it.each<[StandingName | undefined, boolean]>([
   [undefined, false],
   ["unknown", false],
-  ["asked", false],
   ["lettingIn", true],
   ["inAlbum", true],
   ["removed", true],
@@ -279,4 +310,62 @@ it.each<[StandingName | undefined, boolean]>([
 ])("an album says something about somebody whose standing is %s: %s", (name, expected) => {
   const standings: Standings = name === undefined ? {} : { [BEN]: standing(name) };
   expect(isAbout(album({ standings }), { person: BEN })).toBe(expected);
+});
+
+describe("a person with a new phone", () => {
+  const LOST = "c0".repeat(32);
+  const FRESH = "c1".repeat(32);
+  const MAC = "c2".repeat(32);
+
+  function withPhones(standings: Standings, more: Partial<AlbumServing> = {}): AlbumServing {
+    const isTheirs = (identity: string) => [LOST, FRESH, MAC].includes(identity);
+    return album({
+      standings,
+      whose: (identity) => ({
+        person: isTheirs(identity) ? LOST : identity,
+        isShutOut: identity === LOST,
+      }),
+      phonesOf: (identity) => (isTheirs(identity) ? [FRESH] : []),
+      ...more,
+    });
+  }
+
+  it("is in the album by the new phone alone, with their computer", () => {
+    const known = withPhones({ [FRESH]: standing("inAlbum") });
+    expect(decideServing(FRESH, known).isServed).toBe(true);
+    expect(decideServing(MAC, known).isServed).toBe(true);
+    expect(decideServing(LOST, known)).toEqual({ isServed: false, reason: "shutOut" });
+    expect(mayBeInAlbum(MAC, { album: known, isSomebodyUnknown: false })).toBe(true);
+  });
+
+  it("is out after a Remove, also while the lists here still name the new phone", () => {
+    const listed = { [LOST]: standing("removed", { counter: 2 }), [FRESH]: standing("inAlbum") };
+    for (const device of [FRESH, MAC]) {
+      expect(decideServing(device, withPhones(listed))).toEqual({
+        isServed: false,
+        reason: "removed",
+      });
+    }
+  });
+
+  it("is in again once the Admin let the new phone in", () => {
+    const out = standing("removed", { counter: 2 });
+    for (const fresh of [standing("inAlbum", { counter: 1 }), standing("lettingIn")]) {
+      const known = withPhones({ [LOST]: out, [FRESH]: fresh });
+      expect(decideServing(FRESH, known).isServed).toBe(true);
+      expect(decideServing(MAC, known).isServed).toBe(true);
+    }
+  });
+
+  it("gets the album its new phone is Admin of", () => {
+    const known = withPhones({}, { admin: FRESH, areListsRead: false });
+    expect(decideServing(FRESH, known)).toEqual({ isServed: true, reason: "admin" });
+    expect(decideServing(MAC, known).isServed).toBe(true);
+  });
+
+  it("is somebody the album is about, by any phone", () => {
+    const known = withPhones({ [FRESH]: standing("inAlbum") });
+    expect(isAbout(known, { person: LOST })).toBe(false);
+    expect(isAbout(known, { person: LOST, phones: [LOST, FRESH] })).toBe(true);
+  });
 });

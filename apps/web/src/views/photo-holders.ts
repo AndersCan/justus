@@ -3,7 +3,13 @@ import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import type { HolderMember, Photo } from "@justus/core";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
-import { holdersLine, holdersSheetRows, isOnlyYours, videoHoldersLine } from "../utils/holders";
+import {
+  holdersNote,
+  holdersSheetRows,
+  isOnlyYours,
+  sendingWords,
+  videoElsewhere,
+} from "../utils/holders";
 import { nameList, shownName } from "../utils/people";
 import type { whyNoDelete } from "../utils/can-remove";
 import { takenTime } from "../utils/photo-scope";
@@ -12,6 +18,7 @@ import { isHeldHere, videoSize } from "../utils/video-words";
 import { memberBadge } from "./avatar";
 import { personBadge } from "./person-badge";
 import { modalDialog } from "./modal-dialog";
+import { originalLine } from "./original-line";
 
 import { copy, t } from "../copy/copy";
 /** The details button of the open photo or video, and the sheet it opens: its date, its size and who has it. */
@@ -29,26 +36,11 @@ export function closeDetails(): void {
   lightboxActor.send(lightboxEvents.detailsClosed.create());
 }
 
-/** Who has it, in one line. A video whose holders are not known yet is not called a photo. */
-function whoHasIt(photo: Photo, now: number): string {
-  if (photo.video === undefined) {
-    return holdersLine(photo.holders, now).text;
-  }
-  return photo.holders === undefined
-    ? copy("holders.can_t_tell_who_has_video")
-    : videoHoldersLine(photo.holders, now).text;
-}
-
-function holdersText(photo: Photo, now: number) {
-  const text = whoHasIt(photo, now);
-  const listsOthers = photo.holders !== undefined && !isOnlyYours(photo.holders);
-  const saysOnlyHere = text === copy("holders.only_on_your_phone");
-  const hideLine = listsOthers && saysOnlyHere;
-  if (hideLine) {
-    return nothing;
-  }
-  const line = html`<p class="justus-holders-text mb-3 mt-1 text-sm text-fg">${text}</p>`;
-  return keyed(text, line);
+/** What the lists can't say; its fade plays again when the text changes. */
+function noteOverLists(photo: Photo, hasComputer?: boolean) {
+  const text = holdersNote(photo, { hasComputer });
+  if (text === undefined) return nothing;
+  return keyed(text, html`<p class="justus-holders-text mb-3 mt-1 text-sm text-fg">${text}</p>`);
 }
 
 /** What the bar says of a video that is not on this phone yet; nothing once it is. A photo says so in the label over the picture. */
@@ -56,7 +48,8 @@ export function notHereYet(photo: Photo, now: number) {
   if (photo.video === undefined || photo.holders === undefined || isHeldHere(photo)) {
     return nothing;
   }
-  return html`<p class="mt-0.5 text-xs text-fg" data-not-here>${whoHasIt(photo, now)}</p>`;
+  const where = videoElsewhere(photo.holders, { now });
+  return html`<p class="mt-0.5 text-xs text-fg" data-not-here>${where}</p>`;
 }
 
 export function detailsButton(): TemplateResult {
@@ -97,32 +90,16 @@ function personRow(name: string, badge: TemplateResult, detail?: string) {
 interface DetailsSheetViewer {
   yourName: string;
   friends: Readonly<Record<string, string>>;
-  /** The album's name on this phone; "" leaves the removed note out. */
-  album: string;
-  /** The Admin's name as the album's list gives it; "" says "the Admin". */
-  admin: string;
   /** Why this phone can't delete it; undefined when it can. */
   noDelete?: ReturnType<typeof whyNoDelete>;
+  /** They have a computer of their own, which can have it too. */
+  hasComputer?: boolean;
 }
 
-/**
- * Why a removed phone lists only itself: the Admin removed it, so for its own photo the Admin's
- * phone no longer shows it in that album. Follows from the removal; never a report from the Admin's phone.
- */
-function removedNote(photo: Photo, who: DetailsSheetViewer) {
-  if (photo.holders?.kind !== "removed" || who.album === "") return undefined;
-  const adminInSentence = who.admin || copy("notices.the_admin");
-  const whose = `${adminInSentence}'s`;
-  const remover = who.admin || copy("notices.the_admin_2");
-  const yourNote = photo.video
-    ? t("photo_holders.removed_your_video", { who: remover, album: who.album, whose })
-    : t("photo_holders.removed_your_photo", { who: remover, album: who.album, whose });
-  const note = photo.mine
-    ? yourNote
-    : t("photo_holders.removed_other_photo", {
-        who: remover,
-        album: who.album,
-      });
+/** A phone that is out of the album, or has one from an old version, lists only itself. */
+function removedNote(photo: Photo) {
+  if (photo.holders?.kind !== "removed") return undefined;
+  const note = t("photo_holders.removed_only_yours");
   return html`<p class="mt-2 break-words text-xs text-muted">${note}</p>`;
 }
 
@@ -144,7 +121,11 @@ function sheetWords(photo: Photo) {
     has: t("full_photo.has"),
     lacks: t("full_photo.lacks"),
     stillOnly: t("full_photo.only_preview"),
-    yours: copy("photo_holders.arriving"),
+    // Nothing arrives in an album that is only looked at, nor one that this phone cannot show, once its space was cleared.
+    yours:
+      photo.holders?.kind === "removed" || photo.originalState === "cannotShow"
+        ? ""
+        : copy("photo_holders.arriving"),
     lastHad: t("photo_holders.last_had_full_photo"),
     former: copy("photo_holders.has_the_full_photo_from"),
   };
@@ -159,9 +140,12 @@ function facts(photo: Photo): TemplateResult {
   const size = videoSize(photo.size);
   const isHigh = photo.video?.quality === "high";
   const sizeLine = isHigh ? t("lightbox.size_high", { size }) : t("lightbox.size", { size });
+  const fileLine = photo.original
+    ? originalLine(photo.original)
+    : html`<p data-size>${sizeLine}</p>`;
   return html`<div class="mt-2 text-sm text-muted">
     ${taken}
-    <p data-size>${sizeLine}</p>
+    ${fileLine}
   </div>`;
 }
 
@@ -174,7 +158,7 @@ function whoDeletes(reason: DetailsSheetViewer["noDelete"]) {
   return html`<p class="mt-3 text-sm text-muted">${line}</p>`;
 }
 
-/** The people by what their phones have; nothing while that is not known, or while the line above says it all. */
+/** The people by what their phones have; nothing while that is not known, or while the note above says it all. */
 function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
   if (photo.holders === undefined) {
     return nothing;
@@ -190,21 +174,29 @@ function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
   };
   const others = rows.others.map((m) => resolve(m));
   const quiet = rows.quiet.map((m) => ({ ...resolve(m), lastSeenAt: m.lastSeenAt }));
-  const waiting = rows.waiting.map((m) => resolve(m));
+  // A video goes to nobody by itself: it comes when they play it.
+  const isSending = !rows.youArriving && photo.video === undefined;
+  const waiting = rows.waiting.map((m) => ({
+    ...resolve(m),
+    detail: isSending ? sendingWords(m, { now }) : undefined,
+  }));
   const unsure = rows.unsure.map((m) => resolve(m));
   const previews = rows.previews.map((m) => resolve(m));
   const youName = copy("photo_holders.you");
   const yourColor = photo.holders?.kind === "inAlbum" ? photo.holders.yourColor : undefined;
   const youBadge = personBadge({ name: who.yourName || youName, color: yourColor, isYou: true });
-  const sources = [
+  // This phone does not fetch a photo it cannot show; somebody else's still does.
+  const isAwaited = photo.originalState !== "cannotShow" || rows.waiting.length > 0;
+  const holderNames = [
     ...others.map((r) => r.name),
     ...(rows.youArriving ? [] : [copy("photo_holders.you_in_a_sentence")]),
   ];
+  const sources = isAwaited ? holderNames : [];
   return html`
         ${
           !rows.youArriving || others.length > 0
             ? html`<h4 class="ui-label">${words.has}</h4>
-                <ul>
+                <ul data-has-it>
                   ${rows.youArriving ? null : personRow(youName, youBadge)}
                   ${others.map((r) => personRow(r.name, r.badge))}
                 </ul>`
@@ -247,7 +239,7 @@ function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
                 }
                 <ul>
                   ${rows.youArriving ? personRow(youName, youBadge, words.yours) : null}
-                  ${waiting.map((r) => personRow(r.name, r.badge))}
+                  ${waiting.map((r) => personRow(r.name, r.badge, r.detail))}
                 </ul>`
             : null
         }
@@ -292,9 +284,9 @@ export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.n
       <div class="max-h-[60vh] overflow-y-auto">
         ${facts(photo)}
         <h3 class="mt-4 text-sm font-semibold text-fg">${words.title}</h3>
-        ${holdersText(photo, now)}
+        ${noteOverLists(photo, who.hasComputer)}
         ${holdersLists(photo, who, now)}
-        ${removedNote(photo, who)}
+        ${removedNote(photo)}
         ${whoDeletes(who.noDelete)}
       </div>
       <p class="mt-3 text-sm text-muted">

@@ -146,6 +146,43 @@ it.each([
   await untilKind(ben, kind);
 });
 
+it.each([
+  { kind: undefined, answer: undefined },
+  { kind: "originals" as const, answer: PhotoError.UNSUPPORTED_FORMAT },
+])("waits for the kind ($kind) when a photo is added just before it arrives", async (row) => {
+  const hub = createFakeHub();
+  const ada = await phone(hub, "Ada");
+  const { late, ...ben } = await phoneWithLateFolderFile(hub, "Ben");
+  const album = await newAlbum(ada, row.kind);
+  await joinAsMember(ada.store, album.id, ben.store, album.shareKey);
+  await untilKind(ben, "unread");
+  // The looks that follow the Admin's writes while joining are over.
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+
+  const adding = addCopy(ben, { folder: "picked" });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  late.isLate = false;
+  expect(await adding).toBe(row.answer);
+});
+
+it("waits once, not for each photo, while nobody can say the kind", async () => {
+  const hub = createFakeHub();
+  const ada = await phone(hub, "Ada");
+  const { late, ...ben } = await phoneWithLateFolderFile(hub, "Ben");
+  const album = await newAlbum(ada);
+  await joinAsMember(ada.store, album.id, ben.store, album.shareKey);
+  await untilKind(ben, "unread");
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+
+  const startedAt = Date.now();
+  for (let n = 0; n < 4; n += 1) expect(await addCopy(ben, { folder: "picked" })).toBeDefined();
+  const tookMs = Date.now() - startedAt;
+  expect(tookMs).toBeGreaterThan(1_900);
+  expect(tookMs).toBeLessThan(4_000);
+  late.isLate = false;
+  expect(await addCopy(ben, { folder: "picked" })).toBeUndefined();
+});
+
 /** The saved state as the version before the kinds writes it. */
 function forgetKinds({ deps }: Phone): void {
   const file = join(deps.storageDir, "justus.json");

@@ -5,7 +5,6 @@ import { StoreLockedError } from "../ports/drive-store.ts";
 
 /** Why a video was not added. */
 export type VideoRefusalCode =
-  | "off"
   | "no-right"
   | "handed-over"
   | "bad-request"
@@ -29,7 +28,6 @@ export interface VideoRefusal {
 }
 
 const WIRE_CODES: Record<VideoRefusalCode, CoreError["code"]> = {
-  off: PhotoError.VIDEO_OFF,
   "no-right": PhotoError.NOT_A_MEMBER,
   "handed-over": PhotoError.HANDOVER_REFUSED,
   "bad-request": PhotoError.VIDEO_BAD_REQUEST,

@@ -77,11 +77,11 @@ The one text in which a phone says which computers are its person's, and which i
 _Avoid_: certificate, registry
 
 **Takeover**:
-A new phone takes the place of a lost one: one of the person's own computers names it, and the old phone has 24 hours to refuse. A refusal undoes it, however late. Proposed in `docs/adr/0011-a-lost-phone.md`.
+A new phone takes the place of a lost one: one of the person's own computers names it, and the old phone has 24 hours to refuse. A refusal undoes it, however late. An album the lost phone was Admin of has no Admin after it. See `docs/adr/0011-a-lost-phone.md`.
 _Avoid_: restore, recovery, handover (the ended way to pass an album on)
 
 **Friend link**:
-A link with a secret, not an identity, that makes two people friends without an album. One per phone; renewing it ends the old one. See `docs/adr/0010-friend-link.md`.
+A link with a secret, not an identity, that makes two people friends without an album. One per phone; renewing it ends the old one, and a phone that was replaced answers none. See `docs/adr/0010-friend-link.md`.
 _Avoid_: invite link (that one is for an album), contact card
 
 **Card**:
@@ -137,8 +137,8 @@ A mantaq state machine that owns a slice of app state. All state in Justus is mo
 _Avoid_: reducer, store, controller
 
 **Admission**:
-One person's way into and out of an album on the Admin's phone, as an actor (`apps/backend/src/members/admission-machine.ts`): not asked, asking, let in, in the album, removed. Answering a request and removing someone go through it, so an Accept with no waiting request, an Accept after removal and a Remove before someone is in change nothing.
-_Avoid_: membership (that machine is a person already in the album), enrollment
+One person's way into and out of an album on the Admin's phone (`apps/backend/src/members/respond.ts` and `remove-member.ts`): not asked, asking, in the album, removed. An Accept with no waiting request, an Accept after removal and a Remove before someone is in change nothing.
+_Avoid_: membership, enrollment
 
 **Encryption**:
 Photos are encrypted in transit (Hyperswarm's Noise connections). At rest Justus adds no protection beyond the OS: the corestore, which holds the seed every drive key is derived from, lives in the app's storage dir (Android `filesDir/bare`, iOS `Documents/bare`) and the photo spool in its cache dir; both are plain files, protected only by the OS (Android and iOS encrypt app storage; desktops only with FileVault/LUKS). Album keys live in the app's saved state in that same storage dir, under the same OS-only protection. The storage dir is kept out of OS backups and device transfer, so a new phone starts fresh. Album keys leave the phone only for the person's own computers ([ADR 0009](docs/adr/0009-a-person-has-devices.md)). Each album's drives are encrypted with the album's own random 32-byte key, so a phone holding only the share key (for example from a recorded invite answer) replicates ciphertext and cannot see photos. The key reaches each person the Admin lets in sealed to that phone's own key with X-Wing (ML-KEM-768 with X25519), in a keyring drive the Admin keeps for the album. The accepted answer carries only the keyring's key. A member offline at Accept time reads its sealed key from any phone holding the keyring. Removing someone changes no key and no drive ([ADR 0006](docs/adr/0006-remove-by-list.md)): their identity key goes on `/removed-people.json`, their keyring entry is deleted, and every phone that has heard gives them none of the album's drives. A phone gives an album's drives only to a peer that proved its identity on the connection and belongs to the album; a note signed by the Admin says who is in or out. A phone that has not heard of the Remove still gives the removed person photos. Albums made before this change move once to encrypted drives when the Admin's phone updates. Albums that still live on a phone's identity drive (from before the album drives existed) stay unencrypted until they move off it. Profile pictures travel on their own channel (`justus/picture/v2`): each phone makes an X-Wing key at every app start, keeps it in memory only, and seals its picture to the key the other phone sent, bound to that connection. Not post-quantum: the connections themselves (so names, join requests and answers) and drive signatures.
@@ -168,7 +168,7 @@ The code terms above are precise; the UI uses plainer ones. Never show the left 
 | Video             | **Video**                                 | Counted apart from photos: "3 photos and 2 videos".                                                                                                                                |
 | Shrinking         | **Shrinking**, **a smaller copy**         | "Shrinking from 90 MB to about 20 MB…". A video that already fits: "Making a copy, about 20 MB…". Never "compress" or "convert".                                                   |
 | High (profile)    | **High quality**                          | The switch on a video being added, with the size of each choice. Under a playing video: "Size: 38 MB, high quality".                                                               |
-| Default (profile) | **Normal quality**                        | Named only when switching back: "Starting again in normal quality…".                                                                                                               |
+| Default (profile) | **Normal quality**                        | Never named: it is what a video gets unless you turn on High quality.                                                                                                              |
 | Poster            | _(hidden)_                                | People see a picture with a play button.                                                                                                                                           |
 
 **Holding record**:

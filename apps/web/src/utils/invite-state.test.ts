@@ -7,7 +7,7 @@ const MIN = 60_000;
 const NOW = 1_000_000_000_000;
 const DAY = 24 * 60 * MIN;
 
-const folder = (invite?: { code: string; links?: InviteLinkSummary[] }) =>
+const folder = (invite?: Partial<NonNullable<FolderSummary["invite"]>>) =>
   ({ id: "f1", invite }) as FolderSummary;
 const link = (endsAt: number, extra: Partial<InviteLinkSummary> = {}) =>
   ({ madeAt: NOW - MIN, endsAt, ...extra }) as InviteLinkSummary;
@@ -116,6 +116,22 @@ describe("inviteTop", () => {
   test("a turned-off link for this folder gives turnedOff when nothing is live", () => {
     const gone = { folderId: "f1", why: "turnedOff" as const, endsAt: NOW + DAY };
     expect(inviteTop(folder({ code: "new" }), opts({ gone }))).toStrictEqual({ kind: "turnedOff" });
+  });
+  test("after a reload the album list still says how the last link ended", () => {
+    const off = folder({ code: "new", lastEnded: { why: "turnedOff", endsAt: NOW + DAY } });
+    expect(inviteTop(off, opts())).toStrictEqual({ kind: "turnedOff" });
+    const allOff = folder({ code: "new", lastEnded: { why: "turnedOff" } });
+    expect(inviteTop(allOff, opts())).toStrictEqual({ kind: "turnedOff" });
+    const over = folder({ code: "new", lastEnded: { why: "ranOut", endsAt: NOW - DAY } });
+    expect(inviteTop(over, opts())).toStrictEqual({ kind: "ranOut", endsAt: NOW - DAY });
+  });
+  test("a working link counts over one that ended", () => {
+    const album = folder({
+      code: "new",
+      links: [link(NOW + DAY)],
+      lastEnded: { why: "turnedOff" },
+    });
+    expect(inviteTop(album, opts())).toStrictEqual({ kind: "live", endsAt: NOW + DAY });
   });
   test("a turned-off link for another folder gives nothingSent", () => {
     const gone = { folderId: "f2", why: "turnedOff" as const };

@@ -1,5 +1,5 @@
 import { startAlbum } from "../album-pages.ts";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
 import { expect } from "../hub/fixtures.ts";
@@ -24,11 +24,13 @@ export interface CreateAlbumOptions {
   file: string;
   colour: number;
   picture?: Buffer;
+  /** See `startAlbum`. */
+  opener?: Locator;
 }
 
 export async function createAlbum(a: Page, options: CreateAlbumOptions) {
   const picture = options.picture ?? pngOf(...runColour(options.colour));
-  await startAlbum(a, { name: options.name });
+  await startAlbum(a, { name: options.name, opener: options.opener, holdsCopies: true });
   await a.setInputFiles("input[type=file]", {
     name: options.file,
     mimeType: "image/png",
@@ -356,6 +358,11 @@ export async function openDetails(page: Page) {
   const dialog = page.getByRole("dialog", { name: words("lightbox.details") });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** The names the Details sheet lists as having the full photo: this phone first, then the others. */
+export function namesWithIt(sheet: Locator): Locator {
+  return sheet.locator("[data-has-it] .text-fg");
 }
 
 /** Presses Close on the Details sheet and waits until the sheet is gone. */

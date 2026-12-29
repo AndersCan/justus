@@ -120,8 +120,11 @@ function chooseAlbum(options: ChooseAlbumOptions) {
   const { count, fromFolderId } = options;
   return watch(foldersActor, (snapshot) => {
     const all = albumsOf(snapshot);
-    const albums = Array.isArray(all) ? all.filter((album) => album.id !== fromFolderId) : all;
+    // What is copied is the smaller copy, so no album of originals takes it.
+    const others = Array.isArray(all) ? all.filter(({ id }) => id !== fromFolderId) : [];
+    const albums = Array.isArray(all) ? others.filter(({ kind }) => kind !== "originals") : all;
     const view: ShareSheetView = { count: count.photos, albums, title: sheetTitle(count) };
+    if (others.length > 0) view.whyNone = copy("copy_photos.only_to_smaller_copies");
     return shareSheetPanel(view, {
       add(folderId) {
         const album = Array.isArray(albums) ? albums.find((a) => a.id === folderId) : undefined;

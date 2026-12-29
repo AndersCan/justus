@@ -34,7 +34,8 @@ enum OriginalStaging {
   }
 
   /// Moves the system's copy into `dir`, or copies it when it cannot be moved. The system deletes
-  /// its copy when the picker's callback returns, so this runs there.
+  /// its copy when the picker's callback returns, so this runs there. The name says nothing of the
+  /// format: the backend tells that from the bytes.
   static func take(_ picked: URL, into dir: URL, free: Int64?) -> Taken {
     switch OriginalLimit.check(bytes: VideoStore.size(of: picked), free: free) {
     case .tooLarge: return .tooLarge
@@ -42,19 +43,14 @@ enum OriginalStaging {
     case .fits: break
     }
     let files = FileManager.default
-    var staged: URL?
+    let dest = dir.appendingPathComponent("\(UUID().uuidString).bin")
     do {
-      let handle = try FileHandle(forReadingFrom: picked)
-      defer { try? handle.close() }
-      let ext = photoExtension(try handle.read(upToCount: 4096) ?? Data())
-      let dest = dir.appendingPathComponent("\(UUID().uuidString).\(ext)")
-      staged = dest
       if (try? files.moveItem(at: picked, to: dest)) == nil {
         try files.copyItem(at: picked, to: dest)
       }
       return .file(dest)
     } catch {
-      if let staged { try? files.removeItem(at: staged) }
+      try? files.removeItem(at: dest)
       return failed(error)
     }
   }

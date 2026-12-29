@@ -1,33 +1,6 @@
 {
   "friendOffer": [
     {
-      "name": "30 seconds with no answer returns with couldNotJoin",
-      "end": "showingFriendOffers",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "join",
-          "payload": {
-            "offer": {
-              "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-              "owner": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
-              "albumName": "Lisbon trip",
-              "ownerName": "Nils"
-            }
-          }
-        },
-        {
-          "kind": "advance",
-          "ms": 30000
-        },
-        {
-          "kind": "event",
-          "event": "joinFailed",
-          "payload": {}
-        }
-      ]
-    },
-    {
       "name": "a decline keeps waiting",
       "end": "joiningFriendsAlbum",
       "steps": [
@@ -77,6 +50,42 @@
       ]
     },
     {
+      "name": "after 5 seconds the row waits, and after 30 the album no longer opens by itself",
+      "end": "showingFriendOffers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "join",
+          "payload": {
+            "offer": {
+              "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "owner": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+              "albumName": "Lisbon trip",
+              "ownerName": "Nils"
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
+        },
+        {
+          "kind": "event",
+          "event": "noAnswerYet",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 25000
+        },
+        {
+          "kind": "event",
+          "event": "waitedLong",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "an accept with no album keeps waiting",
       "end": "joiningFriendsAlbum",
       "steps": [
@@ -103,6 +112,101 @@
       ]
     },
     {
+      "name": "an Admin's phone that declines again and again neither sends the join again nor keeps the row joining",
+      "end": "waitingForAdminsPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "join",
+          "payload": {
+            "offer": {
+              "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "owner": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+              "albumName": "Lisbon trip",
+              "ownerName": "Nils"
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "askAnswered",
+          "payload": {
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "answer": "declined"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "askAnswered",
+          "payload": {
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "answer": "declined"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "askAnswered",
+          "payload": {
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "answer": "declined"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "askAnswered",
+          "payload": {
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "answer": "declined"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "noAnswerYet",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "askAnswered",
+          "payload": {
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "answer": "declined"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "askAnswered",
+          "payload": {
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "answer": "declined"
+          }
+        }
+      ]
+    },
+    {
       "name": "an answer inside 30 seconds cancels the timeout",
       "end": "showingFriendOffers",
       "steps": [
@@ -120,7 +224,16 @@
         },
         {
           "kind": "advance",
-          "ms": 10000
+          "ms": 5000
+        },
+        {
+          "kind": "event",
+          "event": "noAnswerYet",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
         },
         {
           "kind": "event",
@@ -216,7 +329,7 @@
       ]
     },
     {
-      "name": "Join again after a timeout works",
+      "name": "Join again while the row waits works",
       "end": "joiningFriendsAlbum",
       "steps": [
         {
@@ -233,11 +346,11 @@
         },
         {
           "kind": "advance",
-          "ms": 30000
+          "ms": 5000
         },
         {
           "kind": "event",
-          "event": "joinFailed",
+          "event": "noAnswerYet",
           "payload": {}
         },
         {
@@ -328,6 +441,42 @@
               "ownerName": "Nils"
             }
           }
+        },
+        {
+          "kind": "event",
+          "event": "askAnswered",
+          "payload": {
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "answer": "accepted",
+            "folderId": "f9"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the album opens when the Admin's phone answers while the row waits",
+      "end": "showingFriendOffers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "join",
+          "payload": {
+            "offer": {
+              "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "owner": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+              "albumName": "Lisbon trip",
+              "ownerName": "Nils"
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
+        },
+        {
+          "kind": "event",
+          "event": "noAnswerYet",
+          "payload": {}
         },
         {
           "kind": "event",

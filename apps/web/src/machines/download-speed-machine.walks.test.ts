@@ -16,7 +16,7 @@ test("photos start arriving, the line shows the speed, they stop and the line go
   await actor.settled();
   const stopped = { state: actor.state.name, shown: shownSpeed(actor.snapshot()) };
   expect([arriving, stopped]).toEqual([
-    { state: "photosArriving", shown: { ...speed, isDone: false } },
+    { state: "showingSpeed", shown: { ...speed, isDone: false } },
     { state: "nothingArriving", shown: undefined },
   ]);
 });

@@ -45,7 +45,10 @@ function started(port: AlbumFromAlbumPort) {
   return { actor, said };
 }
 
-const create = { type: "CREATE_ALBUM", payload: { name: "Hytta 2027" } } as const;
+const create = {
+  type: "CREATE_ALBUM",
+  payload: { name: "Hytta 2027", kind: "originals" },
+} as const;
 const opened = expect.objectContaining({ type: "ALBUM_OPENED", payload: { albumId: "hytta-2" } });
 
 test("Maya starts a new album with everyone from Hytta and they are all asked", async () => {

@@ -31,20 +31,17 @@ export interface FakeWorld {
   registry: RegistryFile;
   found: FoundJoinRequest[];
   requesters: Record<string, { identity: string | undefined; viaInvite: boolean }>;
-  seat: { color: number; addedAt?: number };
-  /** What `loadMemberDrive` resolves to. */
-  memberDrive: Drive | undefined;
-  /** What `identityOfDrive` resolves to. */
-  driveIdentity: string | undefined;
+  seat: { color: number };
   /** What `identityOf` resolves to. */
   identity: string | undefined;
   leaving: Leaving | undefined;
   /** Every ask is one of a removed person who did not ask again. */
   refusesReturns?: boolean;
+  /** Every ask names a drive of another album. */
+  isOfAnotherAlbum?: boolean;
   /** What `finishRemove` resolves to. */
   moveFailure: string | undefined;
   selfKeys: string[];
-  moving: string[];
   owed: string[];
 }
 
@@ -90,13 +87,10 @@ function newWorld(): FakeWorld {
     found: [],
     requesters: {},
     seat: { color: 7 },
-    memberDrive: undefined,
-    driveIdentity: undefined,
     identity: undefined,
     leaving: undefined,
     moveFailure: undefined,
     selfKeys: [],
-    moving: [],
     owed: [],
   };
 }
@@ -139,8 +133,7 @@ export async function fakePorts(): Promise<{
       return world.seat;
     },
     loadMemberDrive: (key, options: LoadMemberDriveOptions) =>
-      answer(world.memberDrive, "loadMemberDrive", key, options.name),
-    identityOfDrive: () => answer(world.driveIdentity, "identityOfDrive"),
+      answer(undefined, "loadMemberDrive", key, options.name),
     forgetFormer: (identity) => answer(undefined, "forgetFormer", identity),
     changed: (change) => log("changed", JSON.stringify(change)),
     deliverAnswers: (identity) => log("deliverAnswers", identity),
@@ -148,9 +141,10 @@ export async function fakePorts(): Promise<{
     readRegistry: () => answer(world.registry, "readRegistry"),
     requester: (key) => world.requesters[key] ?? { identity: undefined, viaInvite: false },
     isRefusedReturn: () => world.refusesReturns ?? false,
+    isInAnotherAlbum: () => world.isOfAnotherAlbum ?? false,
     markMoveOwed: (key, removal) => log("markMoveOwed", key, removal.identity, removal.name),
     clearMoveOwed: (key) => log("clearMoveOwed", key),
-    clearAnswer: (identity) => Promise.resolve(log("clearAnswer", identity)),
+    clearAnswer: (identity) => log("clearAnswer", identity),
     leaving: (key) => answer(world.leaving, "leaving", key),
     identityOf: (key) => answer(world.identity, "identityOf", key),
     noteFormer: (leaving, options: NoteFormerOptions) =>
@@ -159,7 +153,6 @@ export async function fakePorts(): Promise<{
     refreshMembers: () => answer(undefined, "refreshMembers"),
     refreshViewers: () => answer(world.viewers, "refreshViewers"),
     isSelf: (key) => world.selfKeys.includes(key),
-    stillMoving: (key) => world.moving.includes(key),
     moveOwed: (key) => world.owed.includes(key),
   };
   return { world, ports };

@@ -60,6 +60,8 @@ type Phone = ReturnType<typeof phone>;
 function hideFiles(drive: Drive, unreadable: ReadonlySet<string>): void {
   const readBytes = drive.readBytes.bind(drive);
   const readSmall = drive.readSmall.bind(drive);
+  const wholeHere = drive.wholeHere.bind(drive);
+  drive.wholeHere = async (...args) => (unreadable.has(args[0]) ? "notHere" : wholeHere(...args));
   drive.readBytes = async (...args) => (unreadable.has(args[0]) ? undefined : readBytes(...args));
   drive.readSmall = async (...args) => (unreadable.has(args[0]) ? undefined : readSmall(...args));
 }
@@ -159,19 +161,18 @@ it("the Admin's start signs a note for everybody listed without one", async () =
   await untilNote(ada, { about: doraId, says: "in 1" });
 }, 30_000);
 
-it("a Remove of someone not known yet ends the note of everybody it could be, and reaches them", async () => {
-  const { ada, dora, id, doraKey, doraId } = await trip();
+it("a drive that nothing says the holder of ends the note of who had it, and reaches them", async () => {
+  const { ada, dora, doraId } = await trip();
   await Promise.all([ada.off(), dora.off()]);
   // An album from before the app saved whose drive each one is.
   const state = ada.saved();
   const folders = state.folders.map((folder) => {
-    return { ...folder, holders: undefined, answers: undefined };
+    return { ...folder, holders: undefined, answers: undefined, areHoldersKnown: undefined };
   });
   ada.save({ ...state, folders });
   ada.unreadable.add("/device.json");
   await ada.on();
-  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
-  expect(noteOn(ada, doraId)).toBe("out 2");
+  await untilNote(ada, { about: doraId, says: "out 2" });
 
   ada.unreadable.clear();
   await dora.on();

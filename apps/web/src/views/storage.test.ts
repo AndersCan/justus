@@ -1,17 +1,18 @@
 // @vitest-environment happy-dom
-import type { EmptyResult, StorageReport } from "@justus/core";
+import type { ComputersSummary, StorageReport } from "@justus/core";
 import { render } from "lit-html";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 
 const hoisted = vi.hoisted(() => ({
   storage: vi.fn(),
   clearSpace: vi.fn(),
-  emptyCache: vi.fn(),
   confirmAction: vi.fn(),
 }));
 vi.mock("../gateway", () => ({ gateway: hoisted }));
 vi.mock("./confirm", () => ({ confirmAction: hoisted.confirmAction }));
 
+import { ownComputersActor } from "../machines/own-computer/own-computers";
+import { computersRead } from "../machines/own-computer/own-computers-machine";
 import { storage, storageActor } from "../machines/storage/storage";
 import { clearedText, storageView } from "./storage";
 
@@ -37,7 +38,6 @@ const home = {
 const report: StorageReport = {
   totalBytes: 20_000_000,
   freeBytes: 3_000_000_000,
-  cacheBytes: 0,
   albums: [trip, home],
 };
 
@@ -94,21 +94,6 @@ test("after Clear space the focus is where the result is said, not on a button t
   host.remove();
 });
 
-test("while copies are emptied the page says that it is at work", async () => {
-  const host = await shown({ ...report, cacheBytes: 5 });
-  hoisted.confirmAction.mockResolvedValue(true);
-  let finish = (_answer: [null, EmptyResult]) => {};
-  hoisted.emptyCache.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-  [...host.querySelectorAll("button")]
-    .find((button) => button.getAttribute("aria-label")?.startsWith("Clear copies"))
-    ?.click();
-  await vi.waitFor(() => expect(hoisted.emptyCache).toHaveBeenCalled());
-  expect(host.querySelector("[data-clearing]")?.textContent).toContain("Clearing space…");
-  finish([null, { freedBytes: 5 }]);
-  await storageActor.settled();
-  expect(host.querySelector("[data-clearing]")?.textContent).not.toContain("Clearing space…");
-});
-
 function owedLines(host: HTMLElement): string[] {
   const lines = [...host.querySelectorAll("p")].map((line) => line.textContent.trim());
   return lines.filter((line) => line.startsWith("Some cleared space"));
@@ -117,21 +102,6 @@ function owedLines(host: HTMLElement): string[] {
 test("space that is not back yet is told", async () => {
   const host = await shown({ ...report, isSpaceOwed: true });
   expect(owedLines(host)).toEqual(["Some cleared space isn't free yet."]);
-});
-
-test.each([
-  [{ freedBytes: 4_800_000 }, "4.8 MB is free again."],
-  [{ freedBytes: 0, isSpaceOwed: true }, "Some cleared space isn't free yet."],
-] satisfies [EmptyResult, string][])("Empty says %o once, as it is", async (result, text) => {
-  const owed = "isSpaceOwed" in result ? { isSpaceOwed: result.isSpaceOwed } : {};
-  const host = await shown({ ...report, ...owed });
-  hoisted.emptyCache.mockResolvedValue([null, result]);
-  storage.emptyCache();
-  await vi.waitFor(() => expect(storageActor.snapshot().context.ending).toBeDefined());
-  await storageActor.settled();
-  render(storageView(), host);
-  expect(host.querySelector("[data-clearing] [role=status]")?.textContent).toBe(text);
-  expect(host.textContent.split(text)).toHaveLength(2);
 });
 
 test("a store that is locked says to open Justus again, and nothing can be cleared", async () => {
@@ -152,5 +122,66 @@ test("the result says what stayed and why", () => {
   });
   expect(text).toBe(
     "2 photos are off this phone. 4.8 MB is free again. 3 stayed: no connected phone said it has them. 1 stayed: it was being sent or opened.",
+  );
+});
+
+const MAC = { identity: "mac", name: "Home Mac", isOnline: false };
+const SAVED_ALL = { ...MAC, saves: { photosLeft: 0, albumsLeft: 0 } };
+const LOSS = "If you lose this phone, these may be gone.";
+const LOSS_WITH_COMPUTER = "If you lose this phone, only your computer may still have them.";
+
+function computersAre(summary: Partial<ComputersSummary>): void {
+  const all = { isComputer: false, computers: [], ...summary };
+  ownComputersActor.send(computersRead.create({ summary: all }));
+}
+
+afterEach(() => computersAre({}));
+
+test.each([
+  { who: "no computer", summary: {}, on: "this phone", warning: [LOSS] },
+  {
+    who: "a computer that did not save all yet",
+    summary: { computers: [MAC] },
+    on: "your phone or computer",
+    warning: [LOSS_WITH_COMPUTER],
+  },
+  {
+    // It can have been off since, or have cleared them off.
+    who: "a computer that said it saved all",
+    summary: { computers: [SAVED_ALL] },
+    on: "your phone or computer",
+    warning: [LOSS_WITH_COMPUTER],
+  },
+  {
+    who: "the computer itself",
+    summary: { isComputer: true, owner: { identity: "a", name: "Ada", isShutOut: false } },
+    on: "your phone or computer",
+    warning: [],
+  },
+])("originals nobody else has, with $who", async ({ summary, on, warning }) => {
+  const host = await shown(report);
+  computersAre(summary);
+  await ownComputersActor.settled();
+  const row = host.querySelector("[data-mark=onlyHere]")?.textContent ?? "";
+  expect(row).toContain(`May be only on ${on}`);
+  const said = [LOSS, LOSS_WITH_COMPUTER].filter((each) => row.includes(each));
+  expect(said).toEqual(warning);
+  expect(host.querySelector("[data-album=trip]")?.textContent).toContain(`1 may be only on ${on}`);
+  // What can be cleared is the same for all.
+  expect(host.querySelectorAll("button")).toHaveLength(1);
+});
+
+test("on a person's computer the page and its question say this computer", async () => {
+  computersAre({ isComputer: true, owner: { identity: "a", name: "Ada", isShutOut: false } });
+  const host = await shown(report);
+  expect(host.textContent).toContain("free on this computer");
+  hoisted.confirmAction.mockResolvedValueOnce(false);
+  host.querySelector("button")?.click();
+  const [question] = hoisted.confirmAction.mock.calls[0] ?? [];
+  expect(question.detail).toBe(
+    "Up to 3 originals (5.0 MB) leave this computer, if a connected phone has them. Open one while connected to get it back, if this computer can show it.",
+  );
+  expect(clearedText({ cleared: 1, freedBytes: 0, kept: [] })).toBe(
+    "1 photo is off this computer.",
   );
 });

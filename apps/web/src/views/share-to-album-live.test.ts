@@ -93,7 +93,7 @@ describe("the live sheet", () => {
     expect(m.startAlbum).toHaveBeenCalledTimes(1);
   });
 
-  test("one shared photo: the name sheet asks for a name only", async () => {
+  test("one shared photo: the name sheet comes once", async () => {
     m.view = { ...m.view, count: 1 };
     m.startAlbum.mockResolvedValue(null);
     await createAndAdd();

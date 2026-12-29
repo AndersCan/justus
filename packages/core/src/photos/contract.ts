@@ -185,10 +185,9 @@ const originalFactsSchema: Schema<OriginalFacts> = {
 
 const originalStateSchema: Schema<OriginalState> = s.oneOf(
   "fetching",
-  "waitingForFormat",
-  "nobodyCanOpen",
   "cleared",
   "nobodyHasIt",
+  "cannotShow",
   "cannotOpen",
 );
 
@@ -205,6 +204,7 @@ export const photoSchema = s.object({
   sha256: s.optional(s.string),
   folderId: s.optional(s.string),
   mine: s.optional(s.boolean),
+  fromOldPhone: s.optional(s.true),
   holders: s.optional(photoHoldersSchema),
   video: s.optional(videoRecordSchema),
   original: s.optional(originalFactsSchema),
@@ -223,7 +223,6 @@ export const syncMemberSchema = s.object({
   askedToAdd: s.optional(s.number),
   askPutAway: s.optional(s.boolean),
   color: s.optional(s.number),
-  handedBy: s.optional(s.string),
   joinedAs: s.optional(s.string),
   stillToDrop: s.optional(s.array(s.string)),
 });
@@ -254,18 +253,14 @@ export const folderSummarySchema = s.object({
   ),
   notice: s.optional(
     s.object({
-      kind: s.oneOf("newKey", "moved", "removed", "madeAdmin"),
-      ownerName: s.optional(s.string),
-      fromName: s.optional(s.string),
+      kind: s.oneOf("removed", "oldVersion"),
     }),
   ),
   askedToAdd: s.optional(s.number),
   askPutAway: s.optional(s.boolean),
   whoLeft: s.optional(s.array(s.string)),
   whoJoined: s.optional(s.array(s.string)),
-  adminChanged: s.optional(s.object({ fromName: s.string, toName: s.string })),
   photosLeftOut: s.optional(s.array(s.string)),
-  handingOver: s.optional(s.object({ key: s.string, name: s.string, final: s.boolean })),
   waitingFor: s.optional(s.array(s.string)),
   invitedFriends: s.optional(
     s.array(s.object({ identity: s.string, role: s.oneOf("reader", "member") })),
@@ -289,6 +284,8 @@ export const folderSummarySchema = s.object({
       answersOnTheWay: s.number,
     }),
   ),
+  hasNoHelper: s.optional(s.true),
+  ledByLostPhone: s.optional(s.oneOf("yours", "theirs")),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 
@@ -321,6 +318,7 @@ export const offerSummarySchema = s.object({
       people: s.array(s.object({ name: s.string, identity: s.optional(s.string) })),
     }),
   ),
+  asked: s.optional(s.true),
 });
 
 export const deletedAlbumSchema = s.object({
@@ -340,6 +338,7 @@ export const syncStatusSchema = s.object({
   members: s.array(syncMemberSchema),
   updateNeeded: s.boolean,
   peersBehind: s.array(s.string),
+  savedDamage: s.optional(s.oneOf("restored", "lost")),
 });
 
 export const joinRequestSchema = s.object({
@@ -382,7 +381,6 @@ const markTotalSchema = s.object({ count: s.number, bytes: s.number });
 export const storageReportSchema = s.object({
   totalBytes: s.number,
   freeBytes: s.number,
-  cacheBytes: s.number,
   albums: s.array(
     s.object({
       folderId: s.string,
@@ -487,6 +485,8 @@ export const photoResultSchemas = {
   "photos.remove": s.object({ id: s.string }),
   "photos.copyTo": s.object({ copied: s.boolean }),
   "photos.copyOut": s.object({ name: s.string }),
+  "photos.cancelCopyOut": s.object({ cancelled: s.boolean }),
+  "photos.saveOut": s.object({ saved: s.number, folder: s.string }),
   "photos.join": syncStatusSchema,
   "photos.enroll": syncStatusSchema,
   "photos.status": syncStatusSchema,
@@ -530,7 +530,6 @@ export const photoResultSchemas = {
   "photos.setShownFormats": s.object({ ok: s.boolean }),
   "photos.storage": storageReportSchema,
   "photos.clearSpace": clearResultSchema,
-  "photos.emptyCache": s.object({ freedBytes: s.number, isSpaceOwed: s.optional(s.true) }),
   "photos.deleteAlbum": s.object({ ok: s.boolean }),
   "photos.leaveAlbum": s.object({
     ok: s.boolean,
@@ -541,7 +540,6 @@ export const photoResultSchemas = {
   "photos.dismissWhoLeft": s.object({ ok: s.boolean }),
   "photos.askToAddPhotos": s.object({ askedAt: s.number }),
   "photos.putAskAway": s.object({ ok: s.boolean }),
-  "photos.dismissAdminChanged": s.object({ ok: s.boolean }),
   "photos.dismissWhoJoined": s.object({ ok: s.boolean }),
   "photos.dismissDeclinedAsk": s.object({ ok: s.boolean }),
   "photos.cancelAsk": s.object({ ok: s.boolean }),

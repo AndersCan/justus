@@ -9,7 +9,6 @@ import { renderJoinSheet } from "../../views/join-sheet";
 
 const nothing = () => {};
 const actions = {
-  dismissExpired: nothing,
   closeStoppedLink: nothing,
   notNow: nothing,
   askToJoin: nothing,
@@ -19,7 +18,7 @@ const actions = {
   askAgain: nothing,
 };
 
-/** The join sheet for one state of the walk, without the albums list (no check code, no "wasn't answered" line). */
+/** The join sheet for one state of the walk, without the albums list (no check code, no "didn't accept" line). */
 export default function preview(
   element: HTMLElement,
   state: { name: JoinView["state"]; payload: JoinView["invite"]; context: { error: string } },

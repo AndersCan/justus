@@ -73,6 +73,10 @@ appId: no.cankode.justus
 - extendedWaitUntil:
     visible: "Start sharing"
     timeout: 20000
+# Smaller copies: an album of originals would ask before the first add, here and in share-in.yaml.
+- tapOn:
+    text: "Smaller copies.*"
+    waitToSettleTimeoutMs: 500
 - tapOn:
     text: "Album name"
     waitToSettleTimeoutMs: 500

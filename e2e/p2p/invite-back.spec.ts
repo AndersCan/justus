@@ -54,7 +54,7 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   await skipIntro([a, b]);
   const adds = addPushes(a);
 
-  await startAlbum(a, { name: album });
+  await startAlbum(a, { name: album, holdsCopies: true });
 
   const link = await copyInviteLink(a);
   await askToJoin(b, { link, _album: album });

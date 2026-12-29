@@ -1,28 +1,29 @@
 The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.
 
-Justus is private photo sharing for family and friends. Your photos and videos go straight from your phone to theirs.
+Justus is private photo sharing for family and friends. Photos and videos go straight from your phone to theirs.
 
-Sharing is simple
 1. Make an album. Add photos and videos, or take new photos.
-2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and ask to join.
+2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and tap Join.
 3. You say yes, and they see the whole album, older photos too.
 
 You stay in charge
-• Make an album, and only you can let people in.
-• You choose who can add, and who can only look.
-• You can remove someone whenever you like.
+• Only you can let people in.
+• You choose who can add, or only look.
+• Remove someone any time.
 • Nobody needs an account.
 
 What you share stays yours
-• Photos and videos travel directly between phones over encrypted connections. No server receives them.
+• Connections are encrypted. No server receives your photos or videos.
 • They stay on the phones in your album, not in a cloud.
-• Only what you add is shared, not your whole gallery.
-• You can lock Justus the way you lock your phone.
-• In Kid mode, children can look, but not add, delete or send anything.
-• No tracking and no analytics.
+• Only what you add is shared, not your gallery.
+• You pick Originals or Smaller copies per album. Originals keep each photo as picked, up to 100 MB.
+• Everyone in the album can save or share those photos, which can include where they were taken.
+• Lock Justus as you lock your phone.
+• In Kid mode, children can only look.
+• No tracking, no analytics.
 
 Good to know
-• Photos arrive while both phones have Justus open and online. If a phone is off, they come when it is back.
+• Photos arrive while both phones have Justus open and online. A phone that's off gets them once it's on.
 • Videos are made smaller for the album. Your original stays as is.
-• When you join an album, choose “Download all” to have it on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.
-• Justus is not a backup. If every phone in the album loses a photo, it is gone. Keep your own copy too.
+• On joining, choose “Download all” for everything on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.
+• Justus is not a backup. If every phone loses a photo, it is gone. Keep your own copy.

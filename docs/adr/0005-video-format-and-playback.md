@@ -1,6 +1,6 @@
 # 5. Videos are shrunk once on the adder's device, checked, and played in ranges
 
-Status: proposed (2026-12-22).
+Status: accepted (2026-12-24).
 
 ## Context
 
@@ -35,8 +35,9 @@ video does not allow.
    High never goes below the default's picture: past that, the default's plan takes over.
 3. **A quality switch per video.** Shrinking starts at once with the default. The
    video's progress row has one switch to High, with the size of each choice.
-   Switching restarts only that video and is possible until it is added. The choice
-   is never remembered. The switch shows only when the source has more detail than
+   Switching restarts only that video and is possible until it is added. The video
+   goes first in the queue again, so it is checked again and lets photos go before it.
+   The choice is never remembered. The switch shows only when the source has more detail than
    the default keeps, the device can encode High, and High is smaller than the
    source and within the limits. When the High copy alone would be over 250 MB, about six
    minutes, the switch is shown turned off and says why. High costs everyone who plays the video about twice
@@ -57,9 +58,7 @@ video does not allow.
    box, HDR transfer, rotation other than a quarter turn, or file over the profile.
    It never rewrites a file.
 7. **Range playback.** The poster, a JPEG made from the shrunk file, reaches every
-   phone by itself. Video bytes move only after someone presses play. The one
-   exception is an album from before album keys, or one handed over, that moves to new
-   drives once: the videos are copied along without anyone pressing play. A removal
+   phone by itself. Video bytes move only after someone presses play. A removal
    moves nothing ([ADR 0006](0006-remove-by-list.md)). The backend
    answers HTTP Range requests straight from the drive, behind the same session
    check as photos and with `no-store`. It gets the first block before it answers,
@@ -120,8 +119,7 @@ fetches the whole file, shows the poster with a broken picture's name over it, a
 plays. Its Delete deletes the video for everyone. Moving the album after a removal and
 handing it over, both run on v0.6.0, kept the bytes and the `video` field, and after the
 update the videos were videos again. That was a 0.3 MB file; a large one was not tried,
-and v0.6.0 reads each file into memory to move it. Album moves and
-handover must stream files instead of reading them whole. A phone that cannot shrink a
+and v0.6.0 reads each file into memory to move it. A phone that cannot shrink a
 video can still play one. Until a second phone has fetched all of a video, only the
 adder's phone can serve it whole. Caption tracks in the source are dropped.
 

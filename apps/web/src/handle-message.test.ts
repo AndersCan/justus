@@ -16,6 +16,7 @@ import { droppedToast } from "./views/dropped-toast";
 import { roleToast } from "./views/role-toast";
 import { friendOffer } from "./machines/sharing/friend-offer";
 import { join } from "./machines/sharing/join-request";
+import { requestsActor } from "./machines/requests-machine";
 import { gallery } from "./machines/gallery-machine";
 import { folders, foldersActor } from "./machines/folders-machine";
 import { sync, syncActor } from "./machines/sync-machine";
@@ -45,6 +46,22 @@ describe("handleMessage", () => {
     expect(status).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledTimes(times);
     for (const spy of [shown, read, status]) spy.mockRestore();
+  });
+
+  it("an approval reads the join requests again, also while the album page shows it already", () => {
+    function seePending(pending: boolean) {
+      sync.statusSeen({ folder: { id: "f", pending }, members: [] } as never);
+    }
+    const status = vi.spyOn(sync, "refresh").mockImplementation(() => {});
+    const albums = vi.spyOn(folders, "refresh").mockImplementation(() => {});
+    const asks = vi.spyOn(requestsActor, "send").mockImplementation(() => {});
+    seePending(true);
+    seePending(false);
+    expect(asks).not.toHaveBeenCalled();
+    // What the backend sends once this phone is in the album's lists.
+    handleMessage(push({ cause: "enroll", folderId: "f", memberKey: "k" }));
+    expect(asks.mock.calls.map(([event]) => event.type)).toEqual(["REFRESH"]);
+    for (const spy of [status, albums, asks]) spy.mockRestore();
   });
 
   it("passes the Admin's accepted answer to the friend invite and the join request", () => {

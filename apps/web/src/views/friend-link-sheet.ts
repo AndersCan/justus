@@ -1,5 +1,5 @@
 import { watch } from "@mantaq/lit";
-import type { AcceptedFriendLink, Friend, FriendLink } from "@justus/core";
+import type { AcceptedFriendLink, Friend, FriendLink, FriendsFull } from "@justus/core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../copy/copy";
 import type { RefusedWhy } from "../machines/friend-link/answer-friend-link-machine";
@@ -9,6 +9,7 @@ import {
   shareFriendLink,
   shareFriendLinkActor,
 } from "../machines/friend-link/friend-links";
+import { open, pathFor } from "../machines/router-machine";
 import { buildFriendLink } from "../utils/friend-link";
 import { confirmAction } from "./confirm";
 import { canShareInvite } from "./invite";
@@ -109,6 +110,24 @@ function linkBody(link: FriendLink | undefined): TemplateResult {
     ${closeButton({ close: shareFriendLink.close })}`;
 }
 
+function fullLine(full: FriendsFull): TemplateResult {
+  return full === "link" ? t("friend_link.link_full") : t("friend_link.list_full");
+}
+
+/** In place of the link: whoever opens it now does not get in. */
+function fullBody(full: FriendsFull): TemplateResult {
+  const newLink = html`<button
+    class="ui-btn-primary mt-4 w-full"
+    type="button"
+    data-new-friend-link
+    @click=${renew}
+  >
+    ${t("friend_link.new_link")}
+  </button>`;
+  return html`<p class="mt-3 text-sm text-fg" role="status">${fullLine(full)}</p>
+    ${full === "link" ? newLink : nothing} ${closeButton({ close: shareFriendLink.close })}`;
+}
+
 function failedBody(): TemplateResult {
   return html`<p class="mt-3 text-sm text-fg" role="alert">${t("friend_link.couldn_t_make")}</p>
     <div class="mt-4 flex justify-end gap-2">
@@ -121,12 +140,16 @@ function failedBody(): TemplateResult {
     </div>`;
 }
 
-interface AddedOptions {
+interface WordsOptions {
   words: string | undefined;
 }
 
+interface AddedOptions extends WordsOptions {
+  full: FriendsFull | undefined;
+}
+
 /** An ID to compare with the one on the other phone. The name can be empty. */
-function idToCheck(name: string, options: AddedOptions): TemplateResult | typeof nothing {
+function idToCheck(name: string, options: WordsOptions): TemplateResult | typeof nothing {
   const { words } = options;
   if (words === undefined) return nothing;
   const isUnnamed = name === "";
@@ -142,7 +165,9 @@ function idToCheck(name: string, options: AddedOptions): TemplateResult | typeof
 /** Somebody came by the link: their ID to check, and the way to put them out again. */
 function addedBody(friend: Friend, options: AddedOptions): TemplateResult {
   const { name } = friend;
-  return html`${idToCheck(name, options)}
+  const { full } = options;
+  const line = html`<p class="mt-3 text-sm text-fg" role="status">${full && fullLine(full)}</p>`;
+  return html`${idToCheck(name, options)} ${full === undefined ? nothing : line}
     <div class="mt-4 flex justify-end gap-2">
       <button
         class="ui-btn-ghost text-danger-fg"
@@ -152,7 +177,7 @@ function addedBody(friend: Friend, options: AddedOptions): TemplateResult {
       >
         ${t("friend_link.remove", { name })}
       </button>
-      <button class="ui-btn-primary" type="button" data-dismiss @click=${shareFriendLink.close}>
+      <button class="ui-btn-ghost" type="button" data-dismiss @click=${shareFriendLink.close}>
         ${t("invite.close")}
       </button>
     </div>`;
@@ -163,18 +188,19 @@ function shareSheet(): TemplateResult {
   return html`${watch(shareFriendLinkActor, ({ path, payload, context }) => {
     const [state] = path;
     const title = copy("friend_link.add_a_friend");
-    if (state === "readingFriendLink" || state === "renewingFriendLink") {
+    if (state === "readingFriendLink") {
       return sheet(title, { modal: shareModal, body: linkBody(undefined) });
     }
     if (state === "showingFriendLink") {
-      const { link } = payload as { link: FriendLink };
-      return sheet(title, { modal: shareModal, body: linkBody(link) });
+      const { link, full } = payload as { link: FriendLink; full?: FriendsFull };
+      const body = full === undefined ? linkBody(link) : fullBody(full);
+      return sheet(title, { modal: shareModal, body });
     }
     if (state === "friendLinkFailed")
       return sheet(title, { modal: shareModal, body: failedBody() });
     if (state !== "friendAdded") return nothing;
     const friend = payload as Friend;
-    const body = addedBody(friend, { words: context.words });
+    const body = addedBody(friend, { words: context.words, full: context.full });
     return sheet(copy("friend_link.is_your_friend", { name: friend.name }), {
       modal: shareModal,
       body,
@@ -184,6 +210,7 @@ function shareSheet(): TemplateResult {
 
 function refusedLine(why: RefusedWhy): TemplateResult {
   if (why === "ownLink") return t("friend_link.own_link");
+  if (why === "listFull") return t("friend_link.list_full");
   return why === "tooManyWaiting" ? t("friend_link.too_many") : t("friend_link.couldn_t_accept");
 }
 
@@ -216,7 +243,7 @@ function requestButtons(options: RequestOptions): TemplateResult {
 function refusedBody(why: RefusedWhy): TemplateResult {
   const line = html`<p class="mt-3 text-sm text-fg" role="alert">${refusedLine(why)}</p>`;
   const { close, accept } = answerFriendLink;
-  if (why !== "failed") return html`${line} ${closeButton({ close, isMain: true })}`;
+  if (why !== "failed") return html`${line} ${closeButton({ close })}`;
   return html`${line}
     <div class="mt-4 flex justify-end gap-2">
       <button class="ui-btn-ghost" type="button" data-dismiss @click=${close}>
@@ -259,13 +286,10 @@ function answerSheet(): TemplateResult {
     if (state === "noFriendLinkOpen" || payload === undefined) return nothing;
     const { link, why } = payload as { link: FriendLink; why?: RefusedWhy };
     const name = shownName(link.name);
-    const close = closeButton({ close: answerFriendLink.close, isMain: true });
+    const close = closeButton({ close: answerFriendLink.close });
     const modal = answerModal;
     if (state === "showingFriendRequest" || state === "savingAccept") {
-      const { ownerId } = context;
-      const words = ownerId?.owner === link.owner ? ownerId.words : undefined;
-      const body = html`${idToCheck(link.name, { words })}
-      ${requestButtons({ isSaving: state === "savingAccept" })}`;
+      const body = requestButtons({ isSaving: state === "savingAccept" });
       return sheet(copy("friend_link.wants_to_be_friends", { name: shownNameFirst(link.name) }), {
         modal,
         body,
@@ -281,13 +305,63 @@ function answerSheet(): TemplateResult {
     if (state === "waitingToTellFriend") {
       return sheet(copy("friend_link.waiting_for", { name }), { modal, body: waitingBody(link) });
     }
-    if (state === "becameFriends") {
+    if (state === "alreadyFriends") {
       return sheet(copy("friend_link.you_are_friends", { name }), { modal, body: close });
     }
-    const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.ask_for_a_new_one", { name })}</p>
-      ${close}`;
-    return sheet(copy("friend_link.no_longer_works"), { modal, body });
+    if (state === "madeByBlocked") return blockedSheet(name);
+    return answeredSheet(link as AcceptedFriendLink, { words: context.words });
   })}`;
+}
+
+/** About a second. */
+const PAGE_CHANGE_FRAMES = 60;
+
+/** Closes the sheet and goes to Blocked people in Settings, which is far down the page. */
+function openBlockedPeople(): void {
+  answerFriendLink.close();
+  open(pathFor("settings"));
+  requestAnimationFrame(() => showBlockedPeople(PAGE_CHANGE_FRAMES));
+}
+
+/** The page changes a few frames later, once the old one has moved away. */
+function showBlockedPeople(framesLeft: number): void {
+  const section = document.querySelector("[data-blocked-people]");
+  if (section !== null) section.scrollIntoView({ block: "center" });
+  else if (framesLeft > 0) requestAnimationFrame(() => showBlockedPeople(framesLeft - 1));
+}
+
+/** The link is of somebody blocked on this phone. */
+function blockedSheet(name: string): TemplateResult {
+  const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.unblock_first")}</p>
+    <div class="mt-4 flex justify-end gap-2">
+      <button
+        class="ui-btn-ghost"
+        type="button"
+        data-dismiss
+        @click=${answerFriendLink.close}
+      >
+        ${t("invite.close")}
+      </button>
+      <button class="ui-btn-primary" type="button" @click=${openBlockedPeople}>
+        ${t("friend_link.open_settings")}
+      </button>
+    </div>`;
+  return sheet(copy("friend_link.from_somebody_blocked", { name }), { modal: answerModal, body });
+}
+
+/** What became of an accept: the two are friends, or why not. */
+function answeredSheet(link: AcceptedFriendLink, options: WordsOptions): TemplateResult {
+  const name = shownName(link.name);
+  const close = closeButton({ close: answerFriendLink.close });
+  const modal = answerModal;
+  if (link.state === "friends") {
+    const body = html`${idToCheck(link.name, options)} ${close}`;
+    return sheet(copy("friend_link.you_are_friends", { name }), { modal, body });
+  }
+  if (link.state === "blocked") return blockedSheet(name);
+  const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.ask_for_a_new_one", { name })}</p>
+    ${close}`;
+  return sheet(copy("friend_link.no_longer_works"), { modal, body });
 }
 
 export function friendLinkSheets(): TemplateResult {

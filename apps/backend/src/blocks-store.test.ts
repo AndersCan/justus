@@ -56,9 +56,9 @@ describe("blocks store", () => {
   test("remove unblocks and survives a restart", async () => {
     const store = open();
     await store.add(A, "Sam");
-    expect(await store.remove(A)).toEqual([null, { removed: true }]);
+    expect(await store.remove([A])).toEqual([null, { removed: true }]);
     expect(store.has(A)).toBe(false);
-    expect(await store.remove(A)).toEqual([null, { removed: false }]);
+    expect(await store.remove([A])).toEqual([null, { removed: false }]);
     expect(open().list()).toEqual([null, []]);
   });
 
@@ -84,7 +84,7 @@ describe("blocks store", () => {
   test("bad identity is INVALID_KEY and has is false", async () => {
     const store = open();
     expect((await store.add("nope", "Sam"))[0]?.code).toBe(BlockError.INVALID_KEY);
-    expect((await store.remove("nope"))[0]?.code).toBe(BlockError.INVALID_KEY);
+    expect((await store.remove(["nope"]))[0]?.code).toBe(BlockError.INVALID_KEY);
     expect(store.has("nope")).toBe(false);
   });
 
@@ -121,7 +121,7 @@ describe("blocks store", () => {
   test("a file that could not be read once keeps its people blocked, also after a new block", async () => {
     await open().add(A, "Sam");
     const store = createBlocksStore({ dir, files: failingReads(files, { times: 1 }), paths });
-    expect(store.has(A)).toBe(false);
+    expect(store.has(A)).toBe(true);
     expect(store.has(A)).toBe(true);
     await store.add(B, "Kari");
     expect(open().has(A)).toBe(true);
@@ -152,6 +152,33 @@ describe("blocks store", () => {
     expect((await store.add(A, "Sam"))[0]?.code).toBe(BlockError.WRITE_FAILED);
     expect(files.readFileSync(blockedFile(), "utf8")).toBe("{not json");
     expect(keptAside()).toEqual([]);
+  });
+
+  test("a damaged file says so before anybody is looked up", async () => {
+    await open().add(A, "Sam");
+    expect(open().damage()).toBeUndefined();
+    files.writeFileSync(blockedFile(), "{not json");
+    const store = open();
+    expect([store.damage(), store.has(A)]).toEqual(["restored", true]);
+    files.rmSync(`${blockedFile()}.last`);
+    expect(open().damage()).toBe("lost");
+  });
+
+  test("a file that cannot be read, and no whole copy: it says so while nobody counts as blocked", async () => {
+    await open().add(A, "Sam");
+    let isBroken = true;
+    const readFileSync = (target: string, encoding: "utf8") => {
+      if (isBroken) throw new Error("EIO");
+      return files.readFileSync(target, encoding);
+    };
+    const store = createBlocksStore({
+      dir,
+      files: { ...files, readFileSync } as unknown as typeof files,
+      paths,
+    });
+    expect([store.has(A), store.damage()]).toEqual([false, "lost"]);
+    isBroken = false;
+    expect([store.has(A), store.damage()]).toEqual([true, undefined]);
   });
 
   test("entries with a bad identity, name or time are dropped", () => {

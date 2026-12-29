@@ -9,35 +9,35 @@ On this page the invite machine runs with a pretend gateway: turning links off a
 
 | What the person sees                                             | What they do                                     | State                               |
 | ---------------------------------------------------------------- | ------------------------------------------------ | ----------------------------------- |
-| The People screen with everyone in the album                     | Opens it from the album                          | `people.showingPeople`              |
+| The People screen with everyone in the album                     | Opens it from the album                          | `people.resting`                    |
 | A member's card                                                  | Taps a member                                    | `friends.showingMember`             |
 | A box to name them                                               | Types a name                                     | `friends.namingFriend`              |
 | The name is being saved                                          | Waits                                            | `friends.savingFriend`              |
-| "Remove" is being carried out                                    | Removes a member                                 | `people.removingMember`             |
-| "Let Nils add photos and videos" is being saved                  | Anna taps Let Nils add photos and videos         | `people.lettingViewerAddPhotos`     |
-| Saving that Nils is a Viewer now                                 | Anna taps Stop Nils adding photos and videos     | `people.makingViewer`               |
-| "This is my computer" on a person's sheet                        | Anna turns it on                                 | `folders.choosingComputer`          |
+| "Remove" is being carried out                                    | Removes a member                                 | `people.savingChange`               |
+| "Let Nils add photos and videos" is being saved                  | Anna taps Let Nils add photos and videos         | `people.savingChange`               |
+| Saving that Nils is a Viewer now                                 | Anna taps Stop Nils adding photos and videos     | `people.savingChange`               |
+| "This is my computer" on a person's sheet                        | Anna turns it on                                 | `folders.changingAlbum`             |
 | Ben's row says "last seen 2 min ago", the minutes counting       | Waits while Ben's phone is off                   | `presenceClock.someoneNotConnected` |
 | Every row's dot and words stay as they are                       | Nothing                                          | `presenceClock.everyoneConnected`   |
 | The invite sheet: three steps, and "Link valid for 1 day"        | Taps Invite people, or Change to pick a time     | `inviteLink.noLinkYet`              |
 | "Link valid until" its end time, and the link under Active links | Taps Send invite link, Copy link or Show QR code | `inviteLink.linkMade`               |
-| One link is being turned off                                     | Taps Turn off next to a link, and confirms       | `inviteLink.endingLink`             |
-| All links are being turned off                                   | Taps Turn off all links, and confirms            | `inviteLink.turningOff`             |
+| One link is being turned off                                     | Taps Turn off next to a link, and confirms       | `inviteLink.turningOffLinks`        |
+| All links are being turned off                                   | Taps Turn off all links, and confirms            | `inviteLink.turningOffLinks`        |
 | "The link is off", and Send new invite link                      | Waits until the link runs out, or turns it off   | `inviteLink.noLinkYet`              |
 
-**From Sharing.** Under "Invite people to your album" the Admin taps an album. Its People page opens with the invite sheet on it: `people.showingPeople`.
+**From Sharing.** Under "Invite people to your album" the Admin taps an album. Its People page opens with the invite sheet on it: `people.resting`, with the sheet open.
 
 **One link.** Send invite link, Copy link and the QR code all use the link that ends last, and the time at the top is that link's. How long a link is valid is picked before it is sent. For another time, turn the link off, pick the time and send a new one.
 
 **"This is my computer".** The Admin turns it on for someone who can add photos and videos. That computer then takes join requests while the Admin's phone is off, in the Admin's albums where that person can add photos. Anyone with an invite link can see its name and internet address, and the sheet says so before. One computer does it at a time: turning on another asks "Use &lt;name&gt; instead of &lt;name&gt;?". The walks are on [Make an album](../make-an-album/), next to the list of albums that keeps the choice.
 
-**An old link with its end time changed.** The ask reaches the Admin's phone, which shows nothing and answers that the link no longer works: `joinRequest.linkExpired` on the joiner's phone.
+**An old link with its end time changed.** The ask reaches the Admin's phone, which shows nothing and answers that the link no longer works: `joinRequest.linkStopped` on the joiner's phone.
 
-**A link to a deleted album.** The Admin's phone keeps listening on a deleted album's invite codes. An ask through one, made before or after the delete, gets the answer that the album is gone: `joinRequest.albumDeletedByAdmin` on the joiner's phone. The Admin's phone shows nothing.
+**A link to a deleted album.** The Admin's phone keeps listening on a deleted album's invite codes. An ask through one, made before or after the delete, gets the answer that the album is gone: `joinRequest.linkStopped` on the joiner's phone. The Admin's phone shows nothing.
 
 Members who are not the Admin see "Ask &lt;Admin&gt; for the invite link". That is a line on the screen, not a state.
 
-**When it goes wrong.** A member could not be removed: `people.couldNotRemoveMember`. A Viewer could not be let add photos: `people.couldNotLetViewerAddPhotos`. A Collaborator could not be made a Viewer: `people.couldNotMakeViewer`. The choice of a computer could not be saved, and the switch goes back: `folders.couldNotChangeAlbum`.
+**When it goes wrong.** A member could not be removed, a Viewer could not be let add photos, or a Collaborator could not be made a Viewer: `people.changeNotSaved`. The choice of a computer could not be saved, and the switch goes back: `folders.couldNotChangeAlbum`.
 
 <Machine src="apps/web/src/machines/people-machine.ts" />
 

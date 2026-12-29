@@ -61,7 +61,7 @@ const button = (host: HTMLElement, label: RegExp) =>
 async function copiedLink(album: FolderSummary) {
   const writeText = vi.fn(async (_text: string) => {});
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  await mod.copyInviteLink(album, "Nils");
+  await mod.copyMadeLink(album, "Nils");
   expect(writeText).toHaveBeenCalledTimes(1);
   return writeText.mock.calls[0]?.[0] ?? "";
 }
@@ -174,7 +174,7 @@ describe("after somebody was removed", () => {
     }
     show([]);
     const { inviteLink } = await import("../machines/sharing/invite-link");
-    inviteLink.createLink("f1", "c");
+    inviteLink.createLink("f1", { code: "c" });
     await vi.waitFor(() => expect(host.querySelector('svg[role="img"]')).not.toBeNull());
     const [, endsAt] = mock.saveInviteLink.mock.calls[0] as [string, number];
     show([{ madeAt: NOW, endsAt }]);

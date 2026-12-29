@@ -83,9 +83,8 @@ export async function madeLink(folder: FolderSummary, myName: string): Promise<M
     return link === null ? null : { link, expiresAt: live };
   }
   // The machine keeps the link it made last, also when that one is from before a Remove.
-  if (isFromBeforeRemove(folder, before.expiresAt))
-    inviteLink.makeNewLink(folder.id, folder.invite?.code ?? "");
-  else if (!isSaving) inviteLink.createLink(folder.id, folder.invite?.code ?? "");
+  const isExtra = isFromBeforeRemove(folder, before.expiresAt);
+  inviteLink.createLink(folder.id, { code: folder.invite?.code ?? "", isExtra });
   await inviteLinkActor.settled();
   const view = inviteLinkViewOf(inviteLinkActor.snapshot());
   if (
@@ -158,16 +157,6 @@ export async function copyMadeLink(folder: FolderSummary, myName: string) {
   } finally {
     copyWaiting = false;
   }
-}
-
-/** Copies the album's current link and says whether it worked; used by the toast after a removal. */
-export async function copyInviteLink(folder: FolderSummary, myName: string) {
-  const made = await madeLink(folder, myName);
-  toast(
-    made && (await copyText(made.link))
-      ? copy("invite.invite_link_copied")
-      : copy("invite.couldn_t_copy_the_invite_2"),
-  );
 }
 
 /** The joiner's six words and what to do with them if the inviter asks; on the waiting and update screens; null until the stored ask has them. */
@@ -294,6 +283,11 @@ interface InviteSectionOptions {
 /** Who is invited but not in yet. */
 export function inviteSection(folder: FolderSummary, options: InviteSectionOptions) {
   const { memberIdentities, friends, busy, takeBackError } = options;
+  // The Admin can be the person themselves, on the phone this device waits for or that they lost.
+  if (folder.keptForPerson || folder.ledByLostPhone === "yours") return nothing;
+  // Nobody joins an album from an old version.
+  if (folder.notice?.kind === "oldVersion") return nothing;
+  if (folder.ledByLostPhone) return nobodyJoinsCard(options);
   if (folder.role !== "creator" || !folder.invite) return askAdminCard(folder, options);
   const waiting = waitingLine(folder.waitingFor);
   const waitingText = waiting
@@ -318,6 +312,14 @@ function askAdminCard({ name }: FolderSummary, { admin }: AskAdminOptions) {
   `;
 }
 
+function nobodyJoinsCard({ admin }: AskAdminOptions) {
+  return html`<section class="ui-card p-5">
+    <p class="text-sm text-fg">
+      ${t("invite.nobody_new_can_join", { admin: ownerShown(admin, "start") })}
+    </p>
+  </section>`;
+}
+
 /** The joiner's screens: ask, waiting, not accepted. Rendered once, app-wide. */
 export function joinSheet() {
   return watch(joinActor, (snapshot) => {
@@ -332,10 +334,10 @@ export function joinSheet() {
       asked: watch(foldersActor, (f) => {
         const ask = f.context.asks.find((a) => a.code === invite.code);
         if (!ask || ask.closed) return undefined;
-        const declined = ask.status === "declined" || ask.declinedEarlier;
-        const line = declined
-          ? t("invite.didn_t_accept_your_request", { owner: ownerShown(invite.ownerName, "start") })
-          : t("join_request.your_request_wasn_t_answered");
+        const isDeclined = ask.status === "declined" || ask.declinedEarlier;
+        if (!isDeclined) return undefined;
+        const owner = ownerShown(invite.ownerName, "start");
+        const line = t("invite.didn_t_accept_your_request", { owner });
         return html`<p class="mt-3 text-sm text-fg">${line}</p>`;
       }),
       checkCode: watch(foldersActor, (f) =>

@@ -140,7 +140,7 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([]);
   });
 
-  it("returns NOT_FOUND when no list holds the key and it is not moving or owed", async () => {
+  it("returns NOT_FOUND when no list holds the key and no Remove of it is owed", async () => {
     const { world, ports } = await fakePorts();
     const result = await removeMember(ports, {
       memberKey: KEY,
@@ -149,28 +149,6 @@ describe("removeMember contract", () => {
     });
     expect(result).toEqual(err(PhotoError.NOT_FOUND, "No such member"));
     expect(world.calls).toEqual(["refreshViewers", "readRegistry"]);
-  });
-
-  it("takes off a key that is still following an earlier move of the album, with their open invitations", async () => {
-    const { world, ports } = await fakePorts();
-    world.moving = [KEY];
-    const result = await removeMember(ports, {
-      memberKey: KEY,
-      isAdmin: true,
-      handedOver: false,
-    });
-    expect(result).toEqual(ok({ ok: true }));
-    expect(world.calls).toEqual([
-      "refreshViewers",
-      "readRegistry",
-      `identityOf:${KEY}`,
-      `leaving:${KEY}`,
-      "clearAnswer:none",
-      `denyForSession:${KEY}`,
-      `finishRemove:${KEY}`,
-      "refreshMembers",
-      `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
-    ]);
   });
 
   it("takes off a key whose Remove is owed, and skips the removal note when no list names it", async () => {

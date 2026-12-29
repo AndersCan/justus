@@ -86,7 +86,7 @@ it.each(changes)(
     const videoNet: Net = {
       ...net,
       async peer(name, storageDir) {
-        const peer = await net.peer(name, storageDir, { videoSwitch: "on" });
+        const peer = await net.peer(name, storageDir);
         holds.set(peer, holdVideoWrites(peer));
         return peer;
       },

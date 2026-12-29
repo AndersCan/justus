@@ -10,8 +10,12 @@ import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
 import { copy } from "../copy/copy";
 import { blocksActor } from "../machines/blocks-machine";
-import { sharePhotos } from "../machines/share-photos/share-photos";
-import { isStoreApp } from "../utils/is-store-app";
+import {
+  canSaveOut,
+  canShareOut,
+  hasLeft,
+  sharePhotos,
+} from "../machines/share-photos/share-photos";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
 import type { PhotosToCopy } from "../machines/copy-photos/copy-photos-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -21,7 +25,7 @@ import { prefs } from "../machines/prefs-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { albumFromAlbum } from "../machines/sharing/album-from-album";
 import type { syncViewModel } from "../machines/sync-machine";
-import { leaverHolders } from "../utils/holders";
+import { leaverHolders, onNoOtherPhone } from "../utils/holders";
 import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { buildPeople, nameList, type Person } from "../utils/people";
 import { photosInScope, type PhotoSort } from "../utils/photo-scope";
@@ -32,14 +36,29 @@ import { ownPhotosToCopy } from "./copy-photos-sheet";
 import { adminName } from "./invite";
 import { inNativeShell } from "./photo-picker";
 import { steadyEntries } from "./steady-menu";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
 
-function lastCopiesText({ lastCopies = 0, isUnchecked }: LastCopiesShown): string {
-  if (isUnchecked) return copy("originals.leave_unchecked");
-  if (lastCopies === 0) return "";
-  const count = itemsText({ photos: lastCopies, videos: 0 });
-  return copy("originals.leave_last_copies", { count, n: lastCopies });
+function lastCopiesText(options: LeaveDetailOptions): string {
+  const { shown = {}, ledByLostPhone, onlyYours } = options;
+  const { lastCopies = 0, isUnchecked } = shown;
+  const isYours = ledByLostPhone === "yours";
+  if (isUnchecked) {
+    return isYours ? copy("album.leave_unchecked_lost_phone") : copy("originals.leave_unchecked");
+  }
+  const lost = isYours && onlyYours ? onlyYours : { photos: lastCopies, videos: 0 };
+  if (lost.photos + lost.videos === 0) return "";
+  const count = itemsText(lost);
+  return isYours
+    ? copy("album.leave_last_copies_lost_phone", { count })
+    : copy("originals.leave_last_copies", { count });
+}
+
+/** As the phone counts them when somebody leaves: also those of which the other phones were not seen for 30 days. */
+function isLastCopyOfOthers(photo: Photo): boolean {
+  const { mark, mine } = photo;
+  return !mine && (mark === "onlyHere" || mark === "notSeenLately");
 }
 
 interface LeaveDetailOptions {
@@ -48,25 +67,30 @@ interface LeaveDetailOptions {
   /** This phone's own photos in the album; undefined while the photo list is not loaded. */
   mine: readonly Photo[] | undefined;
   people: readonly Pick<Person, "key" | "name" | "you" | "admin" | "connected">[];
+  /** Set when no Admin is left to send an invite link. */
+  ledByLostPhone?: FolderSummary["ledByLostPhone"];
   /** How many originals others added may be on no other phone any more, or that this could not be checked. */
   shown?: LastCopiesShown;
+  /** On a new phone, in an album led on the lost one: how many no other person's phone may have, the person's own from the lost phone too. */
+  onlyYours?: ItemCount;
 }
 
 /** What the Leave sheet says. Photos from others that are lost come first, on a line of their own. */
 export function leaveDetail(options: LeaveDetailOptions): string {
   const own = leaveOwnDetail(options);
-  const lost = lastCopiesText(options.shown ?? {}).trim();
+  const lost = lastCopiesText(options).trim();
   return lost === "" ? own : `${lost}\n${own}`;
 }
 
 /** For a Collaborator, how many photos they added, who loses them now or when their phone connects, and which no other phone has. */
 function leaveOwnDetail(options: LeaveDetailOptions): string {
-  const { role, adminName, mine, people } = options;
-  if (role === "reader") {
-    return copy("album.it_disappears_from_this_phone_2", { adminName });
-  }
-  const comeBack = copy("album.leave_come_back", { adminName });
-  if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName });
+  const { role, adminName, mine, people, ledByLostPhone } = options;
+  if (ledByLostPhone === "yours") return copy("album.leave_led_by_lost_phone");
+  const comeBack = ledByLostPhone
+    ? copy("album.leave_no_way_back")
+    : copy("album.leave_come_back", { adminName });
+  if (role === "reader") return copy("album.leave_no_photos_added") + comeBack;
+  if (mine === undefined) return copy("album.it_disappears_from_this_phone") + comeBack;
   if (mine.length === 0) return copy("album.leave_no_photos_added") + comeBack;
   const k = mine.length;
   const count = itemsText(countItems(mine));
@@ -76,8 +100,10 @@ function leaveOwnDetail(options: LeaveDetailOptions): string {
   const holders = leaverHolders(mine);
   if (holders.kind === "unknown") return base + comeBack;
   const named = people.filter((p) => !p.you && holders.keys.has(p.key));
-  const now = named.filter((p) => p.admin && p.connected).map((p) => p.name);
-  const later = named.filter((p) => !(p.admin && p.connected)).map((p) => p.name);
+  // The phone that is connected can be the Admin's old one, which gets nothing any more.
+  const loseNow = named.filter((p) => p.admin && p.connected && !ledByLostPhone);
+  const now = loseNow.map((p) => p.name);
+  const later = named.filter((p) => !loseNow.includes(p)).map((p) => p.name);
   const nowSays =
     now.length === 0
       ? ""
@@ -139,6 +165,15 @@ export function removedDeleteSheet(name: string, adminName: string) {
   return {
     title: copy("album.delete_from_this_phone_title", { name }),
     detail: copy("album.you_re_no_longer_in_this", { adminName }),
+    confirmLabel: copy("album.delete_2"),
+  };
+}
+
+/** What deleting an album from an old version takes with it. */
+function oldDeleteSheet(name: string) {
+  return {
+    title: copy("album.delete_from_this_phone_title", { name }),
+    detail: copy("album.old_version_delete"),
     confirmLabel: copy("album.delete_2"),
   };
 }
@@ -219,12 +254,15 @@ export function albumMenuItems(
     label: copy("album_from_album.menu"),
     danger: false,
   } as const;
-  const starts = others > 0 && !removed ? [archive, newAlbum] : [archive];
+  const starts = others > 0 ? [archive, newAlbum] : [archive];
   if (role === "creator") {
     return [...starts, { value: "delete", label: copy("album.delete_album"), danger: true }];
   }
   if (removed)
-    return [archive, { value: "leave", label: copy("album.delete_from_this_phone"), danger: true }];
+    return [
+      ...starts,
+      { value: "leave", label: copy("album.delete_from_this_phone"), danger: true },
+    ];
   return [...starts, { value: "leave", label: copy("album.leave_album"), danger: true }];
 }
 
@@ -309,7 +347,7 @@ export function keepItems(folder: FolderSummary, options: KeepItemsOptions): Men
   const everything: MenuItem = {
     value: KEEP_ALL,
     label: copy("keep_all.title"),
-    hint: keepAll && saved ? savedText(keepAll, saved) : undefined,
+    hint: !keepAll ? copy("keep_all.off") : saved ? savedText(keepAll, saved) : undefined,
     danger: false,
     isChosen: keepAll !== undefined,
     isApart: true,
@@ -329,6 +367,67 @@ export function keepItems(folder: FolderSummary, options: KeepItemsOptions): Men
     isChosen: keepAll.mobileData,
   };
   return [everything, bigVideos, mobileData];
+}
+
+/** Whether every photo is known. A reload keeps the list already shown, so its count stays. */
+function isListShown(gallery: ReturnType<typeof galleryViewModel>): boolean {
+  return gallery.settled || (gallery.state === "loadingPhotos" && gallery.photos.length > 0);
+}
+
+interface LossesOptions {
+  albumId: string;
+  /** What the phone answered when the person tapped Leave. */
+  found: LastCopiesShown;
+}
+
+/**
+ * What goes for good with an album led on a lost phone. The phone counts only the originals it has that others added.
+ * Of the person's own from the lost phone, and of what was never opened here, only the list of photos tells.
+ */
+function lossesWithLostPhone(options: LossesOptions): { shown: LastCopiesShown; yours: ItemCount } {
+  const { albumId, found } = options;
+  const gallery = galleryViewModel(galleryActor.snapshot(), null);
+  const inAlbum = photosInScope(gallery.photos, { kind: "album", id: albumId });
+  // Without any photos the album can still be on its way to this phone.
+  const isHere = isListShown(gallery) && inAlbum.length > 0;
+  const isListChecked = isHere && inAlbum.every(({ holders }) => holders !== undefined);
+  const listed = inAlbum.filter(isLastCopyOfOthers).length;
+  const lastCopies = Math.max(listed, found.lastCopies ?? 0);
+  const { photos, videos } = countItems(onNoOtherPhone(inAlbum, { now: Date.now() }));
+  return {
+    shown: { lastCopies, isUnchecked: found.isUnchecked || !isListChecked },
+    // Those another phone cleared a moment ago are not in the list yet.
+    yours: { photos: photos + lastCopies - listed, videos },
+  };
+}
+
+interface LeaveLedOptions {
+  people: readonly Person[];
+}
+
+/** Asks until the person keeps the album or it is left: what the phone found meanwhile is told first. */
+async function leaveLedByLostPhone(status: Status, options: LeaveLedOptions): Promise<void> {
+  const { id, name } = status.folder;
+  let found: LastCopiesShown | undefined = {};
+  while (found !== undefined) {
+    const { shown, yours } = lossesWithLostPhone({ albumId: id, found });
+    const ok = await confirmAction({
+      title: copy("album.leave", { name }),
+      detail: leaveDetail({
+        role: "reader",
+        adminName: adminName(status),
+        mine: undefined,
+        people: options.people,
+        shown,
+        onlyYours: yours,
+        ledByLostPhone: "yours",
+      }),
+      confirmLabel: copy("album.leave_2"),
+      tone: "danger",
+    });
+    if (!ok) return;
+    found = await folders.leave({ folderId: id, name, ...shown });
+  }
 }
 
 async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
@@ -359,7 +458,7 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     return;
   }
   if (value === "sharePhotos") {
-    sharePhotos.pick(id);
+    sharePhotos.pick(status.folder);
     return;
   }
   if (value === "copyPhotos") {
@@ -375,20 +474,26 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
     return;
   }
-  if (value === "leave" && status.folder.notice?.kind === "removed") {
+  if (value === "leave" && isOnlyLookedAt(status.folder)) {
+    const sheet =
+      status.folder.notice?.kind === "removed"
+        ? removedDeleteSheet(name, adminName(status))
+        : oldDeleteSheet(name);
     const ok = await confirmAction({
-      ...removedDeleteSheet(name, adminName(status)),
+      ...sheet,
       tone: "danger",
     });
     if (ok) void folders.leave({ folderId: id, name, removed: true });
     return;
   }
   if (value === "leave") {
+    const { ledByLostPhone } = status.folder;
+    if (ledByLostPhone === "yours") return leaveLedByLostPhone(status, { people });
     const g = galleryViewModel(galleryActor.snapshot(), null);
     const inAlbum = photosInScope(g.photos, { kind: "album", id });
     const mine = g.settled ? inAlbum.filter((p) => p.mine) : undefined;
     let shown: LastCopiesShown | undefined = {
-      lastCopies: inAlbum.filter((p) => p.mark === "onlyHere" && !p.mine).length,
+      lastCopies: inAlbum.filter(isLastCopyOfOthers).length,
     };
     while (shown !== undefined) {
       const ok = await confirmAction({
@@ -399,6 +504,7 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
           mine,
           people,
           shown,
+          ledByLostPhone,
         }),
         confirmLabel: copy("album.leave_2"),
         tone: "danger",
@@ -416,10 +522,7 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     const others = people.filter((p) => !p.you);
     const gallery = galleryViewModel(galleryActor.snapshot(), null);
     // The status knows one total for both kinds; only the list tells them apart.
-    // A reload keeps the list already shown, so its count stays.
-    const listShown =
-      gallery.settled || (gallery.state === "loadingPhotos" && gallery.photos.length > 0);
-    const items = listShown
+    const items = isListShown(gallery)
       ? countItems(photosInScope(gallery.photos, { kind: "album", id }))
       : undefined;
     const sheet = deleteSheet({ name, items, others });
@@ -444,6 +547,8 @@ interface AlbumMenuOptions {
   busy: boolean;
   /** The photos and videos this phone added to the album: only those can be copied. */
   own: PhotosToCopy;
+  /** The label for picking photos to share or save; undefined when there are none to pick. */
+  pickLabel: string | undefined;
   /** The order of the photos; undefined while there are none to sort. */
   sort: PhotoSort | undefined;
   /** How much of the album this phone has; undefined while the list is not loaded. */
@@ -451,8 +556,8 @@ interface AlbumMenuOptions {
 }
 
 function menuButton(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, own, sort, saved } = options;
-  // Nothing is copied out of an Originals album.
+  const { people, blocked, busy, own, pickLabel, sort, saved } = options;
+  // Nothing is copied from an Originals album to another album.
   const canCopy = own.ids.length > 0 && !status.folder.pending && !status.folder.kind;
   const copyItem = {
     value: "copyPhotos",
@@ -464,23 +569,20 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   };
   const all = albumMenuItems(
     status.folder.role,
-    // An album handed over in an earlier version is no longer this phone's to delete.
-    Boolean(status.folder.pending) || status.folder.handingOver !== undefined,
-    status.folder.notice?.kind === "removed",
+    Boolean(status.folder.pending),
+    isOnlyLookedAt(status.folder),
     status.folder.name,
-    peopleToAsk(people, { blocked }).length,
+    // Nobody hears from a phone that was removed.
+    status.folder.notice?.kind === "removed" ? 0 : peopleToAsk(people, { blocked }).length,
   );
   // The person archives, leaves and starts albums on their phone; a computer only has them.
   const others = status.folder.keptForPerson ? [] : all;
-  const shareItem = {
-    value: "sharePhotos",
-    label: copy("share_photos.pick"),
-    hint: undefined,
-    danger: false,
-  };
-  const ownItems = canCopy ? [...(isStoreApp() ? [shareItem] : []), copyItem] : [];
-  const actions: MenuItem[] = [...ownItems, ...others];
-  const isOut = Boolean(status.folder.pending) || status.folder.notice?.kind === "removed";
+  const canPick = pickLabel !== undefined && !status.folder.pending;
+  const pickItems: MenuItem[] = canPick
+    ? [{ value: "sharePhotos", label: pickLabel, hint: undefined, danger: false }]
+    : [];
+  const actions: MenuItem[] = [...pickItems, ...(canCopy ? [copyItem] : []), ...others];
+  const isOut = Boolean(status.folder.pending) || isOnlyLookedAt(status.folder);
   // Somebody's computer saves everything, always.
   const canChooseKeep = !isOut && status.folder.keptForPerson === undefined;
   const keep = !canChooseKeep ? [] : keepItems(status.folder, { saved, isPhone: inNativeShell() });
@@ -520,6 +622,19 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   </wa-dropdown>`;
 }
 
+/** Says what can be done with the photos of an album once they are picked. */
+function pickLabelOf(
+  photos: readonly Photo[],
+  folder: Pick<FolderSummary, "kind" | "notice" | "keptForPerson">,
+): string | undefined {
+  const album = { kind: folder.kind, isLeft: hasLeft(folder) };
+  const canShare = photos.some((photo) => canShareOut(photo, album));
+  const canSave = photos.some((photo) => canSaveOut(photo, album));
+  if (canShare && canSave) return copy("share_photos.pick_both");
+  if (canSave) return copy("share_photos.pick_save");
+  return canShare ? copy("share_photos.pick") : undefined;
+}
+
 interface AlbumMenuView {
   sort: PhotoSort;
 }
@@ -541,6 +656,7 @@ export function albumMenu(status: Status, options: AlbumMenuView) {
               blocked: bs.context.blocked,
               busy: !menuReady(foldersViewModel(fs)),
               own: ownPhotosToCopy(photos, { folderId: id }),
+              pickLabel: pickLabelOf(inAlbum, status.folder),
               saved: settled || hasPhotos ? countSaved(inAlbum, status.folder.keepAll) : undefined,
             });
           }),

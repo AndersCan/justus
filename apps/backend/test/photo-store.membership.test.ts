@@ -1,6 +1,6 @@
 /**
- * The members machine on the Admin's phone: Make Collaborator and left notes
- * go through one actor per person, one change at a time per album.
+ * People already in an album, on the Admin's phone: Make Collaborator and left
+ * notes, one change at a time per album.
  */
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -112,7 +112,7 @@ async function lists(s: Awaited<ReturnType<typeof album>>) {
   return (status.members as { key: string; role?: string }[]).filter((m) => m.key === s.key);
 }
 
-describe("members machine", () => {
+describe("people already in an album", () => {
   it("two Make Collaborator calls at once save the role once", async () => {
     const s = await album();
     const before = s.writes.filter((p) => p === "/members.json").length;
@@ -140,6 +140,16 @@ describe("members machine", () => {
     const [error] = await call;
     expect(error?.message).toBe("They left the album");
     await until(async () => (await lists(s)).length === 0);
+    await s.close();
+  }, 30_000);
+
+  it("a Make Collaborator that cannot be saved says so, and the next one works", async () => {
+    const s = await album();
+    s.gate.failNext = true;
+    const [error] = await s.admin.makeMember(s.folderId, s.key);
+    expect(error?.message).toBe("Cannot let the Viewer add photos: disk full");
+    // Still a Viewer: anybody else is refused.
+    expect((await s.admin.makeMember(s.folderId, s.key))[0]).toBeNull();
     await s.close();
   }, 30_000);
 

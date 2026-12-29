@@ -19,6 +19,7 @@ import {
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -110,8 +111,8 @@ async function addWithThumb(store: Store, options: AddWithThumbOptions) {
   const { deps, folderId, name, seed } = options;
   const display = join(deps.cacheDir, `${name}-display.jpg`);
   const thumb = join(deps.cacheDir, `${name}-thumb.jpg`);
-  deps.fs.writeFileSync(display, new Uint8Array([seed, seed + 1, seed + 2]));
-  deps.fs.writeFileSync(thumb, new Uint8Array([seed + 10, seed + 11]));
+  deps.fs.writeFileSync(display, smallPhoto(seed, seed + 1, seed + 2));
+  deps.fs.writeFileSync(thumb, smallPhoto(seed + 10, seed + 11));
   await store.add(display, name, folderId, { thumb });
 }
 
@@ -528,7 +529,7 @@ describe("thumbnail bytes leave the phone", () => {
     await sleep(500);
     expect(await own.readSmall(`/held/${gone.id}`, 10)).toBeDefined();
     s.gate!.fail = false;
-    await s.anna.addBytes("next.jpg", new Uint8Array([9, 9, 9]));
+    await s.anna.addBytes("next.jpg", smallPhoto(9, 9, 9));
     await until(async () => (await own.readSmall(`/held/${gone.id}`, 10)) === undefined);
     await s.anna.close();
     await s.nils.close();

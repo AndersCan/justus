@@ -22,7 +22,9 @@
  *     detection),
  *   - a restart on the same storage lands on the same origin,
  *   - `justus start` runs without a window and answers the other commands, makes
- *     way for a window, goes on when that is closed, and takes its backend down.
+ *     way for a window, goes on when that is closed, and takes its backend down,
+ *   - it answers too when its folder cannot hold a socket, and leaves a folder with
+ *     other things in it as it is.
  *
  * The hosts copy the handoff they receive to a file through the
  * `JUSTUS_TEST_HANDOFF_COPY` test hook; nothing else exposes the nonce.
@@ -30,7 +32,17 @@
  * Usage (from apps/desktop): node scripts/smoke.ts
  */
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,6 +82,8 @@ interface LaunchOptions {
   storage?: string;
   /** A command. Default: open the window. */
   words?: string[];
+  /** Read the host's stdout (`child.stdout`) instead of passing it on. */
+  piped?: boolean;
 }
 
 /** A launched host and its backend, as tracked by the test. */
@@ -172,7 +186,7 @@ function launch(name: string, options: LaunchOptions = {}) {
   const storage = options.storage ?? path.join(tmp, name);
   const handoffCopy = path.join(tmp, `${name}.handoff.json`);
   const child = spawn(host, ["--storage", storage, ...(options.words ?? [])], {
-    stdio: "inherit",
+    stdio: options.piped ? ["ignore", "pipe", "inherit"] : "inherit",
     env: { ...process.env, JUSTUS_TEST_HANDOFF_COPY: handoffCopy },
   });
   const exited = new Promise<Exit>((resolve) =>
@@ -314,6 +328,34 @@ try {
   start.backend = backendsOf(start.child.pid)[0] ?? 0;
   console.log("ok: runs without a window, and says so");
 
+  const listed = spawnSync(host, ["--storage", folder, "albums", "--json"], {
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  const listedText = listed.stdout.trim();
+  if (listed.status !== 0) fail(`albums --json exited ${listed.status}, not 0`);
+  if (listedText !== "[]") fail(`albums --json said ${listedText}, not []`);
+  console.log("ok: albums --json on a new folder is []");
+
+  // `pair` shows a code and waits for a phone; SIGINT stops it, as Ctrl-C would.
+  const pair = launch("pair", { storage: folder, words: ["pair", "--json"], piped: true });
+  let printed = "";
+  pair.child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
+    printed += chunk;
+  });
+  const first = await until("pair to print its link", {
+    check: () => (printed.includes("\n") ? printed.split("\n")[0] : ""),
+    timeoutMs: 10_000,
+  });
+  const said: { link?: unknown } = JSON.parse(first);
+  if (typeof said.link !== "string" || !said.link.includes("#c=")) {
+    fail(`pair said ${first}, not a link with #c=`);
+  }
+  pair.child.kill("SIGINT");
+  const stopped = await Promise.race([pair.exited, sleep(10_000)]);
+  if (!stopped) fail("pair did not exit after SIGINT");
+  console.log("ok: pair prints a link with #c=, and exits on SIGINT");
+
   const opened = launch("opened", { storage: folder });
   await handoff(opened);
   await until("the window to be told of", { check: () => status(asked).window === true });
@@ -331,6 +373,36 @@ try {
     timeoutMs: 10_000,
   });
   console.log("ok: no orphan backend after start");
+
+  // A socket's path has 103 bytes at most.
+  const far = path.join(tmp, "far-".repeat(30));
+  const farStart = launch("far", { storage: far, words: ["start"] });
+  await until("a Justus in a long path to answer", {
+    check: () => status({ args: ["--storage", far] }).window === false,
+  });
+  if (existsSync(path.join(far, "command.sock"))) fail("the long path holds a socket after all");
+  farStart.child.kill("SIGINT");
+  await farStart.exited;
+  console.log("ok: answers when its folder cannot hold a socket");
+
+  const pictures = path.join(tmp, "pictures");
+  mkdirSync(pictures);
+  writeFileSync(path.join(pictures, "holiday.txt"), "mine");
+  chmodSync(pictures, 0o775);
+  for (const storage of [pictures, ""]) {
+    const refused = spawnSync(host, ["--storage", storage, "start"], {
+      encoding: "utf8",
+      timeout: 10_000,
+      cwd: pictures,
+    });
+    if (refused.status !== 1) fail(`start in "${storage}" exited ${refused.status}, not 1`);
+  }
+  const mode = statSync(pictures).mode & 0o777;
+  const names = readdirSync(pictures).join();
+  if (mode !== 0o775 || names !== "holiday.txt") {
+    fail(`a folder in use became mode ${mode.toString(8)} with ${names}`);
+  }
+  console.log("ok: a folder with other things in it is refused and stays as it was");
 } catch (err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`FAIL: ${message}`);

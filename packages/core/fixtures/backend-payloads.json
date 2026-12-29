@@ -911,6 +911,48 @@
       {
         "folders": [
           {
+            "id": "my0ehu5m-0139c496",
+            "name": "Contract",
+            "role": "member",
+            "pending": false,
+            "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
+            "driveKey": "0606060606060606060606060606060606060606060606060606060606060606",
+            "members": 3,
+            "addedAt": 1700000000000,
+            "identities": [
+              {
+                "key": "0101010101010101010101010101010101010101010101010101010101010101",
+                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
+              },
+              {
+                "key": "0707070707070707070707070707070707070707070707070707070707070707",
+                "identity": "0505050505050505050505050505050505050505050505050505050505050505"
+              }
+            ],
+            "invite": {
+              "code": "0202020202020202020202020202020202020202020202020202020202020202",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
+            }
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "my0ehu5m-0139c496",
+        "userName": "Phone",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0808080808080808080808080808080808080808080808080808080808080808",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Declined",
+            "ownerName": "Phone",
+            "asked": true
+          }
+        ]
+      },
+      {
+        "folders": [
+          {
             "id": "my0ehrgo-27b9d990",
             "name": "Contract",
             "role": "creator",
@@ -1065,7 +1107,10 @@
             "invite": {
               "code": "0808080808080808080808080808080808080808080808080808080808080808",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": []
+              "links": [],
+              "lastEnded": {
+                "why": "turnedOff"
+              }
             }
           }
         ],
@@ -1092,7 +1137,10 @@
             "invite": {
               "code": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303",
-              "links": []
+              "links": [],
+              "lastEnded": {
+                "why": "turnedOff"
+              }
             },
             "keepAll": {
               "mobileData": false
@@ -2592,11 +2640,6 @@
         "ok": true
       }
     ],
-    "photos.dismissAdminChanged": [
-      {
-        "ok": true
-      }
-    ],
     "photos.report": [
       {
         "id": "1e1a20bd-942e-4734-95b3-9f76392c0de8"
@@ -2763,6 +2806,17 @@
         "name": "justus-2024-07-01-120000-a1b2c3.mp4"
       }
     ],
+    "photos.saveOut": [
+      {
+        "saved": 1,
+        "folder": "/home/ada/Downloads"
+      }
+    ],
+    "photos.cancelCopyOut": [
+      {
+        "cancelled": false
+      }
+    ],
     "photos.cancelAddVideo": [
       {
         "cancelled": true
@@ -2819,7 +2873,6 @@
       {
         "totalBytes": 9000000,
         "freeBytes": 64000000000,
-        "cacheBytes": 1000000,
         "albums": [
           {
             "folderId": "my0ehrgo-0a1b2c3d",
@@ -2869,11 +2922,6 @@
             "count": 1
           }
         ]
-      }
-    ],
-    "photos.emptyCache": [
-      {
-        "freedBytes": 1000000
       }
     ],
     "photos.setHelper": [
@@ -2929,7 +2977,7 @@
       "folderId": "my0ehrgo-0a1b2c3d",
       "original": {
         "id": "my0ehrh3-0a1b2c3d",
-        "state": "nobodyCanOpen"
+        "state": "cannotShow"
       }
     }
   ]

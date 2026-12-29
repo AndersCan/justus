@@ -20,6 +20,7 @@ function invoke(
 function memoryStore(): BlocksStore {
   const stored: Blocked[] = [];
   return {
+    damage: () => undefined,
     list: () => [null, stored],
     has: (identity) => stored.some((b) => b.identity === identity),
     add: async (identity, name) => {
@@ -27,10 +28,11 @@ function memoryStore(): BlocksStore {
       stored.push(entry);
       return [null, entry];
     },
-    remove: async (identity) => {
-      const at = stored.findIndex((b) => b.identity === identity);
-      if (at >= 0) stored.splice(at, 1);
-      return [null, { removed: at >= 0 }];
+    remove: async (identities) => {
+      const kept = stored.filter((b) => !identities.includes(b.identity));
+      const removed = kept.length < stored.length;
+      stored.splice(0, stored.length, ...kept);
+      return [null, { removed }];
     },
   };
 }
@@ -51,6 +53,49 @@ describe("justus.blocks plugin", () => {
       { removed: true },
     ]);
     expect(await invoke(plugin, "blocks.list", {})).toEqual([null, { blocked: [] }]);
+  });
+
+  test("the block still stands while what it held back is ended", async () => {
+    const store = memoryStore();
+    const seen: boolean[] = [];
+    const onUnblock = async ({ identity }: { identity: string }) => {
+      await Promise.resolve();
+      seen.push(store.has(identity));
+    };
+    const plugin = createBlocksPlugin({ store, ownIdentity: () => B, onUnblock });
+    await invoke(plugin, "blocks.add", { identity: A, name: "Sam" });
+    await invoke(plugin, "blocks.remove", { identity: A });
+    expect(seen).toEqual([true]);
+    expect(store.has(A)).toBe(false);
+  });
+
+  test("a block names the person's other phones, and taking it back ends the entry of each", async () => {
+    const [C, D] = ["c".repeat(64), "d".repeat(64)];
+    const store = memoryStore();
+    await store.add(A, "Sam");
+    const phones = [A, C];
+    const plugin = createBlocksPlugin({
+      store,
+      ownIdentity: () => B,
+      otherPhonesOf: (identity) => {
+        return phones.includes(identity) ? phones.filter((phone) => phone !== identity) : [];
+      },
+    });
+    expect(await invoke(plugin, "blocks.add", { identity: C, name: "Sam" })).toEqual([
+      null,
+      { blocked: { identity: C, name: "Sam", at: 1, otherPhones: [A] } },
+    ]);
+    await invoke(plugin, "blocks.add", { identity: D, name: "Dora" });
+    const dora = { identity: D, name: "Dora", at: 1 };
+    expect((await invoke(plugin, "blocks.list", {}))[1]).toEqual({
+      blocked: [
+        { identity: A, name: "Sam", at: 1, otherPhones: [C] },
+        { identity: C, name: "Sam", at: 1, otherPhones: [A] },
+        dora,
+      ],
+    });
+    await invoke(plugin, "blocks.remove", { identity: A });
+    expect(await invoke(plugin, "blocks.list", {})).toEqual([null, { blocked: [dora] }]);
   });
 
   test("blocking your own identity is refused", async () => {

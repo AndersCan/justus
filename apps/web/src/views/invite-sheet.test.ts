@@ -143,7 +143,6 @@ test("wantsToJoinRow counts several requesters", () => {
 });
 
 test("a tap on wantsToJoinRow closes the invite sheet", () => {
-  people.open();
   people.openInvite();
   expect(peopleActor.snapshot().context.invitePart).toBe("link");
   draw(wantsToJoinRow([requestOf("Bo", now)]));
@@ -256,7 +255,6 @@ test("timeRow names a time picked for this album, not one picked for another", (
 });
 
 test("a tap on timeRow opens the time part", () => {
-  people.open();
   people.openInvite();
   draw(timeRow(folderOf(), stateOf({ kind: "nothingSent" })));
   buttonWith("Change")?.click();
@@ -269,7 +267,6 @@ test("timeRow is disabled while blocked", () => {
 });
 
 test("inviteSheet says both need Justus open only without a helper computer", () => {
-  people.open();
   people.openInvite();
   draw(inviteSheet(folderOf([], { ready: true }), optionsOf({ part: "link" })));
   expect(host.textContent).not.toContain("You both need Justus open");

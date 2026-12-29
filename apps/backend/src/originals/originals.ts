@@ -11,8 +11,8 @@ import type { Drive } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 import { addOriginal, type AddOriginalResult, type ListedOriginal } from "./add-original.ts";
 import { type ClearedRef, type ClearingList, createClearedList } from "./cleared-list.ts";
-import { readerOfDrive, readerOfFile } from "./format-check.ts";
-import { hashFile, type HashFileDeps } from "./hash-file.ts";
+import { readerOfDrive, readerOfFile } from "./read-bytes.ts";
+import { hashFile, type HashFileDeps, hashStored } from "./hash-file.ts";
 import {
   createOriginalOpener,
   type OpenOptions,
@@ -26,6 +26,7 @@ export type ConnectedHolder = "yes" | "maybe" | "no";
 /** An original as the album lists it now. */
 export interface AlbumOriginal extends OriginalRef {
   sha256?: string;
+  takenAt?: string;
   addedAt: number;
   isMine: boolean;
 }
@@ -35,6 +36,8 @@ export interface OriginalsPort {
   fs: Files;
   /** Resolved path of the folder originals are staged in. */
   stagingFolder: string;
+  /** Resolved path of the folder where files shared from other apps wait. */
+  sharedInFolder: string;
   /** Full path of `cleared.json`. */
   clearedFile: string;
   createHash: HashFileDeps["createHash"];
@@ -73,7 +76,7 @@ export interface Originals {
   open(photo: OriginalRef, options: OpenOptions): Promise<StreamedMedia>;
   /** Why the page cannot load the original now, or undefined. */
   stateOf(photo: OriginalRef, options: StateOptions): OriginalState | undefined;
-  /** Whether a fetched original counts as held: it is what its record says, or a kind that is only passed on. */
+  /** Whether a fetched original counts as held: it is what its record says, or of a kind or size that is only passed on. */
   isGood(photo: OriginalRef): Promise<boolean>;
 }
 
@@ -119,11 +122,15 @@ export function createOriginals(port: OriginalsPort): Originals {
       port.tell(photo.folderId, { id: photo.id, state });
     }
     function follow(): void {
+      if (currentState() === "nobodyHasIt") {
+        settling ??= setTimeout(tell, NOTE_ARRIVES_MS);
+        return;
+      }
       clearTimeout(settling);
-      if (currentState() === "fetching") return tell();
-      settling = setTimeout(tell, NOTE_ARRIVES_MS);
+      settling = undefined;
+      tell();
     }
-    tell();
+    follow();
     const stop = port.onHoldersChanged(follow);
     return () => {
       stop();
@@ -171,6 +178,13 @@ export function createOriginals(port: OriginalsPort): Originals {
     return all.find(({ id, drive }) => id === ref.id && drive.key === ref.driveKey);
   }
 
+  async function hashListed(ref: ClearedRef): Promise<string> {
+    const photo = await findListed(ref);
+    if (photo === undefined) throw new Error("the photo is not in the album");
+    const { drive, path } = photo;
+    return hashStored(drive, { path, createHash: port.createHash });
+  }
+
   /**
    * Its note says so, and the phones do not say that the bytes are gone: a note can be left over. A phone that
    * says it has the bytes gets a moment for its note to be read here: right after a photo arrived it was not.
@@ -179,7 +193,7 @@ export function createOriginals(port: OriginalsPort): Originals {
     const photo = await findListed(ref);
     if (photo === undefined) return false;
     const { drive, path } = photo;
-    const said = await drive.heldByPeer?.(path, { timeoutMs: HOLDER_ANSWER_MS });
+    const said = await drive.heldByPeer(path, { timeoutMs: HOLDER_ANSWER_MS });
     if (said === "no") return false;
     const until = Date.now() + (said === "yes" ? HOLDER_ANSWER_MS : 0);
     while (port.connectedHolder(ref) !== "yes") {
@@ -210,10 +224,12 @@ export function createOriginals(port: OriginalsPort): Originals {
         drive,
         fs,
         stagingFolder: port.stagingFolder,
+        sharedInFolder: port.sharedInFolder,
         cleared,
         inspect: (picked) =>
           inspectPhoto(readerOfFile(fs, { path: picked }), { size: fs.statSync(picked).size }),
         hashFile: (picked) => hashFile(picked, { fs, createHash: port.createHash }),
+        hashListed,
         freeBytes: port.freeBytes,
         listedAs: (sha256) => listedAs(folderId, { sha256 }),
         isHeldByConnected,
@@ -225,16 +241,15 @@ export function createOriginals(port: OriginalsPort): Originals {
       });
     },
     stateOf(photo, { isHere }) {
-      if (photo.facts.format === "other" || opener.isRefused(photo)) return "cannotOpen";
+      if (!opener.isShowable(photo)) return "cannotOpen";
       if (isHere) return undefined;
       const isNowhere = port.connectedHolder(refOf(photo)) === "no";
       return waiting.get(keyOf(photo)) ?? (isNowhere ? "nobodyHasIt" : undefined);
     },
     async isGood(photo) {
-      if (photo.facts.format === "other") return true;
       const deadline = Date.now() + CHECK_MS;
       const opened = await opener.open(photo, { isWanted: () => Date.now() < deadline });
-      return opened.kind === "open";
+      return opened.kind === "open" || (opened.kind === "cannotOpen" && !opener.isRefused(photo));
     },
   };
 }

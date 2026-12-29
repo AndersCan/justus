@@ -27,7 +27,7 @@
         },
         {
           "kind": "event",
-          "event": "oneLinkEnded",
+          "event": "linksOff",
           "payload": {}
         }
       ]
@@ -59,10 +59,11 @@
         },
         {
           "kind": "event",
-          "event": "makeNewLink",
+          "event": "createLink",
           "payload": {
             "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "isExtra": true
           }
         },
         {
@@ -99,7 +100,7 @@
         },
         {
           "kind": "event",
-          "event": "couldNotEndLink",
+          "event": "linksNotOff",
           "payload": {}
         }
       ]
@@ -199,11 +200,8 @@
         },
         {
           "kind": "event",
-          "event": "linkOff",
-          "payload": {
-            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-          }
+          "event": "linksOff",
+          "payload": {}
         }
       ]
     },
@@ -234,10 +232,8 @@
         },
         {
           "kind": "event",
-          "event": "linkOffFailed",
-          "payload": {
-            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-          }
+          "event": "linksNotOff",
+          "payload": {}
         }
       ]
     }

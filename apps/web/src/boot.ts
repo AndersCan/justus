@@ -2,6 +2,7 @@ import type { DevicePrefValues } from "@justus/core";
 import { gateway } from "./gateway";
 import { isAppStart } from "./utils/app-start";
 import { connectDevicePrefs, loadDevicePrefs } from "./utils/device-prefs";
+import { heldCameLate } from "./utils/held-store";
 import { writeKidModeInPage } from "./utils/kid-mode-choices";
 import { readSavedChoices } from "./utils/read-saved-choices";
 import { applyTheme, readTheme } from "./utils/theme";
@@ -23,6 +24,7 @@ function holdInvite(event: Event) {
 
 /** A slow start must not open the whole app to a child: Kid mode goes on as soon as it is known. */
 function choicesCameLate(saved: DevicePrefValues) {
+  heldCameLate(saved, { storage: localStorage });
   if (saved["kid-mode"] !== "on") return;
   writeKidModeInPage("on");
   void import("./kid-mode/kid-mode").then(({ kidMode }) => kidMode.foundOn());

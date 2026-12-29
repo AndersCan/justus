@@ -2,11 +2,8 @@ import { buildComputerLink, type ComputerCode, type ComputersSummary } from "@ju
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../../copy/copy";
-import {
-  computerCode,
-  computerCodeActor,
-  startOver,
-} from "../../machines/own-computer/own-computers";
+import { computerCode, startOver } from "../../machines/own-computer/own-computers";
+import type { ShownCode } from "../../machines/own-computer/shown-code";
 import { confirmAction } from "../confirm";
 import { qrPicture } from "../invite-qr";
 import { copyText } from "../share-text";
@@ -27,12 +24,12 @@ interface CodeBodyOptions {
 }
 
 /** A link as a QR code and to copy; without one while it is being made. */
-export function codeBody(link: string | undefined, options: CodeBodyOptions): TemplateResult {
+function codeBody(link: string | undefined, options: CodeBodyOptions): TemplateResult {
   const { label, how, hide } = options;
   const buttons =
     link === undefined
       ? nothing
-      : html`<button class="ui-btn-primary w-full" type="button" @click=${() => copyLink(link)}>
+      : html`<button class="ui-btn-ghost w-full" type="button" @click=${() => copyLink(link)}>
             ${t("invite.copy_link")}
           </button>
           <button class="ui-btn-ghost w-full" type="button" @click=${hide}>
@@ -45,14 +42,6 @@ export function codeBody(link: string | undefined, options: CodeBodyOptions): Te
     <div class="mt-4 flex flex-col gap-2">${buttons}</div>`;
 }
 
-function shownCode(code: ComputerCode | undefined): TemplateResult {
-  return codeBody(code === undefined ? undefined : buildComputerLink(code), {
-    label: copy("own_computers.qr_code"),
-    how: t("own_computers.scan_this"),
-    hide: computerCode.hide,
-  });
-}
-
 interface AskOptions {
   label: TemplateResult;
   line: TemplateResult;
@@ -62,7 +51,7 @@ interface AskOptions {
 }
 
 /** What a code is for, or why none shows, with the button that makes one. */
-export function askBody(options: AskOptions): TemplateResult {
+function askBody(options: AskOptions): TemplateResult {
   const look = options.isQuiet ? "ui-btn-ghost" : "ui-btn-primary";
   return html`<p class="mt-1 text-sm text-muted" role="status">${options.line}</p>
     <button
@@ -73,6 +62,48 @@ export function askBody(options: AskOptions): TemplateResult {
     >
       ${options.label}
     </button>`;
+}
+
+interface ShownCodeBodyOptions {
+  codes: ShownCode;
+  /** The link that holds the code. */
+  link: (code: ComputerCode) => string;
+  /** What a screen reader says of the QR code. */
+  label: string;
+  how: TemplateResult;
+  /** What shows before somebody asks for a code. */
+  start: Omit<AskOptions, "show">;
+}
+
+/** The code, or the way to one. */
+export function shownCodeBody(options: ShownCodeBodyOptions): TemplateResult {
+  const { codes, link, label, how, start } = options;
+  const { show, hide } = codes;
+
+  function draw(snapshot: ReturnType<typeof codes.actor.snapshot>): TemplateResult {
+    const { path, payload } = snapshot;
+    const [state] = path;
+    switch (state) {
+      case "makingCode":
+        return codeBody(undefined, { label, how, hide });
+      case "showingCode": {
+        const { code } = payload as { code: ComputerCode };
+        return codeBody(link(code), { label, how, hide });
+      }
+      case "codeRanOut": {
+        const line = t("own_computers.code_ran_out");
+        return askBody({ show, line, label: t("own_computers.show_new_code") });
+      }
+      case "codeNotMade": {
+        const line = t("own_computers.no_code");
+        return askBody({ show, line, label: t("own_computers.show_code") });
+      }
+      default:
+        return askBody({ show, ...start });
+    }
+  }
+
+  return html`${watch(codes.actor, draw)}`;
 }
 
 /** Whose computer this is, or that they removed it. */
@@ -97,25 +128,18 @@ async function askToStartOver(): Promise<void> {
   if (isSure) await startOver({ isWanted: true });
 }
 
-function ownedPart(owner: ComputerOwner): TemplateResult {
-  return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>`;
-}
-
 /** On somebody's computer, below all else on the page. */
 export function startOverPart(): TemplateResult {
-  return html`${watch(computerCodeActor, ({ path: [state] }) => {
-    if (state !== "belongsToPerson" && state !== "shutOutByPerson") return nothing;
-    return html`<section class="border-t border-line pt-4">
-      <button
-        class="ui-btn-ghost text-danger-fg"
-        type="button"
-        data-start-over
-        @click=${askToStartOver}
-      >
-        ${t("own_computers.start_over")}
-      </button>
-    </section>`;
-  })}`;
+  return html`<section class="border-t border-line pt-4">
+    <button
+      class="ui-btn-ghost text-danger-fg"
+      type="button"
+      data-start-over
+      @click=${askToStartOver}
+    >
+      ${t("own_computers.start_over")}
+    </button>
+  </section>`;
 }
 
 /** Nothing is deleted before Justus opens again, so there is a way back. */
@@ -129,35 +153,23 @@ function reopenPart(): TemplateResult {
     </button>`;
 }
 
-function codePart(body: TemplateResult): TemplateResult {
+/** On somebody's computer: whose it is, or how to finish starting it over. */
+export function ownerPart(owner: ComputerOwner): TemplateResult {
+  if (owner.willStartOver) return reopenPart();
+  return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>`;
+}
+
+/** On a computer that is nobody's: the code for a phone. */
+export function computerCodePart(): TemplateResult {
+  const body = shownCodeBody({
+    codes: computerCode,
+    link: buildComputerLink,
+    label: copy("own_computers.qr_code"),
+    how: t("own_computers.scan_this"),
+    start: { line: t("own_computers.how_to_show"), label: t("own_computers.show_code") },
+  });
   return html`<section class="border-t border-line pt-4">
     <h2 class="text-base font-semibold text-fg">${t("own_computers.save_here")}</h2>
     ${body}
   </section>`;
-}
-
-/** On a computer: the code for a phone, or whose computer this is. */
-export function computerCodePart(): TemplateResult {
-  const { show } = computerCode;
-  return html`${watch(computerCodeActor, ({ path, payload }) => {
-    const [state] = path;
-    if (state === "makingCode") return codePart(shownCode(undefined));
-    if (state === "showingCode") {
-      return codePart(shownCode((payload as { code: ComputerCode }).code));
-    }
-    if (state === "belongsToPerson" || state === "shutOutByPerson") {
-      const { owner } = payload as { owner: ComputerOwner };
-      return ownedPart(owner);
-    }
-    if (state === "waitingToReopen") {
-      return reopenPart();
-    }
-    if (state === "codeRanOut") {
-      const line = t("own_computers.code_ran_out");
-      return codePart(askBody({ show, line, label: t("own_computers.show_new_code") }));
-    }
-    const isFailed = state === "codeNotMade";
-    const line = isFailed ? t("own_computers.no_code") : t("own_computers.how_to_show");
-    return codePart(askBody({ show, line, label: t("own_computers.show_code") }));
-  })}`;
 }

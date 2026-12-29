@@ -59,7 +59,7 @@ export async function albumNet(prepare: (peer: Peer) => void = () => {}): Promis
         origin: async () => routes.origin,
         registerRoute: routes.registerRoute,
       }) as unknown as PhotoStoreDeps["server"];
-      const peer = await real.peer(name, storageDir, { videoSwitch: "on", server } as PeerOptions);
+      const peer = await real.peer(name, storageDir, { server } as PeerOptions);
       prepare(peer);
       return peer;
     },

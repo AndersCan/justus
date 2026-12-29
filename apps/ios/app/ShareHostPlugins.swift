@@ -3,7 +3,8 @@ import Foundation
 import UIKit
 
 /// justus.share host handlers: open the system share sheet and answer once it
-/// is on screen. Closing the sheet is not reported.
+/// is on screen. Closing the sheet is not reported. `share.save_files` adds
+/// files to Photos instead, and answers once they are there.
 func registerShareHostPlugins(_ registry: HostPluginRegistry, cache: URL) {
   registry.register(pluginId: "justus.share", event: "share.send") { args, _, respond in
     Task { @MainActor in
@@ -33,6 +34,24 @@ func registerShareHostPlugins(_ registry: HostPluginRegistry, cache: URL) {
         return
       }
       showShareSheet(with: files, respond: respond)
+    }
+  }
+  registry.register(pluginId: "justus.share", event: "share.save_files") { args, _, respond in
+    Task { @MainActor in
+      let names = args?["names"] as? [String] ?? []
+      guard let batch = args?["batch"] as? String,
+        let files = sharedOut(batch: batch, names: names, in: cache)
+      else {
+        respond(.fail(code: ErrorCodes.hostError, message: "No such file"))
+        return
+      }
+      do {
+        let saved = try await saveToPhotos(files)
+        respond(.ok(["saved": saved]))
+      } catch {
+        let failure = SaveFailure.from(error)
+        respond(.fail(code: failure.code ?? ErrorCodes.hostError, message: failure.message))
+      }
     }
   }
 }

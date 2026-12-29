@@ -27,10 +27,17 @@ The run does this, in order:
 - `preflight` checks the ref and the version. With `production` on, it also refuses draft app text
   (`status` in `apps/web/src/copy/en.json`). `promote-android` and `submit-ios` check that too, on the ref
   they run from: when `main` already has newer draft text, run them on the tag `v<version>`.
-- `mac` builds the iOS app and runs its tests on a simulator, on one Mac. Pull requests and `main` do not run these.
+- `mac-status` looks for a passed `mac/simulator` commit status on this commit. If there is one, `mac` is skipped.
+- `mac` otherwise builds the iOS app and runs its tests on a simulator, on one Mac. Pull requests and `main` do not run these.
   The other Mac tests (a video plays in the iOS app, the macOS app, Chrome on macOS) run by hand only:
   `gh workflow run mac.yml --ref <branch>`, after a change to playback, the macOS app or the browser's video encoder.
-- `android` and `ios` upload to Play internal and TestFlight, only if `mac` passed.
+- `testflight-status` looks for a passed `mac/testflight` commit status on this commit, for this version and test flag.
+  If there is one, that build is already on TestFlight: `ios` is skipped, and `ios-production` submits that build.
+  Nothing in this repo sets `mac/simulator` or `mac/testflight`: the repository owner sets them from outside, after running
+  the same tests and upload on that commit. A status from anyone else is ignored, and without one `release` uses GitHub's Macs.
+  With `wait_for_statuses` ticked, both jobs wait up to 90 minutes for a status that is still on its way, so `release` can start
+  first and keep its commit when `main` moves on. A failure posted in that time ends the wait at once.
+- `android` and `ios` upload to Play internal and TestFlight, only if the simulator tests passed: on `mac`, or on a passed `mac/simulator` status for this commit.
 - `ios-production` submits to App Review, only if both uploads succeeded.
 - `android-production` promotes on Play, only once Apple has accepted the submission.
 - `tag` creates `v<version>` on that commit once both uploads succeeded.
@@ -48,16 +55,30 @@ With `production` on, Android goes live in the run. iOS waits after approval unt
 **Release this version** in App Store Connect, so the stores can run different versions for a while. Phones on different protocols
 do not sync in between.
 
+### Both stores at the same time
+
+Phones sync only on equal `PEER_PROTOCOL`, so a version that is live on one store only splits users between the stores.
+To send both at once, hold Android:
+
+1. Actions > `release` > Run workflow, with `production` and `hold_android` ticked.
+2. Apple approves the submission.
+3. Release iOS in App Store Connect.
+4. Run `promote-android` on tag `v<version>`, with the version code from the run's summary and rollout `1`.
+
+Each store and each phone still updates at its own pace: Play and App Store review finish at different times, and
+phones update when their owners install the new version.
+
 ### Test builds
 
 To try `main` before a release: Actions > `release` > Run workflow with `test_build` ticked, or
 `gh workflow run release.yml -f test_build=true`. No version PR is needed. Repeat it as often as you like.
+A repeat on a commit with a passed `mac/testflight` status uploads to Play only: that commit's build is already on TestFlight.
 
 - The version is the one the pending bump files give (`pnpm exec bumpy status`), applied in the run only: nothing is
   committed or tagged. So every test build is, say, 2.0.0, with a new build number and version code.
 - The TestFlight and Play notes name the commit. So does the version in the app's error details: `2.0.0+a3c89ba`.
 - Do not merge the version PR before the last test build: after it, the next fix gives a new version (2.0.1).
-- Never promote or submit a test build. Merge the version PR and run `release` without `test_build` instead: that
+- Never promote or submit a test build: `promote-android` and `submit-ios` refuse one, by its note. Merge the version PR and run `release` without `test_build` instead: that
   builds the version again, with the whole release note, and tags it.
 - Once Apple has approved a version, it takes no more builds.
 
@@ -163,7 +184,7 @@ every release build waits for a click.
    `apps/android/fastlane/metadata/android/en-US/` (`title.txt` max 30 chars,
    `short_description.txt` max 80, `full_description.txt` max 4000, each
    release note max 500). CI fails a PR that goes over these (`pnpm
-check:play-listing`). Edit it
+   check:play-listing`). Edit it
    there; once the version it describes is public on Play, run the `play-listing` workflow from `main`. It publishes the text with
    `fastlane listing` (needs A6 and A7). The committed
    phone and tablet screenshots go up with it. Every

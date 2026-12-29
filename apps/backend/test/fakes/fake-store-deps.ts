@@ -57,7 +57,7 @@ export class FakeLoopbackServer {
   async getForTest(
     path: string,
   ): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
-    const handler = this.handlers.get(`GET ${path}`);
+    const handler = this.handlers.get(`GET ${path.split("?")[0]}`);
     if (!handler) return { status: 404, headers: {}, body: Buffer.alloc(0) };
     const chunks: Buffer[] = [];
     let status = 0;
@@ -132,17 +132,6 @@ export function restarted(deps: FakeStoreDeps): FakeStoreDeps {
     drives: createFakeDriveStore({ hub, node }),
     network: createFakePeerNetwork({ hub, node }),
   });
-}
-
-/**
- * The same phone, restarted on a drive store that cannot make album keys: an album from before
- * album keys cannot move to its first key at start, so it stays plain. For tests of what a plain
- * album still does.
- */
-export function keepsAlbumsPlain(deps: FakeStoreDeps): FakeStoreDeps {
-  const keyless: FakeStoreDeps["drives"] = Object.create(deps.drives);
-  keyless.newAlbumKey = () => [new Error("this phone makes no album keys"), null];
-  return { ...deps, drives: keyless };
 }
 
 /** Another phone's network, started with `identityKey`; `meet(topic)` joins it client-only, so it connects to whoever serves `topic`. */

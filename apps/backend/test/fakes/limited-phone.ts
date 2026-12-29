@@ -34,37 +34,54 @@ export interface Reach {
   old?: Map<string, string>;
   /** These read as missing one time: each arrives right after. */
   unreadOnce?: Set<string>;
-  /** Only this drive does not say whose it is. */
+  /** Of this drive, the file that says whose it is did not come. */
   hidden?: string;
-  /** These drives do not say whose they are yet. */
+  /** Files whose read fails, on every drive, as with a disk that does not answer. */
+  broken?: Set<string>;
+  /** These drives have no file that says whose they are. */
   unnamed?: Set<string>;
   /** A drive whose file somebody else signed: what a changed app can put there. */
   signedFor?: { driveKey: string; text: string };
   /** No note about anybody arrives from other phones. */
   isWithoutNotes?: boolean;
+  /** Notes from other phones arrive once this is done. */
+  notesAfter?: Promise<void>;
   /** The phone cannot sign notes now. */
   isUnsigned?: boolean;
   /** Runs before this phone's own drive opens, with its namespace. */
   beforeOwnOpen?: (namespace: string | undefined) => Promise<void>;
   /** Runs before this phone lets go of a drive, with its key. */
   beforeRelease?: (key: string) => Promise<void>;
+  /** What another phone has now arrives on this one only once this is done. */
+  updateAfter?: Promise<void>;
   /** Runs before a file of a drive this phone opened is read. */
   beforeRead?: (path: string) => Promise<void>;
+  /** Runs before this phone writes a file of an album. */
+  beforeWrite?: (path: string) => Promise<void>;
   /** Each file waits for this before it is copied to another drive. One that never ends is an app killed meanwhile. */
   beforeCopy?: (path: string) => Promise<void>;
 }
 
 /** The parts of a saved album these tests change. */
 export interface SavedAlbum {
+  areHoldersKnown?: true;
   id?: string;
+  shareKey?: string;
+  lifecycle?: string;
   answers?: Record<string, string>;
   holders?: Record<string, string>;
-  notes?: Record<string, { state: string }>;
-  standings?: Record<string, { name: string; counter: number }>;
+  notes?: Record<string, { state: string; counter?: number }>;
+  standings?: Record<
+    string,
+    { name: string; counter: number; seat?: { key: string; role: string } }
+  >;
   invite?: { code: string; owner?: string };
   removals?: Record<string, unknown>;
-  unknownRemovals?: Record<string, unknown>;
+  unknownRemovals?: Record<string, { name: string; at: number }>;
+  moveOwed?: string[];
   outOwed?: string[];
+  unsureYeses?: string[];
+  movingUnknown?: Record<string, unknown>;
   retiredInvites?: string[];
 }
 
@@ -98,7 +115,9 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   deps.network.start = (...[identityKey, onEvent, ...rest]: Parameters<PeerNetwork["start"]>) => {
     function hear(event: PeerEvent): void {
       const isNote = event.type === "answer" && kindOf(event.value) === "membershipNote";
-      if (!reach.isWithoutNotes || !isNote) onEvent(event);
+      if (isNote && reach.isWithoutNotes) return;
+      if (isNote && reach.notesAfter) void reach.notesAfter.then(() => onEvent(event));
+      else onEvent(event);
     }
     start(identityKey, hear, ...rest);
   };
@@ -111,6 +130,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   deps.drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {
     await reach.beforeOwnOpen?.(args[0]);
     const drive = await openOwn(...args);
+    breakReads(drive, reach);
     const copyTo = drive.copyTo.bind(drive);
     drive.copyTo = async (...asked: Parameters<Drive["copyTo"]>) => {
       const [path] = asked;
@@ -124,16 +144,29 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     const opened = await openDrive(...args);
     const [, drive] = opened;
     if (drive) {
+      breakReads(drive, reach);
       function isHidden(path: string): boolean {
         if (reach.unread?.has(path) || reach.unreadOnce?.delete(path)) return true;
         const isUnnamed = reach.hidden === drive.key || reach.unnamed?.has(drive.key);
         return path === DEVICE && (!reach.devices || isUnnamed === true);
       }
+      const put = drive.put.bind(drive);
+      drive.put = async (...asked: Parameters<Drive["put"]>) => {
+        await reach.beforeWrite?.(asked[0]);
+        return put(...asked);
+      };
+      const updateFrom = drive.updateFrom.bind(drive);
+      drive.updateFrom = async (...asked: Parameters<Drive["updateFrom"]>) => {
+        await reach.updateAfter;
+        return updateFrom(...asked);
+      };
       const readSmall = drive.readSmall.bind(drive);
       const readBytes = drive.readBytes.bind(drive);
       drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
         const [path] = asked;
         await reach.beforeRead?.(path);
+        // This phone knows all of the drive, and there is no such file.
+        if (path === DEVICE && reach.unnamed?.has(drive.key)) return undefined;
         const isHere = !isHidden(path);
         const oldText = isHere ? reach.old?.get(path) : undefined;
         const isNewest = isHere && oldText === undefined;
@@ -152,6 +185,14 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
       };
     }
     return opened;
+  };
+}
+
+function breakReads(drive: Drive, options: Pick<Reach, "broken">): void {
+  const readSmall = drive.readSmall.bind(drive);
+  drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
+    if (options.broken?.has(asked[0])) throw new Error("the disk does not answer");
+    return readSmall(...asked);
   };
 }
 
@@ -215,7 +256,8 @@ export async function eveAccepted() {
 
 /** v0.6.0 saved no word about who stands where, signed nothing and did not keep whose drive is whose. */
 export function fromOldVersion(album: SavedAlbum): SavedAlbum {
-  const { standings: _standings, notes: _notes, holders: _holders, ...old } = album;
+  const { areHoldersKnown: _known, standings: _standings, notes: _notes, ...others } = album;
+  const { holders: _holders, ...old } = others;
   return old;
 }
 
@@ -263,6 +305,22 @@ export async function acceptAsk(admin: Phone, options: AcceptOptions): Promise<s
   });
   expect(error).toBeNull();
   return requesterKey;
+}
+
+export interface BlockOptions {
+  identity: string;
+}
+
+/** Like the Block button: the page's list first, then the album store hears of it. */
+export function block(admin: Phone, options: BlockOptions): void {
+  admin.deps.isBlocked = (identity) => identity === options.identity;
+  admin.store.blocksChanged();
+}
+
+export async function unblock(admin: Phone, options: BlockOptions): Promise<void> {
+  await admin.store.blockEnding(options);
+  admin.deps.isBlocked = () => false;
+  admin.store.blocksChanged();
 }
 
 interface FileOnOptions {

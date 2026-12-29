@@ -74,7 +74,7 @@ test("The app goes to the background while a video plays", async () => {
   actor.send({ type: "HOLDERS_CHANGED", payload: { connected: true } });
   actor.send({ type: "PLAY_PRESSED" });
   actor.send({ type: "PLAYBACK_BEGAN" });
-  actor.send({ type: "PLAYER_HIDDEN" });
+  actor.send({ type: "PAUSE_PRESSED" });
   actor.send({ type: "PLAY_PRESSED" });
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({

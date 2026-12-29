@@ -2,13 +2,13 @@ import type { Snapshot } from "@mantaq/core";
 import { onOutput } from "@mantaq/sugar";
 import { gateway } from "../../gateway";
 import { toast } from "../../views/toast";
+import type { Reply } from "../actor-utils";
 import { sync } from "../sync-machine";
 import {
   chooseLinkTime,
   inviteLinkMachine,
   createLink,
   endLink,
-  makeNewLink,
   turnOffLink,
   type GoneLink,
   type ValidFor,
@@ -17,7 +17,7 @@ import {
 import { copy } from "../../copy/copy";
 /** What the invite panel draws: which state, for which album, and when the link ends. */
 export type InviteLinkView = {
-  state: "noLinkYet" | "savingLinkTime" | "linkMade" | "turningOff" | "endingLink";
+  state: "noLinkYet" | "savingLinkTime" | "linkMade" | "turningOffLinks";
   folderId: string;
   validFor: ValidFor;
   /** The album `validFor` was picked for. */
@@ -29,9 +29,21 @@ export type InviteLinkView = {
   expiresAt?: number;
   /** The code the shown link was saved for. */
   code?: string;
-  /** The end of the link being ended; set while `state` is "endingLink". */
+  /** The end of the one link being turned off. */
   endingEndsAt?: number;
+  /** Every link of the album is being turned off. */
+  isTurningOffAll?: boolean;
 };
+
+interface TurningOff {
+  endsAt?: number;
+}
+
+/** Which links are being turned off. */
+function turningOffOf(payload: TurningOff) {
+  const { endsAt } = payload;
+  return endsAt === undefined ? { isTurningOffAll: true } : { endingEndsAt: endsAt };
+}
 
 /** What the invite panel draws, as a pure function of the actor snapshot. */
 export function inviteLinkViewOf(snapshot: Snapshot<unknown>): InviteLinkView {
@@ -56,29 +68,22 @@ export function inviteLinkViewOf(snapshot: Snapshot<unknown>): InviteLinkView {
           code: (snapshot.payload as { expiresAt: number; code: string }).code,
         }
       : {}),
-    ...(state === "endingLink"
-      ? { endingEndsAt: (snapshot.payload as { endsAt: number }).endsAt }
-      : {}),
+    ...(state === "turningOffLinks" ? turningOffOf(snapshot.payload as TurningOff) : {}),
   };
+}
+
+/** Reads the album again once a change to its links is saved, so its list follows. */
+async function thenRefresh(change: Promise<Reply<unknown>>): Promise<Reply<unknown>> {
+  const reply = await change;
+  if (!reply[0]) sync.refresh();
+  return reply;
 }
 
 export const inviteLinkActor = inviteLinkMachine.create({
   port: {
-    saveLinkTime: async (folderId, expiresAt) => {
-      const outcome = await gateway.saveInviteLink(folderId, expiresAt);
-      if (!outcome[0]) sync.refresh();
-      return outcome;
-    },
-    endLink: async (folderId, endsAt) => {
-      const outcome = await gateway.endInviteLink(folderId, endsAt);
-      if (!outcome[0]) sync.refresh();
-      return outcome;
-    },
-    turnOff: async (folderId) => {
-      const outcome = await gateway.turnOffInvite(folderId);
-      if (!outcome[0]) sync.refresh();
-      return outcome;
-    },
+    saveLinkTime: (folderId, expiresAt) => thenRefresh(gateway.saveInviteLink(folderId, expiresAt)),
+    endLink: (folderId, endsAt) => thenRefresh(gateway.endInviteLink(folderId, endsAt)),
+    turnOff: (folderId) => thenRefresh(gateway.turnOffInvite(folderId)),
   },
 });
 
@@ -90,13 +95,18 @@ onOutput(inviteLinkActor, (e) => {
   if (e.type === "turnOffFailed") toast(copy("invite_link.couldn_t_turn_off_the"));
 });
 
+interface NewLink {
+  /** The album's current invite code. */
+  code: string;
+  /** Makes one more link, also when the last one still works. */
+  isExtra?: boolean;
+}
+
 export const inviteLink = {
   chooseLinkTime: (folderId: string, validFor: ValidFor) =>
     inviteLinkActor.send(chooseLinkTime.create({ folderId, validFor })),
-  createLink: (folderId: string, code: string) =>
-    inviteLinkActor.send(createLink.create({ folderId, code })),
-  makeNewLink: (folderId: string, code: string) =>
-    inviteLinkActor.send(makeNewLink.create({ folderId, code })),
+  createLink: (folderId: string, link: NewLink) =>
+    inviteLinkActor.send(createLink.create({ folderId, ...link })),
   endLink: (folderId: string, link: { endsAt: number }) =>
     inviteLinkActor.send(endLink.create({ folderId, ...link })),
   turnOffLink: (folderId: string, code: string) =>

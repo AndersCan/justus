@@ -1,6 +1,52 @@
 {
   "presenceClock": [
     {
+      "name": "Anna comes back to the app with nobody reachable yet: connecting again first, then the WiFi hint",
+      "end": "someoneNotConnected",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "MEMBERS_CHANGED",
+          "payload": {
+            "someoneNotConnected": true,
+            "unreachable": "Nils"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 15000
+        },
+        {
+          "kind": "event",
+          "event": "CLOCK_TICKED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "APP_SHOWN",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 15000
+        },
+        {
+          "kind": "event",
+          "event": "CLOCK_TICKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 15000
+        },
+        {
+          "kind": "event",
+          "event": "CLOCK_TICKED",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Ben's phone goes off, Ada's clock keeps counting, and Ben comes back",
       "end": "everyoneConnected",
       "steps": [
@@ -35,6 +81,38 @@
           "payload": {
             "someoneNotConnected": false
           }
+        }
+      ]
+    },
+    {
+      "name": "Nobody in Trip can be reached, and after a while Anna sees the WiFi hint",
+      "end": "someoneNotConnected",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "MEMBERS_CHANGED",
+          "payload": {
+            "someoneNotConnected": true,
+            "unreachable": "Nils"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 15000
+        },
+        {
+          "kind": "event",
+          "event": "CLOCK_TICKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 15000
+        },
+        {
+          "kind": "event",
+          "event": "CLOCK_TICKED",
+          "payload": {}
         }
       ]
     }

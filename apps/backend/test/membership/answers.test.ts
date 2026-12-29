@@ -12,8 +12,6 @@ import {
 import {
   answersOwed,
   deletedAlbumAnswers,
-  handedOverFirst,
-  handedOverOwed,
   receivedOwed,
   withoutYesFor,
   arrivingAnswer,
@@ -190,16 +188,6 @@ describe("answers: what is owed", () => {
     ]);
     expect(answersOwed([album({ answers: { [b]: "declined" } })], b)).toEqual([
       { code: CODE, answer: "declined" },
-    ]);
-  });
-
-  it("owed: adminDrive rides only on a chain that starts at the album's key", () => {
-    const b = hex("b");
-    expect(answersOwed([album({ adminChain: [SHARE, hex("1")] })], b)).toEqual([
-      { code: CODE, answer: "accepted", shareKey: SHARE, adminDrive: hex("1") },
-    ]);
-    expect(answersOwed([album({ adminChain: [hex("a"), hex("1")] })], b)).toEqual([
-      { code: CODE, answer: "accepted", shareKey: SHARE },
     ]);
   });
 
@@ -415,32 +403,6 @@ describe("answers: a turned-off link", () => {
 });
 
 describe("answers: delivering what is owed", () => {
-  it("a handedOver goes out once per ask time on a connection", async () => {
-    const w = await adminAndJoiners();
-    const id = w.joiner.identity.key;
-    const chain = [
-      { from: hex("a"), to: hex("b"), publicKey: hex("c"), signature: "d".repeat(128) },
-    ];
-    const album: OwingAlbum = {
-      role: "creator",
-      name: "Summer",
-      shareKey: SHARE,
-      invite: { code: CODE },
-      handoverChains: { [CODE]: chain },
-    };
-    let requestedAt = 5;
-    const options = {
-      identity: id,
-      owed: () => handedOverFirst([album], [{ code: CODE, requestedAt, opens: false }], []),
-      log: noLog,
-    };
-    const ports = w.ports([{ conn: w.toJoiner.conn, identity: id }]);
-    expect((await deliverOwed(ports, options)).sent).toBe(1);
-    expect((await deliverOwed(ports, options)).sent).toBe(0);
-    requestedAt = 9;
-    expect((await deliverOwed(ports, options)).sent).toBe(1);
-  });
-
   it("delivery: only connections proven to be the identity get the answer", async () => {
     const w = await adminAndJoiners();
     const id = w.joiner.identity.key;
@@ -917,113 +879,6 @@ describe("answers: the names a waiting ask is told", () => {
         reason: "no-waiting-ask",
       });
     });
-  });
-});
-
-describe("answers: a handedOver answer", () => {
-  const ADA = hex("a");
-  const BEN = hex("b");
-  const link = { from: ADA, to: BEN, publicKey: hex("c"), signature: "d".repeat(128) };
-  const ask = { code: CODE, owner: ADA, status: "waiting", askedAt: 2 };
-  const arrive = (
-    sender: string | undefined,
-    chain: unknown[],
-    options: { verify?: boolean; asks?: (typeof ask)[] } = {},
-  ) =>
-    arrivingAnswer(
-      { provenIdentity: async () => sender, verify: () => options.verify ?? true },
-      {
-        conn: 1,
-        value: { code: CODE, answer: "handedOver", chain },
-        refused: false,
-        asks: () => options.asks ?? [ask],
-      },
-    );
-
-  it("a valid chain from the ask's owner to a proven other sender re-points the ask", async () => {
-    expect(await arrive(BEN, [link])).toEqual({ kind: "handedOver", code: CODE, owner: BEN });
-  });
-
-  it("a chain that does not verify, the wrong sender, or the owner itself is ignored", async () => {
-    const unverified = { kind: "ignored", reason: "unverified" };
-    expect(await arrive(BEN, [link], { verify: false })).toEqual(unverified);
-    expect(await arrive(hex("f"), [link])).toEqual(unverified);
-    expect(await arrive(undefined, [link])).toEqual(unverified);
-    expect(await arrive(ADA, [{ ...link, to: ADA }])).toEqual(unverified);
-    expect(await arrive(BEN, [{ ...link, from: hex("9") }])).toEqual(unverified);
-  });
-
-  it("with no waiting ask it is ignored", async () => {
-    expect(await arrive(BEN, [link], { asks: [{ ...ask, status: "declined" }] })).toEqual({
-      kind: "ignored",
-      reason: "no-waiting-ask",
-    });
-  });
-});
-
-describe("answers: a new Admin owes handedOver first", () => {
-  const ADA = hex("a");
-  const BEN = hex("b");
-  const CY = hex("1");
-  const proof = { from: ADA, to: BEN, publicKey: hex("c"), signature: "d".repeat(128) };
-  const album: OwingAlbum = {
-    role: "creator",
-    name: "Summer",
-    shareKey: SHARE,
-    invite: { code: CODE },
-    retiredInvites: [RETIRED],
-    handoverChains: { [CODE]: [proof], [RETIRED]: [proof] },
-  };
-
-  it("owes handedOver for an ask that does not open here, and nothing else for that code", () => {
-    const asked = [{ code: CODE, requestedAt: 5, opens: false }];
-    expect(handedOverOwed([album], asked)).toEqual([
-      { code: CODE, answer: "handedOver", chain: [proof], askedAt: 5 },
-    ]);
-  });
-
-  it("owes nothing once the ask opens here, or for a code with no chain", () => {
-    expect(handedOverOwed([album], [{ code: CODE, requestedAt: 5, opens: true }])).toEqual([]);
-    expect(handedOverOwed([album], [{ code: hex("2"), requestedAt: 5 }])).toEqual([]);
-    expect(
-      handedOverOwed([{ ...album, handoverChains: undefined }], [{ code: CODE, requestedAt: 5 }]),
-    ).toEqual([]);
-    expect(
-      handedOverOwed([{ ...album, role: "member" }], [{ code: CODE, requestedAt: 5 }]),
-    ).toEqual([]);
-  });
-
-  it("holds back every other answer for a code that is owed a handedOver", () => {
-    const accepted: Answer = { code: CODE, answer: "accepted", shareKey: SHARE };
-    const other: Answer = { code: hex("2"), answer: "declined" };
-    const asked = [{ code: CODE, requestedAt: 5, opens: false }];
-    expect(handedOverFirst([album], asked, [accepted, other])).toEqual([
-      { code: CODE, answer: "handedOver", chain: [proof], askedAt: 5 },
-      other,
-    ]);
-    expect(handedOverFirst([album], [{ ...asked[0]!, opens: true }], [accepted])).toEqual([
-      accepted,
-    ]);
-  });
-
-  it("covers a retired code once, however many asks went through it", () => {
-    const asked = [
-      { code: RETIRED, requestedAt: 5 },
-      { code: RETIRED, requestedAt: 6 },
-    ];
-    expect(handedOverOwed([album], asked)).toHaveLength(1);
-  });
-
-  it("the received answer names the new Admin for a handed-over code", () => {
-    const [received] = receivedOwed([album], CY, [{ code: CODE, requestedAt: 5 }], "Ben");
-    expect(received).toMatchObject({ answer: "received", ownerName: "Ben" });
-    const [plain] = receivedOwed(
-      [{ ...album, handoverChains: undefined }],
-      CY,
-      [{ code: CODE, requestedAt: 5 }],
-      "Ben",
-    );
-    expect(plain).toMatchObject({ ownerName: "Ben" });
   });
 });
 

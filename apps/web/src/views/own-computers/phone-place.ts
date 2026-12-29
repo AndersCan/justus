@@ -15,7 +15,7 @@ import { isKidModeOn } from "../../machines/kid-mode-machine";
 import { confirmAction } from "../confirm";
 import { modalDialog } from "../modal-dialog";
 import { sheet } from "../titled-sheet";
-import { computerNameIn } from "./code-sheet-parts";
+import { computerNameIn } from "./code-sheet";
 
 const modal = modalDialog();
 
@@ -35,34 +35,50 @@ interface QuestionBodyOptions {
   isNotSaved: boolean;
 }
 
+/** The label of an answer and, under it, what the tap does. */
+function answerWords(label: TemplateResult, result: TemplateResult): TemplateResult {
+  return html`<span class="min-w-0 [overflow-wrap:anywhere]">
+    <span class="block">${label}</span>
+    <span class="mt-0.5 block text-xs font-normal text-muted">${result}</span>
+  </span>`;
+}
+
 function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions): TemplateResult {
   const { isRemoving, isSaving, isNotSaved } = options;
+  const { phone } = question;
+  function sayMine(): void {
+    newPhoneQuestion.answer({ phone, isMine: true });
+  }
+  function sayNotMine(): void {
+    newPhoneQuestion.answer({ phone, isMine: false });
+  }
   const name = computerNameIn({ name: question.computer });
   const problem = isNotSaved
     ? html`<p class="mt-3 text-sm text-danger-fg" role="alert">${t("new_phone.not_saved")}</p>`
     : nothing;
-  const what = isRemoving ? t("new_phone.yes_or_no", { name }) : t("new_phone.yes_or_no_only");
+  const ifNotMine = isRemoving
+    ? t("new_phone.if_not_mine_removes", { name })
+    : t("new_phone.if_not_mine");
   return html`<p class="mt-3 text-sm text-fg">${whatCame(question)}</p>
-    <p class="mt-3 text-sm text-fg">${what}</p>
     ${problem}
     <div class="mt-4 flex flex-col gap-2">
       <button
-        class="ui-btn-primary w-full"
+        class="ui-btn-ghost w-full"
         type="button"
         data-is-mine
         ?disabled=${isSaving}
-        @click=${newPhoneQuestion.yes}
+        @click=${sayMine}
       >
-        ${t("new_phone.is_mine")}
+        ${answerWords(t("new_phone.is_mine"), t("new_phone.if_mine"))}
       </button>
       <button
         class="ui-btn-ghost w-full text-danger-fg"
         type="button"
         data-not-mine
         ?disabled=${isSaving}
-        @click=${newPhoneQuestion.no}
+        @click=${sayNotMine}
       >
-        ${t("new_phone.not_mine")}
+        ${answerWords(t("new_phone.not_mine"), ifNotMine)}
       </button>
       <button
         class="ui-btn-ghost w-full"
@@ -70,7 +86,7 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
         data-dismiss
         autofocus
         ?disabled=${isSaving}
-        @click=${newPhoneQuestion.later}
+        @click=${() => newPhoneQuestion.later({ phone })}
       >
         ${t("invite.not_now")}
       </button>
@@ -148,7 +164,7 @@ function startOverPart(willStartOver: boolean): TemplateResult {
       data-start-over
       @click=${askToStartOver}
     >
-      ${t("own_computers.start_over")}
+      ${t("new_phone.start_over")}
     </button>`;
   }
   return html`<p class="mt-6 text-sm text-fg" role="status" data-reopen>
@@ -207,6 +223,11 @@ export function unlessStopped<Drawn>(draw: () => Drawn) {
     }
     return draw();
   });
+}
+
+/** Draws what opens above the pages. Such a phone shows none of it: it would cover the page that says so. */
+export function hiddenWhenStopped(draw: () => unknown) {
+  return watch(phonePlaceActor, (place) => (isStopped(place) ? nothing : draw()));
 }
 
 /** Whether this phone shows nothing but that. */

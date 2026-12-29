@@ -46,7 +46,7 @@ function device(
               onIdentity,
             )
         : undefined,
-      openAnswers: (conn: unknown, onAnswer: (value: unknown) => void) =>
+      openAnswers: (conn: { destroy(): void }, onAnswer: (value: unknown) => void) =>
         openAnswers(conn, (value) => {
           extra.received?.push(value);
           onAnswer(value);

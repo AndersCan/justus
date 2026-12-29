@@ -64,17 +64,15 @@ export function planHub(options: PlanHubOptions): HubPlan {
       bootstrap: registry.dht.bootstrap,
       dependsOn: [],
     },
-    ...registry.instances.map(
-      (inst): BootStep => ({
-        id: inst.id,
-        type: "worklet",
-        port: inst.port,
-        url: inst.url,
-        storageDir: inst.storageDir,
-        bootstrap: registry.dht.bootstrap,
-        dependsOn: ["dht"],
-      }),
-    ),
+    ...registry.instances.map((inst): BootStep => ({
+      id: inst.id,
+      type: "worklet",
+      port: inst.port,
+      url: inst.url,
+      storageDir: inst.storageDir,
+      bootstrap: registry.dht.bootstrap,
+      dependsOn: ["dht"],
+    })),
   ];
 
   return { registry, boot };

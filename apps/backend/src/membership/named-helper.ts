@@ -3,6 +3,7 @@
  * answers for people who asked through it, and hears what it can hand over. Rules in helper.ts;
  * photo-store keeps the connections, the albums and what was answered.
  */
+import { keepWhenFull } from "../keep-when-full";
 import type { KeptJsonFile } from "../kept-json-file";
 import type { P2pLog } from "../p2p-log";
 import { errText, short } from "../p2p-log";
@@ -94,6 +95,8 @@ export interface NamedHelperPorts {
   hasPlace(options: AlbumDriveOptions): boolean;
   /** Looks at the asks of `identity` and brings each answer to {@link NamedHelper.answer}. */
   deliver(identity: string): void;
+  /** The help is about to end by itself, as `isAround` says no. */
+  helpEnds(options: HelperOptions): void;
   /** The device named as the helper is another one now, or none. */
   helperChanged(): void;
   /** What the summary of these albums says changed; every album when unset. */
@@ -129,6 +132,7 @@ export interface NamedHelper {
   /** Names the helper, or ends the help. An error when it cannot be saved. */
   choose(helper: string | undefined): OpenResult<void>;
   isHelper(identity: string): boolean;
+  hasHelper(): boolean;
   /** The helper, when an ask of `identity` came through it. */
   helperOf(identity: string): string | undefined;
   /** Who is in the albums, or a link, may have changed: the helper hears what is new. */
@@ -152,6 +156,8 @@ export interface NamedHelper {
   /** Everybody whose ask came through the helper. */
   askers(): Set<string>;
   summaryOf(folderId: string): HelperSummary | undefined;
+  /** Ends the held yeses of blocked people now, as a block is about to be lifted. */
+  dropBlockedYeses(): Promise<void>;
   forget(conn: number): void;
   close(): void;
 }
@@ -221,7 +227,11 @@ function isSameLetter(signed: string, options: SameLetterOptions): boolean {
 }
 
 export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
-  const { kept, log } = ports;
+  const { log } = ports;
+  const kept = keepWhenFull(ports.kept, {
+    onRefused: (error) => log("error", { where: "helperChoice.save", err: errText(error) }),
+  });
+  const { load } = kept;
   /** By connection: the albums a helper there was told last. */
   const told = new Map<number, Told>();
   /** By connection: how often a helper there was told without an answer. */
@@ -244,25 +254,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
   let isStarted = false;
   let roundTimer: ReturnType<typeof setTimeout> | undefined;
   let isInRound = false;
-  /** The choice now, while the disk refuses it. */
-  let unsaved: HelperChoice | undefined;
   let yesTimer: ReturnType<typeof setTimeout> | undefined;
-
-  function load(): HelperChoice {
-    return unsaved ?? kept.load();
-  }
-
-  /** Saves the choice; an error when the disk refused, and then the old value stands. */
-  function save(next: HelperChoice): OpenResult<void> {
-    try {
-      if (next !== kept.load()) kept.save(next);
-      unsaved = undefined;
-      return [null, undefined];
-    } catch (error: unknown) {
-      log("error", { where: "helperChoice.save", err: errText(error) });
-      return [error instanceof Error ? error : new Error(errText(error)), null];
-    }
-  }
 
   /** Saves the choice and shows each album it changed something for. It holds also when the disk refuses: a yes that was taken back, or is over, must not go out again. */
   function keep(next: HelperChoice): void {
@@ -271,7 +263,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     for (const { folderId } of folders) {
       if (!shown.has(folderId)) shown.set(folderId, summaryText(folderId));
     }
-    if (save(next)[0]) unsaved = next;
+    kept.keep(next);
     for (const { folderId } of folders) show(folderId);
   }
 
@@ -303,8 +295,8 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     const before = load();
     const next = chooseHelper(before, { helper });
     if (next === before) return [null, undefined];
-    const saved = save(next);
-    if (saved[0]) return saved;
+    const error = kept.keep(next, { mustSave: true });
+    if (error) return [error, null];
     log("helper.named", { helper: helper === undefined ? "none" : short(helper) });
     // The device before may be the same one again: it has to hear of its albums once more.
     for (const conn of told.keys()) forgetTold(conn);
@@ -313,7 +305,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     ports.helperChanged();
     ports.summaryChanged();
     roundSoon();
-    return saved;
+    return [null, undefined];
   }
 
   function roundSoon(waitMs = SETTLE_MS): void {
@@ -346,7 +338,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
   }
 
   /** Ends each yes that is too old for the helper, or for somebody this Admin blocked, and its ask. The helper brings the ask again when the asker still waits, and that gets a new yes unless they are blocked. */
-  function endYeses(): void {
+  function endYeses(): OverAsk[] {
     const before = load();
     const current = endOldYeses(before, { now: ports.now() });
     keep(
@@ -358,6 +350,15 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     const over = before.answers.filter((each) => !answers.some((other) => isSameAsk(each, other)));
     if (over.length > 0) ports.endRelayed(over);
     waitForOldYes();
+    return over;
+  }
+
+  /** Ends the held yeses of blocked people, and tells the helper here what is over. */
+  async function dropBlockedYeses(): Promise<void> {
+    const over = endYeses();
+    const { helper } = load();
+    if (helper === undefined || !isStarted || over.length === 0) return;
+    await tellOver(over, { conns: await helperConnections(helper), helper });
   }
 
   /** The count has to end also when nothing else happens. */
@@ -374,7 +375,10 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     const { helper } = load();
     if (helper === undefined) return;
     // The switch is on their person sheet: without an album together nobody could turn it off.
-    if (!ports.isAround({ helper })) return void choose(undefined);
+    if (!ports.isAround({ helper })) {
+      ports.helpEnds({ helper });
+      return void choose(undefined);
+    }
     const folders = new Set(ports.albums({ helper }).map(({ folderId }) => folderId));
     keep(dropAnswers(load(), ({ folderId }) => !folders.has(folderId)));
   }
@@ -709,6 +713,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     },
     choose,
     isHelper: (identity) => load().helper === identity,
+    hasHelper: () => load().helper !== undefined,
     helperOf: (identity) => (openAsksOf(identity).length > 0 ? load().helper : undefined),
     albumsMayHaveChanged: () => roundSoon(),
     versionsMayHaveChanged() {
@@ -732,6 +737,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     answer: giveAnswers,
     askers: () => new Set(ports.relayed().map(({ ask }) => ask.from)),
     summaryOf,
+    dropBlockedYeses,
     forget(conn) {
       forgetTold(conn);
       refusals.delete(conn);

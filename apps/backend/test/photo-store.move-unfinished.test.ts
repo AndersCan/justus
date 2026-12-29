@@ -1,138 +1,58 @@
-/** The drives of a move that did not finish are deleted: at once when it failed, at the next start when the app was killed. */
-import { describe, expect, it } from "vite-plus/test";
+/** The drives an earlier version was moving an album to when it was closed are deleted at the next start, and the album goes on. */
 import { join } from "node:path";
-import type { P2pEvent } from "../src/p2p-log.ts";
+import { expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
-import type { Drive } from "../src/ports/drive-store.ts";
-import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import {
-  FakeLoopbackServer,
-  fakeStoreDeps,
-  joinAsMember,
-  restarted,
-} from "./fakes/fake-store-deps.ts";
-import { moveAlbum, startMove } from "./fakes/move-album.ts";
+import { fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+import { albumKeyFor } from "./fakes/fake-world.ts";
 
-/** Ada's album with Ben and one photo in it. */
-async function album() {
-  const hub = createFakeHub();
-  const events: P2pEvent[] = [];
-  function phone(deviceName: string) {
-    const node = addFakeNode(hub);
-    setFakeNodeConnected({ hub, node, connected: true });
-    const server = new FakeLoopbackServer();
-    return fakeStoreDeps({
-      hub,
-      node,
-      deviceName,
-      server,
-      log: (event: P2pEvent) => events.push(event),
-    });
-  }
-  const deps = phone("Ada");
-  const targets: Drive[] = [];
-  /** Notes each new drive the move opens. */
-  function seesTargets({ drives }: typeof deps): void {
-    const openOwn = drives.openOwn.bind(drives);
-    drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
-      const drive = await openOwn(...args);
-      const isNew = targets.every(({ key }) => key !== drive.key);
-      if (args[0]?.includes("/m1-") && isNew) targets.push(drive);
-      return drive;
-    };
-  }
-  const ada = { deps, store: createPhotoStore(deps) };
-  const ben = createPhotoStore(phone("Ben"));
-  await ada.store.ready();
-  await ben.ready();
-  const created = await ada.store.createFolder("Trip");
-  const { id: folderId, shareKey } = created[1]!.folder;
-  await joinAsMember(ada.store, folderId, ben, shareKey);
-  const file = join(deps.cacheDir, "one.jpg");
-  deps.fs.writeFileSync(file, new Uint8Array([1, 2, 3]));
-  expect((await ada.store.add(file, "one.jpg", folderId))[0]).toBeNull();
-  const marks = () =>
-    deps.fs
-      .readdirSync(deps.storageDir)
-      .filter((name: unknown) => String(name).startsWith("unfinished"));
-  const filesOn = (key: string) => deps.node.replicas.get(key)?.files.size ?? 0;
-  const keyOf = async (store: typeof ben) => (await store.folders()).folders[0]?.shareKey;
-  const until = async (done: () => boolean) => {
-    for (let tries = 0; tries < 200 && !done(); tries++) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 20));
-    }
-  };
-  const heard = (name: string) => events.some(({ event }) => event === name);
-  return { ada, ben, folderId, targets, seesTargets, marks, filesOn, keyOf, until, heard };
+/** Ada's album with one photo, her app closed. */
+async function closedAlbum() {
+  const deps = fakeStoreDeps({ deviceName: "Ada" });
+  const store = createPhotoStore(deps);
+  await store.ready();
+  const { id, shareKey } = (await store.createFolder("Trip"))[1]!.folder;
+  expect((await store.addBytes("one.jpg", new Uint8Array([1, 2, 3])))[0]).toBeNull();
+  await store.close();
+  return { deps: restarted(deps), id, shareKey };
 }
 
-describe("a move that does not finish", () => {
-  it("leaves nothing behind when it fails after the copy, and the next start moves the album", async () => {
-    const { ada, ben, folderId, targets, seesTargets, marks, filesOn, keyOf, until, heard } =
-      await album();
-    const before = await startMove(ada, {
-      folderId,
-      prepare(deps) {
-        seesTargets(deps);
-        const open = deps.drives.open.bind(deps.drives);
-        deps.drives.open = async (...args: Parameters<typeof open>) => {
-          if (args[0] !== targets[0]?.key) return open(...args);
-          deps.drives.open = open;
-          return [new Error("not ready"), null];
-        };
-      },
-    });
-    await until(() => heard("albumKey.moveFailed"));
-    expect(heard("albumKey.moveFailed")).toBe(true);
-    // One for the album, one for the photos of the Admin from before.
-    expect(targets.map(({ key }) => filesOn(key))).toEqual([0, 0]);
-    expect(marks()).toEqual([]);
-    expect(await keyOf(ada.store)).toBe(before);
-    expect((await ada.store.list()).map((photo) => photo.name)).toEqual(["one.jpg"]);
+type Deps = Awaited<ReturnType<typeof closedAlbum>>["deps"];
 
-    const next = await moveAlbum(ada, { folderId });
-    expect((await ada.store.list()).map((photo) => photo.name)).toEqual(["one.jpg"]);
-    await until(() => marks().length === 0);
-    expect(marks()).toEqual([]);
-    expect(await keyOf(ada.store)).toBe(next);
-    await Promise.all([ada.store.close(), ben.close()]);
-  }, 30_000);
+function unfinished(deps: Deps): string[] {
+  const names: string[] = deps.fs.readdirSync(deps.storageDir).map(String);
+  return names.filter((name) => name.startsWith("unfinished-move-"));
+}
 
-  it("is cleared at the next start when the app was killed during it", async () => {
-    const { ada, ben, folderId, targets, seesTargets, marks, filesOn, keyOf, until, heard } =
-      await album();
-    const { promise: reached, resolve: onReached } = Promise.withResolvers<void>();
-    const before = await startMove(ada, {
-      folderId,
-      prepare(deps) {
-        seesTargets(deps);
-        const openOwn = deps.drives.openOwn;
-        deps.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
-          const drive = await openOwn(...args);
-          const put = drive.put.bind(drive);
-          drive.put = (...file: Parameters<typeof put>) => {
-            if (file[0] !== "/device.json" || !targets.includes(drive)) return put(...file);
-            onReached();
-            return new Promise<void>(() => {});
-          };
-          return drive;
-        };
-      },
-    });
-    await reached;
-    const [target] = targets;
-    expect(filesOn(target!.key)).toBeGreaterThan(0);
-    expect(marks()).toHaveLength(1);
+/** What the earlier version wrote before it filled the drive. */
+function note(deps: Deps, move: { id: string; driveKey: string; albumKey: Uint8Array }) {
+  const line = `${move.driveKey} ${Buffer.from(move.albumKey).toString("hex")}`;
+  deps.fs.writeFileSync(join(deps.storageDir, `unfinished-move-${move.id}`), line);
+}
 
-    // Killed, so never closed. The next start clears the drive and moves the album anew.
-    const again = createPhotoStore(restarted(ada.deps));
-    await again.ready();
-    await until(() => heard("move.targetCleared") && heard("albumKey.moved"));
-    expect(filesOn(target!.key)).toBe(0);
-    await until(() => marks().length === 0);
-    expect(marks()).toEqual([]);
-    expect(await keyOf(again)).not.toBe(before);
-    expect((await again.list()).map((photo) => photo.name)).toEqual(["one.jpg"]);
-    await Promise.all([again.close(), ben.close()]);
-  }, 30_000);
+async function opens(deps: Deps) {
+  const store = createPhotoStore(deps);
+  await store.ready();
+  await expect.poll(() => unfinished(deps), { timeout: 5_000 }).toEqual([]);
+  const { folders } = await store.folders();
+  const names = (await store.list()).map(({ name }) => name);
+  await store.close();
+  return { shareKey: folders[0]?.shareKey, names };
+}
+
+it("a drive the album does not use is deleted", async () => {
+  const { deps, id, shareKey } = await closedAlbum();
+  const albumKey = Buffer.alloc(32, 7);
+  const target = await deps.drives.openOwn(`folder/${id}/m1`, { albumKey });
+  await target.put("/photos/one.jpg", Buffer.from("copy"));
+  note(deps, { id, driveKey: target.key, albumKey });
+  expect(await opens(deps)).toEqual({ shareKey, names: ["one.jpg"] });
+  expect(deps.node.replicas.get(target.key)?.files.size ?? 0).toBe(0);
+});
+
+it("the drive the album uses by now is kept, though the note is still there", async () => {
+  const { deps, id, shareKey } = await closedAlbum();
+  const albumKey = Buffer.from(albumKeyFor(deps, { driveKey: shareKey })!);
+  note(deps, { id, driveKey: shareKey, albumKey });
+  expect(await opens(deps)).toEqual({ shareKey, names: ["one.jpg"] });
+  expect(deps.node.replicas.get(shareKey)?.files.has("/device.json")).toBe(true);
 });

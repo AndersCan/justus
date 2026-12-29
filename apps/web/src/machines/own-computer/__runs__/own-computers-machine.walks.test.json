@@ -102,6 +102,53 @@
       ]
     },
     {
+      "name": "Anders starts Home Mac over after he shut it out, and it shows a new code once it opened again",
+      "end": "listingComputers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": true,
+              "computers": [],
+              "owner": {
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "isShutOut": true
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": true,
+              "computers": [],
+              "owner": {
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "isShutOut": true,
+                "willStartOver": true
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": true,
+              "computers": []
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Home Mac is gone from the list before Anders's tap arrives",
       "end": "listingComputers",
       "steps": [
@@ -110,6 +157,79 @@
           "event": "openComputer",
           "payload": {
             "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home Mac is stolen, and Anders shuts it out from his phone",
+      "end": "listingComputers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": true,
+              "computers": [],
+              "owner": {
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "isShutOut": false
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": true,
+              "computers": [],
+              "owner": {
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "isShutOut": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Somebody asks to start Home Mac over by mistake, and keeps everything",
+      "end": "listingComputers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": true,
+              "computers": [],
+              "owner": {
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "isShutOut": false,
+                "willStartOver": true
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": true,
+              "computers": [],
+              "owner": {
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "isShutOut": false
+              }
+            }
           }
         }
       ]

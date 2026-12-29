@@ -255,24 +255,6 @@ describe("who is in the album, on a friend's invite", { timeout: 40_000 }, () =>
     await s.close();
   });
 
-  it("sends no waiting invite once a restart finds this phone is not the Admin", async () => {
-    const s = await scene();
-    await owedInvite(s);
-    await s.admin.store.close();
-    const file = join(s.admin.deps.storageDir, "justus.json");
-    const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
-    // The saved handover names an Admin drive that is not this phone's.
-    saved.folders[0].adminChain = [s.adminKey, "e".repeat(64)];
-    s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
-    s.admin.store = createPhotoStore(restarted(s.admin.deps));
-    await s.admin.store.ready();
-    expect((await s.admin.store.folders()).folders[0]!.role).toBe("reader");
-    await kimBack(s);
-    await sleep(500);
-    expect(await s.offers()).toEqual([]);
-    await s.close();
-  });
-
   it("sends the new invite when links are turned off while the lists are read", async () => {
     const s = await scene();
     function code() {

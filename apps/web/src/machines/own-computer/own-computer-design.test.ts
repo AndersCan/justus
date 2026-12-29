@@ -1,17 +1,14 @@
 import { fileURLToPath } from "node:url";
 import { expectAllStatesReached, expectNoDesignErrors, type InspectTarget } from "@mantaq/inspect";
 import { expect, test } from "vite-plus/test";
-import { addComputerMachine } from "./add-computer-machine";
-import { computerCodeMachine } from "./computer-code-machine";
-import { newPhoneCodeMachine } from "./new-phone-code-machine";
-import { newPhoneMachine } from "./new-phone-machine";
+import { bringCodeMachine } from "./bring-code-machine";
 import { ownComputersMachine } from "./own-computers-machine";
 import { phonePlaceMachine } from "./phone-place-machine";
+import { shownCodeMachine } from "./shown-code-machine";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
 const code = { secret: "c0".repeat(32), computer: "0c".repeat(32), name: "Home Mac" };
-const owner = { identity: "0a".repeat(32), name: "Anders", isShutOut: false };
 const question = { phone: "0b".repeat(32), computer: code.name, isFollowed: false };
 const homeMac = { identity: code.computer, name: code.name, isOnline: true };
 
@@ -23,27 +20,19 @@ type Design = [
 
 const designs: Design[] = [
   [
-    "add-computer-machine.ts",
-    addComputerMachine,
+    "bring-code-machine.ts",
+    bringCodeMachine,
     {
-      computerCodeRead: [{ code }],
-      addingRead: (["reaching", "added", "tooOld"] as const).map((state) => ({
-        adding: { ...code, state },
+      codeRead: [{ code }],
+      attemptRead: (["reaching", "came", "tooOld"] as const).map((state) => ({
+        attempt: { ...code, state },
       })),
     },
   ],
   [
-    "computer-code-machine.ts",
-    computerCodeMachine,
-    {
-      ownStandRead: [
-        {},
-        { code },
-        { owner },
-        { owner: { ...owner, isShutOut: true } },
-        { owner: { ...owner, willStartOver: true } },
-      ],
-    },
+    "shown-code-machine.ts",
+    shownCodeMachine,
+    { shownCodeRead: [{}, { code: { ...code, endsAt: 1 } }, { isUsed: true }] },
   ],
   [
     "own-computers-machine.ts",
@@ -51,26 +40,6 @@ const designs: Design[] = [
     {
       computersRead: [{ summary: { isComputer: false, computers: [homeMac] } }],
       openComputer: [{ identity: code.computer }],
-    },
-  ],
-  [
-    "new-phone-machine.ts",
-    newPhoneMachine,
-    {
-      newPhoneCodeRead: [{ code }],
-      bringingRead: [
-        {},
-        ...(["reaching", "came", "tooOld"] as const).map((state) => ({
-          bringing: { ...code, state },
-        })),
-      ],
-    },
-  ],
-  [
-    "new-phone-code-machine.ts",
-    newPhoneCodeMachine,
-    {
-      newPhoneStandRead: [{}, { code }, { named: { state: "waiting", isOnline: true } }],
     },
   ],
   [
@@ -83,7 +52,11 @@ const designs: Design[] = [
         { stand: { questions: [], isMoved: true } },
         { stand: { questions: [], cameBack: { computer: code.name, state: "refused" } } },
       ],
-      answerNewPhone: [{ isMine: true }, { isMine: false }],
+      answerNewPhone: [
+        { phone: question.phone, isMine: true },
+        { phone: question.phone, isMine: false },
+      ],
+      answerLater: [{ phone: question.phone }],
     },
   ],
 ];

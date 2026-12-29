@@ -1,23 +1,25 @@
 /**
- * Remembers, in a small file per album next to the saved state, the drives a move is filling. The
- * file goes once the move ended and the drives the album does not use are deleted. A move cut short
- * by a kill leaves the file, so the next start deletes them; the saved state says which are in use.
+ * Up to v1.4.0 an album could move to new drives, named meanwhile in a small file next to the saved state.
+ * A move that was cut short left the file, so the next start deletes those drives and then the file;
+ * the saved state says which are in use.
  */
 import type { Files } from "../ports/files";
 
 const PREFIX = "unfinished-move-";
 const TARGET = /^([0-9a-f]{64}) ([0-9a-f]{64})$/;
 
-/** A drive a move fills, with the album key that opens it: without the key only its file index can be deleted, not the photos. */
+/** A drive a move filled, with the album key that opens it: without the key only its file index can be deleted, not the photos. */
 export interface MoveTarget {
   driveKey: string;
   albumKey: string;
 }
 
-type MarkFiles = Pick<
-  Files,
-  "existsSync" | "readFileSync" | "readdirSync" | "unlinkSync" | "writeFileSync"
->;
+/** Whether the file is one of these. */
+export function isUnfinishedMove(name: string): boolean {
+  return name.startsWith(PREFIX);
+}
+
+type MarkFiles = Pick<Files, "existsSync" | "readFileSync" | "readdirSync" | "unlinkSync">;
 
 export interface UnfinishedMovesOptions {
   /** The folder the saved state is in. */
@@ -30,8 +32,6 @@ export interface UnfinishedMoves {
   albums(): string[];
   /** The drives named for the album; none when the file is missing or cannot be read. */
   targetsOf(albumId: string): MoveTarget[];
-  /** Names more drives for the album. Throws when that cannot be saved: do not open them then. */
-  add(albumId: string, options: { targets: readonly MoveTarget[] }): void;
   /** The album uses the drives, or they are deleted. Throws when the file is still there. */
   forget(albumId: string): void;
 }
@@ -60,14 +60,9 @@ export function unfinishedMoves(fs: MarkFiles, options: UnfinishedMovesOptions):
     albums() {
       const albumIds: string[] = [];
       for (const name of fs.readdirSync(dir)) {
-        if (String(name).startsWith(PREFIX)) albumIds.push(String(name).slice(PREFIX.length));
+        if (isUnfinishedMove(String(name))) albumIds.push(String(name).slice(PREFIX.length));
       }
       return albumIds;
-    },
-    add(albumId, { targets }) {
-      const all = [...targetsOf(albumId), ...targets];
-      const lines = all.map((target) => `${target.driveKey} ${target.albumKey}`);
-      fs.writeFileSync(fileOf(albumId), lines.join("\n"));
     },
     forget(albumId) {
       const file = fileOf(albumId);
