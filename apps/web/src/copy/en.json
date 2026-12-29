@@ -6553,7 +6553,7 @@
   },
   "originals.cannot_show": {
     "text": "Can't show the full photo here.",
-    "status": "approved",
+    "status": "draft",
     "where": "Photo › line over the photo",
     "who": "People in an Originals album",
     "screen": ""
