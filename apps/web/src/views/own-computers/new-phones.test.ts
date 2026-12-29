@@ -530,8 +530,8 @@ test("each answer says in its own button what it does, and none of them is the l
   mount(app.place.newPhoneQuestionSheet());
   await settled();
   expect(textOf("[data-is-mine]")).toBe(
-    "Yes, it's mine This phone stops showing your albums. In those you made, you can only look.",
+    "Yes, it's mine This phone stops showing your albums. On the new one, you can only look in those you made.",
   );
-  expect(textOf("[data-not-mine]")).toMatch(/^No, it isn't mine It gets nothing new/);
+  expect(textOf("[data-not-mine]")).toMatch(/^No, it isn't mine That phone gets nothing new/);
   expect(document.querySelector("dialog .ui-btn-primary")).toBeNull();
 });

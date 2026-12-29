@@ -1072,28 +1072,28 @@
   },
   "album.leave_no_way_back": {
     "text": " You can't come back.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Leave dialog",
     "who": "People leaving an album whose Admin has a new phone",
     "screen": ""
   },
   "album.leave_led_by_lost_phone": {
     "text": "The album disappears from this phone now, and from your computer after 30 days. You can't get it back.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Leave dialog, on a new phone",
     "who": "Person whose phone was lost, in an album they were the Admin of",
     "screen": ""
   },
   "album.leave_last_copies_lost_phone": {
     "text": "{count} may be only on this phone or your computer, and gone for everyone after you leave.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Leave dialog, on a new phone, first line",
     "who": "Person whose phone was lost, in an album they were the Admin of, when no other person's phone has some of the photos",
     "screen": ""
   },
   "album.leave_unchecked_lost_phone": {
     "text": "Justus couldn't check which photos are only on this phone or your computer. Try again in a minute.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Leave dialog, on a new phone, first line when the check failed",
     "who": "Person whose phone was lost, in an album they were the Admin of",
     "screen": ""
@@ -1415,7 +1415,7 @@
   },
   "album.blocked": {
     "text": "Blocked",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › a person's row, in place of what they may do",
     "who": "Someone who blocked a person in the album",
     "screen": ""
@@ -1491,22 +1491,22 @@
     "screen": ""
   },
   "album.remove_phone_keeps": {
-    "text": "{name} gets no new photos, but keeps the {count} they have.",
-    "status": "draft",
+    "text": "{name} gets nothing new, but keeps the {count} they have.",
+    "status": "approved",
     "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove_phone_keeps_none": {
-    "text": "{name} gets no new photos and keeps none.",
-    "status": "draft",
+    "text": "{name} gets nothing new and keeps none.",
+    "status": "approved",
     "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove_phone_keeps_unknown": {
-    "text": "{name} gets no new photos, but keeps what they have.",
-    "status": "draft",
+    "text": "{name} gets nothing new, but keeps what they have.",
+    "status": "approved",
     "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
@@ -2136,7 +2136,7 @@
   },
   "albums.your_friend_sends_the_invite": {
     "text": "Open your friend's invite link, or paste it here.",
-    "status": "draft",
+    "status": "approved",
     "where": "Your albums › text",
     "who": "Everyone opening Join an album or the start screen, until a link is in the box",
     "screen": "welcome-start"
@@ -3137,7 +3137,7 @@
   },
   "gallery.removed_empty_body": {
     "text": "Nothing new will arrive. To come back you need a new invite link from the Admin.",
-    "status": "draft",
+    "status": "approved",
     "where": "Photos › text",
     "who": "People removed from an album",
     "screen": ""
@@ -3263,7 +3263,7 @@
   },
   "gallery.photos_may_come": {
     "text": "Photos may still come",
-    "status": "draft",
+    "status": "approved",
     "where": "Photos › Albums › an album's card, in place of “0 photos”",
     "who": "People who got their albums back on a new phone, until the album's first photos are here",
     "screen": ""
@@ -3830,7 +3830,7 @@
   },
   "invite.nobody_new_can_join": {
     "text": "{admin} has a new phone. Nobody new can join this album.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › text",
     "who": "People in an album whose Admin has a new phone",
     "screen": ""
@@ -4131,7 +4131,7 @@
   },
   "invite.keep_open_until_named_album_is_here": {
     "text": "Keep Justus open on both phones until “{album}” is here.",
-    "status": "draft",
+    "status": "approved",
     "where": "Invite & join › text",
     "who": "People joining by a link, until the album is on their phone",
     "screen": ""
@@ -4417,8 +4417,8 @@
     "screen": ""
   },
   "lightbox.your_computer_keeps_it": {
-    "text": "Your computer may keep a copy for 30 days.",
-    "status": "draft",
+    "text": "Your computer may keep a copy for 30 days or longer.",
+    "status": "approved",
     "where": "Photo viewer › Delete › text",
     "who": "People who delete a photo they added, when they have a computer of their own",
     "screen": ""
@@ -5285,8 +5285,8 @@
     "screen": "welcome-name"
   },
   "welcome.your_name_is_shared_only": {
-    "text": "People see it when you tap Join, and in your albums.",
-    "status": "draft",
+    "text": "Shown when you tap Join or add a friend, and in your albums.",
+    "status": "approved",
     "where": "Welcome › text",
     "who": "New people, once, at first launch",
     "screen": "welcome-name"
@@ -5727,7 +5727,7 @@
   },
   "photo_holders.removed_only_yours": {
     "text": "This list shows only your phone now.",
-    "status": "draft",
+    "status": "approved",
     "where": "Photo or video viewer › Details › under the list",
     "who": "People who open a photo or video in an album that is only looked at",
     "screen": ""
@@ -6343,7 +6343,7 @@
   },
   "copy_photos.only_to_smaller_copies": {
     "text": "You can copy only to albums of smaller copies.",
-    "status": "draft",
+    "status": "approved",
     "where": "Copy to another album › text",
     "who": "Someone whose other albums all hold originals",
     "screen": ""
@@ -6546,7 +6546,7 @@
   },
   "originals.could_not_show": {
     "text": "Couldn't show the full photo. Open it again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Photo › line over the photo, when the phone was short of space or memory",
     "who": "People in an Originals album",
     "screen": ""
@@ -6630,7 +6630,7 @@
   },
   "storage.what_it_shows": {
     "text": "What Justus keeps on {device}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › text under the Storage link",
     "who": "People who open Settings",
     "screen": ""
@@ -6658,49 +6658,49 @@
   },
   "storage.free": {
     "text": "{size} free on {device}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage",
     "who": "People who open Storage from Settings",
     "screen": ""
   },
   "storage.this_phone": {
     "text": "this phone",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage, and the text under its link in Settings",
     "who": "People who open Storage from Settings",
     "screen": ""
   },
   "storage.this_computer": {
     "text": "this computer",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage, and the text under its link in Settings, in place of “this phone” on a computer",
     "who": "People who open Storage from Settings",
     "screen": ""
   },
   "storage.your_phone_or_computer": {
     "text": "your phone or computer",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage: where the originals are that nobody else has",
     "who": "People who have a computer that saves their albums, on their phone and on the computer",
     "screen": ""
   },
   "storage.only_here": {
     "text": "May be only on {devices}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage › who else has the originals",
     "who": "People who open Storage from Settings",
     "screen": ""
   },
   "storage.only_here_about": {
     "text": "If you lose this phone, these may be gone.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage › text under Only on this phone",
     "who": "People who open Storage from Settings",
     "screen": ""
   },
   "storage.only_here_computer": {
     "text": "If you lose this phone, only your computer may still have them.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage › text under May be only on your phone or computer",
     "who": "People with a computer that saves their albums, on their phone",
     "screen": ""
@@ -6735,7 +6735,7 @@
   },
   "storage.no_albums": {
     "text": "No albums on {device}.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -6749,7 +6749,7 @@
   },
   "storage.count_only_here": {
     "text": "{n} may be only on {devices}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage › under an album's name",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -6770,7 +6770,7 @@
   },
   "storage.clear_detail": {
     "text": "Up to {n} {n?original:originals} ({size}) {n?leaves:leave} {device}, if a connected phone has {n?it:them}. Open one while connected to get it back, if {device} can show it.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage › question",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -6791,14 +6791,14 @@
   },
   "storage.cleared": {
     "text": "{n} {n?photo is:photos are} off {device}. {size} is free again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage › result",
     "who": "People who open Storage from Settings",
     "screen": ""
   },
   "storage.cleared_later": {
     "text": "{n} {n?photo is:photos are} off {device}.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage › result when the space is not free yet",
     "who": "People who open Storage from Settings",
     "screen": ""
@@ -7050,7 +7050,7 @@
   },
   "computer.who_can_see": {
     "text": "When it's on, anyone with an invite link can see its name and internet address.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › People › a person's sheet › under “This is my computer”, last, on or off; Settings › Your computers › a computer",
     "who": "Admins, on the sheet of someone who can add photos and videos",
     "screen": ""
@@ -7554,7 +7554,7 @@
   },
   "friend_link.open_settings": {
     "text": "Open Settings",
-    "status": "draft",
+    "status": "approved",
     "where": "Opened friend link › button",
     "who": "People opening a friend link of somebody they blocked",
     "screen": ""
@@ -7617,7 +7617,7 @@
   },
   "own_computers.has_everything_except_here": {
     "text": "Has everything except {n} {n?original:originals}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › under a computer and in its sheet, after originals were cleared on it",
     "who": "People with a computer",
     "screen": ""
@@ -7631,7 +7631,7 @@
   },
   "own_computers.had_everything_except_here": {
     "text": "Had everything except {n} {n?original:originals} when last connected",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › under a computer and in its sheet, after originals were cleared on it",
     "who": "People with a computer",
     "screen": ""
@@ -7771,7 +7771,7 @@
   },
   "own_computers.was_removed": {
     "text": "You removed this computer before. Delete the albums from it, then show a new code.",
-    "status": "draft",
+    "status": "approved",
     "where": "Add a computer › text",
     "who": "People adding their computer",
     "screen": ""
@@ -7946,14 +7946,14 @@
   },
   "own_computers.start_over": {
     "text": "Delete albums from this computer",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody, button",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.start_over_question": {
     "text": "Delete albums from this computer?",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody › Delete albums, title of the question",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
@@ -7988,7 +7988,7 @@
   },
   "own_computers.couldn_t_start_over": {
     "text": "Couldn't delete albums. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers, on a computer that belongs to somebody › Delete albums, a short message when it could not be saved",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
@@ -8176,15 +8176,15 @@
     "screen": ""
   },
   "new_phone.look_until": {
-    "text": "For now you can only look. You can add photos to albums others made from {end}, or once you say yes on your old phone.",
-    "status": "draft",
+    "text": "For now you can only look. You can add to albums others made from {end}, or once you say yes on your old phone.",
+    "status": "approved",
     "where": "Every page › notice on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.look_until_yes": {
-    "text": "For now you can only look. You can add photos to albums others made once you say yes on your old phone.",
-    "status": "draft",
+    "text": "For now you can only look. You can add to others' albums once your old phone says yes.",
+    "status": "approved",
     "where": "Every page › notice on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
@@ -8232,8 +8232,8 @@
     "screen": ""
   },
   "new_phone.if_mine": {
-    "text": "This phone stops showing your albums. In those you made, you can only look.",
-    "status": "draft",
+    "text": "This phone stops showing your albums. On the new one, you can only look in those you made.",
+    "status": "approved",
     "where": "Question on the old phone › under a button, what the tap does",
     "who": "The person whose computer gave their albums to a new phone",
     "screen": ""
@@ -8246,15 +8246,15 @@
     "screen": ""
   },
   "new_phone.if_not_mine": {
-    "text": "It gets nothing new.",
-    "status": "draft",
+    "text": "That phone gets nothing new.",
+    "status": "approved",
     "where": "Question on the old phone › under a button, what the tap does, when no computer is removed",
     "who": "The person whose computer gave their albums to a new phone",
     "screen": ""
   },
   "new_phone.if_not_mine_removes": {
-    "text": "It gets nothing new, and {name} is removed.",
-    "status": "draft",
+    "text": "That phone gets nothing new, and {name} is removed.",
+    "status": "approved",
     "where": "Question on the old phone › under a button, what the tap does",
     "who": "The person whose computer gave their albums to a new phone",
     "screen": ""
@@ -8303,7 +8303,7 @@
   },
   "new_phone.start_over": {
     "text": "Delete albums from this phone",
-    "status": "draft",
+    "status": "approved",
     "where": "Whole screen on a replaced or refused phone › button",
     "who": "The person whose albums moved to another phone",
     "screen": ""
@@ -8352,7 +8352,7 @@
   },
   "new_phone.start_over_question": {
     "text": "Delete albums from this phone?",
-    "status": "draft",
+    "status": "approved",
     "where": "Delete albums on a phone › title",
     "who": "Person with a phone that was replaced",
     "screen": ""
