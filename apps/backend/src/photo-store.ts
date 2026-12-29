@@ -5023,7 +5023,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
-  /** Ports for the report, list and dismiss steps (flags/flags.ts). Reading the Admin's list opens no viewer drives: only member drives are read. */
+  /**
+   * Ports for the report, list and dismiss steps (flags/flags.ts). The Admin's list reads member drives and the viewer drives this phone opens for `/device.json`.
+   * A removed viewer leaves the list, same as a removed member: its drive is no longer read.
+   */
   function flagsPorts(rt: FolderRuntime): FlagsPorts {
     const drivePort = (d: Drive, driveKey: string, name: string): FlagDrivePort => ({
       driveKey,
@@ -5037,10 +5040,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           await rt.selfDrive.put(FLAGS_PATH, Buffer.from(text));
         },
       },
-      members: async () =>
-        [...rt.memberDrives].map(([key, d]) =>
-          drivePort(d, key, nameOf(rt, key) ?? UNKNOWN_DEVICE),
-        ),
+      members: async () => {
+        const readers = new Map<string, Drive>(rt.memberDrives);
+        const viewerKeys = [
+          ...Object.keys(rt.viewers),
+          ...Object.values(rt.record.movingUnknown ?? {})
+            .filter((entry) => entry.role === "reader")
+            .map((entry) => entry.key),
+        ];
+        for (const key of viewerKeys) {
+          if (key === selfKeyOf(rt) || key === adminKeyOf(rt) || readers.has(key)) continue;
+          const open = viewerDeviceDrives.get(key);
+          if (open) readers.set(key, open.drive);
+          else openViewerDevice(rt, key);
+        }
+        return [...readers].map(([key, d]) => drivePort(d, key, nameOf(rt, key) ?? UNKNOWN_DEVICE));
+      },
       isAdmin: rt.record.role === "creator",
       dismissed: () => rt.record.dismissedFlags ?? [],
       saveDismissed: async (ids) => {
@@ -9734,6 +9749,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           refreshViewerHeld(keyHex, drive);
           dropViewersWhoLeft(keyHex, drive);
           void refreshAddAsk(keyHex, drive);
+          if (rt.record.role === "creator")
+            deps.onChanged({ cause: "flags", folderId: rt.record.id });
         }, 400);
       });
       viewerDeviceDrives.set(keyHex, {
@@ -9747,6 +9764,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       refreshViewerHeld(keyHex, drive);
       dropViewersWhoLeft(keyHex, drive);
       void refreshAddAsk(keyHex, drive);
+      // The Admin's report list reads this drive's `/flags.json` too.
+      if (rt.record.role === "creator") deps.onChanged({ cause: "flags", folderId: rt.record.id });
     });
     opening.catch(() => viewerDevices.delete(keyHex));
     viewerDevices.set(keyHex, opening);
