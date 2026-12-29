@@ -39,7 +39,9 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
 7. **The person's computers move to the new phone**: each gives it a new word (ADR 0009, rule 3), and the new phone
    signs a list of its own with them on it. Nobody listens to the list of a phone
    that was refused (one that was replaced still counts), so a no sends them back, also those it shut out.
-   Until the new phone's list says something of the computer that named it, the list before it counts. A computer the new phone's list lacks can show a code and be added again.
+   Until the new phone's list says something of the computer that named it, the list before it counts. A computer the new phone's list lacks can show a code and be added again. When somebody there
+   asked to delete everything before, that comes first: it stays the person's removed computer until its next start,
+   nobody can add it, and only whoever sits there can take it back.
 8. **For 30 days after a silence nothing the new phone says makes any other device delete** an album or a photo of
    somebody, also not in an album it made. Nor does it before the silence is over. Each device enforces that for itself, and the new phone cannot leave an album that came back. After a yes there is no such wait.
 9. **The new phone gets a drive in each album**, with the role the person has. The Admin's phone adds it by itself. The old phone's

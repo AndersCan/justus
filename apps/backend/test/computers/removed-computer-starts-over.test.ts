@@ -8,6 +8,7 @@ import {
   closeDevices,
   type Device,
   identityOf,
+  lostPhone,
   settle,
   start,
   startAgain,
@@ -48,4 +49,33 @@ it("still starts over after a phone connects", async () => {
   expect(await willStartOver(mac)).toBe(true);
   expect(macs.startOver({ isWanted: false })).toBeUndefined();
   expect(await willStartOver(mac)).toBe(false);
+}, 60_000);
+
+/** Somebody asked Mac to delete everything. Then Ada's new phone, which took her old one's place, removed it. */
+async function leftOutComputer() {
+  const { fresh, mac } = await lostPhone();
+  const [phones, macs] = await Promise.all([fresh.store.computers(), mac.store.computers()]);
+  await expect.poll(() => phones.read().computers.length, WAIT).toBe(1);
+  expect(macs.startOver({ isWanted: true })).toBeUndefined();
+  expect(await phones.shutOut({ identity: identityOf(mac) })).toBeUndefined();
+  await expect.poll(() => macs.read().owner?.isShutOut, WAIT).toBe(true);
+  return { fresh, mac, macs };
+}
+
+it("still starts over when the new phone of its person removed it, and nobody can add it until then", async () => {
+  const { fresh, mac, macs } = await leftOutComputer();
+  await stop(fresh);
+  await startAgain(fresh);
+  await settle();
+  expect(await willStartOver(mac)).toBe(true);
+  expect(macs.showCode()).toBe("owned");
+  expect(macs.read().code).toBeUndefined();
+}, 60_000);
+
+it("is nobody's computer again, and can be added, once somebody there keeps everything", async () => {
+  const { macs } = await leftOutComputer();
+  expect(macs.startOver({ isWanted: false })).toBeUndefined();
+  expect(macs.read().owner).toBeUndefined();
+  expect(macs.showCode()).toBeUndefined();
+  expect(macs.read().code).toBeDefined();
 }, 60_000);

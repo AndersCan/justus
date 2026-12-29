@@ -166,12 +166,19 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     return ports.digest(`justus-computer-meeting/v1:${meeting}`);
   }
 
+  /**
+   * A computer that its person's new phone left out is nobody's. While it waits to delete everything it still
+   * counts as removed: nobody adds it before that is done, and whoever sits there can take it back.
+   */
   function owner(): ComputersSummary["owner"] {
     const { person, isShutOut } = ports.devices.whose(ports.ownIdentity());
-    if (person === ports.ownIdentity() || ports.isLeftOut?.()) return undefined;
-    const name = ports.meetings.load()[person]?.name ?? "";
+    if (person === ports.ownIdentity()) return undefined;
+    const isLeftOut = ports.isLeftOut?.() === true;
     const willStartOver = ports.startOver.isAsked();
-    return { identity: person, name, isShutOut, ...(willStartOver ? { willStartOver } : {}) };
+    if (isLeftOut && !willStartOver) return undefined;
+    const name = ports.meetings.load()[person]?.name ?? "";
+    const shown = { identity: person, name, isShutOut: isShutOut || isLeftOut };
+    return willStartOver ? { ...shown, willStartOver } : shown;
   }
 
   /** Whom this device meets on a topic of their own: its person's computers, or its person. */
