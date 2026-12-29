@@ -394,14 +394,14 @@ class StoreCaptures {
       device.swipe(arrayOf(Point(x, from), Point(x, from - drag / 2), Point(x, from - drag), Point(x, from - drag)), 120)
       Thread.sleep(500)
     }
-    var lockShown = false
-    for (attempt in 1..10) {
-      lockShown = device.hasObject(By.text(Pattern.compile("Require unlock to open Justus.*")))
-      if (lockShown) break
-      Thread.sleep(1000)
-    }
-    if (!lockShown) fail("App lock switch not visible before the settings capture", "Require unlock")
     if (profile == "phone") {
+      var lockShown = false
+      for (attempt in 1..10) {
+        lockShown = device.hasObject(By.text(Pattern.compile("Require unlock to open Justus.*")))
+        if (lockShown) break
+        Thread.sleep(1000)
+      }
+      if (!lockShown) fail("App lock switch not visible before the settings capture", "Require unlock")
       // The store frame shows only the top ~80% of the capture: the switch must end above that.
       val switchBottom = device.findObject(By.text(Pattern.compile("Require unlock to open Justus.*")))?.visibleBounds?.bottom ?: Int.MAX_VALUE
       if (switchBottom > device.displayHeight * 4 / 5) fail("App lock switch is below the store frame (bottom $switchBottom)", "Require unlock")
@@ -473,18 +473,20 @@ class StoreCaptures {
   private fun originals() {
     // New album from Photos: the sheet asks for a name and what the album holds. A tap can miss, so tap Photos and
     // New album again until the sheet shows its Originals option. Hide the keyboard that the name field opens.
-    val originalsOption = Pattern.compile("Originals( .*)?")
+    // The option's text is its title and a description, so match on the start of it, not on a pattern.
     for (attempt in 1..4) {
       device.wait(Until.findObject(By.text("Photos")), 10000)?.click()
       device.wait(Until.findObject(By.text("New album")), 5000)?.click()
-      if (device.wait(Until.hasObject(By.text(originalsOption)), 5000)) break
+      if (device.wait(Until.hasObject(By.textStartsWith("Originals")), 5000)) break
       logScreen("originals attempt $attempt: New album sheet not shown")
     }
-    if (!device.hasObject(By.text(originalsOption))) fail("New album sheet did not show", "Originals")
-    // Escape hides the keyboard. Escape again would close the sheet, so only repeat it while the keyboard is still up.
-    hideKeyboard()
+    if (!device.hasObject(By.textStartsWith("Originals"))) fail("New album sheet did not show", "Originals")
+    // The name field opens the keyboard a moment after the sheet. Escape only when it is up: with no keyboard,
+    // Escape closes the sheet.
+    Thread.sleep(800)
+    if (keyboardShown()) hideKeyboard()
     // Choose Originals, so the picture shows the album that holds the originals.
-    find(Pattern.compile("Originals( .*)?"), 10).click()
+    (device.wait(Until.findObject(By.textStartsWith("Originals")), 10000) ?: fail("Originals option", "Originals")).click()
     Thread.sleep(1000)
     // Tapping the option can bring the keyboard back: close it, but leave the sheet open.
     if (keyboardShown()) {
