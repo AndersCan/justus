@@ -575,8 +575,9 @@ export function joinBox(options: JoinBoxOptions = {}) {
     // The join path does not use the sync machine, so "Join" stays on while the album check runs.
     const joinable = syncVm.settled || syncVm.state === "checkingAlbum";
     // A new function each render makes lit call it again, so the buttons follow `requestWaits`.
+    // Deferred: on first mount the ref runs before the join form is drawn.
     function applyButtons(box?: Element) {
-      applyBoxButtonsIn(box);
+      queueMicrotask(() => applyBoxButtonsIn(box));
     }
     return html`<div data-join-box ?data-request-waits=${requestWaits} ${ref(applyButtons)}>
       <p class="mb-3 text-sm text-fg">
