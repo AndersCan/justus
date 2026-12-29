@@ -75,6 +75,8 @@ export interface SavedAlbum {
   >;
   invite?: { code: string; owner?: string };
   removals?: Record<string, unknown>;
+  unknownRemovals?: Record<string, { name: string; at: number }>;
+  moveOwed?: string[];
   outOwed?: string[];
   unsureYeses?: string[];
   movingUnknown?: Record<string, unknown>;
@@ -151,6 +153,9 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
         await reach.updateAfter;
         return updateFrom(...asked);
       };
+      const wholeHere = drive.wholeHere.bind(drive);
+      drive.wholeHere = async (...asked: Parameters<Drive["wholeHere"]>) =>
+        isHidden(asked[0]) ? "notHere" : wholeHere(...asked);
       const readSmall = drive.readSmall.bind(drive);
       const readBytes = drive.readBytes.bind(drive);
       drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {

@@ -83,6 +83,8 @@ export interface AlbumWorld {
   standing: Standing;
   /** Phones that were on together with Ada since Ben's standing last changed. */
   hasHeard: Set<Person>;
+  /** Ada's phone has not yet looked whose each listed drive is. It cannot name Ben's, and takes that off the lists then. */
+  isLookAhead: boolean;
   /** Once Ada deleted the album: who was in it then, and who should know of it by now. */
   deleted?: { members: Person[]; hasHeard: Set<Person> };
 }
@@ -162,7 +164,10 @@ export interface WorldOptions {
   hasBensOwnAlbum?: boolean;
   /** Every phone was just updated from v0.6.0, which saved nothing about who stands where and who holds which drive. */
   isFromOldVersion?: boolean;
-  /** With `isFromOldVersion`: Ada's phone cannot read whose drive the one Ben had then is, as the file that says so never came. */
+  /**
+   * With `isFromOldVersion`: Ada's phone cannot read whose drive the one Ben had then is, as the file that says so
+   * never came. It is off at first, so anything can happen before it looks.
+   */
   isBenUnknown?: boolean;
 }
 
@@ -174,7 +179,10 @@ function cannotName(driveKey: string, deps: FakeStoreDeps): FakeStoreDeps {
     const opened = await open(...args);
     const [, drive] = opened;
     if (drive?.key !== driveKey) return opened;
-    const { readSmall, readBytes } = drive;
+    const { readSmall, readBytes, wholeHere } = drive;
+    drive.wholeHere = (...asked: Parameters<Drive["wholeHere"]>) => {
+      return asked[0] === DEVICE ? Promise.resolve("notHere") : wholeHere.call(drive, ...asked);
+    };
     drive.readSmall = (...asked: Parameters<Drive["readSmall"]>) => {
       return asked[0] === DEVICE ? Promise.resolve(undefined) : readSmall.call(drive, ...asked);
     };
@@ -190,7 +198,8 @@ function forgetWhatIsNew(phone: Phone): void {
   const file = join(phone.deps.storageDir, "justus.json");
   const saved: { folders: SavedAlbum[] } = JSON.parse(savedText(phone));
   const folders = saved.folders.map((album) => {
-    const { standings: _standings, notes: _notes, holders: _holders, ...old } = album;
+    const { standings: _standings, notes: _notes, holders: _holders, ...others } = album;
+    const { areHoldersKnown: _known, ...old } = others;
     return old;
   });
   phone.deps.fs.writeFileSync(file, JSON.stringify({ ...saved, folders }));
@@ -245,13 +254,16 @@ export async function openAlbumWorld(options: WorldOptions): Promise<AlbumWorld>
   await pause(QUIET_MS);
   const standing = options.isBenIn ? "in" : "stranger";
   const hasHeard = new Set(PEOPLE);
-  const world: AlbumWorld = { phones, folderId: id, shareKey, bensOwnAlbum, standing, hasHeard };
+  const isLookAhead = options.isBenUnknown === true;
+  const album = { folderId: id, shareKey, bensOwnAlbum };
+  const world: AlbumWorld = { phones, ...album, standing, hasHeard, isLookAhead };
   if (options.isFromOldVersion) {
     const bensKey = options.isBenUnknown ? await bensMemberKey(world) : undefined;
     await Promise.all(PEOPLE.map((person) => switchPower(world, person)));
     for (const person of PEOPLE) forgetWhatIsNew(world.phones[person]);
     if (bensKey !== undefined) phones.ada.unnamedDrive = bensKey;
-    await Promise.all(PEOPLE.map((person) => switchPower(world, person)));
+    const updated = PEOPLE.filter((person) => person !== "ada" || !isLookAhead);
+    await Promise.all(updated.map((person) => switchPower(world, person)));
     await pause(QUIET_MS);
   }
   return world;
@@ -618,7 +630,20 @@ function noteWhoHears(world: AlbumWorld): void {
   for (const person of PEOPLE) if (phones[person].isOn) hasHeard.add(person);
 }
 
+/** Ada's phone took the drive it cannot name off the lists: Ben is out, if he did not leave before. */
+async function noteLook(world: AlbumWorld): Promise<void> {
+  const { ada } = world.phones;
+  if (!world.isLookAhead || !ada.isOn) return;
+  const { folders }: { folders: SavedAlbum[] } = JSON.parse(savedText(ada));
+  if (!folders.some(({ areHoldersKnown }) => areHoldersKnown)) return;
+  world.isLookAhead = false;
+  if (world.standing !== "in" || (await bensMemberKey(world)) !== undefined) return;
+  changeStanding(world, { to: "removed", by: "ada" });
+  noteWhoHears(world);
+}
+
 async function wrongNow(world: AlbumWorld): Promise<string[]> {
+  await noteLook(world);
   return [
     ...(await showsDeleted(world)),
     ...givesOutsiders(world),
@@ -666,6 +691,7 @@ export async function doStep(world: AlbumWorld, step: Step): Promise<StepResult>
 }
 
 interface SavedAlbum {
+  areHoldersKnown?: true;
   role?: string;
   notice?: { kind?: string };
   notes?: Record<string, { state: string }>;
@@ -686,6 +712,7 @@ function describeAlbum(world: AlbumWorld, album: SavedAlbum): unknown {
   }
   return [
     album.role,
+    album.areHoldersKnown,
     album.notice?.kind,
     sorted(Object.entries(album.notes ?? {}).map(([who, { state }]) => `${name(who)}:${state}`)),
     sorted(Object.values(album.holders ?? {}).map(name)),

@@ -146,6 +146,8 @@ export type ServingRecord = {
   removals?: Record<string, unknown>;
   /** Admin: let in and then blocked, and it is not known whether they have the album. They get nothing of it. */
   unsureYeses?: string[];
+  /** Admin: this phone looked once whose each drive on the lists is. */
+  areHoldersKnown?: true;
   notes?: Record<string, MembershipNote>;
   holders?: SavedHolders;
   /** Set when this phone put the album away. */
@@ -399,12 +401,34 @@ function unknownHoldersOf(record: ServingRecord, options: ServingAlbumOptions): 
   return new Set(listedDrives(record, options).filter((key) => known[key] === undefined));
 }
 
-function sureStandingsIn(record: ServingRecord): Standings {
+function sureStandingsIn(record: ServingRecord, options: ServingAlbumOptions): Standings {
   const standings = standingsIn(record);
-  const { unsureYeses } = record;
-  if (unsureYeses === undefined) return standings;
-  const sure = Object.entries(standings).filter(([identity]) => !unsureYeses.includes(identity));
+  const { unsureYeses = [] } = record;
+  const isUnnamed = unnamedIn(record, options);
+  if (unsureYeses.length === 0 && isUnnamed === undefined) return standings;
+  const sure = Object.entries(standings).filter(([identity]) => {
+    return !unsureYeses.includes(identity) && !isUnnamed?.(identity);
+  });
   return Object.fromEntries(sure);
+}
+
+/**
+ * On the Admin's phone, until it looked whose each listed drive is: tells who counts as in the album and has no drive
+ * there that is known to be theirs. They could have left, or been removed, by a drive that nothing names, so they get
+ * nothing yet. Undefined once it looked.
+ */
+export function unnamedIn(
+  record: ServingRecord,
+  options: ServingAlbumOptions,
+): ((identity: string) => boolean) | undefined {
+  const isLookedAt = record.areHoldersKnown || record.role !== "creator" || record.isPutAway;
+  if (isLookedAt) return undefined;
+  // The lists read last do not name the drive of an accept that was just saved.
+  const holders = { ...record.holders, ...holdersOf(record, options) };
+  const named = new Set(Object.values(holders).map((each) => options.whose(each).person));
+  const standings = standingsIn(record);
+  return (identity) =>
+    standings[identity]?.name === "inAlbum" && !named.has(options.whose(identity).person);
 }
 
 /**
@@ -429,7 +453,7 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
       serving ??= {
         areListsRead: options.lists !== undefined,
         admin: record.invite?.owner,
-        standings: sureStandingsIn(record),
+        standings: sureStandingsIn(record, options),
         whose: options.whose,
         phonesOf: options.phonesOf,
         ...(options.self === undefined ? {} : { self: options.self }),

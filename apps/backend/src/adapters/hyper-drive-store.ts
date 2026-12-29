@@ -13,7 +13,7 @@ import {
   noAnswerWithin,
   withinOrThrow,
 } from "./drive-range";
-import { isTimeout, OPEN_TIMEOUT } from "../ports/drive-timeout";
+import { isTimeout } from "../ports/drive-timeout";
 import { untilSilent } from "./until-silent";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { type Blob, hasOurShape } from "./file-blocks";
@@ -720,12 +720,13 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     if (node?.value?.blob) {
       if (wait === false && !(await areBytesHere(from, node.value.blob))) return undefined;
       const blobs = await blobsWithin(from, left({ timeoutMs, started }));
+      if (!blobs && wait === false) throw noAnswerWithin(timeoutMs);
       if (!blobs) return undefined;
     }
     /** A blob nobody can serve inside the timeout reads as missing, like an absent path. */
     const file = withinOrThrow<any>(from.get(path, { timeout: timeoutMs }), { ms: timeoutMs });
     const bytes = await file.catch((e: unknown) => {
-      if (isTimeout(e)) return undefined;
+      if (isTimeout(e) && wait !== false) return undefined;
       throw e;
     });
     if (bytes === null || bytes === undefined || bytes.byteLength > maxBytes) return undefined;
@@ -1695,8 +1696,7 @@ export function createHyperDriveStore(
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(
-        () =>
-          reject(Object.assign(new Error("timeout opening remote drive"), { code: OPEN_TIMEOUT })),
+        () => reject(new Error("timeout opening remote drive")),
         options.timeoutMs,
       );
     });
