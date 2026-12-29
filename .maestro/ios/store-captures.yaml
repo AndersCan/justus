@@ -45,14 +45,17 @@ appId: no.cankode.justus
     visible: "Require unlock to open Justus"
     timeout: 15000
 # The switch opens the Face ID prompt, which the script answers with a matching face. On a cold
-# runner the prompt can time out before it shows, leaving the switch off.
-- tapOn:
-    text: "Require unlock to open Justus"
-    retryTapIfNoChange: false
-    waitToSettleTimeoutMs: 500
-- extendedWaitUntil:
-    visible: "App lock is on"
-    timeout: 30000
+# runner the prompt can time out before it shows, leaving the switch off: then tap it again.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: "Require unlock to open Justus"
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 500
+      - extendedWaitUntil:
+          visible: "App lock is on"
+          timeout: 30000
 # The toast covers the page for a few seconds.
 - extendedWaitUntil:
     notVisible: "App lock is on"
