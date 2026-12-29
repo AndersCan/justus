@@ -270,6 +270,7 @@ export const sharePhotosMachine = machine("sharePhotos", {
               clock.setTimeout(LONG_AFTER_MS, { cb: () => emit(tookLong.create()), signal });
             },
           })
+          /** The files are not ready after a while. The wait goes on, and the page says it is getting them ready. */
           .on(tookLong, {
             handler: (_e, { context }) => {
               context.set({ ...context.get(), isLong: true });
