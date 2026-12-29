@@ -313,13 +313,21 @@ function answerSheet(): TemplateResult {
   })}`;
 }
 
+/** About a second. */
+const PAGE_CHANGE_FRAMES = 60;
+
 /** Closes the sheet and goes to Blocked people in Settings, which is far down the page. */
 function openBlockedPeople(): void {
   answerFriendLink.close();
   open(pathFor("settings"));
-  requestAnimationFrame(() => {
-    document.querySelector("[data-blocked-people]")?.scrollIntoView({ block: "center" });
-  });
+  requestAnimationFrame(() => showBlockedPeople(PAGE_CHANGE_FRAMES));
+}
+
+/** The page changes a few frames later, once the old one has moved away. */
+function showBlockedPeople(framesLeft: number): void {
+  const section = document.querySelector("[data-blocked-people]");
+  if (section !== null) section.scrollIntoView({ block: "center" });
+  else if (framesLeft > 0) requestAnimationFrame(() => showBlockedPeople(framesLeft - 1));
 }
 
 /** The link is of somebody blocked on this phone. */
