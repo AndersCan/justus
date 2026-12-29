@@ -34,10 +34,16 @@ export function isOldAlbum(record: OldAlbumRecord): boolean {
   return !hasAlbumKey(record) || wasHandedOver;
 }
 
+function refuse(): Error {
+  return new Error(PhotoError.OLD_ALBUM);
+}
+
+function rejected(): Promise<never> {
+  return Promise.reject(refuse());
+}
+
 /** The drive with what this phone has of it: reads ask nobody, and every write is refused. */
 export function onlyToLookAt(drive: Drive): Drive {
-  const refuse = () => new Error(PhotoError.OLD_ALBUM);
-  const rejected = (): Promise<never> => Promise.reject(refuse());
   return {
     ...asItIsHere(drive),
     writeStream: () => {

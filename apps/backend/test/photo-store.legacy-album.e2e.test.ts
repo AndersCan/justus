@@ -459,8 +459,9 @@ describe("the identity drive stays off the network until it is clean", () => {
       expect((await store.leaveAlbum(own.id))[0]).toBeNull();
       await waitFor(() => spy.seen.starts === 1, 10_000);
       expect(spy.seen.joins).toContain(spy.deps.drives.discoveryKeyOf(identityKey));
-      const { folders } = await store.folders();
-      expect(folders.map(({ id }) => id)).toEqual([other.id]);
+      // The albums are opened again once the network starts.
+      const shown = async () => (await store.folders()).folders.map(({ id }) => id);
+      await expect.poll(shown, { timeout: 10_000 }).toEqual([other.id]);
       await store.close();
     },
     30_000,

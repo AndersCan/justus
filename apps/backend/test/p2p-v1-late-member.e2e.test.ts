@@ -88,7 +88,7 @@ it("lets her in with a new link, with her old copy beside it", async () => {
   for (const peer of [ada, ben, cy]) {
     await untilShown(peer, ["ada.jpg", "again.jpg", "ben.jpg", "cy.jpg"]);
   }
-  const { members } = await ada.store.status();
+  const { members }: { members: { name: string }[] } = await ada.store.status();
   expect(members.map(({ name }) => name).sort()).toEqual(["Ada", "Ben", "Cy"]);
   const { folders } = await eventually(
     () => cy.store.folders(),
