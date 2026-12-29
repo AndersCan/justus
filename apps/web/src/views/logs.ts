@@ -299,7 +299,7 @@ function logsBody(ctx: {
       class="mx-auto flex h-[calc(100dvh-7rem-max(1.5rem,env(safe-area-inset-top)))] min-h-[36rem] max-w-2xl flex-col gap-3 md:h-[calc(100dvh-4rem)]"
     >
       <div>${settingsLink()}</div>
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex min-h-11 flex-wrap items-center justify-between gap-2">
         <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("logs.live_logs")}</h1>
         <div class="flex items-center gap-2 text-xs text-muted">
           ${updatedAt && !paused ? html`<span>${t("logs.updated", { time: new Date(updatedAt).toLocaleTimeString() })}</span>` : null}
