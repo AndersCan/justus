@@ -15,7 +15,7 @@ import { cropAndSave, pickProfilePicture } from "./profile-picture-picker";
 import { lastKnownPhotos, lostOriginalsLines } from "./lost-originals";
 import { inNativeShell } from "./photo-picker";
 import { errorBanner } from "./error-banner";
-import { logsPanel } from "./logs";
+import { logsRow } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
 import { prefs, prefsActor } from "../machines/prefs-machine";
 import { densitySetting, themeSetting } from "./theme-toggle";
@@ -401,7 +401,7 @@ function advancedSection() {
         href: pathFor("comparePhoto"),
         chevron: true,
       })}
-      ${originalsSwitch()} ${logsPanel()}
+      ${originalsSwitch()} ${logsRow()}
     </div>
   </details>`;
 }

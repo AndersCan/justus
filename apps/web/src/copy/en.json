@@ -4472,6 +4472,13 @@
     "who": "People troubleshooting, rarely",
     "screen": "settings"
   },
+  "logs.what_it_shows": {
+    "text": "Recent app events",
+    "status": "draft",
+    "where": "Settings › Advanced › Live logs › subtitle",
+    "who": "People troubleshooting, rarely",
+    "screen": "settings"
+  },
   "logs.updated": {
     "text": "Updated {time}",
     "status": "approved",
@@ -4556,17 +4563,31 @@
     "who": "People troubleshooting, rarely",
     "screen": ""
   },
+  "logs.more": {
+    "text": "More",
+    "status": "draft",
+    "where": "Logs page › disclosure that holds Clear log",
+    "who": "People troubleshooting, rarely",
+    "screen": "logs"
+  },
   "logs.clear": {
-    "text": "Clear",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › button",
+    "text": "Clear log",
+    "status": "draft",
+    "where": "Logs page › Clear log button, inside More",
     "who": "People troubleshooting, rarely",
     "screen": "settings"
   },
+  "logs.back_to_settings": {
+    "text": "← Settings",
+    "status": "draft",
+    "where": "Logs page › back link",
+    "who": "People troubleshooting, rarely",
+    "screen": "logs"
+  },
   "logs.couldn_t_load_logs": {
-    "text": "Couldn't load logs: {error}",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › text",
+    "text": "Couldn't load logs. Retrying by itself.",
+    "status": "draft",
+    "where": "Logs page › error text",
     "who": "People troubleshooting, rarely",
     "screen": ""
   },
