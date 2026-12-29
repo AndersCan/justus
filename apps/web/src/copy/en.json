@@ -1078,9 +1078,23 @@
     "screen": ""
   },
   "album.leave_led_by_lost_phone": {
-    "text": "It disappears from this phone, and from your computer after 30 days. You can't get it back.",
+    "text": "The album disappears from this phone now, and from your computer after 30 days. You can't get it back.",
     "status": "draft",
     "where": "Album › Leave dialog, on a new phone",
+    "who": "Person whose phone was lost, in an album they were the Admin of",
+    "screen": ""
+  },
+  "album.leave_last_copies_lost_phone": {
+    "text": "{count} may be only on this phone or your computer, and gone for everyone after you leave.",
+    "status": "draft",
+    "where": "Album › Leave dialog, on a new phone, first line",
+    "who": "Person whose phone was lost, in an album they were the Admin of, when no other person's phone has some of the photos",
+    "screen": ""
+  },
+  "album.leave_unchecked_lost_phone": {
+    "text": "Justus couldn't check which photos are only on this phone or your computer. Try again in a minute.",
+    "status": "draft",
+    "where": "Album › Leave dialog, on a new phone, first line when the check failed",
     "who": "Person whose phone was lost, in an album they were the Admin of",
     "screen": ""
   },
@@ -4115,6 +4129,13 @@
     "who": "People joining by a link, until the album is on their phone",
     "screen": ""
   },
+  "invite.keep_open_until_named_album_is_here": {
+    "text": "Keep Justus open on both phones until “{album}” is here.",
+    "status": "draft",
+    "where": "Invite & join › text",
+    "who": "People joining by a link, until the album is on their phone",
+    "screen": ""
+  },
   "invite.keep_open_until_album_is_here": {
     "text": "Keep Justus open on both phones until the album is here.",
     "status": "approved",
@@ -6720,7 +6741,7 @@
     "screen": ""
   },
   "storage.only_here_computer": {
-    "text": "Keep this phone until your computer has them.",
+    "text": "If you lose this phone, only your computer may still have them.",
     "status": "draft",
     "where": "Settings › Storage › text under May be only on your phone or computer",
     "who": "People with a computer that saves their albums, on their phone",
@@ -7573,8 +7594,15 @@
     "who": "People opening a friend link",
     "screen": ""
   },
+  "friend_link.open_settings": {
+    "text": "Open Settings",
+    "status": "draft",
+    "where": "Opened friend link › button",
+    "who": "People opening a friend link of somebody they blocked",
+    "screen": ""
+  },
   "friend_link.unblock_first": {
-    "text": "Unblock them in Settings, then open the link again.",
+    "text": "Unblock them, then open the link again.",
     "status": "approved",
     "where": "Opened friend link › text",
     "who": "People opening a friend link",

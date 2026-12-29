@@ -9,6 +9,7 @@ import {
   shareFriendLink,
   shareFriendLinkActor,
 } from "../machines/friend-link/friend-links";
+import { open, pathFor } from "../machines/router-machine";
 import { buildFriendLink } from "../utils/friend-link";
 import { confirmAction } from "./confirm";
 import { canShareInvite } from "./invite";
@@ -307,8 +308,45 @@ function answerSheet(): TemplateResult {
     if (state === "alreadyFriends") {
       return sheet(copy("friend_link.you_are_friends", { name }), { modal, body: close });
     }
+    if (state === "madeByBlocked") return blockedSheet(name);
     return answeredSheet(link as AcceptedFriendLink, { words: context.words });
   })}`;
+}
+
+/** About a second. */
+const PAGE_CHANGE_FRAMES = 60;
+
+/** Closes the sheet and goes to Blocked people in Settings, which is far down the page. */
+function openBlockedPeople(): void {
+  answerFriendLink.close();
+  open(pathFor("settings"));
+  requestAnimationFrame(() => showBlockedPeople(PAGE_CHANGE_FRAMES));
+}
+
+/** The page changes a few frames later, once the old one has moved away. */
+function showBlockedPeople(framesLeft: number): void {
+  const section = document.querySelector("[data-blocked-people]");
+  if (section !== null) section.scrollIntoView({ block: "center" });
+  else if (framesLeft > 0) requestAnimationFrame(() => showBlockedPeople(framesLeft - 1));
+}
+
+/** The link is of somebody blocked on this phone. */
+function blockedSheet(name: string): TemplateResult {
+  const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.unblock_first")}</p>
+    <div class="mt-4 flex justify-end gap-2">
+      <button
+        class="ui-btn-ghost"
+        type="button"
+        data-dismiss
+        @click=${answerFriendLink.close}
+      >
+        ${t("invite.close")}
+      </button>
+      <button class="ui-btn-primary" type="button" @click=${openBlockedPeople}>
+        ${t("friend_link.open_settings")}
+      </button>
+    </div>`;
+  return sheet(copy("friend_link.from_somebody_blocked", { name }), { modal: answerModal, body });
 }
 
 /** What became of an accept: the two are friends, or why not. */
@@ -320,11 +358,7 @@ function answeredSheet(link: AcceptedFriendLink, options: WordsOptions): Templat
     const body = html`${idToCheck(link.name, options)} ${close}`;
     return sheet(copy("friend_link.you_are_friends", { name }), { modal, body });
   }
-  if (link.state === "blocked") {
-    const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.unblock_first")}</p>
-      ${close}`;
-    return sheet(copy("friend_link.from_somebody_blocked", { name }), { modal, body });
-  }
+  if (link.state === "blocked") return blockedSheet(name);
   const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.ask_for_a_new_one", { name })}</p>
     ${close}`;
   return sheet(copy("friend_link.no_longer_works"), { modal, body });

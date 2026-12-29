@@ -128,7 +128,7 @@ test("the result says what stayed and why", () => {
 const MAC = { identity: "mac", name: "Home Mac", isOnline: false };
 const SAVED_ALL = { ...MAC, saves: { photosLeft: 0, albumsLeft: 0 } };
 const LOSS = "If you lose this phone, these may be gone.";
-const LOSS_WITH_COMPUTER = "Keep this phone until your computer has them.";
+const LOSS_WITH_COMPUTER = "If you lose this phone, only your computer may still have them.";
 
 function computersAre(summary: Partial<ComputersSummary>): void {
   const all = { isComputer: false, computers: [], ...summary };

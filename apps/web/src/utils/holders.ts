@@ -244,6 +244,31 @@ export function onlyOnPhone(photos: readonly Photo[], key: string): Photo[] {
   });
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** As the phone counts originals on Leave. */
+const SEEN_LATELY_MS = 30 * DAY_MS;
+
+interface LastCopiesOptions {
+  /** This phone's clock (ms epoch). */
+  now: number;
+}
+
+/** Further ahead than a day, the time was noted under a clock that was wrong: the phone does not count it either. */
+function wasSeenLately(holder: HolderMember, options: LastCopiesOptions): boolean {
+  if (holder.connected) return true;
+  if (holder.lastSeenAt === undefined) return false;
+  const ago = options.now - holder.lastSeenAt;
+  return ago >= -DAY_MS && ago < SEEN_LATELY_MS;
+}
+
+/** The photos and videos that no other person's phone seen in the last 30 days has, whoever added them and whether or not they are on this phone. One whose holders are not known is left out. */
+export function onNoOtherPhone(photos: readonly Photo[], options: LastCopiesOptions): Photo[] {
+  return photos.filter(({ holders }) => {
+    if (holders?.kind !== "inAlbum") return false;
+    return ![...holders.others, ...holders.quiet].some((each) => wasSeenLately(each, options));
+  });
+}
+
 /** The album photos someone else added that `key`'s phone has in full (others or quiet), as their phone last said: this phone's and other members'. An original they added themselves counts too, for they can have cleared it. A preview is not counted: it does not stay on a removed phone. Unknown while any photo's list is unknown, or `key` has not said for one. */
 export type MemberKeeps = { kind: "unknown" } | { kind: "known"; photos: readonly Photo[] };
 
